@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Club66 — GoStream Overlays</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #060606; color: #e9e4da;
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    padding: 60px 48px;
+    min-height: 100vh;
+  }
+  h1 {
+    font-size: 11px; font-weight: 400;
+    letter-spacing: 0.55em; text-transform: uppercase;
+    opacity: 0.4; margin-bottom: 48px;
+  }
+  h2 {
+    font-size: 9px; font-weight: 400;
+    letter-spacing: 0.5em; text-transform: uppercase;
+    opacity: 0.3; margin: 36px 0 14px;
+    border-top: 1px solid rgba(233,228,218,0.1);
+    padding-top: 20px;
+  }
+  .grid { display: flex; flex-direction: column; gap: 8px; }
+  .row {
+    display: flex; align-items: center;
+    gap: 20px; padding: 12px 16px;
+    border: 1px solid rgba(233,228,218,0.08);
+  }
+  .row:hover { border-color: rgba(233,228,218,0.22); }
+  .label {
+    font-size: 12px; font-weight: 300;
+    letter-spacing: 0.12em; flex: 1;
+  }
+  .url {
+    font-size: 10px; font-family: monospace;
+    color: #e9e4da; opacity: 0.35;
+    flex: 2; word-break: break-all;
+  }
+  a.btn {
+    font-size: 9px; font-weight: 400;
+    letter-spacing: 0.4em; text-transform: uppercase;
+    color: #e9e4da; opacity: 0.5;
+    text-decoration: none; padding: 6px 12px;
+    border: 1px solid rgba(233,228,218,0.2);
+    white-space: nowrap;
+  }
+  a.btn:hover { opacity: 1; border-color: #e9e4da; }
+  .note {
+    font-size: 10px; font-weight: 300;
+    letter-spacing: 0.06em; opacity: 0.28;
+    margin-top: 6px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<h1>Club66 · GoStream Overlay URLs · 29 May 2026</h1>
+
+<h2>Show Overlays</h2>
+<div class="grid">
+  <div class="row">
+    <span class="label">Starting Soon</span>
+    <span class="url" id="u1"></span>
+    <a class="btn" id="l1" href="club66-starting-soon.html" target="_blank">Open</a>
+  </div>
+  <div class="row">
+    <span class="label">Intermission</span>
+    <span class="url" id="u2"></span>
+    <a class="btn" id="l2" href="club66-intermission.html" target="_blank">Open</a>
+  </div>
+  <div class="row">
+    <span class="label">End Screen</span>
+    <span class="url" id="u3"></span>
+    <a class="btn" id="l3" href="club66-end-screen.html" target="_blank">Open</a>
+  </div>
+  <div class="row">
+    <span class="label">Lower Third</span>
+    <span class="url" id="u4"></span>
+    <a class="btn" id="l4" href="club66-lower-third.html" target="_blank">Open</a>
+  </div>
+  <div class="row">
+    <span class="label">Video Overlay (logo only)</span>
+    <span class="url" id="u5"></span>
+    <a class="btn" id="l5" href="club66-video-overlay.html" target="_blank">Open</a>
+  </div>
+</div>
+
+<h2>Artist Cards — Now Playing</h2>
+<div class="grid">
+  <div class="row">
+    <span class="label">DJ Dan</span>
+    <span class="url" id="u6"></span>
+    <a class="btn" id="l6" href="club66-card-dj-dan.html" target="_blank">Open</a>
+  </div>
+  <div class="row">
+    <span class="label">If You Moustache</span>
+    <span class="url" id="u7"></span>
+    <a class="btn" id="l7" href="club66-card-if-you-moustache.html" target="_blank">Open</a>
+  </div>
+  <div class="row">
+    <span class="label">Illé</span>
+    <span class="url" id="u8"></span>
+    <a class="btn" id="l8" href="club66-card-ille.html" target="_blank">Open</a>
+  </div>
+  <div class="row">
+    <span class="label">Paradisexclub</span>
+    <span class="url" id="u9"></span>
+    <a class="btn" id="l9" href="club66-card-paradisexclub.html" target="_blank">Open</a>
+  </div>
+  <div class="row">
+    <span class="label">Hurricane Richard</span>
+    <span class="url" id="u10"></span>
+    <a class="btn" id="l10" href="club66-card-hurricane-richard.html" target="_blank">Open</a>
+  </div>
+  <div class="row">
+    <span class="label">Jackie C</span>
+    <span class="url" id="u11"></span>
+    <a class="btn" id="l11" href="club66-card-jackie-c.html" target="_blank">Open</a>
+  </div>
+</div>
+
+<p class="note" style="margin-top:48px;">
+  GoStream Duet 8 ISO → Web Overlay → paste the full URL for each source.<br>
+  Set each overlay to 1920×1080. Background transparency is built in.
+</p>
+
+<script>
+  // Auto-populate full URLs based on where this page is hosted
+  const base = window.location.href.replace('index.html','').replace(/\/$/, '');
+  const files = [
+    'club66-starting-soon.html',
+    'club66-intermission.html',
+    'club66-end-screen.html',
+    'club66-lower-third.html',
+    'club66-video-overlay.html',
+    'club66-card-dj-dan.html',
+    'club66-card-if-you-moustache.html',
+    'club66-card-ille.html',
+    'club66-card-paradisexclub.html',
+    'club66-card-hurricane-richard.html',
+    'club66-card-jackie-c.html',
+  ];
+  files.forEach((f, i) => {
+    const n = i + 1;
+    const full = base + '/' + f;
+    document.getElementById('u' + n).textContent = full;
+    document.getElementById('l' + n).href = f;
+  });
+</script>
+
+</body>
+</html>
