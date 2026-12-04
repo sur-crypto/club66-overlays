@@ -1,0 +1,36 @@
+# Local development stack. Not a production deployment.
+# Control plane and media plane are separate services so a control-plane
+# restart never ends a healthy transmission (spec §04).
+name: club66-broadcast
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: club66
+      POSTGRES_USER: club66
+      POSTGRES_PASSWORD: dev-only-not-a-secret
+    volumes:
+      - ../db/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    ports: ["127.0.0.1:5432:5432"]
+
+  # Live ingest for remote artists. Publishing is authorized per path by the
+  # control plane (scoped, expiring keys); read access is local only.
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - "1935:1935"     # RTMP (RTMPS terminates at the edge in production)
+      - "8890:8890/udp" # SRT
+      - "127.0.0.1:8889:8889" # WebRTC private preview (operator only)
+
+  # Gate I target: GStreamer playout worker (persistent encoder -> Twitch RTMPS).
+  # Placeholder until the media proof of concept lands.
+  # engine:
+  #   build: ../engine
+  #   depends_on: [mediamtx]
+
+volumes:
+  pgdata:

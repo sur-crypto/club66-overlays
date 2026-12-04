@@ -1,0 +1,13 @@
+[project]
+name = "club66-broadcast"
+version = "0.0.1"
+description = "CLUB66 broadcast system — control plane and media engine"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["control", "engine"]
+testpaths = ["tests"]

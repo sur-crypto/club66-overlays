@@ -1,0 +1,100 @@
+"""Engine safety rules — AT-05, AT-06, AT-07 (logic level; media-level proofs come in Gate I/II)."""
+
+import itertools
+
+from club66_engine.state import (
+    SAFE_AUDIO, SAFE_VIDEO, Command, Engine, Mode, Op, Origin, Output,
+)
+
+_k = itertools.count()
+
+
+def cmd(op, origin=Origin.OPERATOR, authorized=True, **kw):
+    return Command(op=op, origin=origin, actor="test", idempotency_key=f"k{next(_k)}", authorized=authorized, **kw)
+
+
+def test_audio_and_video_buses_are_independent():
+    e = Engine()
+    e.apply(cmd(Op.TAKE_SOURCE, source="live/artist-a"))
+    e.apply(cmd(Op.SELECT_VIDEO, source="playlist:night"))
+    assert e.state.audio_bus == "live/artist-a"
+    assert e.state.video_bus == "playlist:night"   # AT-03: music uninterrupted
+
+
+def test_kill_source_purges_buffer_and_blocks_until_reauthorized():
+    purged = []
+    e = Engine(purge_buffer=purged.append)
+    e.apply(cmd(Op.TAKE_SOURCE, source="live/a"))
+    ack = e.apply(cmd(Op.KILL_SOURCE, source="live/a"))
+    assert ack.accepted and purged == ["live/a"]
+    assert (e.state.audio_bus, e.state.video_bus) == (SAFE_AUDIO, SAFE_VIDEO)
+    assert e.state.mode is Mode.MANUAL
+
+    assert not e.apply(cmd(Op.TAKE_SOURCE, source="live/a")).accepted
+    assert not e.apply(cmd(Op.SELECT_AUDIO, source="live/a")).accepted
+    e.apply(cmd(Op.REAUTHORIZE_SOURCE, source="live/a"))
+    assert e.apply(cmd(Op.TAKE_SOURCE, source="live/a")).accepted
+
+
+def test_kill_only_clears_the_bus_carrying_the_source():
+    e = Engine()
+    e.apply(cmd(Op.SELECT_AUDIO, source="live/a"))
+    e.apply(cmd(Op.SELECT_VIDEO, source="playlist:x"))
+    e.apply(cmd(Op.KILL_SOURCE, source="live/a"))
+    assert e.state.audio_bus == SAFE_AUDIO and e.state.video_bus == "playlist:x"
+
+
+def test_stop_all_latches_and_requires_explicit_authorized_resume():
+    e = Engine()
+    e.apply(cmd(Op.TAKE_SOURCE, source="live/a"))
+    e.apply(cmd(Op.SPONSOR_LAYER, value="camp-1"))
+    e.apply(cmd(Op.STOP_ALL_OUTPUT, origin=Origin.EMERGENCY_CONSOLE))
+    assert e.state.output is Output.STOPPED_LATCHED and e.state.sponsor_campaign is None
+
+    # Nothing else can bring it back.
+    assert not e.apply(cmd(Op.TAKE_SOURCE, source="live/a")).accepted
+    assert not e.apply(cmd(Op.SET_MODE, origin=Origin.SCHEDULER, value="auto")).accepted
+    assert not e.apply(cmd(Op.RESUME, authorized=False)).accepted
+    assert not e.apply(cmd(Op.RESUME, origin=Origin.SCHEDULER)).accepted
+
+    ack = e.apply(cmd(Op.RESUME))
+    assert ack.accepted and e.state.output is Output.ON
+    # AT-07: no source is restored automatically.
+    assert (e.state.audio_bus, e.state.video_bus) == (SAFE_AUDIO, SAFE_VIDEO)
+
+
+def test_scheduler_cannot_override_manual_or_issue_safety_commands():
+    e = Engine()
+    e.apply(cmd(Op.SET_MODE, value="manual"))
+    e.apply(cmd(Op.TAKE_SOURCE, source="live/operator-choice"))
+    assert not e.apply(cmd(Op.TAKE_SOURCE, origin=Origin.SCHEDULER, source="live/next")).accepted
+    assert e.state.audio_bus == "live/operator-choice"
+    assert not e.apply(cmd(Op.STOP_ALL_OUTPUT, origin=Origin.SCHEDULER)).accepted
+    # The scheduler cannot flip itself back to AUTO either.
+    assert not e.apply(cmd(Op.SET_MODE, origin=Origin.SCHEDULER, value="auto")).accepted
+    assert e.state.mode is Mode.MANUAL
+
+
+def test_commands_are_idempotent():
+    e = Engine()
+    c = cmd(Op.TAKE_SOURCE, source="live/a")
+    first = e.apply(c)
+    again = e.apply(c)
+    assert again.duplicate and again.state.version == first.state.version == 1
+
+
+def test_sponsor_layer_blocked_in_emergency():
+    e = Engine()
+    e.apply(cmd(Op.STOP_ALL_OUTPUT))
+    e.apply(cmd(Op.RESUME))
+    assert e.apply(cmd(Op.SPONSOR_LAYER, value="camp-1")).accepted
+    e.apply(cmd(Op.STOP_ALL_OUTPUT))
+    assert e.state.sponsor_campaign is None
+
+
+def test_every_command_is_audited_with_before_and_after():
+    log = []
+    e = Engine(audit=lambda c, b, a, ack: log.append((c.op, b.version, a.version, ack.accepted)))
+    e.apply(cmd(Op.TAKE_SOURCE, source="live/a"))
+    e.apply(cmd(Op.RESUME))  # rejected: not stopped
+    assert log == [(Op.TAKE_SOURCE, 0, 1, True), (Op.RESUME, 1, 1, False)]

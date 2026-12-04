@@ -1,0 +1,20 @@
+# MediaMTX ingest config (development). See https://mediamtx.org/docs
+# Every publish/read is checked against the control plane, which validates the
+# input_session for that path: correct artist, inside valid_from/valid_until,
+# not revoked (spec §06, AT-01). Artists never see destination keys.
+
+authMethod: http
+authHTTPAddress: http://host.docker.internal:8000/internal/ingest/auth
+authHTTPExclude:
+  - action: api
+  - action: metrics
+
+rtmp: yes
+srt: yes
+webrtc: yes
+hls: no
+
+paths:
+  "~^live/[a-z0-9-]{16,}$":
+    # Ingest only; nothing is published to the public from MediaMTX directly.
+    record: no
