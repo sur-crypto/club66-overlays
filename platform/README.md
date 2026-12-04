@@ -12,6 +12,9 @@ station IDs and intermissions.
 
 | Path | What | Status |
 |---|---|---|
+| `engine/club66_engine/playout.py` | **Gate I playout engine**: SRT live inputs, looped files, station loop, safe slate, separate audio/video selectors, overlay compositing, persistent 1080p30 encoder, watchdog fallback, HTTP control | runs; `engine/tools/gate1_check.py` passes end to end ([results](docs/gate-1.md)) |
+| `engine/tools/render_overlay.mjs` | Renders a repo-root overlay page to a transparent PNG for the compositor | works |
+| `engine/Dockerfile` | Engine image for the server | written, not built |
 | `engine/club66_engine/state.py` | Engine state and safety rules (independent A/V buses, kill, latched stop, manual override, sponsor layer) | built, tested |
 | `control/club66_control/events.py` | Programme event lifecycle, conflict check | built, tested |
 | `control/club66_control/rights.py` | Rights matrix, destination policies, fail-closed | built, tested |
@@ -27,12 +30,14 @@ pip install pytest
 python -m pytest
 ```
 
-Nothing here touches real media yet. The tests prove the decision logic; the
-acceptance tests in §13 still need media-level proof.
+`pytest` covers the decision logic. `engine/tools/gate1_check.py` runs the real
+engine on synthetic sources and checks the recorded output picture by picture and
+tone by tone; see [docs/gate-1.md](docs/gate-1.md). Twitch output is untested
+because the dev container cannot reach Twitch.
 
 ## Build plan
 
-### Gate I — media proof of concept (next)
+### Gate I — media proof of concept (passes locally; Twitch run pending)
 Goal: prove the hard part before any UI.
 1. GStreamer playout worker with a persistent encoder to a test RTMP sink, 1080p30 H.264 4500 kbps CBR, AAC 160 kbps, 2 s keyframes.
 2. Two MediaMTX inputs at once (OBS → RTMP and SRT), plus file playback.
@@ -40,6 +45,7 @@ Goal: prove the hard part before any UI.
 4. Overlay pages from the repo root composited as the graphics layer.
 5. Local safe slate and station loop as fallback; switch sources without restarting the encoder.
 6. Exit criteria: AT-02 and AT-03 pass against a private test channel, and CPU and latency are measured.
+   Done locally: all checks pass, ~1.2 cores. Remaining: a Twitch `bandwidthtest` run from a server, and a real OBS sender.
 
 ### Gate II — safety and control
 Delay buffer with purge on kill, timecoded delay measurement (AT-05), separate emergency console (AT-06), supervised restart to safe output (AT-07), WebRTC pre-delay preview, minimal Master Control.
@@ -52,8 +58,8 @@ Eight-hour soak (AT-09), simulated incidents, security review, roles, runbook, t
 
 ## Needed from the director before Gate I can finish
 
-- **Hosting account** for the always-on engine (a Linux VM with enough CPU for x264 1080p30, or a GPU instance). It must be a CLUB66-owned account (AT-10).
-- **A private Twitch test channel** and its stream key, put in a secret manager, never in chat or Drive.
+- **Hosting account** (the one hard blocker now) for the always-on engine (a Linux VM with enough CPU for x264 1080p30, or a GPU instance). It must be a CLUB66-owned account (AT-10).
+- **Twitch stream key** (you have it): put it in the server's secret manager, never in chat or Drive. The first run uses `?bandwidthtest=true`, so nothing goes public.
 - **Station slate and backup loop**: which existing assets are the safe slate and the continuity loop.
 - **Twitch DJ Program status** for the CLUB66 channel, and whether guest DJs are covered (§11, §14).
 - Confirmation of the starting destination policies in `rights.py`.
