@@ -59,9 +59,10 @@ def _draw_tracked(draw, x: float, top: float, text: str, font, size_px: float, t
         x += font.getlength(ch) + tracking_px * S
 
 
-def render_card(name: str, sub: str, logo_path: str | Path) -> Image.Image:
-    """Return a CANVAS_W x CANVAS_H RGBA image to place at (CANVAS_X, CANVAS_Y)."""
-    name, label, sub = name.strip().upper(), "NOW PLAYING", sub.upper()
+def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now playing") -> Image.Image:
+    """Return a CANVAS_W x CANVAS_H RGBA image to place at (CANVAS_X, CANVAS_Y). The label and sub-line
+    come from the event's approved graphics package (Event Studio), else the station default."""
+    name, label, sub = name.strip().upper(), (label or "Now playing").strip().upper(), sub.upper()
     name_size = NAME["size"]
     nf = _font(NAME["weight"], name_size)
     w = _tracked_width(name, nf, name_size * NAME["tracking"]) / S

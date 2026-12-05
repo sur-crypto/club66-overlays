@@ -167,7 +167,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             if getattr(app.state, "programme_actuals", None):
                 app.state.programme_actuals(c, body.get("timeline"))
             sched = app.state.programme_schedule(c) if getattr(app.state, "programme_schedule", None) else []
-            return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time(), "schedule": sched,
+            pkg = app.state.engine_package(c) if getattr(app.state, "engine_package", None) else None
+            return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time(), "schedule": sched, "package": pkg,
                                  "commands": [{"id": str(p["id"]), "op": p["op"], "actor": p["actor"]} for p in pending]})
 
     @app.get("/engine/archive-permissions")

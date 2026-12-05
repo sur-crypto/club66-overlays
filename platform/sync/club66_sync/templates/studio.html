@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block wrapclass %}wide{% endblock %}
+{% block title %}Event Studio · {{ ev.title }} · CLUB66{% endblock %}
+{% block body %}
+{% set states = {'draft': 'Draft: private', 'approved': 'Approved: not public yet', 'published': 'Published on club66.tv', 'withdrawn': 'Withdrawn: not public'} %}
+<span class="label">Staff · Event Studio</span>
+<h1>{{ ev.title }}</h1>
+<p>{{ ev.starts_at | pt }} · <a href="/staff/programme?event={{ ev.slug }}">programme</a> · <a href="/staff?event={{ ev.slug }}">signups</a>
+  {% if ev.publish_state == 'published' %} · <a href="/live/{{ ev.public_slug }}" target="_blank" rel="noopener">public page</a>{% endif %}</p>
+{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+
+<div class="st">
+  <div class="status s-{{ 'confirmed' if ev.publish_state == 'published' else ('registered' if ev.publish_state == 'approved' else 'pending_verification') }}"><span class="dot"></span>{{ states[ev.publish_state] }}</div>
+  <form method="post" action="/staff/events/{{ ev.slug }}" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if ev.publish_state in ('draft', 'withdrawn') %}<button class="btn sm" name="action" value="approve">Approve</button>{% endif %}
+    {% if ev.publish_state == 'approved' %}<button class="btn sm" name="action" value="publish">Publish</button>{% endif %}
+    {% if ev.publish_state in ('approved', 'published') %}<button class="btn sm danger" name="action" value="withdraw" onclick="return confirm('Take this event off the public site?')">Withdraw</button>{% endif %}
+    <button class="btn sm ghost" name="action" value="duplicate">Duplicate for next month</button>
+  </form>
+</div>
+
+<div class="cols">
+<section>
+  <h2>Event details</h2>
+  <form method="post" action="/staff/events/{{ ev.slug }}" class="card">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
+    <div class="field"><label class="l" for="title">Title</label><input id="title" name="title" type="text" maxlength="80" required value="{{ ev.title }}"></div>
+    <div class="field"><label class="l" for="subtitle">Subtitle <span class="small">(optional)</span></label><input id="subtitle" name="subtitle" type="text" maxlength="120" value="{{ ev.subtitle or '' }}"></div>
+    <div class="two">
+      <div class="field"><label class="l" for="series">Series</label><input id="series" name="series" type="text" maxlength="80" value="{{ ev.series or '' }}" placeholder="Friday Sessions"></div>
+      <div class="field"><label class="l" for="edition">Edition no.</label><input id="edition" name="edition" type="text" inputmode="numeric" maxlength="4" value="{{ ev.edition or '' }}"></div>
+    </div>
+    <div class="two">
+      <div class="field"><label class="l" for="starts">Starts (Pacific)</label><input id="starts" name="starts" type="datetime-local" step="300" value="{{ ev.starts_at | pt_input }}"></div>
+      <div class="field"><label class="l" for="ends">Ends (Pacific)</label><input id="ends" name="ends" type="datetime-local" step="300" value="{{ ev.ends_at | pt_input if ev.ends_at else '' }}"></div>
+    </div>
+    <div class="field"><label class="l" for="public_slug">Public link</label><input id="public_slug" name="public_slug" type="text" maxlength="61" value="{{ ev.public_slug }}">
+      <div class="hint">club66.tv/live/{{ ev.public_slug }}. Changing the time or the link takes the event back to draft.</div></div>
+    <div class="field"><label class="l" for="description">Description <span class="small">(public once published)</span></label><textarea id="description" name="description" maxlength="2000">{{ ev.description or '' }}</textarea></div>
+    <div class="field"><label class="l" for="package">Graphics</label>
+      <select id="package" name="package"><option value="">CLUB66 default</option>
+        {% for p in pkgs %}<option value="{{ p.id }}:{{ p.revision }}" {{ 'selected' if current and current.id == p.id and current.revision == p.revision }}>{{ p.name }} · rev {{ p.revision }}{{ '' if p.approved_at else ' (not approved)' }}</option>{% endfor %}
+      </select>
+      <div class="hint">Only an approved revision goes on air; otherwise the engine keeps the CLUB66 default.</div></div>
+    <button class="btn" type="submit">Save details</button>
+  </form>
+</section>
+
+<section>
+  <h2>On-air preview</h2>
+  {% set pv = preview or {'label': default_spec.card_label, 'sub': 'Club66 · ' ~ (ev.series or 'Sessions') ~ ' · club66.tv', 'accent': accents.ink, 'intermission': default_spec.intermission} %}
+  <div class="frame" aria-label="Preview of the artist card over the programme">
+    <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l">{{ pv.label }}</span><span class="ac-n">Ensemble Nocturne für Elektronische Klangforschung</span><span class="ac-s">{{ pv.sub }}</span></div>
+  </div>
+  <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “{{ pv.intermission }}”.</p>
+
+  <h2>Graphics package</h2>
+  <form method="post" action="/staff/graphics" class="card">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
+    {% set sp = (current.spec if current else default_spec) %}
+    {% if current %}<input type="hidden" name="package_id" value="{{ current.id }}"><p class="small">Saving makes revision {{ current.revision + 1 }} of “{{ current.name }}”.</p>
+    {% else %}<div class="field"><label class="l" for="pname">New package name</label><input id="pname" name="name" type="text" maxlength="80" placeholder="{{ ev.title }}"></div>{% endif %}
+    <div class="field"><label class="l" for="card_label">Card label</label><input id="card_label" name="card_label" type="text" maxlength="24" value="{{ sp.card_label }}"></div>
+    <div class="field"><label class="l" for="sub_line">Card sub-line</label><input id="sub_line" name="sub_line" type="text" maxlength="120" value="{{ sp.sub_line }}">
+      <div class="hint">Text only. Fill-ins: {title} {series} {edition} {date}.</div></div>
+    <div class="field"><label class="l" for="intermission">Intermission text</label><input id="intermission" name="intermission" type="text" maxlength="80" value="{{ sp.intermission }}"></div>
+    <div class="two">
+      <div class="field"><label class="l" for="accent">Accent</label><select id="accent" name="accent">{% for k in accents %}<option value="{{ k }}" {{ 'selected' if sp.accent == k }}>{{ k }}</option>{% endfor %}</select></div>
+      <div class="field"><label class="l" for="auto_card_s">Card shows for (s)</label><input id="auto_card_s" name="auto_card_s" type="text" inputmode="numeric" value="{{ sp.auto_card_s }}"></div>
+    </div>
+    <button class="btn" type="submit">Save as new revision</button>
+  </form>
+  {% if current and not current.approved_at %}
+  <form method="post" action="/staff/graphics" style="margin-top:-6px">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
+    <input type="hidden" name="package_id" value="{{ current.id }}"><input type="hidden" name="revision" value="{{ current.revision }}">
+    <button class="btn sm" name="action" value="approve">Approve revision {{ current.revision }} for air</button></form>{% endif %}
+</section>
+</div>
+
+<h2>History</h2>
+<ol class="hist">{% for h in ev.history | reverse %}<li><span class="tnum">{{ h.at[:16] | replace('T', ' ') }} UTC</span> · {{ h.by }} · {{ h.what }}</li>{% else %}<li class="small">No changes recorded yet.</li>{% endfor %}</ol>
+
+<style>
+  .st { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin:18px 0 8px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; } @media (max-width:860px) { .cols { grid-template-columns:1fr; } }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .frame { aspect-ratio:16/9; background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px); border:1px solid var(--line); position:relative; container-type:inline-size; }
+  .ac { position:absolute; left:4.2cqw; bottom:3.8cqw; background:#060606; padding:1.2cqw 2.2cqw 1.2cqw 1.6cqw; display:flex; flex-direction:column; gap:.4cqw; border-left:2px solid var(--accent); max-width:80%; }
+  .ac-l { font-size:max(9px, .8cqw); letter-spacing:.5em; text-transform:uppercase; color:rgba(233,228,218,.6); }
+  .ac-n { font-size:max(14px, 2.4cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ac-s { font-size:max(9px, .85cqw); letter-spacing:.4em; text-transform:uppercase; color:rgba(233,228,218,.6); }
+  .hist { list-style:none; font-size:var(--t-s); color:var(--ink-2); } .hist li { padding:6px 0; border-bottom:1px solid var(--line); }
+</style>
+{% endblock %}

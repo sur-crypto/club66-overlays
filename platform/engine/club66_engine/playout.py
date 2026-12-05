@@ -908,8 +908,11 @@ class Worker:
             graphics = graphics + [Graphic(f"card:{sid}", None, CANVAS_X, CANVAS_Y, kind="card", source=sid)
                                    for sid in self.card_sources]
         self.graphics = {g.gid: g for g in graphics}
-        self.card_sub = card_sub
-        self.auto_card_s = auto_card_s
+        self.card_sub = self.default_card_sub = card_sub
+        self.card_label = "Now playing"
+        self.auto_card_s = self.default_auto_card_s = auto_card_s
+        self.package: dict | None = None
+        self.graphics_log = collections.deque(maxlen=20)      # recent graphics changes, for Master Control
         self.state_dir = state_dir
         self._auto_card: tuple[str, float] | None = None   # (graphic id, when shown) for the auto-hide timer
         self.visual_credit: str | None = None               # VJ named on the card while their picture is on air
@@ -933,6 +936,7 @@ class Worker:
         # Output stage: Twitch connection (with bounded reconnection) or a recording file, fed from the
         # programme's tap, through the safety delay when one is set.
         self.relay = None
+        self.public_output = output.startswith(("rtmp://", "rtmps://")) and "bandwidthtest=true" not in output.lower()
         if output.startswith(("rtmp://", "rtmps://")):
             self.relay = OutputRelay(output, reconnect_attempts, want_keyframe=self.programme.force_keyframe)
             self.out = self.relay
@@ -1012,8 +1016,44 @@ class Worker:
             self.library.set_external_profiles(reply.get("profiles") or {})
             self._drop_revoked()
             self._name_connected()
+            if "package" in reply:
+                self._apply_package(reply.get("package"))
             return False
         GLib.idle_add(apply)
+
+    # -- event graphics package (Event Studio): approved text and timing, applied without a restart
+    PACKAGE_LIMITS = {"card_label": 24, "card_sub": 140, "intermission": 100}
+
+    def _apply_package(self, pkg, source="portal"):
+        """Validate and apply; anything invalid falls back to the station default (fail closed)."""
+        clean = None
+        if isinstance(pkg, dict) and pkg.get("id"):
+            try:
+                clean = {k: " ".join(str(pkg[k]).split()) for k in self.PACKAGE_LIMITS}
+                if any(not v or len(v) > self.PACKAGE_LIMITS[k] or re.search(r"[<>]", v) for k, v in clean.items()):
+                    raise ValueError("invalid text")
+                clean.update(id=str(pkg["id"])[:120], event=str(pkg.get("event", ""))[:64],
+                             auto_card_s=max(0, min(60, int(pkg.get("auto_card_s", self.default_auto_card_s)))))
+            except (KeyError, TypeError, ValueError) as e:
+                log.warning("graphics package refused (%s); keeping the station default", e)
+                clean = None
+        if (clean or {}).get("id") == (self.package or {}).get("id"):
+            return
+        self.package = clean
+        self.card_sub = clean["card_sub"] if clean else self.default_card_sub
+        self.card_label = clean["card_label"] if clean else "Now playing"
+        self.auto_card_s = clean["auto_card_s"] if clean else self.default_auto_card_s
+        log.info("graphics package %s (%s)", clean["id"] if clean else "station default", source)
+        self.graphics_log.appendleft({"at": time.time(), "what": f"package {clean['id']}" if clean else "station default",
+                                      "by": source})
+        if self.state_dir and source == "portal":
+            try:
+                (self.state_dir / "package.json").write_text(json.dumps({"saved": time.time(), "package": clean}))
+            except OSError:
+                pass
+        for sid in self.card_sources:
+            if self.engine.state.artist(sid):
+                self._draw_card(sid)
 
     EMERGENCY_OPS = {"stop_all_output", "safe", "dump"}
 
@@ -1065,9 +1105,14 @@ class Worker:
                 "on_air": {"video": s.video_bus, "audio": s.audio_bus,
                            "stopped": s.output is Output.STOPPED_LATCHED},
                 "output": self.relay.status() if self.relay else None,
+                # For the public station state: where the programme goes and whether it is a private test
+                # (a Twitch bandwidth test is never public). The address itself is never sent.
+                "destination": self.destination, "public_output": self.public_output,
+                "delay_s": self.delay.delay_s if self.delay else 0,
                 "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
                 "timeline": self.timeline.status(),
                 "visual_credit": self.visual_credit,
+                "package": self.package and {k: self.package[k] for k in ("id", "event")},
                 "sources": {sid: {"label": src.label, "kind": src.kind, "video": src.has_video, "audio": src.has_audio}
                             for sid, src in self.sources.items() if src.kind not in ("safe",)},
                 "collections": [{"id": cid, "label": c["label"]} for cid, c in self.library.collections.items()],
@@ -1180,7 +1225,7 @@ class Worker:
         from .cards import render_card
         credit = self.visual_credit if sid == self.engine.state.audio_bus else None
         sub = f"Visuals {credit} \u00a0\u00b7\u00a0 {self.card_sub}" if credit else self.card_sub
-        img = render_card(name, sub, self.assets / "logo.png")
+        img = render_card(name, sub, self.assets / "logo.png", label=self.card_label)
         self.programme.set_card(g, img.tobytes())
         g.label = name
 
@@ -1191,6 +1236,17 @@ class Worker:
             (self.state_dir / "artists.json").write_text(json.dumps(dict(self.engine.state.artists), indent=2))
         except OSError as e:
             log.warning("could not save artist names: %s", e)
+
+    def _load_package(self):
+        """After a restart, the last approved package carries on if it is recent (a portal outage must not
+        drop the event's look mid-show); an old one is not trusted and the station default is used."""
+        try:
+            saved = json.loads((self.state_dir / "package.json").read_text()) if self.state_dir else None
+        except (OSError, ValueError):
+            saved = None
+        if saved and time.time() - float(saved.get("saved", 0)) < 6 * 3600 and saved.get("package"):
+            self._apply_package(saved["package"], source="restored from last session")
+        return False
 
     def _load_artists(self):
         if not self.state_dir or not (self.state_dir / "artists.json").exists():
@@ -1533,6 +1589,8 @@ class Worker:
             "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
             "timeline": self.timeline.status(),
             "visual_credit": self.visual_credit,
+            "graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
+                         "auto_card_s": self.auto_card_s, "recent": list(self.graphics_log)[:8]},
             "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
                        "portal": self.link.status() if self.link else None,
                        "connected": {k: v[:6] for k, v in self.gate.connected.items()} if self.gate else {},
@@ -1574,6 +1632,7 @@ class Worker:
             else:
                 GLib.idle_add(self.relay.start)
         GLib.idle_add(self._load_artists)
+        GLib.idle_add(self._load_package)
         if self.archive is not None and self.state_dir and (self.state_dir / "archive-on").exists():
             log.warning("archive was on before this restart: recording again to a new file")
             self.set_archive(True)

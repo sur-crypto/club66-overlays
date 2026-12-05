@@ -38,7 +38,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -54,7 +54,10 @@ def env(pg, tmp_path):
         c.execute("DELETE FROM artist")
         c.execute("DELETE FROM event WHERE slug <> '2026-12-18'")
         c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true, "
-                  "starts_at = '2026-12-19 03:00:00+00'")
+                  "starts_at = '2026-12-19 03:00:00+00', ends_at = NULL, title = 'TWO YEARS', subtitle = NULL, series = NULL, "
+                  "edition = NULL, description = NULL, public_slug = slug, publish_state = 'draft', approved_at = NULL, "
+                  "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL")
+        c.execute("DELETE FROM graphics_revision"); c.execute("DELETE FROM graphics_package")
     outbox = tmp_path / "outbox"
     app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
                      secure_cookies=False, signup_limit=(5, 3600))
@@ -923,3 +926,108 @@ def test_vj_gets_only_vj_inputs_and_a_window_from_the_programme(lenv):
     assert abs(g["live/vj-a"][0]["until"] - (soon + timedelta(minutes=75)).timestamp()) < 61
     page = client.get(f"/me/registrations/{rid}/live").text
     assert "srt://34.1.2.3:9003?" in page and "Not used: picture only" in page and "your visuals" in page
+
+
+# ------------------------------------------------------------------ Event Studio and public API (experience addendum)
+def studio_post(s, slug, **data):
+    return s.post(f"/staff/events/{slug}", data={"csrf": csrf(s, f"/staff/events/{slug}"), **data}, follow_redirects=False)
+
+
+def test_event_studio_publishes_only_public_fields(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    ev = str(rows(pg, "SELECT id FROM event WHERE slug = '2026-12-18'")[0]["id"])
+    slot(s, ev, "music", "2026-12-18T19:00", "2026-12-18T20:00", "live/artist-a", reg=rid)
+    anon = TestClient(client.app)
+    assert anon.get("/public/v1/events").json()["events"] == []                        # drafts never leave
+    assert anon.get("/public/v1/events/2026-12-18").status_code == 404
+    assert anon.get("/live/2026-12-18").status_code == 404
+    r = studio_post(s, "2026-12-18", action="save", title="TWO YEARS <b>", series="Friday Sessions", edition="1",
+                    description="Two years of CLUB66.", public_slug="two-years", starts="2026-12-18T19:00", ends="2026-12-18T23:00")
+    assert "Saved" in urllib.parse.unquote(r.headers["location"])
+    assert anon.get("/public/v1/events/two-years").status_code == 404                  # saved, still draft
+    studio_post(s, "2026-12-18", action="approve")
+    studio_post(s, "2026-12-18", action="publish")
+    e = anon.get("/public/v1/events/two-years", headers={"Origin": "https://club66.tv"})
+    assert e.status_code == 200 and e.headers["access-control-allow-origin"] == "https://club66.tv"
+    body = e.json()
+    assert body["title"] == "TWO YEARS <b>" and body["series"] == "Friday Sessions" and body["url"].endswith("/live/two-years")
+    assert body["programme"]["music"][0]["name"] == "Kerri Chandler" and body["programme"]["music"][0]["link"] is None
+    raw = e.text
+    for private in ("@", "live/artist", "srt", "ingest", "staff_note", "registration"):
+        assert private not in raw, private
+    assert "access-control-allow-origin" not in anon.get("/public/v1/events", headers={"Origin": "https://evil.example"}).headers
+    page = anon.get("/live/two-years")
+    assert page.status_code == 200 and 'og:title" content="CLUB66 — Friday Sessions · TWO YEARS &lt;b&gt;"' in page.text
+    assert "<b>" not in page.text and "default-src 'none'" in page.headers["content-security-policy"]
+    ics = anon.get("/public/v1/events/two-years.ics").text
+    assert "DTSTART:20261219T030000Z" in ics and "DTEND:20261219T070000Z" in ics
+    # Consent: the link appears only when the contributor allows a public profile.
+    rows(pg, "UPDATE event_registration SET public_profile_ok = true, public_link = 'https://soundcloud.com/kerri' RETURNING 1")
+    assert anon.get("/public/v1/events/two-years").json()["programme"]["music"][0]["link"] == "https://soundcloud.com/kerri"
+    # Moving the time takes it back to draft (off the site) until approved again.
+    studio_post(s, "2026-12-18", action="save", title="TWO YEARS", public_slug="two-years", starts="2026-12-18T20:00",
+                series="Friday Sessions", edition="1")
+    assert anon.get("/public/v1/events/two-years").status_code == 404
+    studio_post(s, "2026-12-18", action="approve"); studio_post(s, "2026-12-18", action="publish")
+    studio_post(s, "2026-12-18", action="withdraw")
+    assert anon.get("/public/v1/events/two-years").status_code == 404
+    # Duplicate: details and graphics, never people, approval or publication.
+    r = studio_post(s, "2026-12-18", action="duplicate")
+    new = r.headers["location"].split("/staff/events/")[1].split("?")[0]
+    d = rows(pg, "SELECT publish_state, title, series, edition, registration_open FROM event WHERE slug = %s", new)[0]
+    assert d == dict(publish_state="draft", title="TWO YEARS", series="Friday Sessions", edition=2, registration_open=False)
+    assert not rows(pg, "SELECT 1 FROM event_registration r JOIN event e ON e.id = r.event_id WHERE e.slug = %s", new)
+    assert len(rows(pg, "SELECT history FROM event WHERE slug = '2026-12-18'")[0]["history"]) >= 6
+
+
+def test_station_state_follows_the_engine_not_the_clock(lenv):
+    client, outbox, pg = lenv
+    rows(pg, "UPDATE event SET publish_state = 'published', approved_at = now(), public_slug = 'now-show', "
+             "starts_at = now() - interval '5 minutes', ends_at = now() + interval '2 hours' RETURNING 1")
+    anon = TestClient(client.app)
+    st = lambda: anon.get("/public/v1/station").json()
+    assert st()["state"] == "starting" and st()["live"] is False                   # scheduled, nothing confirmed
+    rows(pg, "UPDATE event SET starts_at = now() - interval '30 minutes' RETURNING 1")
+    assert st()["state"] == "interrupted"                                          # should be on, not confirmed
+    on = {"output": {"state": "connected"}, "public_output": True, "on_air": {"video": "live/artist-a", "audio": "live/artist-a", "stopped": False},
+          "timeline": {"music": {"current": {"id": "x", "name": "Kerri Chandler"}}, "visual": {"current": {"id": "y", "name": "VJ slot", "credit": "Lumen"}}}}
+    telemetry(client, on)
+    s_ = st()
+    assert s_["state"] == "live" and s_["now"] == {"music": "Kerri Chandler", "visual": "Lumen"} and s_["verified_at"]
+    telemetry(client, {**on, "public_output": False})                              # a private bandwidth test
+    assert st()["state"] == "interrupted"
+    telemetry(client, {**on, "on_air": {**on["on_air"], "stopped": True}})
+    assert st()["live"] is False
+    telemetry(client, on)
+    client.app.state.live["at"] = time.time() - 30                                  # reports went stale
+    assert st()["state"] == "interrupted" and st()["now"] == {"music": None, "visual": None}
+    rows(pg, "UPDATE event SET starts_at = now() - interval '5 hours', ends_at = now() - interval '1 hour' RETURNING 1")
+    assert st()["state"] == "concluded"
+
+
+def test_graphics_packages_are_text_only_versioned_and_need_approval(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    gp = lambda **d: s.post("/staff/graphics", data={"csrf": csrf(s, "/staff/events/2026-12-18"), "event": "2026-12-18", **d},
+                            follow_redirects=False)
+    r = gp(name="Two Years", sub_line="<script>x</script>", card_label="Now playing", intermission="Back soon", accent="red")
+    assert "text only" in urllib.parse.unquote(r.headers["location"]) and not rows(pg, "SELECT 1 FROM graphics_revision")
+    assert "only {title}" in urllib.parse.unquote(gp(name="Two Years", sub_line="{password}", card_label="x", intermission="y").headers["location"])
+    gp(name="Two Years", sub_line="Club66 · {series} · {edition} · {date}", card_label="On air", intermission="Next set soon", accent="red", auto_card_s="15")
+    pid = str(rows(pg, "SELECT id FROM graphics_package")[0]["id"])
+    rows(pg, "UPDATE event SET series = 'Friday Sessions', edition = NULL, starts_at = now() + interval '1 hour', "
+             "publish_state = 'approved', approved_at = now() RETURNING 1")
+    studio_post(s, "2026-12-18", action="save", title="TWO YEARS", public_slug="2026-12-18",
+                starts=(datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M"), package=f"{pid}:1",
+                series="Friday Sessions")
+    rows(pg, "UPDATE event SET publish_state = 'approved', approved_at = now() RETURNING 1")
+    assert telemetry(client, {}).json()["package"] is None                          # revision 1 not approved yet
+    gp(action="approve", package_id=pid, revision="1")
+    pkg = telemetry(client, {}).json()["package"]
+    assert pkg["card_label"] == "On air" and pkg["accent"] == "red" and pkg["auto_card_s"] == 15
+    assert pkg["card_sub"].startswith("Club66 · Friday Sessions · ") and "· ·" not in pkg["card_sub"]   # empty {edition} leaves no gap
+    gp(package_id=pid, sub_line="Changed", card_label="X", intermission="Y")         # revision 2: the event stays on 1
+    assert telemetry(client, {}).json()["package"]["card_label"] == "On air"
+    assert "On air" in s.get("/staff/events/2026-12-18").text

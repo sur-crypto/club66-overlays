@@ -35,7 +35,7 @@
 {% if ev %}
 <h1>{{ ev.title }}</h1>
 <p>{{ ev.starts_at | pt }} · music and visuals are planned independently on one clock ·
-  <a href="/staff?event={{ ev.slug }}">signups</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a></p>
+  <a href="/staff?event={{ ev.slug }}">signups</a> · <a href="/staff/events/{{ ev.slug }}">event details &amp; graphics</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a></p>
 {% if error %}<div class="notice" style="border-color:var(--red)">{{ error }}</div>{% endif %}
 
 {% set t0 = span[0].timestamp() %}{% set t1 = span[1].timestamp() %}{% set w = (t1 - t0) or 1 %}

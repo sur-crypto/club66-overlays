@@ -169,7 +169,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                check_interval_s: float = 0, link_token: str | None = None, engine_host: str | None = None,
                srt_passphrase: str | None = None, mixcloud_token: str | None = None, mixcloud_account: str | None = None,
                mixcloud_pro: bool = False, mixcloud_api: str = "https://api.mixcloud.com",
-               publish_interval_s: float = 0, mixcloud_max_per_artist: int = 0) -> FastAPI:
+               publish_interval_s: float = 0, mixcloud_max_per_artist: int = 0,
+               public_origins: tuple[str, ...] = ("https://club66.tv", "https://www.club66.tv")) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
@@ -801,6 +802,18 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     add_programme_routes(app, SimpleNamespace(db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r),
                                               notify=notify, base_url=base_url, telemetry=lambda: app.state.fresh_telemetry()))
 
+    # ------------------------------------------------------------------ Event Studio and public API (experience addendum)
+    from .studio import add_studio_routes
+    from .public import add_public_routes
+    add_studio_routes(app, SimpleNamespace(db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r)))
+
+    def _public_telemetry():
+        st = app.state.live
+        t = app.state.fresh_telemetry()
+        return (t, time.time() - st["at"]) if t else (None, None)
+    add_public_routes(app, SimpleNamespace(db=db, limiter=limiter, client_ip=client_ip, telemetry=_public_telemetry,
+                                           origins=set(public_origins), base_url=base_url))
+
     # ------------------------------------------------------------------ publishing (brief 08A)
     from .publishing import Mixcloud, add_publishing_routes
     mixcloud = Mixcloud(mixcloud_token, mixcloud_account, mixcloud_pro, mixcloud_api, mixcloud_max_per_artist)
@@ -978,6 +991,7 @@ def app_from_env() -> FastAPI:
         mixcloud_pro=os.environ.get("SYNC_MIXCLOUD_PRO") == "1",
         mixcloud_max_per_artist=int(os.environ.get("SYNC_MIXCLOUD_MAX_PER_ARTIST") or 0),
         publish_interval_s=float(os.environ.get("SYNC_PUBLISH_INTERVAL_S", "30")),
+        public_origins=tuple(o.strip() for o in os.environ.get("SYNC_PUBLIC_ORIGINS", "https://club66.tv,https://www.club66.tv").split(",") if o.strip()),
     )
 
 
