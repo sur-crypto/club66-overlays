@@ -133,6 +133,8 @@
   .src .actions .btn { min-height: 32px; padding: 0 6px; font-size: 9px; letter-spacing: 0.18em; }
   .src .actions.two { grid-template-columns: 1fr 1fr; }
   .src .more { padding: 0 12px 12px; }
+  .src .more.two-more { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .src .more.two-more .btn { min-height: 32px; padding: 0 6px; font-size: 9px; letter-spacing: 0.18em; }
   /* Phone: Stop always within reach */
   .dock { display: none; }
 
@@ -360,9 +362,19 @@ function label(channel) {
   const s = S && S.sources[channel]; return s ? (s.artist ? `${s.artist} \u00b7 ${s.label}` : s.label) : channel;
 }
 
+function hms(t) {
+  if (t == null) return '';
+  t = Math.round(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
 function health(id, s, e) {
   if (e.killed_sources.includes(id)) return ['bad', 'Killed · blocked until allowed'];
   if (!s.running) return ['', 'Stopped'];
+  if (s.kind === 'file' && s.phase) {
+    if (s.phase === 'cued') return ['ok', 'Cued' + (s.duration_s ? ' · ' + hms(s.duration_s) : '') + (s.has_video ? '' : ' · sound only')];
+    if (s.phase === 'playing') return ['ok', `Playing ${hms(s.position_s)}` + (s.duration_s ? ` of ${hms(s.duration_s)}` : '')];
+    return ['warn', 'Ended'];
+  }
   const v = s.video_age_s, a = s.audio_age_s;
   if (v === null && a === null) return [s.kind === 'live' ? '' : 'warn', s.kind === 'live' ? 'Waiting for artist' : 'Starting'];
   if ((v !== null && v > 2) || (a !== null && a > 2)) return ['warn', 'Signal lost'];
@@ -377,10 +389,13 @@ function buildCard(id, s) {
     <div class="thumb"><img alt=""><div class="none">No picture</div><div class="badges"></div></div>
     <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="status"><span class="dot"></span><span class="st"></span></div>
       ${s.can_name ? '<label class="artist"><input type="text" maxlength="80" placeholder="Artist name" aria-label="Artist name for ' + esc(s.label) + '"><span class="saved">Saved</span></label>' : ''}</div>
-    <div class="actions${safe ? ' two' : ''}">${safe
+    <div class="actions${safe || (s.kind === 'file' && !s.has_video) ? ' two' : ''}">${safe
       ? '<button class="btn" data-a="cut">Cut to slate</button><button class="btn" data-a="mute">Silence</button>'
+      : s.kind === 'file' && !s.has_video
+      ? '<button class="btn primary" data-a="withvis" title="Its sound, with the visuals as the picture">Play with visuals</button><button class="btn" data-a="audio">Sound</button>'
       : '<button class="btn primary" data-a="take">Take</button><button class="btn" data-a="video">Picture</button><button class="btn" data-a="audio">Sound</button>'}</div>
-    ${s.kind === 'live' ? '<div class="more"><button class="btn danger block" data-a="kill">Kill</button></div>' : ''}`;
+    ${s.kind === 'live' ? '<div class="more"><button class="btn danger block" data-a="kill">Kill</button></div>' : ''}
+    ${s.kind === 'file' ? '<div class="more two-more"><button class="btn" data-a="cue" title="Back to the start, ready to play">Cue from start</button><button class="btn danger" data-a="kill">Kill</button></div>' : ''}`;
   el.querySelector('.name').textContent = s.label;
   const inp = el.querySelector('.artist input');
   if (inp) {
@@ -396,6 +411,9 @@ function buildCard(id, s) {
     const b = ev.target.closest('button'); if (!b || b.disabled) return;
     const a = b.dataset.a;
     if (a === 'take') send('take_source', id);
+    if (a === 'withvis') send('select_audio', id).then(() => send('select_video', 'visual:player'));
+    if (a === 'cue') fetch('/source/' + encodeURIComponent(id) + '/cue', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token } })
+      .then(r => r.json()).then(b => toast(b.ok ? 'Cued from the start · ' + label(id) : 'Refused: ' + b.error, !b.ok)).catch(() => toast('Engine not responding', true));
     if (a === 'video') send('select_video', id);
     if (a === 'audio') send('select_audio', id);
     if (a === 'cut') send('cut_video');
@@ -478,7 +496,7 @@ function render() {
     const k = el.querySelector('[data-a="kill"], [data-a="reauth"]');
     if (k && !k.dataset.armed) {
       k.dataset.a = killed ? 'reauth' : 'kill'; k.textContent = killed ? 'Allow again' : 'Kill';
-      k.className = 'btn block ' + (killed ? '' : 'danger');
+      k.className = 'btn ' + (k.parentElement.classList.contains('two-more') ? '' : 'block ') + (killed ? '' : 'danger');
     }
   }
 }

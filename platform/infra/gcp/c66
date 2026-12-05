@@ -16,6 +16,7 @@
 #   c66 vis-cue <clip>         play this clip now (switches to manual)
 #   c66 vis-on                 visuals become the picture    c66 vis-kill | vis-allow
 #   c66 output                 connection to Twitch          c66 reconnect   try again after it gave up
+#   c66 cue file:<name>        recorded set back to its start (not while on air); taking it plays it from the top
 #   c66 audit                  command log
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -84,5 +85,10 @@ t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/output/reconnect", 
 try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
 except urllib.error.HTTPError as e: b=json.loads(e.read())
 print(("OK  reconnecting" if b.get("ok") else "REFUSED  " + (b.get("error") or "output is stopped: use c66 resume")))' "$url" ;;
-  *) sed -n '2,19p' "$0"; exit 2 ;;
+  cue) club66_secret club66-operator-token | python3 -c 'import json,sys,urllib.request,urllib.parse
+t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/source/"+urllib.parse.quote(sys.argv[2], safe="")+"/cue", data=b"{}", method="POST", headers={"Authorization":"Bearer "+t})
+try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
+except urllib.error.HTTPError as e: b=json.loads(e.read())
+print("OK  cued from the start" if b.get("ok") else "REFUSED  " + b.get("error", ""))' "$url" "$2" ;;
+  *) sed -n '2,20p' "$0"; exit 2 ;;
 esac

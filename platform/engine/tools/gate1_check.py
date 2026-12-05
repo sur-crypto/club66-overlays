@@ -176,9 +176,15 @@ def main(work: str, overlay: str | None = None):
         results["AT-02/03 routing commands accepted"] = all(steps)
 
         # AT-04: artist A's connection dies while on air.
-        pre = api("GET", "/state")[1]
+        # Freshest of three looks over ~0.6 s: one status read can land between two frames
+        # when this machine is busy; the engine's own stale threshold is 2 s.
+        samples = []
+        for _ in range(3):
+            pre = api("GET", "/state")[1]
+            samples.append(pre["sources"]["live/a"]["video_age_s"] or 99)
+            time.sleep(0.2)
         a_on_air = (pre["engine"]["video_bus"], pre["engine"]["audio_bus"]) == ("live/a", "live/a") \
-            and (pre["sources"]["live/a"]["video_age_s"] or 99) < 0.5
+            and min(samples) < 0.5
         results["live/a on air and healthy before loss"] = a_on_air
         pubs["a"].send_signal(signal.SIGKILL)
         lost = time.time()

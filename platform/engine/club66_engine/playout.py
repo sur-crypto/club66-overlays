@@ -114,6 +114,7 @@ class Source:
         self.video_channel = video_channel or sid
         self.audio_channel = audio_channel or sid
         self.has_audio = True
+        self.has_video = True
         self.description = description
         self.loop_file = loop_file
         self.pipeline: Gst.Pipeline | None = None
@@ -123,7 +124,7 @@ class Source:
         self.stopped = False
         self.thumb: bytes | None = None
 
-    def start(self) -> None:
+    def start(self, target=None) -> None:
         self.stopped = False
         self.pipeline = Gst.parse_launch(self.description)
         for el_name, props in self.element_props.items():
@@ -140,7 +141,7 @@ class Source:
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message", self._on_message)
-        self.pipeline.set_state(Gst.State.PLAYING)
+        self.pipeline.set_state(target or Gst.State.PLAYING)
 
     def _mark(self, attr):
         def probe(pad, info):
@@ -246,6 +247,91 @@ def file_source(sid: str, path: str, kind: str = "file", label: str | None = Non
         f"d. ! audio/x-raw ! queue ! identity name=atap ! {a}"
     )
     return Source(sid, desc, kind, label or sid.split(":", 1)[-1], loop_file=True)
+
+
+class RecordedSource(Source):
+    """A recorded set: cued at its first frame, played once from the top when taken.
+
+    It does not run until it is taken, so taking it always starts the set at the beginning
+    (not wherever a loop happened to be). At the end it stops; the watchdog then falls back
+    to the safe sound and picture as for any lost input. Sound-only files (WAV, MP3, FLAC)
+    have no picture bus: they play with whatever picture is on air, normally the visuals.
+    """
+
+    def __init__(self, sid: str, path: str, label: str):
+        from gi.repository import GstPbutils
+        uri = Path(path).resolve().as_uri()
+        try:
+            info = GstPbutils.Discoverer.new(10 * Gst.SECOND).discover_uri(uri)
+            has_video = bool(info.get_video_streams())
+            has_audio = bool(info.get_audio_streams())
+            duration = info.get_duration() / Gst.SECOND if info.get_duration() else None
+        except GLib.Error as e:
+            raise SystemExit(f"{path}: cannot read this file ({e.message})")
+        if not has_audio and not has_video:
+            raise SystemExit(f"{path}: no sound or picture found")
+        v, a = _sinks(sid)
+        desc = f"uridecodebin uri={uri} name=d "
+        if has_video:
+            desc += f"d. ! video/x-raw ! queue ! identity name=vtap ! {v} "
+        if has_audio:
+            desc += f"d. ! audio/x-raw ! queue ! identity name=atap ! {a} "
+        super().__init__(sid, desc, "file", label)
+        self.has_video, self.has_audio, self.duration = has_video, has_audio, duration
+        self.phase = "cued"          # cued | playing | ended
+
+    def start(self, target=None) -> None:
+        super().start(target or Gst.State.PAUSED)      # prerolled at the first frame
+        self.phase = "cued"
+
+    def play_from_start(self) -> None:
+        if self.pipeline is None:
+            self.start()
+        self.pipeline.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+        self.pipeline.set_state(Gst.State.PLAYING)
+        self.phase = "playing"
+        now = time.monotonic()                         # starting is not a lost signal
+        self.last_audio = now if self.has_audio else 0.0
+        self.last_video = now if self.has_video else 0.0
+
+    def ensure_playing(self) -> None:
+        if self.phase != "playing" and not self.stopped:
+            self.play_from_start()
+
+    def cue(self) -> None:
+        """Back to the first frame, paused."""
+        if self.pipeline is None:
+            self.start()
+        self.pipeline.set_state(Gst.State.PAUSED)
+        self.pipeline.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+        self.phase = "cued"
+
+    def position(self) -> float | None:
+        if self.pipeline is None:
+            return None
+        ok, pos = self.pipeline.query_position(Gst.Format.TIME)
+        return round(pos / Gst.SECOND, 1) if ok and pos >= 0 else None
+
+    def _on_message(self, bus, msg):
+        if msg.type == Gst.MessageType.EOS:
+            log.info("recorded set %s ended", self.sid)
+            self.phase = "ended"
+            self.last_audio = self.last_video = 0.0      # nothing more is coming: fall back now
+            return
+        if msg.type == Gst.MessageType.ERROR:
+            err, _ = msg.parse_error()
+            log.warning("recorded set %s error: %s; cueing it again", self.sid, err.message)
+            self.phase = "ended"
+            self.last_audio = self.last_video = 0.0
+            GLib.idle_add(lambda: (self.stop(), self.start(), False)[2])
+            return
+
+    def health(self, now: float) -> dict:
+        h = super().health(now)
+        h.update(phase=self.phase, position_s=self.position() if self.phase == "playing" else
+                 (0.0 if self.phase == "cued" else None),
+                 duration_s=round(self.duration, 1) if self.duration else None, has_video=self.has_video)
+        return h
 
 
 class VisualPlayer(Source):
@@ -456,6 +542,14 @@ class Programme:
     def start(self):
         self.pipeline.set_state(Gst.State.PLAYING)
 
+    def force_keyframe(self) -> None:
+        """Next encoded frame is a keyframe, so output that resumes after a gap decodes cleanly at once
+        (otherwise players show the last picture before the gap until the next scheduled keyframe)."""
+        gi.require_version("GstVideo", "1.0")
+        from gi.repository import GstVideo
+        ev = GstVideo.video_event_new_upstream_force_key_unit(Gst.CLOCK_TIME_NONE, True, 0)
+        self.pipeline.get_by_name("enc").get_static_pad("src").send_event(ev)
+
     def stop(self):
         self.pipeline.send_event(Gst.Event.new_eos())
         bus = self.pipeline.get_bus()
@@ -478,7 +572,8 @@ class OutputRelay:
     CONNECT_S = 20         # no data accepted within this long: treat as a failed attempt
     STALL_S = 15           # connected, but nothing more sent for this long: treat as dropped
 
-    def __init__(self, location: str, max_attempts: int = 10):
+    def __init__(self, location: str, max_attempts: int = 10, want_keyframe=lambda: None):
+        self.want_keyframe = want_keyframe
         self.location = location
         self.max_attempts = max_attempts
         self.caps = None
@@ -541,8 +636,10 @@ class OutputRelay:
         # Connecting happens on the sink's own thread: the main loop (and Stop) never waits on the network.
         if p.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             self._dropped("could not start the output")
-        elif self._tick_id is None:
-            self._tick_id = GLib.timeout_add(1000, self._tick)
+        else:
+            self.want_keyframe()                 # start the new connection without waiting up to 2 s
+            if self._tick_id is None:
+                self._tick_id = GLib.timeout_add(1000, self._tick)
         return False
 
     def _tick(self):
@@ -656,7 +753,8 @@ class Worker:
         self.sources = {s.sid: s for s in sources}
         self.by_channel = {}
         for s in sources:
-            self.by_channel[s.video_channel] = s
+            if s.has_video:
+                self.by_channel[s.video_channel] = s
             if s.has_audio:
                 self.by_channel[s.audio_channel] = s
         # One redrawable artist card per input that can carry an artist (live and recorded).
@@ -671,11 +769,11 @@ class Worker:
         self.auto_card_s = auto_card_s
         self.state_dir = state_dir
         self._auto_card: tuple[str, float] | None = None   # (graphic id, when shown) for the auto-hide timer
-        self.vchannels = {s.video_channel for s in sources}
+        self.vchannels = {s.video_channel for s in sources if s.has_video}
         self.achannels = {s.audio_channel for s in sources if s.has_audio}
         self.audit: list[dict] = []
         self.engine = Engine(purge_buffer=self._purge, audit=self._audit)
-        self.programme = Programme([s.video_channel for s in sources],
+        self.programme = Programme([s.video_channel for s in sources if s.has_video],
                                    [s.audio_channel for s in sources if s.has_audio], output, graphics, preset)
         self.operator_token = operator_token
         self.audio_fallback = audio_fallback
@@ -689,7 +787,7 @@ class Worker:
         self.relay = None
         tap = self.programme.pipeline.get_by_name("outtap")
         if tap is not None:
-            self.relay = OutputRelay(output, reconnect_attempts)
+            self.relay = OutputRelay(output, reconnect_attempts, want_keyframe=self.programme.force_keyframe)
             tap.connect("new-sample", lambda sink: (self.relay.push(sink.emit("pull-sample")), Gst.FlowReturn.OK)[1])
         # Visual programming: library, selector and a log of why each clip was chosen.
         self.destination_id = destination_id
@@ -717,7 +815,7 @@ class Worker:
     # -- engine hooks
     def _purge(self, sid: str) -> None:
         src = self.by_channel.get(sid)
-        if src is not None and src.kind in ("live", "visual"):
+        if src is not None and src.kind in ("live", "visual", "file"):
             src.stop()      # drops its pipeline, and with it any picture still buffered
 
     def _audit(self, cmd, before, after, ack) -> None:
@@ -744,6 +842,10 @@ class Worker:
                 cmd = replace(cmd, value=now.asset, next_asset=nxt.asset if nxt else None)
                 self._log_selection(now, "skip")
             ack = self.engine.apply(cmd)
+            rec = self.sources.get(cmd.source) if cmd.op in (Op.TAKE_SOURCE, Op.SELECT_AUDIO, Op.SELECT_VIDEO) else None
+            if ack.accepted and not ack.duplicate and isinstance(rec, RecordedSource) and rec.phase != "playing":
+                rec.last_audio = rec.last_video = time.monotonic()   # grace until it starts (on the main loop)
+                GLib.idle_add(lambda r=rec: (r.ensure_playing(), False)[1])
             if ack.accepted and not ack.duplicate:
                 if cmd.op is Op.REAUTHORIZE_SOURCE and cmd.source in self.sources:
                     GLib.idle_add(self._restart_source, cmd.source)
@@ -758,6 +860,8 @@ class Worker:
             self.relay.stop()                  # close the connection, not just send nothing
         elif self.relay is not None and cmd.op is Op.RESUME:
             self.relay.resume()
+        if cmd.op is Op.RESUME:
+            self.programme.force_keyframe()
         if cmd.op in (Op.STOP_ALL_OUTPUT, Op.RESUME) and self.state_dir:
             flag = self.state_dir / "output-stopped"
             try:
@@ -824,6 +928,8 @@ class Worker:
             return f"unknown source {cmd.source}"
         # Each bus only accepts sources that carry it (the slate's sound is safe:silence).
         if cmd.op is Op.TAKE_SOURCE and not (cmd.source in self.vchannels and cmd.source in self.achannels):
+            if isinstance(self.sources.get(cmd.source), RecordedSource):
+                return f"{cmd.source} is sound only: take its sound, with the visuals as the picture"
             return f"{cmd.source} is not a single source; use cut_video / mute_audio"
         if cmd.op is Op.SELECT_VIDEO and cmd.source not in self.vchannels:
             return f"{cmd.source} has no picture"
@@ -1118,6 +1224,18 @@ def _handler(worker: Worker):
                 done.wait(5)
                 return self._send(200 if result.get("ok") else 409,
                                   {"ok": bool(result.get("ok")), "output": worker.relay.status()})
+            if self.path.startswith("/source/") and self.path.endswith("/cue"):
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                sid = urllib.parse.unquote(self.path[len("/source/"):-len("/cue")])
+                src = worker.sources.get(sid)
+                if not isinstance(src, RecordedSource):
+                    return self._send(404, {"error": "not a recorded set"})
+                st = worker.engine.state
+                if sid in (st.audio_bus, st.video_bus):
+                    return self._send(409, {"error": "on air: take something else first"})
+                GLib.idle_add(lambda: (src.cue(), False)[1])
+                return self._send(200, {"ok": True})
             if self.path != "/command":
                 return self._send(404, {"error": "not found"})
             try:
@@ -1223,7 +1341,7 @@ def main(argv=None):
         sources.append(srt_source(f"live/{name}", int(port), passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE")))
     for spec in args.file:
         name, path = spec.split("=", 1)
-        sources.append(file_source(f"file:{name}", path, "file", f"Recorded \u00b7 {name}"))
+        sources.append(RecordedSource(f"file:{name}", path, f"Recorded \u00b7 {name}"))
     test = os.environ.get("TWITCH_BANDWIDTH_TEST")
     destination = ("Twitch · bandwidth test" if test not in (None, "0") else
                    "Twitch · LIVE" if test == "0" else
