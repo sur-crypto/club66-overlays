@@ -35,7 +35,8 @@ import threading
 import time
 import urllib.parse
 import uuid
-from dataclasses import asdict
+import sys
+from dataclasses import asdict, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -44,7 +45,7 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst  # noqa: E402
 
-from .state import SAFE_AUDIO, SAFE_VIDEO, Ack, Command, Engine, Op, Origin, Output  # noqa: E402
+from .state import SAFE_AUDIO, SAFE_VIDEO, Ack, Command, Engine, Mode, Op, Origin, Output  # noqa: E402
 
 log = logging.getLogger("club66.playout")
 
@@ -267,6 +268,7 @@ class Programme:
         self.preview: bytes | None = None
         self.started = time.monotonic()
         self.graphics = graphics
+        self.on_fatal = lambda reason: None
 
         vbranches = "".join(
             f"intervideosrc channel=\"{c}\" timeout=1000000000 ! {BUS_VIDEO} ! "
@@ -284,7 +286,10 @@ class Programme:
                 from .cards import CANVAS_W, CANVAS_H
                 # Redrawable: each new card image replaces the frozen frame without touching the pipeline.
                 head = (f"appsrc name=gfx{k} format=time is-live=false "
-                        f"caps=video/x-raw,format=RGBA,width={CANVAS_W},height={CANVAS_H},framerate=0/1 ! ")
+                        f"caps=video/x-raw,format=RGBA,width={CANVAS_W},height={CANVAS_H},framerate=0/1,"
+                        # Fully specified, as pngdec's caps are: without interlace-mode the compositor can
+                        # refuse them at start-up (not-negotiated), which stalls the whole programme.
+                        f"pixel-aspect-ratio=1/1,interlace-mode=progressive ! ")
             else:
                 head = f"filesrc location=\"{g.path}\" ! pngdec ! "
             return (head + f"videoconvert ! video/x-raw,format=AYUV ! imagefreeze is-live=true allow-replace=true ! "
@@ -325,6 +330,10 @@ class Programme:
             g.pad.set_property("alpha", 0.0)
             if g.kind == "card":
                 g.appsrc = self.pipeline.get_by_name(f"gfx{k}")
+                # Queue a blank frame before the pipeline starts, so the layer negotiates with the
+                # rest of the pipeline at start-up rather than racing it.
+                from .cards import CANVAS_W, CANVAS_H
+                self.set_card(g, bytes(CANVAS_W * CANVAS_H * 4))
         peer = lambda q: self.pipeline.get_by_name(q).get_static_pad("src").get_peer()
         self.vpads = {c: peer(f"vq{i}") for i, c in enumerate(vchannels)}
         self.apads = {c: peer(f"aq{i}") for i, c in enumerate(achannels)}
@@ -359,6 +368,7 @@ class Programme:
         elif msg.type == Gst.MessageType.ERROR:
             err, dbg = msg.parse_error()
             log.error("programme error: %s (%s)", err.message, dbg)
+            self.on_fatal(f"programme error: {err.message}")
         elif msg.type == Gst.MessageType.WARNING:
             w, _ = msg.parse_warning()
             log.warning("programme warning: %s", w.message)
@@ -427,6 +437,22 @@ class Worker:
         self.lock = threading.Lock()
         self._fps = collections.deque(maxlen=12)
         self._cpu = collections.deque(maxlen=12)
+        self.fatal: str | None = None
+        self.programme.on_fatal = self._fatal
+        self._last_frames, self._last_progress = 0, time.monotonic()
+        # A latched stop survives an engine restart: the spec forbids automatic reconnection after STOP.
+        if self.state_dir and (self.state_dir / "output-stopped").exists():
+            self.engine.state = replace(self.engine.state, output=Output.STOPPED_LATCHED, mode=Mode.MANUAL)
+            log.warning("output was stopped before this restart: staying stopped until an authorized RESUME")
+
+    STALL_S = 5.0
+
+    def _fatal(self, reason: str):
+        """The programme output is broken: exit so the service manager restarts the engine on safe output."""
+        if self.fatal is None:
+            self.fatal = reason
+            log.critical("%s; exiting so the engine is restarted on the safe slate", reason)
+            GLib.idle_add(self._loop.quit)
 
     # -- engine hooks
     def _purge(self, sid: str) -> None:
@@ -463,6 +489,12 @@ class Worker:
     # -- follow-ups that issue further commands (run on the main loop, never inside submit)
     def _after(self, cmd: Command):
         s = self.engine.state
+        if cmd.op in (Op.STOP_ALL_OUTPUT, Op.RESUME) and self.state_dir:
+            flag = self.state_dir / "output-stopped"
+            try:
+                flag.touch() if cmd.op is Op.STOP_ALL_OUTPUT else flag.unlink(missing_ok=True)
+            except OSError as e:
+                log.warning("could not record stop state: %s", e)
         if cmd.op is Op.SET_ARTIST:
             self._draw_card(cmd.source)
             self._save_artists()
@@ -546,6 +578,12 @@ class Worker:
     def _watchdog(self):
         now = time.monotonic()
         self._fps.append((now, self.programme.frames))
+        # Stall: the encoder has produced nothing for STALL_S (after a start-up grace period).
+        if self.programme.frames != self._last_frames:
+            self._last_frames, self._last_progress = self.programme.frames, now
+        elif now - self.programme.started > 10 and now - self._last_progress > self.STALL_S:
+            self._fatal(f"programme stalled: no frames for {now - self._last_progress:.0f} s")
+            return False
         t = os.times()
         self._cpu.append((now, t.user + t.system))
         s = self.engine.state
@@ -602,12 +640,6 @@ class Worker:
         for s in self.sources.values():
             s.start()
         self.programme.start()
-        if self.cards_ok:
-            from .cards import CANVAS_W, CANVAS_H
-            blank = bytes(CANVAS_W * CANVAS_H * 4)
-            for g in self.graphics.values():
-                if g.kind == "card":
-                    self.programme.set_card(g, blank)
         self._sync()
         GLib.idle_add(self._load_artists)
         GLib.timeout_add(500, self._watchdog)
@@ -623,6 +655,8 @@ class Worker:
             self.programme.stop()
             for s in self.sources.values():
                 s.stop()
+        if self.fatal:
+            sys.exit(1)
 
     def shutdown(self):
         GLib.idle_add(self._loop.quit)
