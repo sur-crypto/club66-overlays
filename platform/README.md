@@ -15,6 +15,7 @@ station IDs and intermissions.
 | `engine/club66_engine/playout.py` | **Gate I playout engine**: SRT live inputs, looped files, station loop, safe slate, separate audio/video selectors, overlay compositing, persistent 1080p30 encoder, watchdog fallback, HTTP control | runs; `engine/tools/gate1_check.py` passes end to end ([results](docs/gate-1.md)) |
 | `engine/tools/render_overlay.mjs` | Renders a repo-root overlay page to a transparent PNG for the compositor | works |
 | `engine/Dockerfile` | Engine image for the server | written, not built |
+| `infra/gcp/` + `docs/gcp-setup.md` | Google Cloud setup: install script, systemd service, Secret Manager start script, `c66` operator command | start script, `c66` and RTMP output tested locally; not yet run on Google Cloud |
 | `engine/club66_engine/state.py` | Engine state and safety rules (independent A/V buses, kill, latched stop, manual override, sponsor layer) | built, tested |
 | `control/club66_control/events.py` | Programme event lifecycle, conflict check | built, tested |
 | `control/club66_control/rights.py` | Rights matrix, destination policies, fail-closed | built, tested |
@@ -58,7 +59,7 @@ Eight-hour soak (AT-09), simulated incidents, security review, roles, runbook, t
 
 ## Needed from the director before Gate I can finish
 
-- **Hosting account** (the one hard blocker now) for the always-on engine (a Linux VM with enough CPU for x264 1080p30, or a GPU instance). It must be a CLUB66-owned account (AT-10).
+- **Google Cloud account** under CLUB66 (decided), set up per [docs/gcp-setup.md](docs/gcp-setup.md).
 - **Twitch stream key** (you have it): put it in the server's secret manager, never in chat or Drive. The first run uses `?bandwidthtest=true`, so nothing goes public.
 - **Station slate and backup loop**: which existing assets are the safe slate and the continuity loop.
 - **Twitch DJ Program status** for the CLUB66 channel, and whether guest DJs are covered (§11, §14).

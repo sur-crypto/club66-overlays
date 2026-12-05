@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Operator command line for the engine on this machine.
+#   c66 state                  confirmed engine state, source health, audio level
+#   c66 take <source>          audio + video from one source (live/artist-a, file:set1, station:loop)
+#   c66 audio <source>         audio only          c66 video <source>   picture only
+#   c66 mute | c66 cut         safe silence / safe slate
+#   c66 kill <source>          remove a source from air and block it   c66 reauth <source>
+#   c66 stop                   STOP ALL OUTPUT (latched)               c66 resume
+#   c66 manual | c66 auto      automation mode
+#   c66 audit                  command log
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+# shellcheck source=secrets.sh
+source "$here/secrets.sh"
+url="http://127.0.0.1:${CLUB66_PORT:-8700}"
+
+send() {  # op [source] [value]
+  local body
+  body="$(python3 -c 'import json,sys; o={"op":sys.argv[1],"actor":sys.argv[4],"source":sys.argv[2] or None,"value":sys.argv[3] or None}; print(json.dumps(o))' \
+    "$1" "${2:-}" "${3:-}" "${SUDO_USER:-${USER:-$(id -un)}}")"
+  club66_secret club66-operator-token | python3 -c '
+import json, sys, urllib.request, urllib.error
+token = sys.stdin.read()
+req = urllib.request.Request(sys.argv[1] + "/command", data=sys.argv[2].encode(), method="POST",
+                             headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+try:
+    r = urllib.request.urlopen(req, timeout=5); body = json.loads(r.read())
+except urllib.error.HTTPError as e:
+    body = json.loads(e.read())
+s = body["state"]
+print(("OK  " if body["accepted"] else "REFUSED  ") + (body.get("reason") or ""))
+print("on air: video={video_bus} audio={audio_bus} output={output} mode={mode} killed={killed_sources}".format(**s))
+sys.exit(0 if body["accepted"] else 1)' "$url" "$body"
+}
+
+case "${1:-state}" in
+  state)  curl -sf "$url/state" | python3 -m json.tool ;;
+  audit)  curl -sf "$url/audit" | python3 -m json.tool ;;
+  take)   send take_source "$2" ;;
+  audio)  send select_audio "$2" ;;
+  video)  send select_video "$2" ;;
+  mute)   send mute_audio ;;
+  cut)    send cut_video ;;
+  kill)   send kill_source "$2" ;;
+  reauth) send reauthorize_source "$2" ;;
+  stop)   send stop_all_output ;;
+  resume) send resume ;;
+  manual) send set_mode "" manual ;;
+  auto)   send set_mode "" auto ;;
+  *) sed -n '2,11p' "$0"; exit 2 ;;
+esac

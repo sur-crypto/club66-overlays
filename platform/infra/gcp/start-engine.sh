@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Starts the CLUB66 engine with secrets from Secret Manager. Run by systemd (club66-engine.service).
+# Settings come from /etc/club66/engine.env.
+set -euo pipefail
+set +x  # never trace: this script handles the stream key
+
+here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=secrets.sh
+source "$here/secrets.sh"
+
+CLUB66_OPERATOR_TOKEN="$(club66_secret club66-operator-token)"
+CLUB66_SRT_PASSPHRASE="$(club66_secret club66-srt-passphrase)"
+key="$(club66_secret twitch-stream-key)"
+[ -n "$CLUB66_OPERATOR_TOKEN" ] && [ -n "$CLUB66_SRT_PASSPHRASE" ] && [ -n "$key" ] || {
+  echo "missing secret: check Secret Manager names and the VM service account's access" >&2
+  exit 1
+}
+
+# Fail closed: unless explicitly turned off, Twitch receives a bandwidth test that is not broadcast.
+if [ "${TWITCH_BANDWIDTH_TEST:-1}" != "0" ]; then
+  key="${key}?bandwidthtest=true"
+  echo "Twitch output: BANDWIDTH TEST (not public)"
+else
+  echo "Twitch output: LIVE (public)"
+fi
+CLUB66_OUTPUT="${TWITCH_SCHEME:-rtmps}://${TWITCH_INGEST:-ingest.global-contribute.live-video.net}:${TWITCH_PORT:-443}/app/${key}"
+unset key
+export CLUB66_OPERATOR_TOKEN CLUB66_SRT_PASSPHRASE CLUB66_OUTPUT
+
+cd "$here/../../engine"
+# shellcheck disable=SC2086  # CLUB66_ENGINE_ARGS is intentionally word-split
+exec python3 -m club66_engine.playout \
+  --srt artist-a=9001 --srt artist-b=9002 \
+  --port 8700 --preset "${X264_PRESET:-veryfast}" \
+  ${CLUB66_ENGINE_ARGS:-}

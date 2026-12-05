@@ -1,0 +1,21 @@
+[Unit]
+Description=CLUB66 broadcast engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=club66
+Group=club66
+EnvironmentFile=/etc/club66/engine.env
+ExecStart=/opt/club66/platform/infra/gcp/start-engine.sh
+# A restarted engine comes up on the safe slate with no source restored (spec AT-07).
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/club66
+
+[Install]
+WantedBy=multi-user.target

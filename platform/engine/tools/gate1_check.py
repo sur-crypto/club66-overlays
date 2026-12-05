@@ -12,7 +12,7 @@ without restarting the encoder), AT-03 (visual override keeps music), AT-04
 (input loss -> fallback), AT-05/06 at logic level on the real pipeline (kill,
 latched stop, explicit resume restores nothing).
 
-usage: python3 gate1_check.py <workdir> <overlay.png>
+usage: python3 gate1_check.py <workdir> [overlay.png]
 Needs: gst-launch-1.0, ffmpeg/ffprobe, numpy; engine runs on /usr/bin/python3.12 (python3-gi).
 """
 
@@ -112,7 +112,7 @@ def nearest_tone(hz, rms):
     return min(TONES, key=lambda k: abs(TONES[k] - hz))
 
 
-def main(work: str, overlay: str):
+def main(work: str, overlay: str | None = None):
     w = Path(work)
     w.mkdir(parents=True, exist_ok=True)
     flv = w / "programme.flv"
@@ -123,7 +123,7 @@ def main(work: str, overlay: str):
     engine = subprocess.Popen([
         "/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(flv), "--port", str(PORT),
         "--srt", "a=9101", "--srt", "b=9102", "--file", f"set1={w/'set1.mp4'}",
-        "--station-loop", str(w / "loop.mp4"), "--overlay", overlay,
+        "--station-loop", str(w / "loop.mp4"), *(["--overlay", overlay] if overlay else []),
     ], env=env, stdout=open(w / "engine.log", "w"), stderr=subprocess.STDOUT)
     pubs = {}
     marks: list[tuple[float, str, str]] = []   # (programme time, expected video, expected audio)

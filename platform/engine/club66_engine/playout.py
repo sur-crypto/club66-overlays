@@ -64,8 +64,11 @@ class Source:
     """One input with its own pipeline and health tracking."""
 
     def __init__(self, sid: str, description: str, loop_file: bool = False,
-                 video_channel: str | None = None, audio_channel: str | None = None):
+                 video_channel: str | None = None, audio_channel: str | None = None,
+                 element_props: dict[str, dict[str, str]] | None = None):
         self.sid = sid
+        # Set after parsing so secrets never pass through the launch-string parser.
+        self.element_props = element_props or {}
         self.video_channel = video_channel or sid
         self.audio_channel = audio_channel or sid
         self.description = description
@@ -79,6 +82,10 @@ class Source:
     def start(self) -> None:
         self.stopped = False
         self.pipeline = Gst.parse_launch(self.description)
+        for el_name, props in self.element_props.items():
+            el = self.pipeline.get_by_name(el_name)
+            for k, v in props.items():
+                Gst.util_set_object_arg(el, k, v)
         for name, attr in (("vtap", "last_video"), ("atap", "last_audio")):
             el = self.pipeline.get_by_name(name)
             if el is not None:
@@ -162,15 +169,22 @@ def station_loop_source(path: str | None) -> Source:
     return Source(STATION_LOOP, desc)
 
 
-def srt_source(sid: str, port: int, latency_ms: int = 200) -> Source:
+def srt_source(sid: str, port: int, latency_ms: int = 200, passphrase: str | None = None) -> Source:
+    """SRT listener. With a passphrase, only senders using the same passphrase
+    (AES-128) can connect; others are refused during the handshake."""
     v, a = _sinks(sid)
+    props = {}
+    if passphrase:
+        if not 10 <= len(passphrase) <= 79:
+            raise SystemExit("CLUB66_SRT_PASSPHRASE must be 10-79 characters")
+        props = {"srt": {"passphrase": passphrase, "pbkeylen": "16"}}
     desc = (
-        f"srtsrc uri=\"srt://0.0.0.0:{port}?mode=listener\" latency={latency_ms} wait-for-connection=true ! "
+        f"srtsrc name=srt uri=\"srt://0.0.0.0:{port}?mode=listener\" latency={latency_ms} wait-for-connection=true ! "
         f"queue ! decodebin name=d "
         f"d. ! video/x-raw ! queue ! identity name=vtap ! {v} "
         f"d. ! audio/x-raw ! queue ! identity name=atap ! {a}"
     )
-    return Source(sid, desc)
+    return Source(sid, desc, element_props=props)
 
 
 def file_source(sid: str, path: str) -> Source:
@@ -207,12 +221,15 @@ class Programme:
         if overlay_png:
             overlay = (
                 f"filesrc location={overlay_png} ! pngdec ! imagefreeze is-live=true ! videoconvert ! "
-                f"videoscale ! video/x-raw,format=AYUV,width={W},height={H},framerate={FPS}/1 ! comp.sink_1 "
+                f"videoscale ! video/x-raw,format=AYUV,width={W},height={H},framerate={FPS}/1 ! comp.sink_2 "
             )
         sink = self._sink(output)
         desc = (
             f"input-selector name=vsel sync-streams=false cache-buffers=false ! "
-            f"videoconvert ! videoscale ! videorate ! {VIDEO_CAPS},format=AYUV ! comp.sink_0 "
+            f"videoconvert ! videoscale ! videorate ! {VIDEO_CAPS},format=AYUV ! comp.sink_1 "
+            # Live black base layer (sink_0): keeps the compositor on the pipeline clock, so
+            # programme video stays in time with audio whether or not an overlay is loaded.
+            f"videotestsrc is-live=true pattern=black ! {VIDEO_CAPS},format=AYUV ! comp.sink_0 "
             f"compositor name=comp background=black ! videoconvert ! {VIDEO_CAPS},format=I420 ! "
             f"identity name=ftap ! "
             f"x264enc name=enc bitrate=4500 speed-preset={preset} tune=zerolatency key-int-max={FPS * 2} "
@@ -228,7 +245,13 @@ class Programme:
         self.vsel = self.pipeline.get_by_name("vsel")
         self.asel = self.pipeline.get_by_name("asel")
         self.gate = self.pipeline.get_by_name("gate")
-        self.comp_overlay = self.pipeline.get_by_name("comp").get_static_pad("sink_1") if overlay_png else None
+        comp = self.pipeline.get_by_name("comp")
+        # Explicit stacking: base 0, programme 1, overlay 2 (default order follows pad creation).
+        for z, pad_name in enumerate(("sink_0", "sink_1", "sink_2")):
+            pad = comp.get_static_pad(pad_name)
+            if pad is not None:
+                pad.set_property("zorder", z)
+        self.comp_overlay = comp.get_static_pad("sink_2") if overlay_png else None
         peer = lambda q: self.pipeline.get_by_name(q).get_static_pad("src").get_peer()
         self.vpads = {c: peer(f"vq{i}") for i, c in enumerate(vchannels)}
         self.apads = {c: peer(f"aq{i}") for i, c in enumerate(achannels)}
@@ -249,7 +272,7 @@ class Programme:
 
     def _on_message(self, bus, msg):
         if msg.type == Gst.MessageType.ELEMENT and msg.get_structure().get_name() == "level":
-            m = re.search(r"rms=\(double\)\{([^}]*)\}", msg.get_structure().to_string())
+            m = re.search(r"rms=\([A-Za-z]+\)[<{]([^>}]*)[>}]", msg.get_structure().to_string())
             if m:
                 self.level_db = [round(float(x), 1) for x in m.group(1).split(",")]
         elif msg.type == Gst.MessageType.ERROR:
@@ -470,7 +493,7 @@ def main(argv=None):
     sources = [safe_source(), station_loop_source(args.station_loop)]
     for spec in args.srt:
         name, port = spec.split("=", 1)
-        sources.append(srt_source(f"live/{name}", int(port)))
+        sources.append(srt_source(f"live/{name}", int(port), passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE")))
     for spec in args.file:
         name, path = spec.split("=", 1)
         sources.append(file_source(f"file:{name}", path))
