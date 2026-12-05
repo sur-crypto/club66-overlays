@@ -140,7 +140,16 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                         h.notify(c, f"alert:{a.get('key')}:{int(float(a.get('since', 0)))}:{s_}", "engine_alert", s_,
                                  f"CLUB66 alert: {a.get('kind', '').replace('_', ' ')}", "Engine alert",
                                  [str(a.get("message", ""))[:500], "Master Control has the details."], None)
-            return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time()})
+            # Emergency commands: the engine confirms what it did with each; unconfirmed ones older than a
+            # minute are never sent (a late Stop could surprise an operator who has already recovered).
+            for cid, ack in (body.get("acks") or {}).items():
+                if re.fullmatch(r"[0-9a-f-]{36}", cid):
+                    c.execute("UPDATE emergency_command SET acked_at = now(), accepted = %s, reason = %s "
+                              "WHERE id = %s AND acked_at IS NULL", (bool(ack.get("accepted")), str(ack.get("reason", ""))[:200], cid))
+            pending = c.execute("SELECT id, op, actor FROM emergency_command WHERE acked_at IS NULL "
+                                "AND created_at > now() - interval '60 seconds' ORDER BY created_at").fetchall()
+            return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time(),
+                                 "commands": [{"id": str(p["id"]), "op": p["op"], "actor": p["actor"]} for p in pending]})
 
     @app.get("/engine/archive-permissions")
     def engine_archive_permissions(request: Request, event: str = ""):
@@ -242,6 +251,39 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             elif kind == "cue_clear":
                 c.execute("UPDATE event_registration SET cue = NULL, cue_at = NULL, cue_ack_at = NULL WHERE id = %s", (rid,))
         return RedirectResponse(f"/staff?event={reg['slug']}#r-{rid}", status_code=303)
+
+    # ---------------------------------------------------------------- emergency (independent of Master Control)
+    @app.get("/staff/emergency")
+    def emergency_page(request: Request):
+        if not h.staff_viewer(request):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        with h.db() as c:
+            recent = c.execute("SELECT * FROM emergency_command ORDER BY created_at DESC LIMIT 8").fetchall()
+        t = fresh_telemetry()
+        return h.render(request, "emergency.html", t=t, age=round(time.time() - state["at"], 1) if state["at"] else None,
+                        recent=recent)
+
+    @app.post("/staff/emergency")
+    def emergency_command(request: Request, csrf: str = Form(""), op: str = Form("")):
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        if op in ("stop_all_output", "safe", "dump"):
+            with h.db() as c:
+                c.execute("INSERT INTO emergency_command (op, actor) VALUES (%s, %s)", (op, v["email"]))
+        return RedirectResponse("/staff/emergency?sent=1", status_code=303)
+
+    @app.get("/staff/emergency/state")
+    def emergency_state(request: Request):
+        if not h.staff_viewer(request):
+            return JSONResponse({"error": "sign in"}, 403)
+        with h.db() as c:
+            last = c.execute("SELECT op, created_at, acked_at, accepted, reason FROM emergency_command "
+                             "ORDER BY created_at DESC LIMIT 1").fetchone()
+        t = fresh_telemetry()
+        return JSONResponse({"engine": bool(t), "age_s": round(time.time() - state["at"], 1) if state["at"] else None,
+                             "on_air": t and t.get("on_air"), "alerts": t and t.get("alerts"),
+                             "last": last and {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in last.items()}})
 
     app.state.live_status = live_status
     app.state.live_grants = grants

@@ -27,7 +27,7 @@
 <span class="label">Staff &middot; signups</span>
 {% if ev %}
 <h1>{{ ev.title }}</h1>
-<p>{{ ev.starts_at | pt }} &middot; signup closes {{ ev.reply_by | day_pt }} &middot; <a href="/join/{{ ev.slug }}">public link</a> &middot; <a href="/staff/export.csv?event={{ ev.slug }}">export CSV</a> · <a href="/staff/publishing">publishing</a> · <a href="/staff/archive-permissions.json?event={{ ev.slug }}">archive permissions</a></p>
+<p>{{ ev.starts_at | pt }} &middot; signup closes {{ ev.reply_by | day_pt }} &middot; <a href="/join/{{ ev.slug }}">public link</a> &middot; <a href="/staff/export.csv?event={{ ev.slug }}">export CSV</a> · <a href="/staff/publishing">publishing</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a> · <a href="/staff/archive-permissions.json?event={{ ev.slug }}">archive permissions</a></p>
 <div class="counts">
   <div><b>{{ counts.get('confirmed', 0) }}</b><span class="label">Confirmed</span></div>
   <div><b>{{ counts.get('registered', 0) }}</b><span class="label">Awaiting review</span></div>

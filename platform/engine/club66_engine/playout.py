@@ -970,6 +970,7 @@ class Worker:
                     src.after_start = self._srt_access(src.sid)
         self._gate_check_at = 0.0
         self.alerts: dict[str, dict] = {}        # active alerts: key -> {kind, level, message, since}
+        self._emergency_acks: dict[str, dict] = {}
         self._sound_at = time.monotonic()
         self._video_on_since: tuple[str, float] = ("", 0.0)
         self._last_frames, self._last_progress = 0, time.monotonic()
@@ -990,12 +991,37 @@ class Worker:
 
     def _apply_link(self, grants, reply):
         def apply():
+            self._run_emergency(reply.get("commands") or [])
             self.gate.update(grants)
             self.library.set_external_profiles(reply.get("profiles") or {})
             self._drop_revoked()
             self._name_connected()
             return False
         GLib.idle_add(apply)
+
+    EMERGENCY_OPS = {"stop_all_output", "safe", "dump"}
+
+    def _run_emergency(self, commands):
+        """Emergency commands from the portal's independent emergency page: Stop, Safe (slate and
+        silence), Dump. Each runs once (its id is the idempotency key) and is confirmed back."""
+        for c in commands:
+            cid, op = str(c.get("id", "")), c.get("op")
+            if not cid or cid in self._emergency_acks or op not in self.EMERGENCY_OPS:
+                continue
+            actor = f"portal:{str(c.get('actor', ''))[:48]}"
+            if op == "dump":
+                ok = self.delay is not None
+                if ok:
+                    self.delay.dump()
+                res = {"accepted": ok, "reason": "" if ok else "no safety delay is set"}
+            else:
+                ops = [Op.STOP_ALL_OUTPUT] if op == "stop_all_output" else [Op.CUT_VIDEO, Op.MUTE_AUDIO]
+                acks = [self.submit(Command(op=o, origin=Origin.EMERGENCY_CONSOLE, actor=actor, idempotency_key=f"{cid}:{o.value}",
+                                            authorized=True, reason="emergency page")) for o in ops]
+                res = {"accepted": all(a.accepted for a in acks), "reason": "; ".join(a.reason for a in acks if a.reason)}
+            log.warning("EMERGENCY %s from %s: %s", op, actor, "done" if res["accepted"] else res["reason"])
+            self._emergency_acks[cid] = res
+        return False
 
     def _name_connected(self):
         """Name each input after the artist whose code is connected, so their card is right without typing."""
@@ -1023,7 +1049,8 @@ class Worker:
                 "on_air": {"video": s.video_bus, "audio": s.audio_bus,
                            "stopped": s.output is Output.STOPPED_LATCHED},
                 "output": self.relay.status() if self.relay else None,
-                "alerts": [{"key": k, **v} for k, v in self.alerts.items()]}
+                "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
+                "acks": dict(list(self._emergency_acks.items())[-20:])}
 
     def _fatal(self, reason: str):
         """The programme output is broken: exit so the service manager restarts the engine on safe output."""

@@ -9,7 +9,7 @@ the old one and the engine drops that connection; with the portal down, an artis
 the engine already holds can still connect (a portal outage must not stop the show).
 Needs PostgreSQL 16, the engine's GStreamer packages and the portal's Python packages.
 """
-import hashlib, json, os, secrets, signal, subprocess, sys, tempfile, time, urllib.request, uuid
+import hashlib, json, os, secrets, signal, subprocess, sys, tempfile, time, urllib.parse, urllib.request, uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,6 +75,11 @@ with psycopg.connect(DSN, autocommit=True) as c:
     rid = c.execute("INSERT INTO event_registration (event_id, email, stage_name, format, requested_minutes, status, "
                     "verified_at, slot_starts_at, ingest_input) VALUES (%s, 'dj@example.com', 'Test DJ', 'live_av_set', 60, "
                     "'confirmed', now(), now() + interval '1 hour', 'live/artist-a') RETURNING id", (ev,)).fetchone()[0]
+    staff_session = secrets.token_urlsafe(24)
+    c.execute("INSERT INTO web_session (token_hash, kind, email, expires_at) VALUES (%s, 'staff', 'staff@example.com', now() + interval '1 hour')",
+              (hashlib.sha256(staff_session.encode()).digest(),))
+    # A Stop that was never collected and is now stale: must never run.
+    c.execute("INSERT INTO emergency_command (op, actor, created_at) VALUES ('stop_all_output', 'old', now() - interval '5 minutes')")
     session = secrets.token_urlsafe(24)
     c.execute("INSERT INTO web_session (token_hash, kind, email, expires_at) VALUES (%s, 'artist', 'dj@example.com', now() + interval '1 hour')",
               (hashlib.sha256(session.encode()).digest(),))
@@ -123,6 +128,18 @@ try:
         "idempotency_key": str(uuid.uuid4())}).encode()), timeout=3)
     check("green room shows on air", wait(lambda: gr()["on_air"], 8))
 
+    check("a stale emergency command never runs", get(E + "/state")["engine"]["output"] == "on")
+    # Independent emergency route: the portal's emergency page, no Master Control, no tunnel.
+    form = urllib.parse.urlencode({"csrf": "x" * 20, "op": "stop_all_output"}).encode()
+    urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORTAL}/staff/emergency", data=form, method="POST",
+        headers={"Cookie": f"c66_s={staff_session}; c66_csrf={'x' * 20}", "Content-Type": "application/x-www-form-urlencoded"}), timeout=5)
+    t_sent = time.time()
+    stopped = wait(lambda: get(E + "/state")["engine"]["output"] == "stopped_latched", 10)
+    check("emergency stop from the portal reaches the engine", stopped, f"{time.time() - t_sent:.1f} s")
+    em = wait(lambda: (x := get(f"http://127.0.0.1:{PORTAL}/staff/emergency/state", {"Cookie": f"c66_s={staff_session}"}))["last"]["acked_at"] and x, 8)
+    check("and the engine confirms it on the emergency page", em and em["last"]["accepted"] and em["on_air"]["stopped"], em and em["last"])
+    urllib.request.urlopen(urllib.request.Request(E + "/command", method="POST", headers={"Authorization": "Bearer t",
+        "Content-Type": "application/json"}, data=json.dumps({"op": "resume", "actor": "check", "idempotency_key": str(uuid.uuid4())}).encode()), timeout=3)
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("UPDATE event_registration SET ingest_generation = 2 WHERE id = %s", (rid,))
     dropped = wait(lambda: get(E + "/state")["access"]["connected"].get("live/artist-a") is None, 15)
