@@ -42,7 +42,9 @@ import psycopg  # noqa: E402
 
 S = {}   # session cookies
 with psycopg.connect(DSN, autocommit=True) as c:
-    ev = c.execute("UPDATE event SET reply_by = now() + interval '4 days' WHERE slug = '2026-12-18' RETURNING id").fetchone()[0]
+    ev = c.execute("UPDATE event SET reply_by = now() + interval '4 days', series = 'Friday Sessions', edition = 1, "
+                   "publish_state = 'published', approved_at = now(), public_slug = 'two-years', "
+                   "description = 'Two years of CLUB66: music and moving image, live.' WHERE slug = '2026-12-18' RETURNING id").fetchone()[0]
     c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due, registration_open) VALUES "
               "('2026-11-20', 'CLUB66 Sessions', '2026-11-21 03:00+00', '2026-11-11 08:00+00', '2026-11-16 08:00+00', false)")
     show = "timestamptz '2026-12-19 03:00+00'"
@@ -146,10 +148,15 @@ try:
         ("programme", "Operations", "Two-lane programme", "planning, brief fixture", P + "/staff/programme", S["staff"], [PHONE, LAPTOP, DESK]),
         ("publishing", "Operations", "Publishing", "empty", P + "/staff/publishing", S["staff"], [LAPTOP]),
         ("emergency", "Emergency", "Independent emergency page", "engine reporting", P + "/staff/emergency", S["staff"], [PHONE, LAPTOP]),
+        ("studio", "Operations", "Event Studio", "published, default graphics", P + "/staff/events/2026-12-18", S["staff"], [PHONE, LAPTOP]),
+        ("audience", "Operations", "Audience notifications", "empty", P + "/staff/audience", S["staff"], [LAPTOP]),
+        ("partners", "Operations", "Partner marks", "empty, no director set", P + "/staff/partners", S["staff"], [LAPTOP]),
+        ("resources", "Operations", "Crew resources", "none configured", P + "/staff/resources", S["staff"], [PHONE]),
+        ("share", "Public", "Transmission share page", "upcoming", P + "/live/two-years", None, [PHONE, LAPTOP]),
         ("master-control", "Master Control", "Master Control", "running, no live inputs", E + "/", None, [LAPTOP, DESK]),
         ("master-control-phone", "Master Control", "Master Control", "phone width", E + "/", None, [PHONE]),
     ]
-    routes = [{"id": i, "surface": s, "name": n, "state": st, "url": u, "cookie": ck, "viewports": vp, "settle_ms": 2500 if "master" in i else 700, "live": "master" in i or "green-room" in i or "emergency" in i}
+    routes = [{"id": i, "surface": s, "name": n, "state": st, "url": u, "cookie": ck, "viewports": vp, "settle_ms": 2500 if "master" in i else 700, "live": "master" in i or "green-room" in i or "emergency" in i or i == "share"}
               for i, s, n, st, u, ck, vp in R]
     (WORK / "routes.json").write_text(json.dumps(routes))
     subprocess.run(["node", str(ROOT / "tools" / "design_audit_shots.cjs"), str(WORK / "routes.json"), str(OUT), str(AXE)], check=True)

@@ -38,7 +38,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -1096,3 +1096,126 @@ def test_staff_resources_need_sign_in_and_come_from_configuration(env, pg):
     assert c.get("/staff/resources", follow_redirects=False).status_code == 303
     page = staff_client(c, outbox).get("/staff/resources").text
     assert "Raw uploads (Drive)" in page and "drive.google.com" in page and "javascript:" not in page
+
+
+# ------------------------------------------------------------------ partner marks (Partner Marks addendum, PM-01..PM-07)
+DIRECTOR = "director@club66.test"
+GOOD_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>+S</title><path d="M0 0h10v10H0z" fill="#000"/></svg>'
+
+
+@pytest.fixture()
+def penv2(env, tmp_path):
+    _, outbox, pg = env
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF, DIRECTOR],
+                     secure_cookies=False, link_token=LINK, director_emails=(DIRECTOR,))
+    c = TestClient(app)
+    with __import__("psycopg").connect(pg, autocommit=True) as k:
+        k.execute("TRUNCATE placement_metric, delivery_log, placement, disclosure, campaign, sponsor CASCADE")
+    return c, outbox, pg
+
+
+def signed_in(client, outbox, email):
+    s = TestClient(client.app)
+    s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": email, "staff_login": "1"})
+    s.get(link(mails(outbox, email, "staff sign-in")[-1], "session"))
+    return s
+
+
+def test_svg_marks_are_sanitised():
+    from club66_sync.partners import clean_svg
+    assert "<path" in clean_svg(GOOD_SVG)
+    for bad in (b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+                b'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0" onload="alert(1)"/></svg>',
+                b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/1999/xlink"><image x:href="https://evil/x.png"/></svg>',
+                b'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0" fill="url(https://evil/#a)"/></svg>',
+                b'<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"/>',
+                b'<svg xmlns="http://www.w3.org/2000/svg"><foreignObject/></svg>'):
+        with pytest.raises(Exception):
+            clean_svg(bad)
+
+
+def test_partner_mark_off_until_every_approval_then_safe_link_and_measured(penv2):
+    client, outbox, pg = penv2
+    staff, director = signed_in(client, outbox, STAFF), signed_in(client, outbox, DIRECTOR)
+    post = lambda who, path, **d: who.post(path, data={"csrf": csrf(who, "/staff/partners"), **d},
+                                           files={"mark": ("m.svg", d.pop("_mark", b""), "image/svg+xml")}, follow_redirects=False)
+    post(staff, "/staff/partners/sponsor", name="adsurdam", category="fashion", accessible_name="adsurdam +S",
+         relationship="shared ownership", _mark=GOOD_SVG)
+    sid = str(rows(pg, "SELECT id FROM sponsor")[0]["id"])
+    today = datetime.now(PT_ZONE).date()
+    post(staff, "/staff/partners/campaign", sponsor_id=sid, tier="cultural", starts_on=str(today), ends_on=str(today + timedelta(days=30)),
+         disclosure="Visual programme supported by adsurdam")
+    cid = str(rows(pg, "SELECT id FROM campaign")[0]["id"])
+    post(staff, "/staff/partners/placement", campaign_id=cid, surface="website", url="https://surdam.us/",
+         accessible_name="adsurdam +S, opens surdam.us", disclosure_text="Visual programme supported by adsurdam", states="upcoming,live,offline")
+    post(staff, "/staff/partners/placement", campaign_id=cid, surface="broadcast", disclosure_text="Visual programme supported by", destinations="twitch")
+    pid = str(rows(pg, "SELECT id FROM placement WHERE surface = 'website'")[0]["id"])
+    anon = TestClient(client.app)
+    shown = lambda: anon.get("/public/v1/placements").json()["placements"]
+    rows(pg, "UPDATE event SET publish_state = 'published', approved_at = now(), starts_at = now() + interval '2 days' RETURNING 1")
+    # Every gate: campaign approval (director only), mark approval (director only), verification, switch.
+    assert shown() == []
+    post(staff, "/staff/partners/campaign", campaign_id=cid, action="submit")
+    r = post(staff, "/staff/partners/campaign", campaign_id=cid, action="approve")
+    assert "Only a director" in urllib.parse.unquote(r.headers["location"])
+    post(director, "/staff/partners/campaign", campaign_id=cid, action="approve")
+    assert shown() == []
+    r = post(staff, "/staff/partners/placement", placement_id=pid, action="enable")
+    assert "Verify the placement" in urllib.parse.unquote(r.headers["location"])
+    post(staff, "/staff/partners/placement", placement_id=pid, action="verify")
+    post(staff, "/staff/partners/placement", placement_id=pid, action="enable")
+    assert shown() == []                                                                # mark not approved yet
+    post(director, "/staff/partners/sponsor", sponsor_id=sid, action="approve_mark")
+    p, = shown()
+    assert p["disclosure"] == "Visual programme supported by adsurdam" and p["alt"].startswith("adsurdam")
+    assert p["href"] == f"https://sync.test/go/{pid}"
+    m = anon.get(p["mark"].replace("https://sync.test", ""))
+    assert m.status_code == 200 and m.headers["content-type"].startswith("image/svg+xml") and "sandbox" in m.headers["content-security-policy"]
+    # Allowlisted redirect only: approved address while eligible; never an address from the request.
+    r = anon.get(f"/go/{pid}?url=https://evil.example/", follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "https://surdam.us/"
+    assert anon.get("/go/00000000-0000-0000-0000-000000000000", follow_redirects=False).headers["location"] == "https://club66.tv/"
+    anon.post(f"/public/v1/placements/{pid}/rendered"); anon.post(f"/public/v1/placements/{pid}/rendered?test=1")
+    # Suppress is latched; the website stops at once and the link goes home.
+    post(staff, "/staff/partners/placement", placement_id=pid, action="suppress")
+    assert shown() == [] and anon.get(f"/go/{pid}", follow_redirects=False).headers["location"] == "https://club66.tv/"
+    post(staff, "/staff/partners/placement", placement_id=pid, action="resume")
+    assert len(shown()) == 1
+    # Website on with the broadcast credit off (PM-02): the broadcast placement is not verified or on.
+    assert telemetry(client, {"destination": "twitch"}).json()["sponsor"] is None
+    bid = str(rows(pg, "SELECT id FROM placement WHERE surface = 'broadcast'")[0]["id"])
+    post(staff, "/staff/partners/placement", placement_id=bid, action="verify"); post(staff, "/staff/partners/placement", placement_id=bid, action="enable")
+    sp = telemetry(client, {"destination": "twitch"}).json()["sponsor"]
+    assert sp["id"] == bid and sp["name"] == "adsurdam" and sp["destinations"] == ["twitch"]
+    assert telemetry(client, {"destination": "mixcloud"}).json()["sponsor"] is None     # not permitted there
+    # Delivery from the engine's reports: on, then off.
+    telemetry(client, {"destination": "twitch", "sponsor_layer": {"id": bid, "since": time.time() - 30}})
+    telemetry(client, {"destination": "twitch", "sponsor_layer": {"id": None, "suppressed": True}})
+    dl = rows(pg, "SELECT ended_by, extract(epoch FROM off_at - on_at) AS s FROM delivery_log")[0]
+    assert dl["ended_by"] == "operator" and 25 < float(dl["s"]) < 60
+    # Revoked or expired: off everywhere at once.
+    post(staff, "/staff/partners/campaign", campaign_id=cid, action="revoke")
+    assert shown() == [] and telemetry(client, {"destination": "twitch"}).json()["sponsor"] is None
+    rep = staff.get("/staff/partners/report.csv").text.splitlines()
+    web = next(l for l in rep if ",website," in l)
+    assert ",1,1,1.0000,,1," in web and web.endswith('"viewers, attention, sales"'), web   # test traffic excluded, counted apart
+    assert "not viewers" in rep[0] and "not people" in rep[0]
+
+
+def test_exclusive_category_conflict_blocks_approval(penv2):
+    client, outbox, pg = penv2
+    staff, director = signed_in(client, outbox, STAFF), signed_in(client, outbox, DIRECTOR)
+    post = lambda who, path, **d: who.post(path, data={"csrf": csrf(who, "/staff/partners"), **d}, follow_redirects=False)
+    today = datetime.now(PT_ZONE).date()
+    for name in ("Brand A", "Brand B"):
+        post(staff, "/staff/partners/sponsor", name=name, category="audio")
+    a, b = [str(r["id"]) for r in rows(pg, "SELECT id FROM sponsor ORDER BY name")]
+    post(staff, "/staff/partners/campaign", sponsor_id=a, starts_on=str(today), ends_on=str(today + timedelta(days=10)), disclosure="Supported by A", exclusive="1")
+    post(staff, "/staff/partners/campaign", sponsor_id=b, starts_on=str(today + timedelta(days=5)), ends_on=str(today + timedelta(days=20)), disclosure="Supported by B")
+    ca, cb = [str(r["id"]) for r in rows(pg, "SELECT c.id FROM campaign c JOIN sponsor s ON s.id = c.sponsor_id ORDER BY s.name")]
+    for c_ in (ca, cb):
+        post(staff, "/staff/partners/campaign", campaign_id=c_, action="submit")
+    post(director, "/staff/partners/campaign", campaign_id=ca, action="approve")
+    r = post(director, "/staff/partners/campaign", campaign_id=cb, action="approve")
+    assert "overlaps an exclusive campaign" in urllib.parse.unquote(r.headers["location"])
+    assert rows(pg, "SELECT lifecycle FROM campaign WHERE id = %s", cb)[0]["lifecycle"] == "pending"

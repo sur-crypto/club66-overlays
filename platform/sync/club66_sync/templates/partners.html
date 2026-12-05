@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block wrapclass %}wide{% endblock %}
+{% block title %}Partners · CLUB66{% endblock %}
+{% block body %}
+<span class="label">Staff · partners</span>
+<h1>Partner marks</h1>
+<p>Everything here is off until a director approves the campaign (and the mark), production verifies the placement, and it is switched on, inside its window. Transmissions run with no partner at all.</p>
+{% if not directors_configured %}<div class="notice" style="border-color:var(--amber)">No director is configured (SYNC_DIRECTOR_EMAILS), so nothing can be approved.</div>{% endif %}
+{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+<p><a href="/staff/partners/report.csv">Delivery report (CSV)</a></p>
+
+<h2>Placements</h2>
+<table class="pt">
+  <thead><tr><th>Partner</th><th>Surface</th><th>Disclosure</th><th>Window</th><th>State</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for p in places %}
+  <tr>
+    <td>{{ p.sponsor_name }}<div class="small">{{ p.accessible_name or '' }}</div></td>
+    <td>{{ 'Website: mark beside the player' if p.surface == 'website' else 'Broadcast: credit (not clickable)' }}
+      <div class="small">{{ p.url or ('destinations: ' ~ (p.destinations | join(', '))) }}</div></td>
+    <td>{{ p.disclosure_text or '—' }}</td>
+    <td class="small">{{ p.starts_at | pt if p.starts_at else 'campaign dates' }}{% if p.ends_at %} → {{ p.ends_at | pt }}{% endif %}</td>
+    <td>{% set on = p.id | string in live %}
+      <span class="status {{ 's-confirmed' if on else 's-pending_verification' }}"><span class="dot"></span>{{ 'Eligible now' if on else 'Not showing' }}</span>
+      <div class="small">campaign {{ p.lifecycle }} · {{ 'verified' if p.verified_at else 'not verified' }} · {{ 'on' if p.enabled else 'off' }}{% if p.suppressed_at %} · <b style="color:var(--amber)">suppressed</b>{% endif %}</div></td>
+    <td><form method="post" action="/staff/partners/placement" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="placement_id" value="{{ p.id }}">
+      {% if not p.verified_at %}<button class="btn sm ghost" name="action" value="verify">Verify</button>{% endif %}
+      <button class="btn sm ghost" name="action" value="{{ 'disable' if p.enabled else 'enable' }}">{{ 'Switch off' if p.enabled else 'Switch on' }}</button>
+      {% if p.suppressed_at %}<button class="btn sm" name="action" value="resume">Resume</button>{% else %}<button class="btn sm danger" name="action" value="suppress">Suppress</button>{% endif %}
+    </form></td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="small">No placements.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<div class="cols">
+<section>
+  <h2>Campaigns</h2>
+  {% for c in camps %}
+  <div class="card"><b>{{ c.sponsor_name }}</b> · {{ c.tier }} · {{ c.starts_on }} → {{ c.ends_on }}{% if c.exclusive_category %} · exclusive{% endif %}
+    <div class="small">“{{ c.disclosure_copy }}” · {{ c.lifecycle }}{% if c.approved_by %} by {{ c.approved_by }}{% endif %}{% if c.contract_ref %} · contract {{ c.contract_ref }}{% endif %}{% if c.editorial_ack %} · editorial acknowledgement{% endif %}</div>
+    <form method="post" action="/staff/partners/campaign" class="row" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="campaign_id" value="{{ c.id }}">
+      {% if c.lifecycle == 'draft' %}<button class="btn sm ghost" name="action" value="submit">Submit for approval</button>{% endif %}
+      {% if c.lifecycle == 'pending' and director %}<button class="btn sm" name="action" value="approve">Approve</button>{% endif %}
+      {% if c.lifecycle == 'approved' %}<button class="btn sm ghost" name="action" value="pause">Pause</button><button class="btn sm ghost" name="action" value="complete">Complete</button>{% endif %}
+      {% if c.lifecycle == 'paused' and director %}<button class="btn sm" name="action" value="resume">Resume</button>{% endif %}
+      {% if c.lifecycle in ('pending', 'approved', 'paused') %}<button class="btn sm danger" name="action" value="revoke">Revoke</button>{% endif %}
+    </form>
+  </div>
+  {% else %}<p class="small">No campaigns.</p>{% endfor %}
+
+  <details class="card"><summary>New campaign</summary>
+  <form method="post" action="/staff/partners/campaign" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label class="l" for="c-sp">Partner</label><select id="c-sp" name="sponsor_id">{% for s in sponsors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="l" for="c-tier">Kind</label><select id="c-tier" name="tier">{% for t in ['cultural', 'programme', 'equipment', 'presenting', 'founding'] %}<option>{{ t }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="l" for="c-s">Starts</label><input id="c-s" name="starts_on" type="date"></div>
+    <div class="field"><label class="l" for="c-e">Ends</label><input id="c-e" name="ends_on" type="date"></div>
+    <div class="field"><label class="l" for="c-d">Visible disclosure</label><input id="c-d" name="disclosure" type="text" maxlength="80" placeholder="Visual programme supported by …"></div>
+    <div class="field"><label class="l" for="c-ev">For event <span class="small">(or a series)</span></label><select id="c-ev" name="event_ref"><option value="">—</option>{% for e in events %}<option value="{{ e.id }}">{{ e.slug }} {{ e.title }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="l" for="c-ser">Series</label><input id="c-ser" name="series_scope" type="text" maxlength="80"></div>
+    <div class="field"><label class="l" for="c-ref">Contract reference</label><input id="c-ref" name="contract_ref" type="text" maxlength="80"></div>
+    <label class="choice"><input type="checkbox" name="exclusive" value="1"><span>Category exclusive</span></label>
+    <label class="choice" style="margin-top:8px"><input type="checkbox" name="editorial_ack" value="1"><span>Editorial acknowledgement (not a contracted obligation)</span></label>
+    <button class="btn" type="submit" style="margin-top:14px">Create draft</button>
+  </form></details>
+</section>
+
+<section>
+  <h2>Partners</h2>
+  {% for s in sponsors %}
+  <div class="card"><b>{{ s.name }}</b> · {{ s.category }}{% if s.relationship %}<div class="small">{{ s.relationship }}</div>{% endif %}
+    {% if s.mark_revision %}<div class="mk">{% if s.mark_approved_revision == s.mark_revision %}<img src="/public/v1/marks/{{ s.id }}/{{ s.mark_revision }}.svg" alt="{{ s.accessible_name or s.name }}">{% endif %}
+      <span class="small">Mark revision {{ s.mark_revision }}: {{ 'approved' if s.mark_approved_revision == s.mark_revision else 'awaiting approval' }}</span></div>{% endif %}
+    <form method="post" action="/staff/partners/sponsor" enctype="multipart/form-data" class="row" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sponsor_id" value="{{ s.id }}">
+      <label class="small">New mark (SVG)<input type="file" name="mark" accept=".svg,image/svg+xml"></label>
+      <button class="btn sm ghost" name="action" value="save">Upload</button>
+      {% if s.mark_revision and s.mark_approved_revision != s.mark_revision and director %}<button class="btn sm" name="action" value="approve_mark">Approve mark</button>{% endif %}
+    </form>
+  </div>
+  {% endfor %}
+  <details class="card"><summary>New partner</summary>
+  <form method="post" action="/staff/partners/sponsor" enctype="multipart/form-data" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label class="l" for="s-n">Name</label><input id="s-n" name="name" type="text" maxlength="80"></div>
+    <div class="field"><label class="l" for="s-c">Category</label><input id="s-c" name="category" type="text" maxlength="40" placeholder="fashion, audio equipment, …"></div>
+    <div class="field"><label class="l" for="s-a">Accessible name</label><input id="s-a" name="accessible_name" type="text" maxlength="120"></div>
+    <div class="field"><label class="l" for="s-r">Relationship to disclose</label><input id="s-r" name="relationship" type="text" maxlength="200" placeholder="e.g. shared ownership; in-kind support"></div>
+    <div class="field"><label class="l" for="s-m">Mark (SVG)</label><input id="s-m" name="mark" type="file" accept=".svg,image/svg+xml"></div>
+    <button class="btn" type="submit">Add partner</button>
+  </form></details>
+
+  <details class="card"><summary>New placement</summary>
+  <form method="post" action="/staff/partners/placement" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label class="l" for="p-c">Campaign</label><select id="p-c" name="campaign_id">{% for c in camps %}<option value="{{ c.id }}">{{ c.sponsor_name }} · {{ c.starts_on }} ({{ c.lifecycle }})</option>{% endfor %}</select></div>
+    <div class="field"><label class="l" for="p-s">Surface</label><select id="p-s" name="surface"><option value="website">Website: mark beside the player (link)</option><option value="broadcast">Broadcast: credit in the sponsor layer (not clickable)</option></select></div>
+    <div class="field"><label class="l" for="p-u">Approved address (website)</label><input id="p-u" name="url" type="url" placeholder="https://"></div>
+    <div class="field"><label class="l" for="p-a">Accessible name</label><input id="p-a" name="accessible_name" type="text" maxlength="120"></div>
+    <div class="field"><label class="l" for="p-d">Disclosure shown with it</label><input id="p-d" name="disclosure_text" type="text" maxlength="80"></div>
+    <div class="field"><label class="l" for="p-st">Website states</label><input id="p-st" name="states" type="text" value="upcoming,live"></div>
+    <div class="field"><label class="l" for="p-de">Broadcast destinations expressly permitted</label><input id="p-de" name="destinations" type="text" placeholder="twitch"></div>
+    <div class="field"><label class="l" for="p-from">From (Pacific)</label><input id="p-from" name="starts" type="datetime-local"></div>
+    <div class="field"><label class="l" for="p-to">Until (Pacific)</label><input id="p-to" name="ends" type="datetime-local"></div>
+    <button class="btn" type="submit">Create (off)</button>
+  </form></details>
+</section>
+</div>
+<style>
+  .pt { width:100%; border-collapse:collapse; font-size:var(--t-s); } .pt th, .pt td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .pt th { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; } @media (max-width:860px) { .cols { grid-template-columns:1fr; } }
+  .mk { display:flex; gap:12px; align-items:center; margin-top:10px; } .mk img { height:40px; background:#fff; padding:4px; }
+</style>
+{% endblock %}

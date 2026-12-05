@@ -626,6 +626,8 @@ class Programme:
                           and not state.video_bus.startswith("station:"))
         for g in self.graphics:
             show = over_programme and (g.always_on or g.gid in state.graphics)
+            if g.gid == "sponsor":       # the sponsor layer: off in any emergency state
+                show = over_programme and bool(state.sponsor_campaign) and not state.emergency
             g.pad.set_property("alpha", 1.0 if show else 0.0)
         # A latched stop drops all data at the output. Gate II replaces this
         # with tearing down the destination connection and blocking reconnect.
@@ -907,12 +909,17 @@ class Worker:
             from .cards import CANVAS_X, CANVAS_Y
             graphics = graphics + [Graphic(f"card:{sid}", None, CANVAS_X, CANVAS_Y, kind="card", source=sid)
                                    for sid in self.card_sources]
+            # Partner credit (sponsor layer): top right, shown only while an authorised placement is on.
+            graphics = graphics + [Graphic("sponsor", None, 1920 - 80 - 1400, 48, label="Partner credit", kind="card")]
         self.graphics = {g.gid: g for g in graphics}
         self.card_sub = self.default_card_sub = card_sub
         self.card_label = "Now playing"
         self.auto_card_s = self.default_auto_card_s = auto_card_s
         self.package: dict | None = None
         self.graphics_log = collections.deque(maxlen=20)      # recent graphics changes, for Master Control
+        self.sponsor_auth: dict | None = None                 # partner credit authorised by the portal now
+        self.sponsor_suppressed = False                       # operator pause, latched until resumed
+        self._sponsor_on: tuple | None = None
         self.state_dir = state_dir
         self._auto_card: tuple[str, float] | None = None   # (graphic id, when shown) for the auto-hide timer
         self.visual_credit: str | None = None               # VJ named on the card while their picture is on air
@@ -936,7 +943,8 @@ class Worker:
         # Output stage: Twitch connection (with bounded reconnection) or a recording file, fed from the
         # programme's tap, through the safety delay when one is set.
         self.relay = None
-        self.public_output = output.startswith(("rtmp://", "rtmps://")) and "bandwidthtest=true" not in output.lower()
+        self.public_output = (output.startswith(("rtmp://", "rtmps://")) and "bandwidthtest=true" not in output.lower()
+                              and "bandwidth test" not in str(destination).lower())
         if output.startswith(("rtmp://", "rtmps://")):
             self.relay = OutputRelay(output, reconnect_attempts, want_keyframe=self.programme.force_keyframe)
             self.out = self.relay
@@ -1018,8 +1026,43 @@ class Worker:
             self._name_connected()
             if "package" in reply:
                 self._apply_package(reply.get("package"))
+            if "sponsor" in reply:
+                self._authorise_sponsor(reply.get("sponsor"))
             return False
         GLib.idle_add(apply)
+
+    # -- partner credit (Partner Marks addendum 03, 05): fail closed; operator suppress is latched
+    def _authorise_sponsor(self, sp):
+        ok = None
+        if isinstance(sp, dict) and sp.get("id") and self.destination_id in (sp.get("destinations") or []):
+            d, n = " ".join(str(sp.get("disclosure", "")).split()), " ".join(str(sp.get("name", "")).split())
+            if 0 < len(d) <= 80 and 0 < len(n) <= 60 and not re.search(r"[<>]", d + n):
+                ok = {"id": str(sp["id"])[:64], "disclosure": d, "name": n, "until": float(sp.get("until") or 0)}
+        if (ok or {}).get("id") != (self.sponsor_auth or {}).get("id"):
+            self.graphics_log.appendleft({"at": time.time(), "what": f"partner credit authorised: {ok['name']}" if ok
+                                          else "partner credit not authorised", "by": "portal"})
+            if ok and "sponsor" in self.graphics and self.cards_ok:
+                from .cards import render_credit
+                self.programme.set_card(self.graphics["sponsor"], render_credit(ok["disclosure"], ok["name"]).tobytes())
+        self.sponsor_auth = ok
+
+    def _sponsor_tick(self):
+        """Keep the sponsor layer to what is authorised now. Unauthorised, expired or a destination it is not
+        cleared for: off at once. Authorised: on in Auto unless an operator suppressed it (latched)."""
+        s = self.engine.state
+        auth = self.sponsor_auth
+        if auth and auth["until"] and time.time() > auth["until"]:
+            self.sponsor_auth = auth = None
+        cur = s.sponsor_campaign
+        blocked = not auth or self.sponsor_suppressed or s.emergency or s.output is not Output.ON
+        if cur and (blocked or cur != auth["id"]):
+            self.submit(self._sup(Op.SPONSOR_LAYER, None, "partner credit not authorised now", value=""))
+        elif not cur and not blocked and s.mode is Mode.AUTO:
+            self.submit(self._sup(Op.SPONSOR_LAYER, None, "authorised partner credit", value=auth["id"]))
+        if s.sponsor_campaign and not self._sponsor_on:
+            self._sponsor_on = (s.sponsor_campaign, time.time())
+        elif self._sponsor_on and s.sponsor_campaign != self._sponsor_on[0]:
+            self._sponsor_on = None
 
     # -- event graphics package (Event Studio): approved text and timing, applied without a restart
     PACKAGE_LIMITS = {"card_label": 24, "card_sub": 140, "intermission": 100}
@@ -1107,12 +1150,14 @@ class Worker:
                 "output": self.relay.status() if self.relay else None,
                 # For the public station state: where the programme goes and whether it is a private test
                 # (a Twitch bandwidth test is never public). The address itself is never sent.
-                "destination": self.destination, "public_output": self.public_output,
+                "destination": self.destination_id, "public_output": self.public_output,
                 "delay_s": self.delay.delay_s if self.delay else 0,
                 "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
                 "timeline": self.timeline.status(),
                 "visual_credit": self.visual_credit,
                 "package": self.package and {k: self.package[k] for k in ("id", "event")},
+                "sponsor_layer": {"id": self.engine.state.sponsor_campaign, "suppressed": self.sponsor_suppressed,
+                                  "since": self._sponsor_on[1] if self._sponsor_on else None},
                 "sources": {sid: {"label": src.label, "kind": src.kind, "video": src.has_video, "audio": src.has_audio}
                             for sid, src in self.sources.items() if src.kind not in ("safe",)},
                 "collections": [{"id": cid, "label": c["label"]} for cid, c in self.library.collections.items()],
@@ -1408,6 +1453,7 @@ class Worker:
         self._check_signal(now)
         self._timeline_tick()
         self._update_credit()
+        self._sponsor_tick()
         return True
 
     # -- visuals credit (Visual Programming addendum 06): the artist card names the VJ whose picture is on air
@@ -1589,6 +1635,8 @@ class Worker:
             "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
             "timeline": self.timeline.status(),
             "visual_credit": self.visual_credit,
+            "sponsor": {"authorised": self.sponsor_auth, "on": self.engine.state.sponsor_campaign,
+                        "suppressed": self.sponsor_suppressed},
             "graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
                          "auto_card_s": self.auto_card_s, "recent": list(self.graphics_log)[:8]},
             "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
@@ -1769,6 +1817,19 @@ def _handler(worker: Worker):
                 GLib.idle_add(lambda: (res.update(worker.set_archive(self.path == "/archive/start")), done.set(), False)[2])
                 done.wait(5)
                 return self._send(200 if res.get("ok") else 409, res)
+            if self.path in ("/sponsor/suppress", "/sponsor/resume"):
+                # One-action suppress for the partner credit; latched until an operator resumes it.
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                suppress = self.path.endswith("suppress")
+                def go():
+                    worker.sponsor_suppressed = suppress
+                    worker.graphics_log.appendleft({"at": time.time(), "by": "operator",
+                                                    "what": "partner credit suppressed" if suppress else "partner credit resumed"})
+                    worker._sponsor_tick()
+                    return False
+                GLib.idle_add(go)
+                return self._send(200, {"ok": True, "suppressed": suppress})
             if self.path == "/output/reconnect":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})

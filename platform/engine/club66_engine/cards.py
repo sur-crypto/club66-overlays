@@ -108,3 +108,25 @@ def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now pl
     canvas.alpha_composite(card.crop((0, 0, min(card.width, CANVAS_W), card.height)),
                            (0, CANVAS_H - card.height))
     return canvas
+
+
+def render_credit(disclosure: str, name: str) -> Image.Image:
+    """Partner credit for the sponsor layer: a small, non-clickable panel in the card style, right-aligned in
+    the same fixed canvas (placed top right). The disclosure is always visible with the name (Partner Marks 02)."""
+    rows = [(disclosure.strip().upper(), _font(LABEL["weight"], 10.5), 10.5, 10.5 * 0.42, 0.62),
+            (name.strip().upper(), _font("Regular", 15.0), 15.0, 15.0 * 0.22, 0.95)]
+    text_w = max(_tracked_width(t, f, tr) / S for t, f, _, tr, _ in rows)
+    pt, pr, pb, pl = 14, 22, 14, 22
+    h = pt + sum(r[2] for r in rows) + GAP + pb
+    w = min(CANVAS_W, pl + text_w + pr)
+    img = Image.new("RGBA", (round(w * S), round(h * S)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, img.width, img.height], fill=BG)
+    y = pt * S
+    for text, f, sz, tr, op in rows:
+        _draw_tracked(d, pl * S, y, text, f, sz, tr, op)
+        y += (sz + GAP) * S
+    panel = img.resize((round(w), round(h)), Image.LANCZOS)
+    canvas = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
+    canvas.alpha_composite(panel, (CANVAS_W - panel.width, 0))
+    return canvas

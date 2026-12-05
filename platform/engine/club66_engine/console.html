@@ -29,6 +29,7 @@
   body { min-height: 100vh; font-size: 13px; line-height: 1.45; }
   button { font-family: inherit; color: inherit; }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  [hidden] { display: none !important; }
   .label { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
 
   /* Header */
@@ -139,6 +140,8 @@
   .artist .saved.show { opacity: 1; }
   .src .tech { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
   .actions .po { align-self: center; font-size: 12px; color: var(--ink-3); letter-spacing: 0.04em; }
+  .pkg { border-top: 1px solid var(--line); padding-top: 10px; }
+  .pkg-log { list-style: none; font-size: 12px; color: var(--ink-3); margin-top: 6px; font-variant-numeric: tabular-nums; }
   .chip .k { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.82; margin-right: 6px; }
   .status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-3); margin-top: 3px; }
   .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); flex: none; }
@@ -296,6 +299,20 @@
       <div class="sec-body stack">
         <div class="chips" id="chips"></div>
         <p class="hint" id="gfx-hint"></p>
+        <div class="pkg" aria-live="polite">
+          <div class="label">Event graphics</div>
+          <div class="v" id="pkg-name">Station default</div>
+          <div class="hint" id="pkg-lines"></div>
+          <ol class="pkg-log" id="pkg-log"></ol>
+        </div>
+      </div>
+    </section>
+    <section>
+      <div class="sec-head"><span class="label">Partner credit</span><span class="hint" id="sp-state">Off</span></div>
+      <div class="sec-body stack">
+        <div class="v" id="sp-what">No partner authorised</div>
+        <p class="hint">Not clickable on video. Only the portal's approved, verified placement for this destination can show; any emergency removes it.</p>
+        <button class="btn" id="sp-toggle" type="button" hidden>Suppress</button>
       </div>
     </section>
   </aside>
@@ -624,10 +641,27 @@ function meter(id, rms, peak) {
   m.querySelector('.peak').style.bottom = (peak == null ? 0 : pct(peak)) + '%';
 }
 
+function renderPartner() {
+  const g = S.graphics || {}, sp = S.sponsor || {};
+  const pkg = g.package;
+  $('pkg-name').textContent = pkg ? 'Package · ' + (pkg.event || '') : 'Station default';
+  $('pkg-lines').textContent = (g.card_label || '') + ' / ' + (g.card_sub || '');
+  const log = $('pkg-log'); log.textContent = '';
+  (g.recent || []).slice(0, 4).forEach(r => { const li = document.createElement('li');
+    li.textContent = new Date(r.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + r.what + ' · ' + r.by; log.appendChild(li); });
+  const a = sp.authorised;
+  $('sp-what').textContent = a ? a.disclosure + ' ' + a.name : 'No partner authorised';
+  $('sp-state').textContent = sp.on ? 'ON AIR' : (sp.suppressed ? 'SUPPRESSED (stays off)' : (a ? 'Authorised, off' : 'Off'));
+  $('sp-state').style.color = sp.on ? 'var(--red)' : (sp.suppressed ? 'var(--amber)' : '');
+  const b = $('sp-toggle'); b.hidden = !a && !sp.suppressed;
+  b.textContent = sp.suppressed ? 'Resume partner credit' : 'Suppress partner credit';
+  b.className = 'btn' + (sp.suppressed ? '' : ' danger');
+}
+
 async function refresh() {
   try {
     const r = await fetch('/state', { cache: 'no-store' }); S = await r.json(); lastOk = Date.now();
-    $('b-lost').classList.remove('show'); render();
+    $('b-lost').classList.remove('show'); render(); renderPartner();
     const rms = S.programme.audio_rms_db || [], pk = S.programme.audio_peak_db || [];
     meter('mL', rms[0], pk[0]); meter('mR', rms[1] ?? rms[0], pk[1] ?? pk[0]);
     const top = Math.max(...pk.filter(x => x > -200), -100);
@@ -636,6 +670,12 @@ async function refresh() {
     if (Date.now() - lastOk > 3000) { $('b-lost').classList.add('show'); const po = $('p-out'); po.className = 'pill lost'; po.lastElementChild.textContent = 'No engine'; }
   }
 }
+
+$('sp-toggle').addEventListener('click', async () => {
+  const sup = !(S.sponsor && S.sponsor.suppressed);
+  try { await fetch(sup ? '/sponsor/suppress' : '/sponsor/resume', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token } }); } catch (e) {}
+  refresh();
+});
 
 // Images: swap only when a new frame has loaded, so the picture never flickers.
 function cycle(img, url, onload) {

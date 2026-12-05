@@ -113,6 +113,13 @@ def add_public_routes(app, h) -> None:
                                      "started_at": _iso(r["actual_start"]), "link": r["link"]})
         return lanes
 
+    def current_state() -> str:
+        t, age = h.telemetry()
+        with h.db() as c:
+            _, now_ev, next_ev, last_ev = events(c)
+        return station_state(t, age, now_ev, next_ev, last_ev, datetime.now(timezone.utc))["state"]
+    app.state.public_state = current_state
+
     @app.get("/public/v1/station")
     def station(request: Request):
         if limited(request):

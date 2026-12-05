@@ -137,6 +137,42 @@ try:
     pub = wait(lambda: (x := get(P + "/public/v1/station"))["event"] and x, 5)
     check("published: event visible, still not 'live' without a public output", pub and pub["event"]["slug"] == "two-years"
           and pub["state"] in ("starting", "interrupted") and not pub["live"], pub and pub["state"])
+    # Partner credit in the sponsor layer (Partner Marks PM-02, PM-04): authorised for this destination only.
+    sp = sql("INSERT INTO sponsor (name, category, accessible_name) VALUES ('adsurdam', 'fashion', 'adsurdam +S') RETURNING id")[0][0]
+    cp = sql("INSERT INTO campaign (sponsor_id, tier, starts_on, ends_on, disclosure_copy, lifecycle, status, approved_by, approved_at) "
+             "VALUES (%s, 'cultural', current_date - 1, current_date + 30, 'Visual programme supported by', 'approved', 'approved', 'check', now()) "
+             "RETURNING id", sp)[0][0]
+    pl = str(sql("INSERT INTO placement (campaign_id, type, surface, disclosure_text, destinations, enabled, verified_by, verified_at) "
+                 "VALUES (%s, 'credit', 'broadcast', 'Visual programme supported by', '{mixcloud}', true, 'check', now()) RETURNING id", cp)[0][0])
+    time.sleep(5)
+    check("not permitted on this destination: no credit", get(E + "/state")["sponsor"]["on"] is None)
+    sql("UPDATE placement SET destinations = '{recording}' WHERE id = %s", pl)
+    on = wait(lambda: get(E + "/state")["sponsor"]["on"] == pl, 10)
+    e = get(E + "/state")["engine"]
+    check("authorised credit goes on air, sound and picture untouched", on and (e["audio_bus"], e["video_bus"]) == ("file:a", "file:a"))
+    post = lambda path: urllib.request.urlopen(urllib.request.Request(E + path, method="POST", data=b"{}", headers={"Authorization": "Bearer t"}), timeout=3)
+    time.sleep(5)                                  # one engine report (every 2 s) must see it on
+    post("/sponsor/suppress")
+    off = wait(lambda: get(E + "/state")["sponsor"]["on"] is None, 5)
+    time.sleep(4)
+    check("one-action suppress, latched", off and get(E + "/state")["sponsor"]["on"] is None and get(E + "/state")["sponsor"]["suppressed"])
+    post("/sponsor/resume")
+    check("resume puts it back", wait(lambda: get(E + "/state")["sponsor"]["on"] == pl, 5))
+    time.sleep(5)
+    cmd("stop_all_output")
+    stopped = wait(lambda: get(E + "/state")["sponsor"]["on"] is None, 5)
+    check("emergency stop removes the credit", stopped)
+    urllib.request.urlopen(urllib.request.Request(E + "/command", method="POST", data=json.dumps(
+        {"op": "resume", "actor": "check", "authorized": True, "idempotency_key": str(uuid.uuid4())}).encode(),
+        headers={"Authorization": "Bearer t", "Content-Type": "application/json"}), timeout=3)
+    wait(lambda: get(E + "/state")["engine"]["output"] == "on", 5)
+    sql("UPDATE campaign SET lifecycle = 'revoked' WHERE id = %s", cp)
+    time.sleep(1)
+    gone = wait(lambda: get(E + "/state")["sponsor"]["authorised"] is None and get(E + "/state")["sponsor"]["on"] is None, 10)
+    check("revoked campaign: off within one report", gone)
+    time.sleep(3)
+    dl = sql("SELECT count(*), bool_and(off_at IS NOT NULL), sum(extract(epoch FROM off_at - on_at)) FROM delivery_log WHERE placement_id = %s", pl)[0]
+    check("delivery log: each on-air period recorded and closed", dl[0] >= 2 and dl[1] and float(dl[2]) > 1, dl)
     # Portal outage + engine restart: the cached approved package carries on.
     procs[0].terminate(); procs[0].wait(10)
     urllib.request.urlopen(urllib.request.Request(E + "/shutdown", method="POST", data=b"{}", headers={"Authorization": "Bearer t"}), timeout=3)

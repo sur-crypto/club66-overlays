@@ -171,7 +171,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                mixcloud_pro: bool = False, mixcloud_api: str = "https://api.mixcloud.com",
                publish_interval_s: float = 0, mixcloud_max_per_artist: int = 0,
                public_origins: tuple[str, ...] = ("https://club66.tv", "https://www.club66.tv"),
-               reminder_interval_s: float = 0, staff_resources: tuple[tuple[str, str], ...] = ()) -> FastAPI:
+               reminder_interval_s: float = 0, staff_resources: tuple[tuple[str, str], ...] = (),
+               director_emails: tuple[str, ...] = ()) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
@@ -823,6 +824,13 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         base_url=base_url, secret=link_token or secrets.token_hex(32), limiter=limiter, client_ip=client_ip,
         origins=set(public_origins), interval_s=reminder_interval_s))
 
+    # ------------------------------------------------------------------ partner marks (Partner Marks addendum; default OFF)
+    from .partners import add_partner_routes
+    add_partner_routes(app, SimpleNamespace(
+        db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r),
+        directors={d.strip().lower() for d in director_emails if d.strip()}, base_url=base_url, limiter=limiter,
+        client_ip=client_ip, station_state=lambda: app.state.public_state(), origins=set(public_origins)))
+
     # ------------------------------------------------------------------ staff resources (replaces the crew page's links)
     @app.get("/staff/resources")
     def staff_resources_page(request: Request):
@@ -1013,6 +1021,8 @@ def app_from_env() -> FastAPI:
         reminder_interval_s=float(os.environ.get("SYNC_REMINDER_INTERVAL_S", "60")),
         # "Label|https://…;Label|https://…" (kept in the server's env file, never in the repository)
         staff_resources=tuple(tuple(x.split("|", 1)) for x in os.environ.get("SYNC_STAFF_RESOURCES", "").split(";") if "|" in x),
+        # Who may approve partner campaigns and marks (the director); none set = nothing can be approved.
+        director_emails=tuple(os.environ.get("SYNC_DIRECTOR_EMAILS", "").split(",")),
     )
 
 

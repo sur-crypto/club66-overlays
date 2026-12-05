@@ -17,7 +17,7 @@ const results = [];
 
 for (const r of routes) {
   for (const vp of r.viewports) {
-    const ctx = await browser.newContext({ viewport: { width: vp[0], height: vp[1] }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ viewport: { width: vp[0], height: vp[1] }, deviceScaleFactor: 1, reducedMotion: 'reduce', bypassCSP: true });   // to inject the checker only
     if (r.cookie) await ctx.addCookies([{ name: 'c66_s', value: r.cookie, url: r.url }]);
     const page = await ctx.newPage();
     const errors = [];

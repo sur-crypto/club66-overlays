@@ -30,11 +30,18 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 | Operations | Signups and review | mixed states | 1280 | 0 | 0 | 9 | 0 |  | [staff](shots/staff-1280.jpg) |
 | Operations | Signups and review | mixed states | 1920 | 0 | 0 | 9 | 0 |  | [staff](shots/staff-1920.jpg) |
 | Operations | Two-lane programme | planning, brief fixture | 390 | 0 | 0 | 4 | 0 |  | [programme](shots/programme-390.jpg) |
-| Operations | Two-lane programme | planning, brief fixture | 1280 | 0 | 0 | 5 | 0 |  | [programme](shots/programme-1280.jpg) |
-| Operations | Two-lane programme | planning, brief fixture | 1920 | 0 | 0 | 5 | 0 |  | [programme](shots/programme-1920.jpg) |
+| Operations | Two-lane programme | planning, brief fixture | 1280 | 0 | 0 | 6 | 0 |  | [programme](shots/programme-1280.jpg) |
+| Operations | Two-lane programme | planning, brief fixture | 1920 | 0 | 0 | 6 | 0 |  | [programme](shots/programme-1920.jpg) |
 | Operations | Publishing | empty | 1280 | 0 | 0 | 2 | 0 |  | [publishing](shots/publishing-1280.jpg) |
 | Emergency | Independent emergency page | engine reporting | 390 | 0 | 0 | 1 | 0 |  | [emergency](shots/emergency-390.jpg) |
 | Emergency | Independent emergency page | engine reporting | 1280 | 0 | 0 | 1 | 0 |  | [emergency](shots/emergency-1280.jpg) |
+| Operations | Event Studio | published, default graphics | 390 | 0 | 2 | 4 | 0 |  | [studio](shots/studio-390.jpg) |
+| Operations | Event Studio | published, default graphics | 1280 | 0 | 2 | 4 | 0 |  | [studio](shots/studio-1280.jpg) |
+| Operations | Audience notifications | empty | 1280 | 0 | 0 | 2 | 0 |  | [audience](shots/audience-1280.jpg) |
+| Operations | Partner marks | empty, no director set | 1280 | 0 | 0 | 5 | 0 |  | [partners](shots/partners-1280.jpg) |
+| Operations | Crew resources | none configured | 390 | 0 | 0 | 6 | 0 |  | [resources](shots/resources-390.jpg) |
+| Public | Transmission share page | upcoming | 390 | 0 | 0 | 1 | 0 |  | [share](shots/share-390.jpg) |
+| Public | Transmission share page | upcoming | 1280 | 0 | 0 | 1 | 0 |  | [share](shots/share-1280.jpg) |
 | Master Control | Master Control | running, no live inputs | 1280 | 0 | 0 | 0 | 0 |  | [master-control](shots/master-control-1280.jpg) |
 | Master Control | Master Control | running, no live inputs | 1920 | 0 | 0 | 0 | 0 |  | [master-control](shots/master-control-1920.jpg) |
 | Master Control | Master Control | phone width | 390 | 0 | 0 | 0 | 0 |  | [master-control-phone](shots/master-control-phone-390.jpg) |
