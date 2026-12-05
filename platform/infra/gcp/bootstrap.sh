@@ -99,14 +99,21 @@ sudo bash /opt/club66/platform/infra/gcp/install.sh '$BRANCH'"
 # ---------------------------------------------------------------- prove + start
 say "Gate I check on the server (about 1 minute)"
 remote "sudo systemctl stop club66-engine 2>/dev/null || true
-python3 /opt/club66/platform/engine/tools/gate1_check.py /tmp/gate1 2>&1 | sed -n '/^OUTPUT/,\$p'" | tee /tmp/club66-gate1.txt
+python3 /opt/club66/platform/engine/tools/gate1_check.py /tmp/gate1 2>&1 | sed -n '/^OUTPUT/,\$p'" | tee /tmp/club66-gate1.txt || true
 
 say "Start engine: Twitch BANDWIDTH TEST (not public)"
-remote "sudo systemctl enable --now club66-engine >/dev/null 2>&1; sleep 10
-journalctl -u club66-engine -n 12 --no-pager -o cat
-c66 take station:loop || true
-sleep 20
-c66 state" | tee /tmp/club66-start.txt
+remote "sudo systemctl enable --now club66-engine >/dev/null 2>&1
+for i in \$(seq 1 30); do curl -sf http://127.0.0.1:8700/state >/dev/null && break; sleep 2; done
+if curl -sf http://127.0.0.1:8700/state >/dev/null; then
+  journalctl -u club66-engine -n 12 --no-pager -o cat
+  c66 take station:loop || true
+  sleep 20
+  c66 state
+else
+  echo 'ENGINE NOT RESPONDING. Service status and log:'
+  systemctl status club66-engine --no-pager | head -6
+  journalctl -u club66-engine -n 40 --no-pager -o cat
+fi" 2>&1 | sed -E 's/live_[A-Za-z0-9_]+/live_[REDACTED]/g' | tee /tmp/club66-start.txt || true
 
 # ---------------------------------------------------------------- report (no secrets)
 {
