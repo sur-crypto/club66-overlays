@@ -51,6 +51,7 @@ from .state import (SAFE_AUDIO, SAFE_VIDEO, VISUAL_PLAYER, Ack, Command, Engine,
                     Output, VisualMode)
 from .visuals import Library, Selection, Selector  # noqa: E402
 from .link import IngestGate, PortalLink  # noqa: E402
+from .delay import DelayLine, tag_info, VIDEO as FLV_VIDEO  # noqa: E402
 
 log = logging.getLogger("club66.playout")
 
@@ -458,7 +459,7 @@ class Programme:
     """The persistent output pipeline."""
 
     def __init__(self, vchannels: list[str], achannels: list[str], output: str,
-                 graphics: list[Graphic], preset: str):
+                 graphics: list[Graphic], preset: str, safe_stream: bool = False):
         self.frames = 0
         self.level_db: list[float] = []
         self.peak_db: list[float] = []
@@ -492,7 +493,18 @@ class Programme:
             return (head + f"videoconvert ! video/x-raw,format=AYUV ! imagefreeze is-live=true allow-replace=true ! "
                     f"video/x-raw,framerate={FPS}/1 ! comp.sink_{2 + k} ")
         layers = "".join(layer(k, g) for k, g in enumerate(graphics))
-        sink = self._sink(output)
+        # Every output (Twitch connection or recording) is fed from this tap, through the safety
+        # delay when one is set, by the worker's output stage.
+        sink = "appsink name=outtap emit-signals=true sync=false max-buffers=0 drop=false"
+        # With a safety delay, a second, cheap encode of the safe slate and silence is kept ready
+        # to replace dumped material (see delay.py).
+        safe = (f"intervideosrc channel=\"{SAFE_VIDEO}\" timeout=1000000000 ! {BUS_VIDEO} ! queue leaky=downstream max-size-buffers=2 ! "
+                f"videoconvert ! {VIDEO_CAPS},format=I420 ! "
+                f"x264enc name=senc bitrate=800 speed-preset=superfast tune=zerolatency key-int-max={FPS // 2} ! "
+                f"video/x-h264,profile=main ! h264parse ! queue ! smux. "
+                f"audiotestsrc is-live=true wave=silence ! {AUDIO_CAPS} ! audioconvert ! avenc_aac bitrate=96000 ! aacparse ! queue ! smux. "
+                f"flvmux name=smux streamable=true ! appsink name=safetap emit-signals=true sync=false max-buffers=0 drop=false "
+                ) if safe_stream else ""
         desc = (
             f"input-selector name=vsel sync-streams=false cache-buffers=false ! "
             f"videoconvert ! videoscale ! videorate ! {VIDEO_CAPS},format=AYUV ! comp.sink_1 "
@@ -510,7 +522,7 @@ class Programme:
             f"{AUDIO_CAPS} ! level name=meter interval=100000000 ! audioconvert ! avenc_aac bitrate=160000 ! "
             f"aacparse ! queue ! mux. "
             f"flvmux name=mux streamable=true ! valve name=gate drop=false ! {sink} "
-            f"{vbranches}{abranches}{layers}"
+            f"{vbranches}{abranches}{layers}{safe}"
         )
         self.pipeline = Gst.parse_launch(desc)
         self.vsel = self.pipeline.get_by_name("vsel")
@@ -638,24 +650,22 @@ class OutputRelay:
         self.sink = None
 
     # -- called from the programme's streaming thread for every FLV tag
-    def push(self, sample) -> None:
+    def set_caps(self, caps) -> None:
         if self.caps is None:
-            self.caps = sample.get_caps()
-        buf = sample.get_buffer()
-        if buf.has_flags(Gst.BufferFlags.HEADER):
+            self.caps = caps
+
+    def push_bytes(self, data: bytes, header: bool) -> None:
+        if header:
             return                   # carried in the caps' streamheader
         with self.lock:
             if self.src is None:
                 return
             if self.need_key:
-                ok, info = buf.map(Gst.MapFlags.READ)
-                tag = info.data[0] if ok and info.size else 0
-                if ok:
-                    buf.unmap(info)
-                if tag != 9 or buf.has_flags(Gst.BufferFlags.DELTA_UNIT):
+                ti = tag_info(data)
+                if not (ti and ti["type"] == FLV_VIDEO and ti["key"]):
                     return           # start a fresh connection on a video keyframe
                 self.need_key = False
-            self.src.emit("push-buffer", buf)
+            self.src.emit("push-buffer", Gst.Buffer.new_wrapped(data))
 
     # -- main loop only
     def start(self) -> bool:
@@ -784,6 +794,47 @@ class OutputRelay:
                 "connected_for_s": round(time.monotonic() - self.connected_at, 1) if up else None}
 
 
+class FileOutput:
+    """Writes the programme's FLV stream to a file (recording, tests)."""
+
+    def __init__(self, path: str):
+        self.pipeline = Gst.parse_launch(f"appsrc name=src format=time block=false ! filesink name=fs sync=false")
+        self.pipeline.get_by_name("fs").set_property("location", path)
+        self.src = self.pipeline.get_by_name("src")
+        self.src.set_property("caps", Gst.Caps.from_string("video/x-flv"))
+        self.pipeline.set_state(Gst.State.PLAYING)
+        self.lock = threading.Lock()
+
+    def set_caps(self, caps) -> None:
+        pass
+
+    def push_bytes(self, data: bytes, header: bool) -> None:
+        with self.lock:
+            if self.src is not None:
+                self.src.emit("push-buffer", Gst.Buffer.new_wrapped(data))
+
+    def close(self) -> None:
+        with self.lock:
+            src, self.src = self.src, None
+        if src is not None:
+            src.emit("end-of-stream")
+            self.pipeline.get_bus().timed_pop_filtered(5 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+        self.pipeline.set_state(Gst.State.NULL)
+
+    def status(self) -> None:
+        return None
+
+
+def _sample_bytes(sample) -> tuple[bytes, bool]:
+    buf = sample.get_buffer()
+    ok, info = buf.map(Gst.MapFlags.READ)
+    try:
+        return (bytes(info.data) if ok else b""), buf.has_flags(Gst.BufferFlags.HEADER)
+    finally:
+        if ok:
+            buf.unmap(info)
+
+
 class Worker:
     # Absence of media data, not silence: quiet music still produces buffers.
     # Level-based silence detection (with a longer, configurable threshold) is Gate II.
@@ -795,7 +846,7 @@ class Worker:
                  assets: Path | None = None, destination: str = "", card_sub: str = DEFAULT_CARD_SUB,
                  auto_card_s: int = 20, state_dir: Path | None = None, visuals: Path | None = None,
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
-                 portal_url: str | None = None, link_token: str | None = None):
+                 portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0):
         self.player = VisualPlayer()
         sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
@@ -822,7 +873,8 @@ class Worker:
         self.audit: list[dict] = []
         self.engine = Engine(purge_buffer=self._purge, audit=self._audit)
         self.programme = Programme([s.video_channel for s in sources if s.has_video],
-                                   [s.audio_channel for s in sources if s.has_audio], output, graphics, preset)
+                                   [s.audio_channel for s in sources if s.has_audio], output, graphics, preset,
+                                   safe_stream=delay_s > 0)
         self.operator_token = operator_token
         self.audio_fallback = audio_fallback
         self.assets = assets
@@ -832,11 +884,30 @@ class Worker:
         self._cpu = collections.deque(maxlen=12)
         self.fatal: str | None = None
         self.programme.on_fatal = self._fatal
+        # Output stage: Twitch connection (with bounded reconnection) or a recording file, fed from the
+        # programme's tap, through the safety delay when one is set.
         self.relay = None
-        tap = self.programme.pipeline.get_by_name("outtap")
-        if tap is not None:
+        if output.startswith(("rtmp://", "rtmps://")):
             self.relay = OutputRelay(output, reconnect_attempts, want_keyframe=self.programme.force_keyframe)
-            tap.connect("new-sample", lambda sink: (self.relay.push(sink.emit("pull-sample")), Gst.FlowReturn.OK)[1])
+            self.out = self.relay
+        else:
+            self.out = FileOutput(output)
+        self.delay = DelayLine(delay_s, self.out.push_bytes, self.programme.force_keyframe) if delay_s > 0 else None
+        self._preview_ring: collections.deque = collections.deque(maxlen=int(delay_s * 5) + 25)
+        tap = self.programme.pipeline.get_by_name("outtap")
+
+        def on_main(sink):
+            sample = sink.emit("pull-sample")
+            self.out.set_caps(sample.get_caps())
+            if self.delay is not None:
+                self.delay.push_main(sample)
+            else:
+                self.out.push_bytes(*_sample_bytes(sample))
+            return Gst.FlowReturn.OK
+        tap.connect("new-sample", on_main)
+        safetap = self.programme.pipeline.get_by_name("safetap")
+        if safetap is not None:
+            safetap.connect("new-sample", lambda sink: (self.delay.push_safe(sink.emit("pull-sample")), Gst.FlowReturn.OK)[1])
         # Visual programming: library, selector and a log of why each clip was chosen.
         self.destination_id = destination_id
         self.library = Library(visuals)
@@ -958,6 +1029,11 @@ class Worker:
     # -- follow-ups that issue further commands (run on the main loop, never inside submit)
     def _after(self, cmd: Command):
         s = self.engine.state
+        if self.delay is not None and cmd.op is Op.STOP_ALL_OUTPUT:
+            self.delay.clear()                 # nothing held is sent after a stop
+        if self.delay is not None and cmd.op is Op.KILL_SOURCE:
+            r = self.delay.dump()              # what viewers have not seen yet is replaced by the safe slate
+            log.warning("safety delay: dumped %.1f s of held programme on kill", r["replaced_s"])
         if self.relay is not None and cmd.op is Op.STOP_ALL_OUTPUT:
             self.relay.stop()                  # close the connection, not just send nothing
         elif self.relay is not None and cmd.op is Op.RESUME:
@@ -1153,6 +1229,8 @@ class Worker:
         t = os.times()
         self._cpu.append((now, t.user + t.system))
         self._visual_tick()
+        if self.delay is not None and self.programme.preview:
+            self._preview_ring.append((now, self.programme.preview))
         if self.gate and now - self._gate_check_at > 2:
             self._gate_check_at = now
             self._drop_revoked()            # expiry is enforced here even if the portal is unreachable
@@ -1199,6 +1277,8 @@ class Worker:
                 "audio_peak_db": self.programme.peak_db,
                 "destination": self.destination,
                 "output": self.relay.status() if self.relay else None,
+                "delay": ({"seconds": self.delay.delay_s, "held_s": self.delay.held_s(), "dumps": self.delay.dumps,
+                           "last_dump": self.delay.last_dump} if self.delay else {"seconds": 0}),
             },
             "sources": {sid: {**s.health(now), "artist": self.engine.state.artist(sid),
                               "can_name": sid in self.card_sources} for sid, s in self.sources.items()},
@@ -1261,6 +1341,10 @@ class Worker:
         finally:
             server.shutdown()
             self.programme.stop()
+            if isinstance(self.out, FileOutput):
+                self.out.close()
+            if self.delay is not None:
+                self.delay.stop()
             for s in self.sources.values():
                 s.stop()
         if self.fatal:
@@ -1303,6 +1387,18 @@ def _handler(worker: Worker):
                 boot = json.dumps({"token": worker.operator_token})
                 html = CONSOLE_HTML.read_text().replace("__C66_BOOT__", boot)
                 return self._raw(200, html.encode(), "text/html; charset=utf-8")
+            if path == "/preview-delayed.jpg":
+                # Post-delay monitor: the programme as viewers receive it now (dumped spans show the slate).
+                if worker.delay is None:
+                    return self._send(404, {"error": "no safety delay"})
+                target = time.monotonic() - worker.delay.delay_s
+                frames = [f for f in list(worker._preview_ring) if f[0] <= target]
+                if not frames:
+                    return self._send(404, {"error": "nothing sent yet"})
+                at, jpg = frames[-1]
+                if worker.delay.was_replaced(at) and worker.sources["safe"].thumb:
+                    jpg = worker.sources["safe"].thumb
+                return self._raw(200, jpg, "image/jpeg")
             if path == "/preview.jpg":
                 jpg = worker.programme.preview
                 return self._raw(200, jpg, "image/jpeg") if jpg else self._send(404, {"error": "no preview yet"})
@@ -1321,6 +1417,18 @@ def _handler(worker: Worker):
                     return self._send(401, {"error": "unauthorized"})
                 worker.shutdown()
                 return self._send(200, {"ok": True})
+            if self.path == "/output/dump":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                if worker.delay is None:
+                    return self._send(409, {"error": "no safety delay is set"})
+                r = worker.delay.dump()
+                log.warning("safety delay: operator dumped %.1f s of held programme", r["replaced_s"])
+                worker.audit.append({"at": time.time(), "op": "dump_delay", "origin": "operator", "actor": "console",
+                                     "source": None, "value": f"{r['replaced_s']} s", "accepted": True, "reason": "",
+                                     "why": "", "version_before": worker.engine.state.version,
+                                     "version_after": worker.engine.state.version})
+                return self._send(200, {"ok": True, **r})
             if self.path == "/output/reconnect":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
@@ -1430,6 +1538,9 @@ def main(argv=None):
     p.add_argument("--portal-url", default=os.environ.get("CLUB66_PORTAL_URL"),
                    help="Artist Sync portal (e.g. https://sync.club66.tv): per-artist ingest codes and green-room "
                         "telemetry; needs CLUB66_LINK_TOKEN")
+    p.add_argument("--delay-seconds", type=float, default=float(os.environ.get("CLUB66_DELAY_SECONDS", "0")),
+                   help="safety delay on the output (0 = off; 10-20 is usual). Kill and Dump replace what viewers "
+                        "have not seen yet with the safe slate")
     p.add_argument("--state-dir", default=os.environ.get("CLUB66_STATE_DIR", "/var/lib/club66"),
                    help="where artist names are kept between restarts ('' = nowhere)")
     args = p.parse_args(argv)
@@ -1467,7 +1578,7 @@ def main(argv=None):
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
-           link_token=os.environ.get("CLUB66_LINK_TOKEN")).run(args.port)
+           link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds)).run(args.port)
 
 
 def destination_id(output: str) -> str:

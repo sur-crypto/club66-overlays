@@ -72,6 +72,15 @@
   .now div { min-width: 0; }
   .now .v { font-size: 15px; letter-spacing: 0.04em; margin-top: 3px; }
 
+  /* Safety delay */
+  .delayrow { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; padding: 0 16px 16px; align-items: start; }
+  .delayrow[hidden] { display: none; }
+  .dmon { position: relative; aspect-ratio: 16/9; background: #000; border: 1px solid var(--line-2); border-radius: 2px; overflow: hidden; }
+  .dmon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .dmon .tag { position: absolute; top: 6px; left: 6px; font-size: 9px; }
+  .dtext .v { font-size: 15px; margin: 3px 0 6px; }
+  @media (max-width: 640px) { .delayrow { grid-template-columns: 1fr; } }
+
   /* Meters */
   .meters { display: flex; gap: 8px; justify-content: center; height: 100%; }
   .meter { position: relative; width: 18px; height: 100%; min-height: 200px; background: #050505; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
@@ -231,6 +240,15 @@
         <div class="meter-cap" id="m-db">— dB</div>
       </div>
     </div>
+    <div class="delayrow" id="delayrow" hidden>
+      <div class="dmon"><img id="dmon" alt="What viewers receive now"><span class="tag off" id="dtag">Viewers now</span></div>
+      <div class="dtext">
+        <div class="label">Safety delay</div>
+        <div class="v" id="dval">—</div>
+        <p class="hint">The big picture is live (before the delay). Viewers see it <span id="dsec"></span> later. Kill on any source, or Dump, replaces what they have not seen yet with the slate.</p>
+        <button class="btn danger" id="btn-dump">Dump</button>
+      </div>
+    </div>
     <div class="now">
       <div><div class="label">Picture</div><div class="v" id="now-v">—</div></div>
       <div><div class="label">Sound</div><div class="v" id="now-a">—</div></div>
@@ -320,7 +338,7 @@ let S = null, lastOk = 0, cards = {};
 
 const OPS = { take_source: 'Take', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
   kill_source: 'Kill', reauthorize_source: 'Allow again', stop_all_output: 'Stop all output', resume: 'Resume',
-  set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name',
+  dump_delay: 'Dump', set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name',
   visual_mode: 'Visuals mode', visual_collection: 'Collection', visual_hold: 'Hold visuals', visual_release: 'Release visuals',
   visual_skip: 'Skip clip', visual_cue: 'Cue clip', visual_play: 'Clip', visual_block: 'Clip removed' };
 const VMODE = { auto: 'Auto', curated: 'Curated', manual: 'Manual' };
@@ -438,6 +456,15 @@ function render() {
   const cpu = p.cpu_cores != null ? `${p.cpu_cores.toFixed(1)} / ${p.cpu_count} cores` : '';
   $('m-perf').textContent = [p.fps != null ? p.fps.toFixed(1) + ' fps' : '', cpu].filter(Boolean).join(' · ');
   $('b-stop').classList.toggle('show', stopped);
+
+  // Safety delay
+  const dl = p.delay || { seconds: 0 };
+  $('delayrow').hidden = !dl.seconds;
+  $('pgm-note').textContent = dl.seconds ? 'Live, before the delay' : 'What viewers receive';
+  if (dl.seconds) {
+    $('dval').textContent = `${dl.seconds} s · holding ${dl.held_s.toFixed(1)} s` + (dl.dumps ? ` · ${dl.dumps} dump${dl.dumps === 1 ? '' : 's'}` : '');
+    $('dsec').textContent = dl.seconds + ' s'; $('btn-dump').disabled = stopped;
+  }
 
   // Programme
   $('screen').classList.toggle('onair', !stopped);
@@ -622,6 +649,15 @@ $('dock-stop').onclick = (ev) => ev.currentTarget.dataset.mode === 'resume'
   ? armed(ev.currentTarget, 'Press again to resume', () => send('resume')) : send('stop_all_output');
 $('btn-resume').onclick = (ev) => armed(ev.currentTarget, 'Press again to resume', () => send('resume'));
 $('btn-cut').onclick = () => send('cut_video');
+$('btn-dump').onclick = (ev) => armed(ev.currentTarget, 'Press again to dump', async () => {
+  try { const r = await fetch('/output/dump', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token } }); const b = await r.json();
+        toast(b.ok ? `Dumped ${b.replaced_s} s: viewers get the slate instead` : 'Refused: ' + b.error, !b.ok); refresh(); } catch (e) { toast('Engine not responding', true); }
+});
+function delayLoop() {
+  if (S && S.programme.delay && S.programme.delay.seconds && !document.hidden) cycle($('dmon'), '/preview-delayed.jpg');
+  setTimeout(delayLoop, 500);
+}
+delayLoop();
 $('btn-reconnect').onclick = async () => {
   try { const r = await fetch('/output/reconnect', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token } }); const b = await r.json();
         toast(b.ok ? 'Reconnecting' : 'Refused: ' + (b.error || 'output is stopped'), !b.ok); refresh(); } catch (e) { toast('Engine not responding', true); }

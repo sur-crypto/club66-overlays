@@ -88,3 +88,14 @@ before the slot to 30 min after). The engine saves the last hashes and enforces
 expiry by its own clock, so a portal outage never interrupts an allowed artist;
 a withdrawn or expired code's connection is dropped. The shared passphrase still
 encrypts the link. Without a portal link the engine behaves as before.
+
+## D-015 Safety delay in the encoded domain, dump to a parallel safe encode
+Raw 1080p frames for 20 s would need ~2 GB, so the delay holds the encoded FLV
+tags instead. To dump without a gap, a second cheap encoder always encodes the
+safe slate and silence (only when a delay is set); its tags for the dumped span
+replace the programme's, starting at a safe keyframe with their own codec
+headers and timestamps mapped onto the programme's. The programme resumes only
+with frames encoded 0.8 s after the dump (frames already in the compositor are
+the old picture), at a forced keyframe after its codec headers. Released
+timestamps are kept strictly increasing per stream. All outputs (Twitch or
+file) now go through one tap and output stage, with or without a delay.
