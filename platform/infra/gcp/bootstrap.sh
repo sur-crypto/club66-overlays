@@ -131,6 +131,34 @@ else
   journalctl -u club66-engine -n 40 --no-pager -o cat
 fi" 2>&1 | sed -E 's/live_[A-Za-z0-9_]+/live_[REDACTED]/g' | tee /tmp/club66-start.txt || true
 
+# ---------------------------------------------------------------- Cloud Shell shortcuts
+say "Cloud Shell shortcuts (c66, c66-log, c66-console)"
+if ! grep -q "CLUB66 engine shortcuts" ~/.bashrc 2>/dev/null; then
+  cat >> ~/.bashrc <<'C66RC'
+# CLUB66 engine shortcuts
+c66()         { gcloud compute ssh club66-engine --zone=us-west1-b --quiet --command="c66 $*"; }
+c66-log()     { gcloud compute ssh club66-engine --zone=us-west1-b --quiet --command="journalctl -u club66-engine -n ${1:-40} --no-pager -o cat" | sed -E 's/live_[A-Za-z0-9_]+/live_[REDACTED]/g'; }
+c66-ssh()     { gcloud compute ssh club66-engine --zone=us-west1-b; }
+c66-console() {
+  pkill -f "8080:localhost:8700" 2>/dev/null
+  gcloud compute ssh club66-engine --zone=us-west1-b --quiet -- -f -N -o ExitOnForwardFailure=yes -L 8080:localhost:8700 \
+    && echo "Master Control: $(cloudshell get-web-preview-url -p 8080 2>/dev/null || echo 'Web Preview button > Preview on port 8080')"
+}
+C66RC
+  echo "added to ~/.bashrc"
+fi
+# Older setups have the shortcuts but not the console: add just that function.
+if ! grep -q "^c66-console()" ~/.bashrc 2>/dev/null; then
+  cat >> ~/.bashrc <<'C66RC'
+c66-console() {
+  pkill -f "8080:localhost:8700" 2>/dev/null
+  gcloud compute ssh club66-engine --zone=us-west1-b --quiet -- -f -N -o ExitOnForwardFailure=yes -L 8080:localhost:8700 \
+    && echo "Master Control: $(cloudshell get-web-preview-url -p 8080 2>/dev/null || echo 'Web Preview button > Preview on port 8080')"
+}
+C66RC
+  echo "added c66-console to ~/.bashrc"
+fi
+
 # ---------------------------------------------------------------- report (no secrets)
 {
   echo "CLUB66 setup report $(date -u +%FT%TZ)"
@@ -145,7 +173,8 @@ cat <<EOF
 Next:
   1. Open https://inspector.twitch.tv (sign in as the CLUB66 channel) and check the newest session:
      ~4.6 Mbps, 1920x1080 30 fps, steady graph. It is a bandwidth test: nobody can watch it.
-  2. Paste the report back to Claude:   cat $REPORT
-  3. Stop the server when you're done for the day (about \$3/day while running):
+  2. Open Master Control:   source ~/.bashrc && c66-console   (then open the link it prints)
+  3. Paste the report back to Claude:   cat $REPORT
+  4. Stop the server when you're done for the day (about \$3/day while running):
      gcloud compute instances stop $VM --zone=$ZONE
 EOF

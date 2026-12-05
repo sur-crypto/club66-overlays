@@ -12,6 +12,7 @@ Rules enforced here:
   RESUME clears it, and automation can never do so (§09).
 - In MANUAL mode the scheduler cannot change what is on air (§09).
 - Emergency states force the sponsor layer off (§11B).
+- Graphics (logo bug, artist cards) are an operator choice; STOP and KILL clear them.
 """
 
 from __future__ import annotations
@@ -53,12 +54,14 @@ class Op(str, Enum):
     STOP_ALL_OUTPUT = "stop_all_output"
     RESUME = "resume"
     SPONSOR_LAYER = "sponsor_layer"
+    GRAPHIC_ON = "graphic_on"           # value = graphic id
+    GRAPHIC_OFF = "graphic_off"         # value = graphic id, or empty for all
 
 
 # Ops that only an explicitly authorized operator may issue.
 PRIVILEGED = {Op.STOP_ALL_OUTPUT, Op.RESUME, Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE}
 # Ops that change what is on air (blocked for the scheduler in MANUAL mode).
-ON_AIR = {Op.TAKE_SOURCE, Op.SELECT_AUDIO, Op.SELECT_VIDEO, Op.SPONSOR_LAYER}
+ON_AIR = {Op.TAKE_SOURCE, Op.SELECT_AUDIO, Op.SELECT_VIDEO, Op.SPONSOR_LAYER, Op.GRAPHIC_ON, Op.GRAPHIC_OFF}
 
 
 @dataclass(frozen=True)
@@ -82,6 +85,7 @@ class EngineState:
     video_bus: str = SAFE_VIDEO
     sponsor_campaign: str | None = None
     killed_sources: frozenset[str] = frozenset()
+    graphics: frozenset[str] = frozenset()
 
     @property
     def emergency(self) -> bool:
@@ -133,7 +137,7 @@ class Engine:
         if cmd.op is Op.SET_MODE and cmd.origin is not Origin.OPERATOR:
             return self._reject("only an operator may change automation mode")
 
-        if s.output is Output.STOPPED_LATCHED and cmd.op not in {Op.RESUME, Op.KILL_SOURCE, Op.MUTE_AUDIO, Op.CUT_VIDEO, Op.SET_MODE}:
+        if s.output is Output.STOPPED_LATCHED and cmd.op not in {Op.RESUME, Op.KILL_SOURCE, Op.MUTE_AUDIO, Op.CUT_VIDEO, Op.SET_MODE, Op.GRAPHIC_OFF}:
             return self._reject("output stopped: explicit authorized RESUME required")
 
         if cmd.op in ON_AIR and cmd.origin is Origin.SCHEDULER and s.mode is Mode.MANUAL:
@@ -165,6 +169,7 @@ class Engine:
                     video_bus=SAFE_VIDEO if s.video_bus == cmd.source else s.video_bus,
                     killed_sources=s.killed_sources | {cmd.source},
                     sponsor_campaign=None,
+                    graphics=frozenset(),
                     mode=Mode.MANUAL,
                 ))
             case Op.REAUTHORIZE_SOURCE:
@@ -172,7 +177,7 @@ class Engine:
             case Op.STOP_ALL_OUTPUT:
                 return Ack(True, replace(
                     s, output=Output.STOPPED_LATCHED, audio_bus=SAFE_AUDIO,
-                    video_bus=SAFE_VIDEO, sponsor_campaign=None, mode=Mode.MANUAL,
+                    video_bus=SAFE_VIDEO, sponsor_campaign=None, mode=Mode.MANUAL, graphics=frozenset(),
                 ))
             case Op.RESUME:
                 if s.output is not Output.STOPPED_LATCHED:
@@ -183,4 +188,10 @@ class Engine:
                 if cmd.value and s.emergency:
                     return self._reject("sponsor layer unavailable during emergency")
                 return Ack(True, replace(s, sponsor_campaign=cmd.value or None))
+            case Op.GRAPHIC_ON:
+                if not cmd.value:
+                    return self._reject("graphic id required")
+                return Ack(True, replace(s, graphics=s.graphics | {cmd.value}))
+            case Op.GRAPHIC_OFF:
+                return Ack(True, replace(s, graphics=s.graphics - {cmd.value} if cmd.value else frozenset()))
         return self._reject(f"unknown op {cmd.op}")

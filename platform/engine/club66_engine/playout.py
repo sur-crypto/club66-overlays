@@ -1,22 +1,24 @@
-"""Gate I playout worker: persistent encoder with independent audio/video routing.
+"""Playout worker: persistent encoder, independent audio/video routing, graphics and previews.
 
 Topology (one process, several GStreamer pipelines):
 
   source pipelines (start/stop/restart independently)
-    safe:slate / safe:silence   known-safe local content, always running
-    station:loop                local station loop (continuity)
+    safe:slate / safe:silence   CLUB66 logo slate and silence, always running
+    station:starting|loop|end   rendered station loops (from the overlay pages)
     live/<name>                 SRT listener for a remote artist (OBS -> SRT)
     file:<name>                 looped local media file (recorded set / visuals)
-        each ends in intervideosink / interaudiosink channel=<source id>
+        each ends in intervideosink / interaudiosink channel=<source id>, plus a
+        2 fps JPEG thumbnail for the operator's preview
 
   programme pipeline (never restarted on a source change)
-    intervideosrc x N -> input-selector (video) -> scale/rate -> compositor(+overlay) -> x264 -> flvmux -> output
-    interaudiosrc x N -> input-selector (audio) -> level -> AAC                    ------^
+    intervideosrc x N -> input-selector (video) -> compositor -> tee -> x264 -> flvmux -> output
+       base layer (live black), programme video, graphics layers --^     \\-> 5 fps JPEG preview
+    interaudiosrc x N -> input-selector (audio) -> level -> AAC --------------^
 
-Inter elements emit black/silence when their source has nothing, so a dying
-input can never stall the encoder. All routing decisions go through
-club66_engine.state.Engine; this module only mirrors accepted state into
-the pipeline.
+Sources travel at full 1080p30 so nothing is upscaled on air. Inter elements emit
+black/silence when their source has nothing, so a dying input can never stall the
+encoder. All routing decisions go through club66_engine.state.Engine; this module
+only mirrors accepted state into the pipelines.
 
 Runs on the system Python with PyGObject (python3-gi, python3-gst-1.0).
 """
@@ -24,12 +26,14 @@ Runs on the system Python with PyGObject (python3-gi, python3-gst-1.0).
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import logging
 import os
 import re
 import threading
 import time
+import urllib.parse
 import uuid
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,40 +44,65 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst  # noqa: E402
 
-from .state import SAFE_AUDIO, SAFE_VIDEO, Command, Engine, Op, Origin, Output  # noqa: E402
+from .state import SAFE_AUDIO, SAFE_VIDEO, Ack, Command, Engine, Op, Origin, Output  # noqa: E402
 
 log = logging.getLogger("club66.playout")
 
 W, H, FPS = 1920, 1080, 30
 VIDEO_CAPS = f"video/x-raw,width={W},height={H},framerate={FPS}/1,pixel-aspect-ratio=1/1"
 AUDIO_CAPS = "audio/x-raw,rate=48000,channels=2"
-# Small, cheap frames on the inter bus; scaling to 1080p happens once, after selection.
-BUS_VIDEO = "video/x-raw,format=I420,width=640,height=360,framerate=30/1,pixel-aspect-ratio=1/1"
+BUS_VIDEO = f"video/x-raw,format=I420,{VIDEO_CAPS[len('video/x-raw,'):]}"
 BUS_AUDIO = "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
 STATION_LOOP = "station:loop"
+DEFAULT_ASSETS = Path(__file__).resolve().parent.parent / "assets"
+CONSOLE_HTML = Path(__file__).resolve().parent / "console.html"
 # Checked at startup so a missing package fails with a clear message, not mid-pipeline.
 REQUIRED_ELEMENTS = [
     "videotestsrc", "audiotestsrc", "textoverlay", "intervideosink", "intervideosrc", "interaudiosink",
     "interaudiosrc", "input-selector", "compositor", "videoconvert", "videoscale", "videorate",
     "audioconvert", "audioresample", "level", "x264enc", "h264parse", "avenc_aac", "aacparse", "flvmux",
     "valve", "rtmp2sink", "filesink", "srtsrc", "decodebin", "uridecodebin", "pngdec", "imagefreeze",
+    "tee", "jpegenc", "appsink",
 ]
 
 
-def _sinks(channel: str) -> str:
+def _jpeg_branch(name: str, fps: int, width: int, height: int, quality: int) -> str:
+    """A tee branch that keeps the latest frame as JPEG in an appsink, never blocking the tee."""
+    return (f"queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! "
+            f"video/x-raw,framerate={fps}/1 ! videoscale ! video/x-raw,width={width},height={height} ! "
+            f"videoconvert ! jpegenc quality={quality} ! "
+            f"appsink name={name} max-buffers=1 drop=true emit-signals=true sync=false")
+
+
+def _sinks(channel: str) -> tuple[str, str]:
     return (
-        f"videoconvert ! videoscale ! videorate ! {BUS_VIDEO} ! intervideosink channel=\"{channel}\"",
+        f"videoconvert ! videoscale ! videorate ! {BUS_VIDEO} ! tee name=vt "
+        f"vt. ! queue ! intervideosink channel=\"{channel}\" "
+        f"vt. ! {_jpeg_branch('thumb', 2, 480, 270, 70)}",
         f"audioconvert ! audioresample ! {BUS_AUDIO} ! interaudiosink channel=\"{channel}\"",
     )
 
 
-class Source:
-    """One input with its own pipeline and health tracking."""
+def _latest_jpeg(appsink, store, attr):
+    """Connect an appsink so store.<attr> always holds the newest JPEG bytes."""
+    def on_sample(sink):
+        sample = sink.emit("pull-sample")
+        if sample is not None:
+            buf = sample.get_buffer()
+            setattr(store, attr, buf.extract_dup(0, buf.get_size()))
+        return Gst.FlowReturn.OK
+    appsink.connect("new-sample", on_sample)
 
-    def __init__(self, sid: str, description: str, loop_file: bool = False,
+
+class Source:
+    """One input with its own pipeline, health tracking and thumbnail."""
+
+    def __init__(self, sid: str, description: str, kind: str, label: str, loop_file: bool = False,
                  video_channel: str | None = None, audio_channel: str | None = None,
                  element_props: dict[str, dict[str, str]] | None = None):
         self.sid = sid
+        self.kind = kind            # safe | station | live | file
+        self.label = label
         # Set after parsing so secrets never pass through the launch-string parser.
         self.element_props = element_props or {}
         self.video_channel = video_channel or sid
@@ -85,6 +114,7 @@ class Source:
         self.last_audio = 0.0
         self.restarts = 0
         self.stopped = False
+        self.thumb: bytes | None = None
 
     def start(self) -> None:
         self.stopped = False
@@ -96,9 +126,10 @@ class Source:
         for name, attr in (("vtap", "last_video"), ("atap", "last_audio")):
             el = self.pipeline.get_by_name(name)
             if el is not None:
-                el.get_static_pad("src").add_probe(
-                    Gst.PadProbeType.BUFFER, self._mark(attr)
-                )
+                el.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._mark(attr))
+        thumb = self.pipeline.get_by_name("thumb")
+        if thumb is not None:
+            _latest_jpeg(thumb, self, "thumb")
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message", self._on_message)
@@ -118,6 +149,7 @@ class Source:
             self.pipeline.set_state(Gst.State.NULL)
             self.pipeline = None
         self.last_video = self.last_audio = 0.0
+        self.thumb = None
 
     def _restart(self) -> bool:
         if self.stopped:
@@ -133,6 +165,7 @@ class Source:
         if msg.type in (Gst.MessageType.EOS, Gst.MessageType.ERROR) and not self.loop_file:
             # Connection gone: stale now, even if a drain just delivered buffered media.
             self.last_video = self.last_audio = 0.0
+            self.thumb = None
         if msg.type == Gst.MessageType.EOS:
             if self.loop_file:
                 self.pipeline.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0)
@@ -146,34 +179,36 @@ class Source:
 
     def health(self, now: float) -> dict:
         return {
+            "label": self.label,
+            "kind": self.kind,
             "video_age_s": round(now - self.last_video, 2) if self.last_video else None,
             "audio_age_s": round(now - self.last_audio, 2) if self.last_audio else None,
             "restarts": self.restarts,
             "running": self.pipeline is not None,
+            "thumb": self.thumb is not None,
         }
 
 
-def safe_source() -> Source:
+def safe_source(slate_png: str | None = None) -> Source:
     v, _ = _sinks(SAFE_VIDEO)
-    _, a2 = _sinks(SAFE_AUDIO)
-    desc = (
-        f"videotestsrc is-live=true pattern=solid-color foreground-color=0xff060606 ! "
-        f"textoverlay text=\"CLUB66\" font-desc=\"Sans 28\" valignment=center halignment=center color=0xffe9e4da ! "
-        f"identity name=vtap ! {v} "
-        f"audiotestsrc is-live=true wave=silence ! identity name=atap ! {a2}"
-    )
-    return Source("safe", desc, video_channel=SAFE_VIDEO, audio_channel=SAFE_AUDIO)
+    _, a = _sinks(SAFE_AUDIO)
+    if slate_png:
+        video = (f"filesrc location=\"{slate_png}\" ! pngdec ! videoconvert ! videoscale ! "
+                 f"video/x-raw,format=I420,width={W},height={H} ! imagefreeze is-live=true ! "
+                 f"video/x-raw,framerate={FPS}/1 ! identity name=vtap ! {v} ")
+    else:
+        video = (f"videotestsrc is-live=true pattern=solid-color foreground-color=0xff060606 ! "
+                 f"textoverlay text=\"CLUB66\" font-desc=\"Sans 28\" valignment=center halignment=center "
+                 f"color=0xffe9e4da ! identity name=vtap ! {v} ")
+    desc = video + f"audiotestsrc is-live=true wave=silence ! identity name=atap ! {a}"
+    return Source("safe", desc, "safe", "Safe slate", video_channel=SAFE_VIDEO, audio_channel=SAFE_AUDIO)
 
 
-def station_loop_source(path: str | None) -> Source:
-    if path:
-        return file_source(STATION_LOOP, path)
-    v, a = _sinks(STATION_LOOP)
-    desc = (
-        f"videotestsrc is-live=true pattern=gamut ! identity name=vtap ! {v} "
-        f"audiotestsrc is-live=true wave=silence ! identity name=atap ! {a}"
-    )
-    return Source(STATION_LOOP, desc)
+def pattern_source(sid: str, label: str) -> Source:
+    v, a = _sinks(sid)
+    desc = (f"videotestsrc is-live=true pattern=gamut ! identity name=vtap ! {v} "
+            f"audiotestsrc is-live=true wave=silence ! identity name=atap ! {a}")
+    return Source(sid, desc, "station", label)
 
 
 def srt_source(sid: str, port: int, latency_ms: int = 200, passphrase: str | None = None) -> Source:
@@ -191,10 +226,11 @@ def srt_source(sid: str, port: int, latency_ms: int = 200, passphrase: str | Non
         f"d. ! video/x-raw ! queue ! identity name=vtap ! {v} "
         f"d. ! audio/x-raw ! queue ! identity name=atap ! {a}"
     )
-    return Source(sid, desc, element_props=props)
+    name = sid.split("/", 1)[-1].replace("-", " ").title()
+    return Source(sid, desc, "live", f"{name} (port {port})", element_props=props)
 
 
-def file_source(sid: str, path: str) -> Source:
+def file_source(sid: str, path: str, kind: str = "file", label: str | None = None) -> Source:
     v, a = _sinks(sid)
     uri = Path(path).resolve().as_uri()
     desc = (
@@ -202,17 +238,29 @@ def file_source(sid: str, path: str) -> Source:
         f"d. ! video/x-raw ! queue ! identity name=vtap ! {v} "
         f"d. ! audio/x-raw ! queue ! identity name=atap ! {a}"
     )
-    return Source(sid, desc, loop_file=True)
+    return Source(sid, desc, kind, label or sid.split(":", 1)[-1], loop_file=True)
+
+
+class Graphic:
+    def __init__(self, gid: str, path: str, x: int = 0, y: int = 0, label: str | None = None,
+                 always_on: bool = False):
+        self.gid, self.path, self.x, self.y = gid, path, x, y
+        self.label = label or gid
+        self.always_on = always_on
+        self.pad = None
 
 
 class Programme:
     """The persistent output pipeline."""
 
     def __init__(self, vchannels: list[str], achannels: list[str], output: str,
-                 overlay_png: str | None, preset: str):
+                 graphics: list[Graphic], preset: str):
         self.frames = 0
         self.level_db: list[float] = []
+        self.peak_db: list[float] = []
+        self.preview: bytes | None = None
         self.started = time.monotonic()
+        self.graphics = graphics
 
         vbranches = "".join(
             f"intervideosrc channel=\"{c}\" timeout=1000000000 ! {BUS_VIDEO} ! "
@@ -224,45 +272,50 @@ class Programme:
             f"queue name=aq{i} max-size-time=200000000 leaky=downstream ! asel. "
             for i, c in enumerate(achannels)
         )
-        overlay = ""
-        if overlay_png:
-            overlay = (
-                f"filesrc location={overlay_png} ! pngdec ! imagefreeze is-live=true ! videoconvert ! "
-                f"videoscale ! video/x-raw,format=AYUV,width={W},height={H},framerate={FPS}/1 ! comp.sink_2 "
-            )
+        # Graphics: decoded and converted once, then repeated by imagefreeze (no per-frame work).
+        layers = "".join(
+            f"filesrc location=\"{g.path}\" ! pngdec ! videoconvert ! video/x-raw,format=AYUV ! "
+            f"imagefreeze is-live=true ! video/x-raw,framerate={FPS}/1 ! comp.sink_{2 + k} "
+            for k, g in enumerate(graphics)
+        )
         sink = self._sink(output)
         desc = (
             f"input-selector name=vsel sync-streams=false cache-buffers=false ! "
             f"videoconvert ! videoscale ! videorate ! {VIDEO_CAPS},format=AYUV ! comp.sink_1 "
             # Live black base layer (sink_0): keeps the compositor on the pipeline clock, so
-            # programme video stays in time with audio whether or not an overlay is loaded.
-            f"videotestsrc is-live=true pattern=black ! {VIDEO_CAPS},format=AYUV ! comp.sink_0 "
-            f"compositor name=comp background=black ! videoconvert ! {VIDEO_CAPS},format=I420 ! "
-            f"identity name=ftap ! "
+            # programme video stays in time with audio whatever else is loaded.
+            # It is 16x16: only its clock matters, so it costs next to nothing to blend.
+            f"videotestsrc is-live=true pattern=black ! video/x-raw,format=AYUV,width=16,height=16,framerate={FPS}/1 ! comp.sink_0 "
+            f"compositor name=comp background=black ! videoconvert ! {VIDEO_CAPS},format=I420 ! tee name=pt "
+            f"pt. ! queue ! identity name=ftap ! "
             f"x264enc name=enc bitrate=4500 speed-preset={preset} tune=zerolatency key-int-max={FPS * 2} "
             f"option-string=\"nal-hrd=cbr:vbv-maxrate=4500:vbv-bufsize=4500:scenecut=0\" ! "
             f"video/x-h264,profile=main ! h264parse ! queue ! mux. "
+            f"pt. ! {_jpeg_branch('pview', 5, 960, 540, 80)} "
             f"input-selector name=asel sync-streams=false cache-buffers=false ! audioconvert ! audioresample ! "
-            f"{AUDIO_CAPS} ! level name=meter interval=500000000 ! audioconvert ! avenc_aac bitrate=160000 ! "
+            f"{AUDIO_CAPS} ! level name=meter interval=100000000 ! audioconvert ! avenc_aac bitrate=160000 ! "
             f"aacparse ! queue ! mux. "
             f"flvmux name=mux streamable=true ! valve name=gate drop=false ! {sink} "
-            f"{vbranches}{abranches}{overlay}"
+            f"{vbranches}{abranches}{layers}"
         )
         self.pipeline = Gst.parse_launch(desc)
         self.vsel = self.pipeline.get_by_name("vsel")
         self.asel = self.pipeline.get_by_name("asel")
         self.gate = self.pipeline.get_by_name("gate")
         comp = self.pipeline.get_by_name("comp")
-        # Explicit stacking: base 0, programme 1, overlay 2 (default order follows pad creation).
-        for z, pad_name in enumerate(("sink_0", "sink_1", "sink_2")):
-            pad = comp.get_static_pad(pad_name)
-            if pad is not None:
-                pad.set_property("zorder", z)
-        self.comp_overlay = comp.get_static_pad("sink_2") if overlay_png else None
+        # Explicit stacking: base 0, programme 1, graphics 2.. (default order follows pad creation).
+        for z in range(2 + len(graphics)):
+            comp.get_static_pad(f"sink_{z}").set_property("zorder", z)
+        for k, g in enumerate(graphics):
+            g.pad = comp.get_static_pad(f"sink_{2 + k}")
+            g.pad.set_property("xpos", g.x)
+            g.pad.set_property("ypos", g.y)
+            g.pad.set_property("alpha", 0.0)
         peer = lambda q: self.pipeline.get_by_name(q).get_static_pad("src").get_peer()
         self.vpads = {c: peer(f"vq{i}") for i, c in enumerate(vchannels)}
         self.apads = {c: peer(f"aq{i}") for i, c in enumerate(achannels)}
         self.pipeline.get_by_name("ftap").get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._count)
+        _latest_jpeg(self.pipeline.get_by_name("pview"), self, "preview")
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message", self._on_message)
@@ -279,9 +332,11 @@ class Programme:
 
     def _on_message(self, bus, msg):
         if msg.type == Gst.MessageType.ELEMENT and msg.get_structure().get_name() == "level":
-            m = re.search(r"rms=\([A-Za-z]+\)[<{]([^>}]*)[>}]", msg.get_structure().to_string())
-            if m:
-                self.level_db = [round(float(x), 1) for x in m.group(1).split(",")]
+            s = msg.get_structure().to_string()
+            for key, attr in (("rms", "level_db"), ("peak", "peak_db")):
+                m = re.search(key + r"=\([A-Za-z]+\)[<{]([^>}]*)[>}]", s)
+                if m:
+                    setattr(self, attr, [round(float(x), 1) for x in m.group(1).split(",")])
         elif msg.type == Gst.MessageType.ERROR:
             err, dbg = msg.parse_error()
             log.error("programme error: %s (%s)", err.message, dbg)
@@ -293,9 +348,13 @@ class Programme:
         """Mirror confirmed engine state into the pipeline."""
         self.vsel.set_property("active-pad", self.vpads[state.video_bus])
         self.asel.set_property("active-pad", self.apads[state.audio_bus])
-        if self.comp_overlay is not None:
-            self.comp_overlay.set_property("alpha", 0.0 if state.video_bus == SAFE_VIDEO else 1.0)
-        # Gate I: a latched stop drops all data at the output. Gate II replaces this
+        # Graphics never sit on the safe slate or on full-screen station screens.
+        over_programme = (state.output is Output.ON and state.video_bus != SAFE_VIDEO
+                          and not state.video_bus.startswith("station:"))
+        for g in self.graphics:
+            show = over_programme and (g.always_on or g.gid in state.graphics)
+            g.pad.set_property("alpha", 1.0 if show else 0.0)
+        # A latched stop drops all data at the output. Gate II replaces this
         # with tearing down the destination connection and blocking reconnect.
         self.gate.set_property("drop", state.output is Output.STOPPED_LATCHED)
 
@@ -315,26 +374,33 @@ class Worker:
     STALE_VIDEO_S = 2.0
     STALE_AUDIO_S = 2.0
 
-    def __init__(self, sources: list[Source], output: str, overlay_png: str | None,
-                 operator_token: str, preset: str = "veryfast", audio_fallback: str = SAFE_AUDIO):
+    def __init__(self, sources: list[Source], output: str, graphics: list[Graphic],
+                 operator_token: str, preset: str = "veryfast", audio_fallback: str = SAFE_AUDIO,
+                 assets: Path | None = None, destination: str = ""):
         self.sources = {s.sid: s for s in sources}
         self.by_channel = {}
         for s in sources:
             self.by_channel[s.video_channel] = s
             self.by_channel[s.audio_channel] = s
-        self.audit_path = None
+        self.graphics = {g.gid: g for g in graphics}
+        self.vchannels = {s.video_channel for s in sources}
+        self.achannels = {s.audio_channel for s in sources}
         self.audit: list[dict] = []
         self.engine = Engine(purge_buffer=self._purge, audit=self._audit)
         self.programme = Programme([s.video_channel for s in sources], [s.audio_channel for s in sources],
-                                   output, overlay_png, preset)
+                                   output, graphics, preset)
         self.operator_token = operator_token
         self.audio_fallback = audio_fallback
+        self.assets = assets
+        self.destination = destination
         self.lock = threading.Lock()
+        self._fps = collections.deque(maxlen=12)
+        self._cpu = collections.deque(maxlen=12)
 
     # -- engine hooks
     def _purge(self, sid: str) -> None:
         src = self.by_channel.get(sid)
-        if src is not None and src.sid != "safe":
+        if src is not None and src.kind == "live":
             src.stop()
 
     def _audit(self, cmd, before, after, ack) -> None:
@@ -343,21 +409,39 @@ class Worker:
             "source": cmd.source, "value": cmd.value, "accepted": ack.accepted, "reason": ack.reason,
             "version_before": before.version, "version_after": after.version,
         })
+        del self.audit[:-500]
         log.info("cmd %s %s by %s/%s -> %s %s", cmd.op.value, cmd.source or cmd.value or "",
                  cmd.origin.value, cmd.actor, "OK" if ack.accepted else "REJECTED", ack.reason)
 
     # -- commands (called from any thread; applied on the GLib main loop)
     def submit(self, cmd: Command):
         with self.lock:
-            if cmd.source and cmd.source not in self.by_channel:
-                from .state import Ack
-                return Ack(False, self.engine.state, f"unknown source {cmd.source}")
+            refusal = self._precheck(cmd)
+            if refusal:
+                ack = Ack(False, self.engine.state, refusal)
+                self._audit(cmd, self.engine.state, self.engine.state, ack)   # refusals are logged too
+                return ack
             ack = self.engine.apply(cmd)
             if ack.accepted and not ack.duplicate:
                 if cmd.op is Op.REAUTHORIZE_SOURCE and cmd.source in self.sources:
                     GLib.idle_add(self._restart_source, cmd.source)
                 GLib.idle_add(self._sync)
             return ack
+
+    def _precheck(self, cmd: Command) -> str | None:
+        """Refusals that depend on what this engine has loaded (sources, buses, graphics)."""
+        if cmd.source and cmd.source not in self.by_channel:
+            return f"unknown source {cmd.source}"
+        # Each bus only accepts sources that carry it (the slate's sound is safe:silence).
+        if cmd.op is Op.TAKE_SOURCE and not (cmd.source in self.vchannels and cmd.source in self.achannels):
+            return f"{cmd.source} is not a single source; use cut_video / mute_audio"
+        if cmd.op is Op.SELECT_VIDEO and cmd.source not in self.vchannels:
+            return f"{cmd.source} has no picture"
+        if cmd.op is Op.SELECT_AUDIO and cmd.source not in self.achannels:
+            return f"{cmd.source} has no sound"
+        if cmd.op is Op.GRAPHIC_ON and cmd.value not in self.graphics:
+            return f"unknown graphic {cmd.value}"
+        return None
 
     def _restart_source(self, sid):
         src = self.by_channel[sid]
@@ -369,9 +453,12 @@ class Worker:
         self.programme.apply(self.engine.state)
         return False
 
-    # -- supervisor: fallback rules from spec §09
+    # -- supervisor: fallback rules from spec §09, plus rate sampling for the console
     def _watchdog(self):
         now = time.monotonic()
+        self._fps.append((now, self.programme.frames))
+        t = os.times()
+        self._cpu.append((now, t.user + t.system))
         s = self.engine.state
         if s.output is Output.ON:
             v = self.by_channel.get(s.video_bus)
@@ -388,19 +475,33 @@ class Worker:
         return Command(op=op, origin=Origin.SUPERVISOR, actor="watchdog",
                        idempotency_key=f"sup-{uuid.uuid4()}", source=source, reason=reason)
 
+    @staticmethod
+    def _rate(samples) -> float | None:
+        if len(samples) < 2 or samples[-1][0] == samples[0][0]:
+            return None
+        return (samples[-1][1] - samples[0][1]) / (samples[-1][0] - samples[0][0])
+
     def status(self) -> dict:
         now = time.monotonic()
         st = asdict(self.engine.state)
         st["killed_sources"] = sorted(st["killed_sources"])
+        st["graphics"] = sorted(st["graphics"])
         st = {k: (v.value if hasattr(v, "value") else v) for k, v in st.items()}
+        fps, cpu = self._rate(list(self._fps)), self._rate(list(self._cpu))
         return {
             "engine": st,
             "programme": {
                 "uptime_s": round(now - self.programme.started, 1),
                 "frames": self.programme.frames,
+                "fps": round(fps, 1) if fps is not None else None,
+                "cpu_cores": round(cpu, 2) if cpu is not None else None,
+                "cpu_count": os.cpu_count(),
                 "audio_rms_db": self.programme.level_db,
+                "audio_peak_db": self.programme.peak_db,
+                "destination": self.destination,
             },
             "sources": {sid: s.health(now) for sid, s in self.sources.items()},
+            "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on} for g in self.graphics.values()],
         }
 
     def run(self, port: int):
@@ -433,22 +534,47 @@ def _handler(worker: Worker):
 
         def _send(self, code, body):
             data = json.dumps(body).encode()
+            self._raw(code, data, "application/json")
+
+        def _raw(self, code, data: bytes, ctype: str):
             self.send_response(code)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(data)
 
+        def _authorized(self) -> bool:
+            return self.headers.get("Authorization") == f"Bearer {worker.operator_token}"
+
         def do_GET(self):
-            if self.path == "/state":
+            path = urllib.parse.urlparse(self.path).path
+            if path == "/state":
                 return self._send(200, worker.status())
-            if self.path == "/audit":
-                return self._send(200, worker.audit)
+            if path == "/audit":
+                return self._send(200, worker.audit[-200:])
+            if path in ("/", "/console"):
+                # The control port listens on 127.0.0.1 only: whoever can load this page is on the
+                # server or came through an authenticated SSH tunnel, so the page carries the token.
+                boot = json.dumps({"token": worker.operator_token})
+                html = CONSOLE_HTML.read_text().replace("__C66_BOOT__", boot)
+                return self._raw(200, html.encode(), "text/html; charset=utf-8")
+            if path == "/preview.jpg":
+                jpg = worker.programme.preview
+                return self._raw(200, jpg, "image/jpeg") if jpg else self._send(404, {"error": "no preview yet"})
+            if path.startswith("/thumb/"):
+                src = worker.sources.get(urllib.parse.unquote(path[len("/thumb/"):]))
+                if src and src.thumb:
+                    return self._raw(200, src.thumb, "image/jpeg")
+                return self._send(404, {"error": "no thumbnail"})
+            if path == "/logo.png" and worker.assets and (worker.assets / "logo.png").exists():
+                return self._raw(200, (worker.assets / "logo.png").read_bytes(), "image/png")
             self._send(404, {"error": "not found"})
 
         def do_POST(self):
             if self.path == "/shutdown":
-                if self.headers.get("Authorization") != f"Bearer {worker.operator_token}":
+                if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
                 worker.shutdown()
                 return self._send(200, {"ok": True})
@@ -459,13 +585,13 @@ def _handler(worker: Worker):
                 cmd = Command(
                     op=Op(body["op"]),
                     origin=Origin(body.get("origin", "operator")),
-                    actor=body.get("actor", "unknown"),
+                    actor=str(body.get("actor", "unknown"))[:64],
                     idempotency_key=body.get("idempotency_key") or str(uuid.uuid4()),
                     # authorization comes from the credential, never from the body
-                    authorized=self.headers.get("Authorization") == f"Bearer {worker.operator_token}",
+                    authorized=self._authorized(),
                     source=body.get("source"),
                     value=body.get("value"),
-                    reason=body.get("reason", ""),
+                    reason=str(body.get("reason", ""))[:200],
                 )
             except (KeyError, ValueError, json.JSONDecodeError) as e:
                 return self._send(400, {"error": str(e)})
@@ -477,16 +603,36 @@ def _handler(worker: Worker):
     return H
 
 
+def load_assets(assets: Path | None, station_loop: str | None):
+    """Station sources, slate and graphics from an assets folder (see tools/build_station_assets.mjs)."""
+    manifest = {}
+    if assets and (assets / "manifest.json").exists():
+        manifest = json.loads((assets / "manifest.json").read_text())
+    slate = str(assets / manifest["slate"]) if manifest.get("slate") else None
+    stations = []
+    for sid, item in manifest.get("station", {}).items():
+        path = station_loop if (sid == STATION_LOOP and station_loop) else str(assets / item["file"])
+        stations.append(file_source(sid, path, "station", item.get("label", sid)))
+    if not any(s.sid == STATION_LOOP for s in stations):
+        stations.append(file_source(STATION_LOOP, station_loop, "station", "Station loop") if station_loop
+                        else pattern_source(STATION_LOOP, "Test pattern"))
+    graphics = [Graphic(gid, str(assets / g["file"]), g.get("x", 0), g.get("y", 0), g.get("label"))
+                for gid, g in manifest.get("graphics", {}).items()]
+    return slate, stations, graphics
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(description="CLUB66 Gate I playout worker")
+    p = argparse.ArgumentParser(description="CLUB66 playout worker")
     p.add_argument("--output", default=os.environ.get("CLUB66_OUTPUT", "programme.flv"),
                    help="file path or rtmp(s):// URL. Use CLUB66_OUTPUT so a stream key never appears in shell history.")
     p.add_argument("--srt", action="append", default=[], metavar="NAME=PORT",
                    help="live SRT listener, e.g. artist-a=9001 (source id live/artist-a)")
     p.add_argument("--file", action="append", default=[], metavar="NAME=PATH",
                    help="looped media file, e.g. set1=/media/set1.mp4 (source id file:set1)")
-    p.add_argument("--station-loop", help="file for the station loop (default: generated pattern)")
-    p.add_argument("--overlay", help="transparent 1920x1080 PNG composited over programme video")
+    p.add_argument("--assets", default=str(DEFAULT_ASSETS),
+                   help="station assets folder with manifest.json ('' for none)")
+    p.add_argument("--station-loop", help="file to use as station:loop instead of the asset")
+    p.add_argument("--overlay", help="transparent 1920x1080 PNG always shown over programme video")
     p.add_argument("--port", type=int, default=8700)
     p.add_argument("--preset", default="veryfast", help="x264 speed preset")
     args = p.parse_args(argv)
@@ -502,14 +648,24 @@ def main(argv=None):
         raise SystemExit(
             "missing GStreamer elements: " + ", ".join(missing) + ". Install: gstreamer1.0-plugins-base "
             "gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x")
-    sources = [safe_source(), station_loop_source(args.station_loop)]
+
+    assets = Path(args.assets) if args.assets else None
+    slate, stations, graphics = load_assets(assets, args.station_loop)
+    if args.overlay:
+        graphics.append(Graphic("overlay", args.overlay, label="Overlay", always_on=True))
+    sources = [safe_source(slate), *stations]
     for spec in args.srt:
         name, port = spec.split("=", 1)
         sources.append(srt_source(f"live/{name}", int(port), passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE")))
     for spec in args.file:
         name, path = spec.split("=", 1)
-        sources.append(file_source(f"file:{name}", path))
-    Worker(sources, args.output, args.overlay, token, args.preset).run(args.port)
+        sources.append(file_source(f"file:{name}", path, "file", f"Recorded \u00b7 {name}"))
+    test = os.environ.get("TWITCH_BANDWIDTH_TEST")
+    destination = ("Twitch · bandwidth test" if test not in (None, "0") else
+                   "Twitch · LIVE" if test == "0" else
+                   "Twitch" if args.output.startswith("rtmp") else "Recording")
+    Worker(sources, args.output, graphics, token, args.preset, assets=assets,
+           destination=destination).run(args.port)
 
 
 if __name__ == "__main__":

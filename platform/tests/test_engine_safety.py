@@ -98,3 +98,26 @@ def test_every_command_is_audited_with_before_and_after():
     e.apply(cmd(Op.TAKE_SOURCE, source="live/a"))
     e.apply(cmd(Op.RESUME))  # rejected: not stopped
     assert log == [(Op.TAKE_SOURCE, 0, 1, True), (Op.RESUME, 1, 1, False)]
+
+
+def test_graphics_on_off_and_cleared_by_stop_and_kill():
+    e = Engine()
+    e.apply(cmd(Op.TAKE_SOURCE, source="live/a"))
+    e.apply(cmd(Op.GRAPHIC_ON, value="bug"))
+    e.apply(cmd(Op.GRAPHIC_ON, value="card:ille"))
+    assert e.state.graphics == {"bug", "card:ille"}
+    e.apply(cmd(Op.GRAPHIC_OFF, value="bug"))
+    assert e.state.graphics == {"card:ille"}
+    e.apply(cmd(Op.KILL_SOURCE, source="live/a"))
+    assert e.state.graphics == frozenset()
+    e.apply(cmd(Op.GRAPHIC_ON, value="bug"))
+    e.apply(cmd(Op.STOP_ALL_OUTPUT))
+    assert e.state.graphics == frozenset()
+    assert not e.apply(cmd(Op.GRAPHIC_ON, value="bug")).accepted      # refused while stopped
+    assert e.apply(cmd(Op.GRAPHIC_OFF)).accepted                      # clearing is always allowed
+
+
+def test_scheduler_cannot_change_graphics_in_manual():
+    e = Engine()
+    e.apply(cmd(Op.SET_MODE, value="manual"))
+    assert not e.apply(cmd(Op.GRAPHIC_ON, origin=Origin.SCHEDULER, value="bug")).accepted

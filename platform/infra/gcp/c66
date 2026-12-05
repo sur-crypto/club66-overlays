@@ -7,6 +7,8 @@
 #   c66 kill <source>          remove a source from air and block it   c66 reauth <source>
 #   c66 stop                   STOP ALL OUTPUT (latched)               c66 resume
 #   c66 manual | c66 auto      automation mode
+#   c66 graphics               list graphics (logo bug, artist cards)
+#   c66 gfx <id>               show a graphic        c66 gfx-off [<id>]   hide one, or all
 #   c66 audit                  command log
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -47,5 +49,9 @@ case "${1:-state}" in
   resume) send resume ;;
   manual) send set_mode "" manual ;;
   auto)   send set_mode "" auto ;;
-  *) sed -n '2,11p' "$0"; exit 2 ;;
+  graphics) curl -sf "$url/state" | python3 -c 'import json,sys; d=json.load(sys.stdin); on=set(d["engine"]["graphics"])
+for g in d["graphics"]: print(("ON   " if g["id"] in on else "     ") + g["id"].ljust(28) + g["label"])' ;;
+  gfx)    send graphic_on "" "$2" ;;
+  gfx-off) send graphic_off "" "${2:-}" ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

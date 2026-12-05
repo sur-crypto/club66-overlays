@@ -1,0 +1,78 @@
+{
+  "generated": "2026-12-05T03:48:17.039Z",
+  "source": "club66-overlays repo root pages",
+  "slate": "slate.png",
+  "station": {
+    "station:starting": {
+      "file": "starting.mp4",
+      "label": "Starting soon"
+    },
+    "station:loop": {
+      "file": "loop.mp4",
+      "label": "Intermission"
+    },
+    "station:end": {
+      "file": "end.mp4",
+      "label": "End screen"
+    }
+  },
+  "graphics": {
+    "bug": {
+      "file": "gfx-bug.png",
+      "x": 1784,
+      "y": 945,
+      "width": 100,
+      "height": 107,
+      "label": "CLUB66 logo"
+    },
+    "card:ille": {
+      "file": "gfx-card-ille.png",
+      "x": 56,
+      "y": 882,
+      "width": 545,
+      "height": 150,
+      "label": "ILL\u00c9"
+    },
+    "card:dj-dan": {
+      "file": "gfx-card-dj-dan.png",
+      "x": 56,
+      "y": 882,
+      "width": 545,
+      "height": 150,
+      "label": "DJ Dan"
+    },
+    "card:hurricane-richard": {
+      "file": "gfx-card-hurricane-richard.png",
+      "x": 56,
+      "y": 882,
+      "width": 571,
+      "height": 150,
+      "label": "Hurricane Richard"
+    },
+    "card:if-you-moustache": {
+      "file": "gfx-card-if-you-moustache.png",
+      "x": 56,
+      "y": 882,
+      "width": 549,
+      "height": 150,
+      "label": "If You Moustache"
+    },
+    "card:jackie-c": {
+      "file": "gfx-card-jackie-c.png",
+      "x": 56,
+      "y": 882,
+      "width": 545,
+      "height": 150,
+      "label": "Jackie C"
+    },
+    "card:paradisexclub": {
+      "file": "gfx-card-paradisexclub.png",
+      "x": 56,
+      "y": 882,
+      "width": 545,
+      "height": 150,
+      "label": "ParadiseXClub"
+    }
+  },
+  "logo": "logo.png"
+}

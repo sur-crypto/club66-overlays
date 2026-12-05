@@ -229,6 +229,19 @@ Overlay PNGs are rendered from the overlay pages with
 `node platform/engine/tools/render_overlay.mjs <page.html> <out.png> --text "DJ Name=ILLE"`
 on any machine that has Node and Playwright.
 
+## Master Control console
+
+From Cloud Shell (the setup script adds the shortcut):
+
+```bash
+source ~/.bashrc
+c66-console        # opens an SSH tunnel and prints the Web Preview link
+```
+
+The console is served by the engine on 127.0.0.1 only and reached through the
+tunnel, so only your signed-in Google account can open it. Graphics from the
+command line: `c66 graphics`, `c66 gfx card:ille`, `c66 gfx bug`, `c66 gfx-off`.
+
 ## 12. Going public (not yet)
 
 Only after the director signs off rights and safety (spec §14) and the Twitch
