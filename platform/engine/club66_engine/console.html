@@ -53,6 +53,10 @@
   .banner.stopped { background: rgba(229,72,77,0.14); border-color: rgba(229,72,77,0.5); }
   .banner.lost { background: rgba(230,162,60,0.12); border-color: rgba(230,162,60,0.5); color: var(--amber); }
   .banner strong { letter-spacing: 0.24em; text-transform: uppercase; font-size: 11px; }
+  .alert { display: flex; gap: 14px; align-items: baseline; padding: 10px 24px; border-bottom: 1px solid rgba(230,162,60,0.5);
+           background: rgba(230,162,60,0.10); color: var(--amber); font-size: 12px; letter-spacing: 0.04em; }
+  .alert.critical { background: rgba(229,72,77,0.14); border-color: rgba(229,72,77,0.5); color: #f2b8ba; }
+  .alert strong { letter-spacing: 0.22em; text-transform: uppercase; font-size: 10px; white-space: nowrap; }
 
   main { padding: 20px 24px 40px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) 300px; max-width: 1680px; margin: 0 auto; }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -224,6 +228,7 @@
 </header>
 <div class="banner stopped" id="b-stop"><strong>Output stopped</strong><span>Nothing is being sent. Resume brings the output back on the safe slate.</span></div>
 <div class="banner lost" id="b-out"><strong id="b-out-t">Output lost</strong><span id="b-out-m"></span><button class="btn" id="btn-reconnect" style="margin-left:auto;min-height:28px">Reconnect</button></div>
+<div id="alerts"></div>
 <div class="banner lost" id="b-lost"><strong>Engine not responding</strong><span>The console can't reach the engine. Check the SSH tunnel, or run <code>c66-log</code> in Cloud Shell.</span></div>
 
 <main>
@@ -463,6 +468,10 @@ function render() {
   const cpu = p.cpu_cores != null ? `${p.cpu_cores.toFixed(1)} / ${p.cpu_count} cores` : '';
   $('m-perf').textContent = [p.fps != null ? p.fps.toFixed(1) + ' fps' : '', cpu].filter(Boolean).join(' · ');
   $('b-stop').classList.toggle('show', stopped);
+
+  // Alerts: words and symbols, not colour alone
+  const AL = { frozen_picture: 'Frozen picture', dead_air: 'No sound', output_lost: 'Not connected' };
+  $('alerts').innerHTML = (S.alerts || []).map(a => `<div class="alert ${a.level}" role="alert"><strong>${a.level === 'critical' ? '\u25b2 ' : '\u25cf '}${esc(AL[a.kind] || a.kind)}</strong><span>${esc(a.message)}</span></div>`).join('');
 
   // Archive
   const ar = S.archive;

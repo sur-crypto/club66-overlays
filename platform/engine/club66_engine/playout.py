@@ -72,6 +72,7 @@ REQUIRED_ELEMENTS = [
     "valve", "rtmp2sink", "filesink", "srtsrc", "decodebin", "uridecodebin", "pngdec", "imagefreeze",
     "tee", "jpegenc", "appsink", "appsrc",
 ]
+FREEZE_DIFF = 0.6        # mean grey-level change between pictures half a second apart that counts as movement
 DEFAULT_CARD_SUB = "Club66 \u00a0\u00b7\u00a0 Friday Sessions \u00a0\u00b7\u00a0 club66.tv"
 
 
@@ -85,10 +86,15 @@ def _jpeg_branch(name: str, fps: int, width: int, height: int, quality: int) -> 
 
 def _sinks(channel: str, meter: bool = False) -> tuple[str, str]:
     lvl = "level name=alevel interval=250000000 ! " if meter else ""
+    # Live inputs also keep a tiny greyscale picture twice a second, to tell a frozen picture
+    # (frames still arriving, image not changing) from a live one.
+    sig = (f"vt. ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! video/x-raw,framerate=2/1 ! "
+           f"videoscale ! videoconvert ! video/x-raw,format=GRAY8,width=32,height=18 ! "
+           f"appsink name=sig max-buffers=1 drop=true emit-signals=true sync=false ") if meter else ""
     return (
         f"videoconvert ! videoscale ! videorate ! {BUS_VIDEO} ! tee name=vt "
         f"vt. ! queue ! intervideosink channel=\"{channel}\" "
-        f"vt. ! {_jpeg_branch('thumb', 2, 480, 270, 70)}",
+        f"vt. ! {_jpeg_branch('thumb', 2, 480, 270, 70)} {sig}",
         f"audioconvert ! audioresample ! {BUS_AUDIO} ! {lvl}interaudiosink channel=\"{channel}\"",
     )
 
@@ -135,6 +141,8 @@ class Source:
         self.thumb: bytes | None = None
         self.after_start = None          # callable(pipeline): e.g. connect SRT access control
         self.level_db: list[float] | None = None
+        self.picture_changed = 0.0       # last time the picture visibly changed (live inputs)
+        self._sig_prev = None
 
     def start(self, target=None) -> None:
         self.stopped = False
@@ -150,12 +158,26 @@ class Source:
         thumb = self.pipeline.get_by_name("thumb")
         if thumb is not None:
             _latest_jpeg(thumb, self, "thumb")
+        sig = self.pipeline.get_by_name("sig")
+        if sig is not None:
+            sig.connect("new-sample", self._on_signature)
         if self.after_start:
             self.after_start(self.pipeline)
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message", self._on_message)
         self.pipeline.set_state(target or Gst.State.PLAYING)
+
+    def _on_signature(self, sink):
+        sample = sink.emit("pull-sample")
+        if sample is not None:
+            buf = sample.get_buffer()
+            data = buf.extract_dup(0, buf.get_size())
+            prev, self._sig_prev = self._sig_prev, data
+            if prev is None or len(prev) != len(data) or \
+                    sum(abs(a - b) for a, b in zip(prev, data)) / max(1, len(data)) > FREEZE_DIFF:
+                self.picture_changed = time.monotonic()
+        return Gst.FlowReturn.OK
 
     def _mark(self, attr):
         def probe(pad, info):
@@ -795,6 +817,13 @@ class OutputRelay:
                 "connected_for_s": round(time.monotonic() - self.connected_at, 1) if up else None}
 
 
+def label_of(src, state) -> str:
+    if src is None:
+        return "the programme"
+    name = state.artist(src.sid)
+    return f"{name} ({src.label})" if name else src.label
+
+
 class FileOutput:
     """Writes the programme's FLV stream to a file (recording, tests)."""
 
@@ -840,6 +869,9 @@ class Worker:
     # Absence of media data, not silence: quiet music still produces buffers.
     # Level-based silence detection (with a longer, configurable threshold) is Gate II.
     STALE_VIDEO_S = 2.0
+    FROZEN_S = 20.0          # a live picture unchanged this long while on air is treated as frozen
+    DEAD_AIR_S = 30.0        # programme sound below DEAD_AIR_DB this long raises an alert (no automatic action)
+    DEAD_AIR_DB = -55.0
     STALE_AUDIO_S = 2.0
 
     def __init__(self, sources: list[Source], output: str, graphics: list[Graphic],
@@ -937,6 +969,9 @@ class Worker:
                     src.element_props.setdefault("srt", {})["authentication"] = "true"
                     src.after_start = self._srt_access(src.sid)
         self._gate_check_at = 0.0
+        self.alerts: dict[str, dict] = {}        # active alerts: key -> {kind, level, message, since}
+        self._sound_at = time.monotonic()
+        self._video_on_since: tuple[str, float] = ("", 0.0)
         self._last_frames, self._last_progress = 0, time.monotonic()
         # A latched stop survives an engine restart: the spec forbids automatic reconnection after STOP.
         if self.state_dir and (self.state_dir / "output-stopped").exists():
@@ -987,7 +1022,8 @@ class Worker:
                 "connected": dict(self.gate.connected) if self.gate else {},
                 "on_air": {"video": s.video_bus, "audio": s.audio_bus,
                            "stopped": s.output is Output.STOPPED_LATCHED},
-                "output": self.relay.status() if self.relay else None}
+                "output": self.relay.status() if self.relay else None,
+                "alerts": [{"key": k, **v} for k, v in self.alerts.items()]}
 
     def _fatal(self, reason: str):
         """The programme output is broken: exit so the service manager restarts the engine on safe output."""
@@ -1261,10 +1297,55 @@ class Worker:
             a = self.by_channel.get(s.audio_bus)
             if a and s.audio_bus != SAFE_AUDIO and (not a.last_audio or now - a.last_audio > self.STALE_AUDIO_S):
                 self.submit(self._sup(Op.SELECT_AUDIO, self.audio_fallback, f"audio stale on {s.audio_bus}"))
+        self._check_signal(now)
         return True
 
+    # -- signal quality (spec 07): frozen picture, sustained silence, lost destination
+    def _alert(self, key: str, on: bool, kind: str = "", level: str = "warning", message: str = ""):
+        if on and key not in self.alerts:
+            self.alerts[key] = {"kind": kind, "level": level, "message": message, "since": time.time()}
+            log.warning("ALERT %s: %s", kind, message)
+        elif on:
+            self.alerts[key]["message"] = message
+        elif not on and key in self.alerts:
+            log.info("alert cleared: %s", self.alerts.pop(key)["message"])
+
+    def _check_signal(self, now: float):
+        s = self.engine.state
+        live = s.output is Output.ON
+        # Frozen picture on a live input that is on air: frames arrive, the image does not change.
+        src = self.sources.get(s.video_bus)
+        if self._video_on_since[0] != s.video_bus:
+            self._video_on_since = (s.video_bus, now)
+        frozen = False
+        if live and src is not None and src.kind == "live" and src.last_video and now - src.last_video < self.STALE_VIDEO_S:
+            still_for = now - max(src.picture_changed, self._video_on_since[1])
+            frozen = still_for > self.FROZEN_S
+            if frozen:
+                self._alert(f"frozen:{s.video_bus}", True, "frozen_picture", "critical",
+                            f"{label_of(src, s)}: picture frozen for {still_for:.0f} s; picture moved to the fallback, sound kept")
+                self.submit(self._sup(Op.SELECT_VIDEO, STATION_LOOP if STATION_LOOP in self.by_channel else SAFE_VIDEO,
+                                      f"picture frozen on {s.video_bus}"))
+        for key in [k for k in self.alerts if k.startswith("frozen:")]:
+            sid = key.split(":", 1)[1]
+            other = self.sources.get(sid)
+            if other is None or (other.picture_changed and now - other.picture_changed < 2):
+                self._alert(key, False)                  # moving again: cleared (the operator decides whether to retake)
+        # Sustained silence on the programme. Quiet music is still sound; only near-silence counts, and
+        # it is never acted on automatically: it may be intentional.
+        lv = self.programme.level_db
+        if lv and max(lv) > self.DEAD_AIR_DB:
+            self._sound_at = now
+        silent_for = now - self._sound_at
+        self._alert("dead_air", live and s.audio_bus != SAFE_AUDIO and silent_for > self.DEAD_AIR_S, "dead_air", "warning",
+                    f"No sound on the programme for {silent_for:.0f} s from {label_of(self.sources.get(s.audio_bus), s)}. "
+                    f"If this is not intentional, take another source.")
+        # Destination connection given up.
+        self._alert("output", bool(self.relay and self.relay.state == "failed"), "output_lost", "critical",
+                    f"Not connected to the destination: {self.relay.last_error if self.relay else ''}")
+
     @staticmethod
-    def _sup(op, source, reason, value=None):
+    def _sup(op, source, reason, value=None):  # noqa: D401
         return Command(op=op, origin=Origin.SUPERVISOR, actor="automatic",
                        idempotency_key=f"sup-{uuid.uuid4()}", source=source, value=value, reason=reason)
 
@@ -1305,6 +1386,7 @@ class Worker:
             "auto_card_s": self.auto_card_s if self.cards_ok else 0,
             "visuals": self._visual_status(),
             "archive": self.archive.status() if self.archive else None,
+            "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
             "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
                        "portal": self.link.status() if self.link else None,
                        "connected": {k: v[:6] for k, v in self.gate.connected.items()} if self.gate else {},
@@ -1596,6 +1678,10 @@ def main(argv=None):
                         "have not seen yet with the safe slate")
     p.add_argument("--archive-dir", default=os.environ.get("CLUB66_ARCHIVE_DIR", ""),
                    help="private folder for the broadcast archive (recording is still switched on per show)")
+    p.add_argument("--frozen-seconds", type=float, default=float(os.environ.get("CLUB66_FROZEN_SECONDS", "20")),
+                   help="a live picture unchanged this long while on air is treated as frozen")
+    p.add_argument("--dead-air-seconds", type=float, default=float(os.environ.get("CLUB66_DEAD_AIR_SECONDS", "30")),
+                   help="near-silence on the programme this long raises an alert (no automatic switch)")
     p.add_argument("--state-dir", default=os.environ.get("CLUB66_STATE_DIR", "/var/lib/club66"),
                    help="where artist names are kept between restarts ('' = nowhere)")
     args = p.parse_args(argv)
@@ -1629,6 +1715,7 @@ def main(argv=None):
                    "Twitch" if args.output.startswith("rtmp") else "Recording")
     state_dir = Path(args.state_dir) if args.state_dir and os.access(args.state_dir, os.W_OK) else None
     visuals = Path(args.visuals) if args.visuals else (assets / "visuals" / "library.json" if assets else None)
+    Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),

@@ -134,6 +134,12 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             return JSONResponse({"error": "bad request"}, 400)
         state["telemetry"], state["at"] = body, time.time()
         with h.db() as c:
+            for a in body.get("alerts") or []:          # engine alerts reach staff once each (spec 07)
+                if a.get("level") == "critical" or time.time() - float(a.get("since", time.time())) > 60:
+                    for s_ in sorted(h.staff):
+                        h.notify(c, f"alert:{a.get('key')}:{int(float(a.get('since', 0)))}:{s_}", "engine_alert", s_,
+                                 f"CLUB66 alert: {a.get('kind', '').replace('_', ' ')}", "Engine alert",
+                                 [str(a.get("message", ""))[:500], "Master Control has the details."], None)
             return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time()})
 
     @app.get("/engine/archive-permissions")
