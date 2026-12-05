@@ -23,6 +23,21 @@ the server itself (via SSH).
 
 ---
 
+## Quick path: one command
+
+After step 1 (account, free trial, Cloud Shell open), paste this into Cloud Shell:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/sur-crypto/club66-overlays/claude/club66-broadcast-platform-npwhhj/platform/infra/gcp/bootstrap.sh)
+```
+
+It does steps 2–9 below by itself and asks only for the Twitch stream key, at a
+hidden prompt. It takes 10–15 minutes and ends with a report in
+`~/club66-setup-report.txt` (no secrets in it). It's safe to run again; anything
+that already exists is reused. You still set the budget alert yourself (step 2).
+
+---
+
 ## 1. Account and free trial
 
 1. Sign in with the **CLUB66 Google account** (not a personal one, so it hands over cleanly).

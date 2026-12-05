@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# One-shot setup of the CLUB66 engine on Google Cloud. Run in Cloud Shell:
+#   bash <(curl -fsSL https://raw.githubusercontent.com/sur-crypto/club66-overlays/claude/club66-broadcast-platform-npwhhj/platform/infra/gcp/bootstrap.sh)
+#
+# Does docs/gcp-setup.md steps 2-9: project, billing link, APIs, secrets, service account,
+# address, firewall, server, engine install, Gate I check on the server, and a Twitch
+# BANDWIDTH TEST (not public). Safe to re-run: existing pieces are reused.
+# The only thing it asks for is the Twitch stream key, at a hidden prompt.
+set -euo pipefail
+
+BRANCH="${BRANCH:-claude/club66-broadcast-platform-npwhhj}"
+REPO="https://github.com/sur-crypto/club66-overlays"
+REGION="${REGION:-us-west1}"
+ZONE="${ZONE:-us-west1-b}"
+MACHINE="${MACHINE:-e2-standard-4}"
+VM=club66-engine
+REPORT="$HOME/club66-setup-report.txt"
+
+say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+have() { "$@" >/dev/null 2>&1; }
+
+# ---------------------------------------------------------------- project
+say "Project"
+PROJECT="${PROJECT:-$(gcloud config get-value project 2>/dev/null || true)}"
+if [ -z "$PROJECT" ] || ! have gcloud projects describe "$PROJECT" || [[ "$PROJECT" != club66-* ]]; then
+  PROJECT="club66-broadcast-$RANDOM"
+  gcloud projects create "$PROJECT" --name="CLUB66 Broadcast"
+fi
+gcloud config set project "$PROJECT" >/dev/null
+echo "project: $PROJECT"
+
+if [ "$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)')" != "True" ]; then
+  BILLING="$(gcloud billing accounts list --filter=open=true --format='value(name.basename())' --limit=1)"
+  [ -n "$BILLING" ] || { echo "No open billing account. Start the free trial at https://cloud.google.com/free first."; exit 1; }
+  gcloud billing projects link "$PROJECT" --billing-account="$BILLING" >/dev/null
+fi
+gcloud services enable compute.googleapis.com secretmanager.googleapis.com
+
+# ---------------------------------------------------------------- secrets
+say "Secrets"
+if ! have gcloud secrets describe twitch-stream-key; then
+  echo "Twitch: Creator Dashboard > Settings > Stream > Primary Stream key > Copy"
+  read -rsp "Paste the Twitch stream key, then press Enter (nothing will show): " K; echo
+  [ -n "$K" ] || { echo "empty key"; exit 1; }
+  printf '%s' "$K" | gcloud secrets create twitch-stream-key --replication-policy=automatic --data-file=- >/dev/null
+  unset K
+fi
+have gcloud secrets describe club66-operator-token || openssl rand -hex 24 | tr -d '\n' \
+  | gcloud secrets create club66-operator-token --replication-policy=automatic --data-file=- >/dev/null
+have gcloud secrets describe club66-srt-passphrase || openssl rand -hex 12 | tr -d '\n' \
+  | gcloud secrets create club66-srt-passphrase --replication-policy=automatic --data-file=- >/dev/null
+echo "twitch-stream-key, club66-operator-token, club66-srt-passphrase: present"
+
+# ---------------------------------------------------------------- identity
+say "Server identity"
+SA="club66-engine@${PROJECT}.iam.gserviceaccount.com"
+have gcloud iam service-accounts describe "$SA" \
+  || gcloud iam service-accounts create club66-engine --display-name="CLUB66 engine"
+for i in 1 2 3 4 5; do have gcloud iam service-accounts describe "$SA" && break; sleep 3; done
+for s in twitch-stream-key club66-operator-token club66-srt-passphrase; do
+  gcloud secrets add-iam-policy-binding "$s" --member="serviceAccount:$SA" \
+    --role=roles/secretmanager.secretAccessor >/dev/null
+done
+echo "$SA can read the three secrets"
+
+# ---------------------------------------------------------------- network
+say "Network"
+have gcloud compute addresses describe club66-engine-ip --region="$REGION" \
+  || gcloud compute addresses create club66-engine-ip --region="$REGION"
+have gcloud compute firewall-rules describe club66-srt-ingest \
+  || gcloud compute firewall-rules create club66-srt-ingest --network=default --direction=INGRESS \
+       --action=allow --rules=udp:9001-9002 --target-tags=club66-engine --source-ranges=0.0.0.0/0
+IP="$(gcloud compute addresses describe club66-engine-ip --region="$REGION" --format='value(address)')"
+echo "public address: $IP"
+
+# ---------------------------------------------------------------- server
+say "Server"
+if ! have gcloud compute instances describe "$VM" --zone="$ZONE"; then
+  gcloud compute instances create "$VM" --zone="$ZONE" --machine-type="$MACHINE" \
+    --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
+    --boot-disk-size=30GB --boot-disk-type=pd-balanced \
+    --address=club66-engine-ip --tags=club66-engine \
+    --service-account="$SA" --scopes=cloud-platform
+fi
+[ "$(gcloud compute instances describe "$VM" --zone="$ZONE" --format='value(status)')" = RUNNING ] \
+  || gcloud compute instances start "$VM" --zone="$ZONE"
+
+remote() { gcloud compute ssh "$VM" --zone="$ZONE" --quiet --command="$1"; }
+echo "waiting for SSH..."
+for i in $(seq 1 30); do remote true >/dev/null 2>&1 && break; sleep 10; done
+
+# ---------------------------------------------------------------- install
+say "Install engine"
+remote "set -e
+sudo apt-get update -qq && sudo apt-get install -y -qq git >/dev/null
+sudo test -d /opt/club66/.git || sudo git clone -q --branch '$BRANCH' '$REPO' /opt/club66
+sudo bash /opt/club66/platform/infra/gcp/install.sh '$BRANCH'"
+
+# ---------------------------------------------------------------- prove + start
+say "Gate I check on the server (about 1 minute)"
+remote "sudo systemctl stop club66-engine 2>/dev/null || true
+python3 /opt/club66/platform/engine/tools/gate1_check.py /tmp/gate1 2>&1 | sed -n '/^OUTPUT/,\$p'" | tee /tmp/club66-gate1.txt
+
+say "Start engine: Twitch BANDWIDTH TEST (not public)"
+remote "sudo systemctl enable --now club66-engine >/dev/null 2>&1; sleep 10
+journalctl -u club66-engine -n 12 --no-pager -o cat
+c66 take station:loop || true
+sleep 20
+c66 state" | tee /tmp/club66-start.txt
+
+# ---------------------------------------------------------------- report (no secrets)
+{
+  echo "CLUB66 setup report $(date -u +%FT%TZ)"
+  echo "project=$PROJECT zone=$ZONE machine=$MACHINE address=$IP branch=$BRANCH"
+  echo "commit=$(remote 'git -C /opt/club66 rev-parse --short HEAD' 2>/dev/null)"
+  echo "--- gate1"; cat /tmp/club66-gate1.txt
+  echo "--- engine"; cat /tmp/club66-start.txt
+} > "$REPORT"
+
+say "Done"
+cat <<EOF
+Next:
+  1. Open https://inspector.twitch.tv (sign in as the CLUB66 channel) and check the newest session:
+     ~4.6 Mbps, 1920x1080 30 fps, steady graph. It is a bandwidth test: nobody can watch it.
+  2. Paste the report back to Claude:   cat $REPORT
+  3. Stop the server when you're done for the day (about \$3/day while running):
+     gcloud compute instances stop $VM --zone=$ZONE
+EOF
