@@ -52,7 +52,9 @@ def env(pg, tmp_path):
     with psycopg.connect(pg, autocommit=True) as c:      # clean slate per test, event kept
         c.execute("TRUNCATE notification, email_token, web_session, event_registration RESTART IDENTITY CASCADE")
         c.execute("DELETE FROM artist")
-        c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true")
+        c.execute("DELETE FROM event WHERE slug <> '2026-12-18'")
+        c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true, "
+                  "starts_at = '2026-12-19 03:00:00+00'")
     outbox = tmp_path / "outbox"
     app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
                      secure_cookies=False, signup_limit=(5, 3600))
@@ -821,3 +823,20 @@ def test_two_independent_lanes(lenv):
     page = resp.text
     assert resp.status_code == 200, (resp.status_code, resp.headers.get("location"))
     assert "Music" in page and "Visuals" in page and "Add a visual slot" in page
+
+
+def test_monthly_cadence_and_next_show(lenv):
+    from club66_sync.programme import next_show, second_to_last_friday
+    from zoneinfo import ZoneInfo
+    assert second_to_last_friday(2026, 12) == 18 and second_to_last_friday(2027, 1) == 22 and second_to_last_friday(2027, 2) == 19
+    assert second_to_last_friday(2027, 4) == 23        # April 2027 has five Fridays: 2, 9, 16, 23, 30
+    pt = ZoneInfo("America/Los_Angeles")
+    assert next_show(datetime(2026, 12, 19, 4, 0, tzinfo=timezone.utc)) == datetime(2027, 1, 22, 19, 0, tzinfo=pt)
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    r = s.post("/staff/events/next", data={"csrf": csrf(s, "/staff/programme"), "title": "January Session"}, follow_redirects=False)
+    assert r.headers["location"].endswith("event=2027-01-22")
+    ev = rows(pg, "SELECT * FROM event WHERE slug = '2027-01-22'")[0]
+    assert ev["title"] == "January Session" and ev["starts_at"].astimezone(pt).hour == 19
+    assert ev["reply_by"].astimezone(pt).date().isoformat() == "2027-01-13"
+    assert client.get("/join/2027-01-22").status_code == 200

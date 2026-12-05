@@ -24,6 +24,24 @@ VISUAL_SPECIAL = re.compile(r"^visual:(auto|collection:[A-Za-z0-9_-]{1,40})$")
 SOURCE = re.compile(r"^[a-z]+[:/][A-Za-z0-9_.:/-]{1,100}$")
 
 
+def second_to_last_friday(year: int, month: int) -> int:
+    """Day of the month of its second-to-last Friday (the CLUB66 cadence, spec V2 01)."""
+    import calendar
+    fridays = [d for d, wd in calendar.Calendar().itermonthdays2(year, month) if d and wd == 4]
+    return fridays[-2]
+
+
+def next_show(after: datetime) -> datetime:
+    """The next second-to-last Friday at 19:00 Pacific strictly after `after`."""
+    y, m = after.astimezone(PT).year, after.astimezone(PT).month
+    for _ in range(14):
+        start = datetime(y, m, second_to_last_friday(y, m), 19, 0, tzinfo=PT)
+        if start > after:
+            return start
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    raise ValueError("no show date found")
+
+
 def _redirect(url):
     return RedirectResponse(url, status_code=303)
 
@@ -143,6 +161,24 @@ def add_programme_routes(app, h) -> None:
             except psycopg.errors.ExclusionViolation:
                 return _redirect(back + "&error=" + f"That overlaps another {lane} slot. Slots in one lane cannot overlap.")
         return _redirect(back)
+
+    @app.post("/staff/events/next")
+    def create_next_show(request: Request, csrf: str = Form(""), title: str = Form("")):
+        """Create the next monthly show: second-to-last Friday, 19:00 Pacific; replies 9 days before,
+        recordings 4 days before (both end of day Pacific). Dates can be changed afterwards."""
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return _redirect("/login?staff_login=true")
+        with h.db() as c:
+            last = c.execute("SELECT max(starts_at) AS t FROM event").fetchone()["t"]
+            start = next_show(max(last or datetime.now(timezone.utc), datetime.now(timezone.utc)))
+            day_end = lambda d: datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=PT)
+            slug = start.strftime("%Y-%m-%d")
+            c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s) "
+                      "ON CONFLICT (slug) DO NOTHING",
+                      (slug, title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),
+                       day_end(start - timedelta(days=4))))
+        return _redirect(f"/staff/programme?event={slug}")
 
     @app.get("/staff/programme/state")
     def programme_state(request: Request):

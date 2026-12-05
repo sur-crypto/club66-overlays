@@ -78,6 +78,15 @@
 </div>
 {% else %}<p>No shows yet.</p>{% endif %}
 
+<h2>Next show</h2>
+<form method="post" action="/staff/events/next" class="card" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label style="flex:1;min-width:220px" class="small">Title<input type="text" name="title" maxlength="80" placeholder="CLUB66 Sessions"></label>
+  <button class="btn sm" type="submit">Create the next monthly show</button>
+  <p class="small" style="flex-basis:100%">Second-to-last Friday of the month after the latest show, 7 PM Pacific; replies due 9 days before, recordings 4 days before. Signup opens at /join/&lt;date&gt;.</p>
+</form>
+{% if evs | length > 1 %}<p class="small">Shows: {% for e in evs %}<a href="/staff/programme?event={{ e.slug }}">{{ e.slug }} {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+
 
 
 <style>
