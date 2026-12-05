@@ -18,9 +18,11 @@
       <dt>Show</dt><dd>{{ r.starts_at | pt }}<span class="local" data-utc="{{ r.starts_at | iso }}"></span></dd>
     {% endif %}
     <dt>Name</dt><dd>{{ r.stage_name }}</dd>
-    <dt>Playing</dt><dd>{{ formats[r.format] }}</dd>
+    <dt>Contributing</dt><dd>{{ formats[r.format] }}</dd>
     <dt>Length</dt><dd>About {{ r.requested_minutes }} minutes</dd>
-    {% if r.format.startswith('recorded') and r.recordings_due %}<dt>File due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
+    <dt>Visuals</dt><dd>{{ visuals[r.visuals] }}{% if r.visuals == 'own_vj' and r.vj_name %}: {{ r.vj_name }}{% endif %}</dd>
+    {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
+    {% if r.format in recorded and r.recordings_due %}<dt>File due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
   </dl>
   {% if r.status != 'withdrawn' %}
   <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px">

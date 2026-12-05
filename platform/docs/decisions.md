@@ -35,3 +35,17 @@ Invitation tokens are stored hashed.
 
 ## D-008 Media proof of concept before UI
 Per §14, Gate I (media engine) must work before dashboard work expands.
+
+## D-009 Artists choose contributions, not destinations
+Per brief 02A, the signup records a contribution type (live audiovisual DJ set,
+live audio-only set, prerecorded DJ mix, original productions, cleared
+audiovisual performance). Distribution to Twitch, Mixcloud or elsewhere is
+decided by CLUB66 from the rights matrix and never appears as an artist choice.
+Migration 003 renames the earlier participation formats in place.
+
+## D-010 Genre tags are free-form; a VJ nomination is only a nomination
+Genre/style tags are the artist's own words (up to 8), used to inform visual
+selection and never to filter bookings. Choosing "I'm bringing a VJ" stores a
+name and optional email for staff; it creates no account, sends nothing to the
+VJ and grants no ingest access. The VJ gets a separate verified invitation once
+staff approve the pairing (addendum 06).

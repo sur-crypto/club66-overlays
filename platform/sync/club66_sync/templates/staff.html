@@ -29,13 +29,15 @@
   <div><b>{{ counts.get('withdrawn', 0) + counts.get('declined', 0) }}</b><span class="label">Out</span></div>
 </div>
 <table>
-  <thead><tr><th>Artist</th><th>Playing</th><th>Availability / notes</th><th>Status</th><th>Action</th></tr></thead>
+  <thead><tr><th>Artist</th><th>Contribution</th><th>Availability / notes</th><th>Status</th><th>Action</th></tr></thead>
   <tbody>
   {% for r in regs %}
   <tr>
     <td class="name">{{ r.stage_name }}<div class="small">{{ r.email }}{% if r.city %} &middot; {{ r.city }}{% endif %}{% if r.timezone %} &middot; {{ r.timezone }}{% endif %}</div>
       {% if r.social_link %}<div class="small"><a href="{{ r.social_link }}" rel="noopener noreferrer" target="_blank">{{ r.social_link }}</a></div>{% endif %}</td>
-    <td>{{ formats[r.format] }}<div class="small">{{ r.requested_minutes }} min</div></td>
+    <td>{{ formats[r.format] }}<div class="small">{{ r.requested_minutes }} min{% if r.genres %} &middot; {{ r.genres | join(', ') }}{% endif %}</div>
+      <div class="small">Visuals: {{ visuals[r.visuals] }}</div>
+      {% if r.visuals == 'own_vj' %}<div class="small vjnom">Nominated VJ: {{ r.vj_name or 'name not given' }}{% if r.vj_email %} &middot; {{ r.vj_email }}{% endif %} &middot; not approved</div>{% endif %}</td>
     <td>{{ r.availability or '' }}{% if r.notes %}<div class="small">{{ r.notes }}</div>{% endif %}</td>
     <td><div class="status s-{{ r.status }}"><span class="dot"></span>{{ r.status | replace('_', ' ') }}</div>
       {% if r.slot_starts_at %}<div class="small">{{ r.slot_starts_at | pt }}</div>{% endif %}

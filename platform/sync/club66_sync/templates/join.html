@@ -46,15 +46,49 @@
   </div>
 
   <div class="field">
-    <label class="l">How you'll play</label>
+    <label class="l">What you'll contribute</label>
     {% set cur = f.format or (p.format if p else '') %}
     <div class="choices">
       {% for key, text in formats.items() %}
       <label class="choice"><input type="radio" name="format" value="{{ key }}" {% if cur == key %}checked{% endif %}><span>{{ text }}</span></label>
       {% endfor %}
     </div>
-    <div class="hint">No camera needed; we'll take care of the visuals. Recorded sets should be your own productions or music you're cleared to share.</div>
+    <div class="hint">Submit once; we take care of where it's shown. Recorded material should be your own or cleared for you to share.</div>
     {% if errors.format %}<div class="err">{{ errors.format }}</div>{% endif %}
+  </div>
+
+  <div class="field">
+    <label class="l" for="genres">Genre or style <span class="small">(optional)</span></label>
+    {% set curg = f.genres if f.genres is defined and f.genres else ((p.genres | join(', ')) if p else '') %}
+    <input id="genres" name="genres" type="text" maxlength="400" placeholder="in your own words, separated by commas"
+           value="{{ curg }}">
+    <div class="hint">Anything goes. It helps us match the visuals; it never limits who plays.</div>
+    {% if errors.genres %}<div class="err">{{ errors.genres }}</div>{% endif %}
+  </div>
+
+  <div class="field">
+    <label class="l">Visuals</label>
+    {% set curv = f.visuals or (p.visuals if p else 'club66') %}
+    <div class="choices">
+      {% for key, text in visuals.items() %}
+      <label class="choice"><input type="radio" name="visuals" value="{{ key }}" {% if curv == key %}checked{% endif %}><span>{{ text }}</span></label>
+      {% endfor %}
+    </div>
+    <div class="vj" id="vj">
+      <div class="field">
+        <label class="l" for="vj_name">VJ's name <span class="small">(optional)</span></label>
+        <input id="vj_name" name="vj_name" type="text" maxlength="80" value="{{ f.vj_name or (p.vj_name if p and p.vj_name else '') }}">
+        {% if errors.vj_name %}<div class="err">{{ errors.vj_name }}</div>{% endif %}
+      </div>
+      <div class="field">
+        <label class="l" for="vj_email">VJ's email <span class="small">(optional)</span></label>
+        <input id="vj_email" name="vj_email" type="email" maxlength="254" inputmode="email"
+               value="{{ f.vj_email or (p.vj_email if p and p.vj_email else '') }}">
+        <div class="hint">We'll get in touch with them separately to set things up.</div>
+        {% if errors.vj_email %}<div class="err">{{ errors.vj_email }}</div>{% endif %}
+      </div>
+    </div>
+    {% if errors.visuals %}<div class="err">{{ errors.visuals }}</div>{% endif %}
   </div>
 
   <div class="field">
@@ -89,5 +123,13 @@
   <button class="btn" type="submit">{{ 'Save changes' if p else 'Sign up' }}</button>
   <p class="small" style="margin-top:14px">Signing up isn't a booking yet. We'll confirm your slot by email.</p>
 </form>
+<script>
+(function () {
+  var box = document.getElementById('vj');
+  function sync() { var c = document.querySelector('input[name=visuals]:checked'); box.hidden = !(c && c.value === 'own_vj'); }
+  document.querySelectorAll('input[name=visuals]').forEach(function (r) { r.addEventListener('change', sync); });
+  sync();
+})();
+</script>
 {% endif %}
 {% endblock %}

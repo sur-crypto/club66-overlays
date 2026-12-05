@@ -1,6 +1,6 @@
 """Artist Sync acceptance tests against a real PostgreSQL 16 (CLUB66-SPEC-SYNC-2026-V1 §10).
 
-Starts a throwaway cluster, loads db/schema.sql + db/002_artist_sync.sql, and drives the
+Starts a throwaway cluster, loads db/schema.sql + db/002_artist_sync.sql + db/003_contributions_visuals.sql, and drives the
 app through FastAPI's test client with email going to an outbox folder.
 """
 
@@ -37,7 +37,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -76,7 +76,7 @@ def csrf(client, url):
     return re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
 
 
-def signup(client, email="kerri@example.com", name="Kerri Chandler", fmt="live_audio", minutes="60", **extra):
+def signup(client, email="kerri@example.com", name="Kerri Chandler", fmt="live_audio_set", minutes="60", **extra):
     data = dict(csrf=csrf(client, "/join/2026-12-18"), stage_name=name, email=email, city="Berlin",
                 tz="Europe/Berlin", format=fmt, requested_minutes=minutes, availability="any time", notes="", **extra)
     return client.post("/join/2026-12-18", data=data, follow_redirects=False)
@@ -147,7 +147,7 @@ def test_rate_limit(env):
 def test_validation_and_honeypot(env):
     client, outbox, pg = env
     r = signup(client, email="not-an-email", fmt="nonsense")
-    assert r.status_code == 422 and "valid email" in r.text and "Choose how you" in r.text
+    assert r.status_code == 422 and "valid email" in r.text and "Choose what you" in r.text
     r = signup(client, email="bot@example.com", website="http://spam")
     assert r.status_code == 200 and not rows(pg, "SELECT 1 FROM event_registration") and not mails(outbox)
 
@@ -156,7 +156,7 @@ def test_csrf_required(env):
     client, _, pg = env
     client.get("/join/2026-12-18")
     r = client.post("/join/2026-12-18", data=dict(csrf="wrong", stage_name="X", email="x@example.com",
-                                                   format="live_audio", requested_minutes="60"))
+                                                   format="live_audio_set", requested_minutes="60"))
     assert r.status_code == 400 and not rows(pg, "SELECT 1 FROM event_registration")
 
 
@@ -231,3 +231,75 @@ def test_signed_in_artist_edits_directly(env):
     assert r.status_code == 303 and r.headers["location"] == "/me?updated=1"
     reg = rows(pg, "SELECT stage_name, requested_minutes, status FROM event_registration")[0]
     assert reg == {"stage_name": "Kerri Chandler b2b Jerome Sydenham", "requested_minutes": 90, "status": "registered"}
+
+
+def staff_client(client, outbox):
+    s = TestClient(client.app)
+    s.post("/login", data=dict(csrf=csrf(s, "/login?staff_login=true"), email=STAFF, staff_login="1"))
+    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    return s
+
+
+def test_contribution_types_are_destination_agnostic(env):
+    client, _, _ = env
+    page = client.get("/join/2026-12-18").text
+    for label in ("Live DJ set, on camera", "Live DJ set, audio only", "Prerecorded mix",
+                  "Original productions", "Recorded audiovisual performance"):
+        assert label in page
+    choices = page[page.index("What you'll contribute"):page.index('id="genres"')]
+    for platform in ("Twitch", "Mixcloud"):     # artists choose a contribution, never a platform
+        assert platform not in choices
+    assert signup(client, fmt="live_audio").status_code == 422      # old format values are gone
+
+
+def test_genres_visuals_and_vj_nomination_grant_nothing(env):
+    client, outbox, pg = env
+    r = signup(client, fmt="original_productions", genres="Deep House, ambient ,deep house, jungle",
+               visuals="own_vj", vj_name="Lumen", vj_email="lumen@example.com")
+    assert r.status_code == 200
+    client.get(link(mails(outbox, "kerri@example.com")[0], "verify"))
+    reg, = rows(pg, "SELECT genres, visuals::text, vj_name, vj_email FROM event_registration")
+    assert reg == dict(genres=["Deep House", "ambient", "jungle"], visuals="own_vj", vj_name="Lumen",
+                       vj_email="lumen@example.com")
+    # A nomination is not approval: no account, link or mail for the VJ.
+    assert not rows(pg, "SELECT 1 FROM artist WHERE lower(email) = 'lumen@example.com'")
+    assert not mails(outbox, "lumen@example.com")
+    staff_note, = mails(outbox, STAFF, "New signup")
+    assert "nomination only, not approved" in staff_note["text"]
+    me = client.get("/me").text
+    assert "I&#39;m bringing a VJ: Lumen" in me and "File due" in me      # original productions arrive as files
+    s = staff_client(client, outbox)
+    assert "Nominated VJ: Lumen" in s.get("/staff").text
+
+
+def test_vj_fields_validated_and_dropped_unless_nominating(env):
+    client, outbox, pg = env
+    r = signup(client, visuals="own_vj", vj_email="kerri@example.com")
+    assert r.status_code == 422 and "their own email" in r.text
+    r = signup(client, visuals="nonsense")
+    assert r.status_code == 422
+    r = signup(client, genres=",".join(f"g{i}" for i in range(9)))
+    assert r.status_code == 422 and "Up to 8" in r.text
+    assert signup(client, visuals="club66", vj_name="Ghost", vj_email="ghost@example.com").status_code == 200
+    reg, = rows(pg, "SELECT visuals::text, vj_name, vj_email FROM event_registration")
+    assert reg == dict(visuals="club66", vj_name=None, vj_email=None)
+
+
+def test_csv_export_neutralises_formulas(env):
+    client, outbox, pg = env
+    signup(client, name="=HYPERLINK(\"http://evil\")", genres="techno")
+    client.get(link(mails(outbox, "kerri@example.com")[0], "verify"))
+    s = staff_client(client, outbox)
+    body = s.get("/staff/export.csv?event=2026-12-18").text
+    assert "'=HYPERLINK" in body and "contribution" in body.splitlines()[0]
+
+
+def test_migration_003_is_idempotent(env):
+    import psycopg
+    _, _, pg = env
+    sql = (ROOT / "db" / "003_contributions_visuals.sql").read_text()
+    with psycopg.connect(pg, autocommit=True) as c:
+        c.execute(sql)
+        labels = [r[0] for r in c.execute("SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
+                                          "WHERE t.typname = 'participation_format' ORDER BY e.enumsortorder")]
+    assert labels == ["live_av_set", "live_audio_set", "prerecorded_mix", "cleared_av_performance", "original_productions"]
