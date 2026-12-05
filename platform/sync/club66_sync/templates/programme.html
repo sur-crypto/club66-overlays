@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block wrapclass %}wide{% endblock %}
+{% block title %}Programme · CLUB66{% endblock %}
+{% block body %}
+{% macro slot_form(s, lane) %}
+<form method="post" action="/staff/programme/slots" class="sf">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}">
+  <input type="hidden" name="lane" value="{{ lane }}"><input type="hidden" name="slot_id" value="{{ s.id if s else '' }}">
+  <label>Start (Pacific)<input type="datetime-local" name="start" step="300" required value="{{ s.starts_at | pt_input if s else ev.starts_at | pt_input }}"></label>
+  <label>End (Pacific)<input type="datetime-local" name="end" step="300" required value="{{ s.ends_at | pt_input if s else '' }}"></label>
+  <label>Source
+    <select name="source" required>
+      {% set cur = s.source if s else '' %}
+      {% if lane == 'visual' %}
+        <option value="visual:auto" {{ 'selected' if cur == 'visual:auto' }}>CLUB66 automatic visuals</option>
+        {% for c in collections %}<option value="visual:collection:{{ c.id }}" {{ 'selected' if cur == 'visual:collection:' ~ c.id }}>Collection · {{ c.label }}</option>{% endfor %}
+      {% endif %}
+      {% for sid, src in sources.items() if (lane == 'music' and src.audio and src.kind != 'visual') or (lane == 'visual' and src.video and src.kind != 'visual') %}
+        <option value="{{ sid }}" {{ 'selected' if cur == sid }}>{{ src.label }} ({{ sid }})</option>{% endfor %}
+      {% if cur and cur not in sources and not cur.startswith('visual:') %}<option value="{{ cur }}" selected>{{ cur }}</option>{% endif %}
+      {% if not sources %}<option value="{{ cur or ('live/artist-a' if lane == 'music' else 'visual:auto') }}">{{ cur or 'engine not reporting: ' ~ ('live/artist-a' if lane == 'music' else 'visual:auto') }}</option>{% endif %}
+    </select></label>
+  <label>Contributor
+    <select name="registration_id"><option value="">— (CLUB66)</option>
+      {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if s and s.registration_id == p.id }}>{{ p.stage_name }}</option>{% endfor %}
+    </select></label>
+  <label>Title (optional)<input type="text" name="title" maxlength="120" value="{{ s.title or '' if s else '' }}"></label>
+  <label>Why (for the history)<input type="text" name="why" maxlength="200"></label>
+  <div class="row"><button class="btn sm" name="action" value="save" type="submit">{{ 'Save changes' if s else 'Add slot' }}</button>
+    {% if s %}<button class="btn sm danger" name="action" value="cancel" type="submit" onclick="return confirm('Cancel this slot? The contributor is told.')">Cancel slot</button>{% endif %}</div>
+  <p class="small">Changing this {{ 'music' if lane == 'music' else 'visual' }} slot never changes the other lane.</p>
+</form>
+{% endmacro %}
+<span class="label">Staff · programme</span>
+{% if ev %}
+<h1>{{ ev.title }}</h1>
+<p>{{ ev.starts_at | pt }} · music and visuals are planned independently on one clock ·
+  <a href="/staff?event={{ ev.slug }}">signups</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a></p>
+{% if error %}<div class="notice" style="border-color:var(--red)">{{ error }}</div>{% endif %}
+
+{% set t0 = span[0].timestamp() %}{% set t1 = span[1].timestamp() %}{% set w = (t1 - t0) or 1 %}
+<div class="tl" role="group" aria-label="Programme timeline">
+  <div class="axis">
+    {% set h0 = (t0 // 1800) * 1800 %}
+    {% for k in range(0, ((t1 - h0) // 1800 + 1) | int) %}{% set tt = h0 + k * 1800 %}{% if tt >= t0 and tt <= t1 %}
+      <span class="tick" style="left:{{ (tt - t0) / w * 100 }}%">{{ tt | ts_pt }}</span>{% endif %}{% endfor %}
+  </div>
+  {% for lane, name in [('music', 'Music'), ('visual', 'Visuals')] %}
+  <div class="lane lane-{{ lane }}">
+    <span class="lane-name">{{ name }}</span>
+    {% for s in slots if s.lane == lane %}
+      {% set on = timeline and timeline[lane] and timeline[lane].current and timeline[lane].current.id == s.id | string %}
+      <a href="#slot-{{ s.id }}" class="blk{{ ' on' if on }}" style="left:{{ (s.starts_at.timestamp() - t0) / w * 100 }}%;width:{{ (s.ends_at.timestamp() - s.starts_at.timestamp()) / w * 100 }}%"
+         title="{{ s.title or s.stage_name or s.source }} · {{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}">
+        <b>{{ s.title or s.stage_name or s.source }}</b><span>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}{{ ' · ON AIR' if on }}</span></a>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  {% if t0 <= now.timestamp() <= t1 %}<div class="playhead" style="left:{{ (now.timestamp() - t0) / w * 100 }}%"><span>now</span></div>{% endif %}
+</div>
+
+<div class="cols">
+{% for lane, name in [('music', 'Music'), ('visual', 'Visuals')] %}
+<section>
+  <h2>{{ name }}</h2>
+  {% if timeline and timeline[lane] %}
+  <p class="small">Engine: {{ 'carrying ' ~ (timeline[lane].current.name or timeline[lane].current.source) if timeline[lane].current else 'nothing scheduled now' }}{% if timeline[lane].held %} · <b style="color:var(--amber)">held: {{ timeline[lane].held }}</b>{% endif %}</p>
+  {% endif %}
+  {% for s in slots if s.lane == lane %}
+  <details class="card slot" id="slot-{{ s.id }}">
+    <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }} <span class="small">{{ s.source }} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
+    {{ slot_form(s, lane) }}
+  </details>
+  {% else %}<p class="small">No {{ 'music' if lane == 'music' else 'visual' }} slots yet.{% if lane == 'visual' %} Gaps use the music artist's camera, or CLUB66's automatic visuals.{% endif %}</p>{% endfor %}
+  <details class="card"><summary>Add a {{ 'music' if lane == 'music' else 'visual' }} slot</summary>{{ slot_form(None, lane) }}</details>
+</section>
+{% endfor %}
+</div>
+{% else %}<p>No shows yet.</p>{% endif %}
+
+
+
+<style>
+  .tl { position:relative; margin:26px 0 8px; padding-top:22px; }
+  .axis { position:relative; height:18px; border-bottom:1px solid var(--line-2); margin-left:84px; }
+  .tick { position:absolute; top:0; transform:translateX(-50%); font-size:10px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+  .lane { position:relative; height:64px; margin:8px 0 8px 84px; background:#0b0b0b; border:1px solid var(--line); }
+  .lane-name { position:absolute; left:-84px; top:22px; width:76px; font-size:10px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-2); }
+  .blk { position:absolute; top:6px; bottom:6px; padding:6px 8px; overflow:hidden; text-decoration:none; color:var(--ink);
+         border:1px solid var(--line-2); background:#151515; display:flex; flex-direction:column; justify-content:center; }
+  .lane-visual .blk { background:repeating-linear-gradient(135deg,#141414 0 6px,#181818 6px 12px); }
+  .blk b { font-weight:400; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .blk span { font-size:10px; color:var(--ink-3); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .blk.on { border-color:var(--red); } .blk.on span { color:#f2b8ba; }
+  .blk:focus { outline:2px solid var(--ink); }
+  .playhead { position:absolute; top:22px; bottom:0; width:0; border-left:2px solid var(--red); margin-left:84px; }
+  .playhead span { position:absolute; top:-18px; left:-12px; font-size:10px; color:#f2b8ba; letter-spacing:.2em; text-transform:uppercase; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+  @media (max-width:800px) { .cols { grid-template-columns:1fr; } }
+  .slot summary, details.card summary { cursor:pointer; }
+  .sf { display:grid; grid-template-columns:1fr 1fr; gap:10px 14px; margin-top:12px; }
+  .sf label { display:flex; flex-direction:column; font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-3); gap:4px; }
+  .sf label input, .sf label select { font-size:14px; letter-spacing:0; text-transform:none; }
+  .sf .row, .sf p { grid-column:1 / -1; } .sf .row { display:flex; gap:8px; }
+</style>
+{% endblock %}

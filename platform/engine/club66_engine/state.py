@@ -172,7 +172,13 @@ class Engine:
             return self._reject("not authorized")
         if cmd.op in PRIVILEGED and cmd.origin is Origin.SCHEDULER:
             return self._reject("scheduler may not issue safety commands")
-        if cmd.op in OPERATOR_ONLY and cmd.origin is not Origin.OPERATOR:
+        # The programme timeline (scheduler) may set the visual mode and collection for a visual slot,
+        # but never to Manual, never over an operator's Manual lock, and never in engine MANUAL mode.
+        timeline_visual = (cmd.op in (Op.VISUAL_MODE, Op.VISUAL_COLLECTION) and cmd.origin is Origin.SCHEDULER
+                           and cmd.value != VisualMode.MANUAL.value)
+        if timeline_visual and (s.mode is Mode.MANUAL or s.visual_mode is VisualMode.MANUAL):
+            return self._reject("visuals are under manual control")
+        if cmd.op in OPERATOR_ONLY and cmd.origin is not Origin.OPERATOR and not timeline_visual:
             return self._reject("only an operator may do this")
         if cmd.op in (Op.VISUAL_PLAY, Op.VISUAL_BLOCK) and cmd.origin is not Origin.SUPERVISOR:
             return self._reject("visual automation only")

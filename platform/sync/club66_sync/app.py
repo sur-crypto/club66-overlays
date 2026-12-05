@@ -171,6 +171,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.filters["iso"] = lambda d: d.astimezone(timezone.utc).isoformat() if d else ""
     env.globals.update(visuals=VISUALS, recorded=RECORDED, max_genres=MAX_GENRES)
     env.filters["bytes"] = fmt_bytes
+    env.filters["pt_time"] = lambda d: d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") if d else ""
+    env.filters["ts_pt"] = lambda t: datetime.fromtimestamp(t, PT).strftime("%-I:%M").replace(":00", "") + \
+        datetime.fromtimestamp(t, PT).strftime(" %p").lower()
     connect_src = " ".join(["'self'", *(storage.upload_hosts if storage else [])])
     limiter = RateLimiter()
     staff = {e.strip().lower() for e in staff_emails if e.strip()}
@@ -754,6 +757,11 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         notify=notify, base_url=base_url, staff=staff, link_token=link_token, engine_host=engine_host,
         passphrase=srt_passphrase))
     env.globals.update(live_formats=LIVE_FORMATS, inputs=INPUT_LABEL, cues=CUES)
+
+    # ------------------------------------------------------------------ programme timelines (VJ addendum 02)
+    from .programme import add_programme_routes
+    add_programme_routes(app, SimpleNamespace(db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r),
+                                              notify=notify, base_url=base_url, telemetry=lambda: app.state.fresh_telemetry()))
 
     # ------------------------------------------------------------------ publishing (brief 08A)
     from .publishing import Mixcloud, add_publishing_routes

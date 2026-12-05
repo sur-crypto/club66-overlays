@@ -53,6 +53,7 @@ from .visuals import Library, Selection, Selector  # noqa: E402
 from .link import IngestGate, PortalLink  # noqa: E402
 from .delay import DelayLine, tag_info, VIDEO as FLV_VIDEO  # noqa: E402
 from .archive import Archive  # noqa: E402
+from .timeline import Timeline  # noqa: E402
 
 log = logging.getLogger("club66.playout")
 
@@ -971,6 +972,8 @@ class Worker:
         self._gate_check_at = 0.0
         self.alerts: dict[str, dict] = {}        # active alerts: key -> {kind, level, message, since}
         self._emergency_acks: dict[str, dict] = {}
+        self.timeline = Timeline(state_dir)
+        self._last_mode = self.engine.state.mode
         self._sound_at = time.monotonic()
         self._video_on_since: tuple[str, float] = ("", 0.0)
         self._last_frames, self._last_progress = 0, time.monotonic()
@@ -992,6 +995,8 @@ class Worker:
     def _apply_link(self, grants, reply):
         def apply():
             self._run_emergency(reply.get("commands") or [])
+            if "schedule" in reply:
+                self.timeline.update(reply["schedule"])
             self.gate.update(grants)
             self.library.set_external_profiles(reply.get("profiles") or {})
             self._drop_revoked()
@@ -1050,6 +1055,10 @@ class Worker:
                            "stopped": s.output is Output.STOPPED_LATCHED},
                 "output": self.relay.status() if self.relay else None,
                 "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
+                "timeline": self.timeline.status(),
+                "sources": {sid: {"label": src.label, "kind": src.kind, "video": src.has_video, "audio": src.has_audio}
+                            for sid, src in self.sources.items() if src.kind not in ("safe",)},
+                "collections": [{"id": cid, "label": c["label"]} for cid, c in self.library.collections.items()],
                 "acks": dict(list(self._emergency_acks.items())[-20:])}
 
     def _fatal(self, reason: str):
@@ -1325,7 +1334,70 @@ class Worker:
             if a and s.audio_bus != SAFE_AUDIO and (not a.last_audio or now - a.last_audio > self.STALE_AUDIO_S):
                 self.submit(self._sup(Op.SELECT_AUDIO, self.audio_fallback, f"audio stale on {s.audio_bus}"))
         self._check_signal(now)
+        self._timeline_tick()
         return True
+
+    # -- programme timeline (VJ scheduling addendum 05)
+    def _sched(self, op, source=None, value=None, key=""):
+        return self.submit(Command(op=op, origin=Origin.SCHEDULER, actor="timeline", idempotency_key=f"tl:{key}:{op.value}",
+                                   source=source, value=value, reason="programme timeline"))
+
+    def _timeline_tick(self):
+        s = self.engine.state
+        if self._last_mode is Mode.MANUAL and s.mode is Mode.AUTO:
+            self.timeline.applied = {"music": None, "visual": None}     # back to AUTO: follow the schedule again
+        self._last_mode = s.mode
+        if not self.timeline.slots or s.output is Output.STOPPED_LATCHED:
+            return
+        if s.mode is Mode.MANUAL:
+            self.timeline.held = {"music": "engine in Manual", "visual": "engine in Manual"}
+            return
+        self.timeline.held = {}
+        tl = self.timeline
+        music, visual = tl.current("music"), tl.current("visual")
+        mkey = f"{music['id']}:{music['rev']}" if music else "none"
+        if mkey != tl.applied["music"]:
+            if music:
+                src = music["source"]
+                if src not in self.achannels:
+                    tl.held["music"] = f"unknown sound source {src}"
+                else:
+                    if music.get("name") and src in self.card_sources and s.artist(src) != music["name"]:
+                        self.submit(self._sup(Op.SET_ARTIST, src, "programme timeline", value=music["name"]))
+                    ack = self._sched(Op.SELECT_AUDIO, src, key=mkey)
+                    if not ack.accepted:
+                        tl.held["music"] = ack.reason
+                    elif music.get("name") and f"card:{src}" in self.graphics and self.auto_card_s > 0:
+                        gid = f"card:{src}"
+                        self.submit(self._sup(Op.GRAPHIC_ON, None, "artist card at the start of their slot", value=gid))
+                        shown = time.monotonic()
+                        self._auto_card = (gid, shown)
+                        GLib.timeout_add_seconds(self.auto_card_s, self._auto_hide, gid, shown)
+            tl.applied["music"] = mkey
+        # Picture: the visual slot, or in a gap the music source's camera, else automatic visuals.
+        msrc = music["source"] if music else None
+        vkey = f"{visual['id']}:{visual['rev']}" if visual else f"gap:{mkey}"
+        if vkey == tl.applied["visual"]:
+            return
+        if s.visual_mode is VisualMode.MANUAL and (not visual or visual["source"].startswith("visual:")):
+            tl.held["visual"] = "visuals held in Manual by the operator"
+            return
+        src = visual["source"] if visual else (msrc if msrc in self.vchannels else "visual:auto")
+        if src == "visual:auto" or src.startswith("visual:collection:"):
+            if src == "visual:auto":
+                self._sched(Op.VISUAL_MODE, value="auto", key=vkey)
+            else:
+                self._sched(Op.VISUAL_COLLECTION, value=src.split(":", 2)[2], key=vkey)
+                self._sched(Op.VISUAL_MODE, value="curated", key=vkey)
+            ack = self._sched(Op.SELECT_VIDEO, VISUAL_PLAYER, key=vkey)
+        elif src in self.vchannels:
+            ack = self._sched(Op.SELECT_VIDEO, src, key=vkey)
+        else:
+            ack = None
+            tl.held["visual"] = f"unknown picture source {src}"
+        if ack is not None and not ack.accepted:
+            tl.held["visual"] = ack.reason            # e.g. a killed input: never restored automatically
+        tl.applied["visual"] = vkey
 
     # -- signal quality (spec 07): frozen picture, sustained silence, lost destination
     def _alert(self, key: str, on: bool, kind: str = "", level: str = "warning", message: str = ""):
@@ -1414,6 +1486,7 @@ class Worker:
             "visuals": self._visual_status(),
             "archive": self.archive.status() if self.archive else None,
             "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
+            "timeline": self.timeline.status(),
             "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
                        "portal": self.link.status() if self.link else None,
                        "connected": {k: v[:6] for k, v in self.gate.connected.items()} if self.gate else {},

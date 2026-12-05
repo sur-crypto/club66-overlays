@@ -1,0 +1,152 @@
+"""Programme: independent music and visual timelines for a show (VJ scheduling addendum 02, 06).
+
+Staff plan music and visual slots on two lanes of the same clock. Within a lane slots never overlap
+(the database refuses); editing a slot in one lane never changes the other. Every change is a new
+revision with who, when and why, and the contributor is told when their slot moves or is cancelled.
+The engine receives the upcoming schedule with its telemetry and reports which slot it actually
+carried out on each lane, which becomes the slot's actual start and end.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import psycopg
+from fastapi import Form, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+
+PT = ZoneInfo("America/Los_Angeles")
+UUID = re.compile(r"[0-9a-f-]{36}")
+VISUAL_SPECIAL = re.compile(r"^visual:(auto|collection:[A-Za-z0-9_-]{1,40})$")
+SOURCE = re.compile(r"^[a-z]+[:/][A-Za-z0-9_.:/-]{1,100}$")
+
+
+def _redirect(url):
+    return RedirectResponse(url, status_code=303)
+
+
+def add_programme_routes(app, h) -> None:
+    """h: db, render, csrf_ok, staff_viewer, notify, base_url, telemetry()."""
+
+    def schedule(c) -> list[dict]:
+        rows = c.execute(
+            "SELECT s.id, s.lane, s.starts_at, s.ends_at, s.source, s.revision, coalesce(s.title, r.stage_name) AS name "
+            "FROM programme_slot s LEFT JOIN event_registration r ON r.id = s.registration_id "
+            "WHERE s.status = 'planned' AND s.ends_at > now() - interval '1 hour' AND s.starts_at < now() + interval '24 hours' "
+            "ORDER BY s.starts_at").fetchall()
+        return [{"id": str(r["id"]), "lane": r["lane"], "start": r["starts_at"].timestamp(), "end": r["ends_at"].timestamp(),
+                 "source": r["source"], "rev": r["revision"], "name": r["name"]} for r in rows]
+
+    def record_actuals(c, timeline: dict | None) -> None:
+        """The engine says which slot each lane carried out: that is when the slot actually started."""
+        for lane in ("music", "visual"):
+            cur = ((timeline or {}).get(lane) or {}).get("current")
+            applied = ((timeline or {}).get(lane) or {}).get("applied") or ""
+            if cur and applied.startswith(cur["id"]) and UUID.fullmatch(cur["id"]):
+                c.execute("UPDATE programme_slot SET actual_start = coalesce(actual_start, now()) WHERE id = %s", (cur["id"],))
+                c.execute("UPDATE programme_slot SET actual_end = coalesce(actual_end, now()) WHERE lane = %s AND id <> %s "
+                          "AND actual_start IS NOT NULL AND actual_end IS NULL AND event_id = "
+                          "(SELECT event_id FROM programme_slot WHERE id = %s)", (lane, cur["id"], cur["id"]))
+
+    app.state.programme_schedule = schedule
+    app.state.programme_actuals = record_actuals
+
+    def parse_pt(v: str) -> datetime | None:
+        try:
+            return datetime.fromisoformat(v).replace(tzinfo=PT) if v else None
+        except ValueError:
+            return None
+
+    def valid_source(lane: str, src: str) -> bool:
+        if lane == "visual" and VISUAL_SPECIAL.match(src):
+            return True
+        return bool(SOURCE.match(src)) and not src.startswith("visual:") and not src.startswith("safe")
+
+    def tell(c, slot_id, what: str):
+        r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title FROM programme_slot s "
+                      "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = s.event_id "
+                      "WHERE s.id = %s", (slot_id,)).fetchone()
+        if not r:
+            return
+        lane = "set" if r["lane"] == "music" else "visual slot"
+        start = r["starts_at"].astimezone(PT).strftime("%A %-d %B, %-I:%M %p")
+        end = r["ends_at"].astimezone(PT).strftime("%-I:%M %p PT")
+        body = ([f"{r['stage_name']}, your {lane} for {r['event_title']} has been cancelled."] if what == "cancelled" else
+                [f"{r['stage_name']}, your {lane} for {r['event_title']} is now {start} to {end}.",
+                 "Your page shows it in your own time zone."])
+        h.notify(c, f"slot:{slot_id}:{r['revision']}", "slot_changed", r["email"],
+                 f"Your {lane} for {r['event_title']}: {what}", f"Your {lane} has {'been cancelled' if what == 'cancelled' else 'moved'}",
+                 body, ("Your CLUB66 page", f"{h.base_url}/login"), r["registration_id"])
+
+    @app.get("/staff/programme")
+    def programme_page(request: Request, event: str | None = None, error: str = ""):
+        if not h.staff_viewer(request):
+            return _redirect("/login?staff_login=true")
+        with h.db() as c:
+            evs = c.execute("SELECT * FROM event ORDER BY starts_at DESC").fetchall()
+            ev = next((e for e in evs if e["slug"] == event), evs[0] if evs else None)
+            slots = c.execute("SELECT s.*, r.stage_name FROM programme_slot s LEFT JOIN event_registration r ON r.id = s.registration_id "
+                              "WHERE s.event_id = %s AND s.status = 'planned' ORDER BY s.starts_at", (ev["id"],)).fetchall() if ev else []
+            people = c.execute("SELECT id, stage_name, format, visuals, ingest_input FROM event_registration WHERE event_id = %s "
+                               "AND status IN ('confirmed', 'registered') ORDER BY stage_name", (ev["id"],)).fetchall() if ev else []
+        t = h.telemetry() or {}
+        start = min([s["starts_at"] for s in slots] + ([ev["starts_at"]] if ev else []), default=None)
+        end = max([s["ends_at"] for s in slots] + ([ev["starts_at"] + timedelta(hours=3)] if ev else []), default=None)
+        return h.render(request, "programme.html", ev=ev, evs=evs, slots=slots, people=people, error=error,
+                        sources=t.get("sources") or {}, collections=t.get("collections") or [], timeline=t.get("timeline"),
+                        span=(start, end), now=datetime.now(timezone.utc))
+
+    @app.post("/staff/programme/slots")
+    def slot_save(request: Request, csrf: str = Form(""), event_id: str = Form(""), slot_id: str = Form(""),
+                  lane: str = Form(""), start: str = Form(""), end: str = Form(""), source: str = Form(""),
+                  registration_id: str = Form(""), title: str = Form(""), action: str = Form("save"), why: str = Form("")):
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return _redirect("/login?staff_login=true")
+        with h.db() as c:
+            ev = c.execute("SELECT * FROM event WHERE id = %s", (event_id,)).fetchone() if UUID.fullmatch(event_id) else None
+            if not ev:
+                return _redirect("/staff/programme")
+            back = f"/staff/programme?event={ev['slug']}"
+            entry = {"at": datetime.now(timezone.utc).isoformat(), "by": v["email"], "why": why.strip()[:200] or None}
+            if action == "cancel" and UUID.fullmatch(slot_id):
+                c.execute("UPDATE programme_slot SET status = 'cancelled', revision = revision + 1, updated_by = %s, updated_at = now(), "
+                          "history = history || %s::jsonb WHERE id = %s AND event_id = %s",
+                          (v["email"], json.dumps([{**entry, "what": "cancelled"}]), slot_id, event_id))
+                tell(c, slot_id, "cancelled")
+                return _redirect(back)
+            s, e = parse_pt(start), parse_pt(end)
+            if lane not in ("music", "visual") or not s or not e or e <= s:
+                return _redirect(back + "&error=" + "Check the lane, start and end.")
+            if not valid_source(lane, source.strip()):
+                return _redirect(back + "&error=" + "Choose a source that fits this lane.")
+            reg = registration_id if UUID.fullmatch(registration_id or "") else None
+            try:
+                if UUID.fullmatch(slot_id):
+                    old = c.execute("SELECT * FROM programme_slot WHERE id = %s AND event_id = %s", (slot_id, event_id)).fetchone()
+                    if not old or old["lane"] != lane:
+                        return _redirect(back + "&error=" + "A slot keeps its lane; cancel it and add a new one instead.")
+                    c.execute("UPDATE programme_slot SET starts_at = %s, ends_at = %s, source = %s, registration_id = %s, title = %s, "
+                              "revision = revision + 1, updated_by = %s, updated_at = now(), history = history || %s::jsonb WHERE id = %s",
+                              (s, e, source.strip(), reg, title.strip() or None, v["email"],
+                               json.dumps([{**entry, "what": "changed", "from": [old["starts_at"].isoformat(), old["ends_at"].isoformat(), old["source"]]}]),
+                              slot_id))
+                    if (old["starts_at"], old["ends_at"]) != (s, e):
+                        tell(c, slot_id, "moved")
+                else:
+                    c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, title, updated_by, history) "
+                              "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", (event_id, lane, s, e, source.strip(), reg, title.strip() or None,
+                                                                      v["email"], json.dumps([{**entry, "what": "created"}])))
+            except psycopg.errors.ExclusionViolation:
+                return _redirect(back + "&error=" + f"That overlaps another {lane} slot. Slots in one lane cannot overlap.")
+        return _redirect(back)
+
+    @app.get("/staff/programme/state")
+    def programme_state(request: Request):
+        if not h.staff_viewer(request):
+            return JSONResponse({"error": "sign in"}, 403)
+        t = h.telemetry() or {}
+        return JSONResponse({"engine": bool(t), "timeline": t.get("timeline"), "on_air": t.get("on_air")})

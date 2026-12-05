@@ -27,9 +27,22 @@ def sup(op, **kw):
 # ------------------------------------------------------------------ engine rules
 def test_only_operator_sets_visual_mode_collection_and_hold():
     e = Engine()
-    for op, value in ((Op.VISUAL_MODE, "manual"), (Op.VISUAL_COLLECTION, "calm"), (Op.VISUAL_HOLD, None)):
+    for op, value in ((Op.VISUAL_MODE, "manual"), (Op.VISUAL_HOLD, None)):
         assert not e.apply(cmd(op, origin=Origin.SCHEDULER, value=value)).accepted
+    for op, value in ((Op.VISUAL_MODE, "manual"), (Op.VISUAL_COLLECTION, "calm"), (Op.VISUAL_HOLD, None)):
         assert not e.apply(sup(op, value=value)).accepted
+
+
+def test_timeline_sets_visual_mode_but_never_over_a_manual_lock():
+    e = Engine()
+    assert e.apply(cmd(Op.VISUAL_COLLECTION, origin=Origin.SCHEDULER, value="calm")).accepted
+    assert e.apply(cmd(Op.VISUAL_MODE, origin=Origin.SCHEDULER, value="curated")).state.visual_mode is VisualMode.CURATED
+    e.apply(cmd(Op.VISUAL_CUE, value="x"))                      # operator cue: Manual lock
+    assert not e.apply(cmd(Op.VISUAL_MODE, origin=Origin.SCHEDULER, value="auto")).accepted
+    assert not e.apply(cmd(Op.VISUAL_COLLECTION, origin=Origin.SCHEDULER, value="geo")).accepted
+    e.apply(cmd(Op.VISUAL_MODE, value="auto"))
+    e.apply(cmd(Op.SET_MODE, value="manual"))                   # engine in MANUAL: timeline does nothing
+    assert not e.apply(cmd(Op.VISUAL_MODE, origin=Origin.SCHEDULER, value="curated")).accepted
     assert e.apply(cmd(Op.VISUAL_COLLECTION, value="calm")).accepted
     assert e.apply(cmd(Op.VISUAL_MODE, value="curated")).state.visual_mode is VisualMode.CURATED
 

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -37,7 +38,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -767,3 +768,56 @@ def test_configured_per_artist_limit_blocks(penv):
     assert tracklist_problems(same) == [] and tracklist_advice(same)
     assert tracklist_problems(same, max_per_artist=4) and not any("check Mixcloud" in a for a in tracklist_advice(same, 4))
     assert tracklist_problems([]) == ["A tracklist is needed before release (expansion brief 08A)."]
+
+
+# ------------------------------------------------------------------ programme timelines (VJ addendum 02)
+def slot(s, ev_id, lane, start, end, source, reg="", slot_id="", action="save"):
+    return s.post("/staff/programme/slots", data={"csrf": csrf(s, "/staff/programme"), "event_id": ev_id, "slot_id": slot_id,
+                                                  "lane": lane, "start": start, "end": end, "source": source,
+                                                  "registration_id": reg, "action": action}, follow_redirects=False)
+
+
+def test_two_independent_lanes(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    vj = verified(TestClient(client.app), outbox, email="vj@example.com")
+    s = staff_of(client, outbox)
+    ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
+    D = "2026-12-18T"
+    # VJ-01: a featured VJ across three music slots, with no music parent.
+    for a, b, src in (("19:00", "20:00", "live/artist-a"), ("20:00", "21:00", "live/artist-b"), ("21:00", "22:00", "file:set1")):
+        assert slot(s, ev, "music", D + a, D + b, src, reg=rid).status_code == 303
+    r = slot(s, ev, "visual", D + "19:00", D + "22:00", "visual:collection:calm", reg=vj)
+    assert "error" not in r.headers["location"]
+    # Overlap in one lane is refused; the other lane is unaffected.
+    r = slot(s, ev, "music", D + "21:30", D + "22:30", "live/artist-a")
+    assert "overlaps another music slot" in urllib.parse.unquote(r.headers["location"])
+    assert "error" in slot(s, ev, "visual", D + "18:00", D + "19:30", "visual:auto").headers["location"]
+    assert "error" in slot(s, ev, "visual", D + "18:00", D + "18:30", "visual:../../etc").headers["location"]
+    # VJ-03: change the visual lane; music revisions stay as they were.
+    vslot = rows(pg, "SELECT id FROM programme_slot WHERE lane = 'visual'")[0]["id"]
+    before = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
+    slot(s, ev, "visual", D + "19:00", D + "20:30", "visual:collection:calm", reg=vj, slot_id=str(vslot))
+    after = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
+    assert before == after
+    assert len(mails(outbox, "vj@example.com", "moved")) == 1
+    assert slot(s, ev, "visual", D + "20:30", D + "22:00", "visual:auto").status_code == 303     # second VJ's lane slot fits now
+    # The engine gets both lanes in its schedule.
+    rows(pg, "UPDATE event SET starts_at = now() RETURNING 1")
+    rows(pg, "UPDATE programme_slot SET starts_at = starts_at - (timestamptz '2026-12-19 03:00+00' - now()), "
+             "ends_at = ends_at - (timestamptz '2026-12-19 03:00+00' - now()) RETURNING 1")
+    sched = telemetry(client, {}).json()["schedule"]
+    assert sorted(x["lane"] for x in sched) == ["music", "music", "music", "visual", "visual"]
+    m = [x for x in sched if x["lane"] == "music"]
+    assert m[0]["name"] == "Kerri Chandler" and m[0]["source"] == "live/artist-a"
+    # The engine reports what it carried out: actual start is recorded.
+    cur = next(x for x in sched if x["lane"] == "visual" and x["start"] <= time.time() < x["end"])
+    telemetry(client, {"timeline": {"visual": {"current": {"id": cur["id"]}, "applied": f"{cur['id']}:2"}}})
+    assert rows(pg, "SELECT actual_start FROM programme_slot WHERE id = %s", cur["id"])[0]["actual_start"]
+    # Cancel tells the contributor.
+    slot(s, ev, "visual", "", "", "", slot_id=cur["id"], action="cancel")
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id = %s", cur["id"])[0]["status"] == "cancelled"
+    resp = s.get("/staff/programme", follow_redirects=False)
+    page = resp.text
+    assert resp.status_code == 200, (resp.status_code, resp.headers.get("location"))
+    assert "Music" in page and "Visuals" in page and "Add a visual slot" in page

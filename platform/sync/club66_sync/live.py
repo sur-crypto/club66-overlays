@@ -148,7 +148,10 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                               "WHERE id = %s AND acked_at IS NULL", (bool(ack.get("accepted")), str(ack.get("reason", ""))[:200], cid))
             pending = c.execute("SELECT id, op, actor FROM emergency_command WHERE acked_at IS NULL "
                                 "AND created_at > now() - interval '60 seconds' ORDER BY created_at").fetchall()
-            return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time(),
+            if getattr(app.state, "programme_actuals", None):
+                app.state.programme_actuals(c, body.get("timeline"))
+            sched = app.state.programme_schedule(c) if getattr(app.state, "programme_schedule", None) else []
+            return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time(), "schedule": sched,
                                  "commands": [{"id": str(p["id"]), "op": p["op"], "actor": p["actor"]} for p in pending]})
 
     @app.get("/engine/archive-permissions")
@@ -286,4 +289,5 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                              "last": last and {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in last.items()}})
 
     app.state.live_status = live_status
+    app.state.fresh_telemetry = fresh_telemetry
     app.state.live_grants = grants
