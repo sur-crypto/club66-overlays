@@ -37,7 +37,11 @@ from zoneinfo import ZoneInfo
 PT = ZoneInfo("America/Los_Angeles")
 
 MAX_TAGS = 5
-MAX_PER_ARTIST = 4          # Mixcloud licensing: no more than 4 tracks by the same artist in a show
+# Mixcloud's licensing rules change and differ by territory: nothing here is hard-coded as fact
+# (development direction 07). A limit on tracks per artist is enforced only when configured
+# (SYNC_MIXCLOUD_MAX_PER_ARTIST, after someone verifies Mixcloud's current terms); otherwise a run of
+# tracks by one artist is shown as advice to check.
+ADVISE_PER_ARTIST = 4
 RETRIES = 5
 
 
@@ -58,16 +62,29 @@ def secs(at: str | None) -> int | None:
     return parts[0] * 3600 + parts[1] * 60 + parts[2]
 
 
-def tracklist_problems(sections: list[dict]) -> list[str]:
+def tracklist_problems(sections: list[dict], max_per_artist: int = 0) -> list[str]:
+    """Blocking problems. With max_per_artist 0 the per-artist rule is advice only (see tracklist_advice)."""
     if not sections:
-        return ["Mixcloud needs a tracklist for licensing: add it before release."]
+        return ["A tracklist is needed before release (expansion brief 08A)."]
     out = []
     counts = collections.Counter((s.get("artist") or "").strip().lower() for s in sections)
     for artist, n in counts.items():
-        if artist and n > MAX_PER_ARTIST:
-            out.append(f"{n} tracks by {artist.title()}: Mixcloud's licence allows at most {MAX_PER_ARTIST} by one artist per show.")
+        if artist and max_per_artist and n > max_per_artist:
+            out.append(f"{n} tracks by {artist.title()}: the configured Mixcloud limit is {max_per_artist} by one artist per show.")
     if any(not (s.get("artist") and s.get("title")) for s in sections):
         out.append("Every track needs an artist and a title.")
+    return out
+
+
+def tracklist_advice(sections: list[dict], max_per_artist: int = 0) -> list[str]:
+    """Things to check, not blockers: unverified licensing guidance and missing times."""
+    out = []
+    if not max_per_artist:
+        counts = collections.Counter((s.get("artist") or "").strip().lower() for s in sections)
+        for artist, n in counts.items():
+            if artist and n > ADVISE_PER_ARTIST:
+                out.append(f"{n} tracks by {artist.title()}: check Mixcloud's current licensing terms for tracks per artist "
+                           "before release (no limit is configured).")
     times = [secs(s.get("at")) for s in sections]
     if any(t is None for t in times):
         out.append("Some tracks have no start time; Mixcloud shows them better with times.")
@@ -80,7 +97,8 @@ class Mixcloud:
     """Minimal Mixcloud API client: streaming upload and public lookup."""
 
     def __init__(self, token: str | None, account: str | None, pro: bool = False,
-                 api: str = "https://api.mixcloud.com"):
+                 api: str = "https://api.mixcloud.com", max_per_artist: int = 0):
+        self.max_per_artist = max_per_artist
         self.token, self.account, self.pro = token, (account or "").strip("/").lower() or None, pro
         self.api = api.rstrip("/")
 
@@ -203,7 +221,7 @@ def add_publishing_routes(app, h) -> None:
         else:
             if not (d["live_archive_ok"] and d["live_publish_ok"]):
                 out.append("The artist has not given permission to keep and publish their live set.")
-        out += [p for p in tracklist_problems(d["sections"]) if "no start time" not in p]
+        out += tracklist_problems(d["sections"], mc.max_per_artist)
         return out
 
     def notify_artist(c, d, url):
@@ -353,7 +371,7 @@ def add_publishing_routes(app, h) -> None:
         files = {"audio": h.storage.staff_url(d["object_name"]) if d["object_name"] else
                  f"https://storage.cloud.google.com/{d['archive_object'][5:]}" if d["archive_object"] else None,
                  "artwork": h.storage.staff_url(d["art_object"]) if d["art_object"] else None}
-        return h.render(request, "delivery.html", d=d, blockers=blockers(d), tl_problems=tracklist_problems(d["sections"]),
+        return h.render(request, "delivery.html", d=d, blockers=blockers(d), tl_problems=tracklist_problems(d["sections"], mc.max_per_artist) + tracklist_advice(d["sections"], mc.max_per_artist),
                         automated=mc.automated, pro=mc.pro, account=mc.account, files=files, package=bool(package), secs=secs)
 
     @app.post("/staff/deliveries/{did}")

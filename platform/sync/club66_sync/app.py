@@ -162,7 +162,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                check_interval_s: float = 0, link_token: str | None = None, engine_host: str | None = None,
                srt_passphrase: str | None = None, mixcloud_token: str | None = None, mixcloud_account: str | None = None,
                mixcloud_pro: bool = False, mixcloud_api: str = "https://api.mixcloud.com",
-               publish_interval_s: float = 0) -> FastAPI:
+               publish_interval_s: float = 0, mixcloud_max_per_artist: int = 0) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
@@ -757,7 +757,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
 
     # ------------------------------------------------------------------ publishing (brief 08A)
     from .publishing import Mixcloud, add_publishing_routes
-    mixcloud = Mixcloud(mixcloud_token, mixcloud_account, mixcloud_pro, mixcloud_api)
+    mixcloud = Mixcloud(mixcloud_token, mixcloud_account, mixcloud_pro, mixcloud_api, mixcloud_max_per_artist)
     add_publishing_routes(app, SimpleNamespace(
         db=db, render=render, csrf_ok=csrf_ok, viewer=_viewer, staff_viewer=lambda r: staff_viewer(r), notify=notify,
         base_url=base_url, staff=staff, storage=storage, mixcloud=mixcloud))
@@ -898,6 +898,7 @@ def app_from_env() -> FastAPI:
         mixcloud_token=os.environ.get("SYNC_MIXCLOUD_TOKEN") or None,
         mixcloud_account=os.environ.get("SYNC_MIXCLOUD_ACCOUNT") or None,
         mixcloud_pro=os.environ.get("SYNC_MIXCLOUD_PRO") == "1",
+        mixcloud_max_per_artist=int(os.environ.get("SYNC_MIXCLOUD_MAX_PER_ARTIST") or 0),
         publish_interval_s=float(os.environ.get("SYNC_PUBLISH_INTERVAL_S", "30")),
     )
 

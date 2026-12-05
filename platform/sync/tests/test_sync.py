@@ -740,7 +740,7 @@ def test_nothing_releases_without_permission_approval_and_tracklist(penv):
     did = prepare(s, uid)
     page = s.get(f"/staff/deliveries/{did}").text
     assert "Cannot be released yet" in page and "not given permission to publish" in page and "Rights are not approved" in page
-    assert "at most 4 by one artist" in page
+    assert "current licensing terms for tracks per artist" in page   # unverified rule: advice, not a block
     s.post(f"/staff/deliveries/{did}", data={"csrf": csrf(s, f"/staff/deliveries/{did}"), "action": "release"})
     assert rows(pg, "SELECT status FROM delivery")[0]["status"] == "draft"
     client.app.state.run_publishing()
@@ -758,3 +758,12 @@ def test_live_set_permissions_feed_the_archive_cutter(penv):
     client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": csrf(client, "/me"), "publish": "1"})
     r = rows(pg, "SELECT live_archive_ok, live_publish_ok FROM event_registration")[0]
     assert r == {"live_archive_ok": False, "live_publish_ok": False}   # publishing needs keeping
+
+
+
+def test_configured_per_artist_limit_blocks(penv):
+    from club66_sync.publishing import tracklist_advice, tracklist_problems
+    same = [{"at": f"0{i}:00", "artist": "Same", "title": f"T{i}"} for i in range(5)]
+    assert tracklist_problems(same) == [] and tracklist_advice(same)
+    assert tracklist_problems(same, max_per_artist=4) and not any("check Mixcloud" in a for a in tracklist_advice(same, 4))
+    assert tracklist_problems([]) == ["A tracklist is needed before release (expansion brief 08A)."]
