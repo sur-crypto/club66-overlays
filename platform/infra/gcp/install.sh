@@ -31,6 +31,35 @@ apt-get install -y -qq --no-install-recommends \
 # 3. Service user, files, systemd unit.
 id club66 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/club66 --create-home --shell /usr/sbin/nologin club66
 install -d -o club66 -g club66 /var/lib/club66/media /var/lib/club66/archive
+# Visual library: lives outside the code checkout (which every update force-resets), so acquired creator
+# clips and review decisions survive deploys. CLUB66's own clips and settings are merged in from the repo;
+# acquired entries, review decisions and collections are kept. Private to the club66 user (licences forbid
+# making acquired files available online).
+install -d -o club66 -g club66 -m 0750 /var/lib/club66/visuals /var/lib/club66/visuals/clips
+install -o club66 -g club66 -m 0640 /opt/club66/platform/engine/assets/visuals/clips/c66-*.mp4 /var/lib/club66/visuals/clips/
+sudo -u club66 python3 - /opt/club66/platform/engine/assets/visuals /var/lib/club66/visuals <<'PY'
+import json, os, sys
+repo, live = sys.argv[1], sys.argv[2]
+new = json.load(open(f"{repo}/library.json"))
+path = f"{live}/library.json"
+old = json.load(open(path)) if os.path.exists(path) else {}
+assets = {k: v for k, v in old.get("assets", {}).items() if v.get("provenance")}      # acquired: kept
+assets.update(new["assets"])                                                           # CLUB66's own: from the repo
+cols = {**new.get("collections", {}), **old.get("collections", {})}
+doc = {**new, **{k: old[k] for k in ("programme", "profiles") if k in old}, "assets": assets, "collections": cols}
+tmp = path + ".tmp"; json.dump(doc, open(tmp, "w"), indent=2); os.replace(tmp, path)
+src = json.load(open(f"{repo}/sources.json"))                                         # registry: repo is the source
+live_src = f"{live}/sources.json"
+if os.path.exists(live_src):                                                            # keep item progress
+    state = {(s["id"], i["id"]): i for s in json.load(open(live_src))["sources"] for i in s.get("items", [])}
+    for s in src["sources"]:
+        for i in s.get("items", []):
+            for k in ("state", "last_ok", "error", "retries"):
+                if k in state.get((s["id"], i["id"]), {}):
+                    i[k] = state[(s["id"], i["id"])][k]
+json.dump(src, open(live_src + ".tmp", "w"), indent=2, ensure_ascii=False); os.replace(live_src + ".tmp", live_src)
+print(f"visual library: {len(assets)} assets ({sum(1 for v in assets.values() if v.get('provenance'))} acquired)")
+PY
 # Drop any GStreamer plugin cache built before packages changed.
 rm -rf /var/lib/club66/.cache/gstreamer-1.0
 

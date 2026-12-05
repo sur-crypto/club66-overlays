@@ -44,4 +44,5 @@ cd "$here/../../engine"
 exec /usr/bin/python3 -m club66_engine.playout \
   --srt artist-a=9001 --srt artist-b=9002 --srt-vj vj-a=9003 --srt-vj vj-b=9004 \
   --port 8700 --preset "${X264_PRESET:-veryfast}" \
+  --visuals "${CLUB66_VISUALS:-/var/lib/club66/visuals/library.json}" \
   ${CLUB66_ENGINE_ARGS:-}
