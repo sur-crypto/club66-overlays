@@ -29,7 +29,7 @@ export CLUB66_OPERATOR_TOKEN CLUB66_SRT_PASSPHRASE CLUB66_OUTPUT
 
 cd "$here/../../engine"
 # shellcheck disable=SC2086  # CLUB66_ENGINE_ARGS is intentionally word-split
-exec python3 -m club66_engine.playout \
+exec /usr/bin/python3 -m club66_engine.playout \
   --srt artist-a=9001 --srt artist-b=9002 \
   --port 8700 --preset "${X264_PRESET:-veryfast}" \
   ${CLUB66_ENGINE_ARGS:-}

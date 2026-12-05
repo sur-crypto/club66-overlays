@@ -42,7 +42,7 @@ install -m 0644 /opt/club66/platform/infra/gcp/club66-engine.service /etc/system
 systemctl daemon-reload
 
 # 4. Verify the engine's GStreamer elements are all present, as the service user would see them.
-sudo -u club66 python3 - <<'EOF'
+sudo -u club66 /usr/bin/python3 - <<'EOF'
 import sys
 sys.path.insert(0, "/opt/club66/platform/engine")
 import gi
