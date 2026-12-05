@@ -1,0 +1,22 @@
+PASS RV-01 registry: sources with their own states; pending source untouched  [[{'id': 'fixture', 'creator': 'Fixture Studio', 'status': 'approved_source', 'adapter': 'direct_https', 'items': {'pack': 'done', 'single': 'done', 'bounce': 'failed', 'elsewhere': 'failed'}, 'blocker': None}, {'id': 'fixture-youtube', 'creator': 'Fixture Studio', 'status': 'discovery_only', 'adapter': 'youtube_discovery', 'items': {'uploads': 'done'}, 'blocker': None}, {'id': 'unverified', 'creator': 'Someone', 'status': 'pending', 'adapter': 'direct_https', 'items': {'x': 'new'}, 'blocker': None}]]
+PASS RV-02 acquired automatically: 4 distinct clips (pack of 7 + single), 2 duplicates caught  [(5, 2, ['fixture-pack-vol-1-geometry-b', 'fixture-pack-vol-1-strobe', 'fixture-pack-vol-1-sunset-c', 'fixture-pack-vol-1-tunnel-a', 'fixture-single'])]
+PASS nothing acquired is approved until reviewed
+PASS strobe clip fails photosensitivity (never eligible)  [max 4.88 flashes/s in any grid cell; peak brightness 1.00; contrast 0.00]
+PASS normalised: H.264, 16:9, source audio removed  [[('video', 1280, 720)]]
+PASS checksum, preview, grant evidence, credit and provenance recorded
+PASS unsafe archive members and scripts refused
+PASS redirect to an unapproved host and an unapproved host refused  [['fixture:bounce: host evil.example is not an approved delivery host for this source', 'fixture:elsewhere: host not-approved.example is not an approved delivery host for this source']]
+PASS RV-05 YouTube: discovery candidates only, never playable, no media fetched
+PASS second run fetches nothing new (done items skipped, dedupe holds)
+PASS cache over budget: least recently used unpinned clip evicted, pinned kept, CLUB66 clips untouched  [1]
+PASS RV-06 review list shows candidates with evidence, checksum and source states
+PASS preview images served for review
+PASS unreviewed clips never play: curated pool of unapproved clips falls back to CLUB66 visuals  [c66-lattice]
+PASS RV-03 approved acquired clips play and loop/transition on the visual bus; music unchanged, no restart  [(['fixture-pack-vol-1-geometry-b', 'fixture-pack-vol-1-sunset-c'], {('file:m', 'visual:player')})]
+PASS approving a strobe clip still never puts it on air
+PASS RV-04 corrupted clip (checksum mismatch) is not re-entered  [['c66-spiral', 'fixture-pack-vol-1-sunset-c']]
+PASS all acquired sources gone: picture falls back to approved local visuals, sound untouched, no restart  [('c66-interference', 'file:m')]
+PASS RV-06 reviews recorded in the acquisition audit
+PASS Master Control renders with the review panel (no render errors)
+acquired bytes on disk: 791589
+ALL PASS

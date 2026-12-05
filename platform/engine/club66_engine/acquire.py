@@ -1,0 +1,569 @@
+"""Remote visual sources and automated acquisition (Remote Visual Sources addendum V1).
+
+    python -m club66_engine.acquire run    --library assets/visuals/library.json [--source nebmotion] [--budget-gb 20]
+    python -m club66_engine.acquire status --library assets/visuals/library.json
+
+One worker, one registry (``sources.json`` beside the library), the existing library manifest. No new media
+database and no new router: acquired clips become entries in ``library.json`` that the engine's existing
+eligibility rules and selector already handle. Nothing acquired plays until a person approves it (or a
+standing grant that staff approved for that exact source and item mapping), and the engine's eligibility
+still demands a present file with a matching checksum, a photosensitivity pass and live rights for the
+destination.
+
+Pipeline per item: authorised delivery URL -> HTTPS fetch with every redirect checked (approved hosts or
+approved delivery domains only; no private, loopback, link-local or metadata addresses) -> size and time
+limits -> safe archive expansion (no absolute or parent paths, member and size caps, videos only) ->
+probe -> normalise (H.264, max 1920x1080, 30 fps, source audio removed) -> checksum and frame fingerprint
+(dedupe) -> photosensitivity analysis -> preview -> library entry with grant evidence, provenance and credit.
+
+Cache: a byte budget over acquired clips; least recently used unpinned clips are evicted (file removed,
+entry kept as not cached, so it can be fetched again). Pinned: anything in a collection, marked pinned, or
+the engine's current and next clip. CLUB66's own clips are never touched.
+
+Adapters: direct_https (an authorised file or zip), dropbox_folder (creator-shared folder, ?dl=1),
+vimeo_download (creator-enabled original download), youtube_discovery (official Data API, metadata only,
+never media), mediafire (no supported automated path: queued for one-time creator-approved acquisition).
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
+LIMITS = {"max_download_bytes": 3 * 1024 ** 3, "max_members": 400, "max_unpacked_bytes": 6 * 1024 ** 3,
+          "max_clip_s": 600, "connect_timeout_s": 20, "stall_timeout_s": 60, "normalise_timeout_s": 900}
+UA = "CLUB66-acquisition/1 (+https://club66.tv; visuals@club66.tv)"
+
+
+class Refused(Exception):
+    """A fetch or file the rules do not allow. Recorded, never retried blindly."""
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+# ------------------------------------------------------------------ network rules
+def _host_ok(host: str, allowed: list[str]) -> bool:
+    host = (host or "").lower().rstrip(".")
+    return any(host == a or (a.startswith("*.") and host.endswith(a[1:])) for a in allowed)
+
+
+def _bad_ip(ip) -> bool:
+    return (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified
+            or str(ip) in ("169.254.169.254", "fd00:ec2::254"))
+
+
+def _public_ip(host: str, allow_loopback: bool) -> None:
+    """Refuse private, loopback, link-local, multicast and cloud metadata addresses (also after DNS).
+    Behind an egress proxy the proxy resolves names (and enforces its own allowlist): IP literals are still
+    checked here, and the approved-host list always applies."""
+    try:
+        lit = ipaddress.ip_address(host)
+    except ValueError:
+        lit = None
+    if lit is not None:
+        if _bad_ip(lit) and not (allow_loopback and lit.is_loopback):
+            raise Refused(f"{host} is not a public address")
+        return
+    if (os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")) and not allow_loopback:
+        return
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except socket.gaierror as e:
+        raise Refused(f"cannot resolve {host}: {e}")
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if allow_loopback and ip.is_loopback:
+            continue
+        if _bad_ip(ip):
+            raise Refused(f"{host} resolves to a non-public address")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def fetch(url: str, dest: Path, allowed: list[str], max_bytes: int, test_loopback: bool = False, log=print) -> dict:
+    """Download one authorised URL to dest, checking every hop. Returns facts about the transfer."""
+    hops = []
+    opener = urllib.request.build_opener(_NoRedirect)
+    for _ in range(8):
+        u = urllib.parse.urlparse(url)
+        scheme_ok = u.scheme == "https" or (test_loopback and u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost"))
+        if not scheme_ok:
+            raise Refused(f"not https: {url[:80]}")
+        if not _host_ok(u.hostname, allowed):
+            raise Refused(f"host {u.hostname} is not an approved delivery host for this source")
+        _public_ip(u.hostname, test_loopback)
+        hops.append(u.hostname)
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        try:
+            resp = opener.open(req, timeout=LIMITS["connect_timeout_s"])
+        except urllib.error.HTTPError as e:
+            if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
+                url = urllib.parse.urljoin(url, e.headers["Location"])
+                continue
+            raise Refused(f"HTTP {e.code} from {u.hostname}")
+        size = int(resp.headers.get("Content-Length") or 0)
+        if size and size > max_bytes:
+            raise Refused(f"{size} bytes is over the {max_bytes} byte limit")
+        got, h, last = 0, hashlib.sha256(), time.time()
+        with dest.open("wb") as f:
+            while True:
+                chunk = resp.read(1 << 20)
+                if not chunk:
+                    break
+                got += len(chunk)
+                if got > max_bytes:
+                    raise Refused(f"download passed the {max_bytes} byte limit")
+                if time.time() - last > LIMITS["stall_timeout_s"]:
+                    raise Refused("download stalled")
+                last = time.time()
+                h.update(chunk)
+                f.write(chunk)
+        return {"bytes": got, "sha256": h.hexdigest(), "hops": hops, "content_type": resp.headers.get("Content-Type", "")}
+    raise Refused("too many redirects")
+
+
+# ------------------------------------------------------------------ files
+def safe_videos(archive: Path, out: Path) -> tuple[list[Path], list[str]]:
+    """Expand only video members of a zip into out, refusing unsafe paths and oversized archives."""
+    refused, got = [], []
+    with zipfile.ZipFile(archive) as z:
+        infos = z.infolist()
+        if len(infos) > LIMITS["max_members"]:
+            raise Refused(f"archive has {len(infos)} members (limit {LIMITS['max_members']})")
+        total = sum(i.file_size for i in infos)
+        if total > LIMITS["max_unpacked_bytes"]:
+            raise Refused("archive expands beyond the size limit")
+        for i in infos:
+            name = i.filename
+            if i.is_dir():
+                continue
+            p = Path(name)
+            if name.startswith(("/", "\\")) or ".." in p.parts or re.match(r"^[A-Za-z]:", name):
+                refused.append(f"unsafe path {name}")
+                continue
+            if p.suffix.lower() not in VIDEO_EXT or p.name.startswith(("._", ".")) or "__MACOSX" in p.parts:
+                refused.append(f"not a video: {name}")
+                continue
+            if i.compress_size and i.file_size / max(1, i.compress_size) > 200:
+                refused.append(f"suspicious compression ratio: {name}")
+                continue
+            target = out / re.sub(r"[^A-Za-z0-9._-]+", "_", "_".join(p.parts))[-120:]
+            with z.open(i) as src, target.open("wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+            got.append(target)
+    return got, refused
+
+
+def probe(path: Path) -> dict:
+    r = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)],
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise Refused(f"unreadable media: {r.stderr.strip()[:120]}")
+    d = json.loads(r.stdout)
+    v = next((s for s in d.get("streams", []) if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")), None)
+    if not v:
+        raise Refused("no picture")
+    dur = float(d.get("format", {}).get("duration") or v.get("duration") or 0)
+    if not 1 <= dur <= LIMITS["max_clip_s"]:
+        raise Refused(f"duration {dur:.1f}s outside 1-{LIMITS['max_clip_s']}s")
+    return {"width": int(v.get("width", 0)), "height": int(v.get("height", 0)), "codec": v.get("codec_name"),
+            "duration_s": round(dur, 2), "had_audio": any(s.get("codec_type") == "audio" for s in d.get("streams", []))}
+
+
+def normalise(src: Path, dst: Path) -> None:
+    """Engine-ready: H.264, fits 1920x1080 (never upscaled, padded to 16:9), 30 fps, source audio removed."""
+    vf = ("scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,"
+          "pad='max(iw,ceil(ih*16/9/2)*2)':'max(ih,ceil(iw*9/16/2)*2)':(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p")
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf,
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-movflags", "+faststart",
+                        "-map_metadata", "-1", str(dst)], capture_output=True, text=True, timeout=LIMITS["normalise_timeout_s"])
+    if r.returncode:
+        raise Refused(f"could not normalise: {r.stderr.strip()[-160:]}")
+
+
+def fingerprint(path: Path) -> list[int]:
+    """32x18 grey frame from the middle: catches the same clip re-encoded under another name."""
+    d = probe(path)["duration_s"]
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(d / 2), "-i", str(path), "-frames:v", "1", "-vf",
+                          "scale=32:18,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
+    return list(raw[:576])
+
+
+def same_picture(a: list[int], b: list[int]) -> bool:
+    return len(a) == len(b) == 576 and sum(abs(x - y) for x, y in zip(a, b)) / 576 < 6
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def derive_tags(m: dict, info: dict) -> list[str]:
+    """Safe descriptive tags from the picture itself (staff can correct them); never a genre mapping."""
+    t = []
+    t.append("high motion" if m["motion"] > 0.6 else "low motion" if m["motion"] < 0.2 else "medium motion")
+    t.append("dark" if m["brightness"] < 0.2 else "bright" if m["brightness"] > 0.55 else "mid tone")
+    t.append("seamless loop" if m["loop_seam"] < 0.03 else "one-shot")
+    if m["flashes_per_s"] >= 1.5:
+        t.append("flashing")
+    return t
+
+
+# ------------------------------------------------------------------ manifest
+class Manifest:
+    """library.json, read and written atomically (the engine reloads it when it changes)."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.doc = json.loads(path.read_text()) if path.exists() else {"assets": {}, "collections": {}}
+        self.doc.setdefault("assets", {})
+
+    def save(self):
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.doc, indent=2, ensure_ascii=False))
+        os.replace(tmp, self.path)
+
+    def acquired(self) -> dict:
+        return {k: v for k, v in self.doc["assets"].items() if v.get("provenance")}
+
+
+def recheck_due(grant: dict, days: int) -> str:
+    from datetime import timedelta
+    try:
+        checked = datetime.fromisoformat(str(grant.get("checked"))).replace(tzinfo=timezone.utc)
+    except ValueError:
+        checked = datetime.now(timezone.utc)
+    return (checked + timedelta(days=days)).isoformat().replace("+00:00", "Z")
+
+
+def audit(base: Path, rec: dict):
+    with (base / "acquisition.jsonl").open("a") as f:
+        f.write(json.dumps({"at": now_iso(), **rec}, ensure_ascii=False) + "\n")
+
+
+# ------------------------------------------------------------------ worker
+class Worker:
+    def __init__(self, library: Path, sources: Path | None = None, budget_bytes: int = 20 * 1024 ** 3,
+                 engine_state_url: str | None = None, test_loopback: bool = False, log=print):
+        self.lib_path = library
+        self.base = library.parent
+        self.clips = self.base / "clips"
+        self.clips.mkdir(parents=True, exist_ok=True)
+        self.previews = self.base / "previews"
+        self.previews.mkdir(exist_ok=True)
+        self.sources_path = sources or self.base / "sources.json"
+        self.registry = json.loads(self.sources_path.read_text())
+        self.budget = budget_bytes
+        self.engine_state_url = engine_state_url
+        self.test_loopback = test_loopback
+        self.log = log
+
+    def save_registry(self):
+        tmp = self.sources_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.registry, indent=2, ensure_ascii=False))
+        os.replace(tmp, self.sources_path)
+
+    # -- run
+    def run(self, only: str | None = None) -> dict:
+        report = {"acquired": 0, "duplicates": 0, "refused": [], "queued": [], "discovered": 0, "evicted": 0}
+        for src in self.registry["sources"]:
+            if only and src["id"] != only:
+                continue
+            if src["status"] not in ("approved_source", "discovery_only"):
+                continue
+            adapter = src.get("adapter")
+            for item in src.get("items", []):
+                if item.get("state") in ("done", "queued_manual", "pending") and not item.get("refresh"):
+                    continue
+                try:
+                    if adapter == "youtube_discovery":
+                        report["discovered"] += self.youtube(src, item)
+                    elif adapter == "mediafire":
+                        item["state"] = "queued_manual"
+                        item["note"] = ("MediaFire has no supported automated download path; queued for one-time "
+                                        "creator-approved pack acquisition (put the pack in the intake folder)")
+                        report["queued"].append(f"{src['id']}:{item['id']}")
+                    else:
+                        n, d = self.acquire_item(src, item)
+                        report["acquired"] += n
+                        report["duplicates"] += d
+                        item["state"], item["last_ok"] = "done", now_iso()
+                except Refused as e:
+                    item["state"], item["error"] = "failed", str(e)
+                    report["refused"].append(f"{src['id']}:{item['id']}: {e}")
+                    audit(self.base, {"source": src["id"], "item": item["id"], "result": "refused", "why": str(e)})
+                except (OSError, urllib.error.URLError, zipfile.BadZipFile, subprocess.TimeoutExpired) as e:
+                    item["state"], item["error"] = "retry", f"{type(e).__name__}: {str(e)[:160]}"
+                    item["retries"] = item.get("retries", 0) + 1
+                    report["refused"].append(f"{src['id']}:{item['id']}: {item['error']}")
+                    audit(self.base, {"source": src["id"], "item": item["id"], "result": "error", "why": item["error"]})
+                self.save_registry()
+        report["evicted"] = self.enforce_budget()
+        return report
+
+    def intake(self, source_id: str, item_id: str, path: Path) -> tuple[int, int]:
+        """A creator-approved pack obtained once by staff (e.g. a MediaFire pack): the same checks and pipeline,
+        no per-clip handling. The source and item must be in the registry."""
+        src = next(s for s in self.registry["sources"] if s["id"] == source_id)
+        item = next(i for i in src["items"] if i["id"] == item_id)
+        if src["status"] != "approved_source":
+            raise Refused(f"{source_id} is not an approved source")
+        facts = {"sha256": sha256(path), "bytes": path.stat().st_size, "hops": ["intake"]}
+        with tempfile.TemporaryDirectory(prefix="c66acq") as td:
+            files = safe_videos(path, Path(td))[0] if zipfile.is_zipfile(path) else [path]
+            files = sorted(files)
+            if item.get("sample") and len(files) > item["sample"]:
+                step = len(files) / item["sample"]
+                files = [files[int(i * step)] for i in range(item["sample"])]
+            res = [self.add_clip(src, item, f, facts) for f in files]
+        item["state"], item["last_ok"] = "done", now_iso()
+        self.save_registry()
+        return res.count("added"), res.count("duplicate")
+
+    def delivery_url(self, src: dict, item: dict) -> str:
+        url = item["url"]
+        if src["adapter"] == "dropbox_folder":
+            url = re.sub(r"([?&])dl=0", r"\1dl=1", url)
+            if "dl=1" not in url:
+                url += ("&" if "?" in url else "?") + "dl=1"
+        return url
+
+    def acquire_item(self, src: dict, item: dict) -> tuple[int, int]:
+        allowed = src["delivery_hosts"]
+        with tempfile.TemporaryDirectory(prefix="c66acq") as td:
+            td = Path(td)
+            dl = td / "download"
+            facts = fetch(self.delivery_url(src, item), dl, allowed, item.get("max_bytes", LIMITS["max_download_bytes"]),
+                          self.test_loopback, self.log)
+            audit(self.base, {"source": src["id"], "item": item["id"], "result": "fetched", **facts})
+            if zipfile.is_zipfile(dl):
+                (td / "x").mkdir()
+                files, refused = safe_videos(dl, td / "x")
+                for r in refused:
+                    audit(self.base, {"source": src["id"], "item": item["id"], "result": "skipped", "why": r})
+            else:
+                name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(urllib.parse.urlparse(item["url"]).path).name or item["id"])[-80:]
+                files = [dl.rename(td / (name if Path(name).suffix else name + ".mp4"))]
+            files = sorted(files)
+            if item.get("include"):
+                files = [f for f in files if any(fnmatch.fnmatch(f.name.lower(), p.lower()) for p in item["include"])]
+            sample = item.get("sample")
+            if sample and len(files) > sample:                    # a small, spread-out sample, not everything
+                step = len(files) / sample
+                files = [files[int(i * step)] for i in range(sample)]
+            added = dups = 0
+            for f in files:
+                try:
+                    r = self.add_clip(src, item, f, facts)
+                except Refused as e:
+                    audit(self.base, {"source": src["id"], "item": item["id"], "member": f.name, "result": "refused", "why": str(e)})
+                    continue
+                added += r == "added"
+                dups += r == "duplicate"
+        return added, dups
+
+    def add_clip(self, src: dict, item: dict, f: Path, facts: dict) -> str:
+        info = probe(f)
+        man = Manifest(self.lib_path)
+        raw_sha = sha256(f)
+        for aid, a in man.acquired().items():
+            if a["provenance"].get("source_sha256") == raw_sha:
+                return "duplicate"
+        slug = re.sub(r"[^a-z0-9]+", "-", f.stem.lower()).strip("-")[:40] or "clip"
+        aid = f"{src['id']}-{slug}"
+        n = 2
+        while aid in man.doc["assets"]:
+            aid, n = f"{src['id']}-{slug}-{n}", n + 1
+        out = self.clips / f"{aid}.mp4"
+        normalise(f, out)
+        fp = fingerprint(out)
+        for other, a in man.acquired().items():
+            if same_picture(fp, a.get("fingerprint") or []):
+                out.unlink()
+                audit(self.base, {"source": src["id"], "member": f.name, "result": "duplicate", "of": other})
+                return "duplicate"
+        from .photosafe import analyse, summary
+        m = analyse(out)
+        thumb = self.previews / f"{aid}.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(info["duration_s"] / 2), "-i", str(out), "-frames:v", "1",
+                        "-vf", "scale=320:-2", str(thumb)], capture_output=True, timeout=60)
+        grant = src["grant"]
+        standing = src.get("standing_approval") or {}
+        auto = bool(standing.get("approved_by") and item["id"] in standing.get("items", []))
+        man.doc["assets"][aid] = {
+            "file": f"clips/{aid}.mp4", "sha256": sha256(out), "title": f.stem.replace("_", " ")[:80],
+            "creator": src["creator"], "credit": src.get("credit") or f"Visuals: {src['creator']}",
+            "duration_s": round(probe(out)["duration_s"], 2),
+            "descriptors": sorted(set(item.get("tags", []) + derive_tags(m, info))), "genres": [],
+            "energy": round(min(1.0, 0.3 + m["motion"] * 0.7), 2), "motion": m["motion"],
+            # Under 3 flashes per second in every area (WCAG 2.3.1 general flash); brightness recorded, not capped.
+            "photosensitive_safe": m["flashes_per_s"] < 3.0, "photosensitive_check": summary(m),
+            "approved": auto, "artists": [], "pinned": False, "cached": True,
+            # The engine needs an expiry (fail closed). Open-ended creator grants are trusted until the source's next
+            # rights recheck; if nobody re-verifies the grant by then, the clip stops being eligible.
+            "rights": {"uses": grant["uses"], "destinations": grant["destinations"],
+                       "expires": grant.get("expires") or recheck_due(grant, src.get("recheck_days", 180)),
+                       "evidence": f"{grant['statement']} ({grant['url']}, checked {grant['checked']})",
+                       "audio": "source audio removed; audio rights retained by their owners",
+                       "credit_required": grant.get("credit_required", False)},
+            "provenance": {"source": src["id"], "item": item["id"], "delivery": item["url"], "member": f.name,
+                           "source_sha256": raw_sha, "download_sha256": facts["sha256"], "fetched_at": now_iso(),
+                           "original": info, "approval": f"standing grant approved by {standing['approved_by']}" if auto else "awaiting review"},
+            "fingerprint": fp, "last_used": time.time()}
+        man.save()
+        audit(self.base, {"source": src["id"], "item": item["id"], "member": f.name, "result": "added", "asset": aid,
+                          "sha256": man.doc["assets"][aid]["sha256"], "photosensitive_safe": m["flashes_per_s"] < 3.0})
+        return "added"
+
+    # -- YouTube: discovery only, official API, metadata and preview links; never media
+    def youtube(self, src: dict, item: dict) -> int:
+        key = os.environ.get("YOUTUBE_API_KEY")
+        if not key:
+            raise Refused("YOUTUBE_API_KEY not configured (Secret Manager): discovery waits")
+        api = item.get("api", "https://www.googleapis.com/youtube/v3")
+        allowed = src["delivery_hosts"]
+        def call(path, **q):
+            q["key"] = key
+            url = f"{api}/{path}?{urllib.parse.urlencode(q)}"
+            u = urllib.parse.urlparse(url)
+            if not _host_ok(u.hostname, allowed):
+                raise Refused(f"{u.hostname} not approved")
+            _public_ip(u.hostname, self.test_loopback)
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=20) as r:
+                return json.loads(r.read())
+        ch = call("channels", part="contentDetails", id=item["channel_id"])
+        uploads = ch["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
+        pl = call("playlistItems", part="snippet", playlistId=uploads, maxResults=min(50, item.get("max", 25)))
+        disc_path = self.base / "discovery.json"
+        disc = json.loads(disc_path.read_text()) if disc_path.exists() else {"candidates": {}}
+        n = 0
+        for it in pl.get("items", []):
+            sn = it["snippet"]
+            vid = sn.get("resourceId", {}).get("videoId")
+            if not vid:
+                continue
+            key_ = f"youtube:{vid}"
+            if key_ not in disc["candidates"]:
+                n += 1
+            disc["candidates"][key_] = {"source": src["id"], "title": sn.get("title", "")[:200], "published": sn.get("publishedAt"),
+                                        "preview": f"https://www.youtube.com/watch?v={vid}", "playable": False,
+                                        "note": "discovery only: no YouTube media is downloaded, cached or played",
+                                        "refreshed_at": now_iso()}
+        disc_path.write_text(json.dumps(disc, indent=2, ensure_ascii=False))
+        audit(self.base, {"source": src["id"], "item": item["id"], "result": "discovered", "new": n})
+        item["state"], item["last_ok"] = "done", now_iso()
+        return n
+
+    # -- cache
+    def pinned(self) -> set[str]:
+        man = Manifest(self.lib_path)
+        pins = {i for c in man.doc.get("collections", {}).values() for i in c.get("items", [])}
+        pins |= {aid for aid, a in man.doc["assets"].items() if a.get("pinned")}
+        if self.engine_state_url:
+            try:
+                with urllib.request.urlopen(self.engine_state_url, timeout=3) as r:
+                    v = json.loads(r.read()).get("visuals") or {}
+                pins |= {(x.get("id") if isinstance(x, dict) else x) for x in (v.get("current"), v.get("next")) if x}
+            except (OSError, ValueError):
+                pins |= {aid for aid, a in man.acquired().items() if a.get("cached")}     # engine unknown: evict nothing
+        return pins
+
+    def enforce_budget(self) -> int:
+        man = Manifest(self.lib_path)
+        acq = {aid: a for aid, a in man.acquired().items() if a.get("cached") and (self.base / a["file"]).exists()}
+        used = sum((self.base / a["file"]).stat().st_size for a in acq.values())
+        if used <= self.budget:
+            return 0
+        pins, evicted = self.pinned(), 0
+        for aid, a in sorted(acq.items(), key=lambda kv: kv[1].get("last_used", 0)):
+            if used <= self.budget:
+                break
+            if aid in pins:
+                continue
+            p = self.base / a["file"]
+            used -= p.stat().st_size
+            p.unlink()
+            man.doc["assets"][aid]["cached"] = False
+            evicted += 1
+            audit(self.base, {"asset": aid, "result": "evicted", "why": "cache budget"})
+        man.save()
+        return evicted
+
+
+def status(library: Path) -> dict:
+    man = Manifest(library)
+    acq = man.acquired()
+    base = library.parent
+    reg = json.loads((base / "sources.json").read_text())
+    return {"sources": [{"id": s["id"], "creator": s["creator"], "status": s["status"], "adapter": s.get("adapter"),
+                         "items": {i["id"]: i.get("state", "new") for i in s.get("items", [])}, "blocker": s.get("blocker")}
+                        for s in reg["sources"]],
+            "acquired": len(acq), "approved": sum(1 for a in acq.values() if a.get("approved")),
+            "awaiting_review": sum(1 for a in acq.values() if not a.get("approved") and not a.get("rejected")),
+            "cached_bytes": sum((base / a["file"]).stat().st_size for a in acq.values() if (base / a["file"]).exists())}
+
+
+def review(library: Path, aid: str, decision: str, actor: str) -> bool:
+    """Approve or reject an acquired clip (operator review). Approval never bypasses eligibility rules."""
+    man = Manifest(library)
+    a = man.doc["assets"].get(aid)
+    if not a or not a.get("provenance") or decision not in ("approve", "reject"):
+        return False
+    a["approved"] = decision == "approve"
+    a["rejected"] = decision == "reject"
+    a["provenance"]["approval"] = f"{decision}d by {actor} at {now_iso()}"
+    man.save()
+    audit(library.parent, {"asset": aid, "result": decision, "by": actor})
+    return True
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="CLUB66 remote visual acquisition")
+    p.add_argument("command", choices=["run", "status", "intake"])
+    p.add_argument("--item")
+    p.add_argument("--file", help="intake: the creator-approved pack or clip")
+    p.add_argument("--library", required=True)
+    p.add_argument("--source")
+    p.add_argument("--budget-gb", type=float, default=20)
+    p.add_argument("--engine", default="http://127.0.0.1:8700/state", help="engine state URL (pins current and next)")
+    p.add_argument("--test-loopback", action="store_true", help=argparse.SUPPRESS)
+    a = p.parse_args(argv)
+    lib = Path(a.library).resolve()
+    if a.command == "status":
+        print(json.dumps(status(lib), indent=2))
+        return
+    w = Worker(lib, budget_bytes=int(a.budget_gb * 1024 ** 3), engine_state_url=a.engine, test_loopback=a.test_loopback)
+    if a.command == "intake":
+        print(json.dumps(dict(zip(("added", "duplicates"), w.intake(a.source, a.item, Path(a.file))))))
+        return
+    print(json.dumps(w.run(a.source), indent=2))
+
+
+if __name__ == "__main__":
+    main()

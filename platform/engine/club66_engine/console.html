@@ -119,6 +119,7 @@
 
   /* Sources */
   .sources { grid-column: 1; }
+  .clock, .review { grid-column: 1; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 16px; }
   .src { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
   .src.pgm { border-color: rgba(229,72,77,0.7); }
@@ -141,6 +142,12 @@
   .src .tech { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
   .actions .po { align-self: center; font-size: 12px; color: var(--ink-3); letter-spacing: 0.04em; }
   .pkg { border-top: 1px solid var(--line); padding-top: 10px; }
+  .rv-list { display: grid; gap: 10px; margin: 12px 0; }
+  .rv { display: grid; grid-template-columns: 160px 1fr auto; gap: 14px; align-items: start; border: 1px solid var(--line); padding: 10px; }
+  .rv img { width: 160px; aspect-ratio: 16/9; object-fit: cover; background: #000; }
+  .rv-b { display: flex; flex-direction: column; gap: 6px; } .rv .warn { color: var(--amber); } .rv .mono { font-family: var(--mono); }
+  .rv-src { list-style: none; font-size: 12px; color: var(--ink-3); display: grid; gap: 4px; }
+  @media (max-width: 700px) { .rv { grid-template-columns: 1fr; } }
   .lanes { position: relative; padding: 22px 0 4px 76px; margin-bottom: 14px; }
   .lanes .tk { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .lane { position: relative; height: 40px; margin: 6px 0; background: #0a0a0a; border: 1px solid var(--line); }
@@ -371,6 +378,15 @@
         <div class="why" id="vis-why"></div>
         <div><div class="label" style="margin-bottom:8px">Cue a clip <span style="letter-spacing:.1em;text-transform:none">· switches to Manual</span></div><div class="clips" id="vis-clips"></div></div>
       </div>
+    </div>
+  </section>
+
+  <section class="review" id="review" hidden>
+    <div class="sec-head"><span class="label">Acquired visuals · review</span><span class="label" id="rv-count"></span></div>
+    <div class="sec-body">
+      <p class="hint">Fetched automatically from approved creator sources. Nothing here plays until approved, and approval never overrides the photosensitivity, rights or destination checks.</p>
+      <div class="rv-list" id="rv-list"></div>
+      <ol class="rv-src" id="rv-src"></ol>
     </div>
   </section>
 
@@ -728,10 +744,47 @@ function renderPartner() {
   b.className = 'btn' + (sp.suppressed ? '' : ' danger');
 }
 
+let rvAt = 0;
+async function refreshReview(force) {
+  if (!force && Date.now() - rvAt < 10000) return;
+  rvAt = Date.now();
+  let d; try { d = await (await fetch('/visuals/review', { cache: 'no-store' })).json(); } catch (e) { return; }
+  const pend = d.candidates.filter(c => !c.approved && !c.rejected);
+  $('review').hidden = !d.candidates.length && !d.sources.length;
+  $('rv-count').textContent = pend.length + ' to review · ' + d.candidates.filter(c => c.approved).length + ' approved';
+  const list = $('rv-list'); list.textContent = '';
+  pend.forEach(c => {
+    const el = document.createElement('div'); el.className = 'rv';
+    const img = document.createElement('img'); img.alt = ''; img.src = '/visuals/preview/' + encodeURIComponent(c.id) + '.jpg'; el.appendChild(img);
+    const t = document.createElement('div'); t.className = 'rv-t';
+    const line = (txt, cls) => { const p = document.createElement('div'); p.textContent = txt; if (cls) p.className = cls; t.appendChild(p); };
+    line(c.title + ' · ' + Math.round(c.duration_s) + ' s', 'v');
+    line(c.credit + ' · ' + (c.descriptors || []).join(', '), 'hint');
+    line((c.photosensitive_safe ? 'Photosensitivity: passed · ' : 'Photosensitivity: FAILED (never plays) · ') + (c.photosensitive_check || ''), c.photosensitive_safe ? 'hint' : 'hint warn');
+    line('Grant: ' + (c.evidence || 'none recorded'), 'hint');
+    line('From ' + c.provenance.source + ' / ' + c.provenance.item + ' · sha256 ' + (c.sha256 || '').slice(0, 12), 'hint mono');
+    el.appendChild(t);
+    const b = document.createElement('div'); b.className = 'rv-b';
+    [['approve', 'Approve', 'btn primary'], ['reject', 'Reject', 'btn danger']].forEach(([dec, label, cls]) => {
+      const btn = document.createElement('button'); btn.className = cls; btn.textContent = label; btn.disabled = dec === 'approve' && !c.photosensitive_safe;
+      btn.addEventListener('click', async () => {
+        await fetch('/visuals/review', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
+                                          body: JSON.stringify({ id: c.id, decision: dec, actor: 'operator' }) });
+        refreshReview(true);
+      });
+      b.appendChild(btn);
+    });
+    el.appendChild(b); list.appendChild(el);
+  });
+  const src = $('rv-src'); src.textContent = '';
+  d.sources.forEach(sv => { const li = document.createElement('li');
+    li.textContent = sv.creator + ' · ' + sv.status.replace('_', ' ') + (sv.blocker ? ' · ' + sv.blocker : ''); src.appendChild(li); });
+}
+
 async function refresh() {
   try {
     const r = await fetch('/state', { cache: 'no-store' }); S = await r.json(); lastOk = Date.now();
-    $('b-lost').classList.remove('show'); render(); renderPartner(); renderClock();
+    $('b-lost').classList.remove('show'); render(); renderPartner(); renderClock(); refreshReview();
     const rms = S.programme.audio_rms_db || [], pk = S.programme.audio_peak_db || [];
     meter('mL', rms[0], pk[0]); meter('mR', rms[1] ?? rms[0], pk[1] ?? pk[0]);
     const top = Math.max(...pk.filter(x => x > -200), -100);

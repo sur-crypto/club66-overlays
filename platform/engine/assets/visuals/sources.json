@@ -1,0 +1,230 @@
+{
+  "note": "Remote visual sources (Remote Visual Sources addendum 02). Status: approved_source = acquisition allowed, each clip still reviewed unless staff approve a standing grant for named items; discovery_only = metadata, never media; pending = not verified, nothing fetched.",
+  "sources": [
+    {
+      "id": "beeple",
+      "creator": "Beeple (Mike Winkelmann)",
+      "credit": "Visuals: Beeple",
+      "priority": "P1",
+      "url": "https://beeple-crap.com/vjloops",
+      "status": "approved_source",
+      "adapter": "mediafire",
+      "delivery_hosts": [
+        "www.mediafire.com",
+        "*.mediafire.com"
+      ],
+      "grant": {
+        "statement": "“All videos are released under the Creative Commons license and are available for both commercial and non-commercial work in ANY form. ... All audio rights are retained by their respective owners.”",
+        "url": "https://beeple-crap.com/vjloops",
+        "checked": "2026-12-05",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "notes": "Covers the visuals listed on the VJ loops page only, not every Beeple film, Everyday or upload. The Creative Commons version is not stated. Audio excluded."
+      },
+      "standing_approval": null,
+      "blocker": "Packs are on MediaFire, which has no supported automated download path (per-request download hosts behind its web page). One-time creator-approved pack acquisition, then `acquire intake`.",
+      "items": [
+        {
+          "id": "manifest",
+          "title": "MANIFEST VJ pack (65 HD clips, 2 GB)",
+          "url": "https://www.mediafire.com/file/wxck3hz5hpvaple/BEEPLE_MANIFEST-DESTINY_CLIPS.zip/file",
+          "sample": 4,
+          "tags": [
+            "cinematic",
+            "architectural",
+            "Beeple"
+          ]
+        },
+        {
+          "id": "four-color-process",
+          "title": "four.color.process",
+          "url": "https://www.mediafire.com/download/32q1zhardzdck3m/beeple-four_color_process.zip",
+          "sample": 4,
+          "tags": [
+            "geometric",
+            "graphic",
+            "Beeple"
+          ]
+        },
+        {
+          "id": "brainfeeder",
+          "title": "Brainfeeder VJ clips",
+          "url": "https://www.mediafire.com/download/y0b3wiwxiwwbaci/brainfeeder_beeple-vjclips.zip",
+          "sample": 4,
+          "tags": [
+            "generative",
+            "abstract",
+            "Beeple"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "beeple-youtube",
+      "creator": "Beeple (Mike Winkelmann)",
+      "priority": "P1",
+      "url": "https://www.youtube.com/channel/UC3Y4vKAzTCqSdOt0ZeYWvTg",
+      "status": "discovery_only",
+      "adapter": "youtube_discovery",
+      "delivery_hosts": [
+        "www.googleapis.com"
+      ],
+      "grant": {
+        "statement": "Discovery only (YouTube API policies): metadata and preview links, never media.",
+        "url": "https://developers.google.com/youtube/terms/developer-policies",
+        "checked": "2026-12-05",
+        "uses": [],
+        "destinations": []
+      },
+      "blocker": "Needs a YouTube Data API key in Secret Manager (YOUTUBE_API_KEY).",
+      "items": [
+        {
+          "id": "uploads",
+          "channel_id": "UC3Y4vKAzTCqSdOt0ZeYWvTg",
+          "max": 50,
+          "refresh": true
+        }
+      ]
+    },
+    {
+      "id": "beeple-vimeo",
+      "creator": "Beeple (Mike Winkelmann)",
+      "priority": "P1",
+      "url": "https://vimeo.com/channels/beeple",
+      "status": "pending",
+      "adapter": "vimeo_download",
+      "blocker": "Preview/discovery; authorised downloads only where Beeple enabled them; needs a Vimeo API token to list them.",
+      "items": []
+    },
+    {
+      "id": "nebmotion",
+      "creator": "Neb Motion",
+      "credit": "Visuals: Neb Motion",
+      "priority": "P1",
+      "url": "https://nebmotion.co.uk/vj-loops/free/",
+      "status": "approved_source",
+      "adapter": "dropbox_folder",
+      "delivery_hosts": [
+        "www.dropbox.com",
+        "*.dl.dropboxusercontent.com",
+        "dl.dropboxusercontent.com"
+      ],
+      "grant": {
+        "statement": "“Simple Licensing: Can be used for both commercial & non-commercial work. No credit is due but is greatly appreciated!” Packs “released under the Creative Commons license”.",
+        "url": "https://nebmotion.co.uk/vj-loops/free/",
+        "checked": "2026-12-05",
+        "uses": [
+          "live",
+          "recording",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "notes": "Recording and archive rights to be confirmed before public archive (addendum 02); courtesy credit kept."
+      },
+      "standing_approval": null,
+      "items": [
+        {
+          "id": "abstract-tunnels-vol-2",
+          "title": "Abstract Tunnels Vol. 2 (10 loops)",
+          "url": "https://www.dropbox.com/sh/2myy6sshj7cizqz/AABz9xNzE0JjEUqlWnujcNiPa?dl=0",
+          "sample": 3,
+          "include": [
+            "*.mp4",
+            "*.mov"
+          ],
+          "tags": [
+            "tunnel",
+            "abstract",
+            "Neb Motion"
+          ]
+        },
+        {
+          "id": "80s-retro-sunsets-vol-1",
+          "title": "80s Retro Sunsets Vol. 1",
+          "url": "https://www.dropbox.com/sh/ty4ajnw9sfda488/AABanV8MeNZzgZ60q9MM3yO9a?dl=0",
+          "sample": 3,
+          "include": [
+            "*.mp4",
+            "*.mov"
+          ],
+          "tags": [
+            "synthwave",
+            "sunset",
+            "retro",
+            "Neb Motion"
+          ]
+        },
+        {
+          "id": "abstract-geometry-vol-1",
+          "title": "Abstract Geometry Vol. 1 (single loops, creator-enabled Vimeo downloads)",
+          "state": "pending",
+          "note": "14 creator-enabled Vimeo download links on the page; adapter needs Vimeo download hosts verified",
+          "url": "https://vimeo.com/nebmotion/download/421229222/3c783a5b79",
+          "tags": [
+            "geometric",
+            "abstract",
+            "Neb Motion"
+          ]
+        },
+        {
+          "id": "abstract-tunnels-vol-1",
+          "title": "Abstract Tunnels Vol. 1",
+          "state": "pending",
+          "note": "no download link on the creator page on 2026-12-05",
+          "url": "https://nebmotion.co.uk/vj-loops/free/"
+        }
+      ]
+    },
+    {
+      "id": "vjstv-loops-01",
+      "creator": "VJs TV",
+      "priority": "P2",
+      "url": "https://vjstv.com/marketplace/vjstv-loops-01",
+      "status": "pending",
+      "blocker": "Delivered by email after accepting terms; needs the director to review the included licence and provide the delivery link. No account, email or terms accepted by the system.",
+      "items": []
+    },
+    {
+      "id": "mantissa",
+      "creator": "Mantissa (Midge Sinnaeve)",
+      "priority": "P2",
+      "url": "https://mantissa.xyz/pages/vj.html",
+      "status": "pending",
+      "blocker": "Creator page returned 404 on 2026-12-05; CC0 only per a secondary source (animation.monmouth.edu). Not approved until the creator's grant and delivery are verified.",
+      "items": []
+    },
+    {
+      "id": "visibox-spaceage",
+      "creator": "Visibox / spaceage.tv",
+      "priority": "P3",
+      "url": "https://spaceage.tv/video-packs",
+      "status": "pending",
+      "blocker": "Confirm online broadcast, modification and archive rights.",
+      "items": []
+    },
+    {
+      "id": "seenic",
+      "creator": "Seenic",
+      "priority": "P3",
+      "url": "https://seenic.gumroad.com/l/Seenic1K",
+      "status": "pending",
+      "blocker": "Inspect the full licence and acquisition terms.",
+      "items": []
+    }
+  ]
+}

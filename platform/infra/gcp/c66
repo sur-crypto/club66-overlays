@@ -74,6 +74,19 @@ print("now: ", (v["current"] or {}).get("title", "-"), " next:", (v["next"] or {
 for c in v["collections"]: print("collection", c["id"].ljust(16), c["label"], "(%d)" % c["items"])
 for a in v["assets"]: print(("     " if not a["blocked"] else "  x  ") + a["id"].ljust(24) + a["title"] + ("   cannot play: " + a["blocked"] if a["blocked"] else ""))
 for x in v["log"][-3:]: print("why:", x["asset"], "-", "; ".join(x["reasons"]))' ;;
+  acquire|acquire-status|acquire-intake)
+    # Remote visual sources: fetch approved creator packs into the visual library (each clip then waits for
+    # review in Master Control). The YouTube key, if stored, enables discovery-only metadata.
+    lib="${CLUB66_VISUALS:-$here/../../engine/assets/visuals/library.json}"
+    yt="$(club66_secret youtube-api-key 2>/dev/null || true)"
+    cd "$here/../../engine"
+    case "$1" in
+      acquire)        sudo -u club66 env YOUTUBE_API_KEY="$yt" /usr/bin/python3 -m club66_engine.acquire run --library "$lib" ${2:+--source "$2"} ;;
+      acquire-status) /usr/bin/python3 -m club66_engine.acquire status --library "$lib" ;;
+      acquire-intake)
+        [ -n "${4:-}" ] || { echo "usage: c66 acquire-intake <source> <item> <pack.zip>   (e.g. beeple manifest ~/BEEPLE_MANIFEST.zip)"; exit 2; }
+        sudo -u club66 /usr/bin/python3 -m club66_engine.acquire intake --library "$lib" --source "$2" --item "$3" --file "$4" ;;
+    esac ;;
   vis-mode) send visual_mode "" "$2" ;;
   vis-collection) send visual_collection "" "$2" ;;
   vis-hold) send visual_hold ;;

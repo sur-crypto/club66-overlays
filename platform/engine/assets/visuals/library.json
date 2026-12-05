@@ -18,7 +18,7 @@
       "energy": 0.5,
       "motion": 0.35,
       "photosensitive_safe": true,
-      "photosensitive_check": "max 0.25 flashes/s in any grid cell; peak brightness 0.49; contrast 0.43",
+      "photosensitive_check": "max 0.42 flashes/s in any grid cell; peak brightness 0.49; contrast 0.43 (re-measured 2026-12-05 after the flash-count fix)",
       "approved": true,
       "artists": [],
       "rights": {
@@ -54,7 +54,7 @@
       "energy": 0.3,
       "motion": 0.25,
       "photosensitive_safe": true,
-      "photosensitive_check": "max 0.12 flashes/s in any grid cell; peak brightness 0.50; contrast 0.46",
+      "photosensitive_check": "max 0.12 flashes/s in any grid cell; peak brightness 0.50; contrast 0.46 (re-measured 2026-12-05 after the flash-count fix)",
       "approved": true,
       "artists": [],
       "rights": {
@@ -89,7 +89,7 @@
       "energy": 0.45,
       "motion": 0.3,
       "photosensitive_safe": true,
-      "photosensitive_check": "max 0.00 flashes/s in any grid cell; peak brightness 0.51; contrast 0.50",
+      "photosensitive_check": "max 0.00 flashes/s in any grid cell; peak brightness 0.51; contrast 0.50 (re-measured 2026-12-05 after the flash-count fix)",
       "approved": true,
       "artists": [],
       "rights": {
@@ -124,7 +124,7 @@
       "energy": 0.7,
       "motion": 0.5,
       "photosensitive_safe": true,
-      "photosensitive_check": "max 0.00 flashes/s in any grid cell; peak brightness 0.51; contrast 0.49",
+      "photosensitive_check": "max 0.00 flashes/s in any grid cell; peak brightness 0.51; contrast 0.49 (re-measured 2026-12-05 after the flash-count fix)",
       "approved": true,
       "artists": [],
       "rights": {
@@ -159,7 +159,7 @@
       "energy": 0.6,
       "motion": 0.55,
       "photosensitive_safe": true,
-      "photosensitive_check": "max 0.04 flashes/s in any grid cell; peak brightness 0.49; contrast 0.47",
+      "photosensitive_check": "max 0.08 flashes/s in any grid cell; peak brightness 0.49; contrast 0.47 (re-measured 2026-12-05 after the flash-count fix)",
       "approved": true,
       "artists": [],
       "rights": {
@@ -194,7 +194,7 @@
       "energy": 0.2,
       "motion": 0.15,
       "photosensitive_safe": true,
-      "photosensitive_check": "max 0.08 flashes/s in any grid cell; peak brightness 0.49; contrast 0.45",
+      "photosensitive_check": "max 0.12 flashes/s in any grid cell; peak brightness 0.49; contrast 0.45 (re-measured 2026-12-05 after the flash-count fix)",
       "approved": true,
       "artists": [],
       "rights": {

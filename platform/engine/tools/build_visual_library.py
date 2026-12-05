@@ -32,6 +32,7 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # club66_engine, when run as a script
 
 HERE = Path(__file__).resolve().parent
 P = 12                      # clip length and motion period, seconds
@@ -79,33 +80,10 @@ def render(cid: str, spec: dict, out: Path) -> None:
 
 
 def photosensitive_check(path: Path) -> tuple[bool, str]:
-    """Flash count per second in each cell of a 4x4 grid, and the strongest stripe contrast."""
-    import numpy as np
-    w, h = 64, 36
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"scale={w}:{h},format=gray",
-                          "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
-    frames = np.frombuffer(raw, np.uint8).reshape(-1, h, w).astype(float) / 255.0
-    cells = frames.reshape(len(frames), 4, h // 4, 4, w // 4).mean(axis=(2, 4))   # (n, 4, 4)
-    worst = 0.0
-    for i in range(4):
-        for j in range(4):
-            series = cells[:, i, j]
-            # Count opposing transitions of at least 0.10 (a flash is a pair of them).
-            ext, direction, turns = series[0], 0, []
-            for k, v in enumerate(series[1:], 1):
-                if direction >= 0 and v >= ext:
-                    ext = v
-                    direction = 1 if v - series[0] > 0 else direction
-                elif direction <= 0 and v <= ext:
-                    ext = v
-                if abs(v - ext) >= 0.10 and np.sign(v - ext) != direction:
-                    turns.append(k)
-                    direction, ext = int(np.sign(v - ext)), v
-            per_s = (len(turns) / 2) / (len(series) / 30.0)
-            worst = max(worst, per_s)
-    contrast = float(frames.max(axis=(1, 2)).mean() - frames.min(axis=(1, 2)).mean())
-    ok = bool(worst < 3.0 and frames.max() <= 0.62)
-    return ok, f"max {worst:.2f} flashes/s in any grid cell; peak brightness {frames.max():.2f}; contrast {contrast:.2f}"
+    """CLUB66's own clips: under 3 flashes/s and a peak-brightness cap (shared analysis in photosafe)."""
+    from club66_engine.photosafe import analyse, summary
+    m = analyse(path)
+    return bool(m["flashes_per_s"] < 3.0 and m["peak"] <= 0.62), summary(m)
 
 
 def sha256(path: Path) -> str:

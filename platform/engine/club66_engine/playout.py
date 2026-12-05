@@ -978,6 +978,7 @@ class Worker:
         # Visual programming: library, selector and a log of why each clip was chosen.
         self.destination_id = destination_id
         self.library = Library(visuals)
+        self._verified_at = time.monotonic()
         self.selector = Selector(self.library, destination_id)
         self.visual_log: collections.deque = collections.deque(maxlen=40)
         self.player.on_failure = self._visual_failed
@@ -1394,6 +1395,11 @@ class Worker:
             self._failed_assets.clear()
             log.info("visual library reloaded: %d assets%s", len(self.library.assets),
                      f" ({self.library.error})" if self.library.error else "")
+        elif time.monotonic() - self._verified_at > 5:
+            # Files can vanish or change under a loaded manifest (cache eviction, a failed copy): re-check readiness.
+            # Only changed files are re-hashed (the checksum cache is keyed by size and modification time).
+            self.library.verify()
+            self._verified_at = time.monotonic()
         s = self.engine.state
         if VISUAL_PLAYER in s.killed_sources or s.output is Output.STOPPED_LATCHED:
             return
@@ -1786,6 +1792,31 @@ def _handler(worker: Worker):
                 if src and src.thumb:
                     return self._raw(200, src.thumb, "image/jpeg")
                 return self._send(404, {"error": "no thumbnail"})
+            if path == "/visuals/review":
+                # Acquired clips awaiting review, with what an operator needs to decide (Remote Visual Sources 06).
+                lib = worker.library.path
+                if not lib or not lib.exists():
+                    return self._send(200, {"candidates": [], "sources": []})
+                from .acquire import Manifest, status as acq_status
+                man = Manifest(lib)
+                items = [{"id": aid, "title": a.get("title"), "creator": a.get("creator"), "credit": a.get("credit"),
+                          "duration_s": a.get("duration_s"), "descriptors": a.get("descriptors", []),
+                          "photosensitive_safe": a.get("photosensitive_safe"), "photosensitive_check": a.get("photosensitive_check"),
+                          "evidence": (a.get("rights") or {}).get("evidence"), "sha256": a.get("sha256"),
+                          "provenance": a.get("provenance"), "approved": a.get("approved"), "rejected": a.get("rejected", False),
+                          "cached": a.get("cached", True)}
+                         for aid, a in man.acquired().items()]
+                try:
+                    st = acq_status(lib)
+                except (OSError, ValueError, KeyError):
+                    st = {"sources": []}
+                return self._send(200, {"candidates": items, "sources": st.get("sources", [])})
+            if path.startswith("/visuals/preview/") and worker.library.path:
+                aid = urllib.parse.unquote(path[len("/visuals/preview/"):]).removesuffix(".jpg")
+                f = worker.library.path.parent / "previews" / f"{aid}.jpg"
+                if re.fullmatch(r"[a-z0-9-]{1,90}", aid) and f.exists():
+                    return self._raw(200, f.read_bytes(), "image/jpeg")
+                return self._send(404, {"error": "no preview"})
             if path == "/logo.png" and worker.assets and (worker.assets / "logo.png").exists():
                 return self._raw(200, (worker.assets / "logo.png").read_bytes(), "image/png")
             self._send(404, {"error": "not found"})
@@ -1796,6 +1827,17 @@ def _handler(worker: Worker):
                     return self._send(401, {"error": "unauthorized"})
                 worker.shutdown()
                 return self._send(200, {"ok": True})
+            if self.path == "/visuals/review":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                from .acquire import review
+                ok = bool(worker.library.path) and review(worker.library.path, str(body.get("id", "")),
+                                                         str(body.get("decision", "")), str(body.get("actor", "operator"))[:60])
+                return self._send(200 if ok else 404, {"ok": ok})
             if self.path == "/output/dump":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
