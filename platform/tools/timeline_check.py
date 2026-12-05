@@ -119,6 +119,11 @@ try:
           == ("file:a", "visual:player", "curated", "calm"), (e["audio_bus"], e["video_bus"], e["visual_mode"]))
     check("the card credits the booked VJ while their visuals are on air", get(E + "/state")["visual_credit"] == "Lumen",
           get(E + "/state")["visual_credit"])
+    clock = json.loads(subprocess.run(["node", str(ROOT / "tools" / "console_clock.cjs"), E + "/", str(WORK / "clock.png")],
+                                      capture_output=True, text=True, timeout=60).stdout or "{}")
+    check("Master Control clock: both lanes, current and next, from the engine's schedule",
+          clock.get("blocks") == 4 and clock.get("current_blocks") == 2 and clock.get("playhead") and not clock.get("errors")
+          and clock["music"].startswith("Artist A") and clock["visual"].startswith("VJ Calm") and "Artist B" in clock["music_next"], clock)
     at(t0, 17)
     e = st()
     check("VJ-02: music changes to B, the scheduled picture stays", (e["audio_bus"], e["video_bus"]) == ("file:b", "visual:player"),
@@ -131,6 +136,9 @@ try:
     cmd("set_mode", "manual")
     at(t0, 33)
     e = st()
+    clock = json.loads(subprocess.run(["node", str(ROOT / "tools" / "console_clock.cjs"), E + "/"], capture_output=True,
+                                      text=True, timeout=60).stdout or "{}")
+    check("Master Control clock says the visual lane is held, in words", "HELD: engine in Manual" in clock.get("visual", ""), clock.get("visual"))
     check("manual lock: the visual boundary is not applied", e["video_bus"] == "file:b" and
           get(E + "/state")["timeline"]["visual"]["held"] == "engine in Manual", e["video_bus"])
     cmd("set_mode", "auto")

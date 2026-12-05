@@ -1637,7 +1637,7 @@ class Worker:
             "visual_credit": self.visual_credit,
             "sponsor": {"authorised": self.sponsor_auth, "on": self.engine.state.sponsor_campaign,
                         "suppressed": self.sponsor_suppressed},
-            "graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
+            "event_graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
                          "auto_card_s": self.auto_card_s, "recent": list(self.graphics_log)[:8]},
             "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
                        "portal": self.link.status() if self.link else None,

@@ -141,6 +141,18 @@
   .src .tech { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
   .actions .po { align-self: center; font-size: 12px; color: var(--ink-3); letter-spacing: 0.04em; }
   .pkg { border-top: 1px solid var(--line); padding-top: 10px; }
+  .lanes { position: relative; padding: 22px 0 4px 76px; margin-bottom: 14px; }
+  .lanes .tk { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .lane { position: relative; height: 40px; margin: 6px 0; background: #0a0a0a; border: 1px solid var(--line); }
+  .lane .ln { position: absolute; left: -76px; top: 11px; width: 70px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
+  .lane .blk { position: absolute; top: 4px; bottom: 4px; padding: 0 8px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+               font-size: 12px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--ink-2); }
+  .lane-visual .blk { background: repeating-linear-gradient(135deg, #111 0 6px, #161616 6px 12px); }
+  .lane .blk.cur { border-color: var(--red); color: var(--ink); }
+  .lane .blk.held { border-style: dashed; border-color: var(--amber); }
+  .lanes .ph { position: absolute; top: 18px; bottom: 0; width: 0; border-left: 2px solid var(--red); }
+  .cn { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } @media (max-width: 700px) { .cn { grid-template-columns: 1fr; } }
+  .cn .v.warn { color: var(--amber); }
   .pkg-log { list-style: none; font-size: 12px; color: var(--ink-3); margin-top: 6px; font-variant-numeric: tabular-nums; }
   .chip .k { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.82; margin-right: 6px; }
   .status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-3); margin-top: 3px; }
@@ -316,6 +328,18 @@
       </div>
     </section>
   </aside>
+
+  <section class="clock" id="clock" aria-labelledby="clock-h">
+    <div class="sec-head"><span class="label" id="clock-h">Programme clock</span><span class="label tnum" id="clock-now">—</span></div>
+    <div class="sec-body">
+      <div class="lanes" id="lanes"></div>
+      <div class="cn">
+        <div class="cn-l" data-lane="music"><div class="label">Music</div><div class="v" id="cn-music">—</div><div class="hint" id="cn-music-next"></div></div>
+        <div class="cn-l" data-lane="visual"><div class="label">Visuals</div><div class="v" id="cn-visual">—</div><div class="hint" id="cn-visual-next"></div></div>
+      </div>
+      <p class="hint" id="clock-empty" hidden>No programme loaded. Plan it in the portal (Staff · Programme); the engine follows it in Auto.</p>
+    </div>
+  </section>
 
   <section class="visuals" id="vis">
     <div class="sec-head"><span class="label">Visuals</span><span class="label" id="vis-dest"></span></div>
@@ -641,8 +665,54 @@ function meter(id, rms, peak) {
   m.querySelector('.peak').style.bottom = (peak == null ? 0 : pct(peak)) + '%';
 }
 
+// Programme clock: drawn from the engine's own clock and schedule, never the browser's (design addendum 06).
+function renderClock() {
+  const tl = S.timeline || {}, now = tl.now, e = S.engine || {};
+  const lanes = $('lanes'); lanes.textContent = '';
+  const any = now && ['music', 'visual'].some(l => (tl[l] && tl[l].window || []).length);
+  $('clock-empty').hidden = !!any; lanes.hidden = !any;
+  if (!now) return;
+  const t0 = now - 1800, t1 = now + 7200, pc = t => Math.max(0, Math.min(100, (t - t0) / (t1 - t0) * 100));
+  const at = p => `calc(76px + (100% - 76px) * ${p / 100})`;     // ticks and playhead share the lanes' track
+  const hm = t => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const mins = s => s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min';
+  $('clock-now').textContent = new Date(now * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
+  if (any) {
+    for (let k = 0; k <= 5; k++) {                 // half-hour ticks
+      const tt = Math.ceil(t0 / 1800) * 1800 + k * 1800; if (tt > t1) break;
+      const tk = document.createElement('span'); tk.className = 'tk'; tk.style.left = at(pc(tt)); tk.textContent = hm(tt); lanes.appendChild(tk);
+    }
+  }
+  ['music', 'visual'].forEach(lane => {
+    const L = tl[lane] || {}, cur = L.current, nxt = L.next;
+    if (any) {
+      const row = document.createElement('div'); row.className = 'lane lane-' + lane;
+      const nm = document.createElement('span'); nm.className = 'ln'; nm.textContent = lane === 'music' ? 'Music' : 'Visuals'; row.appendChild(nm);
+      (L.window || []).forEach(sl => {
+        const b = document.createElement('div');
+        const on = cur && cur.id === sl.id;
+        b.className = 'blk' + (on ? ' cur' : '') + (on && L.held ? ' held' : '');
+        b.style.left = pc(sl.start) + '%'; b.style.width = Math.max(0.6, pc(sl.end) - pc(sl.start)) + '%';
+        b.title = (sl.name || sl.source) + ' · ' + hm(sl.start) + '–' + hm(sl.end) + ' · ' + sl.source;
+        b.textContent = (sl.name || sl.source); row.appendChild(b);
+      });
+      lanes.appendChild(row);
+    }
+    // Current / next in words, with what is actually on air when it differs (operator override or held).
+    const actual = lane === 'music' ? e.audio_bus : e.video_bus;
+    const want = cur && cur.source;
+    const matches = !cur || actual === want || (want && want.startsWith('visual:') && actual === 'visual:player');
+    let txt = cur ? (cur.name || cur.source) + ' · until ' + hm(cur.end) + ' (' + mins(cur.end - now) + ' left)' : 'Nothing scheduled now';
+    if (L.held) txt += ' · HELD: ' + L.held;
+    else if (!matches) txt += ' · ON AIR INSTEAD: ' + (S.sources && S.sources[actual] ? S.sources[actual].label : actual);
+    const v = $('cn-' + lane); v.textContent = txt; v.className = 'v' + (L.held || !matches ? ' warn' : '');
+    $('cn-' + lane + '-next').textContent = nxt ? 'Next: ' + (nxt.name || nxt.source) + ' at ' + hm(nxt.start) + ' (in ' + mins(nxt.start - now) + ')' : 'Next: nothing scheduled';
+  });
+  if (any) { const ph = document.createElement('div'); ph.className = 'ph'; ph.style.left = at(pc(now)); ph.setAttribute('aria-hidden', 'true'); lanes.appendChild(ph); }
+}
+
 function renderPartner() {
-  const g = S.graphics || {}, sp = S.sponsor || {};
+  const g = S.event_graphics || {}, sp = S.sponsor || {};
   const pkg = g.package;
   $('pkg-name').textContent = pkg ? 'Package · ' + (pkg.event || '') : 'Station default';
   $('pkg-lines').textContent = (g.card_label || '') + ' / ' + (g.card_sub || '');
@@ -661,7 +731,7 @@ function renderPartner() {
 async function refresh() {
   try {
     const r = await fetch('/state', { cache: 'no-store' }); S = await r.json(); lastOk = Date.now();
-    $('b-lost').classList.remove('show'); render(); renderPartner();
+    $('b-lost').classList.remove('show'); render(); renderPartner(); renderClock();
     const rms = S.programme.audio_rms_db || [], pk = S.programme.audio_peak_db || [];
     meter('mL', rms[0], pk[0]); meter('mR', rms[1] ?? rms[0], pk[1] ?? pk[0]);
     const top = Math.max(...pk.filter(x => x > -200), -100);

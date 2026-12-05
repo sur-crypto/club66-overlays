@@ -74,5 +74,9 @@ class Timeline:
             nxt = next((s for s in self.slots if s["lane"] == lane and s["start"] > now), None)
             out[lane] = {"current": cur and {k: cur.get(k) for k in ("id", "source", "name", "start", "end", "credit")},
                          "next": nxt and {k: nxt[k] for k in ("id", "source", "name", "start", "end")},
-                         "applied": self.applied.get(lane), "held": self.held.get(lane)}
+                         "applied": self.applied.get(lane), "held": self.held.get(lane),
+                         # What the operator's programme clock draws: 30 minutes back, 2 hours ahead.
+                         "window": [{k: x.get(k) for k in ("id", "name", "source", "start", "end", "credit")}
+                                    for x in self.slots if x["lane"] == lane and x["end"] > now - 1800 and x["start"] < now + 7200]}
+        out["now"] = now                     # the engine's clock is the programme clock
         return out
