@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Crew resources · CLUB66{% endblock %}
+{% block body %}
+<span class="label">Staff · crew resources</span>
+<h1>Crew resources</h1>
+<p>The tools behind the old crew page, now behind staff sign-in. Each service still uses its own login and sharing settings.</p>
+<div class="choices" style="margin-top:20px">
+{% for label, url in resources %}<a class="choice" href="{{ url }}" target="_blank" rel="noopener noreferrer"><span>{{ label }}</span><span class="small" style="margin-left:auto">{{ url.split('/')[2] }}</span></a>
+{% else %}<p class="small">No resources configured. Add them to the portal's settings (SYNC_STAFF_RESOURCES).</p>{% endfor %}
+</div>
+<h2>Station tools</h2>
+<p><a href="/staff">Signups</a> · <a href="/staff/programme">Programme</a> · <a href="/staff/audience">Audience notifications</a> · <a href="/staff/publishing">Publishing</a> · <a href="/staff/emergency" style="color:var(--red)">Emergency</a></p>
+{% endblock %}

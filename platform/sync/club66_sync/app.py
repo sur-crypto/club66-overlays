@@ -170,7 +170,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                srt_passphrase: str | None = None, mixcloud_token: str | None = None, mixcloud_account: str | None = None,
                mixcloud_pro: bool = False, mixcloud_api: str = "https://api.mixcloud.com",
                publish_interval_s: float = 0, mixcloud_max_per_artist: int = 0,
-               public_origins: tuple[str, ...] = ("https://club66.tv", "https://www.club66.tv")) -> FastAPI:
+               public_origins: tuple[str, ...] = ("https://club66.tv", "https://www.club66.tv"),
+               reminder_interval_s: float = 0, staff_resources: tuple[tuple[str, str], ...] = ()) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
@@ -814,6 +815,23 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     add_public_routes(app, SimpleNamespace(db=db, limiter=limiter, client_ip=client_ip, telemetry=_public_telemetry,
                                            origins=set(public_origins), base_url=base_url))
 
+    # ------------------------------------------------------------------ audience notifications (experience addendum 07)
+    from .mail import message as mail_message
+    from .subscribers import add_subscriber_routes
+    add_subscriber_routes(app, SimpleNamespace(
+        db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r), mailer=mailer, message=mail_message,
+        base_url=base_url, secret=link_token or secrets.token_hex(32), limiter=limiter, client_ip=client_ip,
+        origins=set(public_origins), interval_s=reminder_interval_s))
+
+    # ------------------------------------------------------------------ staff resources (replaces the crew page's links)
+    @app.get("/staff/resources")
+    def staff_resources_page(request: Request):
+        """The crew links (Drive uploads, Notion wiki, Are.na, shop admin) behind real staff sign-in. The
+        addresses come from server configuration, not from public page source."""
+        if not staff_viewer(request):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        return render(request, "resources.html", resources=[(l, u) for l, u in staff_resources if u.startswith("https://")])
+
     # ------------------------------------------------------------------ publishing (brief 08A)
     from .publishing import Mixcloud, add_publishing_routes
     mixcloud = Mixcloud(mixcloud_token, mixcloud_account, mixcloud_pro, mixcloud_api, mixcloud_max_per_artist)
@@ -992,6 +1010,9 @@ def app_from_env() -> FastAPI:
         mixcloud_max_per_artist=int(os.environ.get("SYNC_MIXCLOUD_MAX_PER_ARTIST") or 0),
         publish_interval_s=float(os.environ.get("SYNC_PUBLISH_INTERVAL_S", "30")),
         public_origins=tuple(o.strip() for o in os.environ.get("SYNC_PUBLIC_ORIGINS", "https://club66.tv,https://www.club66.tv").split(",") if o.strip()),
+        reminder_interval_s=float(os.environ.get("SYNC_REMINDER_INTERVAL_S", "60")),
+        # "Label|https://…;Label|https://…" (kept in the server's env file, never in the repository)
+        staff_resources=tuple(tuple(x.split("|", 1)) for x in os.environ.get("SYNC_STAFF_RESOURCES", "").split(";") if "|" in x),
     )
 
 

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Audience notifications · CLUB66{% endblock %}
+{% block body %}
+<span class="label">Staff · audience</span>
+<h1>Transmission notifications</h1>
+<p>One list, one purpose: an email the day before and as a transmission starts. No other mail goes to it.</p>
+{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+<dl class="kv">
+  <dt>Confirmed</dt><dd>{{ counts.get('confirmed', 0) }}</dd>
+  <dt>Awaiting confirmation</dt><dd>{{ counts.get('pending', 0) }}</dd>
+  <dt>Unsubscribed</dt><dd>{{ counts.get('unsubscribed', 0) }}</dd>
+</dl>
+
+<h2>Import from club66.tv forms</h2>
+<form method="post" action="/staff/audience/import" enctype="multipart/form-data" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="field"><label class="l" for="form_name">Netlify form</label>
+    <select id="form_name" name="form_name">
+      {% for k, why in importable.items() %}<option value="{{ k }}">{{ k }}: imported ({{ why }})</option>{% endfor %}
+      {% for k, why in held_back.items() %}<option value="{{ k }}">{{ k }}: held back ({{ why }})</option>{% endfor %}
+    </select></div>
+  <div class="field"><label class="l" for="file">CSV export from Netlify</label><input id="file" name="file" type="file" accept=".csv,text/csv"></div>
+  <p class="small">Only lists whose wording covered transmission notifications are added. People who unsubscribed stay unsubscribed.</p>
+  <button class="btn" type="submit">Import</button>
+</form>
+
+<h2>Imports</h2>
+<ol class="small" style="list-style:none">{% for i in imports %}<li>{{ i.at | pt }} · {{ i.form_name }} · imported {{ i.imported }}, skipped {{ i.skipped }}, held back {{ i.held_back }} · {{ i.by_email }}</li>{% else %}<li>None yet.</li>{% endfor %}</ol>
+
+<h2>Delivery log</h2>
+<ol class="small" style="list-style:none">{% for l in log %}<li>{{ l.title }} · {{ 'day before' if l.kind == 'day_before' else 'starting' }} · {{ l.status }} × {{ l.n }} · {{ l.last | pt }}</li>{% else %}<li>Nothing sent yet.</li>{% endfor %}</ol>
+{% endblock %}

@@ -38,7 +38,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -58,6 +58,7 @@ def env(pg, tmp_path):
                   "edition = NULL, description = NULL, public_slug = slug, publish_state = 'draft', approved_at = NULL, "
                   "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL")
         c.execute("DELETE FROM graphics_revision"); c.execute("DELETE FROM graphics_package")
+        c.execute("TRUNCATE subscriber_delivery, subscriber, subscriber_import")
     outbox = tmp_path / "outbox"
     app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
                      secure_cookies=False, signup_limit=(5, 3600))
@@ -1031,3 +1032,67 @@ def test_graphics_packages_are_text_only_versioned_and_need_approval(lenv):
     gp(package_id=pid, sub_line="Changed", card_label="X", intermission="Y")         # revision 2: the event stays on 1
     assert telemetry(client, {}).json()["package"]["card_label"] == "On air"
     assert "On air" in s.get("/staff/events/2026-12-18").text
+
+
+# ------------------------------------------------------------------ audience notifications (experience addendum 07, EX-08)
+def test_subscribe_double_opt_in_unsubscribe_and_reminders_once(lenv):
+    client, outbox, pg = lenv
+    anon = TestClient(client.app)
+    r = anon.post("/public/v1/subscribe", json={"email": "fan@example.com", "timezone": "Europe/Berlin"}, headers={"Origin": "https://club66.tv"})
+    assert r.json()["ok"] and r.headers["access-control-allow-origin"] == "https://club66.tv"
+    assert anon.post("/public/v1/subscribe", json={"email": "not-an-email"}).json()["ok"]       # same answer, nothing stored
+    sub, = rows(pg, "SELECT id, status, purpose FROM subscriber")
+    assert sub["status"] == "pending" and sub["purpose"] == "transmission_notifications"
+    m, = mails(outbox, "fan@example.com")
+    confirm = re.search(r"https://sync\.test(/s/confirm/\S+)", m["text"]).group(1)
+    assert "Confirmed" not in anon.get(confirm.replace(confirm[-4:], "0000")).text
+    assert "on the list" in anon.get(confirm).text
+    assert rows(pg, "SELECT status FROM subscriber")[0]["status"] == "confirmed"
+    # Reminders: only for published events, once per person, event and kind; pending people get nothing.
+    anon.post("/public/v1/subscribe", json={"email": "later@example.com"})
+    rows(pg, "UPDATE event SET starts_at = now() + interval '22 hours', series = 'Friday Sessions', public_slug = 'two-years' RETURNING 1")
+    assert client.app.state.send_reminders() == 0                                      # draft: no reminders
+    rows(pg, "UPDATE event SET publish_state = 'published', approved_at = now() RETURNING 1")
+    assert client.app.state.send_reminders() == 1 and client.app.state.send_reminders() == 0
+    rem = mails(outbox, "fan@example.com", "Tomorrow")
+    assert len(rem) == 1 and "where you are" in rem[0]["text"] and "club66.tv/live/two-years" in rem[0]["text"]
+    assert rem[0]["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    assert not mails(outbox, "later@example.com", "Tomorrow")
+    # Unsubscribe: a GET (mail scanner) changes nothing; the button (POST) does; later reminders skip them.
+    unsub = re.search(r"https://sync\.test(/s/unsubscribe/\S+)", rem[0]["text"]).group(1)
+    anon.get(unsub)
+    assert rows(pg, "SELECT status FROM subscriber WHERE email = 'fan@example.com'")[0]["status"] == "confirmed"
+    assert "Unsubscribed" in anon.post(unsub).text
+    rows(pg, "UPDATE event SET starts_at = now() + interval '5 minutes' RETURNING 1")
+    assert client.app.state.send_reminders() == 0
+    assert rows(pg, "SELECT count(*) AS n FROM subscriber_delivery")[0]["n"] == 1
+
+
+def test_import_takes_only_lists_whose_consent_covers_transmissions(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    rows(pg, "INSERT INTO subscriber (email, status, source, consent_evidence, unsubscribed_at) VALUES "
+             "('gone@example.com', 'unsubscribed', 'club66.tv', 'x', now()) RETURNING 1")
+    up = lambda form, body: s.post("/staff/audience/import", data={"csrf": csrf(s, "/staff/audience"), "form_name": form},
+                                   files={"file": ("export.csv", body, "text/csv")}, follow_redirects=False)
+    r = up("signup", "email,created_at\na@example.com,2026-10-01\nb@example.com,2026-10-02\n")
+    assert "Held back 2" in urllib.parse.unquote(r.headers["location"])
+    assert not rows(pg, "SELECT 1 FROM subscriber WHERE email IN ('a@example.com', 'b@example.com')")
+    r = up("live-notify", "email,created_at\nfan1@example.com,2026-09-12\nFAN1@example.com,2026-09-13\nnope\ngone@example.com,2026-09-01\n")
+    assert "Imported 1; skipped 3" in urllib.parse.unquote(r.headers["location"])
+    got = rows(pg, "SELECT email, status, consent_evidence FROM subscriber ORDER BY email")
+    assert [(g["email"], g["status"]) for g in got] == [("fan1@example.com", "confirmed"), ("gone@example.com", "unsubscribed")]
+    assert "GET NOTIFIED" in got[0]["consent_evidence"] and "2026-09-12" in got[0]["consent_evidence"]
+    assert not mails(outbox, "fan1@example.com")                                       # importing sends nothing
+    page = s.get("/staff/audience").text
+    assert "held back 2" in page and "imported 1" in page
+
+
+def test_staff_resources_need_sign_in_and_come_from_configuration(env, pg):
+    client, outbox, _ = env
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF], secure_cookies=False,
+                     staff_resources=(("Raw uploads (Drive)", "https://drive.google.com/drive/folders/x"), ("Bad", "javascript:alert(1)")))
+    c = TestClient(app)
+    assert c.get("/staff/resources", follow_redirects=False).status_code == 303
+    page = staff_client(c, outbox).get("/staff/resources").text
+    assert "Raw uploads (Drive)" in page and "drive.google.com" in page and "javascript:" not in page

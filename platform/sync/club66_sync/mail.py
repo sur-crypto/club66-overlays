@@ -24,17 +24,17 @@ class Mailer:
         self.api_key = api_key
         self.outbox = outbox
 
-    def send(self, to: str, subject: str, text: str, html_body: str) -> str:
-        """Send one message; returns a provider id. Raises on failure."""
+    def send(self, to: str, subject: str, text: str, html_body: str, headers: dict | None = None) -> str:
+        """Send one message; returns a provider id. Raises on failure. headers: e.g. List-Unsubscribe."""
         if self.outbox is not None or not self.api_key:
             box = self.outbox or Path("outbox")
             box.mkdir(parents=True, exist_ok=True)
             mid = f"dev-{time.time_ns()}"
             (box / f"{mid}.json").write_text(json.dumps(
-                {"to": to, "from": self.sender, "subject": subject, "text": text, "html": html_body}, indent=2))
+                {"to": to, "from": self.sender, "subject": subject, "text": text, "html": html_body, "headers": headers or {}}, indent=2))
             return mid
         body = json.dumps({"from": self.sender, "to": [to], "subject": subject, "text": text,
-                           "html": html_body}).encode()
+                           "html": html_body, **({"headers": headers} if headers else {})}).encode()
         req = urllib.request.Request("https://api.resend.com/emails", data=body, method="POST", headers={
             "Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json",
             "User-Agent": "club66-sync/1"})
