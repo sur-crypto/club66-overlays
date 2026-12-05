@@ -82,8 +82,15 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                     continue
                 out.setdefault(reg["ingest_input"], []).append(
                     {"sha256": hashlib.sha256(code_for(reg).encode()).hexdigest(),
-                     "from": start.timestamp(), "until": end.timestamp()})
+                     "from": start.timestamp(), "until": end.timestamp(), "name": reg["stage_name"]})
         return out
+
+    def profiles(c) -> dict:
+        """Confirmed artists' own genre tags, for the engine's automatic visuals (addendum 04, 05)."""
+        rows = c.execute("SELECT r.stage_name, r.genres FROM event_registration r JOIN event e ON e.id = r.event_id "
+                         "WHERE r.status = 'confirmed' AND e.starts_at > now() - interval '1 day' "
+                         "AND cardinality(r.genres) > 0").fetchall()
+        return {" ".join(r["stage_name"].lower().split()): {"genres": r["genres"]} for r in rows}
 
     def fresh_telemetry():
         t = state["telemetry"]
@@ -127,7 +134,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             return JSONResponse({"error": "bad request"}, 400)
         state["telemetry"], state["at"] = body, time.time()
         with h.db() as c:
-            return JSONResponse({"grants": grants(c), "at": time.time()})
+            return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time()})
 
     # ---------------------------------------------------------------- artist
     def own_live(c, request, rid):

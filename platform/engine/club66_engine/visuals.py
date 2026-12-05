@@ -152,6 +152,7 @@ class Library:
         self.default_collection: str | None = None
         self.dwell_s = DEFAULT_DWELL_S
         self.profiles: dict[str, Profile] = {}
+        self.external: dict[str, Profile] = {}      # from the Artist Sync portal (artists' own genre tags)
         self.weights = dict(DEFAULT_WEIGHTS)
         self.mtime: float | None = None
         self.error: str = ""
@@ -236,8 +237,18 @@ class Library:
     def eligible(self, destination: str, now: datetime) -> dict[str, Asset]:
         return {i: a for i, a in self.assets.items() if a.eligibility(destination, now) is None}
 
+    def set_external_profiles(self, data: dict[str, dict]) -> None:
+        self.external = {" ".join(k.lower().split()): Profile.from_json(v) for k, v in (data or {}).items()}
+
     def profile_for(self, artist: str | None) -> Profile | None:
-        return self.profiles.get(" ".join(artist.lower().split())) if artist else None
+        """The library's curated profile, with the artist's own genre tags from the portal added."""
+        if not artist:
+            return None
+        key = " ".join(artist.lower().split())
+        own, ext = self.profiles.get(key), self.external.get(key)
+        if own and ext:
+            return Profile(own.prefer, own.exclude, own.genres | ext.genres, own.energy, own.motion_max)
+        return own or ext
 
 
 class Selector:

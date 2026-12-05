@@ -872,7 +872,20 @@ class Worker:
         return hook
 
     def _apply_link(self, grants, reply):
-        GLib.idle_add(lambda: (self.gate.update(grants), self._drop_revoked(), False)[2])
+        def apply():
+            self.gate.update(grants)
+            self.library.set_external_profiles(reply.get("profiles") or {})
+            self._drop_revoked()
+            self._name_connected()
+            return False
+        GLib.idle_add(apply)
+
+    def _name_connected(self):
+        """Name each input after the artist whose code is connected, so their card is right without typing."""
+        for sid, h in list(self.gate.connected.items()):
+            name = self.gate.names.get(h)
+            if name and self.engine.state.artist(sid) != name and sid in self.card_sources:
+                self.submit(self._sup(Op.SET_ARTIST, sid, "artist connected with their code", value=name))
 
     def _drop_revoked(self):
         for sid in self.gate.to_drop():
@@ -1143,6 +1156,7 @@ class Worker:
         if self.gate and now - self._gate_check_at > 2:
             self._gate_check_at = now
             self._drop_revoked()            # expiry is enforced here even if the portal is unreachable
+            self._name_connected()
         s = self.engine.state
         if s.output is Output.ON:
             v = self.by_channel.get(s.video_bus)

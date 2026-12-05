@@ -219,3 +219,14 @@ def test_genres_never_hard_filter(lib, tmp_path):
     # An artist whose genre matches nothing still gets eligible visuals (VP-02: never restricts booking).
     L = lib({"a": asset("a", tmp_path, genres=["house"])}, profiles={"y": {"genres": ["uncategorised noise"]}})
     assert Selector(L, "twitch").choose("y", NOW).asset == "a"
+
+
+def test_portal_genre_tags_join_the_curated_profile(lib, tmp_path):
+    L = lib({"geo": asset("geo", tmp_path, genres=["techno"]), "warm": asset("warm", tmp_path, genres=["disco"])},
+            profiles={"Honey Dijon": {"prefer": ["architectural"]}})
+    L.set_external_profiles({"honey dijon": {"genres": ["Disco"]}, "Kerri Chandler": {"genres": ["techno"]}})
+    p = L.profile_for("HONEY  DIJON")
+    assert p.prefer == {"architectural"} and p.genres == {"disco"}
+    assert L.profile_for("kerri chandler").genres == {"techno"}
+    assert Selector(L, "twitch", seed=1).choose("Kerri Chandler", NOW).asset == "geo"
+    assert Selector(L, "twitch", seed=1).choose("Honey Dijon", NOW).asset == "warm"

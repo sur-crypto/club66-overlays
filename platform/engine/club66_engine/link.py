@@ -36,6 +36,7 @@ class IngestGate:
     def __init__(self, state_dir: Path | None = None):
         self.grants: dict[str, list[tuple[str, float, float]]] = {}      # input -> [(sha256, from, until)]
         self.connected: dict[str, str] = {}          # input -> hash of the caller it accepted
+        self.names: dict[str, str] = {}              # hash -> artist's stage name (from the portal)
         self.rejections: dict[str, int] = {}
         self._last_log: dict[str, float] = {}
         self.path = state_dir / "ingest-grants.json" if state_dir else None
@@ -73,6 +74,7 @@ class IngestGate:
     def update(self, grants: dict[str, list[dict]]) -> None:
         self.grants = {sid: [(g["sha256"], float(g.get("from", 0)), float(g["until"])) for g in v]
                        for sid, v in grants.items()}
+        self.names = {g["sha256"]: g["name"] for v in grants.values() for g in v if g.get("name")}
         if self.path:
             try:
                 tmp = self.path.with_suffix(".tmp")

@@ -114,6 +114,7 @@ try:
     s = wait(lambda: (x := get(E + "/state"))["sources"]["live/artist-a"]["video_age_s"] is not None and
              x["sources"]["live/artist-a"]["video_age_s"] < 1 and x, 20)
     check("the artist's own code is received", bool(s))
+    check("input named after the connected artist", wait(lambda: get(E + "/state")["sources"]["live/artist-a"]["artist"] == "Test DJ", 8))
     gr = lambda: get(f"http://127.0.0.1:{PORTAL}/me/registrations/{rid}/live/status", {"Cookie": f"c66_s={session}"})
     g = wait(lambda: (x := gr())["receiving"] and x["level_db"] and x, 15)
     check("green room shows engine truth", g and g["connected"] and g["video"]["height"] == 360 and g["level_db"], g)
