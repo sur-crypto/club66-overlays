@@ -103,11 +103,12 @@ def test_every_command_is_audited_with_before_and_after():
 def test_graphics_on_off_and_cleared_by_stop_and_kill():
     e = Engine()
     e.apply(cmd(Op.TAKE_SOURCE, source="live/a"))
+    e.apply(cmd(Op.SET_ARTIST, source="live/a", value="Illé"))
     e.apply(cmd(Op.GRAPHIC_ON, value="bug"))
-    e.apply(cmd(Op.GRAPHIC_ON, value="card:ille"))
-    assert e.state.graphics == {"bug", "card:ille"}
+    e.apply(cmd(Op.GRAPHIC_ON, value="card:live/a"))
+    assert e.state.graphics == {"bug", "card:live/a"}
     e.apply(cmd(Op.GRAPHIC_OFF, value="bug"))
-    assert e.state.graphics == {"card:ille"}
+    assert e.state.graphics == {"card:live/a"}
     e.apply(cmd(Op.KILL_SOURCE, source="live/a"))
     assert e.state.graphics == frozenset()
     e.apply(cmd(Op.GRAPHIC_ON, value="bug"))
@@ -121,3 +122,15 @@ def test_scheduler_cannot_change_graphics_in_manual():
     e = Engine()
     e.apply(cmd(Op.SET_MODE, value="manual"))
     assert not e.apply(cmd(Op.GRAPHIC_ON, origin=Origin.SCHEDULER, value="bug")).accepted
+
+
+def test_artist_names_and_cards():
+    e = Engine()
+    assert not e.apply(cmd(Op.GRAPHIC_ON, value="card:live/a")).accepted        # no name yet
+    e.apply(cmd(Op.SET_ARTIST, source="live/a", value="  Kerri Chandler "))
+    assert e.state.artist("live/a") == "Kerri Chandler"
+    assert e.apply(cmd(Op.GRAPHIC_ON, value="card:live/a")).accepted
+    e.apply(cmd(Op.SET_ARTIST, source="live/a", value=""))                       # clearing the name
+    assert e.state.artist("live/a") is None and "card:live/a" not in e.state.graphics
+    e.apply(cmd(Op.STOP_ALL_OUTPUT))
+    assert e.apply(cmd(Op.SET_ARTIST, source="live/b", value="Next Up")).accepted  # names can be set while stopped

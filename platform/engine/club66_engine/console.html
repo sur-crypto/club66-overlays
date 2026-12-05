@@ -115,6 +115,15 @@
   .badge.a { border: 1px solid var(--red); color: #fff; background: rgba(0,0,0,0.55); }
   .src .meta { padding: 10px 12px 4px; }
   .src .name { font-size: 13px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artist { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .artist input { flex: 1; min-width: 0; height: 30px; background: transparent; border: 0; border-bottom: 1px solid var(--line-2);
+    color: var(--ink); font: inherit; font-size: 13px; letter-spacing: 0.06em; padding: 0 2px; outline: none; }
+  .artist input::placeholder { color: var(--ink-3); letter-spacing: 0.04em; }
+  .artist input:focus { border-bottom-color: var(--ink); }
+  .artist .saved { font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--green); opacity: 0; transition: opacity 200ms; }
+  .artist .saved.show { opacity: 1; }
+  .src .tech { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
+  .chip .k { font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.6; margin-right: 6px; }
   .status { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--ink-3); margin-top: 3px; }
   .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); flex: none; }
   .status.ok .dot { background: var(--green); }
@@ -227,7 +236,7 @@
       <div class="sec-head"><span class="label">Graphics</span><button class="btn" id="gfx-clear" style="min-height:26px;padding:0 10px">Clear</button></div>
       <div class="sec-body stack">
         <div class="chips" id="chips"></div>
-        <p class="hint">Shown over artists and recorded sets. Hidden on station screens and the slate.</p>
+        <p class="hint" id="gfx-hint"></p>
       </div>
     </section>
   </aside>
@@ -252,7 +261,7 @@ let S = null, lastOk = 0, cards = {};
 
 const OPS = { take_source: 'Take', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
   kill_source: 'Kill', reauthorize_source: 'Allow again', stop_all_output: 'Stop all output', resume: 'Resume',
-  set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer' };
+  set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name' };
 const ORDER = { live: 0, file: 1, station: 2, safe: 3 };
 const STATION_ORDER = { 'station:starting': 0, 'station:loop': 1, 'station:end': 2 };
 
@@ -262,11 +271,12 @@ function toast(msg, bad) {
 }
 
 async function send(op, source, value) {
+  if (op === 'set_artist') value = value || '';
   try {
     const r = await fetch('/command', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
-      body: JSON.stringify({ op, source: source || null, value: value || null, actor: 'console', idempotency_key: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()) }) });
+      body: JSON.stringify({ op, source: source || null, value: op === 'set_artist' ? value : (value || null), actor: 'console', idempotency_key: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()) }) });
     const b = await r.json();
-    if (b.accepted) toast((OPS[op] || op) + (source ? ' · ' + label(source) : value ? ' · ' + value : '')); else toast('Refused: ' + (b.reason || b.error), true);
+    if (b.accepted) toast(op === 'set_artist' ? (value ? `Artist: ${value}` : 'Artist name cleared') : op.startsWith('graphic') ? (OPS[op] + (value ? ' · ' + gname(value) : ' · all')) : (OPS[op] || op) + (source ? ' · ' + label(source) : value ? ' · ' + value : '')); else toast('Refused: ' + (b.reason || b.error), true);
     refresh();
   } catch (e) { toast('Engine not responding', true); }
 }
@@ -286,7 +296,7 @@ function sourceOf(channel) {
 function label(channel) {
   if (channel === 'safe:slate') return 'Safe slate';
   if (channel === 'safe:silence') return 'Silence';
-  const s = S && S.sources[channel]; return s ? s.label : channel;
+  const s = S && S.sources[channel]; return s ? (s.artist ? `${s.artist} \u00b7 ${s.label}` : s.label) : channel;
 }
 
 function health(id, s, e) {
@@ -304,12 +314,23 @@ function buildCard(id, s) {
   const safe = s.kind === 'safe';
   el.innerHTML = `
     <div class="thumb"><img alt=""><div class="none">No picture</div><div class="badges"></div></div>
-    <div class="meta"><div class="name"></div><div class="status"><span class="dot"></span><span class="st"></span></div></div>
+    <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="status"><span class="dot"></span><span class="st"></span></div>
+      ${s.can_name ? '<label class="artist"><input type="text" maxlength="80" placeholder="Artist name" aria-label="Artist name for ' + esc(s.label) + '"><span class="saved">Saved</span></label>' : ''}</div>
     <div class="actions${safe ? ' two' : ''}">${safe
       ? '<button class="btn" data-a="cut">Cut to slate</button><button class="btn" data-a="mute">Silence</button>'
       : '<button class="btn primary" data-a="take">Take</button><button class="btn" data-a="video">Picture</button><button class="btn" data-a="audio">Sound</button>'}</div>
     ${s.kind === 'live' ? '<div class="more"><button class="btn danger block" data-a="kill">Kill</button></div>' : ''}`;
   el.querySelector('.name').textContent = s.label;
+  const inp = el.querySelector('.artist input');
+  if (inp) {
+    const save = () => {
+      const v = inp.value.trim(), cur = (S.sources[id] && S.sources[id].artist) || '';
+      if (v === cur) return;
+      send('set_artist', id, v || '').then(() => { const k = el.querySelector('.saved'); k.classList.add('show'); setTimeout(() => k.classList.remove('show'), 1400); });
+    };
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { inp.blur(); } if (ev.key === 'Escape') { inp.value = (S.sources[id] && S.sources[id].artist) || ''; inp.blur(); } });
+    inp.addEventListener('blur', save);
+  }
   el.addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b || b.disabled) return;
     const a = b.dataset.a;
@@ -351,14 +372,20 @@ function render() {
 
   // Graphics
   const chips = $('chips');
-  if (chips.childElementCount !== S.graphics.filter(g => !g.always_on).length) {
-    chips.innerHTML = '';
-    for (const g of S.graphics.filter(g => !g.always_on)) {
-      const c = document.createElement('button'); c.className = 'chip'; c.textContent = g.label; c.dataset.id = g.id;
+  const gl = S.graphics.filter(g => !g.always_on);
+  const sig = gl.map(g => g.id + '=' + g.label).join('|');
+  if (chips.dataset.sig !== sig) {
+    chips.dataset.sig = sig; chips.innerHTML = '';
+    for (const g of gl) {
+      const c = document.createElement('button'); c.className = 'chip'; c.dataset.id = g.id;
+      c.innerHTML = '<span class="k">' + (g.kind === 'card' ? 'Card' : 'Logo') + '</span>' + esc(g.kind === 'card' ? g.label : 'CLUB66');
       c.onclick = () => send(c.classList.contains('on') ? 'graphic_off' : 'graphic_on', null, g.id);
       chips.appendChild(c);
     }
   }
+  $('gfx-hint').textContent = 'Artist cards are made from the names on each input' +
+    (S.auto_card_s ? `, and show for ${S.auto_card_s} s when that artist is taken.` : '.') +
+    ' Graphics never cover station screens or the slate.';
   for (const c of chips.children) { c.classList.toggle('on', e.graphics.includes(c.dataset.id)); c.disabled = stopped; }
   $('gfx-clear').disabled = !e.graphics.length;
 
@@ -370,6 +397,12 @@ function render() {
     const s = S.sources[id], el = cards[id], killed = e.killed_sources.includes(id);
     const onV = sourceOf(e.video_bus) === id, onA = sourceOf(e.audio_bus) === id;
     el.classList.toggle('pgm', onV);
+    if (s.can_name) {
+      el.querySelector('.name').textContent = s.artist || s.label;
+      el.querySelector('.tech').textContent = s.artist ? s.label : 'No artist name yet';
+      const inp = el.querySelector('.artist input');
+      if (document.activeElement !== inp) inp.value = s.artist || '';
+    }
     el.querySelector('.badges').innerHTML = (onV ? '<span class="badge v">Picture</span>' : '') + (onA ? '<span class="badge a">Sound</span>' : '');
     const [cls, text] = health(id, s, e);
     const st = el.querySelector('.status'); st.className = 'status ' + cls; st.querySelector('.st').textContent = text;
@@ -426,14 +459,19 @@ async function logLoop() {
     const r = await fetch('/audit', { cache: 'no-store' }); const rows = (await r.json()).slice(-14).reverse();
     $('log').innerHTML = rows.map(x => {
       const t = new Date(x.at * 1000).toLocaleTimeString([], { hour12: false });
-      const gname = S ? Object.fromEntries(S.graphics.map(g => [g.id, g.label])) : {};
-      const target = x.source ? label(x.source) : x.op.startsWith('graphic') ? (x.value ? (gname[x.value] || x.value) : 'all') : (x.value || '');
-      const who = x.origin === 'supervisor' ? 'automatic fallback' : x.origin === 'operator' ? x.actor : x.origin;
+      const raw = x.source && S && S.sources[x.source] ? S.sources[x.source].label : x.source;
+      const target = x.op === 'set_artist' ? `${raw} = ${x.value || '(cleared)'}` : x.source ? label(x.source) : x.op.startsWith('graphic') ? (x.value ? gname(x.value) : 'all') : (x.value || '');
+      const who = x.origin === 'supervisor' ? (x.why || 'automatic') : x.origin === 'operator' ? x.actor : x.origin;
       return `<tr><td class="t">${t}</td><td>${OPS[x.op] || x.op}${target ? ' · ' + esc(target) : ''}</td><td>${esc(who)}${x.reason && !x.accepted ? '' : ''}</td>
         <td class="r ${x.accepted ? 'ok-t' : 'no-t'}">${x.accepted ? 'OK' : 'Refused · ' + esc(x.reason)}</td></tr>`;
     }).join('') || '<tr><td class="t">—</td><td>No commands yet</td><td></td><td></td></tr>';
   } catch (e) {}
   setTimeout(logLoop, 2500);
+}
+function gname(id) {
+  if (id === 'bug') return 'CLUB66 logo';
+  const g = S && S.graphics.find(g => g.id === id); if (g) return g.kind === 'card' ? 'Card · ' + g.label : g.label;
+  return id.startsWith('card:') ? 'Card · ' + label(id.slice(5)) : id;
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 

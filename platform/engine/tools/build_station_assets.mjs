@@ -1,14 +1,16 @@
 // Build the engine's station assets from the CLUB66 overlay pages at the repo root.
 //
-//   node platform/engine/tools/build_station_assets.mjs [outDir] [--artists "ILLÉ,DJ Dan,..."]
+//   node platform/engine/tools/build_station_assets.mjs [outDir]
 //
 // Produces in outDir (default platform/engine/assets):
 //   slate.png                 safe slate: logo on the brand background, no text, no motion
 //   starting.mp4  loop.mp4  end.mp4   seamless 1080p30 loops of the starting-soon,
 //                             intermission and end screens (silent AAC track)
 //   gfx-bug.png               corner logo bug (cropped)
-//   gfx-card-<slug>.png       "Now Playing" card per artist (cropped)
 //   manifest.json             what the engine loads, with on-screen positions
+//
+// Artist "Now Playing" cards are not pre-rendered: the engine draws them for any
+// name (club66_engine/cards.py, same design as club66-card-*.html).
 //
 // Frames are rendered deterministically: every CSS animation on the page is paused and
 // stepped to an exact time per frame, so loops are clean at exactly 30 fps.
@@ -26,13 +28,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
 const args = process.argv.slice(2);
 const out = resolve(args[0] && !args[0].startsWith('--') ? args[0] : join(here, '../assets'));
-const ai = args.indexOf('--artists');
-const ARTISTS = (ai >= 0 ? args[ai + 1] : 'ILLÉ,DJ Dan,Hurricane Richard,If You Moustache,Jackie C,ParadiseXClub')
-  .split(',').map(s => s.trim()).filter(Boolean);
 
 // Channel wording replaces the 29 May 2026 Vendome / Arcadia event details.
 const META = ['Friday Sessions', 'club66.tv'];
-const CARD_SUB = 'Club66  ·  Friday Sessions  ·  club66.tv';
 const FPS = 30;
 
 mkdirSync(out, { recursive: true });
@@ -106,7 +104,6 @@ async function graphic(id, file, edits, label) {
   return { file: fileOut, x: box.x, y: box.y, width: box.w, height: box.h, label };
 }
 
-const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Safe slate: end screen without its headline, settled, grain at a fixed frame.
 await open('club66-end-screen.html', { background: '#060606',
@@ -131,13 +128,6 @@ await loop('end', 'club66-end-screen.html', { start: 4000, seconds: 4 });
 // Graphics.
 const graphics = {};
 graphics['bug'] = await graphic('bug', 'club66-video-overlay.html', null, 'CLUB66 logo');
-for (const name of ARTISTS) {
-  const id = `card:${slug(name)}`;
-  graphics[id] = await graphic(id, 'club66-card-ille.html', `(() => {
-      document.querySelector('.artist-name').textContent = ${JSON.stringify(name)};
-      document.querySelector('.card-sub').textContent = ${JSON.stringify(CARD_SUB)};
-    })()`, name);
-}
 
 const manifest = {
   generated: new Date().toISOString(),

@@ -62,8 +62,9 @@ REQUIRED_ELEMENTS = [
     "interaudiosrc", "input-selector", "compositor", "videoconvert", "videoscale", "videorate",
     "audioconvert", "audioresample", "level", "x264enc", "h264parse", "avenc_aac", "aacparse", "flvmux",
     "valve", "rtmp2sink", "filesink", "srtsrc", "decodebin", "uridecodebin", "pngdec", "imagefreeze",
-    "tee", "jpegenc", "appsink",
+    "tee", "jpegenc", "appsink", "appsrc",
 ]
+DEFAULT_CARD_SUB = "Club66 \u00a0\u00b7\u00a0 Friday Sessions \u00a0\u00b7\u00a0 club66.tv"
 
 
 def _jpeg_branch(name: str, fps: int, width: int, height: int, quality: int) -> str:
@@ -242,12 +243,17 @@ def file_source(sid: str, path: str, kind: str = "file", label: str | None = Non
 
 
 class Graphic:
-    def __init__(self, gid: str, path: str, x: int = 0, y: int = 0, label: str | None = None,
-                 always_on: bool = False):
+    """A compositor layer: a fixed PNG (logo bug) or an artist card the engine redraws ("card")."""
+
+    def __init__(self, gid: str, path: str | None, x: int = 0, y: int = 0, label: str | None = None,
+                 always_on: bool = False, kind: str = "static", source: str | None = None):
         self.gid, self.path, self.x, self.y = gid, path, x, y
         self.label = label or gid
         self.always_on = always_on
+        self.kind = kind
+        self.source = source
         self.pad = None
+        self.appsrc = None
 
 
 class Programme:
@@ -273,11 +279,17 @@ class Programme:
             for i, c in enumerate(achannels)
         )
         # Graphics: decoded and converted once, then repeated by imagefreeze (no per-frame work).
-        layers = "".join(
-            f"filesrc location=\"{g.path}\" ! pngdec ! videoconvert ! video/x-raw,format=AYUV ! "
-            f"imagefreeze is-live=true ! video/x-raw,framerate={FPS}/1 ! comp.sink_{2 + k} "
-            for k, g in enumerate(graphics)
-        )
+        def layer(k, g):
+            if g.kind == "card":
+                from .cards import CANVAS_W, CANVAS_H
+                # Redrawable: each new card image replaces the frozen frame without touching the pipeline.
+                head = (f"appsrc name=gfx{k} format=time is-live=false "
+                        f"caps=video/x-raw,format=RGBA,width={CANVAS_W},height={CANVAS_H},framerate=0/1 ! ")
+            else:
+                head = f"filesrc location=\"{g.path}\" ! pngdec ! "
+            return (head + f"videoconvert ! video/x-raw,format=AYUV ! imagefreeze is-live=true allow-replace=true ! "
+                    f"video/x-raw,framerate={FPS}/1 ! comp.sink_{2 + k} ")
+        layers = "".join(layer(k, g) for k, g in enumerate(graphics))
         sink = self._sink(output)
         desc = (
             f"input-selector name=vsel sync-streams=false cache-buffers=false ! "
@@ -311,6 +323,8 @@ class Programme:
             g.pad.set_property("xpos", g.x)
             g.pad.set_property("ypos", g.y)
             g.pad.set_property("alpha", 0.0)
+            if g.kind == "card":
+                g.appsrc = self.pipeline.get_by_name(f"gfx{k}")
         peer = lambda q: self.pipeline.get_by_name(q).get_static_pad("src").get_peer()
         self.vpads = {c: peer(f"vq{i}") for i, c in enumerate(vchannels)}
         self.apads = {c: peer(f"aq{i}") for i, c in enumerate(achannels)}
@@ -319,6 +333,11 @@ class Programme:
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message", self._on_message)
+
+    def set_card(self, g: Graphic, rgba: bytes) -> None:
+        buf = Gst.Buffer.new_wrapped(rgba)
+        buf.pts = 0
+        g.appsrc.emit("push-buffer", buf)
 
     @staticmethod
     def _sink(output: str) -> str:
@@ -376,13 +395,25 @@ class Worker:
 
     def __init__(self, sources: list[Source], output: str, graphics: list[Graphic],
                  operator_token: str, preset: str = "veryfast", audio_fallback: str = SAFE_AUDIO,
-                 assets: Path | None = None, destination: str = ""):
+                 assets: Path | None = None, destination: str = "", card_sub: str = DEFAULT_CARD_SUB,
+                 auto_card_s: int = 20, state_dir: Path | None = None):
         self.sources = {s.sid: s for s in sources}
         self.by_channel = {}
         for s in sources:
             self.by_channel[s.video_channel] = s
             self.by_channel[s.audio_channel] = s
+        # One redrawable artist card per input that can carry an artist (live and recorded).
+        self.card_sources = [s.sid for s in sources if s.kind in ("live", "file")]
+        self.cards_ok = _cards_available(assets)
+        if self.cards_ok:
+            from .cards import CANVAS_X, CANVAS_Y
+            graphics = graphics + [Graphic(f"card:{sid}", None, CANVAS_X, CANVAS_Y, kind="card", source=sid)
+                                   for sid in self.card_sources]
         self.graphics = {g.gid: g for g in graphics}
+        self.card_sub = card_sub
+        self.auto_card_s = auto_card_s
+        self.state_dir = state_dir
+        self._auto_card: tuple[str, float] | None = None   # (graphic id, when shown) for the auto-hide timer
         self.vchannels = {s.video_channel for s in sources}
         self.achannels = {s.audio_channel for s in sources}
         self.audit: list[dict] = []
@@ -406,7 +437,7 @@ class Worker:
     def _audit(self, cmd, before, after, ack) -> None:
         self.audit.append({
             "at": time.time(), "op": cmd.op.value, "origin": cmd.origin.value, "actor": cmd.actor,
-            "source": cmd.source, "value": cmd.value, "accepted": ack.accepted, "reason": ack.reason,
+            "source": cmd.source, "value": cmd.value, "accepted": ack.accepted, "reason": ack.reason, "why": cmd.reason,
             "version_before": before.version, "version_after": after.version,
         })
         del self.audit[:-500]
@@ -426,7 +457,63 @@ class Worker:
                 if cmd.op is Op.REAUTHORIZE_SOURCE and cmd.source in self.sources:
                     GLib.idle_add(self._restart_source, cmd.source)
                 GLib.idle_add(self._sync)
+                GLib.idle_add(self._after, cmd)
             return ack
+
+    # -- follow-ups that issue further commands (run on the main loop, never inside submit)
+    def _after(self, cmd: Command):
+        s = self.engine.state
+        if cmd.op is Op.SET_ARTIST:
+            self._draw_card(cmd.source)
+            self._save_artists()
+        elif cmd.op is Op.GRAPHIC_ON and cmd.value.startswith("card:"):
+            for other in s.graphics:            # one artist card at a time
+                if other.startswith("card:") and other != cmd.value:
+                    self.submit(self._sup(Op.GRAPHIC_OFF, None, "one card at a time", value=other))
+            if cmd.origin is not Origin.SUPERVISOR:
+                self._auto_card = None          # shown by hand: stays until hidden by hand
+        elif (cmd.op in (Op.TAKE_SOURCE, Op.SELECT_VIDEO) and cmd.origin is not Origin.SUPERVISOR
+              and self.auto_card_s > 0 and s.artist(cmd.source) and f"card:{cmd.source}" in self.graphics):
+            gid = f"card:{cmd.source}"
+            self.submit(self._sup(Op.GRAPHIC_ON, None, "auto card on take", value=gid))
+            shown = time.monotonic()
+            self._auto_card = (gid, shown)
+            GLib.timeout_add_seconds(self.auto_card_s, self._auto_hide, gid, shown)
+        return False
+
+    def _auto_hide(self, gid, shown):
+        if self._auto_card == (gid, shown) and gid in self.engine.state.graphics:
+            self.submit(self._sup(Op.GRAPHIC_OFF, None, "auto card time up", value=gid))
+        return False
+
+    def _draw_card(self, sid):
+        g = self.graphics.get(f"card:{sid}")
+        name = self.engine.state.artist(sid)
+        if g is None or not name:
+            return
+        from .cards import render_card
+        img = render_card(name, self.card_sub, self.assets / "logo.png")
+        self.programme.set_card(g, img.tobytes())
+        g.label = name
+
+    def _save_artists(self):
+        if not self.state_dir:
+            return
+        try:
+            (self.state_dir / "artists.json").write_text(json.dumps(dict(self.engine.state.artists), indent=2))
+        except OSError as e:
+            log.warning("could not save artist names: %s", e)
+
+    def _load_artists(self):
+        if not self.state_dir or not (self.state_dir / "artists.json").exists():
+            return
+        try:
+            names = json.loads((self.state_dir / "artists.json").read_text())
+        except (OSError, ValueError):
+            return
+        for sid, name in names.items():
+            if sid in self.card_sources:
+                self.submit(self._sup(Op.SET_ARTIST, sid, "restored from last session", value=name))
 
     def _precheck(self, cmd: Command) -> str | None:
         """Refusals that depend on what this engine has loaded (sources, buses, graphics)."""
@@ -441,6 +528,8 @@ class Worker:
             return f"{cmd.source} has no sound"
         if cmd.op is Op.GRAPHIC_ON and cmd.value not in self.graphics:
             return f"unknown graphic {cmd.value}"
+        if cmd.op is Op.SET_ARTIST and cmd.source not in self.card_sources:
+            return f"{cmd.source} cannot carry an artist name"
         return None
 
     def _restart_source(self, sid):
@@ -471,9 +560,9 @@ class Worker:
         return True
 
     @staticmethod
-    def _sup(op, source, reason):
-        return Command(op=op, origin=Origin.SUPERVISOR, actor="watchdog",
-                       idempotency_key=f"sup-{uuid.uuid4()}", source=source, reason=reason)
+    def _sup(op, source, reason, value=None):
+        return Command(op=op, origin=Origin.SUPERVISOR, actor="automatic",
+                       idempotency_key=f"sup-{uuid.uuid4()}", source=source, value=value, reason=reason)
 
     @staticmethod
     def _rate(samples) -> float | None:
@@ -486,6 +575,7 @@ class Worker:
         st = asdict(self.engine.state)
         st["killed_sources"] = sorted(st["killed_sources"])
         st["graphics"] = sorted(st["graphics"])
+        st["artists"] = dict(st["artists"])
         st = {k: (v.value if hasattr(v, "value") else v) for k, v in st.items()}
         fps, cpu = self._rate(list(self._fps)), self._rate(list(self._cpu))
         return {
@@ -500,15 +590,26 @@ class Worker:
                 "audio_peak_db": self.programme.peak_db,
                 "destination": self.destination,
             },
-            "sources": {sid: s.health(now) for sid, s in self.sources.items()},
-            "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on} for g in self.graphics.values()],
+            "sources": {sid: {**s.health(now), "artist": self.engine.state.artist(sid),
+                              "can_name": sid in self.card_sources} for sid, s in self.sources.items()},
+            # Cards are listed only for inputs that have an artist name.
+            "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on, "kind": g.kind, "source": g.source}
+                         for g in self.graphics.values() if g.kind != "card" or self.engine.state.artist(g.source)],
+            "auto_card_s": self.auto_card_s if self.cards_ok else 0,
         }
 
     def run(self, port: int):
         for s in self.sources.values():
             s.start()
         self.programme.start()
+        if self.cards_ok:
+            from .cards import CANVAS_W, CANVAS_H
+            blank = bytes(CANVAS_W * CANVAS_H * 4)
+            for g in self.graphics.values():
+                if g.kind == "card":
+                    self.programme.set_card(g, blank)
         self._sync()
+        GLib.idle_add(self._load_artists)
         GLib.timeout_add(500, self._watchdog)
         server = ThreadingHTTPServer(("127.0.0.1", port), _handler(self))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -603,6 +704,17 @@ def _handler(worker: Worker):
     return H
 
 
+def _cards_available(assets: Path | None) -> bool:
+    if not assets or not (assets / "logo.png").exists():
+        return False
+    try:
+        import PIL  # noqa: F401
+        return True
+    except ImportError:
+        log.warning("Pillow not installed: artist cards disabled (apt install python3-pil fonts-inter)")
+        return False
+
+
 def load_assets(assets: Path | None, station_loop: str | None):
     """Station sources, slate and graphics from an assets folder (see tools/build_station_assets.mjs)."""
     manifest = {}
@@ -635,6 +747,12 @@ def main(argv=None):
     p.add_argument("--overlay", help="transparent 1920x1080 PNG always shown over programme video")
     p.add_argument("--port", type=int, default=8700)
     p.add_argument("--preset", default="veryfast", help="x264 speed preset")
+    p.add_argument("--card-sub", default=os.environ.get("CLUB66_CARD_SUB", DEFAULT_CARD_SUB),
+                   help="small line under the artist name on Now Playing cards")
+    p.add_argument("--auto-card-seconds", type=int, default=int(os.environ.get("CLUB66_AUTO_CARD_SECONDS", "20")),
+                   help="show the artist's card for this long when they are taken (0 = off)")
+    p.add_argument("--state-dir", default=os.environ.get("CLUB66_STATE_DIR", "/var/lib/club66"),
+                   help="where artist names are kept between restarts ('' = nowhere)")
     args = p.parse_args(argv)
 
     token = os.environ.get("CLUB66_OPERATOR_TOKEN")
@@ -664,8 +782,9 @@ def main(argv=None):
     destination = ("Twitch · bandwidth test" if test not in (None, "0") else
                    "Twitch · LIVE" if test == "0" else
                    "Twitch" if args.output.startswith("rtmp") else "Recording")
-    Worker(sources, args.output, graphics, token, args.preset, assets=assets,
-           destination=destination).run(args.port)
+    state_dir = Path(args.state_dir) if args.state_dir and os.access(args.state_dir, os.W_OK) else None
+    Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
+           card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir).run(args.port)
 
 
 if __name__ == "__main__":

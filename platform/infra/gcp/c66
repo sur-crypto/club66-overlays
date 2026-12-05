@@ -7,8 +7,10 @@
 #   c66 kill <source>          remove a source from air and block it   c66 reauth <source>
 #   c66 stop                   STOP ALL OUTPUT (latched)               c66 resume
 #   c66 manual | c66 auto      automation mode
-#   c66 graphics               list graphics (logo bug, artist cards)
-#   c66 gfx <id>               show a graphic        c66 gfx-off [<id>]   hide one, or all
+#   c66 artist <source> <name> set the artist on an input (makes their Now Playing card)
+#   c66 artist <source>        clear it
+#   c66 card <source>          show that input's artist card   c66 gfx bug   corner logo
+#   c66 graphics               list graphics         c66 gfx-off [<id>]   hide one, or all
 #   c66 audit                  command log
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -52,6 +54,8 @@ case "${1:-state}" in
   graphics) curl -sf "$url/state" | python3 -c 'import json,sys; d=json.load(sys.stdin); on=set(d["engine"]["graphics"])
 for g in d["graphics"]: print(("ON   " if g["id"] in on else "     ") + g["id"].ljust(28) + g["label"])' ;;
   gfx)    send graphic_on "" "$2" ;;
+  card)   send graphic_on "" "card:$2" ;;
+  artist) src="$2"; shift 2; send set_artist "$src" "$*" ;;
   gfx-off) send graphic_off "" "${2:-}" ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
 esac

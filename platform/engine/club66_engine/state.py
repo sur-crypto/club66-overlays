@@ -13,6 +13,7 @@ Rules enforced here:
 - In MANUAL mode the scheduler cannot change what is on air (§09).
 - Emergency states force the sponsor layer off (§11B).
 - Graphics (logo bug, artist cards) are an operator choice; STOP and KILL clear them.
+- Artist names are per input; an artist card can only show for an input that has one.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ class Op(str, Enum):
     SPONSOR_LAYER = "sponsor_layer"
     GRAPHIC_ON = "graphic_on"           # value = graphic id
     GRAPHIC_OFF = "graphic_off"         # value = graphic id, or empty for all
+    SET_ARTIST = "set_artist"           # source + value = artist name (empty clears)
 
 
 # Ops that only an explicitly authorized operator may issue.
@@ -86,6 +88,10 @@ class EngineState:
     sponsor_campaign: str | None = None
     killed_sources: frozenset[str] = frozenset()
     graphics: frozenset[str] = frozenset()
+    artists: tuple[tuple[str, str], ...] = ()     # (source, artist name), sorted
+
+    def artist(self, source: str) -> str | None:
+        return dict(self.artists).get(source)
 
     @property
     def emergency(self) -> bool:
@@ -137,7 +143,7 @@ class Engine:
         if cmd.op is Op.SET_MODE and cmd.origin is not Origin.OPERATOR:
             return self._reject("only an operator may change automation mode")
 
-        if s.output is Output.STOPPED_LATCHED and cmd.op not in {Op.RESUME, Op.KILL_SOURCE, Op.MUTE_AUDIO, Op.CUT_VIDEO, Op.SET_MODE, Op.GRAPHIC_OFF}:
+        if s.output is Output.STOPPED_LATCHED and cmd.op not in {Op.RESUME, Op.KILL_SOURCE, Op.MUTE_AUDIO, Op.CUT_VIDEO, Op.SET_MODE, Op.GRAPHIC_OFF, Op.SET_ARTIST}:
             return self._reject("output stopped: explicit authorized RESUME required")
 
         if cmd.op in ON_AIR and cmd.origin is Origin.SCHEDULER and s.mode is Mode.MANUAL:
@@ -191,7 +197,20 @@ class Engine:
             case Op.GRAPHIC_ON:
                 if not cmd.value:
                     return self._reject("graphic id required")
+                if cmd.value.startswith("card:") and not s.artist(cmd.value[5:]):
+                    return self._reject(f"no artist name set for {cmd.value[5:]}")
                 return Ack(True, replace(s, graphics=s.graphics | {cmd.value}))
+            case Op.SET_ARTIST:
+                if not cmd.source:
+                    return self._reject("source required")
+                name = (cmd.value or "").strip()[:80]
+                names = dict(s.artists)
+                if name:
+                    names[cmd.source] = name
+                else:
+                    names.pop(cmd.source, None)
+                graphics = s.graphics if name else s.graphics - {f"card:{cmd.source}"}
+                return Ack(True, replace(s, artists=tuple(sorted(names.items())), graphics=graphics))
             case Op.GRAPHIC_OFF:
                 return Ack(True, replace(s, graphics=s.graphics - {cmd.value} if cmd.value else frozenset()))
         return self._reject(f"unknown op {cmd.op}")

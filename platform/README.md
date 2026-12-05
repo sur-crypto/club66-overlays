@@ -14,7 +14,8 @@ station IDs and intermissions.
 |---|---|---|
 | `engine/club66_engine/playout.py` | **Gate I playout engine**: SRT live inputs, looped files, station loop, safe slate, separate audio/video selectors, overlay compositing, persistent 1080p30 encoder, watchdog fallback, HTTP control | runs; `engine/tools/gate1_check.py` passes end to end ([results](docs/gate-1.md)) |
 | `engine/club66_engine/console.html` | **Master Control**: private web console (programme preview, meters, sources with previews, graphics, Stop/Resume, log), served by the engine on 127.0.0.1 and opened through an SSH tunnel | built; checked at desktop and phone sizes |
-| `engine/assets/` + `engine/tools/build_station_assets.mjs` | Station screens (starting soon, intermission, end), logo slate, logo bug and "Now Playing" artist cards, rendered from the overlay pages at the repo root | built |
+| `engine/assets/` + `engine/tools/build_station_assets.mjs` | Station screens (starting soon, intermission, end), logo slate and logo bug, rendered from the overlay pages at the repo root | built |
+| `engine/club66_engine/cards.py` | "Now Playing" artist cards drawn by the engine for whatever name is set on an input (same design as `club66-card-*.html`); shown automatically for 20 s when that artist is taken | built, compared against the browser rendering |
 | `engine/tools/render_overlay.mjs` | Renders a repo-root overlay page to a transparent PNG for the compositor | works |
 | `engine/Dockerfile` | Engine image for the server | written, not built |
 | `infra/gcp/` + `docs/gcp-setup.md` | Google Cloud setup: install script, systemd service, Secret Manager start script, `c66` operator command | start script, `c66` and RTMP output tested locally; not yet run on Google Cloud |
