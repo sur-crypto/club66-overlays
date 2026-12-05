@@ -12,6 +12,9 @@ export RESEND_API_KEY
 SYNC_LINK_TOKEN="$(club66_secret club66-engine-link || true)"
 SYNC_SRT_PASSPHRASE="$(club66_secret club66-srt-passphrase || true)"
 export SYNC_LINK_TOKEN SYNC_SRT_PASSPHRASE
+# Mixcloud: automatic uploads when the account is connected (mixcloud-connect.sh); operator path otherwise.
+SYNC_MIXCLOUD_TOKEN="$(club66_secret mixcloud-access-token 2>/dev/null || true)"
+export SYNC_MIXCLOUD_TOKEN
 cd /opt/club66/platform/sync
 exec /usr/bin/python3 -m uvicorn --factory club66_sync.app:app_from_env \
   --host 127.0.0.1 --port 8080 --proxy-headers --forwarded-allow-ips 127.0.0.1 --no-server-header

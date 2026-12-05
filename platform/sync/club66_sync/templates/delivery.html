@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block wrapclass %}wide{% endblock %}
+{% block title %}{{ d.title }} · Publishing · CLUB66{% endblock %}
+{% block body %}
+<span class="label">Mixcloud · {{ d.status | replace('_', ' ') }}{% if d.path %} · {{ d.path }}{% endif %}</span>
+<h1>{{ d.stage_name }}</h1>
+<p>{{ d.event_title }} · {{ 'Recording ' ~ d.filename if d.source_kind == 'upload' else 'Archived set ' ~ d.archive_object }} · <a href="/staff/publishing">All publishing</a></p>
+{% if d.url %}<div class="notice">Published: <a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.url }}</a></div>{% endif %}
+{% if d.error %}<div class="notice" style="border-color:var(--amber)">{{ d.error }}</div>{% endif %}
+{% if blockers %}<div class="notice" style="border-color:var(--red)"><b>Cannot be released yet:</b><ul style="margin:6px 0 0 18px">{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul></div>{% endif %}
+
+{% set editable = d.status in ('draft', 'needs_operator', 'failed') %}
+<form method="post" action="/staff/deliveries/{{ d.id }}" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="field"><label class="l">Title (Mixcloud show name)</label>
+    <div class="copy"><input type="text" name="title" maxlength="100" value="{{ d.title }}" {{ '' if editable else 'readonly' }}><button class="btn sm ghost cp" type="button">Copy</button></div></div>
+  <div class="field"><label class="l">Description</label>
+    <textarea name="description" maxlength="1000" {{ '' if editable else 'readonly' }}>{{ d.description or '' }}</textarea></div>
+  <div class="field"><label class="l">Tags (up to 5, comma-separated)</label>
+    <div class="copy"><input type="text" name="tags" value="{{ d.tags | join(', ') }}" {{ '' if editable else 'readonly' }}><button class="btn sm ghost cp" type="button">Copy</button></div></div>
+  <div class="field"><label class="l">Release (Pacific time; empty = when released)</label>
+    <input type="datetime-local" name="publish_at" value="{{ d.publish_at | pt_input }}" {{ '' if editable else 'readonly' }}>
+    <div class="hint">{{ 'Mixcloud schedules it (Pro account).' if pro else 'The portal holds it until then (no Pro scheduling).' }}</div></div>
+  {% if editable %}<button class="btn sm ghost" name="action" value="save" type="submit">Save (and refresh the tracklist from the artist's)</button>{% endif %}
+</form>
+
+<h2>Tracklist · {{ d.sections | length }} tracks</h2>
+<div class="card">
+  {% if tl_problems %}<ul style="margin:0 0 12px 18px;color:var(--amber)">{% for p in tl_problems %}<li class="small">{{ p }}</li>{% endfor %}</ul>{% endif %}
+  <table class="tl"><tbody>
+  {% for s in d.sections %}<tr><td class="small">{{ loop.index }}</td><td class="small">{{ s.at or '' }}</td><td>{{ s.artist }}</td><td>{{ s.title }}</td><td class="small">{{ s.label or '' }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+
+{% if editable and not blockers %}
+<h2>Release</h2>
+<div class="card">
+  {% if automated %}
+  <form method="post" action="/staff/deliveries/{{ d.id }}" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn" name="action" value="release" type="submit">Upload to Mixcloud automatically</button></form>
+  <p class="small">Uploads once, with the tracklist, artwork and tags above; retries on its own; anything it cannot do comes back here.</p>
+  {% endif %}
+  <h3 class="label" style="margin-top:18px">Operator path</h3>
+  <ol class="small checklist">
+    <li>Download the <a href="{{ files.audio }}" target="_blank" rel="noopener noreferrer">audio</a>{% if files.artwork %} and the <a href="{{ files.artwork }}" target="_blank" rel="noopener noreferrer">artwork</a>{% endif %} (your Google sign-in).</li>
+    <li>On mixcloud.com, signed in as {{ account or 'the CLUB66 account' }}: Upload, choose the audio.</li>
+    <li>Copy the title, description and tags above; add the tracklist in this order{% if d.sections and d.sections[0].at %}, with the start times{% endif %}.</li>
+    <li>{% if d.publish_at %}Schedule it for {{ d.publish_at | pt }}.{% else %}Publish it.{% endif %} Then paste its link here:</li>
+  </ol>
+  <form method="post" action="/staff/deliveries/{{ d.id }}" class="copy"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="url" name="url" placeholder="https://www.mixcloud.com/…/…/" required>
+    <button class="btn sm" name="action" value="published" type="submit">Record as published</button></form>
+</div>
+{% endif %}
+{% if d.status != 'withdrawn' %}
+<form method="post" action="/staff/deliveries/{{ d.id }}" style="margin-top:14px" onsubmit="return confirm('Withdraw this delivery?{{ ' Remove it on Mixcloud too.' if d.status == 'published' else '' }}')">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm danger" name="action" value="withdraw" type="submit">Withdraw</button></form>
+{% endif %}
+
+<h2>History</h2>
+<div class="small">{% for e in d.log | reverse %}<div>{{ e.at[:16] | replace('T', ' ') }} · {{ e.what }} · {{ e.who }}{% if e.error %} · {{ e.error }}{% endif %}{% if e.url %} · {{ e.url }}{% endif %}</div>{% endfor %}</div>
+<style>
+  .copy { display:flex; gap:8px; align-items:center; } .copy input { flex:1; }
+  .tl td { padding:4px 8px; border-bottom:1px solid var(--line); }
+  .checklist li { margin:6px 0; }
+</style>
+<script>
+document.querySelectorAll('.cp').forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.select(); navigator.clipboard && navigator.clipboard.writeText(i.value); b.textContent = 'Copied'; });
+</script>
+{% endblock %}

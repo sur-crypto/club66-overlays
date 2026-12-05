@@ -17,6 +17,7 @@
 #   c66 vis-on                 visuals become the picture    c66 vis-kill | vis-allow
 #   c66 output                 connection to Twitch          c66 reconnect   try again after it gave up
 #   c66 archive on|off         record what viewers receive (director's permission for the show)
+#   c66 archive-cut <event>    cut per-set files, only for artists with archive permission (from the portal)
 #   c66 archive-upload         move finished recordings to the private archive bucket (not while recording)
 #   c66 dump                   safety delay: replace what viewers have not seen yet with the slate
 #   c66 cue file:<name>        recorded set back to its start (not while on air); taking it plays it from the top
@@ -93,6 +94,20 @@ t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+("/archive/start" if 
 try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
 except urllib.error.HTTPError as e: b=json.loads(e.read())
 print(("OK  recording to " + b["file"]) if b.get("on") else ("OK  not recording" if b.get("ok") else "REFUSED  " + b.get("error", "")))' "$url" "${2:-}" ;;
+  archive-cut)
+    [ -n "${2:-}" ] || { echo "usage: c66 archive-cut <event, e.g. 2026-12-18>"; exit 2; }
+    dir="${CLUB66_ARCHIVE_DIR:-/var/lib/club66/archive}"
+    portal="${CLUB66_PORTAL_URL:-https://sync.club66.tv}"
+    perms="$(mktemp)"
+    club66_secret club66-engine-link | python3 -c 'import sys,urllib.request
+t=sys.stdin.read(); r=urllib.request.urlopen(urllib.request.Request(sys.argv[1]+"/engine/archive-permissions?event="+sys.argv[2], headers={"Authorization":"Bearer "+t}), timeout=10)
+open(sys.argv[3],"wb").write(r.read())' "$portal" "$2" "$perms"
+    echo "archive permissions: $(cat "$perms")"
+    shopt -s nullglob
+    for rec in "$dir"/programme-*.flv; do
+      sudo -u club66 python3 "$here/../../engine/tools/archive_cut.py" "$rec" "$dir/sets" --allow "$perms"
+    done
+    rm -f "$perms" ;;
   archive-upload)
     if curl -sf "$url/state" | python3 -c 'import json,sys; a=json.load(sys.stdin).get("archive") or {}; sys.exit(0 if a.get("on") else 1)'; then
       echo "REFUSED  recording is on: c66 archive off first"; exit 1
@@ -100,10 +115,10 @@ print(("OK  recording to " + b["file"]) if b.get("on") else ("OK  not recording"
     dir="${CLUB66_ARCHIVE_DIR:-/var/lib/club66/archive}"
     project="$(curl -sf -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/project/project-id)"
     shopt -s nullglob
-    files=("$dir"/programme-*)
+    files=("$dir"/programme-*); [ -d "$dir/sets" ] && files+=("$dir/sets")
     [ ${#files[@]} -gt 0 ] || { echo "nothing to upload in $dir"; exit 0; }
     # mv uploads, verifies, then removes each local copy.
-    sudo gcloud storage mv "${files[@]}" "gs://${project}-archive/" && echo "OK  moved ${#files[@]} files to gs://${project}-archive/" ;;
+    sudo gcloud storage mv -r "${files[@]}" "gs://${project}-archive/" && echo "OK  moved ${#files[@]} files to gs://${project}-archive/" ;;
   dump) club66_secret club66-operator-token | python3 -c 'import json,sys,urllib.request
 t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/output/dump", data=b"{}", method="POST", headers={"Authorization":"Bearer "+t})
 try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
@@ -114,5 +129,5 @@ t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/source/"+urllib.par
 try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
 except urllib.error.HTTPError as e: b=json.loads(e.read())
 print("OK  cued from the start" if b.get("ok") else "REFUSED  " + b.get("error", ""))' "$url" "$2" ;;
-  *) sed -n '2,23p' "$0"; exit 2 ;;
+  *) sed -n '2,24p' "$0"; exit 2 ;;
 esac

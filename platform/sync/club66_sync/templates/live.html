@@ -44,6 +44,17 @@
   <button class="btn ghost" type="submit">Ask for a connection test</button>
 </form>
 {% endif %}
+<h2>After the show</h2>
+<form method="post" action="/me/registrations/{{ reg.id }}/live/permissions" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if request_saved %}<div class="notice">Saved.</div>{% endif %}
+  <div class="choices">
+    <label class="choice"><input type="checkbox" name="archive" value="1" {{ 'checked' if reg.live_archive_ok }}><span>CLUB66 may keep a private recording of my set.</span></label>
+    <label class="choice"><input type="checkbox" name="publish" value="1" {{ 'checked' if reg.live_publish_ok }}><span>CLUB66 may publish it after the show (for example on Mixcloud), with my name and tracklist.</span></label>
+  </div>
+  <p class="small">Both are optional and you can change them any time. Without the first, your set is not kept.</p>
+  <button class="btn sm" type="submit" style="margin-top:10px">Save</button>
+</form>
 <a class="btn ghost" href="/me" style="margin-top:12px">Back to your page</a>
 
 <style>

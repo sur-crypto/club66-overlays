@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block wrapclass %}wide{% endblock %}
+{% block title %}Publishing · CLUB66{% endblock %}
+{% block body %}
+<span class="label">Staff · publishing</span>
+<h1>Mixcloud</h1>
+<p>{% if automated %}Automatic upload is on for the {{ account or 'CLUB66' }} account. Anything it cannot do goes to the operator path.{% else %}Automatic upload is off (no Mixcloud access token stored): releases use the operator path, where you upload on Mixcloud and paste the link back.{% endif %}
+ · <a href="/staff">Signups</a></p>
+
+<h2>Approved recordings</h2>
+<table>
+  <thead><tr><th>Artist</th><th>File</th><th>Ready?</th><th></th></tr></thead>
+  <tbody>
+  {% for u in ready %}
+  <tr><td class="name">{{ u.stage_name }}<div class="small">{{ u.event_title }}</div></td>
+    <td>{{ u.filename }} <span class="small">v{{ u.version }}</span></td>
+    <td class="small">Sound {{ u.technical_status }} · rights {{ u.rights_status }} · {{ 'artist allows publishing' if u.rights_publish else 'artist has not allowed publishing' }}</td>
+    <td>{% if u.delivery_id %}<a class="btn sm ghost" href="/staff/deliveries/{{ u.delivery_id }}">Open</a>
+        {% else %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm" type="submit">Prepare</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4">No recordings yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<h2>Archived live sets</h2>
+<form method="post" action="/staff/publishing/new" class="act" style="gap:10px;flex-wrap:wrap;display:flex;align-items:flex-end">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="field" style="min-width:220px;margin:0"><label class="l">Artist</label>
+    <select name="registration_id">{% for r in live %}<option value="{{ r.id }}">{{ r.stage_name }} · {{ r.event_title }}{{ '' if r.live_publish_ok else ' (no publish permission)' }}</option>{% endfor %}</select></div>
+  <div class="field" style="flex:1;min-width:280px;margin:0"><label class="l">Set file in the archive bucket</label>
+    <input type="text" name="archive_object" placeholder="gs://…-archive/sets/programme-…-01-artist.m4a"></div>
+  <button class="btn sm" type="submit">Prepare</button>
+</form>
+<p class="small">From the manifest that engine/tools/archive_cut.py writes. Only sets of artists who allowed keeping and publishing can be released.</p>
+
+<h2>Deliveries</h2>
+<table>
+  <thead><tr><th>Artist</th><th>Title</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for d in deliveries %}
+  <tr><td class="name">{{ d.stage_name }}</td><td>{{ d.title }}</td>
+    <td><span class="pubst pub-{{ d.status }}">{{ d.status | replace('_', ' ') }}</span>{% if d.url %}<div class="small"><a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.url }}</a></div>{% endif %}
+      {% if d.error %}<div class="small" style="color:var(--amber)">{{ d.error }}</div>{% endif %}</td>
+    <td><a class="btn sm ghost" href="/staff/deliveries/{{ d.id }}">Open</a></td></tr>
+  {% else %}<tr><td colspan="4">Nothing prepared yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+<style>
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-size:10.5px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px; border-bottom:1px solid var(--line-2); }
+  td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink-2); }
+  td.name { color:var(--ink); }
+  .pubst { font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
+  .pub-published { color:var(--green); } .pub-needs_operator, .pub-failed { color:var(--amber); } .pub-withdrawn { color:var(--ink-3); }
+</style>
+{% endblock %}

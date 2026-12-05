@@ -136,6 +136,17 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         with h.db() as c:
             return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time()})
 
+    @app.get("/engine/archive-permissions")
+    def engine_archive_permissions(request: Request, event: str = ""):
+        """Live artists' archive permission for an event, for the archive cutter on the engine server."""
+        auth = request.headers.get("authorization", "")
+        if not h.link_token or not secrets.compare_digest(auth, "Bearer " + h.link_token):
+            return JSONResponse({"error": "unauthorized"}, 401)
+        with h.db() as c:
+            rows = c.execute("SELECT r.stage_name, r.live_archive_ok FROM event_registration r JOIN event e ON e.id = r.event_id "
+                             "WHERE e.slug = %s AND r.status = 'confirmed'", (event,)).fetchall()
+        return JSONResponse({r["stage_name"]: bool(r["live_archive_ok"]) for r in rows})
+
     # ---------------------------------------------------------------- artist
     def own_live(c, request, rid):
         v = h.viewer(request)
@@ -146,7 +157,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          (rid, v["email"], list(LIVE_FORMATS))).fetchone()
 
     @app.get("/me/registrations/{rid}/live")
-    def green_room(request: Request, rid: str):
+    def green_room(request: Request, rid: str, saved: str = ""):
         with h.db() as c:
             reg = own_live(c, request, rid)
         if not reg:
@@ -155,7 +166,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         server = (f"srt://{h.engine_host}:{INPUTS[reg['ingest_input']]}?streamid={code}&passphrase={h.passphrase}"
                   f"&pbkeylen=16&latency=200000") if code and h.engine_host and h.passphrase else None
         return h.render(request, "live.html", reg=reg, server=server, live=live_status(reg),
-                        input_label=INPUT_LABEL.get(reg["ingest_input"]))
+                        input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions")
 
     @app.get("/me/registrations/{rid}/live/status")
     def green_room_status(request: Request, rid: str):

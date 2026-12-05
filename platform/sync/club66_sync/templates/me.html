@@ -24,6 +24,9 @@
     {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
     {% if r.format in recorded and r.recordings_due %}<dt>File due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
   </dl>
+  {% for p in pubs.get(r.id, []) %}
+    <div class="notice" style="margin-top:10px">{% if p.status == 'published' %}Your set is published: <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.url }}</a>{% elif p.status == 'scheduled' and p.publish_at %}Your set is scheduled to be published {{ p.publish_at | pt }}.{% else %}Your set is being published.{% endif %}</div>
+  {% endfor %}
   {% if r.status in submit_statuses %}
   {% set sb = subs.get(r.id, {}) %}
   <dl class="kv" style="margin-top:6px">

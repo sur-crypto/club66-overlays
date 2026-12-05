@@ -37,7 +37,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -601,3 +601,160 @@ def test_green_room_is_private_and_live_only(lenv):
     assert other.get(f"/me/registrations/{rid}/live/status").status_code == 403
     own = str(rows(pg, "SELECT id FROM event_registration WHERE email = 'honey@example.com'")[0]["id"])
     assert other.get(f"/me/registrations/{own}/live", follow_redirects=False).status_code == 303    # recorded set: no green room
+
+
+# ------------------------------------------------------------------ publishing (brief 08A)
+import threading as _threading  # noqa: E402
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+
+
+class FakeMixcloud:
+    def __init__(self):
+        self.uploads, self.fail_next = [], []
+        me = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _json(self, code, body):
+                data = json.dumps(body).encode()
+                self.send_response(code); self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                if me.fail_next:
+                    code = me.fail_next.pop(0)
+                    return self._json(code, {"error": {"type": "X", "message": "nope"}})
+                me.uploads.append((self.path, self.headers["Content-Type"], body))
+                return self._json(200, {"result": {"success": True, "key": f"/club66/show-{len(me.uploads)}/"}})
+
+            def do_GET(self):
+                if self.path.startswith("/club66/"):
+                    return self._json(200, {"key": self.path, "url": "https://www.mixcloud.com" + self.path, "name": "x"})
+                return self._json(404, {})
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        _threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+
+
+@pytest.fixture()
+def penv(env, tmp_path):
+    _, outbox, pg = env
+    fake = FakeMixcloud()
+    store = LocalStorage(tmp_path / "store", "https://sync.test")
+
+    def make(token="tok"):
+        app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                         secure_cookies=False, signup_limit=(50, 3600), storage=store, mixcloud_token=token,
+                         mixcloud_account="club66", mixcloud_api=fake.url)
+        c = TestClient(app)
+        c.app.state.pg = pg
+        return c
+    yield make, outbox, pg, fake
+    fake.srv.shutdown()
+
+
+def approved_recording(client, outbox, pg, publish=True, tracks="00:00 A - One\n05:00 B - Two\n10:00 C - Three"):
+    rid = verified(client, outbox)
+    data = b"ID3" + bytes(5000)
+    r, tok = start(client, rid, kind="recording", filename="mix.mp3", size=len(data), rights_live=True, rights_publish=publish)
+    upload_chunks(client, r.json()["url"], data, 1 << 20)
+    client.post(f"/me/uploads/{r.json()['id']}/complete", headers={"x-csrf": tok})
+    client.post(f"/me/registrations/{rid}/tracklist", data={"csrf": csrf(client, f"/me/registrations/{rid}/submit"), "tracklist": tracks})
+    uid = r.json()["id"]
+    rows(pg, "UPDATE upload SET technical_status = 'approved', rights_status = 'approved', check_status = 'ok' WHERE id = %s RETURNING 1", uid)
+    return rid, uid
+
+
+def prepare(s, uid):
+    r = s.post("/staff/publishing/new", data={"csrf": csrf(s, "/staff/publishing"), "upload_id": uid}, follow_redirects=False)
+    return r.headers["location"].rsplit("/", 1)[1]
+
+
+def test_operator_path_publishes_with_link_check(penv):
+    make, outbox, pg, fake = penv
+    client = make(token=None)                          # no token: operator path only
+    rid, uid = approved_recording(client, outbox, pg)
+    s = staff_of(client, outbox)
+    did = prepare(s, uid)
+    assert prepare(s, uid) == did                      # one delivery per item
+    page = s.get(f"/staff/deliveries/{did}").text
+    assert "Automatic upload" not in page and "Record as published" in page and "3 tracks" in page
+    tok = csrf(s, f"/staff/deliveries/{did}")
+    s.post(f"/staff/deliveries/{did}", data={"csrf": tok, "action": "published", "url": "https://www.mixcloud.com/someoneelse/x/"})
+    assert rows(pg, "SELECT status, error FROM delivery")[0]["status"] == "draft"
+    s.post(f"/staff/deliveries/{did}", data={"csrf": tok, "action": "published", "url": "https://www.mixcloud.com/club66/kerri-two-years/"})
+    d = rows(pg, "SELECT status, path, url FROM delivery")[0]
+    assert d == {"status": "published", "path": "operator", "url": "https://www.mixcloud.com/club66/kerri-two-years/"}
+    assert len(mails(outbox, "kerri@example.com", "on Mixcloud")) == 1
+    assert "kerri-two-years" in client.get("/me").text
+
+
+def test_automated_upload_once_with_sections_tags_and_retries(penv):
+    make, outbox, pg, fake = penv
+    client = make()
+    rid, uid = approved_recording(client, outbox, pg)
+    rows(pg, "UPDATE event_registration SET genres = '{house,disco}' RETURNING 1")
+    s = staff_of(client, outbox)
+    did = prepare(s, uid)
+    tok = csrf(s, f"/staff/deliveries/{did}")
+    fake.fail_next = [503]                             # Mixcloud busy once
+    s.post(f"/staff/deliveries/{did}", data={"csrf": tok, "action": "release"})
+    assert client.app.state.run_publishing() == 0
+    d = rows(pg, "SELECT status, attempts, error FROM delivery")[0]
+    assert d["status"] == "queued" and d["attempts"] == 1 and "busy" in d["error"]
+    rows(pg, "UPDATE delivery SET next_attempt_at = now() RETURNING 1")
+    assert client.app.state.run_publishing() == 1 and client.app.state.run_publishing() == 0
+    path, ctype, body = fake.uploads[0]
+    assert len(fake.uploads) == 1 and path.startswith("/upload/?access_token=tok") and "multipart/form-data" in ctype
+    for field in (b'name="name"', b'name="tags-0-tag"\r\n\r\nhouse', b'name="sections-1-artist"\r\n\r\nB',
+                  b'name="sections-2-start_time"\r\n\r\n600', b'name="mp3"; filename="mix.mp3"', b"ID3"):
+        assert field in body, field
+    d = rows(pg, "SELECT status, url, path FROM delivery")[0]
+    assert d == {"status": "published", "url": "https://www.mixcloud.com/club66/show-1/", "path": "automated"}
+
+
+def test_refusals_go_to_the_operator(penv):
+    make, outbox, pg, fake = penv
+    client = make()
+    rid, uid = approved_recording(client, outbox, pg)
+    s = staff_of(client, outbox)
+    did = prepare(s, uid)
+    fake.fail_next = [400]
+    s.post(f"/staff/deliveries/{did}", data={"csrf": csrf(s, f"/staff/deliveries/{did}"), "action": "release"})
+    client.app.state.run_publishing()
+    d = rows(pg, "SELECT status, error FROM delivery")[0]
+    assert d["status"] == "needs_operator" and "refused" in d["error"] and not fake.uploads
+
+
+def test_nothing_releases_without_permission_approval_and_tracklist(penv):
+    make, outbox, pg, fake = penv
+    client = make()
+    rid, uid = approved_recording(client, outbox, pg, publish=False,
+                                  tracks="\\n".join(f"0{i}:00 Same Artist - Track {i}" for i in range(5)).replace("\\n", "\n"))
+    rows(pg, "UPDATE upload SET rights_status = 'pending' RETURNING 1")
+    s = staff_of(client, outbox)
+    did = prepare(s, uid)
+    page = s.get(f"/staff/deliveries/{did}").text
+    assert "Cannot be released yet" in page and "not given permission to publish" in page and "Rights are not approved" in page
+    assert "at most 4 by one artist" in page
+    s.post(f"/staff/deliveries/{did}", data={"csrf": csrf(s, f"/staff/deliveries/{did}"), "action": "release"})
+    assert rows(pg, "SELECT status FROM delivery")[0]["status"] == "draft"
+    client.app.state.run_publishing()
+    assert not fake.uploads
+
+
+def test_live_set_permissions_feed_the_archive_cutter(penv):
+    make, outbox, pg, fake = penv
+    client = make()
+    rid = verified(client, outbox, fmt="live_av_set")
+    rows(pg, "UPDATE event_registration SET status = 'confirmed', slot_starts_at = now() + interval '1 day' RETURNING 1")
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": csrf(client, "/me"), "archive": "1", "publish": "1"})
+    s = staff_of(client, outbox)
+    assert s.get("/staff/archive-permissions.json?event=2026-12-18").json() == {"Kerri Chandler": True}
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": csrf(client, "/me"), "publish": "1"})
+    r = rows(pg, "SELECT live_archive_ok, live_publish_ok FROM event_registration")[0]
+    assert r == {"live_archive_ok": False, "live_publish_ok": False}   # publishing needs keeping

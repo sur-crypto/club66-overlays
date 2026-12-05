@@ -61,6 +61,9 @@ fi
 # Confirmed live artists see the SRT passphrase in their green room, so the portal may read it.
 have gcloud secrets describe club66-srt-passphrase && gcloud secrets add-iam-policy-binding club66-srt-passphrase \
   --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor >/dev/null
+# Archived sets (engine's private archive bucket) can be published: the portal may read them.
+have gcloud storage buckets describe "gs://${PROJECT}-archive" && gcloud storage buckets add-iam-policy-binding \
+  "gs://${PROJECT}-archive" --member="serviceAccount:$SA" --role=roles/storage.objectViewer >/dev/null
 ENGINE_HOST="$(gcloud compute addresses describe club66-engine-ip --region="$REGION" --format='value(address)' 2>/dev/null || true)"
 # Artists' recordings and artwork: private, uploaded straight from their browsers (only from the portal's origin).
 SUBS="${PROJECT}-sync-submissions"

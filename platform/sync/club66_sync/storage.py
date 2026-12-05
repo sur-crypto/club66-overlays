@@ -80,6 +80,26 @@ class GCSStorage:
         return {"size": int(d["size"]), "md5": d.get("md5Hash"), "crc32c": d.get("crc32c"),
                 "content_type": d.get("contentType")}
 
+    def _bucket_object(self, name: str) -> tuple[str, str]:
+        if name.startswith("gs://"):
+            bucket, _, obj = name[5:].partition("/")
+            return bucket, obj
+        return self.bucket, name
+
+    def open_stream(self, name: str):
+        """A readable stream of an object (this bucket, or a gs:// path in another private bucket)."""
+        bucket, obj = self._bucket_object(name)
+        req = urllib.request.Request(f"{self.API}/storage/v1/b/{bucket}/o/{urllib.parse.quote(obj, safe='')}?alt=media",
+                                     headers={"Authorization": "Bearer " + self._auth()})
+        return urllib.request.urlopen(req, timeout=60)
+
+    def size_of(self, name: str) -> int:
+        bucket, obj = self._bucket_object(name)
+        req = urllib.request.Request(f"{self.API}/storage/v1/b/{bucket}/o/{urllib.parse.quote(obj, safe='')}",
+                                     headers={"Authorization": "Bearer " + self._auth()})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return int(json.loads(r.read())["size"])
+
     def reader(self, name: str) -> tuple[str, str]:
         """URL and short-lived bearer token for reading the object in place (ffprobe/ffmpeg)."""
         return (f"{self.API}/storage/v1/b/{self.bucket}/o/{urllib.parse.quote(name, safe='')}?alt=media",
@@ -146,6 +166,12 @@ class LocalStorage:
         import hashlib
         return {"size": p.stat().st_size, "md5": base64.b64encode(hashlib.md5(p.read_bytes()).digest()).decode(),
                 "crc32c": None, "content_type": None}
+
+    def open_stream(self, name: str):
+        return self.path(name).open("rb")
+
+    def size_of(self, name: str) -> int:
+        return self.path(name).stat().st_size
 
     def reader(self, name: str) -> tuple[str, None]:
         return str(self.path(name)), None

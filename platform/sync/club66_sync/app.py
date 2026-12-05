@@ -160,7 +160,9 @@ def fmt_day_pt(dt: datetime) -> str:
 def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                secure_cookies: bool = True, signup_limit: tuple[int, int] = (8, 3600), storage=None,
                check_interval_s: float = 0, link_token: str | None = None, engine_host: str | None = None,
-               srt_passphrase: str | None = None) -> FastAPI:
+               srt_passphrase: str | None = None, mixcloud_token: str | None = None, mixcloud_account: str | None = None,
+               mixcloud_pro: bool = False, mixcloud_api: str = "https://api.mixcloud.com",
+               publish_interval_s: float = 0) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
@@ -512,7 +514,13 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                              "JOIN event e ON e.id = r.event_id WHERE lower(r.email) = lower(%s) ORDER BY e.starts_at",
                              (v["email"],)).fetchall()
             subs = {r["id"]: latest_submissions(c, r["id"]) for r in regs}
-        return render(request, "me.html", regs=regs, formats=FORMATS, updated=updated, email=v["email"], subs=subs,
+            pubs = collections.defaultdict(list)
+            if regs:
+                for d in c.execute("SELECT registration_id, status, url, publish_at FROM delivery WHERE registration_id = ANY(%s) "
+                                   "AND status IN ('published', 'scheduled', 'queued', 'uploading', 'needs_operator')",
+                                   ([r["id"] for r in regs],)).fetchall():
+                    pubs[d["registration_id"]].append(d)
+        return render(request, "me.html", regs=regs, formats=FORMATS, updated=updated, email=v["email"], subs=subs, pubs=pubs,
                       submit_statuses=SUBMIT_STATUSES)
 
     @app.post("/me/registrations/{rid}/withdraw")
@@ -747,6 +755,25 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         passphrase=srt_passphrase))
     env.globals.update(live_formats=LIVE_FORMATS, inputs=INPUT_LABEL, cues=CUES)
 
+    # ------------------------------------------------------------------ publishing (brief 08A)
+    from .publishing import Mixcloud, add_publishing_routes
+    mixcloud = Mixcloud(mixcloud_token, mixcloud_account, mixcloud_pro, mixcloud_api)
+    add_publishing_routes(app, SimpleNamespace(
+        db=db, render=render, csrf_ok=csrf_ok, viewer=_viewer, staff_viewer=lambda r: staff_viewer(r), notify=notify,
+        base_url=base_url, staff=staff, storage=storage, mixcloud=mixcloud))
+    if publish_interval_s:
+        @app.on_event("startup")
+        def _start_publisher():
+            def loop():
+                while True:
+                    try:
+                        if app.state.run_publishing() == 0:
+                            time.sleep(publish_interval_s)
+                    except Exception as e:
+                        print(f"publishing: {e}", flush=True)
+                        time.sleep(publish_interval_s)
+            threading.Thread(target=loop, daemon=True, name="publisher").start()
+
     # ------------------------------------------------------------------ staff
     def staff_viewer(request: Request):
         v = _viewer(request)
@@ -868,6 +895,10 @@ def app_from_env() -> FastAPI:
         link_token=os.environ.get("SYNC_LINK_TOKEN") or None,
         engine_host=os.environ.get("SYNC_ENGINE_HOST") or None,
         srt_passphrase=os.environ.get("SYNC_SRT_PASSPHRASE") or None,
+        mixcloud_token=os.environ.get("SYNC_MIXCLOUD_TOKEN") or None,
+        mixcloud_account=os.environ.get("SYNC_MIXCLOUD_ACCOUNT") or None,
+        mixcloud_pro=os.environ.get("SYNC_MIXCLOUD_PRO") == "1",
+        publish_interval_s=float(os.environ.get("SYNC_PUBLISH_INTERVAL_S", "30")),
     )
 
 
