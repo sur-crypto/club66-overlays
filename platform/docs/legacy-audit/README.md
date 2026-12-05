@@ -19,7 +19,7 @@ Evidence labels:
 | Station overlays: starting soon, intermission, end, lower third, video frame, 6 artist cards | Byte-identical copies in both repositories | Served from club66.tv and this repository | Observed (compared with `cmp`) |
 | Parameterised artist card `club66-artist-card.html?name=…&venue=…` | `club66tv` only | club66.tv | Observed, tested |
 | `sur-crypto/surdam-console` (Next.js) | `a9278f3`, 2026-07-21 | Not checked | Observed: **not CLUB66**. It is a Surdam/Aequilibra/SSG business console with no CLUB66 or C66 references. |
-| Live club66.tv as currently served | | | **Inaccessible**: this session's network does not allow club66.tv. Whether production matches `7505f94` is unconfirmed. |
+| Live club66.tv as currently served | Cloudflare in front of the Netlify edge; Are.na proxy function answers 200 | Production | **Tested** 5 Dec: `script.js`, `style.css`, `club66-artist-card.html` and `sitemap.xml` are byte-identical to `7505f94`. `index.html` and `crew.html` differ only by Netlify's deploy-time rewrites (form wiring, `/privacy` and `/terms` clean URLs). Production = `7505f94`. |
 
 **Open question for the director:** is the "C66 Console" you built the crew page above, or something else? Possibilities include a GoStream/OBS scene setup, a Notion workspace, or a tool outside these repositories. Code search across all `sur-crypto` repositories found nothing else. If it lives elsewhere, I need its location or access; nothing about it is assumed below.
 
@@ -56,6 +56,7 @@ Evidence: observed.
 
 1. **Security (fix soon, small):**
    - `club66-artist-card.html` writes the `venue` URL parameter into the page as HTML. A crafted club66.tv link can run its own script on the club66.tv domain (reflected XSS). The fix is one line (`textContent`).
+   - **Tested: present in production** (the served file is identical to the repository).
    - Not changed here, per the discovery rule. It needs your go-ahead, or a hand-off to whoever deploys club66.tv.
 2. **Crew passcode:**
    - The crew page's passcode is public, and the Drive upload folder and Notion links are in the public source.
@@ -94,10 +95,9 @@ Evidence: observed.
 
 ## 6. Access needed
 
-1. club66.tv allowed in this session's network, to compare production with the repository and audit the live feeds.
-2. The location of the C66 Console, if it is not `crew.html`.
-3. Netlify: who deploys club66.tv, and whether Forms data may be exported for reminders.
-4. Approval to fix the artist-card XSS on club66.tv.
+1. The location of the C66 Console, if it is not `crew.html`.
+2. Netlify: who deploys club66.tv, and whether Forms data may be exported for reminders.
+3. Approval to fix the artist-card XSS on club66.tv.
 
 ## Screenshots
 
