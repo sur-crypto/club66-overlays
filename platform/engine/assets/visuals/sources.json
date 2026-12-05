@@ -120,8 +120,8 @@
         "dl.dropboxusercontent.com"
       ],
       "grant": {
-        "statement": "“Simple Licensing: Can be used for both commercial & non-commercial work. No credit is due but is greatly appreciated!” Packs “released under the Creative Commons license”.",
-        "url": "https://nebmotion.co.uk/vj-loops/free/",
+        "statement": "Neb Motion VJ Loop License Agreement (PDF inside each pack): “These animations are 100% free and royalty free ... for both commercial and non-commercial projects”, provided: never redistribute or resell the clips; the files may not be made available online; no claim of authorship. Credit not required but welcomed. Bundled music is personal use only.",
+        "url": "https://nebmotion.co.uk/vj-loops/free/ (licence PDF in the Dropbox packs)",
         "checked": "2026-12-05",
         "uses": [
           "live",
@@ -134,7 +134,13 @@
           "recording"
         ],
         "credit_required": false,
-        "notes": "Recording and archive rights to be confirmed before public archive (addendum 02); courtesy credit kept."
+        "notes": "Public archive of show recordings that include the loops: not addressed by the licence; keep archive use off until confirmed.",
+        "restrictions": [
+          "files never made available online: private storage only, never a public repository, bucket or share",
+          "no redistribution or resale of clip files",
+          "no authorship claim",
+          "bundled music excluded"
+        ]
       },
       "standing_approval": null,
       "items": [
@@ -188,7 +194,8 @@
           "note": "no download link on the creator page on 2026-12-05",
           "url": "https://nebmotion.co.uk/vj-loops/free/"
         }
-      ]
+      ],
+      "licence_file_sha256": "b4b4e2263c4f155b7539e3f2d353d61ef32acbfdda0f0dbd6d6135577bb15a92"
     },
     {
       "id": "vjstv-loops-01",

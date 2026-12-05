@@ -37,12 +37,24 @@ The work extends the existing visual library and engine; it adds no new media da
 
 | | Count |
 |---|---|
-| Creator assets acquired | **0** (blocked, see below) |
-| Creator assets approved | 0 |
+| Creator assets acquired | **6 Neb Motion clips** (5 Dec, at the director's request): Colosol Tunnel, Sci-Fi Corkscrew Tunnel, Hyper Space Tunnel, Birdwave, Retro Orbs, Retro Wave. All 1080p sources and all pass the flash check (0.20–2.00 flashes/s). 79 MB normalised, from 1.2 GB of packs. |
+| Creator assets approved | 0 (awaiting review in Master Control) |
 | Fixture assets acquired | 5 |
 | Fixture assets approved in the test | 2 |
 
 These are actual library entries, not catalogue counts.
+
+## Licence found inside the Neb Motion packs (binding terms)
+
+The packs contain "Neb Motion VJ Loop License Agreement.pdf" (sha256 `b4b4e226…`), and it supersedes the web page:
+
+- free and royalty-free for commercial and non-commercial projects;
+- never redistribute or resell the clips;
+- **the files may not be made available online**;
+- no authorship claim;
+- the bundled music is personal use only, and is excluded.
+
+So acquired clips never go into this public repository (`.gitignore` guard) or into any public bucket or share. Private storage only: the engine server, the private bucket, or an unshared Drive folder. Public archive of shows that include the loops is not addressed by the licence, so archive use stays off until confirmed.
 
 ## Safety findings fixed today
 
@@ -59,10 +71,10 @@ These are actual library entries, not catalogue counts.
 
 ## Blockers and what is needed
 
-1. **Real creator downloads from this session.** Network access was widened (with your approval), but this session's permission rules then refused the download itself twice. Options:
+1. **Real creator downloads (resolved for Neb Motion on 5 Dec).** Network access was widened (with your approval), but this session's permission rules then refused the download itself twice. Options:
    - run `c66 acquire nebmotion` on the engine server after deploy; it has normal internet access, and this is the intended home of the worker;
    - or allow the download in this session's permission settings and I'll run it here.
-2. **MediaFire (Beeple):** has no supported automated path. Download each pack once (MANIFEST, four.color.process, Brainfeeder) and run `c66 acquire-intake`; or ask Beeple for a direct link.
+2. **MediaFire (Beeple):** refuses automated clients (HTTP 403, 5 Dec); the worker does not disguise itself to get round that. A person downloads each pack once in a browser (MANIFEST, four.color.process, Brainfeeder), then runs `c66 acquire-intake beeple <item> <file.zip>` on the engine server. The same checks apply, and 4 clips are kept per pack.
 3. **YouTube:** an API key in Secret Manager as `youtube-api-key` (discovery only).
 4. **Vimeo:** an API token, to list creator-enabled downloads (Neb Motion Abstract Geometry, Beeple).
 5. **VJs TV:** your review of the licence and the delivery link. **Mantissa:** the creator's current grant.

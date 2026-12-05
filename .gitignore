@@ -1,0 +1,8 @@
+
+# Acquired creator visuals: licences forbid making the files available online (e.g. Neb Motion terms).
+# Only CLUB66's own generated clips (c66-*) belong in this public repository.
+platform/engine/assets/visuals/clips/*
+!platform/engine/assets/visuals/clips/c66-*
+platform/engine/assets/visuals/previews/
+platform/engine/assets/visuals/acquisition.jsonl
+platform/engine/assets/visuals/discovery.json
