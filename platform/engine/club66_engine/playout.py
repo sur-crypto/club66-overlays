@@ -51,6 +51,13 @@ AUDIO_CAPS = "audio/x-raw,rate=48000,channels=2"
 BUS_VIDEO = "video/x-raw,format=I420,width=640,height=360,framerate=30/1,pixel-aspect-ratio=1/1"
 BUS_AUDIO = "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
 STATION_LOOP = "station:loop"
+# Checked at startup so a missing package fails with a clear message, not mid-pipeline.
+REQUIRED_ELEMENTS = [
+    "videotestsrc", "audiotestsrc", "textoverlay", "intervideosink", "intervideosrc", "interaudiosink",
+    "interaudiosrc", "input-selector", "compositor", "videoconvert", "videoscale", "videorate",
+    "audioconvert", "audioresample", "level", "x264enc", "h264parse", "avenc_aac", "aacparse", "flvmux",
+    "valve", "rtmp2sink", "filesink", "srtsrc", "decodebin", "uridecodebin", "pngdec", "imagefreeze",
+]
 
 
 def _sinks(channel: str) -> str:
@@ -490,6 +497,11 @@ def main(argv=None):
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     Gst.init(None)
+    missing = [e for e in REQUIRED_ELEMENTS if Gst.ElementFactory.find(e) is None]
+    if missing:
+        raise SystemExit(
+            "missing GStreamer elements: " + ", ".join(missing) + ". Install: gstreamer1.0-plugins-base "
+            "gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x")
     sources = [safe_source(), station_loop_source(args.station_loop)]
     for spec in args.srt:
         name, port = spec.split("=", 1)

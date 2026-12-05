@@ -38,12 +38,28 @@ gcloud services enable compute.googleapis.com secretmanager.googleapis.com
 
 # ---------------------------------------------------------------- secrets
 say "Secrets"
-if ! have gcloud secrets describe twitch-stream-key; then
+# A Twitch key is one "live_..." token: no spaces, no line breaks, no repeats.
+key_ok() { python3 -c 'import re,sys; k=sys.stdin.read(); sys.exit(0 if re.fullmatch(r"live_[A-Za-z0-9_]{10,120}", k) and k.count("live_") == 1 else 1)'; }
+stored_key_ok() { have gcloud secrets describe twitch-stream-key \
+  && gcloud secrets versions access latest --secret=twitch-stream-key 2>/dev/null | key_ok; }
+if ! stored_key_ok; then
+  have gcloud secrets describe twitch-stream-key && echo "The stored Twitch key is malformed (pasted more than once?). Enter it again."
   echo "Twitch: Creator Dashboard > Settings > Stream > Primary Stream key > Copy"
-  read -rsp "Paste the Twitch stream key, then press Enter (nothing will show): " K; echo
-  [ -n "$K" ] || { echo "empty key"; exit 1; }
-  printf '%s' "$K" | gcloud secrets create twitch-stream-key --replication-policy=automatic --data-file=- >/dev/null
+  for attempt in 1 2 3; do
+    read -rsp "Paste the Twitch stream key ONCE, then press Enter (nothing will show): " K; echo
+    K="$(printf '%s' "$K" | tr -d '[:space:]')"
+    if printf '%s' "$K" | key_ok; then break; fi
+    echo "That doesn't look like one Twitch key (expected a single live_... value). Try again."
+    K=""
+  done
+  [ -n "$K" ] || { unset K; echo "No valid key entered."; exit 1; }
+  if have gcloud secrets describe twitch-stream-key; then
+    printf '%s' "$K" | gcloud secrets versions add twitch-stream-key --data-file=- >/dev/null
+  else
+    printf '%s' "$K" | gcloud secrets create twitch-stream-key --replication-policy=automatic --data-file=- >/dev/null
+  fi
   unset K
+  echo "Twitch key stored."
 fi
 have gcloud secrets describe club66-operator-token || openssl rand -hex 24 | tr -d '\n' \
   | gcloud secrets create club66-operator-token --replication-policy=automatic --data-file=- >/dev/null

@@ -33,7 +33,7 @@ the passphrase, or with a wrong one, are refused.
 Run it:
 
 ```
-sudo apt-get install gstreamer1.0-{tools,plugins-base,plugins-good,plugins-bad,plugins-ugly,libav} \
+sudo apt-get install gstreamer1.0-{tools,plugins-base,plugins-good,plugins-bad,plugins-ugly,libav,x} \
     python3-gi python3-gst-1.0 ffmpeg
 pip install numpy
 node engine/tools/render_overlay.mjs ../club66-lower-third.html /tmp/g1/lower-third.png --text "DJ Name=TEST"
