@@ -37,7 +37,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -469,3 +469,25 @@ def test_submit_page_csp_allows_only_storage(senv):
     rid = verified(client, outbox)
     r = client.get(f"/me/registrations/{rid}/submit")
     assert r.status_code == 200 and "connect-src 'self'" in r.headers["content-security-policy"]
+
+
+def test_uploads_are_checked_automatically(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    wav = store.root.parent / "quiet.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:sample_rate=48000:duration=20,volume=-14dB",
+                    "-ac", "1", str(wav)], check=True)
+    data = wav.read_bytes()
+    r, tok = start(client, rid, kind="recording", filename="mix.wav", size=len(data), rights_live=True)
+    upload_chunks(client, r.json()["url"], data, 1 << 20)
+    client.post(f"/me/uploads/{r.json()['id']}/complete", headers={"x-csrf": tok})
+    assert "Checking it now" in client.get(f"/me/registrations/{rid}/submit").text
+    assert client.app.state.run_checks() == 1 and client.app.state.run_checks() == 0      # once only
+    u = rows(pg, "SELECT check_status, check_problems, check_facts FROM upload")[0]
+    assert u["check_status"] == "warn" and any("mono" in p for p in u["check_problems"]) and u["check_facts"]["channels"] == 1
+    m, = mails(outbox, "kerri@example.com", "About your recording")
+    assert "mono" in m["text"] and "intentional" in m["text"]
+    assert len(mails(outbox, STAFF, "Check warn")) == 1
+    page = client.get(f"/me/registrations/{rid}/submit").text
+    assert "Our automatic check found" in page and "mono" in page

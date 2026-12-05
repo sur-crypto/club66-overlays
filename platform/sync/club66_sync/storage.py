@@ -80,6 +80,11 @@ class GCSStorage:
         return {"size": int(d["size"]), "md5": d.get("md5Hash"), "crc32c": d.get("crc32c"),
                 "content_type": d.get("contentType")}
 
+    def reader(self, name: str) -> tuple[str, str]:
+        """URL and short-lived bearer token for reading the object in place (ffprobe/ffmpeg)."""
+        return (f"{self.API}/storage/v1/b/{self.bucket}/o/{urllib.parse.quote(name, safe='')}?alt=media",
+                self._auth())
+
     def staff_url(self, name: str) -> str:
         # Opens with the staff member's own Google sign-in (project owners/viewers); never public.
         return f"https://storage.cloud.google.com/{self.bucket}/{urllib.parse.quote(name)}"
@@ -141,6 +146,9 @@ class LocalStorage:
         import hashlib
         return {"size": p.stat().st_size, "md5": base64.b64encode(hashlib.md5(p.read_bytes()).digest()).decode(),
                 "crc32c": None, "content_type": None}
+
+    def reader(self, name: str) -> tuple[str, None]:
+        return str(self.path(name)), None
 
     def staff_url(self, name: str) -> str:
         return f"{self.base_url}/staff/dev-file/{urllib.parse.quote(name)}"

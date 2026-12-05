@@ -24,7 +24,7 @@ fi
 # 2. Packages: Ubuntu's own builds, nothing from pip.
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
-  postgresql caddy curl ca-certificates \
+  postgresql caddy curl ca-certificates ffmpeg \
   python3 python3-fastapi python3-uvicorn python3-psycopg python3-jinja2 python3-multipart
 
 # 3. Service user, settings, database.

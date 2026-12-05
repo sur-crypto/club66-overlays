@@ -13,6 +13,8 @@
   .sub a { font-size:13px; }
   .rv { font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3); margin-left:4px; }
   .rv-approved { color:var(--green); } .rv-rejected { color:var(--red); }
+  .chk { margin:4px 0; } .chk ul { margin:4px 0 0 16px; padding:0; }
+  .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--red); }
   .sub .act input[type=text] { font-size:13px; padding:4px 2px; }
   .counts { display:flex; gap:22px; flex-wrap:wrap; margin:8px 0 26px; }
   .counts b { display:block; font-size:24px; font-weight:300; color:var(--ink); }
@@ -49,6 +51,8 @@
       <div class="sub">
         <a href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }}</a>
         <span class="small">{{ f.filename }} · {{ f.size_bytes | bytes }}{% if f.kind == 'recording' %} · may air{% if f.rights_archive %}, archive{% endif %}{% if f.rights_publish %}, publish{% endif %}{% endif %}</span>
+        <div class="small chk chk-{{ f.check_status or 'pending' }}">Check: {{ f.check_status or 'running' }}{% if f.check_facts and f.check_facts.lufs is not none %} · {{ f.check_facts.lufs }} LUFS{% endif %}{% if f.check_facts and f.check_facts.duration_s %} · {{ (f.check_facts.duration_s / 60) | round(1) }} min{% endif %}
+          {% if f.check_problems %}<ul>{% for p in f.check_problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div>
         <form class="act" method="post" action="/staff/submissions/{{ f.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           {% for field, name in [('technical', 'Sound'), ('rights', 'Rights')] %}

@@ -24,6 +24,14 @@
   {% set have = subs.get(kind) %}
   <div class="have" {% if not have %}hidden{% endif %}>
     <div class="status s-confirmed"><span class="dot"></span><span class="have-text">{% if have %}Received: {{ have.filename }} · {{ have.size_bytes | bytes }}{% endif %}</span></div>
+    {% if have and have.check_status in ('warn', 'fail') %}
+      <div class="small" style="margin-top:8px;color:{{ 'var(--red)' if have.check_status == 'fail' else 'var(--amber)' }}">Our automatic check found:
+        <ul style="margin:6px 0 0 18px;padding:0">{% for p in have.check_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+    {% elif have and have.check_status == 'ok' %}
+      <p class="small" style="margin-top:8px">Checked: no technical problems found{% if have.check_facts and have.check_facts.duration_s %} · {{ (have.check_facts.duration_s / 60) | round | int }} min{% endif %}.</p>
+    {% elif have and not have.check_status %}
+      <p class="small" style="margin-top:8px">Checking it now; we'll email you if anything needs changing.</p>
+    {% endif %}
     {% if have and (have.technical_status == 'rejected' or have.rights_status == 'rejected') %}
       <p class="small" style="margin-top:8px;color:var(--amber)">We need a new version{% if have.review_note %}: {{ have.review_note }}{% endif %}</p>
     {% elif have and have.technical_status == 'approved' and have.rights_status == 'approved' %}

@@ -158,7 +158,8 @@ def fmt_day_pt(dt: datetime) -> str:
 
 
 def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
-               secure_cookies: bool = True, signup_limit: tuple[int, int] = (8, 3600), storage=None) -> FastAPI:
+               secure_cookies: bool = True, signup_limit: tuple[int, int] = (8, 3600), storage=None,
+               check_interval_s: float = 0) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
@@ -668,6 +669,61 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return RedirectResponse(f"/me/registrations/{rid}/submit?saved=tracklist" + ("-partial" if bad else ""),
                                 status_code=303)
 
+    # ------------------------------------------------------------------ automatic checks (brief 05)
+    def run_pending_checks(limit: int = 5) -> int:
+        """Check uploads that arrived and have not been checked yet. Returns how many were checked."""
+        from .checks import check
+        if storage is None:
+            return 0
+        done = 0
+        with db() as c:
+            todo = c.execute("SELECT u.*, r.requested_minutes, r.stage_name, r.email, r.id AS rid, e.title FROM upload u "
+                             "JOIN event_registration r ON r.id = u.registration_id JOIN event e ON e.id = r.event_id "
+                             "WHERE u.status = 'received' AND u.check_status IS NULL ORDER BY u.completed_at LIMIT %s",
+                             (limit,)).fetchall()
+        for u in todo:
+            try:
+                src, token = storage.reader(u["object_name"])
+                res = check(u["kind"], src, token, u["requested_minutes"] if u["kind"] == "recording" else None)
+            except Exception as e:                      # recorded and shown; staff can still listen and decide
+                res = {"status": "error", "problems": [f"Automatic check could not run: {str(e)[:200]}"], "facts": {}}
+            with db() as c:
+                c.execute("UPDATE upload SET check_status = %s, check_problems = %s, check_facts = %s, checked_at = now() "
+                          "WHERE id = %s", (res["status"], Jsonb(res["problems"]), Jsonb(res["facts"]), u["id"]))
+                what = "recording" if u["kind"] == "recording" else "artwork"
+                if res["status"] in ("warn", "fail"):
+                    notify(c, f"check:{u['id']}", "upload_check", u["email"],
+                           f"About your {what} for {u['title']}", f"We checked your {what}",
+                           [f"Thanks, {u['stage_name']}. Our automatic check of {u['filename']} found:",
+                            *[f"• {p}" for p in res["problems"]],
+                            ("Please upload a new version from your page." if res["status"] == "fail" else
+                             "If any of this is intentional, there's nothing to do. Otherwise you can upload a new "
+                             "version from your page before the deadline.")],
+                           ("Your CLUB66 page", f"{base_url}/login"), u["rid"])
+                for s_ in sorted(staff):
+                    if res["status"] != "ok":
+                        notify(c, f"staff-check:{u['id']}:{s_}", "staff_upload_check", s_,
+                               f"Check {res['status']}: {u['stage_name']} {what} v{u['version']}",
+                               f"Automatic check: {res['status']}", [f"{u['stage_name']}, {u['filename']}:",
+                                                                     *[f"• {p}" for p in res["problems"]]],
+                               ("Review", f"{base_url}/staff"), u["rid"])
+            done += 1
+        return done
+
+    app.state.run_checks = run_pending_checks
+    if check_interval_s and storage is not None:
+        @app.on_event("startup")
+        def _start_checker():
+            def loop():
+                while True:
+                    try:
+                        if run_pending_checks() == 0:
+                            time.sleep(check_interval_s)
+                    except Exception as e:        # keep the portal serving whatever happens here
+                        print(f"upload checks: {e}", flush=True)
+                        time.sleep(check_interval_s)
+            threading.Thread(target=loop, daemon=True, name="upload-checks").start()
+
     if storage is not None and storage.kind == "local":
         @app.put("/dev-upload/{tok}")
         async def dev_upload(request: Request, tok: str):
@@ -797,6 +853,7 @@ def app_from_env() -> FastAPI:
         staff_emails=os.environ.get("SYNC_STAFF_EMAILS", "").split(","),
         secure_cookies=os.environ.get("SYNC_INSECURE_COOKIES") != "1",
         storage=storage_from_env(),
+        check_interval_s=float(os.environ.get("SYNC_CHECK_INTERVAL_S", "20")),
     )
 
 
