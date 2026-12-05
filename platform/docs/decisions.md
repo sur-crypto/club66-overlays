@@ -78,3 +78,13 @@ itself: 1, 2, 4 ... 30 s apart, at most 10 times in a row (forgotten after a
 minute of good connection), then it waits for an operator. A new connection
 starts with the stream headers and a keyframe. Stop closes the connection and
 the latched stop keeps it closed across restarts until an authorized Resume.
+
+## D-014 Per-artist stream codes, enforced by the engine
+Each confirmed live artist's SRT stream ID is an HMAC of the engine-link secret,
+the registration and a generation number: nothing reusable is stored, and a new
+generation withdraws the old code. The engine's SRT listeners authenticate every
+caller against the hashes and windows the portal sends (connection test, or 2 h
+before the slot to 30 min after). The engine saves the last hashes and enforces
+expiry by its own clock, so a portal outage never interrupts an allowed artist;
+a withdrawn or expired code's connection is dropped. The shared passphrase still
+encrypts the link. Without a portal link the engine behaves as before.

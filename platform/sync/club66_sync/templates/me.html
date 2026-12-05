@@ -31,7 +31,10 @@
     <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Optional' }}</dd>
     <dt>Tracklist</dt><dd>{{ (r.tracklist | length) ~ ' tracks' if r.tracklist else 'Not added yet' }}</dd>
   </dl>
-  <a class="btn sm" href="/me/registrations/{{ r.id }}/submit" style="margin-top:14px">{{ 'Send your recording' if r.format in recorded and not sb.recording else 'Files and tracklist' }}</a>
+  {% if r.format in live_formats and r.status == 'confirmed' %}
+  <a class="btn sm" href="/me/registrations/{{ r.id }}/live" style="margin-top:14px;margin-right:8px">Green room</a>
+  {% endif %}
+  <a class="btn sm{{ ' ghost' if r.format in live_formats and r.status == 'confirmed' else '' }}" href="/me/registrations/{{ r.id }}/submit" style="margin-top:14px">{{ 'Send your recording' if r.format in recorded and not sb.recording else 'Files and tracklist' }}</a>
   {% endif %}
   {% if r.status != 'withdrawn' %}
   <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px">

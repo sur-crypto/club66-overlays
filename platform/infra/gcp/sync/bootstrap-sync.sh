@@ -48,6 +48,20 @@ have gcloud storage buckets describe "gs://$BUCKET" || gcloud storage buckets cr
   --location="$REGION" --uniform-bucket-level-access --public-access-prevention
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$SA" \
   --role=roles/storage.objectCreator >/dev/null
+# Engine link: one shared secret lets the engine fetch allowed artist codes and report what it receives.
+have gcloud secrets describe club66-engine-link \
+  || openssl rand -hex 32 | tr -d '\n' | gcloud secrets create club66-engine-link --replication-policy=automatic --data-file=- >/dev/null
+gcloud secrets add-iam-policy-binding club66-engine-link --member="serviceAccount:$SA" \
+  --role=roles/secretmanager.secretAccessor >/dev/null
+ENGINE_SA="club66-engine@${PROJECT}.iam.gserviceaccount.com"
+if have gcloud iam service-accounts describe "$ENGINE_SA"; then
+  gcloud secrets add-iam-policy-binding club66-engine-link --member="serviceAccount:$ENGINE_SA" \
+    --role=roles/secretmanager.secretAccessor >/dev/null
+fi
+# Confirmed live artists see the SRT passphrase in their green room, so the portal may read it.
+have gcloud secrets describe club66-srt-passphrase && gcloud secrets add-iam-policy-binding club66-srt-passphrase \
+  --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor >/dev/null
+ENGINE_HOST="$(gcloud compute addresses describe club66-engine-ip --region="$REGION" --format='value(address)' 2>/dev/null || true)"
 # Artists' recordings and artwork: private, uploaded straight from their browsers (only from the portal's origin).
 SUBS="${PROJECT}-sync-submissions"
 have gcloud storage buckets describe "gs://$SUBS" || gcloud storage buckets create "gs://$SUBS" \
@@ -77,17 +91,19 @@ say "Install portal"
 remote "set -e
 sudo apt-get update -qq && sudo apt-get install -y -qq git >/dev/null
 sudo test -d /opt/club66/.git || sudo git clone -q --branch '$BRANCH' '$REPO' /opt/club66
-sudo bash /opt/club66/platform/infra/gcp/sync/install-sync.sh '$BRANCH' '$STAFF' '$BUCKET' '$SUBS'"
+sudo bash /opt/club66/platform/infra/gcp/sync/install-sync.sh '$BRANCH' '$STAFF' '$BUCKET' '$SUBS' '$ENGINE_HOST'"
 
 say "Done"
 cat <<MSG
 1. DNS and email: done above (or add the printed records by hand). HTTPS starts by itself a few
    minutes after sync.club66.tv points at $IP; Resend verifies club66.tv on its own once its
    records are live (Resend > Domains shows Verified).
-2. If you made a Netlify token for this, delete it: Netlify > User settings > Applications.
-3. Artists' files land in the private bucket $SUBS. Staff open them from the staff page
+2. Live artists: run the engine setup (or update) afterwards, so the engine picks up the portal link
+   and artists connect with their own codes from their green room.
+3. If you made a Netlify token for this, delete it: Netlify > User settings > Applications.
+4. Artists' files land in the private bucket $SUBS. Staff open them from the staff page
    (Google sign-in with access to this project).
-4. Test: open https://sync.club66.tv/join/2026-12-18 on your phone, sign up, confirm the email.
+5. Test: open https://sync.club66.tv/join/2026-12-18 on your phone, sign up, confirm the email.
    Staff view: https://sync.club66.tv/staff (sign in with a staff email).
 Server address: $IP
 MSG

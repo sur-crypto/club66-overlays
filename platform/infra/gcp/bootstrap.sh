@@ -78,6 +78,11 @@ for s in twitch-stream-key club66-operator-token club66-srt-passphrase; do
     --role=roles/secretmanager.secretAccessor >/dev/null
 done
 echo "$SA can read the three secrets"
+# The Artist Sync portal's link secret, if the portal is set up (per-artist codes, green room).
+if have gcloud secrets describe club66-engine-link; then
+  gcloud secrets add-iam-policy-binding club66-engine-link --member="serviceAccount:$SA" \
+    --role=roles/secretmanager.secretAccessor >/dev/null && echo "$SA can read the portal link secret"
+fi
 
 # ---------------------------------------------------------------- network
 say "Network"

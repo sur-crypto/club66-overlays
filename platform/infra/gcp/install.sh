@@ -39,6 +39,8 @@ ln -sf /opt/club66/platform/infra/gcp/c66 /usr/local/bin/c66
 
 install -d /etc/club66
 [ -f /etc/club66/engine.env ] || install -m 0644 /opt/club66/platform/infra/gcp/engine.env.example /etc/club66/engine.env
+# Settings added since this server was first set up (kept if already present):
+grep -q '^CLUB66_PORTAL_URL=' /etc/club66/engine.env || printf '\n# Artist Sync portal link (per-artist codes)\nCLUB66_PORTAL_URL=https://sync.club66.tv\n' >> /etc/club66/engine.env
 install -m 0644 /opt/club66/platform/infra/gcp/club66-engine.service /etc/systemd/system/club66-engine.service
 systemctl daemon-reload
 

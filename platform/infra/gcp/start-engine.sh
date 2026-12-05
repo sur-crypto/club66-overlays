@@ -27,6 +27,18 @@ CLUB66_OUTPUT="${TWITCH_SCHEME:-rtmps}://${TWITCH_INGEST:-ingest.global-contribu
 unset key
 export CLUB66_OPERATOR_TOKEN CLUB66_SRT_PASSPHRASE CLUB66_OUTPUT
 
+# Per-artist codes via the Artist Sync portal, when it is set up.
+if [ -n "${CLUB66_PORTAL_URL:-}" ]; then
+  CLUB66_LINK_TOKEN="$(club66_secret club66-engine-link 2>/dev/null || true)"
+  if [ -n "$CLUB66_LINK_TOKEN" ]; then
+    export CLUB66_LINK_TOKEN CLUB66_PORTAL_URL
+    echo "Artist access: per-artist codes from $CLUB66_PORTAL_URL"
+  else
+    unset CLUB66_PORTAL_URL CLUB66_LINK_TOKEN
+    echo "Artist access: shared passphrase (portal link secret not available yet)"
+  fi
+fi
+
 cd "$here/../../engine"
 # shellcheck disable=SC2086  # CLUB66_ENGINE_ARGS is intentionally word-split
 exec /usr/bin/python3 -m club66_engine.playout \

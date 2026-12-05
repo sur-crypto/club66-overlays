@@ -37,7 +37,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -491,3 +491,113 @@ def test_uploads_are_checked_automatically(senv):
     assert len(mails(outbox, STAFF, "Check warn")) == 1
     page = client.get(f"/me/registrations/{rid}/submit").text
     assert "Our automatic check found" in page and "mono" in page
+
+
+# ------------------------------------------------------------------ live connections (spec 04)
+import hashlib  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+LINK = "link-secret-for-tests"
+from zoneinfo import ZoneInfo  # noqa: E402
+PT_ZONE = ZoneInfo("America/Los_Angeles")
+
+
+@pytest.fixture()
+def lenv(env, tmp_path):
+    _, outbox, pg = env
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, signup_limit=(50, 3600), link_token=LINK, engine_host="34.1.2.3",
+                     srt_passphrase="passphrase-123")
+    c = TestClient(app)
+    c.app.state.pg = pg
+    return c, outbox, pg
+
+
+def staff_of(client, outbox):
+    s = TestClient(client.app)
+    s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
+    s.get(link(mails(outbox, STAFF, "staff sign-in")[-1], "session"))
+    return s
+
+
+def telemetry(client, body, token=LINK):
+    return client.post("/engine/telemetry", json=body, headers={"Authorization": f"Bearer {token}"})
+
+
+def code_in(page):
+    return re.search(r"streamid=(c66-[0-9a-f]{32})", page).group(1)
+
+
+def test_live_artist_gets_own_code_windows_and_green_room(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": slot})
+    # No input yet: no code, nothing for the engine.
+    assert "streamid=" not in client.get(f"/me/registrations/{rid}/live").text
+    assert telemetry(client, {"inputs": {}}).json()["grants"] == {}
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})
+    page = client.get(f"/me/registrations/{rid}/live").text
+    code = code_in(page)
+    assert "srt://34.1.2.3:9001?streamid=" in page and "passphrase=passphrase-123" in page
+    g = telemetry(client, {"inputs": {}}).json()["grants"]
+    assert list(g) == ["live/artist-a"] and g["live/artist-a"][0]["sha256"] == hashlib.sha256(code.encode()).hexdigest()
+    now = datetime.now(timezone.utc).timestamp()
+    assert g["live/artist-a"][0]["from"] <= now < g["live/artist-a"][0]["until"]      # within 2 h of the slot
+    # The engine reports this artist connected and on air.
+    h = hashlib.sha256(code.encode()).hexdigest()
+    telemetry(client, {"connected": {"live/artist-a": h}, "on_air": {"video": "live/artist-a", "audio": "live/artist-a", "stopped": False},
+                       "inputs": {"live/artist-a": {"video_age_s": 0.03, "audio_age_s": 0.02, "level_db": [-14.0, -15.0],
+                                                     "video": {"width": 1920, "height": 1080, "fps": 30}}}})
+    st = client.get(f"/me/registrations/{rid}/live/status").json()
+    assert st["engine"] and st["connected"] and st["receiving"] and st["on_air"] and st["video"]["height"] == 1080
+    # A new code withdraws the old one.
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "newcode"})
+    code2 = code_in(client.get(f"/me/registrations/{rid}/live").text)
+    g2 = telemetry(client, {"inputs": {}}).json()["grants"]["live/artist-a"]
+    assert code2 != code and [x["sha256"] for x in g2] == [hashlib.sha256(code2.encode()).hexdigest()]
+    assert client.get(f"/me/registrations/{rid}/live/status").json()["connected"] is False
+
+
+def test_engine_endpoint_needs_the_link_secret(lenv):
+    client, outbox, pg = lenv
+    assert telemetry(client, {}, token="wrong").status_code == 401
+    assert client.post("/engine/telemetry", json={}).status_code == 401
+
+
+def test_connection_test_window_cues_and_acknowledgement(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    assert telemetry(client, {}).json()["grants"] == {}                 # registered, no slot, no test: closed
+    client.post(f"/me/registrations/{rid}/live/test-request", data={"csrf": csrf(client, "/me")})
+    assert len(mails(outbox, STAFF, "Connection test requested")) == 1
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
+    assert len(mails(outbox, "kerri@example.com", "connection test is open")) == 1
+    g = telemetry(client, {}).json()["grants"]["live/artist-b"]
+    assert len(g) == 1 and g[0]["until"] - datetime.now(timezone.utc).timestamp() > 7000
+    assert "9002" in client.get(f"/me/registrations/{rid}/live").text
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:standby"})
+    st = client.get(f"/me/registrations/{rid}/live/status").json()
+    assert st["cue"]["name"] == "standby" and st["cue"]["needs_ack"]
+    client.post(f"/me/registrations/{rid}/live/ack", data={"csrf": csrf(client, "/me")})
+    assert not client.get(f"/me/registrations/{rid}/live/status").json()["cue"]["needs_ack"]
+    assert "acknowledged" in s.get("/staff").text
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test_end"})
+    assert telemetry(client, {}).json()["grants"] == {}
+
+
+def test_green_room_is_private_and_live_only(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    other = TestClient(client.app)
+    signup(other, email="honey@example.com", name="Honey", fmt="prerecorded_mix")
+    other.get(link(mails(outbox, "honey@example.com")[0], "verify"))
+    assert other.get(f"/me/registrations/{rid}/live", follow_redirects=False).status_code == 303
+    assert other.get(f"/me/registrations/{rid}/live/status").status_code == 403
+    own = str(rows(pg, "SELECT id FROM event_registration WHERE email = 'honey@example.com'")[0]["id"])
+    assert other.get(f"/me/registrations/{own}/live", follow_redirects=False).status_code == 303    # recorded set: no green room

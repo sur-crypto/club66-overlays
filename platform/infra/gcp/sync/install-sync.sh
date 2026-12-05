@@ -6,6 +6,7 @@ BRANCH="${1:-claude/club66-broadcast-platform-npwhhj}"
 STAFF="${2:-}"
 BUCKET="${3:-}"
 SUBS="${4:-}"
+ENGINE_HOST="${5:-}"
 REPO="https://github.com/sur-crypto/club66-overlays"
 export DEBIAN_FRONTEND=noninteractive
 
@@ -18,7 +19,7 @@ if [ -z "${CLUB66_INSTALL_UPDATED:-}" ]; then
   else
     git clone -q --branch "$BRANCH" "$REPO" /opt/club66
   fi
-  CLUB66_INSTALL_UPDATED=1 exec bash /opt/club66/platform/infra/gcp/sync/install-sync.sh "$BRANCH" "$STAFF" "$BUCKET" "$SUBS"
+  CLUB66_INSTALL_UPDATED=1 exec bash /opt/club66/platform/infra/gcp/sync/install-sync.sh "$BRANCH" "$STAFF" "$BUCKET" "$SUBS" "$ENGINE_HOST"
 fi
 
 # 2. Packages: Ubuntu's own builds, nothing from pip.
@@ -35,6 +36,8 @@ install -d /etc/club66 /var/backups
 [ -n "$BUCKET" ] && sed -i "s|^SYNC_BACKUP_BUCKET=.*|SYNC_BACKUP_BUCKET=$BUCKET|" /etc/club66/sync.env
 grep -q '^SYNC_SUBMISSIONS_BUCKET=' /etc/club66/sync.env || echo 'SYNC_SUBMISSIONS_BUCKET=' >> /etc/club66/sync.env
 [ -n "$SUBS" ] && sed -i "s|^SYNC_SUBMISSIONS_BUCKET=.*|SYNC_SUBMISSIONS_BUCKET=$SUBS|" /etc/club66/sync.env
+grep -q '^SYNC_ENGINE_HOST=' /etc/club66/sync.env || echo 'SYNC_ENGINE_HOST=' >> /etc/club66/sync.env
+[ -n "$ENGINE_HOST" ] && sed -i "s|^SYNC_ENGINE_HOST=.*|SYNC_ENGINE_HOST=$ENGINE_HOST|" /etc/club66/sync.env
 systemctl enable --now postgresql >/dev/null
 bash /opt/club66/platform/infra/gcp/sync/migrate.sh
 

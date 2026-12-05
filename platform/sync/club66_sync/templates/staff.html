@@ -39,7 +39,7 @@
   <thead><tr><th>Artist</th><th>Contribution</th><th>Availability / notes</th><th>Status</th><th>Action</th></tr></thead>
   <tbody>
   {% for r in regs %}
-  <tr>
+  <tr id="r-{{ r.id }}">
     <td class="name">{{ r.stage_name }}<div class="small">{{ r.email }}{% if r.city %} &middot; {{ r.city }}{% endif %}{% if r.timezone %} &middot; {{ r.timezone }}{% endif %}</div>
       {% if r.social_link %}<div class="small"><a href="{{ r.social_link }}" rel="noopener noreferrer" target="_blank">{{ r.social_link }}</a></div>{% endif %}</td>
     <td>{{ formats[r.format] }}<div class="small">{{ r.requested_minutes }} min{% if r.genres %} &middot; {{ r.genres | join(', ') }}{% endif %}</div>
@@ -47,6 +47,34 @@
       {% if r.visuals == 'own_vj' %}<div class="small vjnom">Nominated VJ: {{ r.vj_name or 'name not given' }}{% if r.vj_email %} &middot; {{ r.vj_email }}{% endif %} &middot; not approved</div>{% endif %}</td>
     <td>{{ r.availability or '' }}{% if r.notes %}<div class="small">{{ r.notes }}</div>{% endif %}
       {% if r.tracklist %}<div class="small">Tracklist · {{ r.tracklist | length }} tracks</div>{% endif %}
+      {% if r.format in live_formats and r.status in ('confirmed', 'registered') %}
+      <div class="sub live">
+        {% set ls = live.get(r.id) %}
+        <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <span class="rv">Live</span>
+          {% for sid, name in inputs.items() %}<button class="btn sm {{ '' if r.ingest_input == sid else 'ghost' }}" name="action" value="input:{{ sid }}" type="submit">{{ name }}</button>{% endfor %}
+          {% if r.ingest_input %}
+            {% if r.test_until and ls and ls.window == 'test' %}<button class="btn sm ghost" name="action" value="test_end" type="submit">End test</button>
+            {% else %}<button class="btn sm ghost" name="action" value="test" type="submit">Open test (2 h){% if r.test_requested_at %} · requested{% endif %}</button>{% endif %}
+            <button class="btn sm {{ '' if r.soundcheck == 'passed' else 'ghost' }}" name="action" value="soundcheck:{{ 'reset' if r.soundcheck == 'passed' else 'passed' }}" type="submit">Soundcheck {{ 'passed' if r.soundcheck == 'passed' else 'OK?' }}</button>
+            <button class="btn sm danger" name="action" value="newcode" type="submit" onclick="return confirm('Give this artist a new code? The old one stops working at once.')">New code</button>
+          {% endif %}
+        </form>
+        {% if ls %}
+        <div class="small chk {{ 'chk-ok' if ls.receiving else ('chk-warn' if ls.connected else '') }}">
+          {% if not ls.engine %}Engine not reporting{% elif ls.on_air %}ON AIR · receiving{% elif ls.receiving %}Connected · receiving{% elif ls.connected %}Connected · no signal{% elif ls.window %}Not connected · open ({{ ls.window }}){% else %}Not connected · closed{% endif %}
+          {% if ls.video %} · {{ ls.video.width }}×{{ ls.video.height }}{% endif %}{% if ls.level_db %} · {{ ls.level_db | max | round | int }} dB{% endif %}
+        </div>
+        <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live" style="margin-top:6px">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}<button class="btn sm {{ '' if r.cue == name else 'ghost' }}" name="action" value="cue:{{ name }}" type="submit">{{ name | replace('_', ' ') }}</button>{% endfor %}
+          {% if r.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear</button>
+          <span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
       {% for f in subs.get(r.id, []) %}
       <div class="sub">
         <a href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }}</a>

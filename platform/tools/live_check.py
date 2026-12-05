@@ -1,0 +1,151 @@
+"""Per-artist live access, end to end: the real engine linked to the real portal, with SRT encoders.
+
+    python3 platform/tools/live_check.py /tmp/c66-live-check
+
+Starts a throwaway PostgreSQL, the Artist Sync portal and the engine (linked with a shared
+secret), creates a confirmed live artist on input A, and checks: a wrong code is refused;
+the artist's own code is received, and the artist's green room shows it; a new code withdraws
+the old one and the engine drops that connection; with the portal down, an artist whose code
+the engine already holds can still connect (a portal outage must not stop the show).
+Needs PostgreSQL 16, the engine's GStreamer packages and the portal's Python packages.
+"""
+import hashlib, json, os, secrets, signal, subprocess, sys, tempfile, time, urllib.request, uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = Path(sys.argv[1]).resolve()
+WORK.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(ROOT / "sync"))
+from club66_sync.live import stream_code  # noqa: E402
+
+PG = "/usr/lib/postgresql/16/bin"
+LINK, PASS = "live-check-link-secret", "live-check-passphrase"
+PORTAL, ENGINE = 8093, 8715
+SRT_A, SRT_B = 9311, 9312
+ok = True
+
+
+def check(name, cond, detail=""):
+    global ok
+    ok &= bool(cond)
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""), flush=True)
+
+
+def wait(fn, timeout, step=0.3):
+    t = time.time()
+    while time.time() - t < timeout:
+        try:
+            v = fn()
+            if v:
+                return v
+        except Exception:
+            pass
+        time.sleep(step)
+    return None
+
+
+def get(url, headers=None):
+    return json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=3).read())
+
+
+def encoder(stream_id, port=SRT_A, seconds=60):
+    return subprocess.Popen([
+        "gst-launch-1.0", "-q", "videotestsrc", "is-live=true", "!", "video/x-raw,width=640,height=360,framerate=30/1", "!",
+        "x264enc", "tune=zerolatency", "speed-preset=ultrafast", "bitrate=600", "key-int-max=30", "!",
+        "h264parse", "config-interval=-1", "!", "queue", "!", "mux.",
+        "audiotestsrc", "is-live=true", "wave=sine", "volume=0.3", "!", "audioconvert", "!", "avenc_aac", "!", "queue", "!", "mux.",
+        "mpegtsmux", "name=mux", "alignment=7", "!",
+        "srtsink", f"uri=srt://127.0.0.1:{port}?streamid={stream_id}&passphrase={PASS}&pbkeylen=16", "latency=200"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# --- database
+d = Path(tempfile.mkdtemp(prefix="c66live"))
+subprocess.run(["chown", "postgres", str(d)], check=True)
+su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
+su(f"{PG}/initdb -D {d}/data -A trust")
+su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5494 -c listen_addresses=' -l {d}/log -w start")
+for f in [ROOT / "db" / "schema.sql", *sorted((ROOT / "db").glob("0*.sql"))]:
+    (d / f.name).write_bytes(f.read_bytes()); subprocess.run(["chown", "postgres", str(d / f.name)], check=True)
+    su(f"psql -h {d} -p 5494 -v ON_ERROR_STOP=1 -q -f {d}/{f.name} postgres")
+DSN = f"host={d} port=5494 user=postgres dbname=postgres"
+import psycopg  # noqa: E402
+with psycopg.connect(DSN, autocommit=True) as c:
+    ev = c.execute("SELECT id FROM event LIMIT 1").fetchone()[0]
+    rid = c.execute("INSERT INTO event_registration (event_id, email, stage_name, format, requested_minutes, status, "
+                    "verified_at, slot_starts_at, ingest_input) VALUES (%s, 'dj@example.com', 'Test DJ', 'live_av_set', 60, "
+                    "'confirmed', now(), now() + interval '1 hour', 'live/artist-a') RETURNING id", (ev,)).fetchone()[0]
+    session = secrets.token_urlsafe(24)
+    c.execute("INSERT INTO web_session (token_hash, kind, email, expires_at) VALUES (%s, 'artist', 'dj@example.com', now() + interval '1 hour')",
+              (hashlib.sha256(session.encode()).digest(),))
+code1 = stream_code(LINK, rid, 1)
+
+procs = []
+try:
+    portal_env = {**os.environ, "SYNC_DATABASE_URL": DSN, "SYNC_OUTBOX": str(WORK / "outbox"), "SYNC_BASE_URL": f"http://127.0.0.1:{PORTAL}",
+                  "SYNC_STAFF_EMAILS": "staff@example.com", "SYNC_INSECURE_COOKIES": "1", "SYNC_LINK_TOKEN": LINK,
+                  "SYNC_ENGINE_HOST": "127.0.0.1", "SYNC_SRT_PASSPHRASE": PASS, "SYNC_CHECK_INTERVAL_S": "0"}
+    portal = subprocess.Popen([sys.executable, "-m", "uvicorn", "--factory", "club66_sync.app:app_from_env", "--host", "127.0.0.1",
+                               "--port", str(PORTAL)], cwd=ROOT / "sync", env=portal_env,
+                              stdout=open(WORK / "portal.log", "w"), stderr=subprocess.STDOUT)
+    procs.append(portal)
+    (WORK / "state").mkdir(exist_ok=True)
+    for f in (WORK / "state").glob("*"):
+        f.unlink()
+    eng = subprocess.Popen(["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(WORK / "out.flv"),
+                            "--port", str(ENGINE), "--preset", "ultrafast", "--srt", f"artist-a={SRT_A}", "--srt", f"artist-b={SRT_B}",
+                            "--state-dir", str(WORK / "state"), "--portal-url", f"http://127.0.0.1:{PORTAL}"],
+                           cwd=ROOT / "engine", env={**os.environ, "CLUB66_OPERATOR_TOKEN": "t", "CLUB66_SRT_PASSPHRASE": PASS,
+                                                     "CLUB66_LINK_TOKEN": LINK},
+                           stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
+    procs.append(eng)
+    E = f"http://127.0.0.1:{ENGINE}"
+    st = wait(lambda: (s := get(E + "/state"))["access"]["portal"]["connected"] and s, 30)
+    check("engine linked to the portal, per-artist codes on", st and st["access"]["mode"] == "per-artist codes")
+
+    bad = encoder("c66-" + "0" * 32)
+    time.sleep(5)
+    s = get(E + "/state")
+    check("wrong code refused", s["access"]["refused"].get("live/artist-a", 0) > 0 and s["sources"]["live/artist-a"]["video_age_s"] is None,
+          s["access"]["refused"])
+    bad.kill(); bad.wait()
+
+    good = encoder(code1)
+    s = wait(lambda: (x := get(E + "/state"))["sources"]["live/artist-a"]["video_age_s"] is not None and
+             x["sources"]["live/artist-a"]["video_age_s"] < 1 and x, 20)
+    check("the artist's own code is received", bool(s))
+    gr = lambda: get(f"http://127.0.0.1:{PORTAL}/me/registrations/{rid}/live/status", {"Cookie": f"c66_s={session}"})
+    g = wait(lambda: (x := gr())["receiving"] and x["level_db"] and x, 15)
+    check("green room shows engine truth", g and g["connected"] and g["video"]["height"] == 360 and g["level_db"], g)
+    urllib.request.urlopen(urllib.request.Request(E + "/command", method="POST", headers={"Authorization": "Bearer t",
+        "Content-Type": "application/json"}, data=json.dumps({"op": "take_source", "source": "live/artist-a", "actor": "check",
+        "idempotency_key": str(uuid.uuid4())}).encode()), timeout=3)
+    check("green room shows on air", wait(lambda: gr()["on_air"], 8))
+
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("UPDATE event_registration SET ingest_generation = 2 WHERE id = %s", (rid,))
+    dropped = wait(lambda: get(E + "/state")["access"]["connected"].get("live/artist-a") is None, 15)
+    check("new code withdraws the old one: connection dropped", bool(dropped))
+    time.sleep(3)
+    check("old code no longer received", (get(E + "/state")["sources"]["live/artist-a"]["video_age_s"] or 99) > 2)
+    good.kill(); good.wait()
+
+    portal.send_signal(signal.SIGTERM); portal.wait(10)
+    check("engine notices the portal is down", wait(lambda: not get(E + "/state")["access"]["portal"]["connected"], 20))
+    code2 = stream_code(LINK, rid, 2)
+    again = encoder(code2)
+    s = wait(lambda: (x := get(E + "/state"))["sources"]["live/artist-a"]["video_age_s"] is not None and
+             x["sources"]["live/artist-a"]["video_age_s"] < 1 and x, 20)
+    check("portal down: an allowed artist still connects", bool(s))
+    again.kill()
+    check("engine never fatal", eng.poll() is None)
+    log = (WORK / "engine.log").read_text()
+    check("codes never logged", code1 not in log and code2 not in log)
+finally:
+    for p in procs:
+        if p.poll() is None:
+            p.terminate()
+            p.wait(10)
+    su(f"{PG}/pg_ctl -D {d}/data stop")
+print("ALL PASS" if ok else "SOME FAILED")
+sys.exit(0 if ok else 1)

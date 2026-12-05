@@ -1,0 +1,223 @@
+"""Live connections, connection tests, green room and producer cues (spec 04).
+
+Each confirmed live artist gets their own stream code for the input staff assign them.
+The code is derived (HMAC) from the engine-link secret, the registration and a generation
+number, so nothing reusable is stored; a new generation withdraws the old code at once.
+The engine receives only SHA-256 hashes with the windows in which each code works:
+- a connection test window that staff open (2 hours), and
+- the show window: 2 hours before the artist's slot until 30 minutes after it ends.
+
+The engine reports what it actually receives every couple of seconds (POST /engine/telemetry,
+authenticated with the same secret); the artist's green room shows that, plus on-air state
+and the producer's cues. Critical cues ask the artist to acknowledge them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+import secrets
+import time
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+from fastapi import Form, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+
+LIVE_FORMATS = {"live_av_set", "live_audio_set"}
+INPUTS = {"live/artist-a": 9001, "live/artist-b": 9002}
+INPUT_LABEL = {"live/artist-a": "Input A", "live/artist-b": "Input B"}
+TEST_WINDOW = timedelta(hours=2)
+BEFORE_SLOT, AFTER_SLOT = timedelta(hours=2), timedelta(minutes=30)
+CUES = {  # name: (artist-facing text, needs acknowledgement)
+    "connect": ("Please connect now.", False),
+    "soundcheck": ("Soundcheck: play something at your normal level.", False),
+    "standby": ("Standby: you're next.", True),
+    "60s": ("60 seconds to air.", True),
+    "on_air": ("You're on air.", False),
+    "5min": ("Five minutes remaining.", True),
+    "extend": ("Keep going: we're extending your set.", False),
+    "wrap": ("Please wrap up now.", True),
+    "complete": ("Thank you, that's the end of your set. You can stop streaming.", False),
+}
+TELEMETRY_FRESH_S = 10
+
+
+def stream_code(secret: str, rid, generation: int) -> str:
+    mac = hmac.new(secret.encode(), f"ingest:{rid}:{generation}".encode(), hashlib.sha256).hexdigest()
+    return "c66-" + mac[:32]
+
+
+def windows(reg, now: datetime) -> list[tuple[datetime, datetime, str]]:
+    out = []
+    if reg["test_until"] and reg["test_until"] > now:
+        out.append((now - timedelta(minutes=1), reg["test_until"], "test"))
+    if reg["status"] == "confirmed" and reg["slot_starts_at"]:
+        end = reg["slot_starts_at"] + timedelta(minutes=reg["requested_minutes"]) + AFTER_SLOT
+        if end > now:
+            out.append((reg["slot_starts_at"] - BEFORE_SLOT, end, "show"))
+    return out
+
+
+def add_live_routes(app, h: SimpleNamespace) -> None:
+    """h: db, render, csrf_ok, viewer, staff_viewer, notify, base_url, staff, link_token, engine_host, passphrase."""
+    state = {"telemetry": None, "at": 0.0}
+    app.state.live = state
+
+    def code_for(reg) -> str | None:
+        return stream_code(h.link_token, reg["id"], reg["ingest_generation"]) if h.link_token else None
+
+    def live_regs(c):
+        return c.execute("SELECT r.*, e.title, e.starts_at FROM event_registration r JOIN event e ON e.id = r.event_id "
+                         "WHERE r.format = ANY(%s) AND r.ingest_input IS NOT NULL AND r.status IN ('confirmed', 'registered')",
+                         (list(LIVE_FORMATS),)).fetchall()
+
+    def grants(c) -> dict:
+        now = datetime.now(timezone.utc)
+        out: dict[str, list] = {}
+        for reg in live_regs(c):
+            for start, end, _ in windows(reg, now):
+                if start - now > timedelta(hours=24):
+                    continue
+                out.setdefault(reg["ingest_input"], []).append(
+                    {"sha256": hashlib.sha256(code_for(reg).encode()).hexdigest(),
+                     "from": start.timestamp(), "until": end.timestamp()})
+        return out
+
+    def fresh_telemetry():
+        t = state["telemetry"]
+        return t if t and time.time() - state["at"] < TELEMETRY_FRESH_S else None
+
+    def live_status(reg) -> dict:
+        """What the engine says about this artist, plus windows and cue."""
+        now = datetime.now(timezone.utc)
+        wins = windows(reg, now)
+        active = [w for w in wins if w[0] <= now < w[1]]
+        t = fresh_telemetry()
+        out = {"engine": bool(t), "window": active[0][2] if active else None,
+               "opens_at": min((w[0] for w in wins if w[0] > now), default=None),
+               "cue": None, "on_air": False, "receiving": False}
+        if reg["cue"]:
+            text, ack = CUES.get(reg["cue"], (reg["cue"], False))
+            out["cue"] = {"name": reg["cue"], "text": text, "needs_ack": ack and not reg["cue_ack_at"],
+                          "at": reg["cue_at"].isoformat() if reg["cue_at"] else None}
+        if out["opens_at"]:
+            out["opens_at"] = out["opens_at"].isoformat()
+        if t and reg["ingest_input"] and h.link_token:
+            sid = reg["ingest_input"]
+            mine = t.get("connected", {}).get(sid) == hashlib.sha256(code_for(reg).encode()).hexdigest()
+            inp = t.get("inputs", {}).get(sid, {}) if mine else {}
+            va, aa = inp.get("video_age_s"), inp.get("audio_age_s")
+            out.update(connected=mine, receiving=bool(mine and ((va is not None and va < 2) or (aa is not None and aa < 2))),
+                       video=inp.get("video") if va is not None and va < 2 else None,
+                       audio_ok=aa is not None and aa < 2, level_db=inp.get("level_db"), srt=inp.get("srt"),
+                       on_air=bool(mine and not t["on_air"].get("stopped") and sid in (t["on_air"]["audio"], t["on_air"]["video"])))
+        return out
+
+    # ---------------------------------------------------------------- engine
+    @app.post("/engine/telemetry")
+    async def engine_telemetry(request: Request):
+        auth = request.headers.get("authorization", "")
+        if not h.link_token or not secrets.compare_digest(auth, "Bearer " + h.link_token):
+            return JSONResponse({"error": "unauthorized"}, 401)
+        try:
+            body = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "bad request"}, 400)
+        state["telemetry"], state["at"] = body, time.time()
+        with h.db() as c:
+            return JSONResponse({"grants": grants(c), "at": time.time()})
+
+    # ---------------------------------------------------------------- artist
+    def own_live(c, request, rid):
+        v = h.viewer(request)
+        if not v or v["kind"] != "artist" or not re.fullmatch(r"[0-9a-f-]{36}", rid or ""):
+            return None
+        return c.execute("SELECT r.*, e.title, e.starts_at FROM event_registration r JOIN event e ON e.id = r.event_id "
+                         "WHERE r.id = %s AND lower(r.email) = lower(%s) AND r.format = ANY(%s)",
+                         (rid, v["email"], list(LIVE_FORMATS))).fetchone()
+
+    @app.get("/me/registrations/{rid}/live")
+    def green_room(request: Request, rid: str):
+        with h.db() as c:
+            reg = own_live(c, request, rid)
+        if not reg:
+            return RedirectResponse("/me", status_code=303)
+        code = code_for(reg) if reg["ingest_input"] else None
+        server = (f"srt://{h.engine_host}:{INPUTS[reg['ingest_input']]}?streamid={code}&passphrase={h.passphrase}"
+                  f"&pbkeylen=16&latency=200000") if code and h.engine_host and h.passphrase else None
+        return h.render(request, "live.html", reg=reg, server=server, live=live_status(reg),
+                        input_label=INPUT_LABEL.get(reg["ingest_input"]))
+
+    @app.get("/me/registrations/{rid}/live/status")
+    def green_room_status(request: Request, rid: str):
+        with h.db() as c:
+            reg = own_live(c, request, rid)
+        if not reg:
+            return JSONResponse({"error": "sign in again"}, 403)
+        return JSONResponse(live_status(reg))
+
+    @app.post("/me/registrations/{rid}/live/ack")
+    def ack_cue(request: Request, rid: str, csrf: str = Form("")):
+        if not h.csrf_ok(request, csrf):
+            return JSONResponse({"error": "reload the page"}, 403)
+        with h.db() as c:
+            reg = own_live(c, request, rid)
+            if reg:
+                c.execute("UPDATE event_registration SET cue_ack_at = now() WHERE id = %s AND cue IS NOT NULL", (rid,))
+        return JSONResponse({"ok": bool(reg)})
+
+    @app.post("/me/registrations/{rid}/live/test-request")
+    def request_test(request: Request, rid: str, csrf: str = Form("")):
+        if not h.csrf_ok(request, csrf):
+            return RedirectResponse(f"/me/registrations/{rid}/live", status_code=303)
+        with h.db() as c:
+            reg = own_live(c, request, rid)
+            if reg:
+                c.execute("UPDATE event_registration SET test_requested_at = now() WHERE id = %s", (rid,))
+                for s_ in sorted(h.staff):
+                    h.notify(c, f"test-request:{rid}:{s_}:{int(time.time() // 3600)}", "test_request", s_,
+                             f"Connection test requested: {reg['stage_name']}", "Connection test requested",
+                             [f"{reg['stage_name']} would like a connection test for {reg['title']}.",
+                              "Open a test window from the staff page; they'll be emailed."],
+                             ("Open staff view", f"{h.base_url}/staff"), rid)
+        return RedirectResponse(f"/me/registrations/{rid}/live?requested=1", status_code=303)
+
+    # ---------------------------------------------------------------- staff
+    @app.post("/staff/registrations/{rid}/live")
+    def staff_live(request: Request, rid: str, csrf: str = Form(""), action: str = Form("")):
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf) or not re.fullmatch(r"[0-9a-f-]{36}", rid):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        with h.db() as c:
+            reg = c.execute("SELECT r.*, e.title, e.slug FROM event_registration r JOIN event e ON e.id = r.event_id "
+                            "WHERE r.id = %s AND r.format = ANY(%s)", (rid, list(LIVE_FORMATS))).fetchone()
+            if not reg:
+                return RedirectResponse("/staff", status_code=303)
+            kind, _, arg = action.partition(":")
+            if kind == "input" and arg in INPUTS:
+                c.execute("UPDATE event_registration SET ingest_input = %s WHERE id = %s", (arg, rid))
+            elif kind == "test" and reg["ingest_input"]:
+                c.execute("UPDATE event_registration SET test_until = now() + %s WHERE id = %s", (TEST_WINDOW, rid))
+                h.notify(c, f"test-open:{rid}:{int(time.time() // 600)}", "test_open", reg["email"],
+                         f"Your CLUB66 connection test is open", "Connection test open",
+                         [f"{reg['stage_name']}, your connection test for {reg['title']} is open for the next 2 hours.",
+                          "Open your green room for the OBS settings, then start streaming: you'll see what we receive."],
+                         ("Open your green room", f"{h.base_url}/login"), rid)
+            elif kind == "test_end":
+                c.execute("UPDATE event_registration SET test_until = NULL WHERE id = %s", (rid,))
+            elif kind == "soundcheck":
+                c.execute("UPDATE event_registration SET soundcheck = %s WHERE id = %s",
+                          ("passed" if arg == "passed" else "not_started", rid))
+            elif kind == "newcode":
+                c.execute("UPDATE event_registration SET ingest_generation = ingest_generation + 1 WHERE id = %s", (rid,))
+            elif kind == "cue" and arg in CUES:
+                c.execute("UPDATE event_registration SET cue = %s, cue_at = now(), cue_ack_at = NULL WHERE id = %s",
+                          (arg, rid))
+            elif kind == "cue_clear":
+                c.execute("UPDATE event_registration SET cue = NULL, cue_at = NULL, cue_ack_at = NULL WHERE id = %s", (rid,))
+        return RedirectResponse(f"/staff?event={reg['slug']}#r-{rid}", status_code=303)
+
+    app.state.live_status = live_status
+    app.state.live_grants = grants

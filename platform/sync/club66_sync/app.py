@@ -159,7 +159,8 @@ def fmt_day_pt(dt: datetime) -> str:
 
 def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                secure_cookies: bool = True, signup_limit: tuple[int, int] = (8, 3600), storage=None,
-               check_interval_s: float = 0) -> FastAPI:
+               check_interval_s: float = 0, link_token: str | None = None, engine_host: str | None = None,
+               srt_passphrase: str | None = None) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
@@ -737,6 +738,15 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             p = storage.path(name)
             return Response(p.read_bytes(), media_type="application/octet-stream") if p.exists() else Response(status_code=404)
 
+    # ------------------------------------------------------------------ live connections (spec 04)
+    from types import SimpleNamespace
+    from .live import CUES, INPUT_LABEL, INPUTS, LIVE_FORMATS, add_live_routes
+    add_live_routes(app, SimpleNamespace(
+        db=db, render=render, csrf_ok=csrf_ok, viewer=_viewer, staff_viewer=lambda r: staff_viewer(r),
+        notify=notify, base_url=base_url, staff=staff, link_token=link_token, engine_host=engine_host,
+        passphrase=srt_passphrase))
+    env.globals.update(live_formats=LIVE_FORMATS, inputs=INPUT_LABEL, cues=CUES)
+
     # ------------------------------------------------------------------ staff
     def staff_viewer(request: Request):
         v = _viewer(request)
@@ -761,7 +771,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 for s_ in c.execute("SELECT * FROM upload WHERE registration_id = ANY(%s) AND status = 'received' "
                                     "ORDER BY kind DESC, version DESC", ([r["id"] for r in regs],)).fetchall():
                     subs[s_["registration_id"]].append(s_)
-        return render(request, "staff.html", ev=ev, evs=evs, regs=regs, formats=FORMATS, counts=counts, subs=subs,
+        live = {r["id"]: app.state.live_status(r) for r in regs if r["format"] in LIVE_FORMATS and r["ingest_input"]}
+        return render(request, "staff.html", ev=ev, evs=evs, regs=regs, formats=FORMATS, counts=counts, subs=subs, live=live,
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
 
     @app.post("/staff/submissions/{sid}")
@@ -854,6 +865,9 @@ def app_from_env() -> FastAPI:
         secure_cookies=os.environ.get("SYNC_INSECURE_COOKIES") != "1",
         storage=storage_from_env(),
         check_interval_s=float(os.environ.get("SYNC_CHECK_INTERVAL_S", "20")),
+        link_token=os.environ.get("SYNC_LINK_TOKEN") or None,
+        engine_host=os.environ.get("SYNC_ENGINE_HOST") or None,
+        srt_passphrase=os.environ.get("SYNC_SRT_PASSPHRASE") or None,
     )
 
 

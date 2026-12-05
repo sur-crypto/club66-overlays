@@ -50,6 +50,7 @@ from gi.repository import GLib, Gst  # noqa: E402
 from .state import (SAFE_AUDIO, SAFE_VIDEO, VISUAL_PLAYER, Ack, Command, Engine, Mode, Op, Origin,  # noqa: E402
                     Output, VisualMode)
 from .visuals import Library, Selection, Selector  # noqa: E402
+from .link import IngestGate, PortalLink  # noqa: E402
 
 log = logging.getLogger("club66.playout")
 
@@ -80,13 +81,20 @@ def _jpeg_branch(name: str, fps: int, width: int, height: int, quality: int) -> 
             f"appsink name={name} max-buffers=1 drop=true emit-signals=true sync=false")
 
 
-def _sinks(channel: str) -> tuple[str, str]:
+def _sinks(channel: str, meter: bool = False) -> tuple[str, str]:
+    lvl = "level name=alevel interval=250000000 ! " if meter else ""
     return (
         f"videoconvert ! videoscale ! videorate ! {BUS_VIDEO} ! tee name=vt "
         f"vt. ! queue ! intervideosink channel=\"{channel}\" "
         f"vt. ! {_jpeg_branch('thumb', 2, 480, 270, 70)}",
-        f"audioconvert ! audioresample ! {BUS_AUDIO} ! interaudiosink channel=\"{channel}\"",
+        f"audioconvert ! audioresample ! {BUS_AUDIO} ! {lvl}interaudiosink channel=\"{channel}\"",
     )
+
+
+def _level_of(msg) -> list[float] | None:
+    """RMS dB per channel from a level element message."""
+    m = re.search(r"rms=\([A-Za-z]+\)[<{]([^>}]*)[>}]", msg.get_structure().to_string())
+    return [round(float(x), 1) for x in m.group(1).split(",")] if m else None
 
 
 def _latest_jpeg(appsink, store, attr):
@@ -123,6 +131,8 @@ class Source:
         self.restarts = 0
         self.stopped = False
         self.thumb: bytes | None = None
+        self.after_start = None          # callable(pipeline): e.g. connect SRT access control
+        self.level_db: list[float] | None = None
 
     def start(self, target=None) -> None:
         self.stopped = False
@@ -138,6 +148,8 @@ class Source:
         thumb = self.pipeline.get_by_name("thumb")
         if thumb is not None:
             _latest_jpeg(thumb, self, "thumb")
+        if self.after_start:
+            self.after_start(self.pipeline)
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message", self._on_message)
@@ -170,6 +182,9 @@ class Source:
         return False
 
     def _on_message(self, bus, msg):
+        if msg.type == Gst.MessageType.ELEMENT and msg.get_structure().get_name() == "level":
+            self.level_db = _level_of(msg)
+            return
         if msg.type in (Gst.MessageType.EOS, Gst.MessageType.ERROR) and not self.loop_file:
             # Connection gone: stale now, even if a drain just delivered buffered media.
             self.last_video = self.last_audio = 0.0
@@ -186,7 +201,7 @@ class Source:
             GLib.timeout_add(1000, self._restart)
 
     def health(self, now: float) -> dict:
-        return {
+        h = {
             "label": self.label,
             "kind": self.kind,
             "video_age_s": round(now - self.last_video, 2) if self.last_video else None,
@@ -195,6 +210,38 @@ class Source:
             "running": self.pipeline is not None,
             "thumb": self.thumb is not None,
         }
+        if self.kind == "live":
+            h["level_db"] = self.level_db if self.last_audio and now - self.last_audio < 2 else None
+            h.update(self._live_details())
+        return h
+
+    def _live_details(self) -> dict:
+        """Received picture size/rate and SRT link figures, for the green room."""
+        out = {}
+        if self.pipeline is None:
+            return out
+        vt = self.pipeline.get_by_name("vtap")
+        caps = vt.get_static_pad("src").get_current_caps() if vt else None
+        if caps and self.last_video:
+            st = caps.get_structure(0)
+            ok_w, w = st.get_int("width")
+            ok_h, h_ = st.get_int("height")
+            ok_f, num, den = st.get_fraction("framerate")
+            out["video"] = {"width": w if ok_w else None, "height": h_ if ok_h else None,
+                            "fps": round(num / den, 2) if ok_f and den else None}
+        srt = self.pipeline.get_by_name("srt")
+        if srt is not None:
+            try:
+                st = srt.get_property("stats")
+                txt = (st.to_string() if st else "").replace("\\", "")   # per-caller stats are nested and escaped
+                def num(key):
+                    m = re.search(key + r"=\([a-z0-9]+\)(-?[\d.]+)", txt)
+                    return float(m.group(1)) if m else None
+                out["srt"] = {"rtt_ms": num("rtt-ms"), "lost": num("packets-received-lost"),
+                              "mbps": num("receive-rate-mbps"), "bytes": num("bytes-received-total")}
+            except Exception:
+                pass
+        return out
 
 
 def safe_source(slate_png: str | None = None) -> Source:
@@ -222,7 +269,7 @@ def pattern_source(sid: str, label: str) -> Source:
 def srt_source(sid: str, port: int, latency_ms: int = 200, passphrase: str | None = None) -> Source:
     """SRT listener. With a passphrase, only senders using the same passphrase
     (AES-128) can connect; others are refused during the handshake."""
-    v, a = _sinks(sid)
+    v, a = _sinks(sid, meter=True)
     props = {}
     if passphrase:
         if not 10 <= len(passphrase) <= 79:
@@ -747,7 +794,8 @@ class Worker:
                  operator_token: str, preset: str = "veryfast", audio_fallback: str = SAFE_AUDIO,
                  assets: Path | None = None, destination: str = "", card_sub: str = DEFAULT_CARD_SUB,
                  auto_card_s: int = 20, state_dir: Path | None = None, visuals: Path | None = None,
-                 destination_id: str = "unknown", reconnect_attempts: int = 10):
+                 destination_id: str = "unknown", reconnect_attempts: int = 10,
+                 portal_url: str | None = None, link_token: str | None = None):
         self.player = VisualPlayer()
         sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
@@ -797,6 +845,16 @@ class Worker:
         self.player.on_failure = self._visual_failed
         self._failed_assets: dict[str, str] = {}
         self._visual_retry_at = 0.0
+        # Per-artist ingest access (spec 04): with a portal link, each live input only accepts
+        # stream IDs the portal currently allows; without one, the shared passphrase alone applies.
+        self.gate = IngestGate(state_dir) if portal_url and link_token else None
+        self.link = PortalLink(portal_url, link_token, self.telemetry, self._apply_link) if self.gate else None
+        if self.gate:
+            for src in self.sources.values():
+                if src.kind == "live":
+                    src.element_props.setdefault("srt", {})["authentication"] = "true"
+                    src.after_start = self._srt_access(src.sid)
+        self._gate_check_at = 0.0
         self._last_frames, self._last_progress = 0, time.monotonic()
         # A latched stop survives an engine restart: the spec forbids automatic reconnection after STOP.
         if self.state_dir and (self.state_dir / "output-stopped").exists():
@@ -804,6 +862,37 @@ class Worker:
             log.warning("output was stopped before this restart: staying stopped until an authorized RESUME")
 
     STALL_S = 5.0
+
+    # -- per-artist ingest access
+    def _srt_access(self, sid: str):
+        def hook(pipeline):
+            el = pipeline.get_by_name("srt")
+            el.connect("caller-connecting", lambda _el, _addr, stream_id: self.gate.on_connecting(sid, stream_id))
+            el.connect("caller-removed", lambda *_a: self.gate.connected.pop(sid, None))
+        return hook
+
+    def _apply_link(self, grants, reply):
+        GLib.idle_add(lambda: (self.gate.update(grants), self._drop_revoked(), False)[2])
+
+    def _drop_revoked(self):
+        for sid in self.gate.to_drop():
+            src = self.sources.get(sid)
+            log.warning("%s: the artist's code was withdrawn or expired; closing their connection", sid)
+            self.gate.connected.pop(sid, None)
+            if src is not None and src.pipeline is not None and not src.stopped:
+                src.stop()
+                src.start()            # listening again, for allowed codes only
+
+    def telemetry(self) -> dict:
+        """What the engine receives and puts on air, for the artists' green rooms."""
+        now = time.monotonic()
+        s = self.engine.state
+        return {"at": time.time(),
+                "inputs": {sid: src.health(now) for sid, src in self.sources.items() if src.kind == "live"},
+                "connected": dict(self.gate.connected) if self.gate else {},
+                "on_air": {"video": s.video_bus, "audio": s.audio_bus,
+                           "stopped": s.output is Output.STOPPED_LATCHED},
+                "output": self.relay.status() if self.relay else None}
 
     def _fatal(self, reason: str):
         """The programme output is broken: exit so the service manager restarts the engine on safe output."""
@@ -1051,6 +1140,9 @@ class Worker:
         t = os.times()
         self._cpu.append((now, t.user + t.system))
         self._visual_tick()
+        if self.gate and now - self._gate_check_at > 2:
+            self._gate_check_at = now
+            self._drop_revoked()            # expiry is enforced here even if the portal is unreachable
         s = self.engine.state
         if s.output is Output.ON:
             v = self.by_channel.get(s.video_bus)
@@ -1101,6 +1193,10 @@ class Worker:
                          for g in self.graphics.values() if g.kind != "card" or self.engine.state.artist(g.source)],
             "auto_card_s": self.auto_card_s if self.cards_ok else 0,
             "visuals": self._visual_status(),
+            "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
+                       "portal": self.link.status() if self.link else None,
+                       "connected": {k: v[:6] for k, v in self.gate.connected.items()} if self.gate else {},
+                       "refused": dict(self.gate.rejections) if self.gate else {}},
         }
 
     def _visual_status(self) -> dict:
@@ -1138,6 +1234,8 @@ class Worker:
             else:
                 GLib.idle_add(self.relay.start)
         GLib.idle_add(self._load_artists)
+        if self.link:
+            self.link.start()
         GLib.timeout_add(500, self._watchdog)
         server = ThreadingHTTPServer(("127.0.0.1", port), _handler(self))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -1315,6 +1413,9 @@ def main(argv=None):
                         "default from --output")
     p.add_argument("--reconnect-attempts", type=int, default=int(os.environ.get("CLUB66_RECONNECT_ATTEMPTS", "10")),
                    help="network output: reconnect attempts in a row before waiting for an operator")
+    p.add_argument("--portal-url", default=os.environ.get("CLUB66_PORTAL_URL"),
+                   help="Artist Sync portal (e.g. https://sync.club66.tv): per-artist ingest codes and green-room "
+                        "telemetry; needs CLUB66_LINK_TOKEN")
     p.add_argument("--state-dir", default=os.environ.get("CLUB66_STATE_DIR", "/var/lib/club66"),
                    help="where artist names are kept between restarts ('' = nowhere)")
     args = p.parse_args(argv)
@@ -1351,7 +1452,8 @@ def main(argv=None):
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),
-           reconnect_attempts=args.reconnect_attempts).run(args.port)
+           reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
+           link_token=os.environ.get("CLUB66_LINK_TOKEN")).run(args.port)
 
 
 def destination_id(output: str) -> str:
@@ -1360,7 +1462,7 @@ def destination_id(output: str) -> str:
     if not output.startswith(("rtmp://", "rtmps://")):
         return "recording"
     host = urllib.parse.urlparse(output).hostname or ""
-    if host.endswith("twitch.tv"):
+    if host.endswith(("twitch.tv", "live-video.net")):      # Twitch's ingest hosts are *.contribute.live-video.net
         return "twitch"
     if host.endswith("mixcloud.com"):
         return "mixcloud"
