@@ -52,6 +52,7 @@ from .state import (SAFE_AUDIO, SAFE_VIDEO, VISUAL_PLAYER, Ack, Command, Engine,
 from .visuals import Library, Selection, Selector  # noqa: E402
 from .link import IngestGate, PortalLink  # noqa: E402
 from .delay import DelayLine, tag_info, VIDEO as FLV_VIDEO  # noqa: E402
+from .archive import Archive  # noqa: E402
 
 log = logging.getLogger("club66.playout")
 
@@ -846,7 +847,8 @@ class Worker:
                  assets: Path | None = None, destination: str = "", card_sub: str = DEFAULT_CARD_SUB,
                  auto_card_s: int = 20, state_dir: Path | None = None, visuals: Path | None = None,
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
-                 portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0):
+                 portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
+                 archive_dir: Path | None = None):
         self.player = VisualPlayer()
         sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
@@ -892,17 +894,26 @@ class Worker:
             self.out = self.relay
         else:
             self.out = FileOutput(output)
-        self.delay = DelayLine(delay_s, self.out.push_bytes, self.programme.force_keyframe) if delay_s > 0 else None
+        # The archive records exactly what is sent (after the delay and any dumps), beside the destination.
+        self.archive = Archive(archive_dir, delay_s) if archive_dir else None
+
+        def emit(data: bytes, header: bool):
+            self.out.push_bytes(data, header)
+            if self.archive is not None:
+                self.archive.push_bytes(data, header)
+        self.delay = DelayLine(delay_s, emit, self.programme.force_keyframe) if delay_s > 0 else None
         self._preview_ring: collections.deque = collections.deque(maxlen=int(delay_s * 5) + 25)
         tap = self.programme.pipeline.get_by_name("outtap")
 
         def on_main(sink):
             sample = sink.emit("pull-sample")
             self.out.set_caps(sample.get_caps())
+            if self.archive is not None:
+                self.archive.set_caps(sample.get_caps())
             if self.delay is not None:
                 self.delay.push_main(sample)
             else:
-                self.out.push_bytes(*_sample_bytes(sample))
+                emit(*_sample_bytes(sample))
             return Gst.FlowReturn.OK
         tap.connect("new-sample", on_main)
         safetap = self.programme.pipeline.get_by_name("safetap")
@@ -998,6 +1009,12 @@ class Worker:
             "version_before": before.version, "version_after": after.version,
         })
         del self.audit[:-500]
+        if ack.accepted and self.archive is not None and self.archive.on and cmd.op not in (Op.GRAPHIC_ON, Op.GRAPHIC_OFF):
+            s = after
+            self.archive.event({"event": cmd.op.value, "source": cmd.source, "value": cmd.value, "origin": cmd.origin.value,
+                                "audio": s.audio_bus, "video": s.video_bus, "artist": s.artist(s.audio_bus),
+                                "video_artist": s.artist(s.video_bus), "visual": s.visual_current,
+                                "stopped": s.output is Output.STOPPED_LATCHED})
         log.info("cmd %s %s by %s/%s -> %s %s", cmd.op.value, cmd.source or cmd.value or "",
                  cmd.origin.value, cmd.actor, "OK" if ack.accepted else "REJECTED", ack.reason)
 
@@ -1287,6 +1304,7 @@ class Worker:
                          for g in self.graphics.values() if g.kind != "card" or self.engine.state.artist(g.source)],
             "auto_card_s": self.auto_card_s if self.cards_ok else 0,
             "visuals": self._visual_status(),
+            "archive": self.archive.status() if self.archive else None,
             "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
                        "portal": self.link.status() if self.link else None,
                        "connected": {k: v[:6] for k, v in self.gate.connected.items()} if self.gate else {},
@@ -1328,6 +1346,9 @@ class Worker:
             else:
                 GLib.idle_add(self.relay.start)
         GLib.idle_add(self._load_artists)
+        if self.archive is not None and self.state_dir and (self.state_dir / "archive-on").exists():
+            log.warning("archive was on before this restart: recording again to a new file")
+            self.set_archive(True)
         if self.link:
             self.link.start()
         GLib.timeout_add(500, self._watchdog)
@@ -1343,12 +1364,35 @@ class Worker:
             self.programme.stop()
             if isinstance(self.out, FileOutput):
                 self.out.close()
+            if self.archive is not None and self.archive.on:
+                self.archive.stop()         # the flag in state_dir stays: a restart resumes recording
             if self.delay is not None:
                 self.delay.stop()
             for s in self.sources.values():
                 s.stop()
         if self.fatal:
             sys.exit(1)
+
+    def set_archive(self, on: bool) -> dict:
+        if self.archive is None:
+            return {"ok": False, "error": "no archive folder is set (CLUB66_ARCHIVE_DIR)"}
+        if on:
+            path = self.archive.start()
+            s = self.engine.state
+            self.archive.event({"event": "state", "audio": s.audio_bus, "video": s.video_bus, "artist": s.artist(s.audio_bus),
+                                "video_artist": s.artist(s.video_bus), "visual": s.visual_current,
+                                "stopped": s.output is Output.STOPPED_LATCHED})
+            log.info("archive on: %s", path)
+        else:
+            self.archive.stop()
+            log.info("archive off")
+        if self.state_dir:
+            flag = self.state_dir / "archive-on"
+            try:
+                flag.touch() if on else flag.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return {"ok": True, **self.archive.status()}
 
     def shutdown(self):
         GLib.idle_add(self._loop.quit)
@@ -1424,11 +1468,20 @@ def _handler(worker: Worker):
                     return self._send(409, {"error": "no safety delay is set"})
                 r = worker.delay.dump()
                 log.warning("safety delay: operator dumped %.1f s of held programme", r["replaced_s"])
+                if worker.archive is not None:
+                    worker.archive.event({"event": "dump", "replaced_s": r["replaced_s"]})
                 worker.audit.append({"at": time.time(), "op": "dump_delay", "origin": "operator", "actor": "console",
                                      "source": None, "value": f"{r['replaced_s']} s", "accepted": True, "reason": "",
                                      "why": "", "version_before": worker.engine.state.version,
                                      "version_after": worker.engine.state.version})
                 return self._send(200, {"ok": True, **r})
+            if self.path in ("/archive/start", "/archive/stop"):
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                done, res = threading.Event(), {}
+                GLib.idle_add(lambda: (res.update(worker.set_archive(self.path == "/archive/start")), done.set(), False)[2])
+                done.wait(5)
+                return self._send(200 if res.get("ok") else 409, res)
             if self.path == "/output/reconnect":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
@@ -1541,6 +1594,8 @@ def main(argv=None):
     p.add_argument("--delay-seconds", type=float, default=float(os.environ.get("CLUB66_DELAY_SECONDS", "0")),
                    help="safety delay on the output (0 = off; 10-20 is usual). Kill and Dump replace what viewers "
                         "have not seen yet with the safe slate")
+    p.add_argument("--archive-dir", default=os.environ.get("CLUB66_ARCHIVE_DIR", ""),
+                   help="private folder for the broadcast archive (recording is still switched on per show)")
     p.add_argument("--state-dir", default=os.environ.get("CLUB66_STATE_DIR", "/var/lib/club66"),
                    help="where artist names are kept between restarts ('' = nowhere)")
     args = p.parse_args(argv)
@@ -1578,7 +1633,8 @@ def main(argv=None):
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
-           link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds)).run(args.port)
+           link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds),
+           archive_dir=Path(args.archive_dir) if args.archive_dir else None).run(args.port)
 
 
 def destination_id(output: str) -> str:

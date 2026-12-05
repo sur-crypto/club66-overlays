@@ -30,7 +30,7 @@ apt-get install -y -qq --no-install-recommends \
 
 # 3. Service user, files, systemd unit.
 id club66 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/club66 --create-home --shell /usr/sbin/nologin club66
-install -d -o club66 -g club66 /var/lib/club66/media
+install -d -o club66 -g club66 /var/lib/club66/media /var/lib/club66/archive
 # Drop any GStreamer plugin cache built before packages changed.
 rm -rf /var/lib/club66/.cache/gstreamer-1.0
 
@@ -40,6 +40,7 @@ ln -sf /opt/club66/platform/infra/gcp/c66 /usr/local/bin/c66
 install -d /etc/club66
 [ -f /etc/club66/engine.env ] || install -m 0644 /opt/club66/platform/infra/gcp/engine.env.example /etc/club66/engine.env
 # Settings added since this server was first set up (kept if already present):
+grep -q '^CLUB66_ARCHIVE_DIR=' /etc/club66/engine.env || printf '\n# Broadcast archive (switched on per show)\nCLUB66_ARCHIVE_DIR=/var/lib/club66/archive\n' >> /etc/club66/engine.env
 grep -q '^CLUB66_PORTAL_URL=' /etc/club66/engine.env || printf '\n# Artist Sync portal link (per-artist codes)\nCLUB66_PORTAL_URL=https://sync.club66.tv\n' >> /etc/club66/engine.env
 install -m 0644 /opt/club66/platform/infra/gcp/club66-engine.service /etc/systemd/system/club66-engine.service
 systemctl daemon-reload

@@ -16,6 +16,8 @@
 #   c66 vis-cue <clip>         play this clip now (switches to manual)
 #   c66 vis-on                 visuals become the picture    c66 vis-kill | vis-allow
 #   c66 output                 connection to Twitch          c66 reconnect   try again after it gave up
+#   c66 archive on|off         record what viewers receive (director's permission for the show)
+#   c66 archive-upload         move finished recordings to the private archive bucket (not while recording)
 #   c66 dump                   safety delay: replace what viewers have not seen yet with the slate
 #   c66 cue file:<name>        recorded set back to its start (not while on air); taking it plays it from the top
 #   c66 audit                  command log
@@ -86,6 +88,22 @@ t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/output/reconnect", 
 try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
 except urllib.error.HTTPError as e: b=json.loads(e.read())
 print(("OK  reconnecting" if b.get("ok") else "REFUSED  " + (b.get("error") or "output is stopped: use c66 resume")))' "$url" ;;
+  archive) club66_secret club66-operator-token | python3 -c 'import json,sys,urllib.request
+t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+("/archive/start" if sys.argv[2]=="on" else "/archive/stop"), data=b"{}", method="POST", headers={"Authorization":"Bearer "+t})
+try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
+except urllib.error.HTTPError as e: b=json.loads(e.read())
+print(("OK  recording to " + b["file"]) if b.get("on") else ("OK  not recording" if b.get("ok") else "REFUSED  " + b.get("error", "")))' "$url" "${2:-}" ;;
+  archive-upload)
+    if curl -sf "$url/state" | python3 -c 'import json,sys; a=json.load(sys.stdin).get("archive") or {}; sys.exit(0 if a.get("on") else 1)'; then
+      echo "REFUSED  recording is on: c66 archive off first"; exit 1
+    fi
+    dir="${CLUB66_ARCHIVE_DIR:-/var/lib/club66/archive}"
+    project="$(curl -sf -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/project/project-id)"
+    shopt -s nullglob
+    files=("$dir"/programme-*)
+    [ ${#files[@]} -gt 0 ] || { echo "nothing to upload in $dir"; exit 0; }
+    # mv uploads, verifies, then removes each local copy.
+    sudo gcloud storage mv "${files[@]}" "gs://${project}-archive/" && echo "OK  moved ${#files[@]} files to gs://${project}-archive/" ;;
   dump) club66_secret club66-operator-token | python3 -c 'import json,sys,urllib.request
 t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/output/dump", data=b"{}", method="POST", headers={"Authorization":"Bearer "+t})
 try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
@@ -96,5 +114,5 @@ t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/source/"+urllib.par
 try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
 except urllib.error.HTTPError as e: b=json.loads(e.read())
 print("OK  cued from the start" if b.get("ok") else "REFUSED  " + b.get("error", ""))' "$url" "$2" ;;
-  *) sed -n '2,21p' "$0"; exit 2 ;;
+  *) sed -n '2,23p' "$0"; exit 2 ;;
 esac

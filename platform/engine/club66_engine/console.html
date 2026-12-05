@@ -276,6 +276,13 @@
         <p class="hint">Manual: the schedule cannot change what is on air.</p>
       </div>
     </section>
+    <section id="arch" hidden>
+      <div class="sec-head"><span class="label">Archive</span><span class="label" id="arch-state"></span></div>
+      <div class="sec-body stack">
+        <button class="btn block" id="btn-arch">Record the broadcast</button>
+        <p class="hint" id="arch-hint">Records what viewers receive, privately, with every set's start and end. Only with the director's permission for this show; sets are kept only for artists who gave archive permission.</p>
+      </div>
+    </section>
     <section>
       <div class="sec-head"><span class="label">Graphics</span><button class="btn" id="gfx-clear" style="min-height:26px;padding:0 10px">Clear</button></div>
       <div class="sec-body stack">
@@ -456,6 +463,16 @@ function render() {
   const cpu = p.cpu_cores != null ? `${p.cpu_cores.toFixed(1)} / ${p.cpu_count} cores` : '';
   $('m-perf').textContent = [p.fps != null ? p.fps.toFixed(1) + ' fps' : '', cpu].filter(Boolean).join(' · ');
   $('b-stop').classList.toggle('show', stopped);
+
+  // Archive
+  const ar = S.archive;
+  $('arch').hidden = !ar;
+  if (ar) {
+    const b = $('btn-arch');
+    if (!b.dataset.armed) { b.textContent = ar.on ? 'Stop recording' : 'Record the broadcast'; b.className = 'btn block' + (ar.on ? ' danger' : ''); }
+    $('arch-state').textContent = ar.on ? `REC · ${(ar.bytes / 1e9).toFixed(2)} GB` : 'Off';
+    $('arch-state').style.color = ar.on ? 'var(--red)' : '';
+  }
 
   // Safety delay
   const dl = p.delay || { seconds: 0 };
@@ -649,6 +666,15 @@ $('dock-stop').onclick = (ev) => ev.currentTarget.dataset.mode === 'resume'
   ? armed(ev.currentTarget, 'Press again to resume', () => send('resume')) : send('stop_all_output');
 $('btn-resume').onclick = (ev) => armed(ev.currentTarget, 'Press again to resume', () => send('resume'));
 $('btn-cut').onclick = () => send('cut_video');
+$('btn-arch').onclick = (ev) => {
+  const on = S.archive && S.archive.on;
+  const go = async () => {
+    try { const r = await fetch(on ? '/archive/stop' : '/archive/start', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token } });
+          const b = await r.json(); toast(b.ok ? (b.on ? 'Recording the broadcast' : 'Recording stopped') : 'Refused: ' + b.error, !b.ok); refresh(); }
+    catch (e) { toast('Engine not responding', true); }
+  };
+  on ? armed(ev.currentTarget, 'Press again to stop recording', go) : go();
+};
 $('btn-dump').onclick = (ev) => armed(ev.currentTarget, 'Press again to dump', async () => {
   try { const r = await fetch('/output/dump', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token } }); const b = await r.json();
         toast(b.ok ? `Dumped ${b.replaced_s} s: viewers get the slate instead` : 'Refused: ' + b.error, !b.ok); refresh(); } catch (e) { toast('Engine not responding', true); }

@@ -84,6 +84,13 @@ if have gcloud secrets describe club66-engine-link; then
     --role=roles/secretmanager.secretAccessor >/dev/null && echo "$SA can read the portal link secret"
 fi
 
+# Private bucket for the broadcast archive (recordings move here after each show: c66 archive-upload).
+ARCHIVE_BUCKET="${PROJECT}-archive"
+have gcloud storage buckets describe "gs://$ARCHIVE_BUCKET" || gcloud storage buckets create "gs://$ARCHIVE_BUCKET" \
+  --location="$REGION" --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets add-iam-policy-binding "gs://$ARCHIVE_BUCKET" --member="serviceAccount:$SA" \
+  --role=roles/storage.objectAdmin >/dev/null && echo "archive bucket: gs://$ARCHIVE_BUCKET (private)"
+
 # ---------------------------------------------------------------- network
 say "Network"
 have gcloud compute addresses describe club66-engine-ip --region="$REGION" \
