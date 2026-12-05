@@ -15,6 +15,7 @@
 #   c66 vis-collection <id>    collection for curated    c66 vis-hold | vis-release | vis-skip
 #   c66 vis-cue <clip>         play this clip now (switches to manual)
 #   c66 vis-on                 visuals become the picture    c66 vis-kill | vis-allow
+#   c66 output                 connection to Twitch          c66 reconnect   try again after it gave up
 #   c66 audit                  command log
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -77,5 +78,11 @@ for x in v["log"][-3:]: print("why:", x["asset"], "-", "; ".join(x["reasons"]))'
   vis-on) send select_video visual:player ;;
   vis-kill) send kill_source visual:player ;;
   vis-allow) send reauthorize_source visual:player ;;
-  *) sed -n '2,18p' "$0"; exit 2 ;;
+  output) curl -sf "$url/state" | python3 -c 'import json,sys; o=json.load(sys.stdin)["programme"]["output"]; print(json.dumps(o, indent=2) if o else "output is a file, not a network destination")' ;;
+  reconnect) club66_secret club66-operator-token | python3 -c 'import json,sys,urllib.request
+t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/output/reconnect", data=b"{}", method="POST", headers={"Authorization":"Bearer "+t})
+try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
+except urllib.error.HTTPError as e: b=json.loads(e.read())
+print(("OK  reconnecting" if b.get("ok") else "REFUSED  " + (b.get("error") or "output is stopped: use c66 resume")))' "$url" ;;
+  *) sed -n '2,19p' "$0"; exit 2 ;;
 esac

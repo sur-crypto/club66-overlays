@@ -415,7 +415,9 @@ class Programme:
     @staticmethod
     def _sink(output: str) -> str:
         if output.startswith(("rtmp://", "rtmps://")):
-            return f"rtmp2sink location=\"{output}\" async-connect=false"
+            # The network connection lives in its own pipeline (OutputRelay): a dropped destination
+            # restarts only that, never the programme.
+            return "appsink name=outtap emit-signals=true sync=false max-buffers=0 drop=false"
         return f"filesink location={output} sync=false"
 
     def _count(self, pad, info):
@@ -461,6 +463,183 @@ class Programme:
         self.pipeline.set_state(Gst.State.NULL)
 
 
+class OutputRelay:
+    """Carries the programme's FLV stream to an RTMP destination, with bounded reconnection.
+
+    The programme hands every FLV tag to push(); this relay owns the network pipeline
+    (appsrc -> queue -> rtmp2sink). If the destination drops, the relay rebuilds its own
+    pipeline with backoff (1, 2, 4 ... 30 s) up to max_attempts in a row, then gives up and
+    says so until an operator asks it to reconnect. A new connection starts with the stream
+    headers (codec settings) and then the next keyframe, so players can decode at once.
+    Stop closes the connection and nothing reconnects until resume (spec: a stopped
+    destination never reconnects on its own).
+    """
+    STABLE_S = 60          # connected this long: earlier failures are forgotten
+    CONNECT_S = 20         # no data accepted within this long: treat as a failed attempt
+    STALL_S = 15           # connected, but nothing more sent for this long: treat as dropped
+
+    def __init__(self, location: str, max_attempts: int = 10):
+        self.location = location
+        self.max_attempts = max_attempts
+        self.caps = None
+        self.pipeline = None
+        self.src = None
+        self.lock = threading.Lock()
+        self.state = "idle"          # idle | connecting | connected | retrying | failed | stopped
+        self.attempts = 0
+        self.reconnects = 0
+        self.last_error = ""
+        self.connected_at = 0.0
+        self.need_key = True
+        self._retry_id = None
+        self._tick_id = None
+        self.sink = None
+
+    # -- called from the programme's streaming thread for every FLV tag
+    def push(self, sample) -> None:
+        if self.caps is None:
+            self.caps = sample.get_caps()
+        buf = sample.get_buffer()
+        if buf.has_flags(Gst.BufferFlags.HEADER):
+            return                   # carried in the caps' streamheader
+        with self.lock:
+            if self.src is None:
+                return
+            if self.need_key:
+                ok, info = buf.map(Gst.MapFlags.READ)
+                tag = info.data[0] if ok and info.size else 0
+                if ok:
+                    buf.unmap(info)
+                if tag != 9 or buf.has_flags(Gst.BufferFlags.DELTA_UNIT):
+                    return           # start a fresh connection on a video keyframe
+                self.need_key = False
+            self.src.emit("push-buffer", buf)
+
+    # -- main loop only
+    def start(self) -> bool:
+        self._retry_id = None
+        if self.state == "stopped":
+            return False
+        if self.caps is None:            # programme not producing yet
+            self._retry_id = GLib.timeout_add(500, self.start)
+            return False
+        self._teardown()
+        p = Gst.parse_launch("appsrc name=src is-live=true format=time block=false ! "
+                             "queue max-size-time=4000000000 max-size-buffers=0 max-size-bytes=0 leaky=downstream ! "
+                             "rtmp2sink name=sink sync=false")
+        # The location carries the stream key: set as a property, never through the launch parser or logs.
+        p.get_by_name("sink").set_property("location", self.location)
+        src = p.get_by_name("src")
+        src.set_property("caps", self.caps)
+        bus = p.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message", self._on_message)
+        self.state, self.need_key = "connecting", True
+        self._started, self._bytes, self._bytes_at = time.monotonic(), 0, time.monotonic()
+        with self.lock:
+            self.pipeline, self.src, self.sink = p, src, p.get_by_name("sink")
+        # Connecting happens on the sink's own thread: the main loop (and Stop) never waits on the network.
+        if p.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+            self._dropped("could not start the output")
+        elif self._tick_id is None:
+            self._tick_id = GLib.timeout_add(1000, self._tick)
+        return False
+
+    def _tick(self):
+        """Connection health from what the sink has actually sent."""
+        if self.pipeline is None or self.state not in ("connecting", "connected"):
+            self._tick_id = None
+            return False
+        try:
+            sent = self.sink.get_property("stats").get_value("out-bytes-total") or 0
+        except Exception:
+            sent = 0
+        now = time.monotonic()
+        if sent > self._bytes:
+            self._bytes, self._bytes_at = sent, now
+        if self.state == "connecting":
+            if sent > 64 * 1024:
+                self.state, self.connected_at = "connected", now
+                log.info("output connected%s", f" (after {self.reconnects} reconnects)" if self.reconnects else "")
+            elif now - self._started > self.CONNECT_S:
+                self._dropped("no answer from the destination")
+        elif now - self._bytes_at > self.STALL_S:
+            self._dropped("the destination stopped receiving")
+        if self.state == "connected" and now - self.connected_at > self.STABLE_S:
+            self.attempts = 0
+        return self.state in ("connecting", "connected")
+
+    def _on_message(self, bus, msg):
+        if msg.type == Gst.MessageType.ERROR:
+            err, _ = msg.parse_error()
+            self._dropped(err.message)
+        elif msg.type == Gst.MessageType.EOS:
+            self._dropped("destination closed the stream")
+
+    def _dropped(self, reason: str):
+        if self.state in ("stopped", "failed", "retrying"):
+            return
+        self._teardown()
+        self.last_error = reason
+        if self.state == "connected" and time.monotonic() - self.connected_at > self.STABLE_S:
+            self.attempts = 0
+        self.attempts += 1
+        if self.attempts > self.max_attempts:
+            self.state = "failed"
+            log.critical("output lost and %d reconnects failed (%s): waiting for an operator", self.max_attempts, reason)
+            return
+        delay = min(30, 2 ** (self.attempts - 1))
+        self.state = "retrying"
+        log.warning("output dropped (%s); reconnecting in %d s (attempt %d of %d)", reason, delay, self.attempts,
+                    self.max_attempts)
+        self.reconnects += 1
+        self._retry_id = GLib.timeout_add_seconds(delay, self._retry)
+
+    def _retry(self):
+        self._retry_id = None
+        if self.state == "retrying":
+            self.start()
+        return False
+
+    def _teardown(self):
+        with self.lock:
+            p, self.pipeline, self.src, self.sink = self.pipeline, None, None, None
+        if p is not None:
+            p.get_bus().remove_signal_watch()
+            p.set_state(Gst.State.NULL)
+
+    def _cancel_retry(self):
+        if self._retry_id is not None:
+            GLib.source_remove(self._retry_id)
+            self._retry_id = None
+
+    def stop(self):
+        """Close the connection; nothing reconnects until resume()."""
+        self._cancel_retry()
+        self.state = "stopped"
+        self._teardown()
+
+    def resume(self):
+        self._cancel_retry()
+        self.state, self.attempts = "idle", 0
+        self.start()
+
+    def reconnect(self):
+        """Operator: try again now, with a fresh set of attempts (not while stopped)."""
+        if self.state == "stopped":
+            return False
+        self._cancel_retry()
+        self.state, self.attempts = "idle", 0
+        self.start()
+        return True
+
+    def status(self) -> dict:
+        up = self.state == "connected"
+        return {"state": self.state, "attempts": self.attempts, "max_attempts": self.max_attempts,
+                "reconnects": self.reconnects, "last_error": self.last_error,
+                "connected_for_s": round(time.monotonic() - self.connected_at, 1) if up else None}
+
+
 class Worker:
     # Absence of media data, not silence: quiet music still produces buffers.
     # Level-based silence detection (with a longer, configurable threshold) is Gate II.
@@ -471,7 +650,7 @@ class Worker:
                  operator_token: str, preset: str = "veryfast", audio_fallback: str = SAFE_AUDIO,
                  assets: Path | None = None, destination: str = "", card_sub: str = DEFAULT_CARD_SUB,
                  auto_card_s: int = 20, state_dir: Path | None = None, visuals: Path | None = None,
-                 destination_id: str = "unknown"):
+                 destination_id: str = "unknown", reconnect_attempts: int = 10):
         self.player = VisualPlayer()
         sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
@@ -507,6 +686,11 @@ class Worker:
         self._cpu = collections.deque(maxlen=12)
         self.fatal: str | None = None
         self.programme.on_fatal = self._fatal
+        self.relay = None
+        tap = self.programme.pipeline.get_by_name("outtap")
+        if tap is not None:
+            self.relay = OutputRelay(output, reconnect_attempts)
+            tap.connect("new-sample", lambda sink: (self.relay.push(sink.emit("pull-sample")), Gst.FlowReturn.OK)[1])
         # Visual programming: library, selector and a log of why each clip was chosen.
         self.destination_id = destination_id
         self.library = Library(visuals)
@@ -570,6 +754,10 @@ class Worker:
     # -- follow-ups that issue further commands (run on the main loop, never inside submit)
     def _after(self, cmd: Command):
         s = self.engine.state
+        if self.relay is not None and cmd.op is Op.STOP_ALL_OUTPUT:
+            self.relay.stop()                  # close the connection, not just send nothing
+        elif self.relay is not None and cmd.op is Op.RESUME:
+            self.relay.resume()
         if cmd.op in (Op.STOP_ALL_OUTPUT, Op.RESUME) and self.state_dir:
             flag = self.state_dir / "output-stopped"
             try:
@@ -798,6 +986,7 @@ class Worker:
                 "audio_rms_db": self.programme.level_db,
                 "audio_peak_db": self.programme.peak_db,
                 "destination": self.destination,
+                "output": self.relay.status() if self.relay else None,
             },
             "sources": {sid: {**s.health(now), "artist": self.engine.state.artist(sid),
                               "can_name": sid in self.card_sources} for sid, s in self.sources.items()},
@@ -837,6 +1026,11 @@ class Worker:
             s.start()
         self.programme.start()
         self._sync()
+        if self.relay is not None:
+            if self.engine.state.output is Output.STOPPED_LATCHED:
+                self.relay.state = "stopped"   # latched stop survives restarts: no connection until RESUME
+            else:
+                GLib.idle_add(self.relay.start)
         GLib.idle_add(self._load_artists)
         GLib.timeout_add(500, self._watchdog)
         server = ThreadingHTTPServer(("127.0.0.1", port), _handler(self))
@@ -909,6 +1103,21 @@ def _handler(worker: Worker):
                     return self._send(401, {"error": "unauthorized"})
                 worker.shutdown()
                 return self._send(200, {"ok": True})
+            if self.path == "/output/reconnect":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                if worker.relay is None:
+                    return self._send(409, {"error": "output is not a network destination"})
+                done = threading.Event()
+                result = {}
+                def go():
+                    result["ok"] = worker.relay.reconnect()
+                    done.set()
+                    return False
+                GLib.idle_add(go)
+                done.wait(5)
+                return self._send(200 if result.get("ok") else 409,
+                                  {"ok": bool(result.get("ok")), "output": worker.relay.status()})
             if self.path != "/command":
                 return self._send(404, {"error": "not found"})
             try:
@@ -986,6 +1195,8 @@ def main(argv=None):
     p.add_argument("--destination-id", default=os.environ.get("CLUB66_DESTINATION_ID"),
                    help="rights-matrix destination for visual eligibility (twitch, mixcloud, recording); "
                         "default from --output")
+    p.add_argument("--reconnect-attempts", type=int, default=int(os.environ.get("CLUB66_RECONNECT_ATTEMPTS", "10")),
+                   help="network output: reconnect attempts in a row before waiting for an operator")
     p.add_argument("--state-dir", default=os.environ.get("CLUB66_STATE_DIR", "/var/lib/club66"),
                    help="where artist names are kept between restarts ('' = nowhere)")
     args = p.parse_args(argv)
@@ -1021,7 +1232,8 @@ def main(argv=None):
     visuals = Path(args.visuals) if args.visuals else (assets / "visuals" / "library.json" if assets else None)
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
-           visuals=visuals, destination_id=args.destination_id or destination_id(args.output)).run(args.port)
+           visuals=visuals, destination_id=args.destination_id or destination_id(args.output),
+           reconnect_attempts=args.reconnect_attempts).run(args.port)
 
 
 def destination_id(output: str) -> str:

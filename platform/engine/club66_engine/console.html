@@ -212,6 +212,7 @@
   <span class="metric" id="m-perf">—</span>
 </header>
 <div class="banner stopped" id="b-stop"><strong>Output stopped</strong><span>Nothing is being sent. Resume brings the output back on the safe slate.</span></div>
+<div class="banner lost" id="b-out"><strong id="b-out-t">Output lost</strong><span id="b-out-m"></span><button class="btn" id="btn-reconnect" style="margin-left:auto;min-height:28px">Reconnect</button></div>
 <div class="banner lost" id="b-lost"><strong>Engine not responding</strong><span>The console can't reach the engine. Check the SSH tunnel, or run <code>c66-log</code> in Cloud Shell.</span></div>
 
 <main>
@@ -411,8 +412,11 @@ function render() {
   const po = $('p-out'); po.className = 'pill ' + (stopped ? 'stopped' : 'onair');
   po.lastElementChild.textContent = stopped ? 'Output stopped' : 'On air';
   const pd = $('p-dest'), dest = p.destination || '';
-  pd.className = 'pill ' + (/LIVE/.test(dest) ? 'live' : /test/.test(dest) ? 'test' : '');
-  pd.lastElementChild.textContent = dest || 'No destination';
+  const o = p.output, down = o && !stopped && o.state !== 'connected';
+  pd.className = 'pill ' + (down ? 'lost' : /LIVE/.test(dest) ? 'live' : /test/.test(dest) ? 'test' : '');
+  pd.lastElementChild.textContent = (dest || 'No destination') + (down ? (o.state === 'failed' ? ' · not connected' : o.state === 'connecting' ? ' · connecting' : ` · reconnecting ${o.attempts}/${o.max_attempts}`) : '');
+  const bo = $('b-out'); bo.classList.toggle('show', !!(o && o.state === 'failed' && !stopped));
+  if (o && o.state === 'failed') { $('b-out-t').textContent = 'Not connected to ' + (dest.split(' ')[0] || 'the destination'); $('b-out-m').textContent = `Reconnecting stopped after ${o.max_attempts} ${o.max_attempts === 1 ? "try" : "tries"} (${o.last_error || 'no answer'}). The programme is still running.`; }
   const cpu = p.cpu_cores != null ? `${p.cpu_cores.toFixed(1)} / ${p.cpu_count} cores` : '';
   $('m-perf').textContent = [p.fps != null ? p.fps.toFixed(1) + ' fps' : '', cpu].filter(Boolean).join(' · ');
   $('b-stop').classList.toggle('show', stopped);
@@ -600,6 +604,10 @@ $('dock-stop').onclick = (ev) => ev.currentTarget.dataset.mode === 'resume'
   ? armed(ev.currentTarget, 'Press again to resume', () => send('resume')) : send('stop_all_output');
 $('btn-resume').onclick = (ev) => armed(ev.currentTarget, 'Press again to resume', () => send('resume'));
 $('btn-cut').onclick = () => send('cut_video');
+$('btn-reconnect').onclick = async () => {
+  try { const r = await fetch('/output/reconnect', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token } }); const b = await r.json();
+        toast(b.ok ? 'Reconnecting' : 'Refused: ' + (b.error || 'output is stopped'), !b.ok); refresh(); } catch (e) { toast('Engine not responding', true); }
+};
 $('btn-mute').onclick = () => send('mute_audio');
 $('mode-auto').onclick = () => send('set_mode', null, 'auto');
 $('mode-manual').onclick = () => send('set_mode', null, 'manual');

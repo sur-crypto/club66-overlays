@@ -68,3 +68,13 @@ changes of at least 10% of full range, per region of a 4x4 grid, under 3 per
 second) and capped at about 55% brightness. A clip that fails is marked not
 photosensitive-safe and cannot play. Third-party clips need a formal test
 before approval; the flag is never set by hand without evidence.
+
+## D-013 The network connection is not the programme
+The programme pipeline (sources, compositor, encoder) never holds the network
+connection. Its FLV output goes to a relay with its own small pipeline
+(appsrc -> queue -> rtmp2sink) that connects asynchronously, judges health
+from bytes actually sent, and on a drop or a 15-second stall rebuilds only
+itself: 1, 2, 4 ... 30 s apart, at most 10 times in a row (forgotten after a
+minute of good connection), then it waits for an operator. A new connection
+starts with the stream headers and a keyframe. Stop closes the connection and
+the latched stop keeps it closed across restarts until an authorized Resume.
