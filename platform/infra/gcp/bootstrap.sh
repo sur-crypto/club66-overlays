@@ -135,7 +135,7 @@ fi" 2>&1 | sed -E 's/live_[A-Za-z0-9_]+/live_[REDACTED]/g' | tee /tmp/club66-sta
 {
   echo "CLUB66 setup report $(date -u +%FT%TZ)"
   echo "project=$PROJECT zone=$ZONE machine=$MACHINE address=$IP branch=$BRANCH"
-  echo "commit=$(remote 'git -C /opt/club66 rev-parse --short HEAD' 2>/dev/null)"
+  echo "commit=$(remote 'sudo git -C /opt/club66 rev-parse --short HEAD' 2>/dev/null)"
   echo "--- gate1"; cat /tmp/club66-gate1.txt
   echo "--- engine"; cat /tmp/club66-start.txt
 } > "$REPORT"

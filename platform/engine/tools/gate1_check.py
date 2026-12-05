@@ -96,8 +96,8 @@ def classify(rgb) -> str:
 
 
 def audio_hz(flv: Path, t: float) -> tuple[float, float]:
-    """Dominant frequency and RMS dBFS of one second of programme audio."""
-    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", f"{t:.2f}", "-t", "1", "-i", str(flv),
+    """Dominant frequency and RMS dBFS of half a second of programme audio."""
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", f"{t:.2f}", "-t", "0.5", "-i", str(flv),
                           "-vn", "-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
     x = np.frombuffer(raw, np.float32)
@@ -164,9 +164,10 @@ def main(work: str, overlay: str | None = None):
         def hold(seconds, video, audio):
             start = t()
             time.sleep(seconds)
-            marks.append((start + seconds / 2 + 0.5, video, audio))
+            marks.append((start + seconds / 2, video, audio))
 
         steps = []
+        first_take = t()   # engine uptime at the first TAKE; calibrated against the recording below
         steps.append(cmd("take_source", source="live/a")); hold(4, "red", "live/a")
         steps.append(cmd("select_video", source="station:loop")); hold(4, "magenta", "live/a")      # AT-03
         steps.append(cmd("take_source", source="live/b")); hold(4, "blue", "live/b")
@@ -238,12 +239,17 @@ def main(work: str, overlay: str | None = None):
     big_gap = float(np.diff(np.sort(pts)).max())
 
     print("\nOUTPUT")
-    print(f"  video {v['codec_name']} {v.get('profile')} {v['width']}x{v['height']} @ {v['r_frame_rate']}")
+    # Measured frame rate from packet timestamps (outside the stop gap). FLV's nominal rate
+    # (r_frame_rate) is guessed from 1 ms timestamps and differs between ffprobe versions.
+    d = np.diff(np.sort(pts))
+    fps = 1 / float(np.median(d[d < 1]))
+    print(f"  video {v['codec_name']} {v.get('profile')} {v['width']}x{v['height']} @ {fps:.2f} fps measured"
+          f" (container nominal {v['r_frame_rate']})")
     print(f"  audio {a['codec_name']} {a['sample_rate']} Hz {a['channels']} ch")
     print(f"  keyframe interval: median {np.median(gaps):.2f} s (min {gaps.min():.2f}, max {gaps.max():.2f}) excluding stop gap")
     print(f"  engine CPU {cpu*100:.0f}% of one core (4 available); frames {frames} in {uptime:.0f}s = {frames/uptime:.1f} fps")
     print(f"  largest gap in video packets: {big_gap:.1f} s (stop held {resume_t - stop_t:.1f} s)")
-    spec_ok = (v["codec_name"] == "h264" and (v["width"], v["height"]) == (1920, 1080) and v["r_frame_rate"] == "30/1"
+    spec_ok = (v["codec_name"] == "h264" and (v["width"], v["height"]) == (1920, 1080) and abs(fps - 30) < 0.5
                and a["codec_name"] == "aac" and a["sample_rate"] == "48000" and a["channels"] == 2)
     results["output format matches spec §10"] = spec_ok
     results["2 s keyframes"] = abs(float(np.median(gaps)) - 2.0) < 0.05
@@ -252,9 +258,19 @@ def main(work: str, overlay: str | None = None):
 
     print("\nTIMELINE  (programme time: expected -> measured)")
     timeline_ok = True
+    # Engine uptime and recording time differ by a startup offset that varies run to run.
+    # Calibrate it: find the first frame of artist A (red) after the first TAKE.
+    offset = 0.0
+    for k in range(0, 40):
+        probe_t = max(first_take - 1.0, 0) + k * 0.1
+        if classify(frame_rgb(flv, probe_t)) == "red":
+            offset = probe_t - first_take
+            break
+    print(f"  uptime -> recording offset: {offset:+.1f} s")
     for at, ev, ea in marks:
+        at += offset
         rgb = frame_rgb(flv, at)
-        hz, rms = audio_hz(flv, at - 0.5)
+        hz, rms = audio_hz(flv, at - 0.25)   # 1 s window would straddle 3 s segments; use 0.5 s
         mv, ma = classify(rgb), nearest_tone(hz, rms)
         ok = mv == ev and ma == ea
         timeline_ok &= ok
