@@ -1,0 +1,59 @@
+# Design audit (Design Direction addendum V1, sections 04 and 08; acceptance D-02 and D-05)
+
+The audit runs as a tool, not as a document to maintain by hand:
+
+    python3 platform/tools/design_audit.py <work dir> <axe.min.js>
+
+It starts the real portal and engine with representative fixtures, captures every built route at phone, laptop and
+large-desktop sizes, and runs axe-core (WCAG 2.2 A/AA) plus measurements the brief names. The fixtures cover long
+and non-Latin names, sets from 25 to 95 minutes, two VJs, every booking state and the brief's two-lane programme.
+`report.md` (route map, states, numbers) and `shots/` are regenerated on every run. This page records the judgement.
+
+## Baseline to now (first pass, 5 December)
+
+| Measure (30 captures) | Baseline | After foundation fixes |
+|---|---|---|
+| Axe rules failed | 3 (2 critical) | 0 |
+| Elements failing contrast | 689 | 0 |
+| Unlabelled form controls | 4 | 0 |
+| Text smaller than 12 px, per operator screen | 74–125 | 0 |
+| Controls without a visible focus style | Master Control 4 | 0 |
+
+Fixed in the shared foundation (`templates/base.html` tokens, `console.html` tokens):
+- Secondary text raised to 58% ink (4.5:1 or better on every panel). On-air red behind white text now uses
+  `--red-fill` (5:1); the brighter red remains for lines and dots.
+- Type floor: 12 px (`--t-xs`) with letter-spacing reduced from up to .3em to .16em, so capitals stay legible.
+- One `:focus-visible` style everywhere; tabular figures for times, durations and levels.
+- Labelled the green-room server field and the publishing select.
+- Fixed a staff review defect where a failed file check showed a dangling "LUFS".
+- Artist home: one aligned details list instead of two misaligned ones.
+- Master Control: picture-only VJ inputs offer only Picture. The engine already refused Take and Sound for them.
+
+## Findings for the design pass (judged from the captures, ordered by risk to the show)
+
+1. **Master Control has no programme clock.** The two-lane timeline (current/next per lane, scheduled versus
+   actual, held state) exists only on the staff programme page. The brief's live execution view belongs in Master
+   Control, next to Programme. This is the largest gap against section 06.
+2. **The staff signups page is one long table.** Live controls, cues, file review and booking all appear on
+   every row, including rows with nothing live (about 2,700 px tall for 8 people). Confirmed rows still show
+   Confirm/Waitlist/Decline. This needs task queues (to review, to confirm, live tonight) and row detail panels, per
+   section 03 (operations workspace).
+3. **The programme page has no execution states.** It needs an absent VJ, an extended slot, conflicts before
+   save, and keyboard editing on the timeline itself. The lanes are equally legible today, but they are
+   distinguished only by fill pattern; contributor and state coding are missing.
+4. **Artist Sync has no "next action".** Artist home lists facts. It should lead with the one next step (send
+   file by date, connection test, you're on at local time) and readiness (file approved, soundcheck passed).
+5. **Status words versus colour:** signup states use a coloured dot plus a word (good). File checks and review use
+   colour-coded text that also carries the word (good). Master Control source status relies on dot colour plus
+   short text; recheck under the new tokens on a real control-room screen.
+6. **Small screens:** no sideways scrolling anywhere. Master Control at phone width is usable for Stop and
+   status only, which is acceptable; the independent emergency page is the phone surface.
+7. **Targets under 24 px** are inline text links only (exempt under WCAG 2.5.8). Keep it that way when adding
+   icon buttons.
+8. **Identity:** the wordmark, overlay cards and station screens are consistent (Inter, tracked capitals, warm
+   ink on black). No logo change is needed for the transmission. The three-direction exploration (section 05) starts
+   from these assets, applied to the same views captured here.
+
+Not yet captured: the public site (not built), the CRM, the media/visual library and sponsorship screens (not
+built), the upload in progress and the connected/on-air green room (they need live media; covered functionally by
+`live_check`). The capture route list grows as screens are built.

@@ -92,23 +92,23 @@
 <style>
   .tl { position:relative; margin:26px 0 8px; padding-top:22px; }
   .axis { position:relative; height:18px; border-bottom:1px solid var(--line-2); margin-left:84px; }
-  .tick { position:absolute; top:0; transform:translateX(-50%); font-size:10px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
+  .tick { position:absolute; top:0; transform:translateX(-50%); font-size:var(--t-xs); color:var(--ink-3); font-variant-numeric:tabular-nums; }
   .lane { position:relative; height:64px; margin:8px 0 8px 84px; background:#0b0b0b; border:1px solid var(--line); }
-  .lane-name { position:absolute; left:-84px; top:22px; width:76px; font-size:10px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-2); }
+  .lane-name { position:absolute; left:-84px; top:22px; width:76px; font-size:var(--t-xs); letter-spacing:.24em; text-transform:uppercase; color:var(--ink-2); }
   .blk { position:absolute; top:6px; bottom:6px; padding:6px 8px; overflow:hidden; text-decoration:none; color:var(--ink);
          border:1px solid var(--line-2); background:#151515; display:flex; flex-direction:column; justify-content:center; }
   .lane-visual .blk { background:repeating-linear-gradient(135deg,#141414 0 6px,#181818 6px 12px); }
   .blk b { font-weight:400; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .blk span { font-size:10px; color:var(--ink-3); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .blk span { font-size:var(--t-xs); color:var(--ink-3); white-space:nowrap; font-variant-numeric:tabular-nums; }
   .blk.on { border-color:var(--red); } .blk.on span { color:#f2b8ba; }
   .blk:focus { outline:2px solid var(--ink); }
   .playhead { position:absolute; top:22px; bottom:0; width:0; border-left:2px solid var(--red); margin-left:84px; }
-  .playhead span { position:absolute; top:-18px; left:-12px; font-size:10px; color:#f2b8ba; letter-spacing:.2em; text-transform:uppercase; }
+  .playhead span { position:absolute; top:-18px; left:-12px; font-size:var(--t-xs); color:#f2b8ba; letter-spacing:.2em; text-transform:uppercase; }
   .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
   @media (max-width:800px) { .cols { grid-template-columns:1fr; } }
   .slot summary, details.card summary { cursor:pointer; }
   .sf { display:grid; grid-template-columns:1fr 1fr; gap:10px 14px; margin-top:12px; }
-  .sf label { display:flex; flex-direction:column; font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-3); gap:4px; }
+  .sf label { display:flex; flex-direction:column; font-size:var(--t-xs); letter-spacing:.2em; text-transform:uppercase; color:var(--ink-3); gap:4px; }
   .sf label input, .sf label select { font-size:14px; letter-spacing:0; text-transform:none; }
   .sf .row, .sf p { grid-column:1 / -1; } .sf .row { display:flex; gap:8px; }
 </style>

@@ -26,7 +26,7 @@
 <form method="post" action="/staff/publishing/new" class="act" style="gap:10px;flex-wrap:wrap;display:flex;align-items:flex-end">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="field" style="min-width:220px;margin:0"><label class="l">Artist</label>
-    <select name="registration_id">{% for r in live %}<option value="{{ r.id }}">{{ r.stage_name }} · {{ r.event_title }}{{ '' if r.live_publish_ok else ' (no publish permission)' }}</option>{% endfor %}</select></div>
+    <select name="registration_id" aria-label="Live set to publish">{% for r in live %}<option value="{{ r.id }}">{{ r.stage_name }} · {{ r.event_title }}{{ '' if r.live_publish_ok else ' (no publish permission)' }}</option>{% endfor %}</select></div>
   <div class="field" style="flex:1;min-width:280px;margin:0"><label class="l">Set file in the archive bucket</label>
     <input type="text" name="archive_object" placeholder="gs://…-archive/sets/programme-…-01-artist.m4a"></div>
   <button class="btn sm" type="submit">Prepare</button>
@@ -47,10 +47,10 @@
 </table>
 <style>
   table { width:100%; border-collapse:collapse; font-size:14px; }
-  th { text-align:left; font-size:10.5px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px; border-bottom:1px solid var(--line-2); }
+  th { text-align:left; font-size:var(--t-xs); letter-spacing:.24em; text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px; border-bottom:1px solid var(--line-2); }
   td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink-2); }
   td.name { color:var(--ink); }
-  .pubst { font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
+  .pubst { font-size:var(--t-xs); letter-spacing:.18em; text-transform:uppercase; }
   .pub-published { color:var(--green); } .pub-needs_operator, .pub-failed { color:var(--amber); } .pub-withdrawn { color:var(--ink-3); }
 </style>
 {% endblock %}

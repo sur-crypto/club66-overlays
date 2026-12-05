@@ -27,17 +27,17 @@
     {% endif %}
     {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
     {% if r.format in recorded and r.recordings_due %}<dt>File due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
+    {% set sb = subs.get(r.id, {}) %}
+    {% if r.status in submit_statuses %}
+    <dt>{{ ('Video file' if r.format in vj_formats else 'Recording') if r.format in recorded else 'Backup' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Optional') }}</dd>
+    <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Optional' }}</dd>
+    {% if r.format not in vj_formats %}<dt>Tracklist</dt><dd>{{ (r.tracklist | length) ~ ' tracks' if r.tracklist else 'Not added yet' }}</dd>{% endif %}
+    {% endif %}
   </dl>
   {% for p in pubs.get(r.id, []) %}
     <div class="notice" style="margin-top:10px">{% if p.status == 'published' %}Your set is published: <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.url }}</a>{% elif p.status == 'scheduled' and p.publish_at %}Your set is scheduled to be published {{ p.publish_at | pt }}.{% else %}Your set is being published.{% endif %}</div>
   {% endfor %}
   {% if r.status in submit_statuses %}
-  {% set sb = subs.get(r.id, {}) %}
-  <dl class="kv" style="margin-top:6px">
-    <dt>{{ ('Video file' if r.format in vj_formats else 'Recording') if r.format in recorded else 'Backup' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Optional') }}</dd>
-    <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Optional' }}</dd>
-    {% if r.format not in vj_formats %}<dt>Tracklist</dt><dd>{{ (r.tracklist | length) ~ ' tracks' if r.tracklist else 'Not added yet' }}</dd>{% endif %}
-  </dl>
   {% if r.format in live_formats and r.status == 'confirmed' %}
   <a class="btn sm" href="/me/registrations/{{ r.id }}/live" style="margin-top:14px;margin-right:8px">Green room</a>
   {% endif %}

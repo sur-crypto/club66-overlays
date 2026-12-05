@@ -7,28 +7,33 @@
 <title>{% block title %}CLUB66{% endblock %}</title>
 <link rel="icon" href="/logo.png">
 <style>
-  :root { --bg:#060606; --panel:#0d0d0d; --ink:#e9e4da; --ink-2:rgba(233,228,218,.66); --ink-3:rgba(233,228,218,.42);
+  /* Foundation tokens (design audit 2026-12): --ink-3 is the faintest text allowed and still meets 4.5:1 on
+     --panel; type never goes below --t-xs (12px); figures that change (times, levels) are tabular. */
+  :root { --bg:#060606; --panel:#0d0d0d; --ink:#e9e4da; --ink-2:rgba(233,228,218,.72); --ink-3:rgba(233,228,218,.58);
+          --t-xs:12px; --t-s:13.5px; --t-m:16px; --track-caps:.16em; --focus:#e9e4da;
           --line:rgba(233,228,218,.10); --line-2:rgba(233,228,218,.22); --red:#e5484d; --green:#4cc38a; --amber:#e6a23c;
           --font:'Helvetica Neue',Helvetica,Arial,sans-serif; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html,body { background:var(--bg); color:var(--ink); font-family:var(--font); -webkit-font-smoothing:antialiased; }
   body { min-height:100vh; font-size:16px; line-height:1.5; }
   a { color:var(--ink); }
+  :focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+  .tnum, time, .when .v, dl.kv dd, .local { font-variant-numeric:tabular-nums; }
   .wrap { max-width:560px; margin:0 auto; padding:28px 22px 64px; }
   .wrap.wide { max-width:1180px; }
   header.top { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:40px; }
   header.top img { height:38px; opacity:.92; }
   header.top nav { display:flex; gap:14px; align-items:center; }
-  .label { font-size:10.5px; letter-spacing:.3em; text-transform:uppercase; color:var(--ink-3); }
+  .label { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
   h1 { font-size:30px; font-weight:300; letter-spacing:.14em; text-transform:uppercase; line-height:1.15; margin:10px 0 14px; }
-  h2 { font-size:12px; font-weight:400; letter-spacing:.3em; text-transform:uppercase; color:var(--ink-2); margin:36px 0 14px; }
+  h2 { font-size:var(--t-xs); font-weight:400; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-2); margin:36px 0 14px; }
   p { color:var(--ink-2); margin:0 0 12px; }
   .when { border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:16px 0; margin:22px 0 30px; display:grid; gap:10px; }
   .when div { display:flex; justify-content:space-between; gap:16px; }
   .when .v { text-align:right; color:var(--ink); }
   .local { display:block; font-size:13px; color:var(--ink-3); margin-top:2px; }
   form .field { margin-bottom:22px; }
-  label.l { display:block; font-size:11px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; }
+  label.l { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; }
   .hint { font-size:13px; color:var(--ink-3); margin-top:6px; }
   input[type=text], input[type=email], input[type=url], select, textarea, input[type=datetime-local] {
     width:100%; background:transparent; border:0; border-bottom:1px solid var(--line-2); color:var(--ink); font:inherit;
@@ -44,22 +49,22 @@
   .choice:has(input:checked) { border-color:var(--ink); background:rgba(233,228,218,.04); }
   .err { color:#f2b8ba; font-size:13px; margin-top:6px; }
   .btn { display:inline-flex; align-items:center; justify-content:center; min-height:50px; padding:0 22px; border:1px solid var(--ink);
-         background:var(--ink); color:#0a0a0a; font:inherit; font-size:12px; letter-spacing:.28em; text-transform:uppercase;
+         background:var(--ink); color:#0a0a0a; font:inherit; font-size:var(--t-xs); letter-spacing:.2em; text-transform:uppercase;
          cursor:pointer; text-decoration:none; width:100%; }
   .btn.ghost { background:transparent; color:var(--ink); border-color:var(--line-2); }
-  .btn.sm { min-height:34px; font-size:10px; padding:0 12px; width:auto; letter-spacing:.2em; }
+  .btn.sm { min-height:36px; font-size:var(--t-xs); padding:0 12px; width:auto; letter-spacing:.12em; }
   .btn.danger { background:transparent; border-color:rgba(229,72,77,.6); color:#f2b8ba; }
   .card { border:1px solid var(--line); background:var(--panel); padding:20px; margin-bottom:16px; }
-  .status { display:inline-flex; align-items:center; gap:8px; font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-2); }
+  .status { display:inline-flex; align-items:center; gap:8px; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--ink-3); display:inline-block; }
   .s-confirmed .dot { background:var(--green); } .s-registered .dot, .s-waitlist .dot { background:var(--amber); }
   .s-declined .dot, .s-withdrawn .dot { background:#6b6660; } .s-pending_verification .dot { background:var(--ink-3); }
   dl.kv { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; margin:14px 0; font-size:15px; }
-  dl.kv dt { color:var(--ink-3); font-size:11px; letter-spacing:.2em; text-transform:uppercase; padding-top:3px; }
+  dl.kv dt { color:var(--ink-3); font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; padding-top:3px; }
   dl.kv dd { color:var(--ink); }
   .notice { border-left:2px solid var(--ink); padding:4px 0 4px 14px; margin:18px 0; color:var(--ink); }
   .small { font-size:13px; color:var(--ink-3); }
-  footer { margin-top:48px; font-size:11px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-3); }
+  footer { margin-top:48px; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
   .vj { margin-top:16px; padding-left:16px; border-left:1px solid var(--line-2); }
   .vj[hidden], [hidden] { display:none !important; }
   .vj .field:last-child { margin-bottom:0; }

@@ -1522,8 +1522,8 @@ class Worker:
                 "delay": ({"seconds": self.delay.delay_s, "held_s": self.delay.held_s(), "dumps": self.delay.dumps,
                            "last_dump": self.delay.last_dump} if self.delay else {"seconds": 0}),
             },
-            "sources": {sid: {**s.health(now), "artist": self.engine.state.artist(sid),
-                              "can_name": sid in self.card_sources} for sid, s in self.sources.items()},
+            "sources": {sid: {**s.health(now), "artist": self.engine.state.artist(sid), "has_video": s.has_video,
+                              "has_audio": s.has_audio, "can_name": sid in self.card_sources} for sid, s in self.sources.items()},
             # Cards are listed only for inputs that have an artist name.
             "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on, "kind": g.kind, "source": g.source}
                          for g in self.graphics.values() if g.kind != "card" or self.engine.state.artist(g.source)],

@@ -1,0 +1,189 @@
+"""Design audit capture (Design Direction addendum 04, 08, 10 D-02/D-05): every built route, in its real states,
+at phone and desktop sizes, with automated accessibility checks.
+
+    python3 platform/tools/design_audit.py <work dir> <axe.min.js> [out dir]
+
+Starts a throwaway PostgreSQL, the Artist Sync portal and the engine (linked), loads representative fixtures
+(varied genres, long and non-Latin names, unusual set lengths, two VJs, every booking state), signs in as a
+musician, a VJ and staff, then runs tools/design_audit_shots.cjs over the route list. Writes results.json,
+JPEG screenshots and report.md to the out dir (default platform/docs/design-audit). Never uses real credentials.
+"""
+import collections, hashlib, json, os, secrets, subprocess, sys, tempfile, time, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = Path(sys.argv[1]).resolve()
+AXE = Path(sys.argv[2]).resolve()
+OUT = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else ROOT / "docs" / "design-audit"
+WORK.mkdir(parents=True, exist_ok=True)
+OUT.mkdir(parents=True, exist_ok=True)
+PG = "/usr/lib/postgresql/16/bin"
+LINK = "design-audit-link"
+PORTAL, ENGINE = 8097, 8722
+P, E = f"http://127.0.0.1:{PORTAL}", f"http://127.0.0.1:{ENGINE}"
+PHONE, LAPTOP, DESK = (390, 844), (1280, 800), (1920, 1080)
+
+for name, colour, hz in (("a", "0x203040", 440), ("b", "0x402030", 550)):
+    if not (WORK / f"{name}.mp4").exists():
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s=1280x720:r=30:d=120", "-f", "lavfi",
+                        "-i", f"sine=frequency={hz}:sample_rate=48000:duration=120", "-c:v", "libx264", "-preset", "ultrafast",
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(WORK / f"{name}.mp4")], check=True)
+
+d = Path(tempfile.mkdtemp(prefix="c66audit"))
+subprocess.run(["chown", "postgres", str(d)], check=True)
+su = lambda c: subprocess.run(["su", "postgres", "-c", c], check=True, capture_output=True, text=True)
+su(f"{PG}/initdb -D {d}/data -A trust")
+su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5498 -c listen_addresses=' -l {d}/log -w start")
+for f in [ROOT / "db" / "schema.sql", *sorted((ROOT / "db").glob("0*.sql"))]:
+    (d / f.name).write_bytes(f.read_bytes()); subprocess.run(["chown", "postgres", str(d / f.name)], check=True)
+    su(f"psql -h {d} -p 5498 -v ON_ERROR_STOP=1 -q -f {d}/{f.name} postgres")
+DSN = f"host={d} port=5498 user=postgres dbname=postgres"
+import psycopg  # noqa: E402
+
+S = {}   # session cookies
+with psycopg.connect(DSN, autocommit=True) as c:
+    ev = c.execute("UPDATE event SET reply_by = now() + interval '4 days' WHERE slug = '2026-12-18' RETURNING id").fetchone()[0]
+    c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due, registration_open) VALUES "
+              "('2026-11-20', 'CLUB66 Sessions', '2026-11-21 03:00+00', '2026-11-11 08:00+00', '2026-11-16 08:00+00', false)")
+    show = "timestamptz '2026-12-19 03:00+00'"
+    regs = [  # email, name, format, minutes, status, offset min, input, genres, extra
+        ("kerri@example.com", "Kerri Chandler", "live_av_set", 60, "confirmed", 0, "live/artist-a", ["deep house", "garage"], {"visuals": "own_vj", "vj_name": "Lumen", "vj_email": "lumen@example.com"}),
+        ("aisha@example.com", "Aïsha Devi", "live_audio_set", 60, "confirmed", 60, "live/artist-b", ["experimental", "trance"], {}),
+        ("ensemble@example.com", "Ensemble Nocturne für Elektronische Klangforschung und Raumklang", "prerecorded_mix", 95, "confirmed", 120, None, ["ambient", "drone"], {}),
+        ("takuya@example.com", "黒田卓也", "original_productions", 25, "registered", None, None, ["jazz", "broken beat"], {}),
+        ("reka@example.com", "Каменная Река", "cleared_av_performance", 45, "waitlist", None, None, ["techno"], {}),
+        ("newcomer@example.com", "DJ Pending", "live_audio_set", 60, "pending_verification", None, None, [], {}),
+        ("lumen@example.com", "Lumen", "vj_live", 90, "confirmed", 0, "live/vj-a", ["generative", "monochrome"],
+         {"reel_link": "https://vimeo.com/example", "visual_tools": "TouchDesigner, analogue feedback"}),
+        ("ojo@example.com", "Studio Ojo de Agua", "vj_collection", 90, "confirmed", 90, None, ["film grain", "water"],
+         {"reel_link": "https://example.org/reel", "visual_tools": "16 mm, Resolume"}),
+    ]
+    ids = {}
+    for email, name, fmt, mins, status, off, inp, genres, extra in regs:
+        cols = dict(event_id=ev, email=email, stage_name=name, format=fmt, requested_minutes=mins, status=status,
+                    ingest_input=inp, genres=genres, city="Berlin", timezone="Europe/Berlin", **extra)
+        keys = list(cols)
+        sql = (f"INSERT INTO event_registration ({', '.join(keys)}, verified_at, slot_starts_at, visual_rights_ok_at) VALUES "
+               f"({', '.join(['%s'] * len(keys))}, {'NULL' if status == 'pending_verification' else 'now()'}, "
+               f"{show} + %s * interval '1 minute', {'now()' if fmt.startswith('vj_') else 'NULL'}) RETURNING id")
+        ids[name] = c.execute(sql, [*cols.values(), off if status == "confirmed" else None]).fetchone()[0]
+    c.execute("UPDATE event_registration SET nominated_by = %s WHERE id = %s", (ids["Kerri Chandler"], ids["Lumen"]))
+    c.execute("UPDATE event_registration SET vj_invited_at = now() WHERE id = %s", (ids["Kerri Chandler"],))
+    c.execute("UPDATE event_registration SET tracklist_text = %s, tracklist = %s WHERE id = %s",
+              ("00:00 Oneohtrix Point Never - Chrome Country\n08:12 Hiroshi Yoshimura - Blink [Sound Process]",
+               json.dumps([{"at": "00:00", "artist": "Oneohtrix Point Never", "title": "Chrome Country", "label": None},
+                           {"at": "08:12", "artist": "Hiroshi Yoshimura", "title": "Blink", "label": "Sound Process"}]),
+               ids["Ensemble Nocturne für Elektronische Klangforschung und Raumklang"]))
+    # Upload states: one approved recording with a warning, one failed check awaiting a new version.
+    up = ("INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, "
+          "technical_status, rights_status, rights_live, rights_archive, rights_publish, rights_declared_at, completed_at, "
+          "check_status, check_problems, check_facts, checked_at) VALUES (%s,'recording',1,%s,%s,'audio/wav',%s,'received',"
+          "%s,%s,true,true,true,now(),now(),%s,%s,%s,now())")
+    c.execute(up, (ids["Ensemble Nocturne für Elektronische Klangforschung und Raumklang"], "o/1", "nocturne-club66-final-master.wav",
+                   1_520_000_000, "approved", "approved", "warn", json.dumps(["Very loud (-6.2 LUFS); a little less limiting will sound better on air."]),
+                   json.dumps({"duration_s": 5640, "lufs": -6.2})))
+    c.execute(up, (ids["Каменная Река"], "o/2", "reka_av.mp4", 880_000_000, "rejected", "pending", "fail",
+                   json.dumps(["No sound found in this file."]), json.dumps({"duration_s": 2600})))
+    # Programme (the brief's fixture): music A 19-20, B 20-21, C 21-22; VJ A 19-20:30, VJ B 20:30-22 (Pacific).
+    def slot(lane, a, b, src, reg, title=None):
+        c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, title, updated_by) "
+                  f"VALUES (%s,%s,{show} + %s * interval '1 minute',{show} + %s * interval '1 minute',%s,%s,%s,'audit')",
+                  (ev, lane, a, b, src, ids.get(reg), title))
+    slot("music", 0, 60, "live/artist-a", "Kerri Chandler")
+    slot("music", 60, 120, "live/artist-b", "Aïsha Devi")
+    slot("music", 120, 215, "file:a", "Ensemble Nocturne für Elektronische Klangforschung und Raumklang")
+    slot("visual", 0, 90, "live/vj-a", "Lumen")
+    slot("visual", 90, 215, "visual:collection:calm", "Studio Ojo de Agua")
+    for who, kind, email in (("artist", "artist", "kerri@example.com"), ("vj", "artist", "lumen@example.com"),
+                             ("recorded", "artist", "ensemble@example.com"), ("staff", "staff", "producer@example.com")):
+        S[who] = secrets.token_urlsafe(24)
+        c.execute("INSERT INTO web_session (token_hash, kind, email, expires_at) VALUES (%s, %s, %s, now() + interval '2 hours')",
+                  (hashlib.sha256(S[who].encode()).digest(), kind, email))
+
+procs = []
+try:
+    procs.append(subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "--factory", "club66_sync.app:app_from_env", "--port", str(PORTAL)], cwd=ROOT / "sync",
+        env={**os.environ, "SYNC_DATABASE_URL": DSN, "SYNC_OUTBOX": str(WORK / "outbox"), "SYNC_BASE_URL": P,
+             "SYNC_STAFF_EMAILS": "producer@example.com", "SYNC_INSECURE_COOKIES": "1", "SYNC_LINK_TOKEN": LINK,
+             "SYNC_ENGINE_HOST": "engine.example", "SYNC_SRT_PASSPHRASE": "audit-passphrase", "SYNC_CHECK_INTERVAL_S": "0",
+             "SYNC_PUBLISH_INTERVAL_S": "0", "SYNC_LOCAL_STORAGE": str(WORK / "store")},
+        stdout=open(WORK / "portal.log", "w"), stderr=subprocess.STDOUT))
+    (WORK / "state").mkdir(exist_ok=True)
+    for f in (WORK / "state").glob("*"):
+        f.unlink()
+    procs.append(subprocess.Popen(
+        ["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(WORK / "out.flv"), "--port", str(ENGINE),
+         "--preset", "ultrafast", "--state-dir", str(WORK / "state"), "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}",
+         "--srt", "artist-a=9321", "--srt", "artist-b=9322", "--srt-vj", "vj-a=9323", "--srt-vj", "vj-b=9324",
+         "--portal-url", P], cwd=ROOT / "engine",
+        env={**os.environ, "CLUB66_OPERATOR_TOKEN": "audit", "CLUB66_LINK_TOKEN": LINK, "CLUB66_SRT_PASSPHRASE": "audit-passphrase"},
+        stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT))
+    for _ in range(80):
+        try:
+            if json.loads(urllib.request.urlopen(E + "/state", timeout=2).read())["access"]["portal"]["connected"]:
+                break
+        except Exception:
+            pass
+        time.sleep(0.5)
+    time.sleep(3)
+    rid = lambda n: str(ids[n])
+    nocturne = "Ensemble Nocturne für Elektronische Klangforschung und Raumklang"
+    R = [  # id, surface, name, state, url, session, viewports
+        ("join", "Artist Sync", "Signup (musician)", "open, empty", P + "/join/2026-12-18", None, [PHONE, LAPTOP]),
+        ("join-vj", "Artist Sync", "Signup (VJ invitation)", "open, VJ role", P + f"/join/2026-12-18?as=vj&n={rid('Kerri Chandler')}", None, [PHONE, LAPTOP]),
+        ("join-closed", "Artist Sync", "Signup", "closed", P + "/join/2026-11-20", None, [PHONE]),
+        ("join-404", "Artist Sync", "Signup", "invalid link", P + "/join/nope", None, [PHONE]),
+        ("login", "Artist Sync", "Sign in", "empty", P + "/login", None, [PHONE, LAPTOP]),
+        ("me-live", "Artist Sync", "Artist home (live musician)", "confirmed", P + "/me", S["artist"], [PHONE, LAPTOP]),
+        ("me-recorded", "Artist Sync", "Artist home (recorded set)", "confirmed, file approved", P + "/me", S["recorded"], [PHONE]),
+        ("me-vj", "Artist Sync", "Artist home (VJ)", "confirmed", P + "/me", S["vj"], [PHONE]),
+        ("submit", "Artist Sync", "Files and tracklist", "file received with warning", P + f"/me/registrations/{rid(nocturne)}/submit", S["recorded"], [PHONE, LAPTOP]),
+        ("green-room", "Artist Sync", "Green room (musician)", "engine up, not connected", P + f"/me/registrations/{rid('Kerri Chandler')}/live", S["artist"], [PHONE, LAPTOP]),
+        ("green-room-vj", "Artist Sync", "Green room (VJ)", "engine up, not connected", P + f"/me/registrations/{rid('Lumen')}/live", S["vj"], [PHONE]),
+        ("me-signed-out", "Artist Sync", "Artist home", "unauthorized (signed out)", P + "/me", None, [PHONE]),
+        ("staff", "Operations", "Signups and review", "mixed states", P + "/staff", S["staff"], [PHONE, LAPTOP, DESK]),
+        ("programme", "Operations", "Two-lane programme", "planning, brief fixture", P + "/staff/programme", S["staff"], [PHONE, LAPTOP, DESK]),
+        ("publishing", "Operations", "Publishing", "empty", P + "/staff/publishing", S["staff"], [LAPTOP]),
+        ("emergency", "Emergency", "Independent emergency page", "engine reporting", P + "/staff/emergency", S["staff"], [PHONE, LAPTOP]),
+        ("master-control", "Master Control", "Master Control", "running, no live inputs", E + "/", None, [LAPTOP, DESK]),
+        ("master-control-phone", "Master Control", "Master Control", "phone width", E + "/", None, [PHONE]),
+    ]
+    routes = [{"id": i, "surface": s, "name": n, "state": st, "url": u, "cookie": ck, "viewports": vp, "settle_ms": 2500 if "master" in i else 700, "live": "master" in i or "green-room" in i or "emergency" in i}
+              for i, s, n, st, u, ck, vp in R]
+    (WORK / "routes.json").write_text(json.dumps(routes))
+    subprocess.run(["node", str(ROOT / "tools" / "design_audit_shots.cjs"), str(WORK / "routes.json"), str(OUT), str(AXE)], check=True)
+finally:
+    for p in procs:
+        if p.poll() is None:
+            p.terminate()
+            p.wait(10)
+    su(f"{PG}/pg_ctl -D {d}/data stop")
+
+# ---------------------------------------------------------------- report
+res = json.loads((OUT / "results.json").read_text())
+rules = collections.defaultdict(lambda: {"help": "", "impact": "", "pages": set(), "nodes": 0})
+for r in res:
+    for v in r["axe"]:
+        x = rules[v["id"]]
+        x["help"], x["impact"] = v["help"], v["impact"]
+        x["pages"].add(r["id"]); x["nodes"] += v["nodes"]
+order = {"critical": 0, "serious": 1, "moderate": 2, "minor": 3}
+lines = ["# Design audit: routes, states and automated checks", "",
+         "Generated by `platform/tools/design_audit.py` (Design Direction addendum 04, 08; acceptance D-02, D-05).",
+         "Representative fixtures: long and non-Latin names, set lengths from 25 to 95 minutes, two VJs, every booking state,",
+         "the brief's two-lane programme. Re-run after each design change; the numbers below are the baseline to beat.", "",
+         "## Route map and measurements", "",
+         "| Surface | Screen | State | Width | Axe rules failed | Text < 12px | Targets < 24px | No visible focus | Sideways scroll | Shot |",
+         "|---|---|---|---|---|---|---|---|---|---|"]
+for r in res:
+    lines.append(f"| {r['surface']} | {r['name']} | {r['state']} | {r['width']} | {len(r['axe'])} | {r['small_text_elements']} | "
+                 f"{r['small_targets']} | {r['no_visible_focus']} | {'yes' if r['overflow_x'] else ''} | [{r['id']}]({r['shot']}) |")
+lines += ["", "## Accessibility rules failed (axe-core, WCAG 2.2 A/AA)", "", "| Impact | Rule | Elements | Screens |", "|---|---|---|---|"]
+for rid_, x in sorted(rules.items(), key=lambda kv: (order.get(kv[1]["impact"], 9), -kv[1]["nodes"])):
+    lines.append(f"| {x['impact']} | {x['help']} (`{rid_}`) | {x['nodes']} | {', '.join(sorted(x['pages']))} |")
+errs = [r for r in res if r["js_errors"]]
+if errs:
+    lines += ["", "## Script errors", ""] + [f"- {r['id']}@{r['width']}: {e}" for r in errs for e in r["js_errors"]]
+(OUT / "report.md").write_text("\n".join(lines) + "\n")
+print(f"wrote {OUT / 'report.md'}: {len(res)} captures, {len(rules)} distinct axe rules failed")
