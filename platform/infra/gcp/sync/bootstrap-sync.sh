@@ -48,6 +48,18 @@ have gcloud storage buckets describe "gs://$BUCKET" || gcloud storage buckets cr
   --location="$REGION" --uniform-bucket-level-access --public-access-prevention
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$SA" \
   --role=roles/storage.objectCreator >/dev/null
+# Artists' recordings and artwork: private, uploaded straight from their browsers (only from the portal's origin).
+SUBS="${PROJECT}-sync-submissions"
+have gcloud storage buckets describe "gs://$SUBS" || gcloud storage buckets create "gs://$SUBS" \
+  --location="$REGION" --uniform-bucket-level-access --public-access-prevention
+CORS="$(mktemp)"
+cat > "$CORS" <<'JSON'
+[{"origin": ["https://sync.club66.tv"], "method": ["PUT", "POST", "GET"],
+  "responseHeader": ["Content-Type", "Content-Range", "Range", "x-goog-resumable"], "maxAgeSeconds": 3600}]
+JSON
+gcloud storage buckets update "gs://$SUBS" --cors-file="$CORS" >/dev/null; rm -f "$CORS"
+gcloud storage buckets add-iam-policy-binding "gs://$SUBS" --member="serviceAccount:$SA" \
+  --role=roles/storage.objectAdmin >/dev/null
 
 say "Server (e2-micro, always-free tier)"
 if ! have gcloud compute instances describe "$VM" --zone="$ZONE"; then
@@ -65,7 +77,7 @@ say "Install portal"
 remote "set -e
 sudo apt-get update -qq && sudo apt-get install -y -qq git >/dev/null
 sudo test -d /opt/club66/.git || sudo git clone -q --branch '$BRANCH' '$REPO' /opt/club66
-sudo bash /opt/club66/platform/infra/gcp/sync/install-sync.sh '$BRANCH' '$STAFF' '$BUCKET'"
+sudo bash /opt/club66/platform/infra/gcp/sync/install-sync.sh '$BRANCH' '$STAFF' '$BUCKET' '$SUBS'"
 
 say "Done"
 cat <<MSG
@@ -73,7 +85,9 @@ cat <<MSG
    minutes after sync.club66.tv points at $IP; Resend verifies club66.tv on its own once its
    records are live (Resend > Domains shows Verified).
 2. If you made a Netlify token for this, delete it: Netlify > User settings > Applications.
-3. Test: open https://sync.club66.tv/join/2026-12-18 on your phone, sign up, confirm the email.
+3. Artists' files land in the private bucket $SUBS. Staff open them from the staff page
+   (Google sign-in with access to this project).
+4. Test: open https://sync.club66.tv/join/2026-12-18 on your phone, sign up, confirm the email.
    Staff view: https://sync.club66.tv/staff (sign in with a staff email).
 Server address: $IP
 MSG

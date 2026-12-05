@@ -24,6 +24,15 @@
     {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
     {% if r.format in recorded and r.recordings_due %}<dt>File due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
   </dl>
+  {% if r.status in submit_statuses %}
+  {% set sb = subs.get(r.id, {}) %}
+  <dl class="kv" style="margin-top:6px">
+    <dt>{{ 'Recording' if r.format in recorded else 'Backup' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Optional') }}</dd>
+    <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Optional' }}</dd>
+    <dt>Tracklist</dt><dd>{{ (r.tracklist | length) ~ ' tracks' if r.tracklist else 'Not added yet' }}</dd>
+  </dl>
+  <a class="btn sm" href="/me/registrations/{{ r.id }}/submit" style="margin-top:14px">{{ 'Send your recording' if r.format in recorded and not sb.recording else 'Files and tracklist' }}</a>
+  {% endif %}
   {% if r.status != 'withdrawn' %}
   <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px">
     <a class="btn sm ghost" href="/join/{{ r.slug }}">Change details</a>

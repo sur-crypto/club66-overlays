@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Your files · CLUB66{% endblock %}
+{% block body %}
+<span class="label">{{ reg.title }}</span>
+<h1>Your files</h1>
+<p>{{ reg.stage_name }} · {{ formats[reg.format] }}{% if reg.format in recorded and reg.recordings_due %} · due {{ reg.recordings_due | day_pt }}{% endif %}</p>
+{% if saved == 'tracklist' %}<div class="notice">Tracklist saved.</div>{% endif %}
+{% if saved == 'tracklist-partial' %}<div class="notice">Tracklist saved. Some lines didn't read as "Artist - Title"; we'll check them with you.</div>{% endif %}
+
+{% if not storage_ready %}
+  <div class="notice">File uploads open soon. You can add your tracklist now.</div>
+{% elif not open_for_files %}
+  <div class="notice">This signup isn't open for files.</div>
+{% endif %}
+
+{% set rec_label = 'Your recording' if reg.format in recorded else 'Backup recording (optional)' %}
+{% for kind, title, hint in [
+     ('recording', rec_label,
+      (types.recording | map('upper') | join(', ') | replace('.', '')) ~ ', up to 4 GB. Full quality, no limiter or fades needed. ' ~
+      ('' if reg.format in recorded else 'Only used if your live connection drops.')),
+     ('artwork', 'Artwork (optional)', 'JPG or PNG, square, at least 1400 × 1400. Used for your set on CLUB66.') ] %}
+<h2>{{ title }}</h2>
+<div class="card up" data-kind="{{ kind }}" data-types="{{ types[kind] | join(',') }}" data-max="{{ max_bytes[kind] }}">
+  {% set have = subs.get(kind) %}
+  <div class="have" {% if not have %}hidden{% endif %}>
+    <div class="status s-confirmed"><span class="dot"></span><span class="have-text">{% if have %}Received: {{ have.filename }} · {{ have.size_bytes | bytes }}{% endif %}</span></div>
+    {% if have and (have.technical_status == 'rejected' or have.rights_status == 'rejected') %}
+      <p class="small" style="margin-top:8px;color:var(--amber)">We need a new version{% if have.review_note %}: {{ have.review_note }}{% endif %}</p>
+    {% elif have and have.technical_status == 'approved' and have.rights_status == 'approved' %}
+      <p class="small" style="margin-top:8px">Approved for the show.</p>
+    {% endif %}
+  </div>
+  <p class="small">{{ hint }}</p>
+  {% if storage_ready and open_for_files %}
+  {% if kind == 'recording' %}
+  <div class="choices" style="margin:14px 0">
+    <label class="choice"><input type="checkbox" class="r" name="rights_live"><span>This is my own work, or I have the rights to share all of it, and CLUB66 may play it during this show.</span></label>
+    <label class="choice"><input type="checkbox" class="r" name="rights_archive"><span>CLUB66 may keep it in its private archive. <span class="small">(optional)</span></span></label>
+    <label class="choice"><input type="checkbox" class="r" name="rights_publish"><span>CLUB66 may publish it after the show, with my name and tracklist. <span class="small">(optional)</span></span></label>
+  </div>
+  {% endif %}
+  <label class="btn ghost pick" style="width:100%;margin-top:6px">{{ 'Choose a different file' if have else 'Choose file' }}
+    <input type="file" accept="{{ types[kind] | join(',') }}" hidden></label>
+  <div class="prog" hidden>
+    <div class="pname small"></div>
+    <div class="bar"><i></i></div>
+    <div class="pstat small"></div>
+  </div>
+  <div class="err uerr" hidden></div>
+  {% endif %}
+</div>
+{% endfor %}
+
+<h2>Tracklist</h2>
+<form method="post" action="/me/registrations/{{ reg.id }}/tracklist" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="field" style="margin-bottom:12px">
+    <label class="l" for="tracklist">One track per line</label>
+    <textarea id="tracklist" name="tracklist" rows="9" maxlength="20000" placeholder="00:00 Artist - Title [Label]&#10;05:42 Artist - Title [Label]">{{ reg.tracklist_text or '' }}</textarea>
+    <div class="hint">Start times help us credit every track. Label is optional. Unreleased? Write "unreleased".</div>
+  </div>
+  <button class="btn" type="submit">Save tracklist</button>
+</form>
+
+<a class="btn ghost" href="/me" style="margin-top:10px">Back to your page</a>
+
+<style>
+  .up .bar { height:3px; background:var(--line-2); margin:10px 0 8px; position:relative; overflow:hidden; }
+  .up .bar i { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink); transition:width .3s; }
+  .up .prog { margin-top:16px; }
+  .up input[type=checkbox] { margin-top:4px; accent-color:var(--ink); }
+  .up .pick { cursor:pointer; }
+</style>
+<script>
+(function () {
+  const CSRF = {{ csrf | tojson }}, RID = {{ reg.id | string | tojson }};
+  const fmt = (n) => n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+  async function post(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF': CSRF }, body: JSON.stringify(body || {}) });
+    let b = {}; try { b = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error(b.error || 'Something went wrong. Try again.');
+    return b;
+  }
+  // One PUT of Google's resumable protocol. Resolves to the number of bytes stored, or -1 when complete.
+  function put(url, blob, first, total, onprog) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', url);
+      x.setRequestHeader('Content-Range', blob ? `bytes ${first}-${first + blob.size - 1}/${total}` : `bytes */${total}`);
+      if (blob && onprog) x.upload.onprogress = (e) => onprog(first + e.loaded);
+      x.onload = () => {
+        if (x.status === 200 || x.status === 201) return resolve(-1);
+        if (x.status === 308) { const m = /bytes=0-(\d+)/.exec(x.getResponseHeader('Range') || ''); return resolve(m ? +m[1] + 1 : 0); }
+        reject(Object.assign(new Error('upload refused (' + x.status + ')'), { fatal: x.status >= 400 && x.status < 500 }));
+      };
+      x.onerror = () => reject(new Error('connection lost'));
+      x.send(blob || null);
+    });
+  }
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  for (const card of document.querySelectorAll('.up')) {
+    const kind = card.dataset.kind, input = card.querySelector('input[type=file]');
+    if (!input) continue;
+    const prog = card.querySelector('.prog'), bar = card.querySelector('.bar i'), pstat = card.querySelector('.pstat'),
+          pname = card.querySelector('.pname'), err = card.querySelector('.uerr');
+    const showErr = (m) => { err.textContent = m; err.hidden = !m; };
+    input.addEventListener('change', async () => {
+      const f = input.files[0]; if (!f) return;
+      showErr('');
+      const ext = (f.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+      if (!card.dataset.types.split(',').includes(ext)) return showErr('Use ' + card.dataset.types.replace(/\./g, '').toUpperCase().split(',').join(', ') + '.');
+      if (f.size > +card.dataset.max) return showErr('That file is too large.');
+      const rights = {};
+      for (const c of card.querySelectorAll('input.r')) rights[c.name] = c.checked;
+      if (kind === 'recording' && !rights.rights_live) { input.value = ''; return showErr('Please tick the first box to confirm you have the rights to share this recording.'); }
+      // Resume an interrupted upload of the same file after a reload.
+      const key = `c66up:${RID}:${kind}`, fp = `${f.name}|${f.size}|${f.lastModified}`;
+      let sess = null; try { sess = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+      if (!sess || sess.fp !== fp) {
+        try { sess = { fp, ...(await post(`/me/registrations/${RID}/uploads`, { kind, filename: f.name, size: f.size, ...rights })) }; }
+        catch (e) { input.value = ''; return showErr(e.message); }
+        localStorage.setItem(key, JSON.stringify(sess));
+      }
+      prog.hidden = false; pname.textContent = f.name + ' · ' + fmt(f.size);
+      card.querySelector('.pick').hidden = true;
+      const show = (n) => { bar.style.width = (100 * n / f.size).toFixed(1) + '%'; pstat.textContent = `Uploading ${fmt(n)} of ${fmt(f.size)} · keep this page open`; };
+      let done = 0, tries = 0;
+      try {
+        done = await put(sess.url, null, 0, f.size);          // how much is already there
+        while (done !== -1) {
+          show(done);
+          try {
+            done = await put(sess.url, f.slice(done, Math.min(done + sess.chunk, f.size)), done, f.size, show);
+            tries = 0;
+          } catch (e) {
+            if (e.fatal || ++tries > 8) throw e;
+            pstat.textContent = 'Connection lost · retrying…';
+            await sleep(Math.min(30000, 1000 * 2 ** tries));
+            done = await put(sess.url, null, 0, f.size).catch(() => done);
+          }
+        }
+        bar.style.width = '100%'; pstat.textContent = 'Checking…';
+        await post(`/me/uploads/${sess.id}/complete`);
+        localStorage.removeItem(key);
+        pstat.textContent = 'Received. We\'ve emailed you a receipt.';
+        const have = card.querySelector('.have'); have.hidden = false;
+        have.querySelector('.have-text').textContent = 'Received: ' + f.name + ' · ' + fmt(f.size);
+      } catch (e) {
+        showErr(e.message + '. Choose the same file again to carry on from where it stopped.');
+        pstat.textContent = '';
+      } finally {
+        card.querySelector('.pick').hidden = false; input.value = '';
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

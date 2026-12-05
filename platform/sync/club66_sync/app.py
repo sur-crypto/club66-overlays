@@ -8,6 +8,11 @@ Rules from CLUB66-SPEC-SYNC-2026-V1 §03 that this enforces:
 - Links expire and are single-use; only their hashes are stored. Signups are rate-limited.
 - No artist can see another artist's data; staff access is limited to an allowlist.
 - Every email has a dedupe key, so retries never send the same message twice.
+- Submissions (brief 05): files go from the artist's browser straight to private storage in
+  resumable chunks; the portal checks what arrived (size, checksum). Content types come from
+  the extension, object names never contain the artist's filename, and an artist can only
+  upload to their own registration. Every recording carries the artist's rights declaration;
+  technical and rights approval by staff are separate.
 """
 
 from __future__ import annotations
@@ -28,11 +33,12 @@ from zoneinfo import ZoneInfo, available_timezones
 import psycopg
 from psycopg.types.json import Jsonb
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from psycopg.rows import dict_row
 
 from .mail import Mailer, message
+from .storage import CHUNK, StorageError
 
 PT = ZoneInfo("America/Los_Angeles")
 # Contribution types (brief 02A). Artists choose what they'll contribute, never a platform:
@@ -52,6 +58,46 @@ VISUALS = {
     "own_vj": "I'm bringing a VJ",
 }
 MAX_GENRES = 8
+
+
+# Submissions (brief 05). Types come from the extension; the browser's claim is ignored.
+AUDIO_TYPES = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac", ".aif": "audio/aiff",
+               ".aiff": "audio/aiff"}
+VIDEO_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime"}
+IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
+MAX_BYTES = {"recording": 4 * 1024 ** 3, "artwork": 20 * 1024 ** 2}
+SUBMIT_STATUSES = ("registered", "confirmed", "waitlist")
+TRACK_RE = re.compile(r"^\s*(?:\d+[.)]\s+)?(?:\[?(?P<at>\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-\u2013\u2014.]?\s+)?"
+                      r"(?P<artist>.+?)\s+[-\u2013\u2014]\s+(?P<title>.+?)"
+                      r"(?:\s*[\[(](?P<label>[^\])]+)[\])])?\s*$")
+
+
+def allowed_types(kind: str, contribution: str) -> dict[str, str]:
+    if kind == "artwork":
+        return IMAGE_TYPES
+    return VIDEO_TYPES if contribution == "cleared_av_performance" else AUDIO_TYPES
+
+
+def parse_tracklist(text: str) -> tuple[list[dict], list[str]]:
+    """'00:00 Artist - Title [Label]' per line (time, numbering and label optional).
+    Returns the parsed rows and the lines that could not be read."""
+    rows, bad = [], []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        m = TRACK_RE.match(line)
+        if not m:
+            bad.append(line.strip())
+            continue
+        rows.append({k: (v.strip() if v else None) for k, v in m.groupdict().items()})
+    return rows, bad
+
+
+def fmt_bytes(n: int) -> str:
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
+        n /= 1024
 
 
 def csv_cell(v):
@@ -112,7 +158,7 @@ def fmt_day_pt(dt: datetime) -> str:
 
 
 def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
-               secure_cookies: bool = True, signup_limit: tuple[int, int] = (8, 3600)) -> FastAPI:
+               secure_cookies: bool = True, signup_limit: tuple[int, int] = (8, 3600), storage=None) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
@@ -120,6 +166,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.filters["pt_input"] = lambda d: d.astimezone(PT).strftime("%Y-%m-%dT%H:%M") if d else ""
     env.filters["iso"] = lambda d: d.astimezone(timezone.utc).isoformat() if d else ""
     env.globals.update(visuals=VISUALS, recorded=RECORDED, max_genres=MAX_GENRES)
+    env.filters["bytes"] = fmt_bytes
+    connect_src = " ".join(["'self'", *(storage.upload_hosts if storage else [])])
     limiter = RateLimiter()
     staff = {e.strip().lower() for e in staff_emails if e.strip()}
     base_url = base_url.rstrip("/")
@@ -136,7 +184,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Referrer-Policy"] = "same-origin"
         resp.headers["Content-Security-Policy"] = ("default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                                                   "script-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'")
+                                                   f"script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src {connect_src}; "
+                                                   "form-action 'self'")
         return resp
 
     def csrf_ok(request: Request, token: str) -> bool:
@@ -460,7 +509,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             regs = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
                              "JOIN event e ON e.id = r.event_id WHERE lower(r.email) = lower(%s) ORDER BY e.starts_at",
                              (v["email"],)).fetchall()
-        return render(request, "me.html", regs=regs, formats=FORMATS, updated=updated, email=v["email"])
+            subs = {r["id"]: latest_submissions(c, r["id"]) for r in regs}
+        return render(request, "me.html", regs=regs, formats=FORMATS, updated=updated, email=v["email"], subs=subs,
+                      submit_statuses=SUBMIT_STATUSES)
 
     @app.post("/me/registrations/{rid}/withdraw")
     def withdraw(request: Request, rid: str, csrf: str = Form("")):
@@ -478,6 +529,157 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                            "Artist withdrew", [f"{reg['stage_name']} withdrew their signup."],
                            ("Open staff view", f"{base_url}/staff"), rid)
         return RedirectResponse("/me", status_code=303)
+
+    # ------------------------------------------------------------------ submissions (brief 05)
+    def own_registration(c, request: Request, rid: str):
+        v = _viewer(request)
+        if not v or v["kind"] != "artist":
+            return None
+        if not re.fullmatch(r"[0-9a-f-]{36}", rid or ""):
+            return None
+        return c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
+                         "JOIN event e ON e.id = r.event_id WHERE r.id = %s AND lower(r.email) = lower(%s)",
+                         (rid, v["email"])).fetchone()
+
+    def latest_submissions(c, rid) -> dict:
+        rows = c.execute("SELECT DISTINCT ON (kind) * FROM upload WHERE registration_id = %s "
+                         "AND status = 'received' ORDER BY kind, version DESC", (rid,)).fetchall()
+        return {r["kind"]: r for r in rows}
+
+    def json_csrf_ok(request: Request) -> bool:
+        return csrf_ok(request, request.headers.get("x-csrf", ""))
+
+    @app.get("/me/registrations/{rid}/submit")
+    def submit_page(request: Request, rid: str, saved: str = ""):
+        with db() as c:
+            reg = own_registration(c, request, rid)
+            if not reg:
+                return RedirectResponse("/login", status_code=303)
+            subs = latest_submissions(c, rid)
+        return render(request, "submit.html", reg=reg, subs=subs, formats=FORMATS, saved=saved,
+                      storage_ready=storage is not None, chunk=CHUNK,
+                      types={k: sorted(allowed_types(k, reg["format"])) for k in ("recording", "artwork")},
+                      max_bytes=MAX_BYTES, open_for_files=reg["status"] in SUBMIT_STATUSES)
+
+    @app.post("/me/registrations/{rid}/uploads")
+    async def start_upload(request: Request, rid: str):
+        if not json_csrf_ok(request):
+            return JSONResponse({"error": "Your session expired. Reload the page."}, 403)
+        if storage is None:
+            return JSONResponse({"error": "Uploads are not available yet."}, 503)
+        try:
+            body = await request.json()
+            kind, filename, size = body["kind"], str(body["filename"])[:200], int(body["size"])
+        except (ValueError, KeyError, TypeError):
+            return JSONResponse({"error": "Bad request."}, 400)
+        with db() as c:
+            reg = own_registration(c, request, rid)
+            if not reg:
+                return JSONResponse({"error": "Sign in again."}, 403)
+            if reg["status"] not in SUBMIT_STATUSES:
+                return JSONResponse({"error": "This signup is not open for files."}, 409)
+            if kind not in MAX_BYTES:
+                return JSONResponse({"error": "Bad request."}, 400)
+            types = allowed_types(kind, reg["format"])
+            ext = Path(filename).suffix.lower()
+            if ext not in types:
+                return JSONResponse({"error": "Use " + ", ".join(sorted(t.lstrip('.').upper() for t in types)) + "."}, 422)
+            if not 0 < size <= MAX_BYTES[kind]:
+                return JSONResponse({"error": f"Files up to {fmt_bytes(MAX_BYTES[kind])}."}, 422)
+            rights = {k: bool(body.get(k)) for k in ("rights_live", "rights_archive", "rights_publish")}
+            if kind == "recording" and not rights["rights_live"]:
+                return JSONResponse({"error": "Please confirm you have the rights to share this recording."}, 422)
+            if not limiter.allow(f"upload:{rid}", 20, 3600):
+                return JSONResponse({"error": "Too many uploads in a short time. Try again later."}, 429)
+            version = c.execute("SELECT coalesce(max(version), 0) + 1 AS v FROM upload "
+                                "WHERE registration_id = %s AND kind = %s", (rid, kind)).fetchone()["v"]
+            sid = c.execute("SELECT gen_random_uuid() AS id").fetchone()["id"]
+            name = f"events/{reg['slug']}/{rid}/{kind}-v{version}-{str(sid)[:8]}{ext}"
+            try:
+                url = storage.start_upload(name, types[ext], size, {"registration": rid, "kind": kind,
+                                                                    "version": str(version)})
+            except (StorageError, OSError) as e:
+                return JSONResponse({"error": "Storage is not reachable right now; try again shortly.",
+                                     "detail": str(e)[:200]}, 502)
+            c.execute("INSERT INTO upload (id, registration_id, kind, version, object_name, filename, content_type, "
+                      "size_bytes, rights_live, rights_archive, rights_publish, rights_declared_at) "
+                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, CASE WHEN %s THEN now() END)",
+                      (sid, rid, kind, version, name, filename, types[ext], size, rights["rights_live"],
+                       rights["rights_archive"], rights["rights_publish"], kind == "recording"))
+        return JSONResponse({"id": str(sid), "url": url, "chunk": CHUNK})
+
+    @app.post("/me/uploads/{sid}/complete")
+    def complete_upload(request: Request, sid: str):
+        if not json_csrf_ok(request):
+            return JSONResponse({"error": "Your session expired. Reload the page."}, 403)
+        v = _viewer(request)
+        if not v or v["kind"] != "artist" or not re.fullmatch(r"[0-9a-f-]{36}", sid):
+            return JSONResponse({"error": "Sign in again."}, 403)
+        with db() as c:
+            sub = c.execute("SELECT s.*, r.stage_name, r.email, r.id AS rid, e.title FROM upload s "
+                            "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = r.event_id "
+                            "WHERE s.id = %s AND lower(r.email) = lower(%s)", (sid, v["email"])).fetchone()
+            if not sub:
+                return JSONResponse({"error": "Not found."}, 404)
+            if sub["status"] == "received":
+                return JSONResponse({"ok": True})
+            try:
+                st = storage.stat(sub["object_name"])
+            except (StorageError, OSError):
+                return JSONResponse({"error": "Could not check the upload; try again."}, 502)
+            if st is None:
+                return JSONResponse({"error": "The upload has not finished."}, 409)
+            if st["size"] != sub["size_bytes"]:
+                c.execute("UPDATE upload SET status = 'failed' WHERE id = %s", (sid,))
+                return JSONResponse({"error": "The file arrived incomplete. Please upload it again."}, 422)
+            c.execute("UPDATE upload SET status = 'superseded' WHERE registration_id = %s AND kind = %s "
+                      "AND status = 'received' AND id <> %s", (sub["rid"], sub["kind"], sid))
+            c.execute("UPDATE upload SET status = 'received', md5 = %s, crc32c = %s, completed_at = now() "
+                      "WHERE id = %s", (st.get("md5"), st.get("crc32c"), sid))
+            what = "recording" if sub["kind"] == "recording" else "artwork"
+            notify(c, f"received:{sid}", "submission_receipt", sub["email"], f"We've got your {what}",
+                   f"Your {what} arrived",
+                   [f"Thanks, {sub['stage_name']}. We've received {sub['filename']} ({fmt_bytes(sub['size_bytes'])}) "
+                    f"for {sub['title']}.",
+                    "We'll check it and let you know if anything needs changing. You can replace it from your page "
+                    "at any time before the show."],
+                   ("Your CLUB66 page", f"{base_url}/login"), sub["rid"])
+            for s_ in sorted(staff):
+                notify(c, f"staff-received:{sid}:{s_}", "staff_submission", s_,
+                       f"New {what}: {sub['stage_name']} (v{sub['version']})", f"New {what} to review",
+                       [f"{sub['stage_name']} sent {sub['filename']} ({fmt_bytes(sub['size_bytes'])}), version "
+                        f"{sub['version']}, for {sub['title']}.",
+                        "It needs technical and rights approval before it can air."],
+                       ("Review", f"{base_url}/staff"), sub["rid"])
+        return JSONResponse({"ok": True})
+
+    @app.post("/me/registrations/{rid}/tracklist")
+    def save_tracklist(request: Request, rid: str, csrf: str = Form(""), tracklist: str = Form("")):
+        if not csrf_ok(request, csrf):
+            return RedirectResponse(f"/me/registrations/{rid}/submit", status_code=303)
+        text = tracklist.strip()[:20000]
+        rows, bad = parse_tracklist(text)
+        with db() as c:
+            reg = own_registration(c, request, rid)
+            if not reg:
+                return RedirectResponse("/login", status_code=303)
+            c.execute("UPDATE event_registration SET tracklist_text = %s, tracklist = %s, tracklist_updated_at = now() "
+                      "WHERE id = %s", (text or None, Jsonb(rows) if text else None, rid))
+        return RedirectResponse(f"/me/registrations/{rid}/submit?saved=tracklist" + ("-partial" if bad else ""),
+                                status_code=303)
+
+    if storage is not None and storage.kind == "local":
+        @app.put("/dev-upload/{tok}")
+        async def dev_upload(request: Request, tok: str):
+            status, headers = storage.receive(tok, request.headers.get("content-range", ""), await request.body())
+            return Response(status_code=status, headers=headers)
+
+        @app.get("/staff/dev-file/{name:path}")
+        def dev_file(request: Request, name: str):
+            if not staff_viewer(request):
+                return RedirectResponse("/login?staff_login=true", status_code=303)
+            p = storage.path(name)
+            return Response(p.read_bytes(), media_type="application/octet-stream") if p.exists() else Response(status_code=404)
 
     # ------------------------------------------------------------------ staff
     def staff_viewer(request: Request):
@@ -498,7 +700,30 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 "array_position(ARRAY['confirmed','registered','waitlist','pending_verification','declined','withdrawn']::registration_status[], r.status), "
                 "r.slot_starts_at NULLS LAST, r.created_at", (ev["id"],)).fetchall() if ev else []
             counts = collections.Counter(r["status"] for r in regs)
-        return render(request, "staff.html", ev=ev, evs=evs, regs=regs, formats=FORMATS, counts=counts)
+            subs = collections.defaultdict(list)
+            if regs:
+                for s_ in c.execute("SELECT * FROM upload WHERE registration_id = ANY(%s) AND status = 'received' "
+                                    "ORDER BY kind DESC, version DESC", ([r["id"] for r in regs],)).fetchall():
+                    subs[s_["registration_id"]].append(s_)
+        return render(request, "staff.html", ev=ev, evs=evs, regs=regs, formats=FORMATS, counts=counts, subs=subs,
+                      staff_url=storage.staff_url if storage else (lambda n: "#"))
+
+    @app.post("/staff/submissions/{sid}")
+    def staff_review(request: Request, sid: str, csrf: str = Form(""), action: str = Form(""), note: str = Form("")):
+        v = staff_viewer(request)
+        if not v or not csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        field, _, verdict = action.partition(":")
+        if field not in ("technical", "rights") or verdict not in ("approved", "rejected", "pending") \
+                or not re.fullmatch(r"[0-9a-f-]{36}", sid):
+            return RedirectResponse("/staff", status_code=303)
+        with db() as c:
+            sub = c.execute(f"UPDATE upload SET {field}_status = %s, review_note = coalesce(nullif(%s, ''), review_note), "
+                            "reviewed_by = %s, reviewed_at = now() WHERE id = %s AND status = 'received' "
+                            "RETURNING registration_id", (verdict, note.strip()[:500], v["email"], sid)).fetchone()
+            slug = c.execute("SELECT e.slug FROM event e JOIN event_registration r ON r.event_id = e.id WHERE r.id = %s",
+                             (sub["registration_id"],)).fetchone()["slug"] if sub else ""
+        return RedirectResponse(f"/staff?event={slug}" if slug else "/staff", status_code=303)
 
     @app.post("/staff/registrations/{rid}")
     def staff_action(request: Request, rid: str, csrf: str = Form(""), action: str = Form(""),
@@ -571,4 +796,15 @@ def app_from_env() -> FastAPI:
         base_url=os.environ.get("SYNC_BASE_URL", "https://sync.club66.tv"),
         staff_emails=os.environ.get("SYNC_STAFF_EMAILS", "").split(","),
         secure_cookies=os.environ.get("SYNC_INSECURE_COOKIES") != "1",
+        storage=storage_from_env(),
     )
+
+
+def storage_from_env():
+    from .storage import GCSStorage, LocalStorage
+    base = os.environ.get("SYNC_BASE_URL", "https://sync.club66.tv")
+    if os.environ.get("SYNC_SUBMISSIONS_BUCKET"):
+        return GCSStorage(os.environ["SYNC_SUBMISSIONS_BUCKET"], base)
+    if os.environ.get("SYNC_LOCAL_STORAGE"):
+        return LocalStorage(Path(os.environ["SYNC_LOCAL_STORAGE"]), base)
+    return None

@@ -9,6 +9,11 @@
   td.name { color:var(--ink); }
   .act { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
   .act input[type=datetime-local] { width:200px; font-size:14px; padding:6px 2px; }
+  .sub { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
+  .sub a { font-size:13px; }
+  .rv { font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3); margin-left:4px; }
+  .rv-approved { color:var(--green); } .rv-rejected { color:var(--red); }
+  .sub .act input[type=text] { font-size:13px; padding:4px 2px; }
   .counts { display:flex; gap:22px; flex-wrap:wrap; margin:8px 0 26px; }
   .counts b { display:block; font-size:24px; font-weight:300; color:var(--ink); }
   .mailfail { color:#f2b8ba; font-size:12px; }
@@ -38,7 +43,25 @@
     <td>{{ formats[r.format] }}<div class="small">{{ r.requested_minutes }} min{% if r.genres %} &middot; {{ r.genres | join(', ') }}{% endif %}</div>
       <div class="small">Visuals: {{ visuals[r.visuals] }}</div>
       {% if r.visuals == 'own_vj' %}<div class="small vjnom">Nominated VJ: {{ r.vj_name or 'name not given' }}{% if r.vj_email %} &middot; {{ r.vj_email }}{% endif %} &middot; not approved</div>{% endif %}</td>
-    <td>{{ r.availability or '' }}{% if r.notes %}<div class="small">{{ r.notes }}</div>{% endif %}</td>
+    <td>{{ r.availability or '' }}{% if r.notes %}<div class="small">{{ r.notes }}</div>{% endif %}
+      {% if r.tracklist %}<div class="small">Tracklist · {{ r.tracklist | length }} tracks</div>{% endif %}
+      {% for f in subs.get(r.id, []) %}
+      <div class="sub">
+        <a href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }}</a>
+        <span class="small">{{ f.filename }} · {{ f.size_bytes | bytes }}{% if f.kind == 'recording' %} · may air{% if f.rights_archive %}, archive{% endif %}{% if f.rights_publish %}, publish{% endif %}{% endif %}</span>
+        <form class="act" method="post" action="/staff/submissions/{{ f.id }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          {% for field, name in [('technical', 'Sound'), ('rights', 'Rights')] %}
+            {% set st = f[field ~ '_status'] %}
+            <span class="rv rv-{{ st }}">{{ name }}: {{ st }}</span>
+            {% if st != 'approved' %}<button class="btn sm" name="action" value="{{ field }}:approved" type="submit">OK</button>{% endif %}
+            {% if st != 'rejected' %}<button class="btn sm danger" name="action" value="{{ field }}:rejected" type="submit">Reject</button>{% endif %}
+          {% endfor %}
+          <input type="text" name="note" placeholder="Note to artist (with reject)" maxlength="500" style="margin-top:6px">
+        </form>
+      </div>
+      {% endfor %}
+    </td>
     <td><div class="status s-{{ r.status }}"><span class="dot"></span>{{ r.status | replace('_', ' ') }}</div>
       {% if r.slot_starts_at %}<div class="small">{{ r.slot_starts_at | pt }}</div>{% endif %}
       {% if r.failed_mail %}<div class="mailfail">Email failed: {{ r.failed_mail }}</div>{% endif %}</td>

@@ -37,7 +37,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -303,3 +303,169 @@ def test_migration_003_is_idempotent(env):
         labels = [r[0] for r in c.execute("SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
                                           "WHERE t.typname = 'participation_format' ORDER BY e.enumsortorder")]
     assert labels == ["live_av_set", "live_audio_set", "prerecorded_mix", "cleared_av_performance", "original_productions"]
+
+
+# ------------------------------------------------------------------ submissions (brief 05)
+from club66_sync.app import parse_tracklist  # noqa: E402
+from club66_sync.storage import LocalStorage  # noqa: E402
+
+
+@pytest.fixture()
+def senv(env, tmp_path):
+    _, outbox, pg = env
+    store = LocalStorage(tmp_path / "store", "https://sync.test")
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, signup_limit=(50, 3600), storage=store)
+    return TestClient(app), outbox, pg, store
+
+
+def verified(client, outbox, fmt="prerecorded_mix", email="kerri@example.com"):
+    signup(client, email=email, fmt=fmt)
+    client.get(link(mails(outbox, email)[0], "verify"))
+    return str(rows(pg_of(client), "SELECT id FROM event_registration WHERE email = %s", email)[0]["id"])
+
+
+def pg_of(client):
+    return client.app.state.pg
+
+
+def start(client, rid, **body):
+    tok = csrf(client, f"/me/registrations/{rid}/submit")
+    return client.post(f"/me/registrations/{rid}/uploads", json=body, headers={"x-csrf": tok}), tok
+
+
+def upload_chunks(client, url, data, chunk, stop_after=None):
+    path = url.replace("https://sync.test", "")
+    r = client.put(path, headers={"content-range": f"bytes */{len(data)}"})
+    have = int(r.headers["range"].split("-")[1]) + 1 if r.status_code == 308 and "range" in r.headers else 0
+    sent = 0
+    while have < len(data):
+        if stop_after is not None and sent == stop_after:
+            return have
+        part = data[have:have + chunk]
+        r = client.put(path, content=part, headers={"content-range": f"bytes {have}-{have + len(part) - 1}/{len(data)}"})
+        assert r.status_code in (200, 308), r.status_code
+        have = len(data) if r.status_code == 200 else int(r.headers["range"].split("-")[1]) + 1
+        sent += 1
+    return have
+
+
+def test_recording_upload_resumes_and_is_received_once(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    data = bytes(range(256)) * 4096                       # 1 MiB
+    r, tok = start(client, rid, kind="recording", filename="My Set (final).WAV", size=len(data), rights_live=True,
+                   rights_archive=True)
+    assert r.status_code == 200, r.text
+    up = r.json()
+    assert upload_chunks(client, up["url"], data, 256 * 1024, stop_after=2) == 512 * 1024   # connection drops
+    assert client.post(f"/me/uploads/{up['id']}/complete", headers={"x-csrf": tok}).status_code == 409
+    assert upload_chunks(client, up["url"], data, 256 * 1024) == len(data)                  # resumes, finishes
+    for _ in range(2):                                     # double completion: one receipt
+        assert client.post(f"/me/uploads/{up['id']}/complete", headers={"x-csrf": tok}).json() == {"ok": True}
+    sub, = rows(pg, "SELECT * FROM upload")
+    assert sub["status"] == "received" and sub["size_bytes"] == len(data) and sub["md5"]
+    assert sub["content_type"] == "audio/wav" and sub["rights_live"] and sub["rights_archive"] and not sub["rights_publish"]
+    assert "My Set" not in sub["object_name"] and sub["object_name"].endswith(".wav")
+    assert (store.root / sub["object_name"]).read_bytes() == data
+    assert len(mails(outbox, "kerri@example.com", "We've got your recording")) == 1
+    assert len(mails(outbox, STAFF, "New recording")) == 1
+    assert "My Set (final).WAV" in client.get("/me").text
+
+
+def test_new_version_supersedes_and_staff_review_is_separate(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    ids = []
+    for v in (b"one" * 1000, b"two" * 2000):
+        r, tok = start(client, rid, kind="recording", filename="set.mp3", size=len(v), rights_live=True)
+        upload_chunks(client, r.json()["url"], v, 1 << 20)
+        client.post(f"/me/uploads/{r.json()['id']}/complete", headers={"x-csrf": tok})
+        ids.append(r.json()["id"])
+    st = {str(x["id"]): x["status"] for x in rows(pg, "SELECT id, status FROM upload")}
+    assert st == {ids[0]: "superseded", ids[1]: "received"}
+    s = TestClient(client.app)
+    s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
+    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    page = s.get("/staff").text
+    assert "Recording v2" in page and "Recording v1" not in page
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/submissions/{ids[1]}", data={"csrf": tok, "action": "technical:approved"})
+    s.post(f"/staff/submissions/{ids[1]}", data={"csrf": tok, "action": "rights:rejected", "note": "Need label clearance"})
+    s.post(f"/staff/submissions/{ids[1]}", data={"csrf": tok, "action": "rights:sql;drop"})
+    sub = rows(pg, "SELECT technical_status::text t, rights_status::text r, review_note, reviewed_by FROM upload "
+                   "WHERE id = %s", ids[1])[0]
+    assert sub == {"t": "approved", "r": "rejected", "review_note": "Need label clearance", "reviewed_by": STAFF}
+    assert "Need label clearance" in client.get(f"/me/registrations/{rid}/submit").text
+    # Artists cannot review.
+    client.post(f"/staff/submissions/{ids[1]}", data={"csrf": csrf(client, "/me"), "action": "rights:approved"})
+    assert rows(pg, "SELECT rights_status::text r FROM upload WHERE id = %s", ids[1])[0]["r"] == "rejected"
+
+
+def test_upload_rules(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    r, _ = start(client, rid, kind="recording", filename="set.wav", size=100)
+    assert r.status_code == 422 and "rights" in r.json()["error"]
+    r, _ = start(client, rid, kind="recording", filename="set.exe", size=100, rights_live=True)
+    assert r.status_code == 422 and "WAV" in r.json()["error"]
+    r, _ = start(client, rid, kind="recording", filename="set.mp4", size=100, rights_live=True)
+    assert r.status_code == 422                            # video only for cleared audiovisual performances
+    r, _ = start(client, rid, kind="artwork", filename="cover.png", size=30 * 1024 ** 2)
+    assert r.status_code == 422
+    r, _ = start(client, rid, kind="artwork", filename="cover.png", size=1000)
+    assert r.status_code == 200
+    tok = csrf(client, f"/me/registrations/{rid}/submit")
+    assert client.post(f"/me/registrations/{rid}/uploads", json={"kind": "artwork", "filename": "a.png", "size": 9},
+                       headers={"x-csrf": "wrong"}).status_code == 403
+    # Another artist cannot upload to, complete or see this registration.
+    other = TestClient(client.app)
+    signup(other, email="honey@example.com", name="Honey")
+    other.get(link(mails(outbox, "honey@example.com")[0], "verify"))
+    r, _ = start(other, rid, kind="artwork", filename="x.png", size=10)
+    assert r.status_code == 403
+    sid = rows(pg, "SELECT id FROM upload")[0]["id"]
+    tok2 = csrf(other, "/me")
+    assert other.post(f"/me/uploads/{sid}/complete", headers={"x-csrf": tok2}).status_code == 404
+    assert other.get(f"/me/registrations/{rid}/submit", follow_redirects=False).status_code == 303
+    # A withdrawn signup takes no files.
+    client.post(f"/me/registrations/{rid}/withdraw", data={"csrf": csrf(client, "/me")})
+    r, _ = start(client, rid, kind="artwork", filename="cover.png", size=1000)
+    assert r.status_code == 409
+
+
+def test_cleared_av_performance_takes_video(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox, fmt="cleared_av_performance")
+    r, _ = start(client, rid, kind="recording", filename="performance.MOV", size=100, rights_live=True)
+    assert r.status_code == 200 and rows(pg, "SELECT content_type FROM upload")[0]["content_type"] == "video/quicktime"
+
+
+def test_tracklist_parsing_and_saving(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rows_, bad = parse_tracklist("00:00 Kerri Chandler - Rain [Madhouse]\n1. 05:42 Moodymann – Shades of Jae\n"
+                                 "[1:02:10] Theo Parrish - Summertime Is Here (Sound Signature)\njust some words\n\n")
+    assert [r["artist"] for r in rows_] == ["Kerri Chandler", "Moodymann", "Theo Parrish"]
+    assert rows_[0]["label"] == "Madhouse" and rows_[1]["at"] == "05:42" and rows_[2]["at"] == "1:02:10"
+    assert rows_[2]["label"] == "Sound Signature" and bad == ["just some words"]
+    rid = verified(client, outbox)
+    tok = csrf(client, f"/me/registrations/{rid}/submit")
+    r = client.post(f"/me/registrations/{rid}/tracklist", data={"csrf": tok, "tracklist": "00:00 A - B\nhmm"},
+                    follow_redirects=False)
+    assert r.headers["location"].endswith("saved=tracklist-partial")
+    reg = rows(pg, "SELECT tracklist, tracklist_text FROM event_registration")[0]
+    assert reg["tracklist"] == [{"at": "00:00", "artist": "A", "title": "B", "label": None}]
+    assert "1 tracks" in client.get("/me").text
+
+
+def test_submit_page_csp_allows_only_storage(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    r = client.get(f"/me/registrations/{rid}/submit")
+    assert r.status_code == 200 and "connect-src 'self'" in r.headers["content-security-policy"]
