@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Apply database migrations in order, each once. Run as root on the portal server.
+set -euo pipefail
+DB=club66; APPUSER=club66sync; DIR="${CLUB66_DB_DIR:-/opt/club66/platform/db}"
+psql_su() { sudo -u postgres psql -v ON_ERROR_STOP=1 -q -d "$DB" "$@"; }
+sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$APPUSER'" | grep -q 1 || sudo -u postgres createuser "$APPUSER"
+sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$DB'" | grep -q 1 || sudo -u postgres createdb "$DB"   # owned by postgres: the app user gets data access only
+psql_su -c "CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+for f in schema.sql 002_artist_sync.sql; do
+  if [ -z "$(psql_su -tAc "SELECT 1 FROM schema_migrations WHERE name='$f'")" ]; then
+    echo "applying $f"
+    psql_su -f "$DIR/$f"
+    psql_su -c "INSERT INTO schema_migrations (name) VALUES ('$f')"
+  fi
+done
+# The app user owns nothing (database and schema stay with postgres): it can read and write data only.
+psql_su -c "GRANT USAGE ON SCHEMA public TO $APPUSER; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO $APPUSER; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO $APPUSER"
+echo "migrations up to date"

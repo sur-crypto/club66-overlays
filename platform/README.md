@@ -16,6 +16,8 @@ station IDs and intermissions.
 | `engine/club66_engine/console.html` | **Master Control**: private web console (programme preview, meters, sources with previews, graphics, Stop/Resume, log), served by the engine on 127.0.0.1 and opened through an SSH tunnel | built; checked at desktop and phone sizes |
 | `engine/assets/` + `engine/tools/build_station_assets.mjs` | Station screens (starting soon, intermission, end), logo slate and logo bug, rendered from the overlay pages at the repo root | built |
 | `engine/club66_engine/cards.py` | "Now Playing" artist cards drawn by the engine for whatever name is set on an input (same design as `club66-card-*.html`); shown automatically for 20 s when that artist is taken | built, compared against the browser rendering |
+| `sync/` + `db/002_artist_sync.sql` | **Artist Sync** (sync.club66.tv): event signup with email verification, passwordless artist page (edit, withdraw), staff review with slot confirmation and CSV export; registration is never booking | 12 tests on PostgreSQL 16 pass; checked on a phone-sized browser |
+| `infra/gcp/sync/` | Portal server: always-free e2-micro, PostgreSQL, Caddy HTTPS, Resend email, nightly backups; one-command setup (`bootstrap-sync.sh`) | migrations and least-privilege database user tested locally; not yet run on Google Cloud |
 | `engine/tools/render_overlay.mjs` | Renders a repo-root overlay page to a transparent PNG for the compositor | works |
 | `engine/Dockerfile` | Engine image for the server | written, not built |
 | `infra/gcp/` + `docs/gcp-setup.md` | Google Cloud setup: install script, systemd service, Secret Manager start script, `c66` operator command | start script, `c66` and RTMP output tested locally; not yet run on Google Cloud |

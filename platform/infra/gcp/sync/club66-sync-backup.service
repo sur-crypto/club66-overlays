@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the Artist Sync database to Cloud Storage
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+EnvironmentFile=/etc/club66/sync.env
+ExecStart=/bin/bash -c 'set -euo pipefail; f=/var/backups/club66-$(date -u +%%Y%%m%%dT%%H%%MZ).sql.gz; sudo -u postgres pg_dump club66 | gzip > "$f"; gcloud storage cp --quiet "$f" "gs://$SYNC_BACKUP_BUCKET/"; find /var/backups -name "club66-*.sql.gz" -mtime +7 -delete'

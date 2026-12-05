@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Check your email · CLUB66{% endblock %}
+{% block body %}
+<span class="label">{{ ev.title }}</span>
+<h1>Check your email</h1>
+{% if already %}
+<p>You're already signed up with <strong>{{ email }}</strong>. We've emailed you a link to sign in and change your details.</p>
+{% else %}
+<p>We've sent a link to <strong>{{ email }}</strong>. Open it to confirm your signup.</p>
+<p>The link works once and expires in 48 hours. If it hasn't arrived in a few minutes, check your spam folder.</p>
+{% endif %}
+<div class="notice">Signing up isn't a booking yet. We'll confirm your slot by email.</div>
+{% endblock %}

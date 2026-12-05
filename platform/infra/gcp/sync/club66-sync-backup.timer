@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly Artist Sync database backup
+
+[Timer]
+OnCalendar=*-*-* 11:17:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

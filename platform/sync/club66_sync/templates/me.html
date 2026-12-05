@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Your page · CLUB66{% endblock %}
+{% block body %}
+<span class="label">{{ email }}</span>
+<h1>Your page</h1>
+{% if updated %}<div class="notice">Your details are saved.</div>{% endif %}
+{% set labels = {'pending_verification': 'Email not confirmed', 'registered': 'Signed up, awaiting confirmation',
+                 'confirmed': 'Confirmed', 'waitlist': 'On the waiting list', 'declined': 'Not this time',
+                 'withdrawn': 'Withdrawn'} %}
+{% for r in regs %}
+<div class="card">
+  <span class="label">{{ r.title }}</span>
+  <div class="status s-{{ r.status }}" style="margin:10px 0 4px"><span class="dot"></span>{{ labels[r.status] }}</div>
+  <dl class="kv">
+    {% if r.status == 'confirmed' and r.slot_starts_at %}
+      <dt>Your set</dt><dd>{{ r.slot_starts_at | pt }}<span class="local" data-utc="{{ r.slot_starts_at | iso }}"></span></dd>
+    {% else %}
+      <dt>Show</dt><dd>{{ r.starts_at | pt }}<span class="local" data-utc="{{ r.starts_at | iso }}"></span></dd>
+    {% endif %}
+    <dt>Name</dt><dd>{{ r.stage_name }}</dd>
+    <dt>Playing</dt><dd>{{ formats[r.format] }}</dd>
+    <dt>Length</dt><dd>About {{ r.requested_minutes }} minutes</dd>
+    {% if r.format.startswith('recorded') and r.recordings_due %}<dt>File due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
+  </dl>
+  {% if r.status != 'withdrawn' %}
+  <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px">
+    <a class="btn sm ghost" href="/join/{{ r.slug }}">Change details</a>
+    <form method="post" action="/me/registrations/{{ r.id }}/withdraw" onsubmit="return confirm('Withdraw from this show?');">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm danger" type="submit">Withdraw</button>
+    </form>
+  </div>
+  {% else %}
+  <a class="btn sm ghost" href="/join/{{ r.slug }}" style="margin-top:16px">Sign up again</a>
+  {% endif %}
+</div>
+{% else %}
+<p>You haven't signed up for anything yet.</p>
+{% endfor %}
+{% endblock %}

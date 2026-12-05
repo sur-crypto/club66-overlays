@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Sign in · CLUB66{% endblock %}
+{% block body %}
+<span class="label">{{ 'Staff' if staff_login else 'Artists' }}</span>
+<h1>Sign in</h1>
+<p>{% if staff_login %}Enter your staff email and we'll send a sign-in link.{% else %}Enter the email you signed up with and we'll send you a sign-in link. No password needed.{% endif %}</p>
+<form method="post" action="/login" style="margin-top:26px">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="staff_login" value="{{ '1' if staff_login else '' }}">
+  <div class="field">
+    <label class="l" for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required>
+  </div>
+  <button class="btn" type="submit">Email me a link</button>
+</form>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Signups · CLUB66 staff{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block head %}
+<style>
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-size:10.5px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 10px; border-bottom:1px solid var(--line-2); }
+  td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink-2); }
+  td.name { color:var(--ink); }
+  .act { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .act input[type=datetime-local] { width:200px; font-size:14px; padding:6px 2px; }
+  .counts { display:flex; gap:22px; flex-wrap:wrap; margin:8px 0 26px; }
+  .counts b { display:block; font-size:24px; font-weight:300; color:var(--ink); }
+  .mailfail { color:#f2b8ba; font-size:12px; }
+  @media (max-width:860px) { table, tbody, tr, td { display:block; } thead { display:none; }
+    tr { border:1px solid var(--line); margin-bottom:14px; padding:6px 0; } td { border:0; padding:6px 14px; } }
+</style>
+{% endblock %}
+{% block body %}
+<span class="label">Staff &middot; signups</span>
+{% if ev %}
+<h1>{{ ev.title }}</h1>
+<p>{{ ev.starts_at | pt }} &middot; signup closes {{ ev.reply_by | day_pt }} &middot; <a href="/join/{{ ev.slug }}">public link</a> &middot; <a href="/staff/export.csv?event={{ ev.slug }}">export CSV</a></p>
+<div class="counts">
+  <div><b>{{ counts.get('confirmed', 0) }}</b><span class="label">Confirmed</span></div>
+  <div><b>{{ counts.get('registered', 0) }}</b><span class="label">Awaiting review</span></div>
+  <div><b>{{ counts.get('waitlist', 0) }}</b><span class="label">Waiting list</span></div>
+  <div><b>{{ counts.get('pending_verification', 0) }}</b><span class="label">Email not confirmed</span></div>
+  <div><b>{{ counts.get('withdrawn', 0) + counts.get('declined', 0) }}</b><span class="label">Out</span></div>
+</div>
+<table>
+  <thead><tr><th>Artist</th><th>Playing</th><th>Availability / notes</th><th>Status</th><th>Action</th></tr></thead>
+  <tbody>
+  {% for r in regs %}
+  <tr>
+    <td class="name">{{ r.stage_name }}<div class="small">{{ r.email }}{% if r.city %} &middot; {{ r.city }}{% endif %}{% if r.timezone %} &middot; {{ r.timezone }}{% endif %}</div>
+      {% if r.social_link %}<div class="small"><a href="{{ r.social_link }}" rel="noopener noreferrer" target="_blank">{{ r.social_link }}</a></div>{% endif %}</td>
+    <td>{{ formats[r.format] }}<div class="small">{{ r.requested_minutes }} min</div></td>
+    <td>{{ r.availability or '' }}{% if r.notes %}<div class="small">{{ r.notes }}</div>{% endif %}</td>
+    <td><div class="status s-{{ r.status }}"><span class="dot"></span>{{ r.status | replace('_', ' ') }}</div>
+      {% if r.slot_starts_at %}<div class="small">{{ r.slot_starts_at | pt }}</div>{% endif %}
+      {% if r.failed_mail %}<div class="mailfail">Email failed: {{ r.failed_mail }}</div>{% endif %}</td>
+    <td>
+      {% if r.status == 'pending_verification' %}
+        <span class="small">Waiting for the artist to confirm their email.</span>
+      {% else %}
+      <form class="act" method="post" action="/staff/registrations/{{ r.id }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="datetime-local" name="slot" aria-label="Slot start, Pacific time" step="900"
+               value="{{ (r.slot_starts_at or ev.starts_at) | pt_input }}">
+        <button class="btn sm" name="action" value="confirm" type="submit">Confirm</button>
+        <button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>
+        <button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>
+      </form>
+      <div class="small" style="margin-top:4px">Slot time is Pacific. Confirming emails the artist.</div>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5">No signups yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<h1>No events</h1>
+{% endif %}
+{% endblock %}

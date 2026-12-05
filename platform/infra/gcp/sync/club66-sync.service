@@ -1,0 +1,19 @@
+[Unit]
+Description=CLUB66 Artist Sync portal
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=club66sync
+Group=club66sync
+EnvironmentFile=/etc/club66/sync.env
+ExecStart=/opt/club66/platform/infra/gcp/sync/start-sync.sh
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}You're signed up · CLUB66{% endblock %}
+{% block body %}
+<span class="label">{{ reg.title }}</span>
+<h1>You're signed up</h1>
+<p>Thanks, {{ reg.stage_name }}. We've emailed you a receipt.</p>
+<div class="card">
+  <dl class="kv">
+    <dt>When</dt><dd>{{ reg.starts_at | pt }}<span class="local" data-utc="{{ reg.starts_at | iso }}"></span></dd>
+    <dt>Playing</dt><dd>{{ formats[reg.format] }}</dd>
+    <dt>Length</dt><dd>About {{ reg.requested_minutes }} minutes</dd>
+  </dl>
+</div>
+<div class="notice">This isn't a booking yet. We'll email you when your slot is confirmed, with the time and what to prepare.</div>
+<a class="btn ghost" href="/me">Go to your page</a>
+{% endblock %}
