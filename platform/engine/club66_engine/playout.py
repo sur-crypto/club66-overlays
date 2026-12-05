@@ -7,6 +7,8 @@ Topology (one process, several GStreamer pipelines):
     station:starting|loop|end   rendered station loops (from the overlay pages)
     live/<name>                 SRT listener for a remote artist (OBS -> SRT)
     file:<name>                 looped local media file (recorded set / visuals)
+    visual:player               the visual programme: approved clips chosen by visual mode
+                                (auto / curated / manual), picture only, never sound
         each ends in intervideosink / interaudiosink channel=<source id>, plus a
         2 fps JPEG thumbnail for the operator's preview
 
@@ -45,7 +47,9 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst  # noqa: E402
 
-from .state import SAFE_AUDIO, SAFE_VIDEO, Ack, Command, Engine, Mode, Op, Origin, Output  # noqa: E402
+from .state import (SAFE_AUDIO, SAFE_VIDEO, VISUAL_PLAYER, Ack, Command, Engine, Mode, Op, Origin,  # noqa: E402
+                    Output, VisualMode)
+from .visuals import Library, Selection, Selector  # noqa: E402
 
 log = logging.getLogger("club66.playout")
 
@@ -109,6 +113,7 @@ class Source:
         self.element_props = element_props or {}
         self.video_channel = video_channel or sid
         self.audio_channel = audio_channel or sid
+        self.has_audio = True
         self.description = description
         self.loop_file = loop_file
         self.pipeline: Gst.Pipeline | None = None
@@ -241,6 +246,59 @@ def file_source(sid: str, path: str, kind: str = "file", label: str | None = Non
         f"d. ! audio/x-raw ! queue ! identity name=atap ! {a}"
     )
     return Source(sid, desc, kind, label or sid.split(":", 1)[-1], loop_file=True)
+
+
+class VisualPlayer(Source):
+    """The visual programme input: plays one approved clip at a time, looped, picture only.
+
+    Clip audio is discarded at the decoder, so incidental sound can never reach the music
+    bus. Changing clip rebuilds this small pipeline only; the programme keeps running and
+    holds the last frame for the few hundred milliseconds that takes.
+    """
+
+    def __init__(self):
+        super().__init__(VISUAL_PLAYER, "", "visual", "Visuals", loop_file=True)
+        self.has_audio = False
+        self.asset: str | None = None
+        self.path: Path | None = None
+        self.started_at = 0.0
+        self.on_failure = lambda asset, reason: None
+        self._errors = 0
+
+    def play(self, asset: str | None, path: Path | None) -> None:
+        if asset == self.asset and self.pipeline is not None:
+            return
+        super().stop()
+        self.asset, self.path = asset, path
+        self._errors = 0
+        if asset and path:
+            v, _ = _sinks(VISUAL_PLAYER)
+            self.description = (
+                f"uridecodebin uri={path.resolve().as_uri()} name=d "
+                f"d. ! video/x-raw ! queue ! identity name=vtap ! {v} "
+                f"d. ! audio/x-raw ! fakesink sync=false async=false")
+            self.started_at = time.monotonic()
+            self.start()
+
+    def start(self) -> None:
+        if self.asset and self.path:
+            super().start()
+
+    def stop(self) -> None:
+        super().stop()
+        self.asset = self.path = None
+
+    def _on_message(self, bus, msg):
+        if msg.type == Gst.MessageType.ERROR:
+            self._errors += 1
+            if self._errors >= 3:      # a clip that will not play is taken out, not retried for ever
+                err, _ = msg.parse_error()
+                log.warning("visual %s failed: %s", self.asset, err.message)
+                asset = self.asset
+                self.stopped = True
+                GLib.idle_add(lambda: self.on_failure(asset, f"playback failed: {err.message}") and False)
+                return
+        super()._on_message(bus, msg)
 
 
 class Graphic:
@@ -406,12 +464,16 @@ class Worker:
     def __init__(self, sources: list[Source], output: str, graphics: list[Graphic],
                  operator_token: str, preset: str = "veryfast", audio_fallback: str = SAFE_AUDIO,
                  assets: Path | None = None, destination: str = "", card_sub: str = DEFAULT_CARD_SUB,
-                 auto_card_s: int = 20, state_dir: Path | None = None):
+                 auto_card_s: int = 20, state_dir: Path | None = None, visuals: Path | None = None,
+                 destination_id: str = "unknown"):
+        self.player = VisualPlayer()
+        sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
         self.by_channel = {}
         for s in sources:
             self.by_channel[s.video_channel] = s
-            self.by_channel[s.audio_channel] = s
+            if s.has_audio:
+                self.by_channel[s.audio_channel] = s
         # One redrawable artist card per input that can carry an artist (live and recorded).
         self.card_sources = [s.sid for s in sources if s.kind in ("live", "file")]
         self.cards_ok = _cards_available(assets)
@@ -425,11 +487,11 @@ class Worker:
         self.state_dir = state_dir
         self._auto_card: tuple[str, float] | None = None   # (graphic id, when shown) for the auto-hide timer
         self.vchannels = {s.video_channel for s in sources}
-        self.achannels = {s.audio_channel for s in sources}
+        self.achannels = {s.audio_channel for s in sources if s.has_audio}
         self.audit: list[dict] = []
         self.engine = Engine(purge_buffer=self._purge, audit=self._audit)
-        self.programme = Programme([s.video_channel for s in sources], [s.audio_channel for s in sources],
-                                   output, graphics, preset)
+        self.programme = Programme([s.video_channel for s in sources],
+                                   [s.audio_channel for s in sources if s.has_audio], output, graphics, preset)
         self.operator_token = operator_token
         self.audio_fallback = audio_fallback
         self.assets = assets
@@ -439,6 +501,13 @@ class Worker:
         self._cpu = collections.deque(maxlen=12)
         self.fatal: str | None = None
         self.programme.on_fatal = self._fatal
+        # Visual programming: library, selector and a log of why each clip was chosen.
+        self.destination_id = destination_id
+        self.library = Library(visuals)
+        self.selector = Selector(self.library, destination_id)
+        self.visual_log: collections.deque = collections.deque(maxlen=40)
+        self.player.on_failure = self._visual_failed
+        self._failed_assets: dict[str, str] = {}
         self._last_frames, self._last_progress = 0, time.monotonic()
         # A latched stop survives an engine restart: the spec forbids automatic reconnection after STOP.
         if self.state_dir and (self.state_dir / "output-stopped").exists():
@@ -457,8 +526,8 @@ class Worker:
     # -- engine hooks
     def _purge(self, sid: str) -> None:
         src = self.by_channel.get(sid)
-        if src is not None and src.kind == "live":
-            src.stop()
+        if src is not None and src.kind in ("live", "visual"):
+            src.stop()      # drops its pipeline, and with it any picture still buffered
 
     def _audit(self, cmd, before, after, ack) -> None:
         self.audit.append({
@@ -478,6 +547,11 @@ class Worker:
                 ack = Ack(False, self.engine.state, refusal)
                 self._audit(cmd, self.engine.state, self.engine.state, ack)   # refusals are logged too
                 return ack
+            if cmd.op is Op.VISUAL_SKIP and cmd.idempotency_key not in self.engine._seen \
+                    and self.engine.state.visual_mode is not VisualMode.MANUAL:
+                now, nxt = self._select(avoid={self.engine.state.visual_current} - {None})
+                cmd = replace(cmd, value=now.asset, source=nxt.asset if nxt else None)
+                self._log_selection(now, "skip")
             ack = self.engine.apply(cmd)
             if ack.accepted and not ack.duplicate:
                 if cmd.op is Op.REAUTHORIZE_SOURCE and cmd.source in self.sources:
@@ -495,6 +569,8 @@ class Worker:
                 flag.touch() if cmd.op is Op.STOP_ALL_OUTPUT else flag.unlink(missing_ok=True)
             except OSError as e:
                 log.warning("could not record stop state: %s", e)
+        if cmd.op in (Op.VISUAL_MODE, Op.VISUAL_COLLECTION):
+            self.player.started_at = 0.0       # a new mode or collection takes effect now, not at the next change
         if cmd.op is Op.SET_ARTIST:
             self._draw_card(cmd.source)
             self._save_artists()
@@ -562,17 +638,98 @@ class Worker:
             return f"unknown graphic {cmd.value}"
         if cmd.op is Op.SET_ARTIST and cmd.source not in self.card_sources:
             return f"{cmd.source} cannot carry an artist name"
+        if cmd.op is Op.VISUAL_COLLECTION and cmd.value not in self.library.collections:
+            return f"unknown collection {cmd.value}"
+        if cmd.op is Op.VISUAL_CUE:
+            why = self._ineligible(cmd.value)
+            if why:
+                return f"{cmd.value} cannot play: {why}"     # never outside the cleared pool
         return None
 
     def _restart_source(self, sid):
         src = self.by_channel[sid]
+        if src is self.player:
+            return False        # restarts when a clip is next cued or selected
         if src.pipeline is None:
             src.start()
         return False
 
     def _sync(self):
-        self.programme.apply(self.engine.state)
+        s = self.engine.state
+        self.programme.apply(s)
+        if VISUAL_PLAYER not in s.killed_sources and s.visual_current != self.player.asset:
+            a = self.library.assets.get(s.visual_current or "")
+            self.player.play(s.visual_current, a.path if a else None)
+            self.selector.played(s.visual_current)
         return False
+
+    # -- visual director (addendum 05): runs on the main loop beside the watchdog
+    def _ineligible(self, asset: str | None) -> str | None:
+        a = self.library.assets.get(asset or "")
+        if a is None:
+            return "not in the visual library"
+        if asset in self._failed_assets:
+            return self._failed_assets[asset]
+        return a.eligibility(self.destination_id, self.selector.now())
+
+    def _select(self, avoid=frozenset()) -> tuple[Selection, Selection | None]:
+        """What to play now, and what to queue next, for the current mode."""
+        s = self.engine.state
+        now = self.selector.now()
+        artist = s.artist(s.audio_bus)
+        if s.visual_mode is VisualMode.CURATED:
+            pick = self.selector.from_collection(s.visual_collection, now, avoid)
+            if pick.asset is None:
+                pick = self.selector.fallback(now, pick.reasons, avoid)
+            nxt = self.selector.from_collection(s.visual_collection, now, {pick.asset} - {None}, advance=False)
+        else:
+            if s.visual_next and not self._ineligible(s.visual_next) and s.visual_next not in avoid:
+                pick = Selection(s.visual_next, ["queued next"])
+            else:
+                pick = self.selector.choose(artist, now, s.visual_current, avoid)
+            nxt = self.selector.choose(artist, now, pick.asset, avoid | {pick.asset} - {None})
+        if pick.asset in self._failed_assets:
+            pick = Selection(None, pick.reasons + [f"{pick.asset}: {self._failed_assets[pick.asset]}"], fallback=True)
+        return pick, (nxt if nxt and nxt.asset not in self._failed_assets else None)
+
+    def _log_selection(self, sel: Selection, why: str):
+        self.visual_log.append({"at": time.time(), "asset": sel.asset, "trigger": why,
+                                "reasons": sel.reasons, "fallback": sel.fallback,
+                                "mode": self.engine.state.visual_mode.value})
+
+    def _visual_failed(self, asset, reason):
+        self._failed_assets[asset] = reason
+        self.submit(self._sup(Op.VISUAL_BLOCK, None, reason, value=asset))
+
+    def _visual_tick(self):
+        if self.library.changed():
+            self.library.load()
+            self._failed_assets.clear()
+            log.info("visual library reloaded: %d assets%s", len(self.library.assets),
+                     f" ({self.library.error})" if self.library.error else "")
+        s = self.engine.state
+        if VISUAL_PLAYER in s.killed_sources or s.output is Output.STOPPED_LATCHED:
+            return
+        # Revalidate on air: a clip whose rights or readiness lapsed comes off at once.
+        for asset in (s.visual_current, s.visual_next):
+            why = asset and self._ineligible(asset)
+            if why:
+                self.submit(self._sup(Op.VISUAL_BLOCK, None, f"{asset}: {why}", value=asset))
+        s = self.engine.state
+        if s.visual_mode is VisualMode.MANUAL or s.visual_hold:
+            return
+        due = (s.visual_current is None
+               or time.monotonic() - self.player.started_at >= self.library.dwell_s)
+        if not due:
+            return
+        pick, nxt = self._select(avoid={s.visual_current} - {None})
+        if pick.asset == s.visual_current and (nxt.asset if nxt else None) == s.visual_next:
+            if pick.asset is not None:
+                self.player.started_at = time.monotonic()     # nothing else eligible: keep this one
+            return
+        self._log_selection(pick, "dwell" if s.visual_current else "start")
+        self.submit(self._sup(Op.VISUAL_PLAY, nxt.asset if nxt else None, "; ".join(pick.reasons)[:200],
+                              value=pick.asset))
 
     # -- supervisor: fallback rules from spec §09, plus rate sampling for the console
     def _watchdog(self):
@@ -586,6 +743,7 @@ class Worker:
             return False
         t = os.times()
         self._cpu.append((now, t.user + t.system))
+        self._visual_tick()
         s = self.engine.state
         if s.output is Output.ON:
             v = self.by_channel.get(s.video_bus)
@@ -634,6 +792,31 @@ class Worker:
             "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on, "kind": g.kind, "source": g.source}
                          for g in self.graphics.values() if g.kind != "card" or self.engine.state.artist(g.source)],
             "auto_card_s": self.auto_card_s if self.cards_ok else 0,
+            "visuals": self._visual_status(),
+        }
+
+    def _visual_status(self) -> dict:
+        s = self.engine.state
+        lib = self.library
+        def info(aid):
+            a = lib.assets.get(aid or "")
+            return a.public() if a else None
+        playing = self.player.asset is not None and self.player.pipeline is not None
+        return {
+            "destination_id": self.destination_id,
+            "library_error": lib.error,
+            "dwell_s": lib.dwell_s,
+            "current": info(s.visual_current),
+            "next": info(s.visual_next),
+            "elapsed_s": round(time.monotonic() - self.player.started_at, 1) if playing else None,
+            "killed": VISUAL_PLAYER in s.killed_sources,
+            "collections": [{"id": cid, "label": c["label"], "items": len(c["items"]), "shuffle": c["shuffle"]}
+                            for cid, c in lib.collections.items()],
+            "default_collection": lib.default_collection,
+            # Every clip with its readiness, so the operator sees why something cannot play.
+            "assets": [{"id": aid, "title": a.title, "credit": a.credit, "blocked": self._ineligible(aid)}
+                       for aid, a in sorted(lib.assets.items())],
+            "log": list(self.visual_log)[-12:],
         }
 
     def run(self, port: int):
@@ -785,6 +968,11 @@ def main(argv=None):
                    help="small line under the artist name on Now Playing cards")
     p.add_argument("--auto-card-seconds", type=int, default=int(os.environ.get("CLUB66_AUTO_CARD_SECONDS", "20")),
                    help="show the artist's card for this long when they are taken (0 = off)")
+    p.add_argument("--visuals", default=os.environ.get("CLUB66_VISUALS"),
+                   help="visual library manifest (default: <assets>/visuals/library.json)")
+    p.add_argument("--destination-id", default=os.environ.get("CLUB66_DESTINATION_ID"),
+                   help="rights-matrix destination for visual eligibility (twitch, mixcloud, recording); "
+                        "default from --output")
     p.add_argument("--state-dir", default=os.environ.get("CLUB66_STATE_DIR", "/var/lib/club66"),
                    help="where artist names are kept between restarts ('' = nowhere)")
     args = p.parse_args(argv)
@@ -817,8 +1005,23 @@ def main(argv=None):
                    "Twitch · LIVE" if test == "0" else
                    "Twitch" if args.output.startswith("rtmp") else "Recording")
     state_dir = Path(args.state_dir) if args.state_dir and os.access(args.state_dir, os.W_OK) else None
+    visuals = Path(args.visuals) if args.visuals else (assets / "visuals" / "library.json" if assets else None)
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
-           card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir).run(args.port)
+           card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
+           visuals=visuals, destination_id=args.destination_id or destination_id(args.output)).run(args.port)
+
+
+def destination_id(output: str) -> str:
+    """The rights-matrix destination an output goes to. Unrecognised destinations stay 'unknown',
+    which no visual is cleared for (fail closed)."""
+    if not output.startswith(("rtmp://", "rtmps://")):
+        return "recording"
+    host = urllib.parse.urlparse(output).hostname or ""
+    if host.endswith("twitch.tv"):
+        return "twitch"
+    if host.endswith("mixcloud.com"):
+        return "mixcloud"
+    return "unknown"
 
 
 if __name__ == "__main__":

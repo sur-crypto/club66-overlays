@@ -14,6 +14,11 @@ Rules enforced here:
 - Emergency states force the sponsor layer off (§11B).
 - Graphics (logo bug, artist cards) are an operator choice; STOP and KILL clear them.
 - Artist names are per input; an artist card can only show for an input that has one.
+- Visual programming (Visual Programming addendum 02, 05): the visual player follows a
+  visual mode (auto, curated or manual). Only an operator changes the mode, the collection
+  or the hold; automation may only advance the player in auto/curated mode while not held.
+  An operator's cue is a manual override that stays latched until the mode is set back.
+  The supervisor may always clear a clip whose rights or readiness lapsed (VISUAL_BLOCK).
 """
 
 from __future__ import annotations
@@ -24,6 +29,13 @@ from typing import Callable
 
 SAFE_AUDIO = "safe:silence"
 SAFE_VIDEO = "safe:slate"
+VISUAL_PLAYER = "visual:player"
+
+
+class VisualMode(str, Enum):
+    AUTO = "auto"          # selector picks eligible clips from the cleared pool
+    CURATED = "curated"    # an assigned collection, sequenced by the engine
+    MANUAL = "manual"      # the operator picks; nothing changes on its own
 
 
 class Mode(str, Enum):
@@ -58,12 +70,26 @@ class Op(str, Enum):
     GRAPHIC_ON = "graphic_on"           # value = graphic id
     GRAPHIC_OFF = "graphic_off"         # value = graphic id, or empty for all
     SET_ARTIST = "set_artist"           # source + value = artist name (empty clears)
+    VISUAL_MODE = "visual_mode"         # value = auto | curated | manual (operator only)
+    VISUAL_COLLECTION = "visual_collection"  # value = collection id for curated mode (operator only)
+    VISUAL_HOLD = "visual_hold"         # freeze the current clip until released (operator only)
+    VISUAL_RELEASE = "visual_release"
+    VISUAL_SKIP = "visual_skip"         # operator: move on now; the worker fills value/source with its selection
+    VISUAL_CUE = "visual_cue"           # operator: play this asset now; latches manual mode
+    VISUAL_PLAY = "visual_play"         # automation: value = asset now playing, source = asset queued next
+    VISUAL_BLOCK = "visual_block"       # supervisor: clear a clip that lost its rights or readiness
 
 
 # Ops that only an explicitly authorized operator may issue.
 PRIVILEGED = {Op.STOP_ALL_OUTPUT, Op.RESUME, Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE}
 # Ops that change what is on air (blocked for the scheduler in MANUAL mode).
-ON_AIR = {Op.TAKE_SOURCE, Op.SELECT_AUDIO, Op.SELECT_VIDEO, Op.SPONSOR_LAYER, Op.GRAPHIC_ON, Op.GRAPHIC_OFF}
+ON_AIR = {Op.TAKE_SOURCE, Op.SELECT_AUDIO, Op.SELECT_VIDEO, Op.SPONSOR_LAYER, Op.GRAPHIC_ON, Op.GRAPHIC_OFF,
+          Op.VISUAL_SKIP, Op.VISUAL_CUE, Op.VISUAL_PLAY}
+OPERATOR_ONLY = {Op.SET_MODE, Op.VISUAL_MODE, Op.VISUAL_COLLECTION, Op.VISUAL_HOLD, Op.VISUAL_RELEASE,
+                 Op.VISUAL_SKIP, Op.VISUAL_CUE}
+# Allowed while output is stopped: they cannot put anything on air.
+WHILE_STOPPED = {Op.RESUME, Op.KILL_SOURCE, Op.MUTE_AUDIO, Op.CUT_VIDEO, Op.SET_MODE, Op.GRAPHIC_OFF, Op.SET_ARTIST,
+                 Op.VISUAL_MODE, Op.VISUAL_COLLECTION, Op.VISUAL_HOLD, Op.VISUAL_RELEASE, Op.VISUAL_BLOCK}
 
 
 @dataclass(frozen=True)
@@ -89,6 +115,11 @@ class EngineState:
     killed_sources: frozenset[str] = frozenset()
     graphics: frozenset[str] = frozenset()
     artists: tuple[tuple[str, str], ...] = ()     # (source, artist name), sorted
+    visual_mode: VisualMode = VisualMode.AUTO
+    visual_collection: str | None = None
+    visual_hold: bool = False
+    visual_current: str | None = None             # asset id the visual player is showing
+    visual_next: str | None = None                # asset id queued next (shown in Master Control)
 
     def artist(self, source: str) -> str | None:
         return dict(self.artists).get(source)
@@ -140,10 +171,12 @@ class Engine:
             return self._reject("not authorized")
         if cmd.op in PRIVILEGED and cmd.origin is Origin.SCHEDULER:
             return self._reject("scheduler may not issue safety commands")
-        if cmd.op is Op.SET_MODE and cmd.origin is not Origin.OPERATOR:
-            return self._reject("only an operator may change automation mode")
+        if cmd.op in OPERATOR_ONLY and cmd.origin is not Origin.OPERATOR:
+            return self._reject("only an operator may do this")
+        if cmd.op in (Op.VISUAL_PLAY, Op.VISUAL_BLOCK) and cmd.origin is not Origin.SUPERVISOR:
+            return self._reject("visual automation only")
 
-        if s.output is Output.STOPPED_LATCHED and cmd.op not in {Op.RESUME, Op.KILL_SOURCE, Op.MUTE_AUDIO, Op.CUT_VIDEO, Op.SET_MODE, Op.GRAPHIC_OFF, Op.SET_ARTIST}:
+        if s.output is Output.STOPPED_LATCHED and cmd.op not in WHILE_STOPPED:
             return self._reject("output stopped: explicit authorized RESUME required")
 
         if cmd.op in ON_AIR and cmd.origin is Origin.SCHEDULER and s.mode is Mode.MANUAL:
@@ -151,6 +184,8 @@ class Engine:
 
         if cmd.op in {Op.TAKE_SOURCE, Op.SELECT_AUDIO, Op.SELECT_VIDEO} and cmd.source in s.killed_sources:
             return self._reject(f"source {cmd.source} is killed until reauthorized")
+        if cmd.op in {Op.VISUAL_SKIP, Op.VISUAL_CUE, Op.VISUAL_PLAY} and VISUAL_PLAYER in s.killed_sources:
+            return self._reject("visual player is killed until reauthorized")
 
         match cmd.op:
             case Op.SET_MODE:
@@ -169,6 +204,11 @@ class Engine:
                 if not cmd.source:
                     return self._reject("source required")
                 self.purge_buffer(cmd.source)
+                if cmd.source == VISUAL_PLAYER:     # visual-only kill: music and other sources untouched
+                    return Ack(True, replace(
+                        s, video_bus=SAFE_VIDEO if s.video_bus == cmd.source else s.video_bus,
+                        killed_sources=s.killed_sources | {cmd.source},
+                        visual_current=None, visual_next=None, visual_mode=VisualMode.MANUAL))
                 return Ack(True, replace(
                     s,
                     audio_bus=SAFE_AUDIO if s.audio_bus == cmd.source else s.audio_bus,
@@ -211,6 +251,44 @@ class Engine:
                     names.pop(cmd.source, None)
                 graphics = s.graphics if name else s.graphics - {f"card:{cmd.source}"}
                 return Ack(True, replace(s, artists=tuple(sorted(names.items())), graphics=graphics))
+            case Op.VISUAL_MODE:
+                try:
+                    vm = VisualMode(cmd.value)
+                except ValueError:
+                    return self._reject(f"unknown visual mode {cmd.value}")
+                if vm is VisualMode.CURATED and not s.visual_collection:
+                    return self._reject("assign a collection before curated mode")
+                return Ack(True, replace(s, visual_mode=vm))
+            case Op.VISUAL_COLLECTION:
+                if not cmd.value:
+                    return self._reject("collection required")
+                return Ack(True, replace(s, visual_collection=cmd.value))
+            case Op.VISUAL_HOLD:
+                return Ack(True, replace(s, visual_hold=True))
+            case Op.VISUAL_RELEASE:
+                return Ack(True, replace(s, visual_hold=False))
+            case Op.VISUAL_SKIP:
+                if s.visual_mode is VisualMode.MANUAL:
+                    return self._reject("manual visuals: cue a clip instead")
+                # Allowed while held: the hold stays on the new clip.
+                return Ack(True, replace(s, visual_current=cmd.value or None, visual_next=cmd.source or None))
+            case Op.VISUAL_CUE:
+                if not cmd.value:
+                    return self._reject("asset required")
+                return Ack(True, replace(s, visual_current=cmd.value, visual_next=None,
+                                         visual_mode=VisualMode.MANUAL))
+            case Op.VISUAL_PLAY:
+                if s.visual_hold:
+                    return self._reject("visuals held by the operator")
+                if s.visual_mode is VisualMode.MANUAL:
+                    return self._reject("manual visuals: automation may not change the picture")
+                return Ack(True, replace(s, visual_current=cmd.value or None, visual_next=cmd.source or None))
+            case Op.VISUAL_BLOCK:
+                if cmd.value and cmd.value not in (s.visual_current, s.visual_next):
+                    return self._reject("asset not current or next")
+                return Ack(True, replace(
+                    s, visual_current=None if cmd.value in (None, s.visual_current) else s.visual_current,
+                    visual_next=None if cmd.value in (None, s.visual_next) else s.visual_next))
             case Op.GRAPHIC_OFF:
                 return Ack(True, replace(s, graphics=s.graphics - {cmd.value} if cmd.value else frozenset()))
         return self._reject(f"unknown op {cmd.op}")
