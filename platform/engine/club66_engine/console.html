@@ -143,6 +143,28 @@
   .chip.on { background: var(--ink); color: #0a0a0a; border-color: var(--ink); }
   .chip:disabled { opacity: 0.32; cursor: not-allowed; }
 
+  /* Visuals */
+  .visuals { grid-column: 1; }
+  .vis-wrap { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 18px; padding: 16px; }
+  .vis-wrap .screen { border-width: 1px; }
+  .vis-wrap .screen.onair { border-width: 2px; }
+  .seg.three { grid-template-columns: 1fr 1fr 1fr; }
+  .vis-now { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .vis-now .v { font-size: 14px; letter-spacing: 0.04em; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vis-now .c { font-size: 11px; color: var(--ink-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 2px; background: var(--line-2); margin-top: 8px; position: relative; overflow: hidden; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-2); width: 0; transition: width 600ms linear; }
+  .vis-ctl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .vis-ctl .btn { min-height: 34px; padding: 0 8px; font-size: 9px; letter-spacing: 0.18em; }
+  .btn.held { background: var(--amber); border-color: var(--amber); color: #0a0a0a; }
+  select.c66 { width: 100%; height: 34px; background: transparent; color: var(--ink); border: 1px solid var(--line-2); border-radius: var(--radius); padding: 0 10px; font: inherit; font-size: 12px; letter-spacing: 0.04em; }
+  select.c66 option { background: #111; }
+  .why { font-size: 11px; color: var(--ink-3); line-height: 1.5; min-height: 16px; }
+  .clips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .clips .chip { min-height: 28px; font-size: 11px; padding: 0 12px; }
+  .clips .chip.blocked { text-decoration: line-through; }
+  .vis-off { padding: 16px; color: var(--ink-3); font-size: 12px; }
+
   /* Log */
   .log { grid-column: 1 / -1; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -170,6 +192,7 @@
     .grid { grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; }
     .src .actions { grid-template-columns: 1fr 1fr; }
     .src .actions .primary { grid-column: 1 / -1; }
+    .vis-wrap { grid-template-columns: 1fr; padding: 12px; }
     td { padding: 7px 10px; }
     body { padding-bottom: 84px; }
     .dock { display: grid; grid-template-columns: 1fr; position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: rgba(6,6,6,0.96); border-top: 1px solid var(--line-2); z-index: 30; }
@@ -241,6 +264,39 @@
     </section>
   </aside>
 
+  <section class="visuals" id="vis">
+    <div class="sec-head"><span class="label">Visuals</span><span class="label" id="vis-dest"></span></div>
+    <div class="vis-wrap">
+      <div>
+        <div class="screen" id="vis-screen">
+          <img id="vis-img" alt="Visual player preview" style="display:none">
+          <span class="tag off" id="vis-tag">Preview</span>
+          <div class="empty" id="vis-empty">No clip</div>
+        </div>
+        <div class="vis-ctl" style="margin-top:10px">
+          <button class="btn primary" id="vis-take" title="Visuals become the programme picture; sound is untouched">Visuals on air</button>
+          <button class="btn" id="vis-artist" title="Picture back to the camera of the artist you can hear">Artist camera</button>
+          <button class="btn" id="vis-slate" title="Picture to the safe slate">Cut to slate</button>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="seg three"><button id="vm-auto" title="Picks cleared clips to suit the artist">Auto</button><button id="vm-curated" title="Plays an assigned collection">Curated</button><button id="vm-manual" title="Only you change the picture">Manual</button></div>
+        <select class="c66" id="vis-col" aria-label="Collection"></select>
+        <div class="vis-now">
+          <div><div class="label">Now</div><div class="v" id="vis-cur">—</div><div class="c" id="vis-cur-c"></div><div class="bar"><i id="vis-bar"></i></div></div>
+          <div><div class="label">Next</div><div class="v" id="vis-next">—</div><div class="c" id="vis-next-c"></div></div>
+        </div>
+        <div class="vis-ctl">
+          <button class="btn" id="vis-hold" title="Keep this clip until released">Hold</button>
+          <button class="btn" id="vis-skip" title="Move to the next clip now">Skip</button>
+          <button class="btn danger" id="vis-kill" title="Removes the visuals at once and blocks them until allowed again">Kill visuals</button>
+        </div>
+        <div class="why" id="vis-why"></div>
+        <div><div class="label" style="margin-bottom:8px">Cue a clip <span style="letter-spacing:.1em;text-transform:none">· switches to Manual</span></div><div class="clips" id="vis-clips"></div></div>
+      </div>
+    </div>
+  </section>
+
   <section class="sources">
     <div class="sec-head"><span class="label">Sources</span><span class="label">Take = picture and sound</span></div>
     <div class="grid" id="grid"></div>
@@ -261,7 +317,10 @@ let S = null, lastOk = 0, cards = {};
 
 const OPS = { take_source: 'Take', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
   kill_source: 'Kill', reauthorize_source: 'Allow again', stop_all_output: 'Stop all output', resume: 'Resume',
-  set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name' };
+  set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name',
+  visual_mode: 'Visuals mode', visual_collection: 'Collection', visual_hold: 'Hold visuals', visual_release: 'Release visuals',
+  visual_skip: 'Skip clip', visual_cue: 'Cue clip', visual_play: 'Clip', visual_block: 'Clip removed' };
+const VMODE = { auto: 'Auto', curated: 'Curated', manual: 'Manual' };
 const ORDER = { live: 0, file: 1, station: 2, safe: 3 };
 const STATION_ORDER = { 'station:starting': 0, 'station:loop': 1, 'station:end': 2 };
 
@@ -276,6 +335,7 @@ async function send(op, source, value) {
     const r = await fetch('/command', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
       body: JSON.stringify({ op, source: source || null, value: op === 'set_artist' ? value : (value || null), actor: 'console', idempotency_key: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()) }) });
     const b = await r.json();
+    if (b.accepted && op.startsWith('visual')) toast((OPS[op] || op) + (op === 'visual_mode' ? ' · ' + VMODE[value] : op === 'visual_cue' ? ' · ' + clipName(value) : op === 'visual_collection' ? ' · ' + value : '')); else
     if (b.accepted) toast(op === 'set_artist' ? (value ? `Artist: ${value}` : 'Artist name cleared') : op.startsWith('graphic') ? (OPS[op] + (value ? ' · ' + gname(value) : ' · all')) : (OPS[op] || op) + (source ? ' · ' + label(source) : value ? ' · ' + value : '')); else toast('Refused: ' + (b.reason || b.error), true);
     refresh();
   } catch (e) { toast('Engine not responding', true); }
@@ -389,9 +449,11 @@ function render() {
   for (const c of chips.children) { c.classList.toggle('on', e.graphics.includes(c.dataset.id)); c.disabled = stopped; }
   $('gfx-clear').disabled = !e.graphics.length;
 
+  renderVisuals(e, stopped);
+
   // Sources
   const grid = $('grid');
-  const ids = Object.keys(S.sources).sort((a, b) => (ORDER[S.sources[a].kind] - ORDER[S.sources[b].kind]) || ((STATION_ORDER[a] ?? 9) - (STATION_ORDER[b] ?? 9)) || a.localeCompare(b));
+  const ids = Object.keys(S.sources).filter(id => S.sources[id].kind !== 'visual').sort((a, b) => (ORDER[S.sources[a].kind] - ORDER[S.sources[b].kind]) || ((STATION_ORDER[a] ?? 9) - (STATION_ORDER[b] ?? 9)) || a.localeCompare(b));
   if (grid.childElementCount !== ids.length) { grid.innerHTML = ''; cards = {}; for (const id of ids) grid.appendChild(cards[id] = buildCard(id, S.sources[id])); }
   for (const id of ids) {
     const s = S.sources[id], el = cards[id], killed = e.killed_sources.includes(id);
@@ -414,6 +476,63 @@ function render() {
       k.dataset.a = killed ? 'reauth' : 'kill'; k.textContent = killed ? 'Allow again' : 'Kill';
       k.className = 'btn block ' + (killed ? '' : 'danger');
     }
+  }
+}
+
+function clipName(id) {
+  const a = S.visuals.assets.find(x => x.id === id); return a ? a.title : id;
+}
+function artistCamera(e) {
+  // The camera of whoever is on the sound bus, if that input has a picture.
+  const s = S.sources[e.audio_bus];
+  return s && (s.kind === 'live' || s.kind === 'file') && !e.killed_sources.includes(e.audio_bus) ? e.audio_bus : null;
+}
+function renderVisuals(e, stopped) {
+  const v = S.visuals, killed = v.killed, onair = e.video_bus === 'visual:player';
+  $('vis-dest').textContent = v.library_error ? v.library_error : `Cleared for ${v.destination_id} only`;
+  $('vis-screen').classList.toggle('onair', onair && !stopped);
+  const tag = $('vis-tag'); tag.className = 'tag' + (onair && !stopped ? '' : ' off');
+  tag.textContent = killed ? 'Killed' : onair && !stopped ? 'On air' : 'Preview';
+  for (const m of ['auto', 'curated', 'manual']) { const b = $('vm-' + m); b.classList.toggle('on', e.visual_mode === m); b.disabled = killed; }
+  const col = $('vis-col'), sig = v.collections.map(c => c.id).join('|');
+  if (col.dataset.sig !== sig) {
+    col.dataset.sig = sig;
+    col.innerHTML = '<option value="">Collection…</option>' + v.collections.map(c => `<option value="${esc(c.id)}">${esc(c.label)} · ${c.items} clip${c.items === 1 ? '' : 's'}${c.shuffle ? ' · shuffled' : ''}</option>`).join('');
+  }
+  if (document.activeElement !== col) col.value = e.visual_collection || '';
+  col.disabled = killed;
+  const cur = v.current, nxt = v.next;
+  $('vis-cur').textContent = cur ? cur.title : (killed ? 'Killed' : 'Nothing playing');
+  $('vis-cur-c').textContent = cur ? cur.credit : '';
+  $('vis-next').textContent = e.visual_mode === 'manual' ? 'Manual' : e.visual_hold ? 'Held' : nxt ? nxt.title : '—';
+  $('vis-next-c').textContent = e.visual_mode !== 'manual' && !e.visual_hold && nxt ? nxt.credit : '';
+  const timed = cur && v.elapsed_s != null && e.visual_mode !== 'manual' && !e.visual_hold;
+  $('vis-bar').style.width = timed ? Math.min(100, v.elapsed_s / v.dwell_s * 100) + '%' : (cur ? '100%' : '0');
+  const hold = $('vis-hold'); hold.textContent = e.visual_hold ? 'Release' : 'Hold'; hold.classList.toggle('held', e.visual_hold);
+  hold.disabled = killed || e.visual_mode === 'manual';
+  $('vis-skip').disabled = killed || stopped || e.visual_mode === 'manual';
+  $('vis-take').disabled = killed || stopped || onair || !cur;
+  const cam = artistCamera(e); const ab = $('vis-artist');
+  ab.disabled = stopped || !cam || e.video_bus === cam; ab.title = cam ? 'Picture back to ' + label(cam) : 'No artist input carries the sound right now';
+  $('vis-slate').disabled = stopped || e.video_bus === 'safe:slate';
+  const k = $('vis-kill');
+  if (!k.dataset.armed) { k.textContent = killed ? 'Allow again' : 'Kill visuals'; k.className = 'btn' + (killed ? '' : ' danger'); }
+  const last = v.log[v.log.length - 1];
+  $('vis-why').textContent = killed ? 'Visuals are killed. Allow them again, then choose a mode.'
+    : last ? `${last.fallback ? 'Fallback · ' : ''}${last.reasons.join(' · ')}` : '';
+  const clips = $('vis-clips'), csig = v.assets.map(a => a.id + (a.blocked || '')).join('|');
+  if (clips.dataset.sig !== csig) {
+    clips.dataset.sig = csig; clips.innerHTML = '';
+    for (const a of v.assets) {
+      const c = document.createElement('button'); c.className = 'chip' + (a.blocked ? ' blocked' : ''); c.dataset.id = a.id;
+      c.textContent = a.title; c.title = a.blocked ? 'Cannot play: ' + a.blocked : (a.credit || '');
+      c.onclick = () => send('visual_cue', null, a.id);
+      clips.appendChild(c);
+    }
+  }
+  for (const c of clips.children) {
+    const a = v.assets.find(x => x.id === c.dataset.id);
+    c.classList.toggle('on', e.visual_current === c.dataset.id); c.disabled = killed || stopped || !a || !!a.blocked;
   }
 }
 
@@ -460,7 +579,8 @@ async function logLoop() {
     $('log').innerHTML = rows.map(x => {
       const t = new Date(x.at * 1000).toLocaleTimeString([], { hour12: false });
       const raw = x.source && S && S.sources[x.source] ? S.sources[x.source].label : x.source;
-      const target = x.op === 'set_artist' ? `${raw} = ${x.value || '(cleared)'}` : x.source ? label(x.source) : x.op.startsWith('graphic') ? (x.value ? gname(x.value) : 'all') : (x.value || '');
+      const target = x.op.startsWith('visual') ? (x.op === 'visual_mode' ? VMODE[x.value] || x.value : x.value ? clipName(x.value) : '') :
+        x.op === 'set_artist' ? `${raw} = ${x.value || '(cleared)'}` : x.source ? label(x.source) : x.op.startsWith('graphic') ? (x.value ? gname(x.value) : 'all') : (x.value || '');
       const who = x.origin === 'supervisor' ? (x.why || 'automatic') : x.origin === 'operator' ? x.actor : x.origin;
       return `<tr><td class="t">${t}</td><td>${OPS[x.op] || x.op}${target ? ' · ' + esc(target) : ''}</td><td>${esc(who)}${x.reason && !x.accepted ? '' : ''}</td>
         <td class="r ${x.accepted ? 'ok-t' : 'no-t'}">${x.accepted ? 'OK' : 'Refused · ' + esc(x.reason)}</td></tr>`;
@@ -484,6 +604,23 @@ $('btn-mute').onclick = () => send('mute_audio');
 $('mode-auto').onclick = () => send('set_mode', null, 'auto');
 $('mode-manual').onclick = () => send('set_mode', null, 'manual');
 $('gfx-clear').onclick = () => send('graphic_off');
+for (const m of ['auto', 'curated', 'manual']) $('vm-' + m).onclick = () => send('visual_mode', null, m);
+$('vis-col').onchange = (ev) => ev.target.value && send('visual_collection', null, ev.target.value);
+$('vis-hold').onclick = () => send(S.engine.visual_hold ? 'visual_release' : 'visual_hold');
+$('vis-skip').onclick = () => send('visual_skip');
+$('vis-take').onclick = () => send('select_video', 'visual:player');
+$('vis-artist').onclick = () => { const c = artistCamera(S.engine); if (c) send('select_video', c); };
+$('vis-slate').onclick = () => send('cut_video');
+$('vis-kill').onclick = (ev) => S.visuals.killed
+  ? armed(ev.currentTarget, 'Press again to allow', () => send('reauthorize_source', 'visual:player'))
+  : armed(ev.currentTarget, 'Press again to kill', () => send('kill_source', 'visual:player'));
+function visLoop() {
+  if (S && !document.hidden && S.sources['visual:player'] && S.sources['visual:player'].thumb) {
+    cycle($('vis-img'), '/thumb/' + encodeURIComponent('visual:player'), (ok) => { $('vis-img').style.display = ok ? '' : 'none'; $('vis-empty').style.display = ok ? 'none' : ''; });
+  } else if (S) { $('vis-img').style.display = 'none'; $('vis-empty').style.display = ''; }
+  setTimeout(visLoop, 700);
+}
+visLoop();
 
 refresh(); setInterval(refresh, 700); previewLoop(); thumbLoop(); logLoop();
 </script>

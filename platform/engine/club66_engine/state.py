@@ -74,9 +74,9 @@ class Op(str, Enum):
     VISUAL_COLLECTION = "visual_collection"  # value = collection id for curated mode (operator only)
     VISUAL_HOLD = "visual_hold"         # freeze the current clip until released (operator only)
     VISUAL_RELEASE = "visual_release"
-    VISUAL_SKIP = "visual_skip"         # operator: move on now; the worker fills value/source with its selection
+    VISUAL_SKIP = "visual_skip"         # operator: move on now; the worker fills value/next_asset with its selection
     VISUAL_CUE = "visual_cue"           # operator: play this asset now; latches manual mode
-    VISUAL_PLAY = "visual_play"         # automation: value = asset now playing, source = asset queued next
+    VISUAL_PLAY = "visual_play"         # automation: value = asset now playing, next_asset = asset queued next
     VISUAL_BLOCK = "visual_block"       # supervisor: clear a clip that lost its rights or readiness
 
 
@@ -101,6 +101,7 @@ class Command:
     authorized: bool = False          # set by the auth layer, never by the client
     source: str | None = None
     value: str | None = None          # mode name, sponsor campaign id, etc.
+    next_asset: str | None = None     # VISUAL_PLAY / VISUAL_SKIP: the clip queued after `value`
     reason: str = ""
 
 
@@ -271,7 +272,7 @@ class Engine:
                 if s.visual_mode is VisualMode.MANUAL:
                     return self._reject("manual visuals: cue a clip instead")
                 # Allowed while held: the hold stays on the new clip.
-                return Ack(True, replace(s, visual_current=cmd.value or None, visual_next=cmd.source or None))
+                return Ack(True, replace(s, visual_current=cmd.value or None, visual_next=cmd.next_asset or None))
             case Op.VISUAL_CUE:
                 if not cmd.value:
                     return self._reject("asset required")
@@ -282,7 +283,7 @@ class Engine:
                     return self._reject("visuals held by the operator")
                 if s.visual_mode is VisualMode.MANUAL:
                     return self._reject("manual visuals: automation may not change the picture")
-                return Ack(True, replace(s, visual_current=cmd.value or None, visual_next=cmd.source or None))
+                return Ack(True, replace(s, visual_current=cmd.value or None, visual_next=cmd.next_asset or None))
             case Op.VISUAL_BLOCK:
                 if cmd.value and cmd.value not in (s.visual_current, s.visual_next):
                     return self._reject("asset not current or next")

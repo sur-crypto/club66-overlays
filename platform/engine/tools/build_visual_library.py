@@ -104,7 +104,7 @@ def photosensitive_check(path: Path) -> tuple[bool, str]:
             per_s = (len(turns) / 2) / (len(series) / 30.0)
             worst = max(worst, per_s)
     contrast = float(frames.max(axis=(1, 2)).mean() - frames.min(axis=(1, 2)).mean())
-    ok = worst < 3.0 and frames.max() <= 0.62
+    ok = bool(worst < 3.0 and frames.max() <= 0.62)
     return ok, f"max {worst:.2f} flashes/s in any grid cell; peak brightness {frames.max():.2f}; contrast {contrast:.2f}"
 
 

@@ -11,6 +11,10 @@
 #   c66 artist <source>        clear it
 #   c66 card <source>          show that input's artist card   c66 gfx bug   corner logo
 #   c66 graphics               list graphics         c66 gfx-off [<id>]   hide one, or all
+#   c66 visuals                clips, now/next and why   c66 vis-mode auto|curated|manual
+#   c66 vis-collection <id>    collection for curated    c66 vis-hold | vis-release | vis-skip
+#   c66 vis-cue <clip>         play this clip now (switches to manual)
+#   c66 vis-on                 visuals become the picture    c66 vis-kill | vis-allow
 #   c66 audit                  command log
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -57,5 +61,21 @@ for g in d["graphics"]: print(("ON   " if g["id"] in on else "     ") + g["id"].
   card)   send graphic_on "" "card:$2" ;;
   artist) src="$2"; shift 2; send set_artist "$src" "$*" ;;
   gfx-off) send graphic_off "" "${2:-}" ;;
-  *) sed -n '2,16p' "$0"; exit 2 ;;
+  visuals) curl -sf "$url/state" | python3 -c 'import json,sys; d=json.load(sys.stdin); e=d["engine"]; v=d["visuals"]
+print("mode:", e["visual_mode"], "(held)" if e["visual_hold"] else "", "collection:", e["visual_collection"] or "-",
+      "destination:", v["destination_id"], "KILLED" if v["killed"] else "")
+print("now: ", (v["current"] or {}).get("title", "-"), " next:", (v["next"] or {}).get("title", "-"))
+for c in v["collections"]: print("collection", c["id"].ljust(16), c["label"], "(%d)" % c["items"])
+for a in v["assets"]: print(("     " if not a["blocked"] else "  x  ") + a["id"].ljust(24) + a["title"] + ("   cannot play: " + a["blocked"] if a["blocked"] else ""))
+for x in v["log"][-3:]: print("why:", x["asset"], "-", "; ".join(x["reasons"]))' ;;
+  vis-mode) send visual_mode "" "$2" ;;
+  vis-collection) send visual_collection "" "$2" ;;
+  vis-hold) send visual_hold ;;
+  vis-release) send visual_release ;;
+  vis-skip) send visual_skip ;;
+  vis-cue) send visual_cue "" "$2" ;;
+  vis-on) send select_video visual:player ;;
+  vis-kill) send kill_source visual:player ;;
+  vis-allow) send reauthorize_source visual:player ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac

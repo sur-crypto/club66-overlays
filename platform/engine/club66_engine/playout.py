@@ -251,8 +251,8 @@ def file_source(sid: str, path: str, kind: str = "file", label: str | None = Non
 class VisualPlayer(Source):
     """The visual programme input: plays one approved clip at a time, looped, picture only.
 
-    Clip audio is discarded at the decoder, so incidental sound can never reach the music
-    bus. Changing clip rebuilds this small pipeline only; the programme keeps running and
+    Clip audio is never decoded (only the picture stream is exposed), so incidental sound
+    can never reach the music bus. Changing clip rebuilds this small pipeline only; the programme keeps running and
     holds the last frame for the few hundred milliseconds that takes.
     """
 
@@ -273,12 +273,16 @@ class VisualPlayer(Source):
         self._errors = 0
         if asset and path:
             v, _ = _sinks(VISUAL_PLAYER)
+            # Only the picture is exposed: any sound in the clip is never decoded or linked. (A sink for
+            # it would also stop the loop: a clip without sound would never let that sink finish.)
             self.description = (
-                f"uridecodebin uri={path.resolve().as_uri()} name=d "
-                f"d. ! video/x-raw ! queue ! identity name=vtap ! {v} "
-                f"d. ! audio/x-raw ! fakesink sync=false async=false")
+                f"uridecodebin uri={path.resolve().as_uri()} caps=\"video/x-raw(ANY)\" expose-all-streams=false name=d "
+                f"d. ! queue ! identity name=vtap ! {v}")
             self.started_at = time.monotonic()
             self.start()
+            # A clip change is not a lost signal: the new clip gets the usual grace period to
+            # deliver its first frame before the watchdog may treat the player as stale.
+            self.last_video = time.monotonic()
 
     def start(self) -> None:
         if self.asset and self.path:
@@ -289,6 +293,8 @@ class VisualPlayer(Source):
         self.asset = self.path = None
 
     def _on_message(self, bus, msg):
+        if self.stopped:
+            return
         if msg.type == Gst.MessageType.ERROR:
             self._errors += 1
             if self._errors >= 3:      # a clip that will not play is taken out, not retried for ever
@@ -508,6 +514,7 @@ class Worker:
         self.visual_log: collections.deque = collections.deque(maxlen=40)
         self.player.on_failure = self._visual_failed
         self._failed_assets: dict[str, str] = {}
+        self._visual_retry_at = 0.0
         self._last_frames, self._last_progress = 0, time.monotonic()
         # A latched stop survives an engine restart: the spec forbids automatic reconnection after STOP.
         if self.state_dir and (self.state_dir / "output-stopped").exists():
@@ -532,7 +539,7 @@ class Worker:
     def _audit(self, cmd, before, after, ack) -> None:
         self.audit.append({
             "at": time.time(), "op": cmd.op.value, "origin": cmd.origin.value, "actor": cmd.actor,
-            "source": cmd.source, "value": cmd.value, "accepted": ack.accepted, "reason": ack.reason, "why": cmd.reason,
+            "source": cmd.source, "value": cmd.value, "next": cmd.next_asset, "accepted": ack.accepted, "reason": ack.reason, "why": cmd.reason,
             "version_before": before.version, "version_after": after.version,
         })
         del self.audit[:-500]
@@ -550,7 +557,7 @@ class Worker:
             if cmd.op is Op.VISUAL_SKIP and cmd.idempotency_key not in self.engine._seen \
                     and self.engine.state.visual_mode is not VisualMode.MANUAL:
                 now, nxt = self._select(avoid={self.engine.state.visual_current} - {None})
-                cmd = replace(cmd, value=now.asset, source=nxt.asset if nxt else None)
+                cmd = replace(cmd, value=now.asset, next_asset=nxt.asset if nxt else None)
                 self._log_selection(now, "skip")
             ack = self.engine.apply(cmd)
             if ack.accepted and not ack.duplicate:
@@ -698,6 +705,8 @@ class Worker:
                                 "mode": self.engine.state.visual_mode.value})
 
     def _visual_failed(self, asset, reason):
+        if asset is None or asset in self._failed_assets:
+            return
         self._failed_assets[asset] = reason
         self.submit(self._sup(Op.VISUAL_BLOCK, None, reason, value=asset))
 
@@ -718,6 +727,8 @@ class Worker:
         s = self.engine.state
         if s.visual_mode is VisualMode.MANUAL or s.visual_hold:
             return
+        if time.monotonic() < self._visual_retry_at:
+            return
         due = (s.visual_current is None
                or time.monotonic() - self.player.started_at >= self.library.dwell_s)
         if not due:
@@ -728,8 +739,10 @@ class Worker:
                 self.player.started_at = time.monotonic()     # nothing else eligible: keep this one
             return
         self._log_selection(pick, "dwell" if s.visual_current else "start")
-        self.submit(self._sup(Op.VISUAL_PLAY, nxt.asset if nxt else None, "; ".join(pick.reasons)[:200],
-                              value=pick.asset))
+        ack = self.submit(replace(self._sup(Op.VISUAL_PLAY, None, "; ".join(pick.reasons)[:200], value=pick.asset),
+                                  next_asset=nxt.asset if nxt else None))
+        if not ack.accepted:
+            self._visual_retry_at = time.monotonic() + 5     # refused: try again later, not every tick
 
     # -- supervisor: fallback rules from spec §09, plus rate sampling for the console
     def _watchdog(self):

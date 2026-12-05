@@ -49,3 +49,22 @@ selection and never to filter bookings. Choosing "I'm bringing a VJ" stores a
 name and optional email for staff; it creates no account, sends nothing to the
 VJ and grants no ingest access. The VJ gets a separate verified invitation once
 staff approve the pairing (addendum 06).
+
+## D-011 Visuals: one player, eligibility first, automation subordinate
+The visual programme is a single picture-only input (`visual:player`); clip
+audio is discarded at the decoder, so it can never reach the music bus. Visual
+mode, collection and hold are operator-only; automation may only advance clips
+in Auto/Curated while not held, and an operator's cue latches Manual until the
+mode is set back. Selection filters before it ranks: only approved,
+checksum-verified, photosensitive-safe clips with live-use rights for this
+destination that have not expired can be chosen, and the engine re-checks the
+clip on air every half second (library edits are picked up automatically).
+Unknown destinations get nothing. A visual-only kill purges the player and
+blocks it until allowed again, without touching sound or other sources.
+
+## D-012 Photosensitivity is measured
+Generated clips are checked frame by frame for flashes (opposing brightness
+changes of at least 10% of full range, per region of a 4x4 grid, under 3 per
+second) and capped at about 55% brightness. A clip that fails is marked not
+photosensitive-safe and cannot play. Third-party clips need a formal test
+before approval; the flag is never set by hand without evidence.
