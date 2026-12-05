@@ -1,11 +1,25 @@
 #!/usr/bin/env bash
 # Install or update the CLUB66 engine on an Ubuntu 24.04 VM. Run with sudo. Safe to re-run.
-#   sudo /opt/club66/platform/infra/gcp/install.sh [branch]
+#   sudo bash /opt/club66/platform/infra/gcp/install.sh [branch]
 set -euo pipefail
 BRANCH="${1:-claude/club66-broadcast-platform-npwhhj}"
 REPO="https://github.com/sur-crypto/club66-overlays"
-
 export DEBIAN_FRONTEND=noninteractive
+
+# 1. Get the latest code first, then continue with the NEW copy of this script,
+#    so package lists and steps always match the code being installed.
+if [ -z "${CLUB66_INSTALL_UPDATED:-}" ]; then
+  command -v git >/dev/null || { apt-get update -qq; apt-get install -y -qq --no-install-recommends git ca-certificates; }
+  if [ -d /opt/club66/.git ]; then
+    git -C /opt/club66 fetch -q origin "$BRANCH"
+    git -C /opt/club66 checkout -q -f -B "$BRANCH" FETCH_HEAD
+  else
+    git clone -q --branch "$BRANCH" "$REPO" /opt/club66
+  fi
+  CLUB66_INSTALL_UPDATED=1 exec bash /opt/club66/platform/infra/gcp/install.sh "$BRANCH"
+fi
+
+# 2. Packages.
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
   git curl ca-certificates ffmpeg fonts-dejavu-core \
@@ -13,22 +27,33 @@ apt-get install -y -qq --no-install-recommends \
   gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x \
   python3 python3-gi python3-gst-1.0 gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 python3-numpy
 
+# 3. Service user, files, systemd unit.
 id club66 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/club66 --create-home --shell /usr/sbin/nologin club66
 install -d -o club66 -g club66 /var/lib/club66/media
+# Drop any GStreamer plugin cache built before packages changed.
+rm -rf /var/lib/club66/.cache/gstreamer-1.0
 
-if [ -d /opt/club66/.git ]; then
-  git -C /opt/club66 fetch -q origin "$BRANCH"
-  git -C /opt/club66 checkout -q -B "$BRANCH" FETCH_HEAD
-else
-  git clone -q --branch "$BRANCH" "$REPO" /opt/club66
-fi
-chmod +x /opt/club66/platform/infra/gcp/{start-engine.sh,c66,install.sh}
+chmod +x /opt/club66/platform/infra/gcp/{start-engine.sh,c66,install.sh,bootstrap.sh}
 ln -sf /opt/club66/platform/infra/gcp/c66 /usr/local/bin/c66
 
 install -d /etc/club66
 [ -f /etc/club66/engine.env ] || install -m 0644 /opt/club66/platform/infra/gcp/engine.env.example /etc/club66/engine.env
 install -m 0644 /opt/club66/platform/infra/gcp/club66-engine.service /etc/systemd/system/club66-engine.service
 systemctl daemon-reload
+
+# 4. Verify the engine's GStreamer elements are all present, as the service user would see them.
+sudo -u club66 python3 - <<'EOF'
+import sys
+sys.path.insert(0, "/opt/club66/platform/engine")
+import gi
+gi.require_version("Gst", "1.0")
+from gi.repository import Gst
+Gst.init(None)
+from club66_engine.playout import REQUIRED_ELEMENTS
+missing = [e for e in REQUIRED_ELEMENTS if Gst.ElementFactory.find(e) is None]
+print("GStreamer elements: " + ("all present" if not missing else "MISSING " + ", ".join(missing)))
+sys.exit(1 if missing else 0)
+EOF
 
 echo "Installed $(git -C /opt/club66 rev-parse --short HEAD) on $BRANCH."
 echo "Settings: /etc/club66/engine.env   Start: sudo systemctl enable --now club66-engine"
