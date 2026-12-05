@@ -13,14 +13,18 @@
   <div class="status s-{{ r.status }}" style="margin:10px 0 4px"><span class="dot"></span>{{ labels[r.status] }}</div>
   <dl class="kv">
     {% if r.status == 'confirmed' and r.slot_starts_at %}
-      <dt>Your set</dt><dd>{{ r.slot_starts_at | pt }}<span class="local" data-utc="{{ r.slot_starts_at | iso }}"></span></dd>
+      <dt>{{ 'Your slot' if r.format in vj_formats else 'Your set' }}</dt><dd>{{ r.slot_starts_at | pt }}<span class="local" data-utc="{{ r.slot_starts_at | iso }}"></span></dd>
     {% else %}
       <dt>Show</dt><dd>{{ r.starts_at | pt }}<span class="local" data-utc="{{ r.starts_at | iso }}"></span></dd>
     {% endif %}
     <dt>Name</dt><dd>{{ r.stage_name }}</dd>
     <dt>Contributing</dt><dd>{{ formats[r.format] }}</dd>
     <dt>Length</dt><dd>About {{ r.requested_minutes }} minutes</dd>
+    {% if r.format in vj_formats %}
+    {% if r.reel_link %}<dt>Reel</dt><dd>{{ r.reel_link }}</dd>{% endif %}
+    {% else %}
     <dt>Visuals</dt><dd>{{ visuals[r.visuals] }}{% if r.visuals == 'own_vj' and r.vj_name %}: {{ r.vj_name }}{% endif %}</dd>
+    {% endif %}
     {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
     {% if r.format in recorded and r.recordings_due %}<dt>File due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
   </dl>
@@ -30,14 +34,14 @@
   {% if r.status in submit_statuses %}
   {% set sb = subs.get(r.id, {}) %}
   <dl class="kv" style="margin-top:6px">
-    <dt>{{ 'Recording' if r.format in recorded else 'Backup' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Optional') }}</dd>
+    <dt>{{ ('Video file' if r.format in vj_formats else 'Recording') if r.format in recorded else 'Backup' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Optional') }}</dd>
     <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Optional' }}</dd>
-    <dt>Tracklist</dt><dd>{{ (r.tracklist | length) ~ ' tracks' if r.tracklist else 'Not added yet' }}</dd>
+    {% if r.format not in vj_formats %}<dt>Tracklist</dt><dd>{{ (r.tracklist | length) ~ ' tracks' if r.tracklist else 'Not added yet' }}</dd>{% endif %}
   </dl>
   {% if r.format in live_formats and r.status == 'confirmed' %}
   <a class="btn sm" href="/me/registrations/{{ r.id }}/live" style="margin-top:14px;margin-right:8px">Green room</a>
   {% endif %}
-  <a class="btn sm{{ ' ghost' if r.format in live_formats and r.status == 'confirmed' else '' }}" href="/me/registrations/{{ r.id }}/submit" style="margin-top:14px">{{ 'Send your recording' if r.format in recorded and not sb.recording else 'Files and tracklist' }}</a>
+  <a class="btn sm{{ ' ghost' if r.format in live_formats and r.status == 'confirmed' else '' }}" href="/me/registrations/{{ r.id }}/submit" style="margin-top:14px">{{ ('Send your video' if r.format in vj_formats else 'Send your recording') if r.format in recorded and not sb.recording else ('Files' if r.format in vj_formats else 'Files and tracklist') }}</a>
   {% endif %}
   {% if r.status != 'withdrawn' %}
   <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px">

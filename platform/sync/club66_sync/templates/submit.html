@@ -8,15 +8,17 @@
 {% if saved == 'tracklist-partial' %}<div class="notice">Tracklist saved. Some lines didn't read as "Artist - Title"; we'll check them with you.</div>{% endif %}
 
 {% if not storage_ready %}
-  <div class="notice">File uploads open soon. You can add your tracklist now.</div>
+  <div class="notice">File uploads open soon.{% if reg.format not in vj_formats %} You can add your tracklist now.{% endif %}</div>
 {% elif not open_for_files %}
   <div class="notice">This signup isn't open for files.</div>
 {% endif %}
 
-{% set rec_label = 'Your recording' if reg.format in recorded else 'Backup recording (optional)' %}
+{% set vj = reg.format in vj_formats %}
+{% set rec_label = ('Your loops (one video file)' if reg.format == 'vj_collection' else ('Your visual performance' if vj else 'Your recording')) if reg.format in recorded else ('Backup video (optional)' if vj else 'Backup recording (optional)') %}
 {% for kind, title, hint in [
      ('recording', rec_label,
-      (types.recording | map('upper') | join(', ') | replace('.', '')) ~ ', up to 4 GB. Full quality, no limiter or fades needed. ' ~
+      (types.recording | map('upper') | join(', ') | replace('.', '')) ~ ', up to 4 GB. ' ~
+      ('1920 × 1080, 25 or 30 frames per second; any sound is not used. ' if vj else 'Full quality, no limiter or fades needed. ') ~
       ('' if reg.format in recorded else 'Only used if your live connection drops.')),
      ('artwork', 'Artwork (optional)', 'JPG or PNG, square, at least 1400 × 1400. Used for your set on CLUB66.') ] %}
 <h2>{{ title }}</h2>
@@ -59,6 +61,7 @@
 </div>
 {% endfor %}
 
+{% if not vj %}
 <h2>Tracklist</h2>
 <form method="post" action="/me/registrations/{{ reg.id }}/tracklist" class="card">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -69,6 +72,7 @@
   </div>
   <button class="btn" type="submit">Save tracklist</button>
 </form>
+{% endif %}
 
 <a class="btn ghost" href="/me" style="margin-top:10px">Back to your page</a>
 

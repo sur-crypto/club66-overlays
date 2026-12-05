@@ -74,8 +74,11 @@ def audio_analysis(src: str, token: str | None, duration: float | None) -> dict:
     return out
 
 
-def check(kind: str, src: str, token: str | None = None, requested_minutes: int | None = None) -> dict:
-    """Returns {"status": ok|warn|fail, "problems": [...], "facts": {...}}."""
+def check(kind: str, src: str, token: str | None = None, requested_minutes: int | None = None,
+          picture_only: bool = False) -> dict:
+    """Returns {"status": ok|warn|fail, "problems": [...], "facts": {...}}.
+
+    picture_only: a guest VJ's file. Only the picture matters (any sound is never aired)."""
     info = probe(src, token)
     if info is None or not info.get("streams"):
         return {"status": "fail", "problems": ["The file could not be read. It may be damaged or not a supported format."],
@@ -97,6 +100,29 @@ def check(kind: str, src: str, token: str | None = None, requested_minutes: int 
             problems.append(f"The image is {w} × {h}; at least 1400 × 1400 looks sharp everywhere.")
         if w and h and abs(w - h) / max(w, h) > 0.02:
             problems.append("The image isn't square; it may be cropped.")
+        return {"status": "warn" if problems else "ok", "problems": problems, "facts": facts}
+
+    if picture_only:
+        if video is None:
+            return {"status": "fail", "problems": ["No picture found in this file."], "facts": facts}
+        w, h = int(video.get("width", 0)), int(video.get("height", 0))
+        rate = video.get("avg_frame_rate") or "0/1"
+        try:
+            num, den = (int(x) for x in rate.split("/"))
+            fps = round(num / den, 2) if den else None
+        except ValueError:
+            fps = None
+        facts.update(width=w, height=h, fps=fps, codec=video.get("codec_name"))
+        if min(w, h) < 720:
+            problems.append(f"The picture is {w} × {h}; 1920 × 1080 (or at least 1280 × 720) looks sharp on air.")
+        if w and h and abs(w / h - 16 / 9) > 0.05:
+            problems.append("The picture isn't 16:9; it will be fitted with black bars.")
+        if fps and fps < 24:
+            problems.append(f"{fps} frames per second will look jerky; 25 or 30 is best.")
+        if requested_minutes and duration and duration < requested_minutes * 60 * 0.5 and kind == "recording":
+            problems.append(f"It runs {duration / 60:.0f} minutes; we'll loop it to fill the slot.")
+        if audio is not None:
+            facts["sound_ignored"] = True                  # said nowhere as a problem: it is simply not used
         return {"status": "warn" if problems else "ok", "problems": problems, "facts": facts}
 
     # Recordings

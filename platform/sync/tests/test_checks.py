@@ -67,3 +67,14 @@ def test_artwork(media):
     assert check("artwork", media["art_ok"])["status"] == "ok"
     small = check("artwork", media["art_small"])
     assert small["status"] == "warn" and len(small["problems"]) == 2
+
+
+def test_vj_video_is_checked_for_picture_only(media, tmp_path):
+    vj = ff(tmp_path / "vj.mp4", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=4", "-c:v", "libx264",
+            "-preset", "ultrafast", "-pix_fmt", "yuv420p")                      # no sound at all: fine for a VJ
+    r = check("recording", vj, picture_only=True)
+    assert r["status"] == "ok" and r["facts"]["width"] == 1920 and r["facts"]["fps"] == 30
+    r = check("recording", media["small_video"], picture_only=True)             # has sound: ignored, not a problem
+    assert r["status"] == "warn" and any("640 × 360" in p for p in r["problems"])
+    assert r["facts"]["sound_ignored"] and not any("sound" in p.lower() or "LUFS" in p for p in r["problems"])
+    assert check("recording", media["good"], picture_only=True)["status"] == "fail"   # sound only: no picture

@@ -14,7 +14,7 @@ What you end up with:
 | Project | `club66-broadcast-…` |
 | Server | `club66-engine`: 4 vCPU / 16 GB, Ubuntu 24.04, Oregon (`us-west1-b`) |
 | Fixed public address | `club66-engine-ip` |
-| Artist ports | UDP 9001 (artist A), 9002 (artist B), SRT with passphrase |
+| Artist ports | UDP 9001 (artist A), 9002 (artist B), 9003–9004 (guest VJs A and B, picture only), SRT with passphrase |
 | Secrets | `twitch-stream-key`, `club66-operator-token`, `club66-srt-passphrase` |
 | Engine service | `club66-engine` (systemd), operated with `c66` |
 
@@ -109,7 +109,7 @@ gcloud compute addresses create club66-engine-ip --region=us-west1
 # Artists' SRT streams. Only senders with the passphrase are accepted.
 gcloud compute firewall-rules create club66-srt-ingest \
   --network=default --direction=INGRESS --action=allow \
-  --rules=udp:9001-9002 --target-tags=club66-engine --source-ranges=0.0.0.0/0
+  --rules=udp:9001-9004 --target-tags=club66-engine --source-ranges=0.0.0.0/0
 ```
 
 SSH (port 22) is already allowed by the default network.
@@ -185,7 +185,7 @@ Artist's OBS (version 28 or newer):
 
 - **Settings → Stream:** Service **Custom…**
   Server: `srt://<ADDRESS>:9001?mode=caller&latency=200000&passphrase=<PASSPHRASE>&pbkeylen=16`
-  Stream Key: leave empty. (Artist B uses port **9002**.)
+  Stream Key: leave empty. (Artist B uses port **9002**; guest VJs use **9003** and **9004**, picture only: any sound they send is dropped.)
 - **Settings → Output → Streaming:** encoder x264 or hardware, Rate control **CBR**,
   bitrate **4500–6000 Kbps**, **Keyframe interval 2 s**.
 - **Settings → Audio:** sample rate **48 kHz**, stereo.

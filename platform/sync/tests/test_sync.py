@@ -38,7 +38,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -305,7 +305,7 @@ def test_migration_003_is_idempotent(env):
         c.execute(sql)
         labels = [r[0] for r in c.execute("SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
                                           "WHERE t.typname = 'participation_format' ORDER BY e.enumsortorder")]
-    assert labels == ["live_av_set", "live_audio_set", "prerecorded_mix", "cleared_av_performance", "original_productions"]
+    assert labels[:5] == ["live_av_set", "live_audio_set", "prerecorded_mix", "cleared_av_performance", "original_productions"]
 
 
 # ------------------------------------------------------------------ submissions (brief 05)
@@ -840,3 +840,86 @@ def test_monthly_cadence_and_next_show(lenv):
     assert ev["title"] == "January Session" and ev["starts_at"].astimezone(pt).hour == 19
     assert ev["reply_by"].astimezone(pt).date().isoformat() == "2027-01-13"
     assert client.get("/join/2027-01-22").status_code == 200
+
+
+# ------------------------------------------------------------------ guest VJs (Visual Programming addendum 06)
+def vj_signup(client, email="lumen@example.com", name="Lumen", fmt="vj_live", **extra):
+    base = dict(role="visual", reel_link="https://vimeo.com/lumen", visual_tools="TouchDesigner", rights_ok="1")
+    base.update(extra)
+    return signup(client, email=email, name=name, fmt=fmt, **base)
+
+
+def test_vj_signup_is_picture_only_and_needs_clearance(env):
+    client, outbox, pg = env
+    page = client.get("/join/2026-12-18?as=vj").text
+    assert 'value="visual" checked' in page and "Live VJ feed" in page and "Reel or portfolio" in page
+    assert vj_signup(client, fmt="live_av_set").status_code == 422             # a VJ cannot pick a music type
+    assert signup(client, fmt="vj_live").status_code == 422                    # nor a musician a VJ type
+    r = vj_signup(client, rights_ok="")
+    assert r.status_code == 422 and "cleared to use" in r.text
+    assert vj_signup(client, reel_link="javascript:alert(1)").status_code == 422
+    assert vj_signup(client, visuals="own_vj", vj_name="X", vj_email="x@example.com").status_code == 200
+    client.get(link(mails(outbox, "lumen@example.com")[0], "verify"))
+    reg, = rows(pg, "SELECT format::text, visuals::text, vj_email, reel_link, visual_tools, visual_rights_ok_at IS NOT NULL AS ok, "
+                    "nominated_by FROM event_registration")
+    assert reg == dict(format="vj_live", visuals="club66", vj_email=None, reel_link="https://vimeo.com/lumen",
+                       visual_tools="TouchDesigner", ok=True, nominated_by=None)
+    assert "Guest VJ" in mails(outbox, STAFF, "New signup")[0]["text"]
+    me = client.get("/me").text
+    assert "Live VJ feed" in me and "Tracklist" not in me and "Visuals</dt>" not in me
+
+
+def test_staff_invites_nominated_vj_and_the_link_is_made_only_for_that_email(lenv):
+    client, outbox, pg = lenv
+    signup(client, fmt="live_audio_set", visuals="own_vj", vj_name="Lumen", vj_email="Lumen@example.com")
+    client.get(link(mails(outbox, "kerri@example.com")[0], "verify"))
+    rid = str(rows(pg, "SELECT id FROM event_registration")[0]["id"])
+    assert not mails(outbox, "Lumen@example.com")                                # nomination alone sends nothing
+    s = staff_of(client, outbox)
+    assert "Invite nominated VJ" in s.get("/staff").text
+    s.post(f"/staff/registrations/{rid}/invite-vj", data={"csrf": csrf(s, "/staff")})
+    inv, = mails(outbox, "Lumen@example.com")
+    assert "Kerri Chandler" in inv["subject"] and "picture only" in inv["text"]
+    url = re.search(r"https://sync\.test(/join/2026-12-18\?as=vj&n=[0-9a-f-]{36})", inv["text"]).group(1)
+    assert f"n={rid}" in url
+    # Someone else using the invitation link is not linked to Kerri.
+    other = TestClient(client.app)
+    assert vj_signup(other, email="else@example.com", name="Else", nominated=rid).status_code == 200
+    vjc = TestClient(client.app)
+    assert "asked for you as their VJ" in vjc.get(url).text
+    assert vj_signup(vjc, email="lumen@example.com", nominated=rid).status_code == 200
+    vjc.get(link(mails(outbox, "lumen@example.com")[0], "verify"))
+    by = {r["stage_name"]: r["nominated_by"] for r in rows(pg, "SELECT stage_name, nominated_by FROM event_registration")}
+    assert str(by["Lumen"]) == rid and by["Else"] is None
+    page = s.get("/staff").text
+    assert "signed up as Lumen" in page and "nominated by Kerri Chandler" in page
+    assert "vj_nominated_by" in s.get("/staff/export.csv?event=2026-12-18").text
+
+
+def test_vj_gets_only_vj_inputs_and_a_window_from_the_programme(lenv):
+    client, outbox, pg = lenv
+    vj_signup(client)
+    client.get(link(mails(outbox, "lumen@example.com")[0], "verify"))
+    rid = str(rows(pg, "SELECT id FROM event_registration")[0]["id"])
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    later = (datetime.now(timezone.utc) + timedelta(hours=5)).astimezone(PT_ZONE)
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": later.strftime("%Y-%m-%dT%H:%M")})
+    assert "visuals start" in mails(outbox, "lumen@example.com", "Confirmed")[0]["text"]
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})   # a musician's input
+    assert rows(pg, "SELECT ingest_input FROM event_registration")[0]["ingest_input"] is None
+    staff_page = s.get("/staff").text
+    assert "VJ A" in staff_page and f'value="input:live/artist-a"' not in staff_page.split(f'id="r-{rid}"')[1].split("</tr>")[0]
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/vj-a"})
+    # Slot time is 5 hours away: the window opens 2 hours before it. A planned visual slot in 1 hour moves it.
+    g = telemetry(client, {}).json()["grants"]["live/vj-a"]
+    assert g[0]["from"] > datetime.now(timezone.utc).timestamp() + 3600 * 2.5
+    ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
+    soon = datetime.now(timezone.utc) + timedelta(hours=1)
+    fmt_ = lambda d: d.astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    assert "error" not in slot(s, ev, "visual", fmt_(soon), fmt_(soon + timedelta(minutes=45)), "live/vj-a", reg=rid).headers["location"]
+    g = telemetry(client, {}).json()["grants"]
+    assert list(g) == ["live/vj-a"] and g["live/vj-a"][0]["name"] == "Lumen"
+    assert abs(g["live/vj-a"][0]["until"] - (soon + timedelta(minutes=75)).timestamp()) < 61
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "srt://34.1.2.3:9003?" in page and "Not used: picture only" in page and "your visuals" in page

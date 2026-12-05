@@ -21,7 +21,7 @@ from club66_sync.live import stream_code  # noqa: E402
 PG = "/usr/lib/postgresql/16/bin"
 LINK, PASS = "live-check-link-secret", "live-check-passphrase"
 PORTAL, ENGINE = 8093, 8715
-SRT_A, SRT_B = 9311, 9312
+SRT_A, SRT_B, SRT_VJ = 9311, 9312, 9313
 ok = True
 
 
@@ -46,6 +46,16 @@ def wait(fn, timeout, step=0.3):
 
 def get(url, headers=None):
     return json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=3).read())
+
+
+def command(op, source=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{ENGINE}/command", method="POST", headers={"Authorization": "Bearer t",
+        "Content-Type": "application/json"}, data=json.dumps({"op": op, "source": source, "actor": "check",
+                                                               "idempotency_key": str(uuid.uuid4())}).encode())
+    try:
+        return json.loads(urllib.request.urlopen(req, timeout=3).read())
+    except urllib.error.HTTPError as e:
+        return json.loads(e.read())
 
 
 def encoder(stream_id, port=SRT_A, seconds=60):
@@ -83,6 +93,13 @@ with psycopg.connect(DSN, autocommit=True) as c:
     session = secrets.token_urlsafe(24)
     c.execute("INSERT INTO web_session (token_hash, kind, email, expires_at) VALUES (%s, 'artist', 'dj@example.com', now() + interval '1 hour')",
               (hashlib.sha256(session.encode()).digest(),))
+    # A guest VJ on the picture-only input VJ A.
+    vj = c.execute("INSERT INTO event_registration (event_id, email, stage_name, format, requested_minutes, status, "
+                   "verified_at, slot_starts_at, ingest_input) VALUES (%s, 'vj@example.com', 'Lumen', 'vj_live', 60, "
+                   "'confirmed', now(), now() + interval '1 hour', 'live/vj-a') RETURNING id", (ev,)).fetchone()[0]
+    vj_session = secrets.token_urlsafe(24)
+    c.execute("INSERT INTO web_session (token_hash, kind, email, expires_at) VALUES (%s, 'artist', 'vj@example.com', now() + interval '1 hour')",
+              (hashlib.sha256(vj_session.encode()).digest(),))
 code1 = stream_code(LINK, rid, 1)
 
 procs = []
@@ -99,6 +116,7 @@ try:
         f.unlink()
     eng = subprocess.Popen(["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(WORK / "out.flv"),
                             "--port", str(ENGINE), "--preset", "ultrafast", "--srt", f"artist-a={SRT_A}", "--srt", f"artist-b={SRT_B}",
+                            "--srt-vj", f"vj-a={SRT_VJ}",
                             "--state-dir", str(WORK / "state"), "--portal-url", f"http://127.0.0.1:{PORTAL}"],
                            cwd=ROOT / "engine", env={**os.environ, "CLUB66_OPERATOR_TOKEN": "t", "CLUB66_SRT_PASSPHRASE": PASS,
                                                      "CLUB66_LINK_TOKEN": LINK},
@@ -127,6 +145,29 @@ try:
         "Content-Type": "application/json"}, data=json.dumps({"op": "take_source", "source": "live/artist-a", "actor": "check",
         "idempotency_key": str(uuid.uuid4())}).encode()), timeout=3)
     check("green room shows on air", wait(lambda: gr()["on_air"], 8))
+
+    # Guest VJ: picture only. The encoder sends sound too; it must never reach a sound bus.
+    vjenc = encoder(stream_code(LINK, vj, 1), port=SRT_VJ)
+    s = wait(lambda: (x := get(E + "/state"))["sources"]["live/vj-a"]["video_age_s"] is not None and
+             x["sources"]["live/vj-a"]["video_age_s"] < 1 and x, 20)
+    check("the VJ's own code is received on VJ A", bool(s))
+    check("VJ input is picture only: sound dropped at ingest", s and s["sources"]["live/vj-a"]["audio_age_s"] is None,
+          s and s["sources"]["live/vj-a"]["audio_age_s"])
+    check("VJ input named after the VJ", wait(lambda: get(E + "/state")["sources"]["live/vj-a"]["artist"] == "Lumen", 8))
+    r = command("take_source", "live/vj-a")
+    check("a VJ input cannot be taken as sound and picture", not r.get("accepted") and "picture only" in r.get("reason", ""), r)
+    r = command("select_audio", "live/vj-a")
+    check("nor as the sound", not r.get("accepted"), r.get("reason"))
+    command("select_video", "live/vj-a")
+    e = wait(lambda: (x := get(E + "/state"))["visual_credit"] == "Lumen" and x, 6)
+    check("VJ picture over the artist's sound, and the card credits the VJ",
+          e and (e["engine"]["video_bus"], e["engine"]["audio_bus"]) == ("live/vj-a", "live/artist-a"), e and e["engine"]["video_bus"])
+    vgr = lambda: get(f"http://127.0.0.1:{PORTAL}/me/registrations/{vj}/live/status", {"Cookie": f"c66_s={vj_session}"})
+    g = wait(lambda: (x := vgr())["on_air"] and x, 8)
+    check("VJ green room shows their picture on air", g and g["receiving"] and not g["audio_ok"], g)
+    command("select_video", "live/artist-a")
+    check("credit cleared when the artist's camera is back", wait(lambda: get(E + "/state")["visual_credit"] is None, 6))
+    vjenc.kill(); vjenc.wait()
 
     check("a stale emergency command never runs", get(E + "/state")["engine"]["output"] == "on")
     # Independent emergency route: the portal's emergency page, no Master Control, no tunnel.

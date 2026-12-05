@@ -291,9 +291,13 @@ def pattern_source(sid: str, label: str) -> Source:
     return Source(sid, desc, "station", label)
 
 
-def srt_source(sid: str, port: int, latency_ms: int = 200, passphrase: str | None = None) -> Source:
+def srt_source(sid: str, port: int, latency_ms: int = 200, passphrase: str | None = None,
+               picture_only: bool = False) -> Source:
     """SRT listener. With a passphrase, only senders using the same passphrase
-    (AES-128) can connect; others are refused during the handshake."""
+    (AES-128) can connect; others are refused during the handshake.
+
+    picture_only (guest VJ inputs, Visual Programming addendum): any sound the sender includes is
+    decoded and dropped at ingest, never reaching an audio bus, so a VJ feed can only ever be picture."""
     v, a = _sinks(sid, meter=True)
     props = {}
     if passphrase:
@@ -304,10 +308,15 @@ def srt_source(sid: str, port: int, latency_ms: int = 200, passphrase: str | Non
         f"srtsrc name=srt uri=\"srt://0.0.0.0:{port}?mode=listener\" latency={latency_ms} wait-for-connection=true ! "
         f"queue ! decodebin name=d "
         f"d. ! video/x-raw ! queue ! identity name=vtap ! {v} "
-        f"d. ! audio/x-raw ! queue ! identity name=atap ! {a}"
+        + (f"d. ! audio/x-raw ! queue ! fakesink sync=false async=false" if picture_only else
+           f"d. ! audio/x-raw ! queue ! identity name=atap ! {a}")
     )
     name = sid.split("/", 1)[-1].replace("-", " ").title()
-    return Source(sid, desc, "live", f"{name} (port {port})", element_props=props)
+    if picture_only:
+        name = name.replace("Vj ", "VJ ")
+    src = Source(sid, desc, "live", f"{name} (port {port}{', picture only' if picture_only else ''})", element_props=props)
+    src.has_audio = not picture_only
+    return src
 
 
 def file_source(sid: str, path: str, kind: str = "file", label: str | None = None) -> Source:
@@ -903,6 +912,8 @@ class Worker:
         self.auto_card_s = auto_card_s
         self.state_dir = state_dir
         self._auto_card: tuple[str, float] | None = None   # (graphic id, when shown) for the auto-hide timer
+        self.visual_credit: str | None = None               # VJ named on the card while their picture is on air
+        self._credit_key: tuple | None = None
         self.vchannels = {s.video_channel for s in sources if s.has_video}
         self.achannels = {s.audio_channel for s in sources if s.has_audio}
         self.audit: list[dict] = []
@@ -1056,6 +1067,7 @@ class Worker:
                 "output": self.relay.status() if self.relay else None,
                 "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
                 "timeline": self.timeline.status(),
+                "visual_credit": self.visual_credit,
                 "sources": {sid: {"label": src.label, "kind": src.kind, "video": src.has_video, "audio": src.has_audio}
                             for sid, src in self.sources.items() if src.kind not in ("safe",)},
                 "collections": [{"id": cid, "label": c["label"]} for cid, c in self.library.collections.items()],
@@ -1166,7 +1178,9 @@ class Worker:
         if g is None or not name:
             return
         from .cards import render_card
-        img = render_card(name, self.card_sub, self.assets / "logo.png")
+        credit = self.visual_credit if sid == self.engine.state.audio_bus else None
+        sub = f"Visuals {credit} \u00a0\u00b7\u00a0 {self.card_sub}" if credit else self.card_sub
+        img = render_card(name, sub, self.assets / "logo.png")
         self.programme.set_card(g, img.tobytes())
         g.label = name
 
@@ -1197,6 +1211,8 @@ class Worker:
         if cmd.op is Op.TAKE_SOURCE and not (cmd.source in self.vchannels and cmd.source in self.achannels):
             if isinstance(self.sources.get(cmd.source), RecordedSource):
                 return f"{cmd.source} is sound only: take its sound, with the visuals as the picture"
+            if cmd.source in self.vchannels and getattr(self.sources.get(cmd.source), "kind", "") == "live":
+                return f"{cmd.source} is picture only (a VJ input): cut it to the picture, the sound stays as it is"
             return f"{cmd.source} is not a single source; use cut_video / mute_audio"
         if cmd.op is Op.SELECT_VIDEO and cmd.source not in self.vchannels:
             return f"{cmd.source} has no picture"
@@ -1335,7 +1351,36 @@ class Worker:
                 self.submit(self._sup(Op.SELECT_AUDIO, self.audio_fallback, f"audio stale on {s.audio_bus}"))
         self._check_signal(now)
         self._timeline_tick()
+        self._update_credit()
         return True
+
+    # -- visuals credit (Visual Programming addendum 06): the artist card names the VJ whose picture is on air
+    def _visual_credit_now(self) -> str | None:
+        s = self.engine.state
+        if s.output is Output.STOPPED_LATCHED:
+            return None
+        visual = self.timeline.current("visual")
+        name = None
+        carried = visual and (s.video_bus == visual["source"] or
+                              (visual["source"].startswith("visual:") and s.video_bus == VISUAL_PLAYER))
+        if carried and visual.get("credit"):
+            name = visual["credit"]
+        else:
+            v = self.sources.get(s.video_bus)
+            if v is not None and v.kind == "live" and not v.has_audio:      # a picture-only VJ input
+                name = s.artist(s.video_bus)
+        return None if not name or name == s.artist(s.audio_bus) else name
+
+    def _update_credit(self):
+        s = self.engine.state
+        key = (s.audio_bus, self._visual_credit_now())
+        if key == self._credit_key:
+            return
+        before, self._credit_key = self._credit_key, key
+        self.visual_credit = key[1]
+        for sid in {before[0] if before else None, key[0]}:
+            if sid in self.card_sources and s.artist(sid):
+                self._draw_card(sid)
 
     # -- programme timeline (VJ scheduling addendum 05)
     def _sched(self, op, source=None, value=None, key=""):
@@ -1487,6 +1532,7 @@ class Worker:
             "archive": self.archive.status() if self.archive else None,
             "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
             "timeline": self.timeline.status(),
+            "visual_credit": self.visual_credit,
             "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
                        "portal": self.link.status() if self.link else None,
                        "connected": {k: v[:6] for k, v in self.gate.connected.items()} if self.gate else {},
@@ -1751,6 +1797,8 @@ def main(argv=None):
                    help="file path or rtmp(s):// URL. Use CLUB66_OUTPUT so a stream key never appears in shell history.")
     p.add_argument("--srt", action="append", default=[], metavar="NAME=PORT",
                    help="live SRT listener, e.g. artist-a=9001 (source id live/artist-a)")
+    p.add_argument("--srt-vj", action="append", default=[], metavar="NAME=PORT",
+                   help="picture-only SRT listener for a guest VJ, e.g. vj-a=9003 (sound is dropped at ingest)")
     p.add_argument("--file", action="append", default=[], metavar="NAME=PATH",
                    help="looped media file, e.g. set1=/media/set1.mp4 (source id file:set1)")
     p.add_argument("--assets", default=str(DEFAULT_ASSETS),
@@ -1806,6 +1854,10 @@ def main(argv=None):
     for spec in args.srt:
         name, port = spec.split("=", 1)
         sources.append(srt_source(f"live/{name}", int(port), passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE")))
+    for spec in args.srt_vj:
+        name, _, port = spec.partition("=")
+        sources.append(srt_source(f"live/{name}", int(port), passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE"),
+                                  picture_only=True))
     for spec in args.file:
         name, path = spec.split("=", 1)
         sources.append(RecordedSource(f"file:{name}", path, f"Recorded \u00b7 {name}"))

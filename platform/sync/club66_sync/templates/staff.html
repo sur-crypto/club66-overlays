@@ -43,8 +43,18 @@
     <td class="name">{{ r.stage_name }}<div class="small">{{ r.email }}{% if r.city %} &middot; {{ r.city }}{% endif %}{% if r.timezone %} &middot; {{ r.timezone }}{% endif %}</div>
       {% if r.social_link %}<div class="small"><a href="{{ r.social_link }}" rel="noopener noreferrer" target="_blank">{{ r.social_link }}</a></div>{% endif %}</td>
     <td>{{ formats[r.format] }}<div class="small">{{ r.requested_minutes }} min{% if r.genres %} &middot; {{ r.genres | join(', ') }}{% endif %}</div>
+      {% if r.format in vj_formats %}
+      <div class="small">Guest VJ{% if r.visual_tools %} &middot; {{ r.visual_tools }}{% endif %}{% if r.nominated_by_name %} &middot; nominated by {{ r.nominated_by_name }}{% endif %}</div>
+      {% if r.reel_link %}<div class="small"><a href="{{ r.reel_link }}" rel="noopener noreferrer" target="_blank">Reel</a></div>{% endif %}
+      <div class="small">{{ 'Imagery cleared by the VJ' if r.visual_rights_ok_at else 'Imagery clearance not confirmed' }}</div>
+      {% else %}
       <div class="small">Visuals: {{ visuals[r.visuals] }}</div>
-      {% if r.visuals == 'own_vj' %}<div class="small vjnom">Nominated VJ: {{ r.vj_name or 'name not given' }}{% if r.vj_email %} &middot; {{ r.vj_email }}{% endif %} &middot; not approved</div>{% endif %}</td>
+      {% if r.visuals == 'own_vj' %}<div class="small vjnom">Nominated VJ: {{ r.vj_name or 'name not given' }}{% if r.vj_email %} &middot; {{ r.vj_email }}{% endif %} &middot;
+        {% if r.vj_signed_up %}signed up as {{ r.vj_signed_up }}{% elif r.vj_invited_at %}invited {{ r.vj_invited_at | day_pt }}{% else %}not approved{% endif %}</div>
+        {% if r.vj_email and not r.vj_signed_up and r.status in ('registered', 'confirmed', 'waitlist') %}
+        <form class="act" method="post" action="/staff/registrations/{{ r.id }}/invite-vj"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn sm ghost" type="submit">{{ 'Invite again' if r.vj_invited_at else 'Invite nominated VJ' }}</button></form>{% endif %}
+      {% endif %}{% endif %}</td>
     <td>{{ r.availability or '' }}{% if r.notes %}<div class="small">{{ r.notes }}</div>{% endif %}
       {% if r.tracklist %}<div class="small">Tracklist · {{ r.tracklist | length }} tracks</div>{% endif %}
       {% if r.format in live_formats and r.status in ('confirmed', 'registered') %}
@@ -53,7 +63,7 @@
         <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <span class="rv">Live</span>
-          {% for sid, name in inputs.items() %}<button class="btn sm {{ '' if r.ingest_input == sid else 'ghost' }}" name="action" value="input:{{ sid }}" type="submit">{{ name }}</button>{% endfor %}
+          {% for sid in inputs_for(r.format) %}{% set name = inputs[sid] %}<button class="btn sm {{ '' if r.ingest_input == sid else 'ghost' }}" name="action" value="input:{{ sid }}" type="submit">{{ name }}</button>{% endfor %}
           {% if r.ingest_input %}
             {% if r.test_until and ls and ls.window == 'test' %}<button class="btn sm ghost" name="action" value="test_end" type="submit">End test</button>
             {% else %}<button class="btn sm ghost" name="action" value="test" type="submit">Open test (2 h){% if r.test_requested_at %} · requested{% endif %}</button>{% endif %}

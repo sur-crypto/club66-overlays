@@ -5,7 +5,12 @@ The code is derived (HMAC) from the engine-link secret, the registration and a g
 number, so nothing reusable is stored; a new generation withdraws the old code at once.
 The engine receives only SHA-256 hashes with the windows in which each code works:
 - a connection test window that staff open (2 hours), and
-- the show window: 2 hours before the artist's slot until 30 minutes after it ends.
+- the show window: 2 hours before the artist's slot until 30 minutes after it ends. When staff have
+  planned the contributor on the programme (music or visual lane), the window runs from 2 hours before
+  their first planned slot to 30 minutes after their last; otherwise from the confirmed slot time.
+
+Guest VJs (Visual Programming addendum 06) use their own inputs, VJ A and VJ B, which carry picture
+only: the engine drops any sound at ingest. Musicians and VJs can never be given each other's inputs.
 
 The engine reports what it actually receives every couple of seconds (POST /engine/telemetry,
 authenticated with the same secret); the artist's green room shows that, plus on-air state
@@ -25,9 +30,15 @@ from types import SimpleNamespace
 from fastapi import Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-LIVE_FORMATS = {"live_av_set", "live_audio_set"}
-INPUTS = {"live/artist-a": 9001, "live/artist-b": 9002}
-INPUT_LABEL = {"live/artist-a": "Input A", "live/artist-b": "Input B"}
+LIVE_FORMATS = {"live_av_set", "live_audio_set", "vj_live"}
+INPUTS = {"live/artist-a": 9001, "live/artist-b": 9002, "live/vj-a": 9003, "live/vj-b": 9004}
+INPUT_LABEL = {"live/artist-a": "Input A", "live/artist-b": "Input B", "live/vj-a": "VJ A", "live/vj-b": "VJ B"}
+VJ_INPUTS = {"live/vj-a", "live/vj-b"}
+
+
+def inputs_for(fmt: str) -> list[str]:
+    """The inputs a contributor may be given: VJs only the picture-only VJ inputs, musicians only theirs."""
+    return [i for i in INPUTS if (i in VJ_INPUTS) == (fmt == "vj_live")]
 TEST_WINDOW = timedelta(hours=2)
 BEFORE_SLOT, AFTER_SLOT = timedelta(hours=2), timedelta(minutes=30)
 CUES = {  # name: (artist-facing text, needs acknowledgement)
@@ -42,6 +53,8 @@ CUES = {  # name: (artist-facing text, needs acknowledgement)
     "complete": ("Thank you, that's the end of your set. You can stop streaming.", False),
 }
 TELEMETRY_FRESH_S = 10
+PROG = ("(SELECT min(s.starts_at) FROM programme_slot s WHERE s.registration_id = r.id AND s.status = 'planned') AS prog_start, "
+        "(SELECT max(s.ends_at) FROM programme_slot s WHERE s.registration_id = r.id AND s.status = 'planned') AS prog_end ")
 
 
 def stream_code(secret: str, rid, generation: int) -> str:
@@ -53,7 +66,10 @@ def windows(reg, now: datetime) -> list[tuple[datetime, datetime, str]]:
     out = []
     if reg["test_until"] and reg["test_until"] > now:
         out.append((now - timedelta(minutes=1), reg["test_until"], "test"))
-    if reg["status"] == "confirmed" and reg["slot_starts_at"]:
+    if reg["status"] == "confirmed" and reg.get("prog_start"):
+        if reg["prog_end"] + AFTER_SLOT > now:
+            out.append((reg["prog_start"] - BEFORE_SLOT, reg["prog_end"] + AFTER_SLOT, "show"))
+    elif reg["status"] == "confirmed" and reg["slot_starts_at"]:
         end = reg["slot_starts_at"] + timedelta(minutes=reg["requested_minutes"]) + AFTER_SLOT
         if end > now:
             out.append((reg["slot_starts_at"] - BEFORE_SLOT, end, "show"))
@@ -69,7 +85,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         return stream_code(h.link_token, reg["id"], reg["ingest_generation"]) if h.link_token else None
 
     def live_regs(c):
-        return c.execute("SELECT r.*, e.title, e.starts_at FROM event_registration r JOIN event e ON e.id = r.event_id "
+        return c.execute("SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON e.id = r.event_id "
                          "WHERE r.format = ANY(%s) AND r.ingest_input IS NOT NULL AND r.status IN ('confirmed', 'registered')",
                          (list(LIVE_FORMATS),)).fetchall()
 
@@ -170,7 +186,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         v = h.viewer(request)
         if not v or v["kind"] != "artist" or not re.fullmatch(r"[0-9a-f-]{36}", rid or ""):
             return None
-        return c.execute("SELECT r.*, e.title, e.starts_at FROM event_registration r JOIN event e ON e.id = r.event_id "
+        return c.execute("SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON e.id = r.event_id "
                          "WHERE r.id = %s AND lower(r.email) = lower(%s) AND r.format = ANY(%s)",
                          (rid, v["email"], list(LIVE_FORMATS))).fetchone()
 
@@ -178,12 +194,15 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
     def green_room(request: Request, rid: str, saved: str = ""):
         with h.db() as c:
             reg = own_live(c, request, rid)
+            slots = c.execute("SELECT lane, starts_at, ends_at FROM programme_slot WHERE registration_id = %s "
+                              "AND status = 'planned' ORDER BY starts_at", (rid,)).fetchall() if reg else []
         if not reg:
             return RedirectResponse("/me", status_code=303)
         code = code_for(reg) if reg["ingest_input"] else None
         server = (f"srt://{h.engine_host}:{INPUTS[reg['ingest_input']]}?streamid={code}&passphrase={h.passphrase}"
                   f"&pbkeylen=16&latency=200000") if code and h.engine_host and h.passphrase else None
-        return h.render(request, "live.html", reg=reg, server=server, live=live_status(reg),
+        return h.render(request, "live.html", reg=reg, server=server, live=live_status(reg), slots=slots,
+                        vj=reg["format"] == "vj_live",
                         input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions")
 
     @app.get("/me/registrations/{rid}/live/status")
@@ -232,7 +251,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             if not reg:
                 return RedirectResponse("/staff", status_code=303)
             kind, _, arg = action.partition(":")
-            if kind == "input" and arg in INPUTS:
+            if kind == "input" and arg in inputs_for(reg["format"]):
                 c.execute("UPDATE event_registration SET ingest_input = %s WHERE id = %s", (arg, rid))
             elif kind == "test" and reg["ingest_input"]:
                 c.execute("UPDATE event_registration SET test_until = now() + %s WHERE id = %s", (TEST_WINDOW, rid))

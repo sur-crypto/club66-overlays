@@ -3,7 +3,8 @@
 {% block body %}
 <span class="label">{{ reg.title }}</span>
 <h1>Green room</h1>
-<p>{{ reg.stage_name }}{% if reg.slot_starts_at %} · your set {{ reg.slot_starts_at | pt }}<span class="local" data-utc="{{ reg.slot_starts_at | iso }}"></span>{% endif %}</p>
+<p>{{ reg.stage_name }}{% if slots %}{% for s in slots %} · {{ 'your visuals' if s.lane == 'visual' else 'your set' }} {{ s.starts_at | pt }}–{{ s.ends_at | pt_time }}<span class="local" data-utc="{{ s.starts_at | iso }}"></span>{% endfor %}{% elif reg.slot_starts_at %} · your {{ 'slot' if vj else 'set' }} {{ reg.slot_starts_at | pt }}<span class="local" data-utc="{{ reg.slot_starts_at | iso }}"></span>{% endif %}</p>
+{% if vj %}<p class="small">You're on visuals: we carry the picture you send and the music comes from the artist on air. Any sound in your stream is dropped.</p>{% endif %}
 
 <div id="cue" class="cue" hidden>
   <div class="cue-text"></div>
@@ -13,8 +14,9 @@
 <div class="card gr">
   <div class="row"><span class="label">Connection</span><span class="v" id="conn">—</span></div>
   <div class="row"><span class="label">Picture</span><span class="v" id="pic">—</span></div>
-  <div class="row"><span class="label">Sound</span><span class="v" id="snd">—</span></div>
-  <div class="meter"><i id="lvl"></i></div>
+  {% if vj %}<div class="row"><span class="label">Sound</span><span class="v">Not used: picture only</span></div>
+  {% else %}<div class="row"><span class="label">Sound</span><span class="v" id="snd">—</span></div>
+  <div class="meter"><i id="lvl"></i></div>{% endif %}
   <div class="row"><span class="label">Link</span><span class="v small" id="link">—</span></div>
   <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
 </div>
@@ -34,10 +36,11 @@
   <dl class="kv">
     <dt>Output</dt><dd>1920 × 1080, 30 fps (1280 × 720 is fine)</dd>
     <dt>Video</dt><dd>x264, CBR 4500 kbps, keyframe interval 2 s</dd>
-    <dt>Audio</dt><dd>AAC, 48 kHz stereo, 160 kbps or more</dd>
-    <dt>Sound</dt><dd>Line out from your mixer; no microphone, no system sounds. Keep your peaks below the red.</dd>
+    {% if vj %}<dt>Audio</dt><dd>Not needed; anything you send is dropped. Resolume, TouchDesigner and VDMX can send through OBS (Syphon, Spout or NDI).</dd>
+    {% else %}<dt>Audio</dt><dd>AAC, 48 kHz stereo, 160 kbps or more</dd>
+    <dt>Sound</dt><dd>Line out from your mixer; no microphone, no system sounds. Keep your peaks below the red.</dd>{% endif %}
   </dl>
-  <p class="small">It connects during your connection test, and from two hours before your set. {% if reg.format == 'live_audio_set' %}No camera needed: we add the visuals.{% endif %}</p>
+  <p class="small">It connects during your connection test, and from two hours before your {{ 'first slot' if vj else 'set' }}. {% if reg.format == 'live_audio_set' %}No camera needed: we add the visuals.{% endif %}</p>
 </div>
 <form method="post" action="/me/registrations/{{ reg.id }}/live/test-request">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -49,8 +52,8 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if request_saved %}<div class="notice">Saved.</div>{% endif %}
   <div class="choices">
-    <label class="choice"><input type="checkbox" name="archive" value="1" {{ 'checked' if reg.live_archive_ok }}><span>CLUB66 may keep a private recording of my set.</span></label>
-    <label class="choice"><input type="checkbox" name="publish" value="1" {{ 'checked' if reg.live_publish_ok }}><span>CLUB66 may publish it after the show (for example on Mixcloud), with my name and tracklist.</span></label>
+    <label class="choice"><input type="checkbox" name="archive" value="1" {{ 'checked' if reg.live_archive_ok }}><span>CLUB66 may keep a private recording of my {{ 'visuals' if vj else 'set' }}.</span></label>
+    <label class="choice"><input type="checkbox" name="publish" value="1" {{ 'checked' if reg.live_publish_ok }}><span>CLUB66 may publish it after the show{{ ', credited to me as VJ' if vj else ' (for example on Mixcloud), with my name and tracklist' }}.</span></label>
   </div>
   <p class="small">Both are optional and you can change them any time. Without the first, your set is not kept.</p>
   <button class="btn sm" type="submit" style="margin-top:10px">Save</button>
@@ -71,7 +74,7 @@
 </style>
 <script>
 (function () {
-  const RID = {{ reg.id | string | tojson }}, CSRF = {{ csrf | tojson }};
+  const RID = {{ reg.id | string | tojson }}, CSRF = {{ csrf | tojson }}, VJ = {{ 'true' if vj else 'false' }};
   const $ = (id) => document.getElementById(id);
   const set = (id, text, cls) => { const e = $(id); e.textContent = text; e.className = 'v ' + (cls || ''); };
   const c = $('copy'); if (c) c.onclick = () => { $('srv').select(); navigator.clipboard && navigator.clipboard.writeText($('srv').value); c.textContent = 'Copied'; };
@@ -84,16 +87,18 @@
     let s; try { s = await (await fetch(`/me/registrations/${RID}/live/status`, { cache: 'no-store' })).json(); } catch (e) { return; }
     if (!s.engine) { set('conn', 'Studio offline right now', 'warn'); }
     else if (s.connected && s.receiving) set('conn', 'Connected · we receive you', 'ok');
-    else if (s.connected) set('conn', 'Connected · waiting for picture and sound', 'warn');
+    else if (s.connected) set('conn', VJ ? 'Connected · waiting for picture' : 'Connected · waiting for picture and sound', 'warn');
     else if (s.window) set('conn', 'Not connected · open for you now', '');
     else set('conn', s.opens_at ? 'Opens ' + new Date(s.opens_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Not open yet', '');
     set('pic', s.video ? `${s.video.width} × ${s.video.height} · ${Math.round(s.video.fps || 0)} fps` : (s.connected ? 'No picture' : '—'),
         s.video ? 'ok' : (s.connected ? 'warn' : ''));
     const lv = s.level_db && s.level_db.length ? Math.max(...s.level_db) : null;
+    if (!VJ) {
     set('snd', s.audio_ok ? (lv == null ? 'Receiving' : (lv > -3 ? `${lv.toFixed(0)} dB · too hot` : lv < -40 ? `${lv.toFixed(0)} dB · very quiet` : `${lv.toFixed(0)} dB · good`)) : (s.connected ? 'No sound' : '—'),
         s.audio_ok ? (lv != null && (lv > -3 || lv < -40) ? 'warn' : 'ok') : (s.connected ? 'warn' : ''));
     const m = $('lvl'); m.parentElement.style.setProperty('--w', m.parentElement.clientWidth + 'px');
     m.style.width = lv == null ? '0' : Math.max(0, Math.min(100, (lv + 60) / 60 * 100)) + '%';
+    }
     set('link', s.srt && s.srt.rtt_ms != null ? `${Math.round(s.srt.rtt_ms)} ms round trip${s.srt.lost ? ' · ' + s.srt.lost + ' packets lost' : ''}` : '—', 'small');
     set('air', s.on_air ? 'ON AIR' : 'Not on air', s.on_air ? 'bad' : '');
     const cue = $('cue');

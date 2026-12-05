@@ -20,6 +20,16 @@
 <form method="post" action="/join/{{ ev.slug }}" novalidate>
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="tz" value="{{ f.tz or (p.timezone if p else '') }}">
+  <input type="hidden" name="nominated" value="{{ f.nominated or '' }}">
+  {% set role = f.role or ('visual' if p and p.format in vj_formats else 'music') %}
+  <div class="field">
+    <label class="l">You're signing up as</label>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}><span>A DJ or musician</span></label>
+      <label class="choice"><input type="radio" name="role" value="visual" {% if role == 'visual' %}checked{% endif %}><span>A visual artist (VJ)</span></label>
+    </div>
+    {% if f.nominated %}<div class="hint">A musician on this show asked for you as their VJ. Sign up with the email they gave us and we'll link you up.</div>{% endif %}
+  </div>
   <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
   <div class="field">
@@ -50,11 +60,33 @@
     {% set cur = f.format or (p.format if p else '') %}
     <div class="choices">
       {% for key, text in formats.items() %}
-      <label class="choice"><input type="radio" name="format" value="{{ key }}" {% if cur == key %}checked{% endif %}><span>{{ text }}</span></label>
+      <label class="choice" data-role="{{ 'visual' if key in vj_formats else 'music' }}"><input type="radio" name="format" value="{{ key }}" {% if cur == key %}checked{% endif %}><span>{{ text }}</span></label>
       {% endfor %}
     </div>
     <div class="hint">Submit once; we take care of where it's shown. Recorded material should be your own or cleared for you to share.</div>
+    <div class="hint" data-role="visual">VJ feeds are picture only: any sound you send is dropped, and the music comes from the artist on air.</div>
     {% if errors.format %}<div class="err">{{ errors.format }}</div>{% endif %}
+  </div>
+
+  <div data-role="visual">
+  <div class="field">
+    <label class="l" for="reel_link">Reel or portfolio <span class="small">(optional)</span></label>
+    <input id="reel_link" name="reel_link" type="url" maxlength="200" placeholder="https://"
+           value="{{ f.reel_link or (p.reel_link if p and p.reel_link else '') }}">
+    <div class="hint">Vimeo, YouTube, Instagram or your site: something that shows your style.</div>
+    {% if errors.reel_link %}<div class="err">{{ errors.reel_link }}</div>{% endif %}
+  </div>
+  <div class="field">
+    <label class="l" for="visual_tools">Tools <span class="small">(optional)</span></label>
+    <input id="visual_tools" name="visual_tools" type="text" maxlength="200" placeholder="e.g. Resolume, TouchDesigner, analogue"
+           value="{{ f.visual_tools or (p.visual_tools if p and p.visual_tools else '') }}">
+    {% if errors.visual_tools %}<div class="err">{{ errors.visual_tools }}</div>{% endif %}
+  </div>
+  <div class="field">
+    <label class="choice"><input type="checkbox" name="rights_ok" value="1" {% if f.rights_ok or (p and p.visual_rights_ok_at) %}checked{% endif %}>
+      <span>Everything I show is my own work or I'm cleared to use it (no film clips, logos or other people's footage without permission).</span></label>
+    {% if errors.rights_ok %}<div class="err">{{ errors.rights_ok }}</div>{% endif %}
+  </div>
   </div>
 
   <div class="field">
@@ -62,11 +94,11 @@
     {% set curg = f.genres if f.genres is defined and f.genres else ((p.genres | join(', ')) if p else '') %}
     <input id="genres" name="genres" type="text" maxlength="400" placeholder="in your own words, separated by commas"
            value="{{ curg }}">
-    <div class="hint">Anything goes. It helps us match the visuals; it never limits who plays.</div>
+    <div class="hint">Anything goes. It helps us match music and visuals; it never limits who plays.</div>
     {% if errors.genres %}<div class="err">{{ errors.genres }}</div>{% endif %}
   </div>
 
-  <div class="field">
+  <div class="field" data-role="music">
     <label class="l">Visuals</label>
     {% set curv = f.visuals or (p.visuals if p else 'club66') %}
     <div class="choices">
@@ -92,7 +124,7 @@
   </div>
 
   <div class="field">
-    <label class="l" for="requested_minutes">Set length</label>
+    <label class="l" for="requested_minutes">Set length <span class="small" data-role="visual">(how long you'd like to perform)</span></label>
     {% set curm = (f.requested_minutes or (p.requested_minutes if p else ev.default_set_minutes)) | string %}
     <select id="requested_minutes" name="requested_minutes">
       {% for m in durations %}<option value="{{ m }}" {% if curm == m|string %}selected{% endif %}>{{ m }} minutes</option>{% endfor %}
@@ -129,6 +161,14 @@
   function sync() { var c = document.querySelector('input[name=visuals]:checked'); box.hidden = !(c && c.value === 'own_vj'); }
   document.querySelectorAll('input[name=visuals]').forEach(function (r) { r.addEventListener('change', sync); });
   sync();
+  function role() {
+    var c = document.querySelector('input[name=role]:checked'), r = c ? c.value : 'music';
+    document.querySelectorAll('[data-role]').forEach(function (el) { el.hidden = el.getAttribute('data-role') !== r; });
+    var f = document.querySelector('input[name=format]:checked');
+    if (f && f.closest('[data-role]').getAttribute('data-role') !== r) f.checked = false;
+  }
+  document.querySelectorAll('input[name=role]').forEach(function (r) { r.addEventListener('change', role); });
+  role();
 })();
 </script>
 {% endif %}

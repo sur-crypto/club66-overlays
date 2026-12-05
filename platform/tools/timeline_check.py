@@ -97,12 +97,15 @@ try:
     t0 = time.time() + 2
     with psycopg.connect(DSN, autocommit=True) as c:
         ev = c.execute("SELECT id FROM event LIMIT 1").fetchone()[0]
-        def add(lane, a, b, src, title):
-            c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
-                      "(%s,%s, to_timestamp(%s), to_timestamp(%s), %s, %s, 'check')", (ev, lane, t0 + a, t0 + b, src, title))
+        vj = c.execute("INSERT INTO event_registration (event_id, email, stage_name, format, requested_minutes, status, "
+                       "verified_at, slot_starts_at) VALUES (%s, 'lumen@example.com', 'Lumen', 'vj_collection', 30, "
+                       "'confirmed', now(), now()) RETURNING id", (ev,)).fetchone()[0]
+        def add(lane, a, b, src, title, reg=None):
+            c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by, registration_id) "
+                      "VALUES (%s,%s, to_timestamp(%s), to_timestamp(%s), %s, %s, 'check', %s)", (ev, lane, t0 + a, t0 + b, src, title, reg))
         add("music", 0, 14, "file:a", "Artist A")
         add("music", 14, 70, "file:b", "Artist B")
-        add("visual", 7, 20, "visual:collection:calm", "VJ Calm")
+        add("visual", 7, 20, "visual:collection:calm", "VJ Calm", vj)
         add("visual", 30, 70, "visual:auto", "CLUB66 Auto")
     st = lambda: get(E + "/state")["engine"]
     at(t0, 4)
@@ -114,6 +117,8 @@ try:
     e = st()
     check("visual slot takes the picture, sound unchanged", (e["audio_bus"], e["video_bus"], e["visual_mode"], e["visual_collection"])
           == ("file:a", "visual:player", "curated", "calm"), (e["audio_bus"], e["video_bus"], e["visual_mode"]))
+    check("the card credits the booked VJ while their visuals are on air", get(E + "/state")["visual_credit"] == "Lumen",
+          get(E + "/state")["visual_credit"])
     at(t0, 17)
     e = st()
     check("VJ-02: music changes to B, the scheduled picture stays", (e["audio_bus"], e["video_bus"]) == ("file:b", "visual:player"),
@@ -122,6 +127,7 @@ try:
     e = st()
     check("visual gap: picture follows B's camera, sound unchanged", (e["audio_bus"], e["video_bus"]) == ("file:b", "file:b"),
           (e["audio_bus"], e["video_bus"]))
+    check("no visuals credit once the VJ's slot ends", get(E + "/state")["visual_credit"] is None)
     cmd("set_mode", "manual")
     at(t0, 33)
     e = st()

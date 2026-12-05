@@ -49,7 +49,8 @@ class Timeline:
         for s in slots or []:
             try:
                 clean.append({"id": str(s["id"]), "lane": s["lane"], "start": _ts(s["start"]), "end": _ts(s["end"]),
-                              "source": str(s["source"]), "rev": int(s.get("rev", 1)), "name": s.get("name")})
+                              "source": str(s["source"]), "rev": int(s.get("rev", 1)), "name": s.get("name"),
+                              "credit": (str(s["credit"])[:80] if s.get("credit") else None)})
             except (KeyError, ValueError, TypeError):
                 continue
         self.slots = sorted(clean, key=lambda x: x["start"])
@@ -71,7 +72,7 @@ class Timeline:
         for lane in ("music", "visual"):
             cur = self.current(lane, now)
             nxt = next((s for s in self.slots if s["lane"] == lane and s["start"] > now), None)
-            out[lane] = {"current": cur and {k: cur[k] for k in ("id", "source", "name", "start", "end")},
+            out[lane] = {"current": cur and {k: cur.get(k) for k in ("id", "source", "name", "start", "end", "credit")},
                          "next": nxt and {k: nxt[k] for k in ("id", "source", "name", "start", "end")},
                          "applied": self.applied.get(lane), "held": self.held.get(lane)}
         return out

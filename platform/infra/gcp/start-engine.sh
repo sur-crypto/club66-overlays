@@ -42,6 +42,6 @@ fi
 cd "$here/../../engine"
 # shellcheck disable=SC2086  # CLUB66_ENGINE_ARGS is intentionally word-split
 exec /usr/bin/python3 -m club66_engine.playout \
-  --srt artist-a=9001 --srt artist-b=9002 \
+  --srt artist-a=9001 --srt artist-b=9002 --srt-vj vj-a=9003 --srt-vj vj-b=9004 \
   --port 8700 --preset "${X264_PRESET:-veryfast}" \
   ${CLUB66_ENGINE_ARGS:-}

@@ -95,9 +95,13 @@ gcloud storage buckets add-iam-policy-binding "gs://$ARCHIVE_BUCKET" --member="s
 say "Network"
 have gcloud compute addresses describe club66-engine-ip --region="$REGION" \
   || gcloud compute addresses create club66-engine-ip --region="$REGION"
-have gcloud compute firewall-rules describe club66-srt-ingest \
-  || gcloud compute firewall-rules create club66-srt-ingest --network=default --direction=INGRESS \
-       --action=allow --rules=udp:9001-9002 --target-tags=club66-engine --source-ranges=0.0.0.0/0
+# Artist inputs A/B on 9001-9002, picture-only guest VJ inputs on 9003-9004.
+if have gcloud compute firewall-rules describe club66-srt-ingest; then
+  gcloud compute firewall-rules update club66-srt-ingest --rules=udp:9001-9004 >/dev/null
+else
+  gcloud compute firewall-rules create club66-srt-ingest --network=default --direction=INGRESS \
+       --action=allow --rules=udp:9001-9004 --target-tags=club66-engine --source-ranges=0.0.0.0/0
+fi
 IP="$(gcloud compute addresses describe club66-engine-ip --region="$REGION" --format='value(address)')"
 echo "public address: $IP"
 

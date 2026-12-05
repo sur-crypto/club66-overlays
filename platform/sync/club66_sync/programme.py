@@ -51,12 +51,15 @@ def add_programme_routes(app, h) -> None:
 
     def schedule(c) -> list[dict]:
         rows = c.execute(
-            "SELECT s.id, s.lane, s.starts_at, s.ends_at, s.source, s.revision, coalesce(s.title, r.stage_name) AS name "
+            "SELECT s.id, s.lane, s.starts_at, s.ends_at, s.source, s.revision, coalesce(s.title, r.stage_name) AS name, "
+            "r.stage_name AS contributor "
             "FROM programme_slot s LEFT JOIN event_registration r ON r.id = s.registration_id "
             "WHERE s.status = 'planned' AND s.ends_at > now() - interval '1 hour' AND s.starts_at < now() + interval '24 hours' "
             "ORDER BY s.starts_at").fetchall()
         return [{"id": str(r["id"]), "lane": r["lane"], "start": r["starts_at"].timestamp(), "end": r["ends_at"].timestamp(),
-                 "source": r["source"], "rev": r["revision"], "name": r["name"]} for r in rows]
+                 "source": r["source"], "rev": r["revision"], "name": r["name"],
+                 # The visuals credit names the contributor booked on a visual slot (addendum 06).
+                 "credit": r["contributor"] if r["lane"] == "visual" else None} for r in rows]
 
     def record_actuals(c, timeline: dict | None) -> None:
         """The engine says which slot each lane carried out: that is when the slot actually started."""
