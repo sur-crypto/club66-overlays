@@ -51,7 +51,7 @@ for (const r of routes) {
       const smallCount = [...document.querySelectorAll('body *')].filter(el => vis(el) &&
         [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(el).fontSize) < 12).length;
       for (const el of document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [tabindex]')) {
-        if (!vis(el)) continue;
+        if (!vis(el) || el.closest('[aria-hidden="true"]') || el.tabIndex < 0) continue;   // spam traps and hidden controls
         const b = el.getBoundingClientRect();
         const t = el.type === 'checkbox' || el.type === 'radio';
         // WCAG 2.5.8 exempts a link inside a sentence; count it only when it stands alone.

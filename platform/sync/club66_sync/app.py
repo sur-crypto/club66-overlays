@@ -300,7 +300,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     @app.get("/fonts/{name}")
     def font(name: str):
         """Self-hosted typeface (OFL): the same letterforms on every phone and computer."""
-        if not re.fullmatch(r"inter(-[a-z-]+-[0-9]{3}-normal\.woff2|\.css)", name) or not (FONT_DIR / name).is_file():
+        if not re.fullmatch(r"(inter|jetbrains-mono)-[a-z-]+-[0-9]{3}-normal\.woff2|inter\.css", name) or not (FONT_DIR / name).is_file():
             return Response(status_code=404)
         return Response((FONT_DIR / name).read_bytes(), media_type="text/css" if name.endswith(".css") else "font/woff2",
                         headers={"Cache-Control": "public, max-age=2592000"})

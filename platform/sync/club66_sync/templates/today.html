@@ -5,7 +5,7 @@
 <style>
   .show { border:1px solid var(--line-2); background:var(--panel); padding:18px 20px 8px; margin-bottom:28px; }
   .show-head { display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; align-items:flex-start; }
-  .show h2 { margin:0 0 4px; } .show .big { font-size:22px; font-weight:300; letter-spacing:.08em; color:var(--ink); margin:0 0 4px; }
+  .show h2 { margin:0 0 4px; } .show .big { font-size:16px; font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); margin:0 0 4px; }
   .ms { list-style:none; margin:16px -20px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); border-top:1px solid var(--line); }
   .ms li { border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
   .ms a { display:flex; flex-direction:column; gap:3px; padding:12px 14px; min-height:96px; text-decoration:none; color:var(--ink-2); }
@@ -22,7 +22,7 @@
   .work a:hover, .att a:hover { background:#121212; }
   .work .meta { color:var(--ink-3); } .work li.late .meta { color:var(--amber); }
   .att a { display:flex; gap:14px; align-items:baseline; padding:10px 4px; text-decoration:none; color:var(--ink-2); min-height:44px; }
-  .att b { font-size:22px; font-weight:300; min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-3); }
+  .att b { font-family:var(--font-mono); font-size:15px; font-weight:400; min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-3); }
   .att li.hot b { color:var(--amber); } .att li.hot span { color:var(--ink); }
   .engine { margin-top:14px; } .engine.ok::before { content:'● '; color:var(--green); } .engine.off::before { content:'○ '; color:var(--ink-3); }
 </style>

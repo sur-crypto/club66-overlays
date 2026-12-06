@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#060606">
+<meta name="theme-color" content="#050505">
 <title>{% block title %}CLUB66{% endblock %}</title>
 <link rel="icon" href="/logo.png">
 <link rel="stylesheet" href="/fonts/inter.css">
@@ -104,6 +104,71 @@
   .hp { position:absolute; left:-10000px; width:1px; height:1px; overflow:hidden; }
 </style>
 <style>
+  /* CLUB66 site system: the tokens and components of club66.tv (club66tv/style.css, dark theme), carried into the
+     portal under the same names. Deviations from the site, for the UX addendum's accessibility floor, are marked [a11y]. */
+  :root {
+    --bg-color:#050505; --text-main:#ffffff; --text-dim:rgba(255,255,255,0.55); --text-date:rgba(255,255,255,0.48); /* [a11y] site 0.35 */
+    --line-color:rgba(255,255,255,0.15); --card-bg:rgba(0,0,0,0.4); --card-hover:#111111; --thumb-bg:#0a0a0a;
+    --font-main:'Helvetica Neue','Inter',Helvetica,Arial,sans-serif; --font-mono:'JetBrains Mono',ui-monospace,monospace;
+    /* the portal's working names, mapped onto the site's */
+    --bg:var(--bg-color); --panel:var(--thumb-bg); --ink:var(--text-main); --ink-2:var(--text-dim); --ink-3:var(--text-date);
+    --line:var(--line-color); --line-2:rgba(255,255,255,0.22); --font:var(--font-main); --focus:#ffffff;
+    --t-xs:11px; --t-s:13px; --track-caps:0.5px;
+  }
+  html, body { background:var(--bg-color); color:var(--text-main); }
+  body { font-size:15px; line-height:1.5; }                               /* [a11y] site body copy 11px caps; forms read at 15px */
+  a { color:inherit; text-underline-offset:4px; }
+  header.top { margin-bottom:44px; }
+  header.top img { height:25px; width:25px; filter:brightness(0) invert(1); opacity:1; }
+  header.top nav a.label { font-size:11px; letter-spacing:.5px; color:var(--text-dim); text-decoration:none; }
+  header.top nav a.label:hover { color:var(--text-main); text-decoration:underline; }
+  .label { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); }     /* nav-header */
+  h1 { font-size:13px; font-weight:400; letter-spacing:.5px; text-transform:uppercase; line-height:1.4; margin:8px 0 10px; color:var(--text-main); }   /* h3 */
+  h2 { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); margin:40px 0 12px; }
+  p { font-size:13px; color:var(--text-dim); }
+  .small, .hint { font-size:11px; letter-spacing:.5px; color:var(--text-date); }
+  .local, .tnum, time, .status, .rv, .f, .tm, .count, .date, .tc { font-family:var(--font-mono); letter-spacing:1px; }
+  .local { font-size:10px; text-transform:uppercase; color:var(--text-date); }
+  .when { border-color:var(--line-color); }
+  .when .label { font-size:9px; } .when .v { font-size:13px; }
+  label.l, dl.kv dt { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); }
+  dl.kv { font-size:13px; } dl.kv dd { color:var(--text-main); }
+  /* Inputs: the site's borderless field with a rule under it. */
+  input[type=text], input[type=email], input[type=url], input[type=password], select, textarea, input[type=datetime-local],
+  input[type=date], input[type=time], input[type=number], input[type=tel], input[type=search] {
+    background:transparent; border:0; border-bottom:1px solid var(--line-2); border-radius:0; padding:12px 0; min-height:44px; font-size:15px; }
+  select { padding-right:28px; background-position:calc(100% - 10px) 52%,calc(100% - 4px) 52%; }
+  select option { background:#0a0a0a; }
+  input:hover, select:hover, textarea:hover { border-color:var(--text-dim); }
+  input:focus, select:focus, textarea:focus { border-color:var(--text-main); box-shadow:none; }
+  textarea { border:1px solid var(--line-2); padding:12px; }
+  input::placeholder, textarea::placeholder { color:var(--text-date); }
+  input[readonly] { background:transparent; color:var(--text-dim); }
+  input[type=file] { background:transparent; border:1px solid var(--line-2); font-size:13px; }
+  input[type=file]::file-selector-button { border-color:var(--line-2); font-size:11px; letter-spacing:.5px; }
+  /* Choices: lines, no fill. */
+  .choice { background:transparent; border:1px solid var(--line-color); border-radius:0; min-height:48px; padding:12px 14px; font-size:13px; }
+  .choice:hover { background:var(--card-hover); border-color:var(--line-2); }
+  .choice:has(input:checked) { background:var(--card-hover); border-color:var(--text-main); }
+  .choice input[type=radio], .choice input[type=checkbox], input.r[type=checkbox] { width:16px; height:16px; border-width:1px; }
+  .choice input[type=radio]::before { width:8px; height:8px; }
+  .choice input[type=checkbox], input.r[type=checkbox] { border-radius:0; }
+  /* Buttons: the site has no filled buttons; an outlined line with small caps, the primary one in full white. */
+  .btn { background:transparent; color:var(--text-main); border:1px solid var(--text-main); border-radius:0; min-height:44px;
+         font-size:11px; letter-spacing:1px; font-weight:400; }
+  .btn:hover { background:var(--card-hover); text-decoration:none; }
+  .btn.ghost { border-color:var(--line-2); color:var(--text-dim); } .btn.ghost:hover { color:var(--text-main); }
+  .btn.sm { min-height:36px; font-size:11px; letter-spacing:1px; }
+  .btn.danger { border-color:rgba(229,72,77,.6); color:#f2b8ba; }
+  .card { background:var(--card-bg); border:1px solid var(--line-color); }
+  .status { font-size:10px; letter-spacing:1px; color:var(--text-dim); }
+  .dot { width:6px; height:6px; }
+  .notice { border-left:1px solid var(--text-main); font-size:13px; }
+  footer { font-family:var(--font-mono); font-size:10px; letter-spacing:1px; color:var(--text-date); }
+  .errsum { border:1px solid var(--red); background:transparent; }
+  .err { font-size:12px; }
+</style>
+<style>
   /* Staff navigation: the viewer's role set, then More, Search (Ctrl/⌘ K) and Emergency, which is always there. */
   .staffnav { display:flex; align-items:stretch; margin:-18px 0 30px; border-bottom:1px solid var(--line-2); position:relative; }
   .staffnav .main { display:flex; gap:4px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; flex:1; min-width:0; }
@@ -117,7 +182,7 @@
   .staffnav a, .staffnav summary, .staffnav .find { flex:none; display:inline-flex; align-items:center; min-height:44px; padding:0 12px;
                 font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2);
                 text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
-  .staffnav a[aria-current] { color:var(--ink); border-bottom-color:var(--ink); }
+  .staffnav a[aria-current] { color:var(--ink); border-bottom-color:transparent; text-decoration:underline; text-underline-offset:4px; }
   .staffnav a.em { color:#f2b8ba; }
   .staffnav details { position:relative; flex:none; }
   .staffnav summary { cursor:pointer; list-style:none; } .staffnav summary::-webkit-details-marker { display:none; }

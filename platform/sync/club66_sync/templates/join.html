@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ "Error: " if errors }}{{ ev.title }} · CLUB66 signup{% endblock %}
 {% block body %}
-<p class="small"><a href="/join">← All sessions open for registration</a></p>
+<p class="links small"><a href="/join">← All sessions open for registration</a></p>
 {% if ev.slug == '2026-12-18' and not ev.description %}
 <span class="label">Online anniversary session</span>
 <h1>{{ ev.title }}</h1>
