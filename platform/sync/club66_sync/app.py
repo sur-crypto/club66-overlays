@@ -831,6 +831,11 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         directors={d.strip().lower() for d in director_emails if d.strip()}, base_url=base_url, limiter=limiter,
         client_ip=client_ip, station_state=lambda: app.state.public_state(), origins=set(public_origins)))
 
+    # ------------------------------------------------------------------ acquired-visuals review (Remote Visual Sources 06)
+    from .visual_review import add_visual_review_routes
+    add_visual_review_routes(app, SimpleNamespace(db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r),
+                                                  telemetry=lambda: app.state.fresh_telemetry()))
+
     # ------------------------------------------------------------------ staff resources (replaces the crew page's links)
     @app.get("/staff/resources")
     def staff_resources_page(request: Request):

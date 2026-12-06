@@ -33,7 +33,7 @@
 <span class="label">Staff &middot; signups</span>
 {% if ev %}
 <h1>{{ ev.title }}</h1>
-<p>{{ ev.starts_at | pt }} &middot; signup closes {{ ev.reply_by | day_pt }} &middot; <a href="/join/{{ ev.slug }}">public link</a> &middot; <a href="/staff/export.csv?event={{ ev.slug }}">export CSV</a> · <a href="/staff/publishing">publishing</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a> · <a href="/staff/archive-permissions.json?event={{ ev.slug }}">archive permissions</a></p>
+<p>{{ ev.starts_at | pt }} &middot; signup closes {{ ev.reply_by | day_pt }} &middot; <a href="/join/{{ ev.slug }}">public link</a> &middot; <a href="/staff/export.csv?event={{ ev.slug }}">export CSV</a> · <a href="/staff/visuals">visuals</a> · <a href="/staff/publishing">publishing</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a> · <a href="/staff/archive-permissions.json?event={{ ev.slug }}">archive permissions</a></p>
 <nav class="queues" aria-label="Task queues">
   {% for key, label in queues %}<a href="/staff?event={{ ev.slug }}&amp;view={{ key }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
 </nav>

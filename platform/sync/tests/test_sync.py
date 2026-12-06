@@ -6,6 +6,7 @@ app through FastAPI's test client with email going to an outbox folder.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -38,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -1219,3 +1220,33 @@ def test_exclusive_category_conflict_blocks_approval(penv2):
     r = post(director, "/staff/partners/campaign", campaign_id=cb, action="approve")
     assert "overlaps an exclusive campaign" in urllib.parse.unquote(r.headers["location"])
     assert rows(pg, "SELECT lifecycle FROM campaign WHERE id = %s", cb)[0]["lifecycle"] == "pending"
+
+
+# ------------------------------------------------------------------ acquired visuals review in the portal
+def test_visual_review_from_portal_relays_decisions_to_engine(lenv):
+    client, outbox, pg = lenv
+    rows(pg, "DELETE FROM visual_decision RETURNING 1"); rows(pg, "DELETE FROM visual_preview RETURNING 1")
+    s = staff_of(client, outbox)
+    jpg = base64.b64encode(b"\xff\xd8\xff" + b"0" * 100).decode()
+    rev = [{"id": "nebmotion-birdwave", "title": "Birdwave", "credit": "Visuals: Neb Motion", "duration_s": 5.0, "descriptors": ["retro"],
+            "photosensitive_safe": True, "photosensitive_check": "max 2.00 flashes/s", "evidence": "Neb Motion licence", "sha256": "dd5c72fe",
+            "source": "nebmotion", "item": "80s", "approved": False, "rejected": False},
+           {"id": "fixture-strobe", "title": "Strobe", "credit": "Visuals: X", "duration_s": 4.0, "descriptors": [],
+            "photosensitive_safe": False, "photosensitive_check": "max 4.88 flashes/s", "evidence": "x", "sha256": "b120",
+            "source": "x", "item": "y", "approved": False, "rejected": False}]
+    reply = telemetry(client, {"visual_review": rev}).json()
+    assert reply["need_previews"] == ["nebmotion-birdwave", "fixture-strobe"] and reply["visual_decisions"] == []
+    telemetry(client, {"visual_review": rev, "visual_previews": {"nebmotion-birdwave": jpg, "bad": "not-base64!"}})
+    page = s.get("/staff/visuals").text
+    assert "Birdwave" in page and "Flash check FAILED" in page and "Approve all that passed" in page
+    assert s.get("/staff/visuals/preview/nebmotion-birdwave.jpg").content.startswith(b"\xff\xd8\xff")
+    assert TestClient(client.app).get("/staff/visuals/preview/nebmotion-birdwave.jpg").status_code == 404   # staff only
+    # Approve all: only the clip that passed the flash check is sent; the strobe never is.
+    s.post("/staff/visuals", data={"csrf": csrf(s, "/staff/visuals"), "all_safe": "1"})
+    s.post("/staff/visuals", data={"csrf": csrf(s, "/staff/visuals"), "asset": "fixture-strobe", "decision": "approve"})
+    dec = telemetry(client, {"visual_review": rev}).json()["visual_decisions"]
+    assert [(d["asset"], d["decision"], d["actor"]) for d in dec] == [("nebmotion-birdwave", "approve", STAFF)]
+    assert "waiting for the engine to confirm" in s.get("/staff/visuals").text
+    # The engine confirms: nothing more is sent.
+    telemetry(client, {"visual_review": rev, "visual_review_acks": [dec[0]["id"]]})
+    assert telemetry(client, {"visual_review": rev}).json()["visual_decisions"] == []

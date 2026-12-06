@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block wrapclass %}wide{% endblock %}
+{% block title %}Visuals review · CLUB66 staff{% endblock %}
+{% block body %}
+<span class="label">Staff · visuals</span>
+<h1>Acquired visuals</h1>
+<p>Clips the engine fetched from approved creator sources. Nothing plays until it is approved here, and approval never overrides the engine's flash, rights or destination checks. The clips themselves stay on the engine server.</p>
+{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+{% if not engine %}<div class="notice" style="border-color:var(--amber)">The engine isn't reporting right now (it may be stopped). Start it to review clips; decisions made now are sent when it comes back.</div>{% endif %}
+
+{% set waiting = rows | selectattr('approved', 'equalto', false) | selectattr('rejected', 'equalto', false) | list %}
+<div class="vt">
+  <span><b>{{ waiting | length }}</b> to review</span>
+  <span><b>{{ rows | selectattr('approved') | list | length }}</b> approved</span>
+  <span><b>{{ rows | selectattr('rejected') | list | length }}</b> rejected</span>
+  {% if waiting | selectattr('photosensitive_safe') | list %}
+  <form method="post" action="/staff/visuals"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="all_safe" value="1">
+    <button class="btn sm" type="submit">Approve all that passed the flash check</button></form>{% endif %}
+</div>
+
+<div class="vg">
+{% for r in rows %}
+  {% set p = pending.get(r.id) %}
+  <article class="vc{{ ' done' if r.approved or r.rejected }}">
+    {% if r.id in have %}<img src="/staff/visuals/preview/{{ r.id }}.jpg" alt="Still from {{ r.title }}" loading="lazy">{% else %}<div class="ph">Preview on its way</div>{% endif %}
+    <div class="vb">
+      <h2>{{ r.title }}</h2>
+      <p class="small">{{ r.credit }} · {{ r.duration_s | round(1) }} s · {{ r.descriptors | join(', ') }}</p>
+      <p class="small {{ 'ok' if r.photosensitive_safe else 'bad' }}">{{ 'Flash check passed' if r.photosensitive_safe else 'Flash check FAILED: can never play' }} · {{ r.photosensitive_check }}</p>
+      <details class="small"><summary>Licence and source</summary><p>{{ r.evidence }}</p><p>{{ r.source }} / {{ r.item }} · sha256 {{ r.sha256 }}…</p></details>
+      {% if p %}<p class="small" style="color:var(--amber)">{{ p.decision | capitalize }} sent by {{ p.actor }}, waiting for the engine to confirm.</p>
+      {% elif r.approved %}<p class="status s-confirmed"><span class="dot"></span>Approved</p><p class="small">{{ r.approval }}</p>
+      {% elif r.rejected %}<p class="status s-declined"><span class="dot"></span>Rejected</p><p class="small">{{ r.approval }}</p>
+      {% endif %}
+      {% if not p %}
+      <form method="post" action="/staff/visuals" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="asset" value="{{ r.id }}">
+        {% if not r.approved and r.photosensitive_safe %}<button class="btn sm" name="decision" value="approve" type="submit">Approve</button>{% endif %}
+        {% if not r.rejected %}<button class="btn sm danger" name="decision" value="reject" type="submit">{{ 'Withdraw' if r.approved else 'Reject' }}</button>{% endif %}
+      </form>{% endif %}
+    </div>
+  </article>
+{% else %}
+  <p class="small">No acquired clips reported{{ '' if engine else ' (engine not reporting)' }}.</p>
+{% endfor %}
+</div>
+<style>
+  .vt { display:flex; gap:22px; align-items:center; flex-wrap:wrap; margin:18px 0 22px; }
+  .vt b { font-size:22px; font-weight:300; color:var(--ink); font-variant-numeric:tabular-nums; margin-right:6px; }
+  .vg { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:16px; }
+  .vc { border:1px solid var(--line); background:var(--panel); }
+  .vc.done { opacity:.8; }
+  .vc img, .vc .ph { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:#000; }
+  .vc .ph { display:grid; place-items:center; color:var(--ink-3); font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; }
+  .vb { padding:14px; } .vb h2 { margin:0 0 6px; color:var(--ink); letter-spacing:.08em; }
+  .vb .ok { color:var(--green); } .vb .bad { color:var(--amber); }
+  .vb details { margin:6px 0 10px; } .vb summary { cursor:pointer; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+</style>
+{% endblock %}

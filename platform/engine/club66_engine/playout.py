@@ -919,6 +919,9 @@ class Worker:
         self.graphics_log = collections.deque(maxlen=20)      # recent graphics changes, for Master Control
         self.sponsor_auth: dict | None = None                 # partner credit authorised by the portal now
         self.sponsor_suppressed = False                       # operator pause, latched until resumed
+        self._review_cache: tuple = (None, [])
+        self._review_acks: dict[str, bool] = {}
+        self._previews_wanted: set[str] = set()
         self._sponsor_on: tuple | None = None
         self.state_dir = state_dir
         self._auto_card: tuple[str, float] | None = None   # (graphic id, when shown) for the auto-hide timer
@@ -1027,10 +1030,63 @@ class Worker:
             self._name_connected()
             if "package" in reply:
                 self._apply_package(reply.get("package"))
+            self._apply_visual_decisions(reply.get("visual_decisions") or [], reply.get("need_previews") or [])
             if "sponsor" in reply:
                 self._authorise_sponsor(reply.get("sponsor"))
             return False
         GLib.idle_add(apply)
+
+    # -- acquired-visuals review through the portal (staff approve from any browser; Remote Visual Sources 06)
+    def _review_report(self) -> dict:
+        """Acquired clips for the portal's review page, and previews it asked for (never the clips themselves)."""
+        lib = self.library.path
+        if not lib or not lib.exists():
+            return {}
+        try:
+            mtime = lib.stat().st_mtime
+            if mtime != self._review_cache[0]:
+                from .acquire import Manifest
+                rows = []
+                for aid, a in Manifest(lib).acquired().items():
+                    pv = a.get("provenance") or {}
+                    rows.append({"id": aid, "title": a.get("title"), "creator": a.get("creator"), "credit": a.get("credit"),
+                                 "duration_s": a.get("duration_s"), "descriptors": a.get("descriptors", [])[:12],
+                                 "photosensitive_safe": a.get("photosensitive_safe") is True,
+                                 "photosensitive_check": a.get("photosensitive_check"),
+                                 "evidence": ((a.get("rights") or {}).get("evidence") or "")[:600],
+                                 "sha256": (a.get("sha256") or "")[:16], "source": pv.get("source"), "item": pv.get("item"),
+                                 "approved": a.get("approved") is True, "rejected": a.get("rejected") is True,
+                                 "approval": pv.get("approval"), "cached": a.get("cached", True)})
+                self._review_cache = (mtime, rows[:200])
+        except (OSError, ValueError):
+            return {}
+        out = {"visual_review": self._review_cache[1], "visual_review_acks": list(self._review_acks)[-50:]}
+        want = [x for x in self._previews_wanted if re.fullmatch(r"[a-z0-9-]{1,90}", x)][:3]   # a few per report
+        if want:
+            import base64
+            prev = {}
+            for aid in want:
+                f = lib.parent / "previews" / f"{aid}.jpg"
+                if f.exists() and f.stat().st_size < 200_000:
+                    prev[aid] = base64.b64encode(f.read_bytes()).decode()
+                self._previews_wanted.discard(aid)
+            out["visual_previews"] = prev
+        return out
+
+    def _apply_visual_decisions(self, decisions, need_previews):
+        self._previews_wanted |= {str(x)[:90] for x in need_previews[:20]}
+        if not decisions or not self.library.path:
+            return
+        from .acquire import review
+        for d in decisions[:20]:
+            did = str(d.get("id", ""))[:64]
+            if not did or did in self._review_acks:
+                continue
+            ok = review(self.library.path, str(d.get("asset", ""))[:90], str(d.get("decision", "")),
+                        f"{str(d.get('actor', 'staff'))[:60]} (portal)")
+            self._review_acks[did] = ok
+            log.info("visual review from portal: %s %s by %s -> %s", d.get("decision"), d.get("asset"), d.get("actor"),
+                     "OK" if ok else "refused")
 
     # -- partner credit (Partner Marks addendum 03, 05): fail closed; operator suppress is latched
     def _authorise_sponsor(self, sp):
@@ -1162,7 +1218,8 @@ class Worker:
                 "sources": {sid: {"label": src.label, "kind": src.kind, "video": src.has_video, "audio": src.has_audio}
                             for sid, src in self.sources.items() if src.kind not in ("safe",)},
                 "collections": [{"id": cid, "label": c["label"]} for cid, c in self.library.collections.items()],
-                "acks": dict(list(self._emergency_acks.items())[-20:])}
+                "acks": dict(list(self._emergency_acks.items())[-20:]),
+                **self._review_report()}
 
     def _fatal(self, reason: str):
         """The programme output is broken: exit so the service manager restarts the engine on safe output."""

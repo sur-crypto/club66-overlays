@@ -172,7 +172,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             if getattr(app.state, "engine_sponsor", None):
                 app.state.record_sponsor_layer(c, body)
                 sponsor = app.state.engine_sponsor(c, body.get("destination"))
-            return JSONResponse({"grants": grants(c), "profiles": profiles(c), "at": time.time(), "schedule": sched, "package": pkg, "sponsor": sponsor,
+            review = app.state.visual_review_sync(c, body) if getattr(app.state, "visual_review_sync", None) else {}
+            return JSONResponse({**review, "grants": grants(c), "profiles": profiles(c), "at": time.time(), "schedule": sched, "package": pkg, "sponsor": sponsor,
                                  "commands": [{"id": str(p["id"]), "op": p["op"], "actor": p["actor"]} for p in pending]})
 
     @app.get("/engine/archive-permissions")
