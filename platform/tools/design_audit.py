@@ -198,6 +198,15 @@ for r in res:
 lines += ["", "## Accessibility rules failed (axe-core, WCAG 2.2 A/AA)", "", "| Impact | Rule | Elements | Screens |", "|---|---|---|---|"]
 for rid_, x in sorted(rules.items(), key=lambda kv: (order.get(kv[1]["impact"], 9), -kv[1]["nodes"])):
     lines.append(f"| {x['impact']} | {x['help']} (`{rid_}`) | {x['nodes']} | {', '.join(sorted(x['pages']))} |")
+lines += ["", "## Lab performance proxy (not field Core Web Vitals)", "",
+          "Measured in headless Chromium on this container against the local portal. Phone rows: 150 ms round trip, 1.6 Mb/s down,",
+          "CPU slowed 4x. Desktop rows: unthrottled. Targets for comparison: LCP 2.5 s, CLS 0.1. INP needs real interactions and field data;",
+          "long-task time is shown as a hint only.", "",
+          "| Screen | Width | Profile | LCP ms | CLS | Long-task ms | Requests | KB |", "|---|---|---|---|---|---|---|---|"]
+for r in res:
+    pf = r.get("perf")
+    if pf:
+        lines.append(f"| {r['name']} | {r['width']} | {pf['profile']} | {pf['lcp_ms']} | {pf['cls']} | {pf['blocking_ms']} | {pf['requests']} | {pf['kb']} |")
 errs = [r for r in res if r["js_errors"]]
 if errs:
     lines += ["", "## Script errors", ""] + [f"- {r['id']}@{r['width']}: {e}" for r in errs for e in r["js_errors"]]

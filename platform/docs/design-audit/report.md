@@ -66,6 +66,58 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 | Impact | Rule | Elements | Screens |
 |---|---|---|---|
 
+## Lab performance proxy (not field Core Web Vitals)
+
+Measured in headless Chromium on this container against the local portal. Phone rows: 150 ms round trip, 1.6 Mb/s down,
+CPU slowed 4x. Desktop rows: unthrottled. Targets for comparison: LCP 2.5 s, CLS 0.1. INP needs real interactions and field data;
+long-task time is shown as a hint only.
+
+| Screen | Width | Profile | LCP ms | CLS | Long-task ms | Requests | KB |
+|---|---|---|---|---|---|---|---|
+| Signup (musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 316 | 0 | 6 | 2 | 50 |
+| Signup (musician) | 1280 | desktop: unthrottled | 44 | 0 | 0 | 2 | 25 |
+| Email confirmation | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 288 | 0 | 0 | 2 | 41 |
+| Sign-in link | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 280 | 0 | 0 | 2 | 41 |
+| Unknown page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 288 | 0 | 0 | 2 | 41 |
+| Signup (VJ invitation) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 344 | 0 | 5 | 2 | 50 |
+| Signup (VJ invitation) | 1280 | desktop: unthrottled | 68 | 0 | 0 | 2 | 26 |
+| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 336 | 0 | 13 | 2 | 42 |
+| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 276 | 0 | 0 | 2 | 41 |
+| Sign in | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 276 | 0 | 0 | 2 | 41 |
+| Sign in | 1280 | desktop: unthrottled | 32 | 0 | 0 | 2 | 26 |
+| Artist home (live musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 328 | 0 | 0 | 2 | 42 |
+| Artist home (live musician) | 1280 | desktop: unthrottled | 68 | 0 | 0 | 2 | 17 |
+| Artist home (recorded set) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 372 | 0 | 12 | 2 | 42 |
+| Artist home (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 320 | 0 | 0 | 2 | 42 |
+| Files and tracklist | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 284 | 0 | 0 | 2 | 50 |
+| Files and tracklist | 1280 | desktop: unthrottled | 52 | 0 | 0 | 2 | 24 |
+| Green room (musician) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 360 | 0 | 0 | 3 | 48 |
+| Green room (musician) | 1280 | desktop: unthrottled | 64 | 0 | 0 | 2 | 23 |
+| Green room (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 328 | 0.041 | 0 | 3 | 48 |
+| Artist home | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 428 | 0 | 0 | 3 | 41 |
+| Signups and review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 340 | 0 | 0 | 2 | 64 |
+| Signups and review | 1280 | desktop: unthrottled | 84 | 0 | 0 | 2 | 38 |
+| Signups: to review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 324 | 0 | 0 | 2 | 46 |
+| Signups: to review | 1280 | desktop: unthrottled | 68 | 0 | 0 | 2 | 21 |
+| Archive permissions | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 292 | 0.046 | 0 | 2 | 44 |
+| Archive permissions | 1280 | desktop: unthrottled | 56 | 0 | 0 | 2 | 26 |
+| Visuals review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 284 | 0.004 | 0 | 2 | 43 |
+| Visuals review | 1280 | desktop: unthrottled | 40 | 0 | 0 | 2 | 17 |
+| Two-lane programme | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 328 | 0.054 | 0 | 2 | 66 |
+| Two-lane programme | 1280 | desktop: unthrottled | 72 | 0 | 0 | 2 | 26 |
+| Publishing | 1280 | desktop: unthrottled | 64 | 0 | 0 | 2 | 19 |
+| Independent emergency page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 312 | 0.091 | 0 | 4 | 47 |
+| Independent emergency page | 1280 | desktop: unthrottled | 80 | 0 | 0 | 4 | 26 |
+| Event Studio | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 280 | 0.051 | 0 | 2 | 48 |
+| Event Studio | 1280 | desktop: unthrottled | 76 | 0 | 0 | 2 | 23 |
+| Audience notifications | 1280 | desktop: unthrottled | 64 | 0 | 0 | 2 | 17 |
+| Partner marks | 1280 | desktop: unthrottled | 52 | 0 | 0 | 2 | 22 |
+| Crew resources | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 288 | 0 | 0 | 2 | 42 |
+| Transmission share page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 644 | 0 | 15 | 4 | 5 |
+| Transmission share page | 1280 | desktop: unthrottled | 64 | 0 | 0 | 4 | 6 |
+| Master Control | 1280 | desktop: unthrottled | 100 | 0.02 | 0 | 19 | 151 |
+| Master Control | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 804 | 0.004 | 2 | 17 | 90 |
+
 ## Script errors
 
 - verify-expired@390: console: Failed to load resource: the server responded with a status of 400 (Bad Request)

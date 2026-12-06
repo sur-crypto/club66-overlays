@@ -228,6 +228,11 @@
   @media (max-width: 640px) {
     header { padding: 12px 14px; gap: 10px; flex-wrap: wrap; }
     header .title { display: none; }
+    /* Fixed two rows: live status text must not re-wrap the header and push the workspace down. */
+    header .spacer { display: none; }
+    header .pill { min-width: 0; max-width: calc(50vw - 40px); }
+    header .pill > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+    #m-perf { flex-basis: 100%; order: 9; height: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     main { padding: 14px; gap: 14px; }
     .pgm-wrap { grid-template-columns: minmax(0, 1fr) 44px; padding: 12px; }
     .meter { width: 14px; min-height: 150px; }
@@ -298,7 +303,7 @@
           <button class="btn" id="btn-cut" title="Picture to the safe slate">Cut to slate</button>
           <button class="btn" id="btn-mute" title="Sound to silence">Silence</button>
         </div>
-        <p class="hint">Stop and Kill take effect at once. Resume and Kill ask you to press twice.</p>
+        <p class="hint">Stop and Kill act on the first press. Putting anything back on air (Resume, Allow again) asks for a second press.</p>
       </div>
     </section>
     <section>
@@ -512,7 +517,7 @@ function buildCard(id, s) {
     if (a === 'audio') send('select_audio', id);
     if (a === 'cut') send('cut_video');
     if (a === 'mute') send('mute_audio');
-    if (a === 'kill') armed(b, 'Press again to kill', () => send('kill_source', id));
+    if (a === 'kill') send('kill_source', id);                 // emergency: no confirmation step
     if (a === 'reauth') armed(b, 'Press again to allow', () => send('reauthorize_source', id));
   });
   return el;
@@ -880,7 +885,7 @@ $('vis-artist').onclick = () => { const c = artistCamera(S.engine); if (c) send(
 $('vis-slate').onclick = () => send('cut_video');
 $('vis-kill').onclick = (ev) => S.visuals.killed
   ? armed(ev.currentTarget, 'Press again to allow', () => send('reauthorize_source', 'visual:player'))
-  : armed(ev.currentTarget, 'Press again to kill', () => send('kill_source', 'visual:player'));
+  : send('kill_source', 'visual:player');
 function visLoop() {
   if (S && !document.hidden && S.sources['visual:player'] && S.sources['visual:player'].thumb) {
     cycle($('vis-img'), '/thumb/' + encodeURIComponent('visual:player'), (ok) => { $('vis-img').style.display = ok ? '' : 'none'; $('vis-empty').style.display = ok ? 'none' : ''; });

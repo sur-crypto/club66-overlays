@@ -85,6 +85,9 @@
   let last = '';
   async function poll() {
     let s; try { s = await (await fetch(`/me/registrations/${RID}/live/status`, { cache: 'no-store' })).json(); } catch (e) { return; }
+    show(s);
+  }
+  function show(s) {
     if (!s.engine) { set('conn', 'Studio offline right now', 'warn'); }
     else if (s.connected && s.receiving) set('conn', 'Connected · we receive you', 'ok');
     else if (s.connected) set('conn', VJ ? 'Connected · waiting for picture' : 'Connected · waiting for picture and sound', 'warn');
@@ -109,7 +112,8 @@
       last = s.cue.at;
     } else cue.hidden = true;
   }
-  poll(); setInterval(poll, 1500);
+  show({{ live | tojson }});        // first paint already shows real status: nothing jumps when the first poll lands
+  setInterval(poll, 1500);
 })();
 </script>
 {% endblock %}

@@ -3,8 +3,18 @@
 {% block body %}
 <span class="label">Staff · independent emergency control</span>
 <h1>Emergency</h1>
-<p>Works without Master Control or a tunnel. The engine picks a command up within about two seconds and confirms it here.</p>
+<p>Works without Master Control or a tunnel. The engine picks a command up within about two seconds and confirms it below.</p>
 
+<form method="post" action="/staff/emergency" class="em">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="emb stop" name="op" value="stop_all_output" type="submit">Stop all output</button>
+  <button class="emb" name="op" value="safe" type="submit">Safe: slate and silence</button>
+  <button class="emb confirm" name="op" value="dump" type="submit">Dump safety delay</button>
+</form>
+<p class="emack" id="ack" role="status" aria-live="assertive">{% if request_sent %}Sent. Waiting for the engine…{% endif %}</p>
+<p class="small">Stop and Safe act on the first press. Dumping the delay throws away what is queued, so it asks for a second press within 3 seconds. Resume is only in Master Control or <code>c66 resume</code>, on purpose.</p>
+
+<h2>What the engine reports</h2>
 <div class="card em-state" id="st">
   <div class="row"><span class="label">Engine</span><span class="v" id="eng">—</span></div>
   <div class="row"><span class="label">Output</span><span class="v" id="out">—</span></div>
@@ -13,13 +23,6 @@
   <div id="al"></div>
 </div>
 
-<form method="post" action="/staff/emergency" class="em">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button class="emb stop" name="op" value="stop_all_output" type="submit">Stop all output</button>
-  <button class="emb" name="op" value="safe" type="submit">Safe: slate and silence</button>
-  <button class="emb" name="op" value="dump" type="submit">Dump safety delay</button>
-</form>
-<p class="small">Each button needs a second press within 3 seconds. Resume is only in Master Control or <code>c66 resume</code>, on purpose.</p>
 
 <h2>If this page or the portal is down</h2>
 <div class="card small">
@@ -31,10 +34,12 @@
 
 <style>
   .em { display:grid; gap:12px; margin:18px 0 8px; }
+  .em .emb + .emb { margin-top:6px; }   /* keep Stop clear of its neighbours */
   .emb { min-height:64px; border:1px solid var(--line-2); background:transparent; color:var(--ink); font:inherit; font-size:13px;
          letter-spacing:.26em; text-transform:uppercase; cursor:pointer; }
   .emb.stop { background:#8f1d21; border-color:var(--red); color:#fff; min-height:84px; font-size:15px; }
   .emb.armed { background:var(--red); border-color:var(--red); color:#fff; }
+  .emack { min-height:3em; margin:4px 0 6px; font-size:15px; color:var(--ink); }   /* space kept: nothing below moves */
   .em-state .row { display:flex; justify-content:space-between; gap:14px; padding:8px 0; border-bottom:1px solid var(--line); }
   .em-state .row:last-of-type { border-bottom:0; }
   .em-state .v { text-align:right; color:var(--ink); }
@@ -45,13 +50,13 @@
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
-  document.querySelectorAll('.emb').forEach(b => b.addEventListener('click', (ev) => {
+  document.querySelectorAll('.emb.confirm').forEach(b => b.addEventListener('click', (ev) => {
     if (b.dataset.armed) return;                         // second press submits
     ev.preventDefault();
     const t = b.textContent; b.dataset.armed = '1'; b.classList.add('armed'); b.textContent = 'Press again: ' + t;
     setTimeout(() => { delete b.dataset.armed; b.classList.remove('armed'); b.textContent = t; }, 3000);
   }));
-  const set = (id, text, cls) => { const e = $(id); e.textContent = text; e.className = 'v ' + (cls || ''); };
+  const set = (id, text, cls) => { const e = $(id); if (e.textContent !== text) e.textContent = text; e.className = (cls && cls.startsWith('emack') ? '' : 'v ') + (cls || ''); };
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   async function poll() {
     let s; try { s = await (await fetch('/staff/emergency/state', { cache: 'no-store' })).json(); } catch (e) { set('eng', 'Portal not responding', 'bad'); return; }
@@ -62,6 +67,14 @@
     const l = s.last;
     set('last', l ? `${l.op.replace(/_/g, ' ')} · ${l.acked_at ? (l.accepted ? 'confirmed by the engine' : 'refused: ' + (l.reason || '')) : 'waiting for the engine…'}` : 'none',
         l ? (l.acked_at ? (l.accepted ? 'ok' : 'bad') : 'warn') : '');
+    // Feedback where the operator is looking: the command they just sent, until the engine answers.
+    const NAMES = { stop_all_output: 'Stop all output', safe: 'Safe: slate and silence', dump: 'Dump safety delay' };
+    if (l && l.age_s < 120) {
+      const n = NAMES[l.op] || l.op;
+      if (l.acked_at) set('ack', l.accepted ? `${n}: confirmed by the engine.` : `${n}: the engine refused it (${l.reason || 'no reason given'}).`, l.accepted ? 'emack ok' : 'emack bad');
+      else if (l.age_s > 10) set('ack', `${n}: not picked up after ${Math.round(l.age_s)} s. The engine may be down: use the terminal route below.`, 'emack bad');
+      else set('ack', `${n}: sent, waiting for the engine (${Math.round(l.age_s)} s)…`, 'emack warn');
+    } else set('ack', '', 'emack');
     $('al').innerHTML = (s.alerts || []).map(a => `<div>▲ ${esc(a.message)}</div>`).join('');
   }
   poll(); setInterval(poll, 1500);

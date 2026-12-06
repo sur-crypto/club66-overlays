@@ -108,8 +108,32 @@ for (const r of routes) {
             zoom = { width: Math.round(vp[0] / 2), overflow_x: await z.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1) }; } catch (e) {}
       await z.context().close();
     }
+    // Lab performance proxy (not field Core Web Vitals): phone widths under a slow-4G-like network and 4x CPU slowdown,
+    // desktop widths unthrottled. LCP and CLS from the browser's own observers; long tasks as a responsiveness hint.
+    let perf = null;
+    if (vp === r.viewports[0] || vp[0] >= 1280 && r.viewports.filter(v => v[0] >= 1280)[0] === vp) {
+      const pc = await browser.newContext({ viewport: { width: vp[0], height: vp[1] } });
+      if (r.cookie) await pc.addCookies([{ name: 'c66_s', value: r.cookie, url: r.url }]);
+      const pp = await pc.newPage(); const phone = vp[0] < 1000;
+      if (phone) { const cdp = await pc.newCDPSession(pp);
+        await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 0.75e6 / 8 });
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 }); }
+      let bytes = 0, reqs = 0;
+      pp.on('response', async x => { reqs++; try { bytes += (await x.body()).length; } catch (e) {} });
+      await pp.addInitScript(() => { window.__p = { lcp: 0, cls: 0, lt: 0 };
+        new PerformanceObserver(l => l.getEntries().forEach(e => window.__p.lcp = e.startTime)).observe({ type: 'largest-contentful-paint', buffered: true });
+        new PerformanceObserver(l => l.getEntries().forEach(e => { if (e.hadRecentInput) return; window.__p.cls += e.value;
+          if (e.value > 0.01) (window.__p.shifts = window.__p.shifts || []).push(Math.round(e.value * 1000) / 1000 + ' ' + (e.sources || []).map(x => x.node ?
+            (x.node.nodeType === 1 ? x.node.tagName + (x.node.id ? '#' + x.node.id : '') + (x.node.className ? '.' + String(x.node.className).split(' ')[0] : '') : '#text') : '?').slice(0, 3).join(',')); })).observe({ type: 'layout-shift', buffered: true });
+        new PerformanceObserver(l => l.getEntries().forEach(e => window.__p.lt += Math.max(0, e.duration - 50))).observe({ type: 'longtask', buffered: true }); });
+      try { await pp.goto(r.url, { waitUntil: 'load', timeout: 60000 }); await pp.waitForTimeout(1500);
+            const m = await pp.evaluate(() => window.__p);
+            perf = { profile: phone ? 'phone: 150 ms RTT, 1.6 Mb/s, CPU x4' : 'desktop: unthrottled', lcp_ms: Math.round(m.lcp),
+                     cls: Math.round(m.cls * 1000) / 1000, shifts: m.shifts || [], blocking_ms: Math.round(m.lt), requests: reqs, kb: Math.round(bytes / 1024) }; } catch (e) {}
+      await pc.close();
+    }
     results.push({ id: r.id, name: r.name, surface: r.surface, state: r.state, url: r.url.replace(/^https?:\/\/[^/]+/, ''),
-                   width: vp[0], status, shot: 'shots/' + file, js_errors: errors, axe, keyboard: kb, zoom200: zoom, ...facts });
+                   width: vp[0], status, shot: 'shots/' + file, js_errors: errors, axe, keyboard: kb, zoom200: zoom, perf, ...facts });
     await ctx.close();
     process.stdout.write(`${r.id}@${vp[0]} ${status} axe=${axe.length}\n`);
   }

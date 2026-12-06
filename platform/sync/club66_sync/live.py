@@ -288,7 +288,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         with h.db() as c:
             recent = c.execute("SELECT * FROM emergency_command ORDER BY created_at DESC LIMIT 8").fetchall()
         t = fresh_telemetry()
-        return h.render(request, "emergency.html", t=t, age=round(time.time() - state["at"], 1) if state["at"] else None,
+        return h.render(request, "emergency.html", t=t, request_sent=request.query_params.get("sent") == "1", age=round(time.time() - state["at"], 1) if state["at"] else None,
                         recent=recent)
 
     @app.post("/staff/emergency")
@@ -306,7 +306,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         if not h.staff_viewer(request):
             return JSONResponse({"error": "sign in"}, 403)
         with h.db() as c:
-            last = c.execute("SELECT op, created_at, acked_at, accepted, reason FROM emergency_command "
+            last = c.execute("SELECT op, created_at, acked_at, accepted, reason, "
+                             "extract(epoch FROM now() - created_at)::float AS age_s FROM emergency_command "
                              "ORDER BY created_at DESC LIMIT 1").fetchone()
         t = fresh_telemetry()
         return JSONResponse({"engine": bool(t), "age_s": round(time.time() - state["at"], 1) if state["at"] else None,

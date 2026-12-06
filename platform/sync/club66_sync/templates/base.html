@@ -180,6 +180,23 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 });
 </script>
+<script>
+  // Show every [data-utc] time in the visitor's own time zone as well, filled in as the page is read so the
+  // extra line is there at first paint (a slow phone paints the page in pieces; filling it at the end made content jump).
+  function c66Local(el) {
+    if (el.textContent) return;
+    var d = new Date(el.getAttribute('data-utc'));
+    if (isNaN(d)) return;
+    el.textContent = 'Your time: ' + d.toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  }
+  if (window.MutationObserver) {
+    window.c66Watch = new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) {
+      if (n.nodeType !== 1) return;
+      if (n.hasAttribute('data-utc')) c66Local(n);
+      n.querySelectorAll && n.querySelectorAll('[data-utc]').forEach(c66Local); }); }); });
+    c66Watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+</script>
 {% block head %}{% endblock %}
 </head>
 <body>
@@ -207,13 +224,8 @@ document.addEventListener('DOMContentLoaded', function () {
   <footer>CLUB66 &middot; club66.tv</footer>
 </div>
 <script>
-  // Show every [data-utc] time in the visitor's own time zone as well.
-  document.querySelectorAll('[data-utc]').forEach(function (el) {
-    var d = new Date(el.getAttribute('data-utc'));
-    if (isNaN(d)) return;
-    var s = d.toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-    el.textContent = 'Your time: ' + s;
-  });
+  document.querySelectorAll('[data-utc]').forEach(c66Local);
+  if (window.c66Watch) c66Watch.disconnect();
   var tz = document.querySelector('input[name=tz]');
   if (tz && !tz.value) { try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} }
 </script>
