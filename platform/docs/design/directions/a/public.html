@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Signal · Public on air</title>
+<link rel="stylesheet" href="system.css">
+<style>
+  body { width: 1440px; height: 900px; overflow: hidden; }
+  header { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; height: 72px; border-bottom: 1px solid var(--rule); padding-right: 40px; }
+  header .wm { margin-left: 32px; height: 40px; }
+  nav { display: flex; gap: 40px; padding-left: 56px; }
+  nav a { font-family: var(--mono); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); text-decoration: none; }
+  nav a.on { color: var(--ink); } nav a.on::before { content: '▸ '; color: var(--red); }
+  .clock { font-family: var(--mono); font-size: 22px; font-weight: 300; }
+  .clock small { font-size: 11px; color: var(--ink-3); letter-spacing: .14em; margin-left: 8px; }
+  main { display: grid; grid-template-columns: 96px 1fr 400px; height: 828px; }
+  .idx { border-right: 1px solid var(--rule); padding: 32px 0 0 32px; display: grid; align-content: start; gap: 344px; }
+  .stage { padding: 32px 40px 0 40px; border-right: 1px solid var(--rule); }
+  .frame { position: relative; width: 100%; aspect-ratio: 16/9; background: url('../media/still-interference.jpg') center/cover; }
+  .frame .st { position: absolute; left: 0; top: 0; background: #000; padding: 8px 12px; display: flex; gap: 16px; align-items: center; }
+  .frame .tc { position: absolute; right: 0; bottom: 0; background: #000; padding: 6px 12px; font-size: 12px; color: var(--ink-2); }
+  .bus { display: grid; grid-template-columns: 120px 1fr 200px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+  .bus .name { font-size: 34px; font-weight: 300; letter-spacing: -.01em; }
+  .bus .role { font-family: var(--mono); font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+  .bus .when { text-align: right; font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
+  .bar { height: 2px; background: var(--rule-2); margin-top: 10px; position: relative; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
+  aside { padding: 32px 32px 0; }
+  aside h2 { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; color: var(--ink-3); font-weight: 400; margin-bottom: 16px; }
+  .row { display: grid; grid-template-columns: 64px 28px 1fr; gap: 0 8px; padding: 10px 0; border-top: 1px solid var(--rule); font-size: 17px; }
+  .row .t { font-family: var(--mono); font-size: 13px; color: var(--ink-2); padding-top: 2px; }
+  .row .c { font-family: var(--mono); font-size: 11px; color: var(--ink-3); padding-top: 3px; }
+  .row.now { color: var(--ink); } .row.now .t { color: var(--red); }
+  .row.done { color: var(--ink-3); }
+  .row .sub { grid-column: 3; font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+  .foot { position: absolute; left: 1040px; bottom: 32px; width: 368px; display: flex; justify-content: space-between; }
+  .foot a { font-family: var(--mono); font-size: 12px; color: var(--ink); letter-spacing: .08em; text-decoration: none; border-bottom: 1px solid var(--rule-2); padding-bottom: 4px; }
+</style></head>
+<body>
+<header>
+  <img class="wm" src="../media/wordmark.png" alt="CLUB66">
+  <nav aria-label="Station"><a class="on" href="#">On air</a><a href="#">Programme</a><a href="#">Archive</a><a href="#">About</a></nav>
+  <div class="clock tc">20:14:08<small>PST · FRI 18 DEC</small></div>
+</header>
+<main>
+  <div class="idx"><span class="ch">TX<br>066</span></div>
+  <section class="stage">
+    <div class="frame" role="img" aria-label="Live picture: Lumen, live visuals">
+      <div class="st"><span class="onair">On air</span><span class="lab">Two Years · CLUB66 Friday Sessions</span></div>
+      <div class="tc">01:14:08 SINCE 19:00</div>
+    </div>
+    <div class="bus" style="margin-top:16px">
+      <span class="ch">01 SOUND</span>
+      <div><div class="name">Aïsha Devi</div><div class="role">LIVE AUDIO SET · EXPERIMENTAL, TRANCE</div><div class="bar"><i style="width:23%"></i></div></div>
+      <div class="when">20:00 → 21:00<br><span class="lab">46 MIN LEFT</span></div>
+    </div>
+    <div class="bus">
+      <span class="ch">02 PICTURE</span>
+      <div><div class="name">Lumen</div><div class="role">LIVE VISUALS · GENERATIVE, MONOCHROME</div><div class="bar"><i style="width:84%"></i></div></div>
+      <div class="when">19:00 → 20:30<br><span class="lab">16 MIN LEFT</span></div>
+    </div>
+  </section>
+  <aside>
+    <h2>TONIGHT · PST · <span style="color:var(--ink-2)">YOUR TIME: SAT 05:14 CET</span></h2>
+    <div class="row done"><span class="t">19:00</span><span class="c">01</span><span>Kerri Chandler</span></div>
+    <div class="row now"><span class="t">19:00</span><span class="c">02</span><span>Lumen<div class="sub">UNTIL 20:30</div></span></div>
+    <div class="row now"><span class="t">20:00</span><span class="c">01</span><span>Aïsha Devi<div class="sub">UNTIL 21:00</div></span></div>
+    <div class="row"><span class="t">20:30</span><span class="c">02</span><span>Studio Ojo de Agua<div class="sub">FILM GRAIN, WATER · TO 22:35</div></span></div>
+    <div class="row"><span class="t">21:00</span><span class="c">01</span><span>Ensemble Nocturne für Elektronische Klangforschung und Raumklang<div class="sub">RECORDED · AMBIENT, DRONE · TO 22:35</div></span></div>
+    <div class="row"><span class="t">22:35</span><span class="c">—</span><span style="color:var(--ink-2)">End of transmission</span></div>
+  </aside>
+</main>
+<div class="foot"><a href="#">Remind me next time ↗</a><a href="#">Share</a><a href="#">Calendar (.ics)</a></div>
+</body></html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>A · Signal · Artist home</title>
+<link rel="stylesheet" href="system.css">
+<style>
+  body { width: 390px; min-height: 844px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--rule); }
+  header .wm { height: 34px; }
+  .top { padding: 24px 20px 16px; }
+  .top h1 { font-size: 30px; font-weight: 300; line-height: 1.1; margin: 8px 0 4px; }
+  .seq { margin: 0 20px; border-top: 1px solid var(--rule); }
+  .step { display: grid; grid-template-columns: 44px 1fr; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  .step .n { font-family: var(--mono); font-size: 12px; color: var(--ink-3); padding-top: 3px; }
+  .step .t { font-size: 18px; }
+  .step .d { font-family: var(--mono); font-size: 11px; color: var(--ink-2); margin-top: 4px; letter-spacing: .04em; }
+  .step.done .t { color: var(--ink-2); } .step.done .n::after { content: ' ✓'; color: var(--green); }
+  .step.next { background: var(--panel); margin: 0 -20px; padding: 16px 20px; border-left: 2px solid var(--ink); }
+  .btn { display: flex; align-items: center; justify-content: center; height: 52px; margin-top: 14px; background: var(--ink); color: #000;
+         font-family: var(--mono); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+  .time { margin: 20px; padding: 16px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .time .v { font-family: var(--mono); font-size: 24px; font-weight: 300; }
+</style></head>
+<body>
+<header><img class="wm" src="../media/wordmark.png" alt="CLUB66"><span class="lab">Aïsha Devi</span></header>
+<div class="top">
+  <span class="lab">TX 066 · Two Years · Ch 01 Sound</span>
+  <h1>You're on at 20:00 Pacific.</h1>
+  <span class="lab pend">▲ Connection test not done yet</span>
+</div>
+<div class="time">
+  <div><span class="lab">Your time · Berlin</span><div class="v">05:00</div><span class="lab">Sat 19 Dec</span></div>
+  <div><span class="lab">Station · PST</span><div class="v">20:00</div><span class="lab">Fri 18 Dec · 60 min</span></div>
+</div>
+<div class="seq" aria-label="Your steps">
+  <div class="step done"><span class="n">01</span><div><div class="t">Email confirmed</div><div class="d">3 DEC</div></div></div>
+  <div class="step done"><span class="n">02</span><div><div class="t">Confirmed by CLUB66</div><div class="d">SLOT 20:00–21:00 PST</div></div></div>
+  <div class="step next"><span class="n">03</span><div><div class="t">Connection test</div><div class="d">OPEN ANY TIME BEFORE THU 17 DEC · 15 MIN</div>
+    <a class="btn" href="#">Open green room</a></div></div>
+  <div class="step"><span class="n">04</span><div><div class="t">Soundcheck</div><div class="d">FRI 18 DEC FROM 18:00 PST</div></div></div>
+  <div class="step"><span class="n">05</span><div><div class="t">On air</div><div class="d">20:00 PST · VISUALS: LUMEN, STUDIO OJO DE AGUA</div></div></div>
+</div>
+<p class="lab" style="margin:20px">Archive and publishing: not decided · change any time</p>
+</body></html>

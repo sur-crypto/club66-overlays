@@ -1,0 +1,23 @@
+/* Direction A · SIGNAL — the station as a transmission.
+   Grammar: channel numbers (01 SOUND, 02 PICTURE), timecode, hairline rules on an 8 px baseline, a left index column.
+   Type: IBM Plex Mono (time, labels, data) + IBM Plex Sans Condensed (names, headlines). OFL.
+   Colour: black field, phosphor white, two greys; signal red = on air only (always with ■ and the words ON AIR);
+   amber = pending / attention (with ▲ or words). No other colour. */
+@import url('../fonts.css');
+:root {
+  --bg: #000; --panel: #070707; --ink: #ededed; --ink-2: #a8a8a8; --ink-3: #6c6c6c; --rule: #262626; --rule-2: #3a3a3a;
+  --red: #ff3b30; --amber: #ffb340; --green: #5fd38a;
+  --mono: 'Plex Mono', ui-monospace, monospace; --cond: 'Plex Condensed', 'Arial Narrow', sans-serif;
+  --u: 8px;            /* baseline unit */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--ink); font-family: var(--cond); -webkit-font-smoothing: antialiased; }
+.mono, .tc, .lab { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.lab { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.tc { letter-spacing: .02em; }
+.rule { border-top: 1px solid var(--rule); }
+.ch { font-family: var(--mono); font-size: 11px; color: var(--ink-3); letter-spacing: .1em; }
+.onair { color: var(--red); font-family: var(--mono); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
+.onair::before { content: '■ '; }
+.pend { color: var(--amber); }
+.wm { height: 44px; display: block; }
