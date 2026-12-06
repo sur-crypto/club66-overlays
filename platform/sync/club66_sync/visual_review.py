@@ -15,6 +15,7 @@ from fastapi import Form, Request
 from fastapi.responses import RedirectResponse, Response
 
 ASSET = re.compile(r"^[a-z0-9-]{1,90}$")
+DISC_KEY = re.compile(r"^[a-z]+:[A-Za-z0-9_-]{4,40}$")
 
 
 def add_visual_review_routes(app, h) -> None:
@@ -58,13 +59,49 @@ def add_visual_review_routes(app, h) -> None:
                 "failed" if not r.get("photosensitive_safe") else "review"
         counts = {k: sum(1 for r in rows if state(r) == k) for k in ("review", "approved", "rejected", "failed")}
         counts["all"] = len(rows)
+        # Discovered: metadata only from creators' public channels. Never playable; shortlisting asks the creator.
+        disc = [d for d in (t or {}).get("visual_discovery") or [] if DISC_KEY.match(str(d.get("key", "")))]
+        with h.db() as c:
+            dec = {r["key"]: r for r in c.execute("SELECT * FROM visual_discovery_decision").fetchall()}
+        for d in disc:
+            d["decision"] = dec.get(d["key"])
+        counts["discovered"] = sum(1 for d in disc if not d["decision"])
         show = show if show in counts else "review"
         ql = q.strip().lower()[:80]
         shown = [r for r in rows if (show == "all" or state(r) == show) and
                  (not ql or any(ql in str(r.get(k) or "").lower() for k in ("title", "creator", "credit", "source", "item"))
                   or any(ql in d.lower() for d in r.get("descriptors") or []))]
-        return h.render(request, "visuals.html", rows=shown, all_rows=rows, pending=pending, have=have, engine=bool(t), msg=msg,
+        ql2 = q.strip().lower()
+        disc_shown = [d for d in disc if not ql2 or ql2 in (d.get("title") or "").lower() or ql2 in (d.get("source") or "").lower()]
+        disc_shown.sort(key=lambda d: (d["decision"] is not None, d.get("published") or ""), reverse=False)
+        return h.render(request, "visuals.html", disc=disc_shown, rows=shown, all_rows=rows, pending=pending, have=have, engine=bool(t), msg=msg,
                         show=show, q=q.strip(), counts=counts)
+
+    @app.post("/staff/visuals/discovery")
+    def discovery_decide(request: Request, csrf: str = Form(""), key: str = Form(""), decision: str = Form("")):
+        """Shortlist (ask the creator for a licence and delivery: a tracker task) or dismiss a discovered item."""
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        found = next((d for d in ((h.telemetry() or {}).get("visual_discovery") or []) if d.get("key") == key), None)
+        if not DISC_KEY.match(key) or decision not in ("shortlisted", "dismissed", "undo") or (decision != "undo" and not found):
+            return RedirectResponse("/staff/visuals?show=discovered", status_code=303)
+        with h.db() as c:
+            if decision == "undo":
+                c.execute("DELETE FROM visual_discovery_decision WHERE key = %s", (key,))
+                msg = "Back in the list"
+            else:
+                task = None
+                if decision == "shortlisted":
+                    task = c.execute("INSERT INTO staff_task (title, next_action, role, created_by) VALUES (%s, %s, 'visuals', %s) RETURNING id",
+                                     (f"Ask {found.get('source')} about “{(found.get('title') or '')[:90]}”"[:160],
+                                      "Ask the creator for a licence for online broadcast, and a delivery link; add it as an approved source",
+                                      v["email"])).fetchone()["id"]
+                c.execute("INSERT INTO visual_discovery_decision (key, decision, title, actor, task_id) VALUES (%s, %s, %s, %s, %s) "
+                          "ON CONFLICT (key) DO UPDATE SET decision = EXCLUDED.decision, actor = EXCLUDED.actor, task_id = coalesce(EXCLUDED.task_id, visual_discovery_decision.task_id), at = now()",
+                          (key, decision, (found.get("title") or "")[:200], v["email"], task))
+                msg = "Shortlisted: a task to ask the creator is in the tracker" if task else "Dismissed"
+        return RedirectResponse(f"/staff/visuals?show=discovered&msg={msg.replace(' ', '+')}", status_code=303)
 
     @app.get("/staff/visuals/preview/{aid}.jpg")
     def preview(request: Request, aid: str):

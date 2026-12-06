@@ -1098,6 +1098,16 @@ class Worker:
         except (OSError, ValueError):
             return {}
         out = {"visual_review": self._review_cache[1], "visual_review_acks": list(self._review_acks)[-50:]}
+        # Discovered candidates (metadata only, never media, never playable) for the portal's Discovered list.
+        try:
+            disc = json.loads((lib.parent / "discovery.json").read_text()).get("candidates", {})
+            out["visual_discovery"] = [{"key": k, "source": d.get("source"), "title": (d.get("title") or "")[:200],
+                                        "published": d.get("published"), "preview": d.get("preview")}
+                                       for k, d in list(disc.items())[:300]
+                                       if re.fullmatch(r"[a-z]+:[A-Za-z0-9_-]{4,40}", k)
+                                       and str(d.get("preview", "")).startswith("https://www.youtube.com/watch?v=")]
+        except (OSError, ValueError, AttributeError):
+            pass
         want = [x for x in self._previews_wanted if re.fullmatch(r"[a-z0-9-]{1,90}", x)][:3]   # a few per report
         if want:
             import base64

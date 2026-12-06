@@ -25,6 +25,9 @@
   .bulk { position:sticky; top:0; z-index:5; display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 0; background:var(--bg); border-bottom:1px solid var(--line); margin-bottom:14px; }
   .vc .pick { display:flex; gap:10px; align-items:center; min-height:44px; cursor:pointer; color:var(--ink-2); font-size:14px; }
   .vc.sel { border-color:var(--ink); }
+  .disc { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+  .disc li { display:flex; justify-content:space-between; gap:16px; align-items:center; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid var(--line); }
+  .disc li > div { display:grid; gap:2px; } .disc .t { color:var(--ink); font-size:13px; } .disc li.dismissed .t { color:var(--ink-3); }
 </style>
 {% endblock %}
 {% block body %}
@@ -37,7 +40,7 @@
 {% set back = '?show=' ~ show ~ ('&q=' ~ q if q else '') %}
 <form class="vf" method="get" action="/staff/visuals" role="search" aria-label="Filter clips">
   <div class="seg" role="group" aria-label="Show">
-    {% for k, label in [('review', 'To review'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('failed', 'Failed flash check'), ('all', 'All')] %}
+    {% for k, label in [('review', 'To review'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('failed', 'Failed flash check'), ('all', 'All'), ('discovered', 'Discovered')] %}
     <a href="?show={{ k }}{% if q %}&amp;q={{ q | urlencode }}{% endif %}"{% if show == k %} aria-current="true"{% endif %}>{{ label }} <b>{{ counts[k] }}</b></a>{% endfor %}
   </div>
   <input type="hidden" name="show" value="{{ show }}">
@@ -46,6 +49,28 @@
   <button class="btn sm ghost" type="submit">Search</button>
 </form>
 
+{% if show == 'discovered' %}
+<p class="small">Found on creators' public channels: titles and links only. Nothing here is downloaded, cached or playable.
+  Shortlisting puts a task in the tracker to ask the creator for a licence for online broadcast and a delivery; if they agree,
+  it comes in through acquisition and the flash check like any other clip.</p>
+<ol class="disc">
+{% for d in disc %}
+  <li class="{{ d.decision.decision if d.decision else '' }}">
+    <div><span class="t">{{ d.title }}</span>
+      <span class="small">{{ d.source }}{% if d.published %} · <span class="date">{{ d.published[:10] }}</span>{% endif %} ·
+        <a href="{{ d.preview }}" target="_blank" rel="noopener noreferrer">Watch on YouTube<span class="ext"><span class="sr">(opens in a new tab)</span></span></a></span></div>
+    <form method="post" action="/staff/visuals/discovery" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ d.key }}">
+      {% if d.decision %}<span class="status">{{ 'Shortlisted · asking the creator' if d.decision.decision == 'shortlisted' else 'Dismissed' }}</span>
+        <button class="btn sm ghost" name="decision" value="undo" type="submit">Undo</button>
+      {% else %}<button class="btn sm" name="decision" value="shortlisted" type="submit">Ask the creator</button>
+        <button class="btn sm ghost" name="decision" value="dismissed" type="submit">Not for us</button>{% endif %}
+    </form>
+  </li>
+{% else %}
+  <li class="small">Nothing discovered{{ '' if engine else ' (engine not reporting)' }}. Discovery needs a YouTube Data API key in Secret Manager.</li>
+{% endfor %}
+</ol>
+{% else %}
 <form id="bulk" method="post" action="/staff/visuals" class="bulk" aria-label="Several clips at once">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}">
   <span class="small" id="picked" aria-live="polite">Choose clips to approve or reject several at once.</span>
@@ -83,9 +108,11 @@
   <p class="small">{% if q %}No clips match “{{ q }}”.{% elif not all_rows %}No acquired clips reported{{ '' if engine else ' (engine not reporting)' }}.{% else %}Nothing here. <a href="?show=all">See all clips</a>{% endif %}</p>
 {% endfor %}
 </div>
+{% endif %}
 <script>
   (function () {
     var boxes = [].slice.call(document.querySelectorAll('input[name=pick]')), btns = document.querySelectorAll('[data-needs-pick]'), out = document.getElementById('picked');
+    if (!out) return;                         // the Discovered list has no multi-select
     function upd() { var n = boxes.filter(function (b) { b.closest('.vc').classList.toggle('sel', b.checked); return b.checked; }).length;
       btns.forEach(function (b) { b.disabled = !n; });
       out.textContent = n ? n + ' chosen' : 'Choose clips to approve or reject several at once.'; }

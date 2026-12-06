@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -1524,3 +1524,29 @@ def test_event_studio_graphics_take_and_rollback(env):
                                      "intermission": "y", "accent": "ink", "auto_card_s": "20"})
     s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": "3", "action": "take"})
     assert rows(pg, "SELECT graphics_revision FROM event WHERE slug = '2026-12-18'")[0]["graphics_revision"] == 1
+
+
+def test_discovered_visuals_are_never_playable_and_shortlisting_asks_the_creator(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    disc = [{"key": "youtube:abcDEF12345", "source": "beeple", "title": "Everydays 4000", "published": "2026-11-30T10:00:00Z",
+             "preview": "https://www.youtube.com/watch?v=abcDEF12345"},
+            {"key": "youtube:zzzZZZ99999", "source": "beeple", "title": "Spiral", "published": "2026-10-01T10:00:00Z",
+             "preview": "https://www.youtube.com/watch?v=zzzZZZ99999"}]
+    telemetry(client, {"visual_review": [], "visual_discovery": disc})
+    page = s.get("/staff/visuals").text
+    assert "Discovered <b>2</b>" in page
+    d = s.get("/staff/visuals?show=discovered").text
+    assert "Everydays 4000" in d and "Watch on YouTube" in d and "nothing here is downloaded".lower() in d.lower()
+    assert 'name="decision" value="approve"' not in d                     # nothing to approve or play
+    tok = csrf(s, "/staff/visuals?show=discovered")
+    s.post("/staff/visuals/discovery", data={"csrf": tok, "key": "youtube:abcDEF12345", "decision": "shortlisted"})
+    s.post("/staff/visuals/discovery", data={"csrf": tok, "key": "youtube:zzzZZZ99999", "decision": "dismissed"})
+    t = rows(pg, "SELECT title, role FROM staff_task WHERE milestone IS NULL")
+    assert len(t) == 1 and "Everydays 4000" in t[0]["title"] and t[0]["role"] == "visuals"
+    assert "Discovered <b>0</b>" in s.get("/staff/visuals").text
+    s.post("/staff/visuals/discovery", data={"csrf": tok, "key": "youtube:zzzZZZ99999", "decision": "undo"})
+    assert "Discovered <b>1</b>" in s.get("/staff/visuals").text
+    # An item the engine never reported cannot be decided.
+    s.post("/staff/visuals/discovery", data={"csrf": tok, "key": "youtube:notreported1", "decision": "shortlisted"})
+    assert len(rows(pg, "SELECT key FROM visual_discovery_decision")) == 1
