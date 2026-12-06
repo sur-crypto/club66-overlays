@@ -69,11 +69,18 @@ try:
               ("graphic_off", None, "card:file:a"), ("visual_collection", None, "calm"), ("visual_mode", None, "curated"), ("select_video", "visual:player", None),
               ("visual_skip", None, None), ("preview_source", "file:b", None), ("take_preview", None, None),
               ("select_audio", "file:a", None), ("select_video", "visual:player", None), ("take_source", "station:loop", None)]
+    groups = {"visuals": {"visual_collection", "visual_mode", "select_video", "visual_skip", "set_mode", "take_source"},
+              "recorded": {"preview_source", "take_preview", "select_audio", "take_source", "set_mode"},
+              "graphics": {"set_artist", "graphic_on", "graphic_off", "set_mode"}}
+    if os.environ.get("SOAK_ONLY") in groups:          # bisecting: repeat one area of the show only
+        script = [x for x in script if x[0] in groups[os.environ["SOAK_ONLY"]]]
     while time.time() < end and eng.poll() is None:
         st = json.loads(urllib.request.urlopen(E + "/state", timeout=5).read())
         rss, threads, fds = proc(eng.pid)
         samples.append({"t": round(time.time() - start), "fps": st["programme"]["fps"], "cpu": st["programme"]["cpu_cores"],
                         "rss_mb": round(rss, 1), "threads": threads, "fds": fds, "alerts": [a["key"] for a in st.get("alerts") or []]})
+        if os.environ.get("SOAK_IDLE"):        # baseline: the engine running with no commands at all
+            time.sleep(10); (WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals})); continue
         op, source, value = script[step % len(script)]; step += 1
         r = cmd(op, source, value)
         if not r.get("accepted") and r.get("reason") not in ("output stopped: explicit authorized RESUME required",):
@@ -88,13 +95,15 @@ finally:
 fps = [s["fps"] for s in samples if s["fps"] is not None]
 warm = [s for s in samples if s["t"] >= 300] or samples                    # after five minutes
 hours = max((warm[-1]["t"] - warm[0]["t"]) / 3600, 1e-6)
-growth = (warm[-1]["rss_mb"] - warm[0]["rss_mb"]) / hours
+xs = [s_["t"] / 3600 for s_ in warm]; ys = [s_["rss_mb"] for s_ in warm]
+mx, my = statistics.mean(xs), statistics.mean(ys)
+growth = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / max(sum((x - mx) ** 2 for x in xs), 1e-9)   # trend, MB/hour
 good = sum(1 for f in fps if f >= 29) / max(len(fps), 1)
 fd_growth = warm[-1]["fds"] - warm[0]["fds"]; th_growth = warm[-1]["threads"] - warm[0]["threads"]
 checks = [
     ("engine alive for the whole run", alive),
     (f"29+ fps in {good:.1%} of {len(fps)} samples (need 99 %); min {min(fps):.1f}, mean {statistics.mean(fps):.1f}", good >= 0.99),
-    (f"memory {warm[0]['rss_mb']:.0f} -> {warm[-1]['rss_mb']:.0f} MB after warm-up: {growth:+.0f} MB/hour (limit 60)", growth < 60),
+    (f"memory {warm[0]['rss_mb']:.0f} -> {warm[-1]['rss_mb']:.0f} MB after warm-up; trend {growth:+.0f} MB/hour (limit 60)", growth < 60),
     (f"file descriptors {warm[0]['fds']} -> {warm[-1]['fds']} (no steady growth)", fd_growth <= 8),
     (f"threads {warm[0]['threads']} -> {warm[-1]['threads']} (no steady growth)", th_growth <= 8),
     (f"{len(refusals)} unexpected command refusals" + (f": {refusals[:3]}" if refusals else ""), not refusals),
