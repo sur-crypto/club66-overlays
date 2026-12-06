@@ -348,7 +348,9 @@ def file_source(sid: str, path: str, kind: str = "file", label: str | None = Non
         f"d. ! video/x-raw ! queue ! identity name=vtap ! {v} "
         f"d. ! audio/x-raw ! queue ! identity name=atap ! {a}"
     )
-    return Source(sid, desc, kind, label or sid.split(":", 1)[-1], loop_file=True)
+    src = Source(sid, desc, kind, label or sid.split(":", 1)[-1], loop_file=True)
+    src.file_path = path                     # for loudness measurement
+    return src
 
 
 class RecordedSource(Source):
@@ -362,6 +364,7 @@ class RecordedSource(Source):
 
     def __init__(self, sid: str, path: str, label: str):
         from gi.repository import GstPbutils
+        self.file_path = path
         uri = Path(path).resolve().as_uri()
         try:
             info = GstPbutils.Discoverer.new(10 * Gst.SECOND).discover_uri(uri)
@@ -520,7 +523,13 @@ class Programme:
     """The persistent output pipeline."""
 
     def __init__(self, vchannels: list[str], achannels: list[str], output: str,
-                 graphics: list[Graphic], preset: str, safe_stream: bool = False):
+                 graphics: list[Graphic], preset: str, safe_stream: bool = False,
+                 video_kbps: int = 4500, audio_kbps: int = 160):
+        from .loudness import Leveller
+        self.leveller = Leveller()
+        self.loudness_of = lambda channel: None     # set by the worker: measured (LUFS, peak) of a file input
+        self._abus = None                           # audio bus the pipeline is set to (after any fade)
+        self._fade_to = None
         self.frames = 0
         self.level_db: list[float] = []
         self.peak_db: list[float] = []
@@ -575,12 +584,14 @@ class Programme:
             f"videotestsrc is-live=true pattern=black ! video/x-raw,format=AYUV,width=16,height=16,framerate={FPS}/1 ! comp.sink_0 "
             f"compositor name=comp background=black ! videoconvert ! {VIDEO_CAPS},format=I420 ! tee name=pt "
             f"pt. ! queue ! identity name=ftap ! "
-            f"x264enc name=enc bitrate=4500 speed-preset={preset} tune=zerolatency key-int-max={FPS * 2} "
-            f"option-string=\"nal-hrd=cbr:vbv-maxrate=4500:vbv-bufsize=4500:scenecut=0\" ! "
+            f"x264enc name=enc bitrate={video_kbps} speed-preset={preset} tune=zerolatency key-int-max={FPS * 2} "
+            f"option-string=\"nal-hrd=cbr:vbv-maxrate={video_kbps}:vbv-bufsize={video_kbps}:scenecut=0\" ! "
             f"video/x-h264,profile=main ! h264parse ! queue ! mux. "
             f"pt. ! {_jpeg_branch('pview', 5, 960, 540, 80)} "
+            # Loudness: measured before the gain (prelevel), levelled by gain only (pgain), switches faded (pfade).
             f"input-selector name=asel sync-streams=false cache-buffers=false ! audioconvert ! audioresample ! "
-            f"{AUDIO_CAPS} ! level name=meter interval=100000000 ! audioconvert ! avenc_aac bitrate=160000 ! "
+            f"{AUDIO_CAPS} ! level name=prelevel interval=100000000 ! volume name=pgain ! volume name=pfade ! "
+            f"level name=meter interval=100000000 ! audioconvert ! avenc_aac bitrate={audio_kbps * 1000} ! "
             f"aacparse ! queue ! mux. "
             f"flvmux name=mux streamable=true ! valve name=gate drop=false ! {sink} "
             f"{vbranches}{abranches}{layers}{safe}"
@@ -588,6 +599,8 @@ class Programme:
         self.pipeline = Gst.parse_launch(desc)
         self.vsel = self.pipeline.get_by_name("vsel")
         self.asel = self.pipeline.get_by_name("asel")
+        self.pgain = self.pipeline.get_by_name("pgain")
+        self.pfade = self.pipeline.get_by_name("pfade")
         self.gate = self.pipeline.get_by_name("gate")
         comp = self.pipeline.get_by_name("comp")
         # Explicit stacking: base 0, programme 1, graphics 2.. (default order follows pad creation).
@@ -631,6 +644,17 @@ class Programme:
         return Gst.PadProbeReturn.OK
 
     def _on_message(self, bus, msg):
+        if msg.type == Gst.MessageType.ELEMENT and msg.get_structure().get_name() == "level" \
+                and msg.src.get_name() == "prelevel":
+            st = msg.get_structure().to_string()
+            vals = {}
+            for key in ("rms", "peak"):
+                m = re.search(key + r"=\([A-Za-z]+\)[<{]([^>}]*)[>}]", st)
+                if m:
+                    vals[key] = max(float(x) for x in m.group(1).split(","))
+            if "rms" in vals and "peak" in vals:
+                self._set_gain(self.leveller.measure(max(vals["rms"], -100.0), max(vals["peak"], -100.0), time.monotonic()))
+            return
         if msg.type == Gst.MessageType.ELEMENT and msg.get_structure().get_name() == "level":
             s = msg.get_structure().to_string()
             for key, attr in (("rms", "level_db"), ("peak", "peak_db")):
@@ -645,10 +669,46 @@ class Programme:
             w, _ = msg.parse_warning()
             log.warning("programme warning: %s", w.message)
 
+    def _set_gain(self, db: float) -> None:
+        self.pgain.set_property("volume", 10 ** (db / 20))
+
+    def _switch_audio(self, bus: str, immediate: bool = False) -> None:
+        """Change the sound source with a short fade: 40 ms down, switch, 150 ms up. The new source's gain is set
+        in the silent moment. A stop or an emergency switch is immediate."""
+        if bus == self._abus or bus == self._fade_to:
+            return
+        def switch():
+            self.asel.set_property("active-pad", self.apads[bus])
+            self._abus, self._fade_to = bus, None
+            src_off = bus == SAFE_AUDIO
+            self._set_gain(self.leveller.switch(bus, self.loudness_of(bus), off=src_off))
+        if immediate or self._abus is None:
+            self.pfade.set_property("volume", 1.0)
+            return switch()
+        self._fade_to = bus
+        steps_down, steps_up = 4, 15
+        def down(i=[0]):
+            if self._fade_to != bus:            # superseded by a newer switch
+                return False
+            i[0] += 1
+            self.pfade.set_property("volume", max(0.0, 1 - i[0] / steps_down))
+            if i[0] >= steps_down:
+                switch()
+                GLib.timeout_add(10, up)
+                return False
+            return True
+        def up(j=[0]):
+            if self._abus != bus:
+                return False
+            j[0] += 1
+            self.pfade.set_property("volume", min(1.0, j[0] / steps_up))
+            return j[0] < steps_up
+        GLib.timeout_add(10, down)
+
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
         self.vsel.set_property("active-pad", self.vpads[state.video_bus])
-        self.asel.set_property("active-pad", self.apads[state.audio_bus])
+        self._switch_audio(state.audio_bus, immediate=state.output is not Output.ON)
         # Graphics never sit on the safe slate or on full-screen station screens.
         over_programme = (state.output is Output.ON and state.video_bus != SAFE_VIDEO
                           and not state.video_bus.startswith("station:"))
@@ -920,7 +980,7 @@ class Worker:
                  auto_card_s: int = 20, state_dir: Path | None = None, visuals: Path | None = None,
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
                  portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
-                 archive_dir: Path | None = None):
+                 archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 160):
         self.player = VisualPlayer()
         sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
@@ -961,7 +1021,15 @@ class Worker:
         self.engine = Engine(purge_buffer=self._purge, audit=self._audit)
         self.programme = Programme([s.video_channel for s in sources if s.has_video],
                                    [s.audio_channel for s in sources if s.has_audio], output, graphics, preset,
-                                   safe_stream=delay_s > 0)
+                                   safe_stream=delay_s > 0, video_kbps=video_kbps, audio_kbps=audio_kbps)
+        # File inputs (recorded sets, station clips) are measured once (EBU R128) so taking one sets its level at once.
+        from .loudness import measure_in_background
+        self._loudness: dict[str, tuple[float, float]] = {}
+        for s_ in sources:
+            path = getattr(s_, "path", None) or getattr(s_, "file_path", None)
+            if s_.kind in ("file", "station") and path and s_.has_audio:
+                measure_in_background(str(path), lambda r, ch=s_.audio_channel: r and self._loudness.__setitem__(ch, r))
+        self.programme.loudness_of = lambda ch: self._loudness.get(ch)
         self.operator_token = operator_token
         self.audio_fallback = audio_fallback
         self.assets = assets
@@ -1766,6 +1834,8 @@ class Worker:
                 "cpu_cores": round(cpu, 2) if cpu is not None else None,
                 "cpu_count": os.cpu_count(),
                 "audio_rms_db": self.programme.level_db,
+                "loudness": {**self.programme.leveller.status(),
+                             "measured_files": {ch: {"lufs": round(l, 1), "peak": round(p_, 1)} for ch, (l, p_) in self._loudness.items()}},
                 "audio_peak_db": self.programme.peak_db,
                 "destination": self.destination,
                 "output": self.relay.status() if self.relay else None,
@@ -2046,6 +2116,28 @@ def _handler(worker: Worker):
                     return self._send(409, {"error": "on air: take something else first"})
                 GLib.idle_add(lambda: (src.cue(), False)[1])
                 return self._send(200, {"ok": True})
+            if self.path.startswith("/source/") and self.path.endswith("/trim"):
+                # Operator level trim for one input, on top of the automatic levelling (-12..+12 dB). Audited.
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                sid = urllib.parse.unquote(self.path[len("/source/"):-len("/trim")])
+                src = worker.sources.get(sid)
+                if src is None or not src.has_audio:
+                    return self._send(404, {"error": "no such sound input"})
+                try:
+                    db = max(-12.0, min(12.0, float(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")["db"])))
+                except (KeyError, ValueError, TypeError):
+                    return self._send(400, {"error": "give db, -12 to 12"})
+                ch = src.audio_channel
+                def apply_trim():
+                    lv = worker.programme.leveller
+                    lv.trim[ch] = db
+                    if worker.programme._abus == ch:        # on air now: re-level with the new trim
+                        worker.programme._set_gain(lv.switch(ch, worker._loudness.get(ch)) if lv.mode != "auto" else lv.gain)
+                    worker.audit.append({"at": time.time(), "op": "trim", "origin": "operator", "actor": "console", "source": sid, "value": db, "accepted": True, "reason": ""})
+                    return False
+                GLib.idle_add(apply_trim)
+                return self._send(200, {"ok": True, "trim_db": db})
             if self.path != "/command":
                 return self._send(404, {"error": "not found"})
             try:
@@ -2116,6 +2208,12 @@ def main(argv=None):
     p.add_argument("--overlay", help="transparent 1920x1080 PNG always shown over programme video")
     p.add_argument("--port", type=int, default=8700)
     p.add_argument("--preset", default="veryfast", help="x264 speed preset")
+    p.add_argument("--video-kbps", type=int, default=int(os.environ.get("CLUB66_VIDEO_KBPS", "4500")),
+                   help="programme video bitrate, CBR (Twitch allows up to 6000)")
+    p.add_argument("--audio-kbps", type=int, default=int(os.environ.get("CLUB66_AUDIO_KBPS", "160")),
+                   help="programme AAC bitrate (Twitch allows up to 320)")
+    p.add_argument("--srt-latency-ms", type=int, default=int(os.environ.get("CLUB66_SRT_LATENCY_MS", "1500")),
+                   help="SRT receive latency for remote artists; more absorbs internet packet loss (the safety delay hides it)")
     p.add_argument("--card-sub", default=os.environ.get("CLUB66_CARD_SUB", DEFAULT_CARD_SUB),
                    help="small line under the artist name on Now Playing cards")
     p.add_argument("--auto-card-seconds", type=int, default=int(os.environ.get("CLUB66_AUTO_CARD_SECONDS", "20")),
@@ -2162,10 +2260,10 @@ def main(argv=None):
     sources = [safe_source(slate), *stations]
     for spec in args.srt:
         name, port = spec.split("=", 1)
-        sources.append(srt_source(f"live/{name}", int(port), passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE")))
+        sources.append(srt_source(f"live/{name}", int(port), latency_ms=args.srt_latency_ms, passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE")))
     for spec in args.srt_vj:
         name, _, port = spec.partition("=")
-        sources.append(srt_source(f"live/{name}", int(port), passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE"),
+        sources.append(srt_source(f"live/{name}", int(port), latency_ms=args.srt_latency_ms, passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE"),
                                   picture_only=True))
     for spec in args.file:
         name, path = spec.split("=", 1)
@@ -2182,7 +2280,8 @@ def main(argv=None):
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
            link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds),
-           archive_dir=Path(args.archive_dir) if args.archive_dir else None).run(args.port)
+           archive_dir=Path(args.archive_dir) if args.archive_dir else None,
+           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps).run(args.port)
 
 
 def destination_id(output: str) -> str:

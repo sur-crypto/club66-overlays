@@ -133,7 +133,8 @@ dec = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-map", "0:v", "-
                      capture_output=True, text=True)
 # Decoding errors only: ffmpeg's null output also warns when it rounds frames into its own
 # frame-rate time units (it does so for recordings without the delay too); that is not the stream.
-errors = [l for l in dec.stderr.splitlines() if l.strip() and "non monotonically increasing dts to muxer" not in l]
+errors = [l for l in dec.stderr.splitlines() if l.strip() and "non monotonically increasing dts to muxer" not in l
+          and "Last message repeated" not in l]          # ffmpeg folding a repeat of that same warning
 check("output decodes cleanly", dec.returncode == 0 and not errors, errors[:3])
 pk = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "packet=dts", "-of", "csv=p=0", str(out)],
                     capture_output=True, text=True).stdout.split()

@@ -32,6 +32,7 @@ T−2 connection tests · T−1 rehearsal and go / no-go · Show · T+1 archive 
 | 15:10 | Second operator opens the Emergency page on a phone | "Engine: reporting" |
 | 15:15 | Check Programme (Staff → Programme): both lanes, right times; Master Control mode **Auto** | Programme clock shows the evening |
 | 15:20 | Check the safety delay and recording in Master Control | Delay 15 s; Recording on |
+| 15:25 | `c66 level` | Every recorded set measured (LUFS and peak listed) |
 | 17:00 | Live artists' connection window opens (two hours before) | Staff → Signups → Live tonight: "receiving" per artist |
 | 17:00–18:15 | Connection tests; mark each soundcheck | Tracker "Connection tests" ticks itself when all pass |
 | 18:30 | **Go / no-go** (director), below | Decision written in the tracker |
@@ -64,6 +65,7 @@ First action within 10 seconds. The engine already does the automatic part (show
 | An artist's signal drops | Falls back to the slate and silence within about 3 s | Cue them "connect"; meanwhile take the station loop or visuals |
 | "Frozen picture" in the strip | Nothing (could be intended) | Keep the sound; put **visuals** on the picture |
 | "No sound" in the strip | Nothing (could be intended silence) | Check the artist's level; take the station loop if it's a fault |
+| One set much louder or quieter than the last | Recorded sets are set to −14 LUFS when taken; live inputs are levelled slowly (gain only, peaks kept under −1 dBFS) | If it still sounds off, **Level − / +** under the monitors (1 dB steps), or `c66 trim <input> <dB>` |
 | "Not connected to Twitch" | Reconnects up to 10 times | After that, press **Reconnect**. The programme keeps running. |
 | Master Control stops responding | — | Second operator: Emergency page. Then `c66-log` in Cloud Shell. |
 | The engine crashed | systemd restarts it on the slate; a Stop stays stopped and a killed source stays killed | Check Master Control; take the next source again |

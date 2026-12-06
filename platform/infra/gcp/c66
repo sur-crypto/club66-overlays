@@ -21,6 +21,8 @@
 #   c66 archive-upload         move finished recordings to the private archive bucket (not while recording)
 #   c66 dump                   safety delay: replace what viewers have not seen yet with the slate
 #   c66 cue file:<name>        recorded set back to its start (not while on air); taking it plays it from the top
+#   c66 level                  programme loudness: automatic gain, trim, measured files
+#   c66 trim <source> <dB>     level trim for one input, -12..12 (e.g. c66 trim live/artist-a -2)
 #   c66 audit                  command log
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -142,5 +144,11 @@ t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/source/"+urllib.par
 try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
 except urllib.error.HTTPError as e: b=json.loads(e.read())
 print("OK  cued from the start" if b.get("ok") else "REFUSED  " + b.get("error", ""))' "$url" "$2" ;;
+  trim) club66_secret club66-operator-token | python3 -c 'import json,sys,urllib.request,urllib.parse
+t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/source/"+urllib.parse.quote(sys.argv[2], safe="")+"/trim", data=json.dumps({"db": float(sys.argv[3])}).encode(), method="POST", headers={"Authorization":"Bearer "+t, "Content-Type":"application/json"})
+try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
+except urllib.error.HTTPError as e: b=json.loads(e.read())
+print("OK  trim %+.0f dB" % b["trim_db"] if b.get("ok") else "REFUSED  " + b.get("error", ""))' "$url" "$2" "${3:-0}" ;;
+  level) curl -sf "$url/state" | python3 -c 'import json,sys; L=json.load(sys.stdin)["programme"].get("loudness") or {}; print(json.dumps(L, indent=2))' ;;
   *) sed -n '2,24p' "$0"; exit 2 ;;
 esac

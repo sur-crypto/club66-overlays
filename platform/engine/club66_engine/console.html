@@ -104,6 +104,7 @@
   .now { display: flex; gap: 28px; padding: 0 16px 16px; flex-wrap: wrap; }
   .now div { min-width: 0; }
   .now .v { font-size: 15px; letter-spacing: 0.04em; margin-top: 3px; }
+  .now .lvl { display: flex; gap: 8px; align-items: center; } .btn.trim { min-height: 32px; min-width: 32px; padding: 0 8px; font-size: 15px; }
 
   /* Safety delay */
   .delayrow { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; padding: 0 16px 16px; align-items: start; }
@@ -347,6 +348,9 @@
     <div class="now">
       <div><div class="label">Picture</div><div class="v" id="now-v">—</div></div>
       <div><div class="label">Sound</div><div class="v" id="now-a">—</div></div>
+      <div><div class="label">Level</div><div class="v lvl"><span id="now-lvl">—</span>
+        <button class="btn trim" id="trim-down" title="Trim this input down 1 dB" aria-label="Trim the sound input down 1 dB">−</button>
+        <button class="btn trim" id="trim-up" title="Trim this input up 1 dB" aria-label="Trim the sound input up 1 dB">+</button></div></div>
       <div><div class="label">Graphics</div><div class="v" id="now-g">None</div></div>
     </div>
   </section>
@@ -473,7 +477,7 @@ const C66 = __C66_BOOT__;
 const $ = (id) => document.getElementById(id);
 let S = null, lastOk = 0, cards = {};
 
-const OPS = { take_source: 'Take', take_preview: 'Take', preview_source: 'Preview', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
+const OPS = { trim: 'Level trim', take_source: 'Take', take_preview: 'Take', preview_source: 'Preview', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
   kill_source: 'Kill', reauthorize_source: 'Allow again', stop_all_output: 'Stop all output', resume: 'Resume',
   dump_delay: 'Dump', set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name',
   visual_mode: 'Visuals mode', visual_collection: 'Collection', visual_hold: 'Hold visuals', visual_release: 'Release visuals',
@@ -587,6 +591,20 @@ function renderPreview(e, stopped) {
   $('pv-empty').textContent = s ? 'No picture from this source' : 'Choose a source below to preview it (keys 1–9)';
   $('pv-img').style.display = s && s.thumb ? '' : 'none';
 }
+async function trim(step) {
+  const src = sourceOf(S.engine.audio_bus), cur = (S.programme.loudness && S.programme.loudness.trim_db) || 0;
+  const c = { op: 'trim', source: src, value: cur + step, at: Date.now(), state: 'sending' };
+  CMDS.push(c); showCmds();
+  try {
+    const r = await fetch('/source/' + encodeURIComponent(src) + '/trim', { method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + C66.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ db: cur + step }) });
+    const b = await r.json(); c.done = Date.now(); c.state = b.ok ? 'confirmed' : 'refused'; c.reason = b.error;
+  } catch (e) { c.state = 'failed'; }
+  showCmds(); refresh();
+}
+$('trim-down').onclick = () => trim(-1);
+$('trim-up').onclick = () => trim(1);
+
 function previewBusLoop() {
   // About 8 pictures a second from the preview bus; one request at a time, so a slow tunnel never piles up.
   if (document.hidden || !PV) return setTimeout(previewBusLoop, 300);
@@ -729,6 +747,12 @@ function render() {
   $('screen').classList.toggle('onair', !stopped);
   const tag = $('pgm-tag'); tag.className = 'tag' + (stopped ? ' off' : ''); tag.textContent = stopped ? 'Stopped' : 'On air';
   $('now-v').textContent = label(e.video_bus); $('now-a').textContent = label(e.audio_bus);
+  // Loudness: what the engine reports (gain only; "set" for a measured file, "auto" while levelling a live input).
+  const L = p.loudness;
+  const lt = !L ? '—' : L.mode === 'off' ? 'off (slate)' : `${L.mode === 'fixed' ? 'set' : 'auto'} ${L.gain_db >= 0 ? '+' : ''}${L.gain_db.toFixed(1)} dB` +
+    (L.trim_db ? ` · trim ${L.trim_db > 0 ? '+' : ''}${L.trim_db} dB` : '');
+  if ($('now-lvl').textContent !== lt) $('now-lvl').textContent = lt;
+  $('trim-down').disabled = $('trim-up').disabled = !L || L.mode === 'off' || stopped;
   const names = Object.fromEntries(S.graphics.map(g => [g.id, g.label]));
   $('now-g').textContent = e.graphics.length ? e.graphics.map(g => names[g] || g).join(', ') : 'None';
 
