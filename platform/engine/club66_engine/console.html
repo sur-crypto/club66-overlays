@@ -711,7 +711,8 @@ function render() {
   const pd = $('p-dest'), dest = p.destination || '';
   const o = p.output, down = o && !stopped && o.state !== 'connected';
   pd.className = 'pill ' + (down ? 'lost' : /LIVE/.test(dest) ? 'live' : /test/.test(dest) ? 'test' : '');
-  pd.lastElementChild.textContent = (dest || 'No destination') + (down ? (o.state === 'failed' ? ' · not connected' : o.state === 'connecting' ? ' · connecting' : ` · reconnecting ${o.attempts}/${o.max_attempts}`) : '');
+  pd.lastElementChild.textContent = (dest || 'No destination') + (down ? (o.state === 'failed' ? ' · not connected' : o.state === 'connecting' ? ' · connecting' : ` · reconnecting ${o.attempts}/${o.max_attempts}`) :
+    (o && o.sent_kbps ? ` · ${(o.sent_kbps / 1000).toFixed(1)} Mb/s` + (o.backlog_s > 0.5 ? ` · backlog ${o.backlog_s.toFixed(1)} s` : '') : ''));
   const conds = [];
   if (stopped) conds.push({ level: 'critical', t: 'Output stopped', m: 'Nothing is being sent. Resume brings the output back on the safe slate.' });
   if (o && o.state === 'failed' && !stopped) conds.push({ level: 'critical', reconnect: true, t: 'Not connected to ' + (dest.split(' ')[0] || 'the destination'),
@@ -720,7 +721,7 @@ function render() {
   $('m-perf').textContent = [p.fps != null ? p.fps.toFixed(1) + ' fps' : '', cpu].filter(Boolean).join(' · ');
 
   // Alerts: words and symbols, not colour alone
-  const AL = { frozen_picture: 'Frozen picture', dead_air: 'No sound', output_lost: 'Not connected' };
+  const AL = { frozen_picture: 'Frozen picture', dead_air: 'No sound', output_lost: 'Not connected', uplink_slow: 'Uplink behind' };
   for (const a of S.alerts || []) conds.push({ level: a.level === 'critical' ? 'critical' : 'warning', t: AL[a.kind] || a.kind, m: a.message });
   renderStrip(conds);
 

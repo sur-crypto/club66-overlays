@@ -771,6 +771,9 @@ class OutputRelay:
         self._retry_id = None
         self._tick_id = None
         self.sink = None
+        self.queue = None
+        self.overruns = 0            # times the uplink fell 4 s behind and old data was dropped (a visible glitch)
+        self._rate = collections.deque(maxlen=10)    # (time, bytes sent) for the sent bitrate
 
     # -- called from the programme's streaming thread for every FLV tag
     def set_caps(self, caps) -> None:
@@ -800,7 +803,7 @@ class OutputRelay:
             return False
         self._teardown()
         p = Gst.parse_launch("appsrc name=src is-live=true format=time block=false ! "
-                             "queue max-size-time=4000000000 max-size-buffers=0 max-size-bytes=0 leaky=downstream ! "
+                             "queue name=upq max-size-time=4000000000 max-size-buffers=0 max-size-bytes=0 leaky=downstream ! "
                              "rtmp2sink name=sink sync=false")
         # The location carries the stream key: set as a property, never through the launch parser or logs.
         p.get_by_name("sink").set_property("location", self.location)
@@ -811,8 +814,10 @@ class OutputRelay:
         bus.connect("message", self._on_message)
         self.state, self.need_key = "connecting", True
         self._started, self._bytes, self._bytes_at = time.monotonic(), 0, time.monotonic()
+        q = p.get_by_name("upq")
+        q.connect("overrun", lambda *_: setattr(self, "overruns", self.overruns + 1))
         with self.lock:
-            self.pipeline, self.src, self.sink = p, src, p.get_by_name("sink")
+            self.pipeline, self.src, self.sink, self.queue = p, src, p.get_by_name("sink"), q
         # Connecting happens on the sink's own thread: the main loop (and Stop) never waits on the network.
         if p.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             self._dropped("could not start the output")
@@ -832,6 +837,7 @@ class OutputRelay:
         except Exception:
             sent = 0
         now = time.monotonic()
+        self._rate.append((now, sent))
         if sent > self._bytes:
             self._bytes, self._bytes_at = sent, now
         if self.state == "connecting":
@@ -912,9 +918,19 @@ class OutputRelay:
 
     def status(self) -> dict:
         up = self.state == "connected"
+        kbps = None
+        if up and len(self._rate) >= 2 and self._rate[-1][0] > self._rate[0][0]:
+            (t0, b0), (t1, b1) = self._rate[0], self._rate[-1]
+            kbps = round((b1 - b0) * 8 / 1000 / (t1 - t0))
+        backlog = None
+        try:
+            backlog = round(self.queue.get_property("current-level-time") / 1e9, 2) if self.queue is not None and up else None
+        except Exception:
+            pass
         return {"state": self.state, "attempts": self.attempts, "max_attempts": self.max_attempts,
                 "reconnects": self.reconnects, "last_error": self.last_error,
-                "connected_for_s": round(time.monotonic() - self.connected_at, 1) if up else None}
+                "connected_for_s": round(time.monotonic() - self.connected_at, 1) if up else None,
+                "sent_kbps": kbps, "backlog_s": backlog, "overruns": self.overruns}
 
 
 def label_of(src, state) -> str:
@@ -1805,6 +1821,16 @@ class Worker:
         # Destination connection given up.
         self._alert("output", bool(self.relay and self.relay.state == "failed"), "output_lost", "critical",
                     f"Not connected to the destination: {self.relay.last_error if self.relay else ''}")
+        # Uplink falling behind: data waiting to leave for more than 2 s, or old data already dropped recently.
+        st_ = self.relay.status() if self.relay else {}
+        slow = bool(st_.get("backlog_s") and st_["backlog_s"] > 2.0)
+        if self.relay is not None:
+            if self.relay.overruns != getattr(self, "_seen_overruns", 0):
+                self._seen_overruns, self._overrun_at = self.relay.overruns, now
+            slow = slow or now - getattr(self, "_overrun_at", -1e9) < 60
+        self._alert("uplink", slow, "uplink_slow", "warning",
+                    f"The connection to the destination is falling behind ({st_.get('backlog_s') or 0:.1f} s waiting to send"
+                    f"{'; some video was dropped' if self.relay and self.relay.overruns else ''}). Viewers may see buffering.")
 
     @staticmethod
     def _sup(op, source, reason, value=None):  # noqa: D401

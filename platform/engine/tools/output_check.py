@@ -82,6 +82,11 @@ eng = subprocess.Popen(["/usr/bin/python3.12", "-m", "club66_engine.playout", "-
                        cwd=ENGINE, env=env, stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
 try:
     check("connects to the destination", wait(lambda o: o["state"] == "connected", 25))
+    time.sleep(6)
+    o = out()
+    check("reports what it actually sends (about the encode rate) with no backlog",
+          o.get("sent_kbps") and 2500 < o["sent_kbps"] < 9000 and (o.get("backlog_s") or 0) < 1.0 and o.get("overruns") == 0,
+          {k: o.get(k) for k in ("sent_kbps", "backlog_s", "overruns")})
     time.sleep(3)
     ff.send_signal(signal.SIGINT); ff.wait(10)
     f0 = state()["programme"]["frames"]

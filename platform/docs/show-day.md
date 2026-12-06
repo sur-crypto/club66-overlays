@@ -67,6 +67,7 @@ First action within 10 seconds. The engine already does the automatic part (show
 | "No sound" in the strip | Nothing (could be intended silence) | Check the artist's level; take the station loop if it's a fault |
 | One set much louder or quieter than the last | Recorded sets are set to −14 LUFS when taken; live inputs are levelled slowly (gain only, peaks kept under −1 dBFS) | If it still sounds off, **Level − / +** under the monitors (1 dB steps), or `c66 trim <input> <dB>` |
 | "Not connected to Twitch" | Reconnects up to 10 times | After that, press **Reconnect**. The programme keeps running. |
+| "Uplink behind" (destination pill shows Mb/s and backlog) | Nothing: the server's upload is not keeping up, frames queue | If it lasts over a minute: check the server's network; lower the video rate (`CLUB66_VIDEO_KBPS`) at the next break |
 | Master Control stops responding | — | Second operator: Emergency page. Then `c66-log` in Cloud Shell. |
 | The engine crashed | systemd restarts it on the slate; a Stop stays stopped and a killed source stays killed | Check Master Control; take the next source again |
 | Portal (sync.club66.tv) down | Nothing changes on air | Carry on; artists already connected keep their codes |
