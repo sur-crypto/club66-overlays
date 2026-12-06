@@ -28,6 +28,7 @@ Runs on the system Python with PyGObject (python3-gi, python3-gst-1.0).
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import collections
 import json
 import logging
@@ -705,6 +706,8 @@ class Programme:
             return j[0] < steps_up
         GLib.timeout_add(10, down)
 
+    next_ready = False               # set by the worker when a "Next set" card is drawn
+
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
         self.vsel.set_property("active-pad", self.vpads[state.video_bus])
@@ -716,6 +719,9 @@ class Programme:
             show = over_programme and (g.always_on or g.gid in state.graphics)
             if g.gid == "sponsor":       # the sponsor layer: off in any emergency state
                 show = over_programme and bool(state.sponsor_campaign) and not state.emergency
+            if g.gid == "next":          # the reverse: only over the intermission / starting-soon screens
+                show = (state.output is Output.ON and not state.emergency and self.next_ready
+                        and state.video_bus in ("station:loop", "station:starting"))
             g.pad.set_property("alpha", 1.0 if show else 0.0)
         # A latched stop drops all data at the output. Gate II replaces this
         # with tearing down the destination connection and blocking reconnect.
@@ -1033,9 +1039,22 @@ class Worker:
                                    for sid in self.card_sources]
             # Partner credit (sponsor layer): top right, shown only while an authorised placement is on.
             graphics = graphics + [Graphic("sponsor", None, 1920 - 80 - 1400, 48, label="Partner credit", kind="card")]
+            # "Next set": who is up next, over the intermission and starting-soon screens only (drawn by the engine).
+            graphics = graphics + [Graphic("next", None, CANVAS_X, CANVAS_Y, label="Next set", kind="card")]
         self.graphics = {g.gid: g for g in graphics}
         self.card_sub = self.default_card_sub = card_sub
         self.card_label = "Now playing"
+        # On-air look (docs/design/directions): classic | dark | light | grid. Remembered across restarts.
+        self.card_style = "dark"
+        try:
+            st_ = (state_dir / "card-style").read_text().strip() if state_dir else ""
+            from .cards import STYLES
+            if st_ in STYLES:
+                self.card_style = st_
+        except (OSError, ImportError):
+            pass
+        self.next_override: dict | None = None      # operator's own "next" (name, optional time), else the running order
+        self._next_drawn = None
         self.auto_card_s = self.default_auto_card_s = auto_card_s
         self.package: dict | None = None
         self.graphics_log = collections.deque(maxlen=20)      # recent graphics changes, for Master Control
@@ -1518,9 +1537,84 @@ class Worker:
         from .cards import render_card
         credit = self.visual_credit if sid == self.engine.state.audio_bus else None
         sub = f"Visuals {credit} \u00a0\u00b7\u00a0 {self.card_sub}" if credit else self.card_sub
-        img = render_card(name, sub, self.assets / "logo.png", label=self.card_label)
+        src = self.sources.get(sid)
+        img = render_card(name, self.card_sub if self.card_style != "classic" else sub, self.assets / "logo.png",
+                          label=self.card_label, style=self.card_style, visual=credit,
+                          kind="recorded" if src is not None and src.kind == "file" else "live", date=self._log_date())
         self.programme.set_card(g, img.tobytes())
         g.label = name
+
+    @staticmethod
+    def _log_date() -> str:
+        try:
+            from zoneinfo import ZoneInfo
+            return datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%d.%m.%Y")
+        except Exception:
+            return time.strftime("%d.%m.%Y")
+
+    def set_card_style(self, style: str, actor: str = "console") -> tuple[bool, str]:
+        """Switch the on-air look; every card is redrawn at once. Main loop only. Audited and remembered."""
+        from .cards import STYLES
+        if style not in STYLES:
+            return False, "unknown style"
+        self.card_style = style
+        if self.state_dir:
+            try:
+                (self.state_dir / "card-style").write_text(style)
+            except OSError:
+                pass
+        for sid in self.card_sources:
+            if self.engine.state.artist(sid):
+                self._draw_card(sid)
+        self._next_drawn = None
+        self._next_tick()
+        self.graphics_log.appendleft({"at": time.time(), "what": f"look: {STYLES[style]}", "by": actor})
+        self.audit.append({"at": time.time(), "op": "card_style", "origin": "operator", "actor": actor, "source": None,
+                           "value": style, "accepted": True, "reason": ""})
+        return True, ""
+
+    def _next_info(self) -> dict | None:
+        """Who is up next: the operator's own entry, else the running order (a music slot due within the hour
+        that is not on air yet)."""
+        if self.next_override:
+            return self.next_override
+        now = time.time()
+        s = self.engine.state
+        slots = [x for x in getattr(self.timeline, "slots", []) if x.get("lane") == "music"]
+        cur = next((x for x in slots if x["start"] <= now < x["end"]), None)
+        if cur and cur.get("source") != s.audio_bus and cur.get("name"):
+            return {"name": cur["name"], "at": None}
+        nxt = next((x for x in sorted(slots, key=lambda x: x["start"]) if x["start"] > now and x.get("name")), None)
+        if nxt and nxt["start"] - now < 3600:
+            return {"name": nxt["name"], "at": nxt["start"]}
+        return None
+
+    def _next_tick(self):
+        """Draw the "Next set" card when what it says changes; the pipeline shows it over station screens."""
+        if "next" not in self.graphics or not self.cards_ok:
+            return
+        info = self._next_info()
+        key = (self.card_style, self.card_sub, info and info.get("name"), info and info.get("at"))
+        if key == self._next_drawn:
+            return
+        self._next_drawn = key
+        ready = bool(info)
+        if ready:
+            from .cards import render_card
+            when = ""
+            if info.get("at"):
+                try:
+                    from zoneinfo import ZoneInfo
+                    when = datetime.fromtimestamp(info["at"], ZoneInfo("America/Los_Angeles")).strftime("%H:%M") + " PT"
+                except Exception:
+                    when = time.strftime("%H:%M", time.localtime(info["at"]))
+            sub = (f"{when} \u00a0\u00b7\u00a0 " if when else "") + self.card_sub
+            img = render_card(info["name"], sub if self.card_style == "classic" else (when or "Up next"), self.assets / "logo.png",
+                              label="Next set", style=self.card_style, kind="live", date=self._log_date())
+            self.programme.set_card(self.graphics["next"], img.tobytes())
+        if ready != self.programme.next_ready:
+            self.programme.next_ready = ready
+            self.programme.apply(self.engine.state)
 
     def _save_artists(self):
         if not self.state_dir:
@@ -1733,6 +1827,7 @@ class Worker:
         self._timeline_tick()
         self._update_credit()
         self._sponsor_tick()
+        self._next_tick()
         return True
 
     # -- visuals credit (Visual Programming addendum 06): the artist card names the VJ whose picture is on air
@@ -1933,6 +2028,8 @@ class Worker:
             "visual_credit": self.visual_credit,
             "sponsor": {"authorised": self.sponsor_auth, "on": self.engine.state.sponsor_campaign,
                         "suppressed": self.sponsor_suppressed},
+            "card_style": self.card_style,
+            "next_set": {**(self._next_info() or {}), "manual": bool(self.next_override), "ready": self.programme.next_ready},
             "event_graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
                          "auto_card_s": self.auto_card_s, "recent": list(self.graphics_log)[:8]},
             "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
@@ -2222,6 +2319,36 @@ def _handler(worker: Worker):
                 done.wait(5)
                 return self._send(200 if result.get("ok") else 409,
                                   {"ok": bool(result.get("ok")), "output": worker.relay.status()})
+            if self.path in ("/graphics/style", "/graphics/next"):
+                # On-air look, or the operator's own "Next set" name (empty = follow the running order). Audited.
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                except ValueError:
+                    return self._send(400, {"error": "bad json"})
+                done, result = threading.Event(), {}
+                def go():
+                    try:
+                        if self.path == "/graphics/style":
+                            result["ok"], result["error"] = worker.set_card_style(str(body.get("style", "")))
+                        else:
+                            nm = " ".join(str(body.get("name") or "").split())[:60]
+                            if re.search(r"[<>]", nm):
+                                result["ok"], result["error"] = False, "no < or > in names"
+                            else:
+                                worker.next_override = {"name": nm, "at": None} if nm else None
+                                worker._next_tick()
+                                worker.audit.append({"at": time.time(), "op": "next_set", "origin": "operator", "actor": "console",
+                                                     "source": None, "value": nm or None, "accepted": True, "reason": ""})
+                                result["ok"], result["error"] = True, ""
+                    finally:
+                        done.set()
+                    return False
+                GLib.idle_add(go)
+                done.wait(5)
+                return self._send(200 if result.get("ok") else 400, {"ok": bool(result.get("ok")), "error": result.get("error") or None,
+                                                                      "style": worker.card_style, "next_set": worker._next_info()})
             m_ = re.fullmatch(r"/outputs/([a-z0-9-]{1,32})/(on|off|reconnect)", self.path)
             if m_:
                 # One destination on its own: switch on, off (remembered across restarts) or reconnect now.

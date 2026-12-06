@@ -31,6 +31,7 @@ T−2 connection tests · T−1 rehearsal and go / no-go · Show · T+1 archive 
 | 15:10 | Open Master Control: `source ~/.bashrc && c66-console`, then the link it prints | Status strip: All clear |
 | 15:10 | Second monitor: **Multiview** (top right of Master Control) opens the view-only wall: preview, programme, what viewers see after the delay, every input with tally and level, the running order and each destination | Red = on programme, green = on preview, "No signal" on any input not yet connected |
 | 15:10 | Second operator opens the Emergency page on a phone | "Engine: reporting" |
+| 15:12 | Master Control → Graphics → **On-air look**: 1 Dark, 2 Light or 3 Grid (the director's pick; remembered after a restart) | Cards on Preview change at once |
 | 15:15 | Check Programme (Staff → Programme): both lanes, right times; Master Control mode **Auto** | Programme clock shows the evening |
 | 15:20 | Check the safety delay and recording in Master Control | Delay 15 s; Recording on |
 | 15:20 | If a second destination (Mixcloud) is set up: Master Control → Destinations. It starts **off**; switch it on only with the director's sign-off for it | Each destination's own state and Mb/s |
@@ -38,7 +39,7 @@ T−2 connection tests · T−1 rehearsal and go / no-go · Show · T+1 archive 
 | 17:00 | Live artists' connection window opens (two hours before) | Staff → Signups → Live tonight: "receiving" per artist |
 | 17:00–18:15 | Connection tests; mark each soundcheck | Tracker "Connection tests" ticks itself when all pass |
 | 18:30 | **Go / no-go** (director), below | Decision written in the tracker |
-| 18:55 | Starting-soon slate on air | Programme monitor shows it |
+| 18:55 | Starting-soon slate on air | Programme monitor shows it, with the **Next set** card (first artist from the running order, or typed under Graphics → Next set) |
 | 19:00 | First artist: put them on Preview (key 1–9), check picture and sound, **Take** (T) | "Take · …: confirmed by the engine" |
 | during | Same for each change; the clock follows the schedule in Auto | Red tally on programme, green on preview |
 | 22:35 | End screen; recording stops; **Stop all output** when the end screen has run | Strip: Output stopped |

@@ -27,9 +27,12 @@ NAME = dict(size=30.0, weight="Light", tracking=0.14, opacity=1.0)
 SUB = dict(size=9.5, weight="Regular", tracking=0.42, opacity=0.38)
 MAX_NAME_W = 1100                         # longer names are scaled down to fit
 
-# Fixed canvas so the compositor's caps never change when the name does.
-CANVAS_W, CANVAS_H = 1400, 120
-CANVAS_X, CANVAS_Y = LEFT, 1080 - BOTTOM - CANVAS_H
+# Fixed canvas so the compositor's caps never change when the name, or the look, does. Tall enough for the grid
+# direction's cell (bottom-left, 480 x 360); the card directions sit LEFT / BOTTOM inside it, as before.
+CANVAS_W, CANVAS_H = 1400, 420
+CANVAS_X, CANVAS_Y = 0, 1080 - CANVAS_H
+STYLES = {"classic": "Interim card", "dark": "1 · Dark card", "light": "2 · Light card", "grid": "3 · Grid"}
+MONO_DIRS = [Path("/usr/share/fonts/truetype/jetbrains-mono"), Path(__file__).resolve().parent / "fonts"]
 
 
 def _over_bg(opacity: float) -> tuple[int, int, int, int]:
@@ -46,6 +49,15 @@ def _font(weight: str, size_px: float) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default(size=max(1, round(size_px * S)))
 
 
+def _mono(size_px: float) -> ImageFont.FreeTypeFont:
+    """JetBrains Mono, as club66.tv sets its LOG: / TYPE: lines; Inter if the font is not installed."""
+    for d in MONO_DIRS:
+        p = d / "JetBrainsMono-Regular.ttf"
+        if p.exists():
+            return ImageFont.truetype(str(p), max(1, round(size_px * S)))
+    return _font("Regular", size_px)
+
+
 def _tracked_width(text: str, font, tracking_px: float) -> float:
     return sum(font.getlength(ch) for ch in text) + tracking_px * S * len(text)
 
@@ -59,9 +71,12 @@ def _draw_tracked(draw, x: float, top: float, text: str, font, size_px: float, t
         x += font.getlength(ch) + tracking_px * S
 
 
-def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now playing") -> Image.Image:
+def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now playing", style: str = "classic",
+                visual: str | None = None, kind: str = "live", date: str = "") -> Image.Image:
     """Return a CANVAS_W x CANVAS_H RGBA image to place at (CANVAS_X, CANVAS_Y). The label and sub-line
     come from the event's approved graphics package (Event Studio), else the station default."""
+    if style in ("dark", "light", "grid"):
+        return render_site_card(name, sub, logo_path, label, style, visual, kind, date)
     name, label, sub = name.strip().upper(), (label or "Now playing").strip().upper(), sub.upper()
     name_size = NAME["size"]
     nf = _font(NAME["weight"], name_size)
@@ -105,9 +120,109 @@ def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now pl
 
     card = img.resize((round(card_w), round(card_h)), Image.LANCZOS)
     canvas = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
-    canvas.alpha_composite(card.crop((0, 0, min(card.width, CANVAS_W), card.height)),
-                           (0, CANVAS_H - card.height))
+    canvas.alpha_composite(card.crop((0, 0, min(card.width, CANVAS_W - LEFT), card.height)),
+                           (LEFT, CANVAS_H - BOTTOM - card.height))
     return canvas
+
+
+# ---------------------------------------------------------------- club66.tv's own card (docs/design/directions)
+# Values from club66tv/style.css: .data padding 24; .nav-header 9px/500/0.5px in --text-date; h3 13px/400 in
+# --text-main; p 11px/0.5px in --text-dim; .data-foot margin-top 18, gap 24: .date mono 10px/1px --text-date at 0.7,
+# .type-tag mono 9px/1px --text-dim at 0.6; logo 25px in a cell padded 24/20; 1px --line-color; no shadow, no radius.
+THEMES = {
+    "dark":  dict(bg=(5, 5, 5, 255), main=(255, 255, 255), dim=0.55, date=0.35, line=0.15, ground=(5, 5, 5)),
+    "light": dict(bg=(255, 255, 255, 255), main=(0, 0, 0), dim=(85, 85, 85), date=(136, 136, 136), line=(214, 214, 214),
+                  ground=(255, 255, 255)),
+    "grid":  dict(bg=(5, 5, 5, 219), main=(255, 255, 255), dim=0.55, date=0.35, line=0.15, ground=(5, 5, 5)),
+}
+
+
+def _ink(t: dict, v, extra: float = 1.0):
+    """A theme colour as RGBA: a plain colour, or the main colour at an opacity over the card's ground."""
+    if isinstance(v, tuple):
+        rgb = v
+        if extra < 1:
+            rgb = tuple(round(c * extra + g * (1 - extra)) for c, g in zip(v, t["ground"]))
+        return (*rgb, 255)
+    a = v * extra
+    return (*(round(c * a + g * (1 - a)) for c, g in zip(t["main"], t["ground"])), 255)
+
+
+def _text(d, x, top, text, font, size, tracking, fill):
+    ascent, descent = font.getmetrics()
+    baseline = top + (size * S - (ascent + descent)) / 2 + ascent
+    for ch in text:
+        d.text((x, baseline), ch, font=font, fill=fill, anchor="ls")
+        x += font.getlength(ch) + tracking * S
+
+
+def render_site_card(name, sub, logo_path, label, style, visual, kind, date) -> Image.Image:
+    t = THEMES[style]
+    k = 1.6 if style == "grid" else 1.8                    # the boards' scale for 1080p
+    up = lambda x: (x or "").strip().upper()
+    rows = [(up(label) or "NOW PLAYING", _font("Medium", 9 * k), 9 * k, 0.5 * k, _ink(t, t["date"]), 0),
+            (up(name), _font("Regular", 13 * k), 13 * k, 0, _ink(t, (255, 255, 255) if style != "light" else t["main"]), 8 * k),
+            (up(sub), _font("Regular", 11 * k), 11 * k, 0.5 * k, _ink(t, t["dim"]), 6 * k)]
+    if visual:
+        rows += [(up(visual), _font("Regular", 13 * k), 13 * k, 0, _ink(t, (255, 255, 255) if style != "light" else t["main"]), 12 * k),
+                 ("LIVE VISUALS", _font("Regular", 11 * k), 11 * k, 0.5 * k, _ink(t, t["dim"]), 6 * k)]
+    foot_l = ("LOG: " + date) if date else ""
+    foot_r = "TYPE: " + up(kind)
+    fl, fr = _mono(10 * k), _mono(9 * k)
+    pad = 24 * k
+    maxw = (480 - 2 * 24 * 1.0) if style == "grid" else 1000
+    # Shrink a very long name rather than overflow.
+    w_name = _tracked_width(rows[1][0], rows[1][1], 0) / S
+    if w_name > maxw:
+        sz = rows[1][2] * maxw / w_name
+        rows[1] = (rows[1][0], _font("Regular", sz), sz, 0, rows[1][4], rows[1][5])
+    widths = [_tracked_width(r[0], r[1], r[3]) / S for r in rows]
+    foot_w = _tracked_width(foot_l, fl, k) / S + 24 * k + _tracked_width(foot_r, fr, k) / S
+    text_w = max(*widths, foot_w)
+    text_h = sum(r[2] + r[5] for r in rows) + 18 * k + 10 * k
+    canvas = Image.new("RGBA", (CANVAS_W * S, CANVAS_H * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(canvas)
+    line = _ink(t, t["line"])
+
+    if style == "grid":
+        cw, ch = 480, 360
+        x0, y0 = 0, CANVAS_H - ch
+        d.rectangle([x0 * S, y0 * S, (x0 + cw) * S - 1, CANVAS_H * S - 1], fill=t["bg"])
+        d.rectangle([x0 * S, y0 * S, (x0 + cw) * S - 1, y0 * S + S - 1], fill=line)              # top line
+        d.rectangle([(x0 + cw - 1) * S, y0 * S, (x0 + cw) * S - 1, CANVAS_H * S - 1], fill=line)  # right line
+        tx, ty = x0 + pad, CANVAS_H - pad - text_h
+        inner_w = cw - 2 * pad
+    else:
+        logo_cell = 20 * k * 2 + 25 * k + 1
+        cw = round(logo_cell + pad * 2 + text_w + 2)
+        ch = round(pad * 2 + text_h + 2)
+        x0, y0 = LEFT, CANVAS_H - BOTTOM - ch
+        d.rectangle([x0 * S, y0 * S, (x0 + cw) * S - 1, (y0 + ch) * S - 1], fill=line)            # 1px border
+        d.rectangle([(x0 + 1) * S, (y0 + 1) * S, (x0 + cw - 1) * S - 1, (y0 + ch - 1) * S - 1], fill=t["bg"])
+        lx = x0 + 1 + logo_cell - 1
+        d.rectangle([lx * S, (y0 + 1) * S, (lx + 1) * S - 1, (y0 + ch - 1) * S - 1], fill=line)   # cell divider
+        try:
+            logo = Image.open(logo_path).convert("RGBA")
+            lw = round(25 * k * S); lh = round(lw * logo.height / logo.width)
+            lg = logo.resize((lw, lh), Image.LANCZOS)
+            solid = Image.new("RGBA", lg.size, (0, 0, 0, 255) if style == "light" else (255, 255, 255, 255))
+            solid.putalpha(lg.getchannel("A"))                                                       # white (or black) mark
+            canvas.alpha_composite(solid, (round((x0 + 1 + 20 * k) * S), round((y0 + 1 + 24 * k) * S)))
+        except OSError:
+            pass
+        tx, ty = lx + 1 + pad, y0 + 1 + pad
+        inner_w = text_w
+    y = ty
+    for text, f, sz, tr, fill, mt in rows:
+        y += mt
+        _text(d, tx * S, y * S, text, f, sz, tr, fill)
+        y += sz
+    y += 18 * k
+    if foot_l:
+        _text(d, tx * S, y * S, foot_l, fl, 10 * k, k, _ink(t, t["date"], 0.7) if isinstance(t["date"], tuple) else _ink(t, t["date"] * 0.7))
+    rx = tx + inner_w - _tracked_width(foot_r, fr, k) / S
+    _text(d, rx * S, (y + k) * S, foot_r, fr, 9 * k, k, _ink(t, t["dim"], 0.6) if isinstance(t["dim"], tuple) else _ink(t, t["dim"] * 0.6))
+    return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
 
 
 def render_credit(disclosure: str, name: str) -> Image.Image:
