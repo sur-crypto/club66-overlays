@@ -6,47 +6,73 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 
 ## Route map and measurements
 
-| Surface | Screen | State | Width | Axe rules failed | Text < 12px | Targets < 24px | No visible focus | Sideways scroll | Shot |
-|---|---|---|---|---|---|---|---|---|---|
-| Artist Sync | Signup (musician) | open, empty | 390 | 0 | 0 | 1 | 0 |  | [join](shots/join-390.jpg) |
-| Artist Sync | Signup (musician) | open, empty | 1280 | 0 | 0 | 1 | 0 |  | [join](shots/join-1280.jpg) |
-| Artist Sync | Signup (VJ invitation) | open, VJ role | 390 | 0 | 0 | 1 | 0 |  | [join-vj](shots/join-vj-390.jpg) |
-| Artist Sync | Signup (VJ invitation) | open, VJ role | 1280 | 0 | 0 | 1 | 0 |  | [join-vj](shots/join-vj-1280.jpg) |
-| Artist Sync | Signup | closed | 390 | 0 | 0 | 1 | 0 |  | [join-closed](shots/join-closed-390.jpg) |
-| Artist Sync | Signup | invalid link | 390 | 0 | 0 | 1 | 0 |  | [join-404](shots/join-404-390.jpg) |
-| Artist Sync | Sign in | empty | 390 | 0 | 0 | 1 | 0 |  | [login](shots/login-390.jpg) |
-| Artist Sync | Sign in | empty | 1280 | 0 | 0 | 1 | 0 |  | [login](shots/login-1280.jpg) |
-| Artist Sync | Artist home (live musician) | confirmed | 390 | 0 | 0 | 1 | 0 |  | [me-live](shots/me-live-390.jpg) |
-| Artist Sync | Artist home (live musician) | confirmed | 1280 | 0 | 0 | 1 | 0 |  | [me-live](shots/me-live-1280.jpg) |
-| Artist Sync | Artist home (recorded set) | confirmed, file approved | 390 | 0 | 0 | 1 | 0 |  | [me-recorded](shots/me-recorded-390.jpg) |
-| Artist Sync | Artist home (VJ) | confirmed | 390 | 0 | 0 | 1 | 0 |  | [me-vj](shots/me-vj-390.jpg) |
-| Artist Sync | Files and tracklist | file received with warning | 390 | 0 | 0 | 1 | 0 |  | [submit](shots/submit-390.jpg) |
-| Artist Sync | Files and tracklist | file received with warning | 1280 | 0 | 0 | 1 | 0 |  | [submit](shots/submit-1280.jpg) |
-| Artist Sync | Green room (musician) | engine up, not connected | 390 | 0 | 0 | 1 | 0 |  | [green-room](shots/green-room-390.jpg) |
-| Artist Sync | Green room (musician) | engine up, not connected | 1280 | 0 | 0 | 1 | 0 |  | [green-room](shots/green-room-1280.jpg) |
-| Artist Sync | Green room (VJ) | engine up, not connected | 390 | 0 | 0 | 1 | 0 |  | [green-room-vj](shots/green-room-vj-390.jpg) |
-| Artist Sync | Artist home | unauthorized (signed out) | 390 | 0 | 0 | 1 | 0 |  | [me-signed-out](shots/me-signed-out-390.jpg) |
-| Operations | Signups and review | mixed states | 390 | 0 | 0 | 9 | 0 |  | [staff](shots/staff-390.jpg) |
-| Operations | Signups and review | mixed states | 1280 | 0 | 0 | 9 | 0 |  | [staff](shots/staff-1280.jpg) |
-| Operations | Signups and review | mixed states | 1920 | 0 | 0 | 9 | 0 |  | [staff](shots/staff-1920.jpg) |
-| Operations | Two-lane programme | planning, brief fixture | 390 | 0 | 0 | 4 | 0 |  | [programme](shots/programme-390.jpg) |
-| Operations | Two-lane programme | planning, brief fixture | 1280 | 0 | 0 | 6 | 0 |  | [programme](shots/programme-1280.jpg) |
-| Operations | Two-lane programme | planning, brief fixture | 1920 | 0 | 0 | 6 | 0 |  | [programme](shots/programme-1920.jpg) |
-| Operations | Publishing | empty | 1280 | 0 | 0 | 2 | 0 |  | [publishing](shots/publishing-1280.jpg) |
-| Emergency | Independent emergency page | engine reporting | 390 | 0 | 0 | 1 | 0 |  | [emergency](shots/emergency-390.jpg) |
-| Emergency | Independent emergency page | engine reporting | 1280 | 0 | 0 | 1 | 0 |  | [emergency](shots/emergency-1280.jpg) |
-| Operations | Event Studio | published, default graphics | 390 | 0 | 2 | 4 | 0 |  | [studio](shots/studio-390.jpg) |
-| Operations | Event Studio | published, default graphics | 1280 | 0 | 2 | 4 | 0 |  | [studio](shots/studio-1280.jpg) |
-| Operations | Audience notifications | empty | 1280 | 0 | 0 | 2 | 0 |  | [audience](shots/audience-1280.jpg) |
-| Operations | Partner marks | empty, no director set | 1280 | 0 | 0 | 5 | 0 |  | [partners](shots/partners-1280.jpg) |
-| Operations | Crew resources | none configured | 390 | 0 | 0 | 7 | 0 |  | [resources](shots/resources-390.jpg) |
-| Public | Transmission share page | upcoming | 390 | 0 | 0 | 1 | 0 |  | [share](shots/share-390.jpg) |
-| Public | Transmission share page | upcoming | 1280 | 0 | 0 | 1 | 0 |  | [share](shots/share-1280.jpg) |
-| Master Control | Master Control | running, no live inputs | 1280 | 0 | 0 | 0 | 0 |  | [master-control](shots/master-control-1280.jpg) |
-| Master Control | Master Control | running, no live inputs | 1920 | 0 | 0 | 0 | 0 |  | [master-control](shots/master-control-1920.jpg) |
-| Master Control | Master Control | phone width | 390 | 0 | 0 | 0 | 0 |  | [master-control-phone](shots/master-control-phone-390.jpg) |
+| Surface | Screen | State | Width | Axe rules failed | Text < 12px | Targets < 24px | Tab stops | Focus not shown | Focus off-screen | Sideways scroll | 200% zoom reflow | Console errors | Shot |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Artist Sync | Signup (musician) | open, empty | 375 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [join](shots/join-375.jpg) |
+| Artist Sync | Signup (musician) | open, empty | 430 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [join](shots/join-430.jpg) |
+| Artist Sync | Signup (musician) | open, empty | 768 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [join](shots/join-768.jpg) |
+| Artist Sync | Signup (musician) | open, empty | 1280 | 0 | 0 | 0 | 14 | 0 | 0 |  | ok | 0 | [join](shots/join-1280.jpg) |
+| Artist Sync | Email confirmation | expired link | 390 | 0 | 0 | 0 | 2 | 0 | 0 |  |  | 2 | [verify-expired](shots/verify-expired-390.jpg) |
+| Artist Sync | Sign-in link | expired link | 390 | 0 | 0 | 0 | 2 | 0 | 0 |  |  | 2 | [session-expired](shots/session-expired-390.jpg) |
+| Artist Sync | Unknown page | 404 | 390 | 0 | 0 | 0 | 4 | 0 | 0 |  |  | 2 | [not-found](shots/not-found-390.jpg) |
+| Artist Sync | Signup (VJ invitation) | open, VJ role | 390 | 0 | 0 | 0 | 16 | 0 | 0 |  |  | 0 | [join-vj](shots/join-vj-390.jpg) |
+| Artist Sync | Signup (VJ invitation) | open, VJ role | 1280 | 0 | 0 | 0 | 16 | 0 | 0 |  | ok | 0 | [join-vj](shots/join-vj-1280.jpg) |
+| Artist Sync | Signup | closed | 390 | 0 | 0 | 0 | 2 | 0 | 0 |  |  | 0 | [join-closed](shots/join-closed-390.jpg) |
+| Artist Sync | Signup | invalid link | 390 | 0 | 0 | 0 | 2 | 0 | 0 |  |  | 2 | [join-404](shots/join-404-390.jpg) |
+| Artist Sync | Sign in | empty | 390 | 0 | 0 | 0 | 4 | 0 | 0 |  |  | 0 | [login](shots/login-390.jpg) |
+| Artist Sync | Sign in | empty | 1280 | 0 | 0 | 0 | 4 | 0 | 0 |  | ok | 0 | [login](shots/login-1280.jpg) |
+| Artist Sync | Artist home (live musician) | confirmed | 375 | 0 | 0 | 0 | 7 | 0 | 0 |  |  | 0 | [me-live](shots/me-live-375.jpg) |
+| Artist Sync | Artist home (live musician) | confirmed | 768 | 0 | 0 | 0 | 7 | 0 | 0 |  |  | 0 | [me-live](shots/me-live-768.jpg) |
+| Artist Sync | Artist home (live musician) | confirmed | 1280 | 0 | 0 | 0 | 7 | 0 | 0 |  | ok | 0 | [me-live](shots/me-live-1280.jpg) |
+| Artist Sync | Artist home (recorded set) | confirmed, file approved | 390 | 0 | 0 | 0 | 6 | 0 | 0 |  |  | 0 | [me-recorded](shots/me-recorded-390.jpg) |
+| Artist Sync | Artist home (VJ) | confirmed | 390 | 0 | 0 | 0 | 7 | 0 | 0 |  |  | 0 | [me-vj](shots/me-vj-390.jpg) |
+| Artist Sync | Files and tracklist | file received with warning | 390 | 0 | 0 | 0 | 9 | 0 | 0 |  |  | 0 | [submit](shots/submit-390.jpg) |
+| Artist Sync | Files and tracklist | file received with warning | 1280 | 0 | 0 | 0 | 9 | 0 | 0 |  | ok | 0 | [submit](shots/submit-1280.jpg) |
+| Artist Sync | Green room (musician) | engine up, not connected | 390 | 0 | 0 | 0 | 10 | 0 | 0 |  |  | 0 | [green-room](shots/green-room-390.jpg) |
+| Artist Sync | Green room (musician) | engine up, not connected | 1280 | 0 | 0 | 0 | 10 | 0 | 0 |  | ok | 0 | [green-room](shots/green-room-1280.jpg) |
+| Artist Sync | Green room (VJ) | engine up, not connected | 390 | 0 | 0 | 0 | 10 | 0 | 0 |  |  | 0 | [green-room-vj](shots/green-room-vj-390.jpg) |
+| Artist Sync | Artist home | unauthorized (signed out) | 390 | 0 | 0 | 0 | 4 | 0 | 0 |  |  | 0 | [me-signed-out](shots/me-signed-out-390.jpg) |
+| Operations | Signups and review | mixed states | 390 | 0 | 0 | 0 | 30 | 0 | 0 |  |  | 0 | [staff](shots/staff-390.jpg) |
+| Operations | Signups and review | mixed states | 768 | 0 | 0 | 0 | 30 | 0 | 0 |  |  | 0 | [staff](shots/staff-768.jpg) |
+| Operations | Signups and review | mixed states | 1280 | 0 | 0 | 0 | 30 | 0 | 0 |  | ok | 0 | [staff](shots/staff-1280.jpg) |
+| Operations | Signups and review | mixed states | 1440 | 0 | 0 | 0 | 30 | 0 | 0 |  | ok | 0 | [staff](shots/staff-1440.jpg) |
+| Operations | Signups and review | mixed states | 1920 | 0 | 0 | 0 | 30 | 0 | 0 |  | ok | 0 | [staff](shots/staff-1920.jpg) |
+| Operations | Signups: to review | queue view | 390 | 0 | 0 | 0 | 26 | 0 | 0 |  |  | 0 | [staff-review-queue](shots/staff-review-queue-390.jpg) |
+| Operations | Signups: to review | queue view | 1280 | 0 | 0 | 0 | 26 | 0 | 0 |  | ok | 0 | [staff-review-queue](shots/staff-review-queue-1280.jpg) |
+| Operations | Archive permissions | confirmed artists | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [archive](shots/archive-390.jpg) |
+| Operations | Archive permissions | confirmed artists | 1280 | 0 | 0 | 0 | 13 | 0 | 0 |  | ok | 0 | [archive](shots/archive-1280.jpg) |
+| Operations | Visuals review | engine reporting | 390 | 0 | 0 | 0 | 11 | 0 | 0 |  |  | 0 | [visuals](shots/visuals-390.jpg) |
+| Operations | Visuals review | engine reporting | 1280 | 0 | 0 | 0 | 11 | 0 | 0 |  | ok | 0 | [visuals](shots/visuals-1280.jpg) |
+| Operations | Two-lane programme | planning, brief fixture | 390 | 0 | 0 | 0 | 30 | 0 | 0 |  |  | 0 | [programme](shots/programme-390.jpg) |
+| Operations | Two-lane programme | planning, brief fixture | 1280 | 0 | 0 | 0 | 30 | 0 | 0 |  | ok | 0 | [programme](shots/programme-1280.jpg) |
+| Operations | Two-lane programme | planning, brief fixture | 1920 | 0 | 0 | 0 | 30 | 0 | 0 |  | ok | 0 | [programme](shots/programme-1920.jpg) |
+| Operations | Publishing | empty | 1280 | 0 | 0 | 0 | 17 | 0 | 0 |  | ok | 0 | [publishing](shots/publishing-1280.jpg) |
+| Emergency | Independent emergency page | engine reporting | 390 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [emergency](shots/emergency-390.jpg) |
+| Emergency | Independent emergency page | engine reporting | 1280 | 0 | 0 | 0 | 14 | 0 | 0 |  | ok | 0 | [emergency](shots/emergency-1280.jpg) |
+| Operations | Event Studio | published, default graphics | 390 | 0 | 2 | 0 | 28 | 0 | 0 |  |  | 0 | [studio](shots/studio-390.jpg) |
+| Operations | Event Studio | published, default graphics | 1280 | 0 | 2 | 0 | 28 | 0 | 0 |  | ok | 0 | [studio](shots/studio-1280.jpg) |
+| Operations | Audience notifications | empty | 1280 | 0 | 0 | 0 | 14 | 0 | 0 |  | ok | 0 | [audience](shots/audience-1280.jpg) |
+| Operations | Partner marks | empty, no director set | 1280 | 0 | 0 | 0 | 15 | 0 | 0 |  | ok | 0 | [partners](shots/partners-1280.jpg) |
+| Operations | Crew resources | none configured | 390 | 0 | 0 | 0 | 17 | 0 | 0 |  |  | 0 | [resources](shots/resources-390.jpg) |
+| Public | Transmission share page | upcoming | 390 | 0 | 0 | 0 | 5 | 0 | 0 |  |  | 0 | [share](shots/share-390.jpg) |
+| Public | Transmission share page | upcoming | 1280 | 0 | 0 | 0 | 5 | 0 | 0 |  | ok | 0 | [share](shots/share-1280.jpg) |
+| Master Control | Master Control | running, no live inputs | 1280 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [master-control](shots/master-control-1280.jpg) |
+| Master Control | Master Control | running, no live inputs | 1440 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [master-control](shots/master-control-1440.jpg) |
+| Master Control | Master Control | running, no live inputs | 1920 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [master-control](shots/master-control-1920.jpg) |
+| Master Control | Master Control | phone width | 390 | 0 | 0 | 0 | 40 | 0 | 0 |  |  | 0 | [master-control-phone](shots/master-control-phone-390.jpg) |
 
 ## Accessibility rules failed (axe-core, WCAG 2.2 A/AA)
 
 | Impact | Rule | Elements | Screens |
 |---|---|---|---|
+
+## Script errors
+
+- verify-expired@390: console: Failed to load resource: the server responded with a status of 400 (Bad Request)
+- verify-expired@390: console: Failed to load resource: the server responded with a status of 400 (Bad Request)
+- session-expired@390: console: Failed to load resource: the server responded with a status of 400 (Bad Request)
+- session-expired@390: console: Failed to load resource: the server responded with a status of 400 (Bad Request)
+- not-found@390: console: Failed to load resource: the server responded with a status of 404 (Not Found)
+- not-found@390: console: Failed to load resource: the server responded with a status of 404 (Not Found)
+- join-404@390: console: Failed to load resource: the server responded with a status of 404 (Not Found)
+- join-404@390: console: Failed to load resource: the server responded with a status of 404 (Not Found)

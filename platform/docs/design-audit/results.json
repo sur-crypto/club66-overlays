@@ -5,17 +5,81 @@
   "surface": "Artist Sync",
   "state": "open, empty",
   "url": "/join/2026-12-18",
-  "width": 390,
+  "width": 375,
   "status": 200,
-  "shot": "shots/join-390.jpg",
+  "shot": "shots/join-375.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 14,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Sign in"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "TWO YEARS · CLUB66 signup",
+  "h1": "TWO YEARS"
+ },
+ {
+  "id": "join",
+  "name": "Signup (musician)",
+  "surface": "Artist Sync",
+  "state": "open, empty",
+  "url": "/join/2026-12-18",
+  "width": 430,
+  "status": 200,
+  "shot": "shots/join-430.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 14,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "TWO YEARS · CLUB66 signup",
+  "h1": "TWO YEARS"
+ },
+ {
+  "id": "join",
+  "name": "Signup (musician)",
+  "surface": "Artist Sync",
+  "state": "open, empty",
+  "url": "/join/2026-12-18",
+  "width": 768,
+  "status": 200,
+  "shot": "shots/join-768.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 14,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -33,12 +97,21 @@
   "shot": "shots/join-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 14,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Sign in"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -46,22 +119,124 @@
   "h1": "TWO YEARS"
  },
  {
+  "id": "verify-expired",
+  "name": "Email confirmation",
+  "surface": "Artist Sync",
+  "state": "expired link",
+  "url": "/verify/not-a-real-token",
+  "width": 390,
+  "status": 400,
+  "shot": "shots/verify-expired-390.jpg",
+  "js_errors": [
+   "console: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+   "console: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+  ],
+  "axe": [],
+  "keyboard": {
+   "stops": 2,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Link expired · CLUB66",
+  "h1": "Link expired"
+ },
+ {
+  "id": "session-expired",
+  "name": "Sign-in link",
+  "surface": "Artist Sync",
+  "state": "expired link",
+  "url": "/session/not-a-real-token",
+  "width": 390,
+  "status": 400,
+  "shot": "shots/session-expired-390.jpg",
+  "js_errors": [
+   "console: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+   "console: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+  ],
+  "axe": [],
+  "keyboard": {
+   "stops": 2,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Link expired · CLUB66",
+  "h1": "Link expired"
+ },
+ {
+  "id": "not-found",
+  "name": "Unknown page",
+  "surface": "Artist Sync",
+  "state": "404",
+  "url": "/nothing-here",
+  "width": 390,
+  "status": 404,
+  "shot": "shots/not-found-390.jpg",
+  "js_errors": [
+   "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "axe": [],
+  "keyboard": {
+   "stops": 4,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Page not found · CLUB66",
+  "h1": "Page not found"
+ },
+ {
   "id": "join-vj",
   "name": "Signup (VJ invitation)",
   "surface": "Artist Sync",
   "state": "open, VJ role",
-  "url": "/join/2026-12-18?as=vj&n=fe64008f-4414-4023-9b79-e8e6da5b9adc",
+  "url": "/join/2026-12-18?as=vj&n=51f65412-bf64-49f7-8745-24a405ec7ecb",
   "width": 390,
   "status": 200,
   "shot": "shots/join-vj-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 16,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Sign in"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -73,18 +248,27 @@
   "name": "Signup (VJ invitation)",
   "surface": "Artist Sync",
   "state": "open, VJ role",
-  "url": "/join/2026-12-18?as=vj&n=fe64008f-4414-4023-9b79-e8e6da5b9adc",
+  "url": "/join/2026-12-18?as=vj&n=51f65412-bf64-49f7-8745-24a405ec7ecb",
   "width": 1280,
   "status": 200,
   "shot": "shots/join-vj-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 16,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Sign in"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -102,12 +286,18 @@
   "shot": "shots/join-closed-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 2,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Sign in"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -123,14 +313,23 @@
   "width": 390,
   "status": 404,
   "shot": "shots/join-404-390.jpg",
-  "js_errors": [],
+  "js_errors": [
+   "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
   "axe": [],
+  "keyboard": {
+   "stops": 2,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Sign in"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -148,12 +347,18 @@
   "shot": "shots/login-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 4,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Sign in"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -171,12 +376,21 @@
   "shot": "shots/login-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 4,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Sign in"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -189,17 +403,52 @@
   "surface": "Artist Sync",
   "state": "confirmed",
   "url": "/me",
-  "width": 390,
+  "width": 375,
   "status": 200,
-  "shot": "shots/me-live-390.jpg",
+  "shot": "shots/me-live-375.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 7,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Your page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Your page · CLUB66",
+  "h1": "Your page"
+ },
+ {
+  "id": "me-live",
+  "name": "Artist home (live musician)",
+  "surface": "Artist Sync",
+  "state": "confirmed",
+  "url": "/me",
+  "width": 768,
+  "status": 200,
+  "shot": "shots/me-live-768.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 7,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -217,12 +466,21 @@
   "shot": "shots/me-live-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 7,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Your page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -240,12 +498,18 @@
   "shot": "shots/me-recorded-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 6,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Your page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -263,12 +527,18 @@
   "shot": "shots/me-vj-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 7,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Your page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -280,18 +550,24 @@
   "name": "Files and tracklist",
   "surface": "Artist Sync",
   "state": "file received with warning",
-  "url": "/me/registrations/045b6f05-4a8b-4666-8f64-a2ea5e2e1fe2/submit",
+  "url": "/me/registrations/6fbcfb31-7f5c-4707-9a12-760c9f2e5871/submit",
   "width": 390,
   "status": 200,
   "shot": "shots/submit-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 9,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Your page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -303,18 +579,27 @@
   "name": "Files and tracklist",
   "surface": "Artist Sync",
   "state": "file received with warning",
-  "url": "/me/registrations/045b6f05-4a8b-4666-8f64-a2ea5e2e1fe2/submit",
+  "url": "/me/registrations/6fbcfb31-7f5c-4707-9a12-760c9f2e5871/submit",
   "width": 1280,
   "status": 200,
   "shot": "shots/submit-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 9,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Your page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -326,18 +611,24 @@
   "name": "Green room (musician)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/fe64008f-4414-4023-9b79-e8e6da5b9adc/live",
+  "url": "/me/registrations/51f65412-bf64-49f7-8745-24a405ec7ecb/live",
   "width": 390,
   "status": 200,
   "shot": "shots/green-room-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 10,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Your page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -349,18 +640,27 @@
   "name": "Green room (musician)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/fe64008f-4414-4023-9b79-e8e6da5b9adc/live",
+  "url": "/me/registrations/51f65412-bf64-49f7-8745-24a405ec7ecb/live",
   "width": 1280,
   "status": 200,
   "shot": "shots/green-room-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 10,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Your page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -372,18 +672,24 @@
   "name": "Green room (VJ)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/b9746478-1e30-462c-ab96-a7dc8341c3d9/live",
+  "url": "/me/registrations/3b3ee1c6-3a6b-46af-aa92-02efb3b996d9/live",
   "width": 390,
   "status": 200,
   "shot": "shots/green-room-vj-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 10,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Your page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -401,12 +707,18 @@
   "shot": "shots/me-signed-out-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 4,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Sign in"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -424,16 +736,47 @@
   "shot": "shots/staff-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 30,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 9,
-  "small_target_samples": [
-   "A Staff",
-   "A Signup page",
-   "A Event details & graphics",
-   "A Export CSV",
-   "A Archive permissions"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Signups · CLUB66 staff",
+  "h1": "TWO YEARS"
+ },
+ {
+  "id": "staff",
+  "name": "Signups and review",
+  "surface": "Operations",
+  "state": "mixed states",
+  "url": "/staff",
+  "width": 768,
+  "status": 200,
+  "shot": "shots/staff-768.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 30,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -451,16 +794,53 @@
   "shot": "shots/staff-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 30,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 9,
-  "small_target_samples": [
-   "A Staff",
-   "A Signup page",
-   "A Event details & graphics",
-   "A Export CSV",
-   "A Archive permissions"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Signups · CLUB66 staff",
+  "h1": "TWO YEARS"
+ },
+ {
+  "id": "staff",
+  "name": "Signups and review",
+  "surface": "Operations",
+  "state": "mixed states",
+  "url": "/staff",
+  "width": 1440,
+  "status": 200,
+  "shot": "shots/staff-1440.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 30,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 720,
+   "overflow_x": false
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -478,21 +858,209 @@
   "shot": "shots/staff-1920.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 30,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 960,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 9,
-  "small_target_samples": [
-   "A Staff",
-   "A Signup page",
-   "A Event details & graphics",
-   "A Export CSV",
-   "A Archive permissions"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
   "title": "Signups · CLUB66 staff",
   "h1": "TWO YEARS"
+ },
+ {
+  "id": "staff-review-queue",
+  "name": "Signups: to review",
+  "surface": "Operations",
+  "state": "queue view",
+  "url": "/staff?view=review",
+  "width": 390,
+  "status": 200,
+  "shot": "shots/staff-review-queue-390.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 26,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Signups · CLUB66 staff",
+  "h1": "TWO YEARS"
+ },
+ {
+  "id": "staff-review-queue",
+  "name": "Signups: to review",
+  "surface": "Operations",
+  "state": "queue view",
+  "url": "/staff?view=review",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/staff-review-queue-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 26,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Signups · CLUB66 staff",
+  "h1": "TWO YEARS"
+ },
+ {
+  "id": "archive",
+  "name": "Archive permissions",
+  "surface": "Operations",
+  "state": "confirmed artists",
+  "url": "/staff/archive",
+  "width": 390,
+  "status": 200,
+  "shot": "shots/archive-390.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 13,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Archive permissions · CLUB66 staff",
+  "h1": "Archive permissions"
+ },
+ {
+  "id": "archive",
+  "name": "Archive permissions",
+  "surface": "Operations",
+  "state": "confirmed artists",
+  "url": "/staff/archive",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/archive-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 13,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Archive permissions · CLUB66 staff",
+  "h1": "Archive permissions"
+ },
+ {
+  "id": "visuals",
+  "name": "Visuals review",
+  "surface": "Operations",
+  "state": "engine reporting",
+  "url": "/staff/visuals",
+  "width": 390,
+  "status": 200,
+  "shot": "shots/visuals-390.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 11,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Visuals review · CLUB66 staff",
+  "h1": "Acquired visuals"
+ },
+ {
+  "id": "visuals",
+  "name": "Visuals review",
+  "surface": "Operations",
+  "state": "engine reporting",
+  "url": "/staff/visuals",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/visuals-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 11,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "Visuals review · CLUB66 staff",
+  "h1": "Acquired visuals"
  },
  {
   "id": "programme",
@@ -505,15 +1073,18 @@
   "shot": "shots/programme-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 30,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 4,
-  "small_target_samples": [
-   "A Staff",
-   "A signups",
-   "A emergency",
-   "A 2026-12-18 TWO YEARS"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -531,16 +1102,21 @@
   "shot": "shots/programme-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 30,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 6,
-  "small_target_samples": [
-   "A Staff",
-   "A signups",
-   "A event details & graphics",
-   "A emergency",
-   "A 2026-12-18 TWO YEARS"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -558,16 +1134,21 @@
   "shot": "shots/programme-1920.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 30,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 960,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 6,
-  "small_target_samples": [
-   "A Staff",
-   "A signups",
-   "A event details & graphics",
-   "A emergency",
-   "A 2026-12-18 TWO YEARS"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -585,13 +1166,21 @@
   "shot": "shots/publishing-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 17,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 2,
-  "small_target_samples": [
-   "A Staff",
-   "A Signups"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -609,12 +1198,18 @@
   "shot": "shots/emergency-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 14,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Staff"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -632,12 +1227,21 @@
   "shot": "shots/emergency-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 14,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A Staff"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -655,17 +1259,20 @@
   "shot": "shots/studio-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 28,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [
    "9px"
   ],
   "small_text_elements": 2,
-  "small_targets": 4,
-  "small_target_samples": [
-   "A Staff",
-   "A programme",
-   "A signups",
-   "A public page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -683,17 +1290,23 @@
   "shot": "shots/studio-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 28,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [
    "9px"
   ],
   "small_text_elements": 2,
-  "small_targets": 4,
-  "small_target_samples": [
-   "A Staff",
-   "A programme",
-   "A signups",
-   "A public page"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -711,13 +1324,21 @@
   "shot": "shots/audience-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 14,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 2,
-  "small_target_samples": [
-   "A Staff",
-   "INPUT file"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -735,16 +1356,21 @@
   "shot": "shots/partners-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 15,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 5,
-  "small_target_samples": [
-   "A Staff",
-   "A Delivery report (CSV)",
-   "INPUT starts_on",
-   "INPUT ends_on",
-   "INPUT mark"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -762,16 +1388,18 @@
   "shot": "shots/resources-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 17,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 7,
-  "small_target_samples": [
-   "A Staff",
-   "A Signups",
-   "A Programme",
-   "A Visuals review",
-   "A Audience notifications"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -789,12 +1417,18 @@
   "shot": "shots/share-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 5,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A CLUB66.TV"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -812,12 +1446,21 @@
   "shot": "shots/share-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 5,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 1,
-  "small_target_samples": [
-   "A CLUB66.TV"
-  ],
+  "small_targets": 0,
+  "small_target_samples": [],
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
@@ -835,6 +1478,49 @@
   "shot": "shots/master-control-1280.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 40,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "title": "CLUB66 · Master Control",
+  "h1": null
+ },
+ {
+  "id": "master-control",
+  "name": "Master Control",
+  "surface": "Master Control",
+  "state": "running, no live inputs",
+  "url": "/",
+  "width": 1440,
+  "status": 200,
+  "shot": "shots/master-control-1440.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 40,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 720,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
   "small_targets": 0,
@@ -856,6 +1542,17 @@
   "shot": "shots/master-control-1920.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 40,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 960,
+   "overflow_x": false
+  },
   "small_text_sizes": [],
   "small_text_elements": 0,
   "small_targets": 0,
@@ -877,6 +1574,14 @@
   "shot": "shots/master-control-phone-390.jpg",
   "js_errors": [],
   "axe": [],
+  "keyboard": {
+   "stops": 40,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
   "small_text_sizes": [],
   "small_text_elements": 0,
   "small_targets": 0,

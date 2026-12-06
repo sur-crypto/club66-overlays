@@ -3,4 +3,5 @@
 {% block body %}
 <h1>{{ title }}</h1>
 {% for line in lines %}<p>{{ line }}</p>{% endfor %}
+{% if links %}<ul class="next">{% for href, label in links %}<li><a href="{{ href }}">{{ label }}</a></li>{% endfor %}</ul>{% endif %}
 {% endblock %}

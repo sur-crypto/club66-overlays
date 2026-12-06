@@ -26,7 +26,8 @@
   .queues .q.on { border-bottom-color:var(--ink); color:var(--ink); }
   .queues .q.hot b { color:var(--amber); }
   details.live summary { cursor:pointer; padding:4px 0; }
-  .evacts { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:var(--t-s); }
+  .sub a.file { display:inline-flex; align-items:center; min-height:44px; }
+  .evacts { display:flex; flex-wrap:wrap; gap:0 18px; font-size:var(--t-s); }
   .mailfail { color:#f2b8ba; font-size:12px; }
   @media (max-width:860px) { table, tbody, tr, td { display:block; } thead { display:none; }
     tr { border:1px solid var(--line); margin-bottom:14px; padding:6px 0; } td { border:0; padding:6px 14px; } }
@@ -37,7 +38,7 @@
 {% if ev %}
 <h1>{{ ev.title }}</h1>
 <p>{{ ev.starts_at | pt }} · signup closes {{ ev.reply_by | day_pt }}</p>
-<p class="evacts"><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page ↗</a><a href="/staff/events/{{ ev.slug }}">Event details &amp; graphics</a><a href="/staff/export.csv?event={{ ev.slug }}" download>Download signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
+<p class="evacts links"><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page ↗</a><a href="/staff/events/{{ ev.slug }}">Event details &amp; graphics</a><a href="/staff/export.csv?event={{ ev.slug }}" download>Download signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
 <nav class="queues" aria-label="Task queues">
   {% for key, label in queues %}<a href="/staff?event={{ ev.slug }}&amp;view={{ key }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
 </nav>
@@ -51,7 +52,7 @@
     <td>{{ formats[r.format] }}<div class="small">{{ r.requested_minutes }} min{% if r.genres %} &middot; {{ r.genres | join(', ') }}{% endif %}</div>
       {% if r.format in vj_formats %}
       <div class="small">Guest VJ{% if r.visual_tools %} &middot; {{ r.visual_tools }}{% endif %}{% if r.nominated_by_name %} &middot; nominated by {{ r.nominated_by_name }}{% endif %}</div>
-      {% if r.reel_link %}<div class="small"><a href="{{ r.reel_link }}" rel="noopener noreferrer" target="_blank">Reel</a></div>{% endif %}
+      {% if r.reel_link %}<div class="small links"><a href="{{ r.reel_link }}" rel="noopener noreferrer" target="_blank">Watch reel ↗</a></div>{% endif %}
       <div class="small">{{ 'Imagery cleared by the VJ' if r.visual_rights_ok_at else 'Imagery clearance not confirmed' }}</div>
       {% else %}
       <div class="small">Visuals: {{ visuals[r.visuals] }}</div>
@@ -93,7 +94,7 @@
       {% endif %}
       {% for f in subs.get(r.id, []) %}
       <div class="sub">
-        <a href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }}</a>
+        <a class="file" href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }} ↗</a>
         <span class="small">{{ f.filename }} · {{ f.size_bytes | bytes }}{% if f.kind == 'recording' %} · may air{% if f.rights_archive %}, archive{% endif %}{% if f.rights_publish %}, publish{% endif %}{% endif %}</span>
         <div class="small chk chk-{{ f.check_status or 'pending' }}">Check: {{ f.check_status or 'running' }}{% if f.check_facts and f.check_facts.lufs is defined and f.check_facts.lufs is not none %} · {{ f.check_facts.lufs }} LUFS{% endif %}{% if f.check_facts and f.check_facts.duration_s %} · {{ (f.check_facts.duration_s / 60) | round(1) }} min{% endif %}
           {% if f.check_problems %}<ul>{% for p in f.check_problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div>

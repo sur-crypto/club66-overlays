@@ -22,6 +22,7 @@ LINK = "design-audit-link"
 PORTAL, ENGINE = 8097, 8722
 P, E = f"http://127.0.0.1:{PORTAL}", f"http://127.0.0.1:{ENGINE}"
 PHONE, LAPTOP, DESK = (390, 844), (1280, 800), (1920, 1080)
+SMALL, LARGEPHONE, TABLET, WIDE = (375, 667), (430, 932), (768, 1024), (1440, 900)
 
 for name, colour, hz in (("a", "0x203040", 440), ("b", "0x402030", 550)):
     if not (WORK / f"{name}.mp4").exists():
@@ -132,19 +133,25 @@ try:
     rid = lambda n: str(ids[n])
     nocturne = "Ensemble Nocturne für Elektronische Klangforschung und Raumklang"
     R = [  # id, surface, name, state, url, session, viewports
-        ("join", "Artist Sync", "Signup (musician)", "open, empty", P + "/join/2026-12-18", None, [PHONE, LAPTOP]),
+        ("join", "Artist Sync", "Signup (musician)", "open, empty", P + "/join/2026-12-18", None, [SMALL, LARGEPHONE, TABLET, LAPTOP]),
+        ("verify-expired", "Artist Sync", "Email confirmation", "expired link", P + "/verify/not-a-real-token", None, [PHONE]),
+        ("session-expired", "Artist Sync", "Sign-in link", "expired link", P + "/session/not-a-real-token", None, [PHONE]),
+        ("not-found", "Artist Sync", "Unknown page", "404", P + "/nothing-here", None, [PHONE]),
         ("join-vj", "Artist Sync", "Signup (VJ invitation)", "open, VJ role", P + f"/join/2026-12-18?as=vj&n={rid('Kerri Chandler')}", None, [PHONE, LAPTOP]),
         ("join-closed", "Artist Sync", "Signup", "closed", P + "/join/2026-11-20", None, [PHONE]),
         ("join-404", "Artist Sync", "Signup", "invalid link", P + "/join/nope", None, [PHONE]),
         ("login", "Artist Sync", "Sign in", "empty", P + "/login", None, [PHONE, LAPTOP]),
-        ("me-live", "Artist Sync", "Artist home (live musician)", "confirmed", P + "/me", S["artist"], [PHONE, LAPTOP]),
+        ("me-live", "Artist Sync", "Artist home (live musician)", "confirmed", P + "/me", S["artist"], [SMALL, TABLET, LAPTOP]),
         ("me-recorded", "Artist Sync", "Artist home (recorded set)", "confirmed, file approved", P + "/me", S["recorded"], [PHONE]),
         ("me-vj", "Artist Sync", "Artist home (VJ)", "confirmed", P + "/me", S["vj"], [PHONE]),
         ("submit", "Artist Sync", "Files and tracklist", "file received with warning", P + f"/me/registrations/{rid(nocturne)}/submit", S["recorded"], [PHONE, LAPTOP]),
         ("green-room", "Artist Sync", "Green room (musician)", "engine up, not connected", P + f"/me/registrations/{rid('Kerri Chandler')}/live", S["artist"], [PHONE, LAPTOP]),
         ("green-room-vj", "Artist Sync", "Green room (VJ)", "engine up, not connected", P + f"/me/registrations/{rid('Lumen')}/live", S["vj"], [PHONE]),
         ("me-signed-out", "Artist Sync", "Artist home", "unauthorized (signed out)", P + "/me", None, [PHONE]),
-        ("staff", "Operations", "Signups and review", "mixed states", P + "/staff", S["staff"], [PHONE, LAPTOP, DESK]),
+        ("staff", "Operations", "Signups and review", "mixed states", P + "/staff", S["staff"], [PHONE, TABLET, LAPTOP, WIDE, DESK]),
+        ("staff-review-queue", "Operations", "Signups: to review", "queue view", P + "/staff?view=review", S["staff"], [PHONE, LAPTOP]),
+        ("archive", "Operations", "Archive permissions", "confirmed artists", P + "/staff/archive", S["staff"], [PHONE, LAPTOP]),
+        ("visuals", "Operations", "Visuals review", "engine reporting", P + "/staff/visuals", S["staff"], [PHONE, LAPTOP]),
         ("programme", "Operations", "Two-lane programme", "planning, brief fixture", P + "/staff/programme", S["staff"], [PHONE, LAPTOP, DESK]),
         ("publishing", "Operations", "Publishing", "empty", P + "/staff/publishing", S["staff"], [LAPTOP]),
         ("emergency", "Emergency", "Independent emergency page", "engine reporting", P + "/staff/emergency", S["staff"], [PHONE, LAPTOP]),
@@ -153,7 +160,7 @@ try:
         ("partners", "Operations", "Partner marks", "empty, no director set", P + "/staff/partners", S["staff"], [LAPTOP]),
         ("resources", "Operations", "Crew resources", "none configured", P + "/staff/resources", S["staff"], [PHONE]),
         ("share", "Public", "Transmission share page", "upcoming", P + "/live/two-years", None, [PHONE, LAPTOP]),
-        ("master-control", "Master Control", "Master Control", "running, no live inputs", E + "/", None, [LAPTOP, DESK]),
+        ("master-control", "Master Control", "Master Control", "running, no live inputs", E + "/", None, [LAPTOP, WIDE, DESK]),
         ("master-control-phone", "Master Control", "Master Control", "phone width", E + "/", None, [PHONE]),
     ]
     routes = [{"id": i, "surface": s, "name": n, "state": st, "url": u, "cookie": ck, "viewports": vp, "settle_ms": 2500 if "master" in i else 700, "live": "master" in i or "green-room" in i or "emergency" in i or i == "share"}
@@ -181,11 +188,13 @@ lines = ["# Design audit: routes, states and automated checks", "",
          "Representative fixtures: long and non-Latin names, set lengths from 25 to 95 minutes, two VJs, every booking state,",
          "the brief's two-lane programme. Re-run after each design change; the numbers below are the baseline to beat.", "",
          "## Route map and measurements", "",
-         "| Surface | Screen | State | Width | Axe rules failed | Text < 12px | Targets < 24px | No visible focus | Sideways scroll | Shot |",
-         "|---|---|---|---|---|---|---|---|---|---|"]
+         "| Surface | Screen | State | Width | Axe rules failed | Text < 12px | Targets < 24px | Tab stops | Focus not shown | Focus off-screen | Sideways scroll | 200% zoom reflow | Console errors | Shot |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
 for r in res:
+    kb, z = r.get("keyboard") or {}, r.get("zoom200")
     lines.append(f"| {r['surface']} | {r['name']} | {r['state']} | {r['width']} | {len(r['axe'])} | {r['small_text_elements']} | "
-                 f"{r['small_targets']} | {r['no_visible_focus']} | {'yes' if r['overflow_x'] else ''} | [{r['id']}]({r['shot']}) |")
+                 f"{r['small_targets']} | {kb.get('stops', '')} | {len(kb.get('invisible', []))} | {len(kb.get('offscreen', []))} | "
+                 f"{'yes' if r['overflow_x'] else ''} | {('FAILS' if z['overflow_x'] else 'ok') if z else ''} | {len(r['js_errors'])} | [{r['id']}]({r['shot']}) |")
 lines += ["", "## Accessibility rules failed (axe-core, WCAG 2.2 A/AA)", "", "| Impact | Rule | Elements | Screens |", "|---|---|---|---|"]
 for rid_, x in sorted(rules.items(), key=lambda kv: (order.get(kv[1]["impact"], 9), -kv[1]["nodes"])):
     lines.append(f"| {x['impact']} | {x['help']} (`{rid_}`) | {x['nodes']} | {', '.join(sorted(x['pages']))} |")

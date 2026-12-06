@@ -273,7 +273,7 @@ LIVE_JS = r"""(function () {
 LIVE_CSS = """*{box-sizing:border-box;margin:0;padding:0}
 body{background:#050505;color:#e9e4da;font:16px/1.5 'Helvetica Neue',Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 .lv{max-width:720px;margin:0 auto;padding:32px 22px 64px}
-.home{font:12px/1 monospace;letter-spacing:.2em;color:rgba(233,228,218,.72);text-decoration:none}
+.home{font:12px/1 monospace;letter-spacing:.2em;color:rgba(233,228,218,.72);text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
 .state{margin:40px 0 10px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:rgba(233,228,218,.72)}
 .state.s-live{color:#fff}.state.s-live::before{content:'\\25CF  ';color:#e5484d}
 .state.s-interrupted{color:#e6a23c}

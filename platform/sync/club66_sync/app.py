@@ -1027,6 +1027,23 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return Response(buf.getvalue(), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="club66-signups-{event}.csv"'})
 
+    # People who follow a broken or old link get a page in the site's own design with a way on; API clients keep JSON.
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException):
+        if "text/html" not in request.headers.get("accept", "") or request.url.path.startswith(("/public/", "/engine/")):
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
+        if exc.status_code == 404:
+            title, lines = "Page not found", ["There's no page at this address. If you typed it, check the spelling; "
+                                              "if you followed a link, it may be out of date."]
+        elif exc.status_code == 405:
+            title, lines = "Page not found", ["This address can't be opened directly."]
+        else:
+            title, lines = "Something went wrong", ["Please try again in a moment."]
+        return render(request, "message.html", exc.status_code, title=title, lines=lines,
+                      links=[("/me", "Your page"), ("https://club66.tv", "CLUB66.TV")])
+
     return app
 
 

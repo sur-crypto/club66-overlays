@@ -134,9 +134,11 @@
   .src .name { font-size: 13px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .artist { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .artist input { flex: 1; min-width: 0; height: 30px; background: transparent; border: 0; border-bottom: 1px solid var(--line-2);
-    color: var(--ink); font: inherit; font-size: 13px; letter-spacing: 0.06em; padding: 0 2px; outline: none; }
+    color: var(--ink); font: inherit; font-size: 13px; letter-spacing: 0.06em; padding: 0 2px; }
   .artist input::placeholder { color: var(--ink-3); letter-spacing: 0.04em; }
   .artist input:focus { border-bottom-color: var(--ink); }
+  .artist input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (pointer: coarse) { .artist input { height: 44px; } }
   .artist .saved { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--green); opacity: 0; transition: opacity 200ms; }
   .artist .saved.show { opacity: 1; }
   .src .tech { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }

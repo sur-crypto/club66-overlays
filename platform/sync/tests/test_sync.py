@@ -107,6 +107,17 @@ def test_signup_page_shows_event_in_pacific_time(env):
     assert 'data-utc="2026-12-19T03:00:00+00:00"' in r.text           # local time computed in the browser
 
 
+def test_unknown_address_gets_a_designed_page_but_apis_keep_json(env):
+    client, _, _ = env
+    r = client.get("/no-such-page", headers={"Accept": "text/html,application/xhtml+xml"})
+    assert r.status_code == 404 and r.headers["content-type"].startswith("text/html")
+    assert '<html lang="en"' in r.text and "<title>Page not found" in r.text and 'href="/me"' in r.text
+    assert "Content-Security-Policy" in r.headers
+    r = client.get("/public/v1/no-such", headers={"Accept": "text/html"})
+    assert r.status_code == 404 and r.headers["content-type"].startswith("application/json")
+    assert client.get("/no-such-page").headers["content-type"].startswith("application/json")
+
+
 def test_signup_needs_email_verification_and_never_books(env):
     client, outbox, pg = env
     r = signup(client)
