@@ -94,7 +94,10 @@ can be reproduced.
    true state. (`tools/ux_console.cjs`)
 8. **Artist drop.** Ask a test artist to quit OBS while on air. Expect: slate and silence within about 3 s, cue
    "connect", they reconnect and are taken again. (`engine/tools/gate1_check.py`)
-9. **Full run.** 20 minutes of the running order on Auto, with one extension and one absent VJ. Expect: the clock
+9. **Soak.** On the show server, the night before: `python3 platform/tools/soak_check.py /tmp/soak 480 veryfast`
+   (eight hours of show-like commands). Expect: 29+ fps throughout; memory trend under 60 MB/hour after warm-up, or
+   at worst the +190 MB/hour measured in development (fine for one show; report it). (`tools/soak_check.py`)
+10. **Full run.** 20 minutes of the running order on Auto, with one extension and one absent VJ. Expect: the clock
    follows; the other lane never moves. (`tools/timeline_check.py`)
 
 Pass = every step as expected. Anything else goes in the tracker with an owner and a date before go / no-go.
