@@ -1,0 +1,106 @@
+# Show day: runbook and rehearsal script
+
+For CLUB66 transmissions on this platform (first: TWO YEARS, Friday 18 December 2026, 19:00 Pacific).
+Times are Pacific. Every command here exists in this repository; nothing needs to be typed during an emergency except
+from the Emergency page, which works from a phone.
+
+## Who does what on the night
+
+| Role | Where | Job |
+|---|---|---|
+| Director | Staff → Today | Go / no-go at 18:30; decides on anything unsafe; signs off going public |
+| Broadcast operator | Master Control (`c66-console` in Cloud Shell) | Preview → Take, cues, graphics, watching the status strip |
+| Second operator | Phone: `sync.club66.tv/staff/emergency` | Stop / Safe if Master Control or the tunnel fails |
+| Programming | Staff → Signups (Live tonight) | Artist messages, connection tests, soundchecks |
+
+Two people can be one person for a small show, but the Emergency page must be open on a phone either way.
+
+## Before the day
+
+The tracker (Staff → Tracker) holds the show's milestones. Five tick themselves when the system can see they are
+done (published, line-up, graphics, files, soundchecks); the rest are ticked by their owner:
+T−21 published · T−14 line-up · T−10 graphics · T−7 files · T−5 visuals cleared · T−3 partner placements ·
+T−2 connection tests · T−1 rehearsal and go / no-go · Show · T+1 archive and publishing · T+2 edition report.
+
+## Show day
+
+| Time | Do | You should see |
+|---|---|---|
+| 15:00 | Start the engine server: `gcloud compute instances start club66-engine --zone=us-west1-b` | Ready in about 2 minutes |
+| 15:05 | `c66 state` | `"output": "on"`, about 30 fps |
+| 15:10 | Open Master Control: `source ~/.bashrc && c66-console`, then the link it prints | Status strip: All clear |
+| 15:10 | Second operator opens the Emergency page on a phone | "Engine: reporting" |
+| 15:15 | Check Programme (Staff → Programme): both lanes, right times; Master Control mode **Auto** | Programme clock shows the evening |
+| 15:20 | Check the safety delay and recording in Master Control | Delay 15 s; Recording on |
+| 17:00 | Live artists' connection window opens (two hours before) | Staff → Signups → Live tonight: "receiving" per artist |
+| 17:00–18:15 | Connection tests; mark each soundcheck | Tracker "Connection tests" ticks itself when all pass |
+| 18:30 | **Go / no-go** (director), below | Decision written in the tracker |
+| 18:55 | Starting-soon slate on air | Programme monitor shows it |
+| 19:00 | First artist: put them on Preview (key 1–9), check picture and sound, **Take** (T) | "Take · …: confirmed by the engine" |
+| during | Same for each change; the clock follows the schedule in Auto | Red tally on programme, green on preview |
+| 22:35 | End screen; recording stops; **Stop all output** when the end screen has run | Strip: Output stopped |
+| 22:45 | Stop the server: `gcloud compute instances stop club66-engine --zone=us-west1-b` | Costs stop |
+
+### Go / no-go (18:30)
+
+Go only if all are true:
+
+- Master Control: All clear; 29+ fps; output connected to the right destination (bandwidth test until the director
+  has signed off rights and safety for going public).
+- Emergency page on a phone reports the engine, and the second operator knows Stop and Safe act on the first press.
+- Every live artist: receiving, soundcheck passed. Every recorded set: sound and rights OK.
+- Visuals: the library is ready; any guest VJ's imagery is cleared.
+- Partner credit: off, or a placement verified for this destination.
+
+No-go means: start on the station loop, fix, and re-check; or postpone, and tell artists through Programming.
+
+## When something goes wrong
+
+First action within 10 seconds. The engine already does the automatic part (shown in the middle column).
+
+| Symptom | The engine does | You do |
+|---|---|---|
+| Something unsafe on air | Nothing by itself | **Kill** that source (one press). What viewers haven't seen yet in the delay is replaced with the slate. If unsure, **Stop all output**. |
+| An artist's signal drops | Falls back to the slate and silence within about 3 s | Cue them "connect"; meanwhile take the station loop or visuals |
+| "Frozen picture" in the strip | Nothing (could be intended) | Keep the sound; put **visuals** on the picture |
+| "No sound" in the strip | Nothing (could be intended silence) | Check the artist's level; take the station loop if it's a fault |
+| "Not connected to Twitch" | Reconnects up to 10 times | After that, press **Reconnect**. The programme keeps running. |
+| Master Control stops responding | — | Second operator: Emergency page. Then `c66-log` in Cloud Shell. |
+| The engine crashed | systemd restarts it on the slate; a Stop stays stopped and a killed source stays killed | Check Master Control; take the next source again |
+| Portal (sync.club66.tv) down | Nothing changes on air | Carry on; artists already connected keep their codes |
+| Everything else fails | — | `gcloud compute ssh club66-engine --zone=us-west1-b --command="c66 stop"`; last resort: `gcloud compute instances stop club66-engine --zone=us-west1-b` |
+
+Resume after a Stop is deliberately two presses, in Master Control or `c66 resume`, and always comes back on the slate.
+
+## Rehearsal script (14–16 December)
+
+Run against the real server with test inputs and the bandwidth-test destination. Record each result and time in the
+tracker under "Rehearsal and go / no-go". Each step is also covered by an automated check (in brackets) so a failure
+can be reproduced.
+
+1. **Preview and Take.** Put the station loop on preview, check it, Take. Expect: "confirmed by the engine", red tally.
+   (`tools/ux_console_check.py`)
+2. **Independent buses.** Artist's sound with the visuals as picture; then a guest VJ's picture over the artist's sound.
+   Expect: sound uninterrupted. (`tools/timeline_check.py`, `tools/live_check.py`)
+3. **Kill.** Kill the VJ feed while it's on air. Expect: one press, slate on the picture, sound continues, VJ blocked
+   until re-allowed. (`tools/live_check.py`)
+4. **Delay dump.** With the 15 s delay, dump. Expect: viewers' next 15 s replaced by the slate. (`engine/tools/delay_check.py`)
+5. **Stop from a phone.** Second operator presses Stop on the Emergency page. Expect: confirmed on the page within about
+   2 s; Master Control shows Output stopped. Resume from Master Control (two presses). (`tools/ux_emergency.cjs`)
+6. **Engine crash.** `gcloud compute ssh club66-engine --zone=us-west1-b --command="sudo systemctl kill -s KILL club66-engine"`
+   while an artist is on air. Expect: back on the slate within about 10 s; nothing restored by itself; artist names kept.
+   Repeat after a Kill and a Stop: both still in force after the restart. (`tools/restart_check.py`)
+7. **Master Control lost.** Close the tunnel. Expect: the Emergency page still works; reopening the console shows the
+   true state. (`tools/ux_console.cjs`)
+8. **Artist drop.** Ask a test artist to quit OBS while on air. Expect: slate and silence within about 3 s, cue
+   "connect", they reconnect and are taken again. (`engine/tools/gate1_check.py`)
+9. **Full run.** 20 minutes of the running order on Auto, with one extension and one absent VJ. Expect: the clock
+   follows; the other lane never moves. (`tools/timeline_check.py`)
+
+Pass = every step as expected. Anything else goes in the tracker with an owner and a date before go / no-go.
+
+## After the show
+
+- T+1: Staff → Archive permissions; publish only sets cleared for it (Staff → Publishing).
+- T+2: edition report in the tracker: what aired and when, incidents and how long they lasted, audience numbers,
+  what to change next time.

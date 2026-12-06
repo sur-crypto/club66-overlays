@@ -64,7 +64,7 @@ try:
     start = time.time(); end = start + MINUTES * 60; step = 0
     script = [("set_mode", None, "manual"), ("take_source", "station:loop", None), ("preview_source", "file:a", None),
               ("take_preview", None, None), ("set_artist", "file:a", "Soak Artist A"), ("graphic_on", None, "card:file:a"),
-              ("graphic_off", None, "card:file:a"), ("visual_mode", None, "curated"), ("select_video", "visual:player", None),
+              ("graphic_off", None, "card:file:a"), ("visual_collection", None, "calm"), ("visual_mode", None, "curated"), ("select_video", "visual:player", None),
               ("visual_skip", None, None), ("preview_source", "file:b", None), ("take_preview", None, None),
               ("select_audio", "file:a", None), ("select_video", "visual:player", None), ("take_source", "station:loop", None)]
     while time.time() < end and eng.poll() is None:
