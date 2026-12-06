@@ -15,9 +15,43 @@ import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from fastapi import Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi import File, Form, Request, UploadFile
+from fastapi.responses import RedirectResponse, Response
 from psycopg.types.json import Jsonb
+
+FLYER_MAX = 15 * 1024 * 1024
+
+
+def prepare_flyer(data: bytes) -> tuple[bytes, bytes, int, int]:
+    """Validate and re-encode an uploaded flyer. Returns (flyer JPEG, 1200x630 share JPEG, width, height)."""
+    import io
+    from PIL import Image, ImageOps
+    Image.MAX_IMAGE_PIXELS = 60_000_000                      # refuse decompression bombs
+    try:
+        im = Image.open(io.BytesIO(data))
+        if im.format not in ("JPEG", "PNG", "WEBP"):
+            raise ValueError("use a JPEG, PNG or WebP image")
+        im.load()
+    except (OSError, Image.DecompressionBombError) as e:
+        raise ValueError("not a readable image") from e
+    im = ImageOps.exif_transpose(im)
+    if min(im.size) < 400:
+        raise ValueError("at least 400 pixels on each side, please")
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        ground = Image.new("RGB", im.size, (5, 5, 5))
+        ground.paste(im, mask=im.getchannel("A"))
+        im = ground
+    im = im.convert("RGB")
+    im.thumbnail((2000, 2000), Image.LANCZOS)
+    out = io.BytesIO(); im.save(out, "JPEG", quality=88, optimize=True, progressive=True)
+    # Share image: the whole flyer on the site's black, centred (a portrait flyer is never cropped).
+    share = Image.new("RGB", (1200, 630), (5, 5, 5))
+    fit = im.copy(); fit.thumbnail((1200, 630), Image.LANCZOS)
+    share.paste(fit, ((1200 - fit.width) // 2, (630 - fit.height) // 2))
+    so = io.BytesIO(); share.save(so, "JPEG", quality=86, optimize=True)
+    return out.getvalue(), so.getvalue(), im.width, im.height
+
 
 PT = ZoneInfo("America/Los_Angeles")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -193,6 +227,46 @@ def add_studio_routes(app, h) -> None:
                            json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": v["email"], "what": f"duplicated from {slug}"}])))
                 return back(new_slug, "Duplicated: check the date, then approve and publish.")
         return back(slug)
+
+    @app.post("/staff/events/{slug}/flyer")
+    async def flyer_save(request: Request, slug: str, csrf: str = Form(""), action: str = Form("upload"),
+                         flyer: UploadFile = File(None)):
+        """Upload or replace the event's flyer, or remove it. Re-encoded here (no metadata, at most 2000 px), with a
+        1200x630 share image made from it. A published event shows the new one at once, at a new address."""
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        with h.db() as c:
+            ev = c.execute("SELECT id, flyer_version FROM event WHERE slug = %s", (slug,)).fetchone()
+            if not ev:
+                return RedirectResponse("/staff/programme", status_code=303)
+            if action == "remove":
+                c.execute("UPDATE event SET flyer = NULL, flyer_share = NULL, flyer_version = 0 WHERE id = %s", (ev["id"],))
+                log(c, ev["id"], v["email"], "flyer removed")
+                return back(slug, "Flyer removed.")
+            data = await flyer.read(FLYER_MAX + 1) if flyer and flyer.filename else b""
+            if not data:
+                return back(slug, "Choose an image first.")
+            if len(data) > FLYER_MAX:
+                return back(slug, "That image is over 15 MB.")
+            try:
+                full, share, w, hh = prepare_flyer(data)
+            except ValueError as e:
+                return back(slug, f"Flyer refused: {e}.")
+            c.execute("UPDATE event SET flyer = %s, flyer_share = %s, flyer_version = flyer_version + 1, flyer_w = %s, flyer_h = %s "
+                      "WHERE id = %s", (full, share, w, hh, ev["id"]))
+            log(c, ev["id"], v["email"], "flyer replaced" if ev["flyer_version"] else "flyer added", {"size": f"{w}x{hh}"})
+        return back(slug, "Flyer saved. club66.tv and share links use it now.")
+
+    @app.get("/staff/events/{slug}/flyer.jpg")
+    def flyer_preview(request: Request, slug: str, kind: str = "flyer"):
+        if not h.staff_viewer(request):
+            return Response(status_code=403)
+        with h.db() as c:
+            r = c.execute(f"SELECT {'flyer_share' if kind == 'share' else 'flyer'} AS img FROM event WHERE slug = %s", (slug,)).fetchone()
+        if not r or not r["img"]:
+            return Response(status_code=404)
+        return Response(bytes(r["img"]), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
     @app.post("/staff/graphics")
     def package_save(request: Request, csrf: str = Form(""), package_id: str = Form(""), name: str = Form(""),

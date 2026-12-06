@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -995,6 +995,51 @@ def test_event_studio_publishes_only_public_fields(lenv):
     assert d == dict(publish_state="draft", title="TWO YEARS", series="Friday Sessions", edition=2, registration_open=False)
     assert not rows(pg, "SELECT 1 FROM event_registration r JOIN event e ON e.id = r.event_id WHERE e.slug = %s", new)
     assert len(rows(pg, "SELECT history FROM event WHERE slug = '2026-12-18'")[0]["history"]) >= 6
+
+
+def _png(w, h, color=(200, 30, 30)):
+    import io
+    from PIL import Image
+    b = io.BytesIO(); Image.new("RGB", (w, h), color).save(b, "PNG"); return b.getvalue()
+
+
+def test_flyer_upload_replace_and_public_use(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    anon = TestClient(client.app)
+    up = lambda data, name="f.png": s.post("/staff/events/2026-12-18/flyer", data={"csrf": csrf(s, "/staff/events/2026-12-18")},
+                                            files={"flyer": (name, data, "image/png")}, follow_redirects=False)
+    assert "refused" in urllib.parse.unquote(up(b"not an image", "x.png").headers["location"])
+    assert "400 pixels" in urllib.parse.unquote(up(_png(200, 200)).headers["location"])
+    assert anon.post("/staff/events/2026-12-18/flyer", files={"flyer": ("f.png", _png(1080, 1350), "image/png")},
+                     follow_redirects=False).status_code == 303                       # not signed in: nothing saved
+    assert rows(pg, "SELECT flyer_version FROM event WHERE slug = '2026-12-18'")[0]["flyer_version"] == 0
+    assert "Flyer saved" in urllib.parse.unquote(up(_png(1080, 1350)).headers["location"])
+    r = rows(pg, "SELECT flyer_version, flyer_w, flyer_h, length(flyer_share) AS n FROM event WHERE slug = '2026-12-18'")[0]
+    assert (r["flyer_version"], r["flyer_w"], r["flyer_h"]) == (1, 1080, 1350) and r["n"] > 0
+    assert s.get("/staff/events/2026-12-18/flyer.jpg").headers["content-type"] == "image/jpeg"
+    # Not public until the event is.
+    assert anon.get("/public/v1/events/2026-12-18/flyer.jpg").status_code == 404
+    studio_post(s, "2026-12-18", action="save", title="TWO YEARS", public_slug="two-years", starts="2026-12-18T19:00")
+    studio_post(s, "2026-12-18", action="approve"); studio_post(s, "2026-12-18", action="publish")
+    ev = anon.get("/public/v1/events").json()
+    e = ev["events"][0]
+    assert e["image"].endswith("/public/v1/events/two-years/flyer.jpg?v=1") and e["share_image"].endswith("share.jpg?v=1")
+    assert ev["server_time"].endswith("Z")                                             # the countdown runs on this clock
+    img = anon.get("/public/v1/events/two-years/flyer.jpg?v=1")
+    assert img.status_code == 200 and img.content[:2] == b"\xff\xd8" and "86400" in img.headers["cache-control"]
+    from PIL import Image
+    import io
+    assert Image.open(io.BytesIO(anon.get("/public/v1/events/two-years/share.jpg?v=1").content)).size == (1200, 630)
+    page = anon.get("/live/two-years").text
+    assert 'og:image" content="' in page and "share.jpg?v=1" in page and 'class="flyer"' in page and 'id="count"' in page
+    # Replace: a new version and a new address; remove: back to the CLUB66 image.
+    up(_png(1200, 1200, (10, 10, 10)))
+    assert anon.get("/public/v1/events/two-years").json()["image"].endswith("flyer.jpg?v=2")
+    assert "server_time" in anon.get("/public/v1/events/two-years").json()
+    s.post("/staff/events/2026-12-18/flyer", data={"csrf": csrf(s, "/staff/events/2026-12-18"), "action": "remove"})
+    assert anon.get("/public/v1/events/two-years").json()["image"] is None
+    assert "club66.tv/og-image.jpg" in anon.get("/live/two-years").text
 
 
 def test_station_state_follows_the_engine_not_the_clock(lenv):

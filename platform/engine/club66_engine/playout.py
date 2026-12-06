@@ -1590,28 +1590,44 @@ class Worker:
         return None
 
     def _next_tick(self):
-        """Draw the "Next set" card when what it says changes; the pipeline shows it over station screens."""
+        """Draw the "Next set" card when what it says changes; the pipeline shows it over station screens. With a
+        start time it counts down on the engine's clock (the server's time, as club66.tv's countdown uses), redrawn
+        once a second off the main loop."""
         if "next" not in self.graphics or not self.cards_ok:
             return
         info = self._next_info()
-        key = (self.card_style, self.card_sub, info and info.get("name"), info and info.get("at"))
+        when, left = "", None
+        if info and info.get("at"):
+            try:
+                from zoneinfo import ZoneInfo
+                when = datetime.fromtimestamp(info["at"], ZoneInfo("America/Los_Angeles")).strftime("%H:%M") + " PT"
+            except Exception:
+                when = time.strftime("%H:%M", time.localtime(info["at"]))
+            secs = int(info["at"] - time.time())
+            on_screen = self.engine.state.video_bus in ("station:loop", "station:starting")
+            if secs > 0 and on_screen:
+                left = f"in {secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}" if secs >= 3600 else f"in {secs // 60}:{secs % 60:02d}"
+        line = " \u00b7 ".join(x for x in (when, left) if x) or "Up next"
+        key = (self.card_style, self.card_sub, info and info.get("name"), line)
         if key == self._next_drawn:
             return
-        self._next_drawn = key
         ready = bool(info)
-        if ready:
-            from .cards import render_card
-            when = ""
-            if info.get("at"):
+        if ready and not getattr(self, "_next_busy", False):
+            self._next_drawn = key
+            self._next_busy = True
+            style, sub, name, logo, date = self.card_style, self.card_sub, info["name"], self.assets / "logo.png", self._log_date()
+
+            def draw():
                 try:
-                    from zoneinfo import ZoneInfo
-                    when = datetime.fromtimestamp(info["at"], ZoneInfo("America/Los_Angeles")).strftime("%H:%M") + " PT"
-                except Exception:
-                    when = time.strftime("%H:%M", time.localtime(info["at"]))
-            sub = (f"{when} \u00a0\u00b7\u00a0 " if when else "") + self.card_sub
-            img = render_card(info["name"], sub if self.card_style == "classic" else (when or "Up next"), self.assets / "logo.png",
-                              label="Next set", style=self.card_style, kind="live", date=self._log_date())
-            self.programme.set_card(self.graphics["next"], img.tobytes())
+                    from .cards import render_card
+                    img = render_card(name, (line + " \u00a0\u00b7\u00a0 " + sub) if style == "classic" else line, logo,
+                                      label="Next set", style=style, kind="live", date=date)
+                    self.programme.set_card(self.graphics["next"], img.tobytes())
+                finally:
+                    self._next_busy = False
+            threading.Thread(target=draw, daemon=True, name="next-card").start()
+        elif not ready:
+            self._next_drawn = key
         if ready != self.programme.next_ready:
             self.programme.next_ready = ready
             self.programme.apply(self.engine.state)

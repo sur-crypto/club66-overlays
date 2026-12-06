@@ -26,7 +26,7 @@ fi
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
   postgresql caddy curl ca-certificates ffmpeg \
-  python3 python3-fastapi python3-uvicorn python3-psycopg python3-jinja2 python3-multipart
+  python3 python3-fastapi python3-uvicorn python3-psycopg python3-jinja2 python3-multipart python3-pil
 
 # 3. Service user, settings, database.
 id club66sync >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin club66sync

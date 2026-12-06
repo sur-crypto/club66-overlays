@@ -26,7 +26,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 PT = ZoneInfo("America/Los_Angeles")
 WINDOW = timedelta(hours=4)
-PUBLIC_EVENT_COLS = "id, slug, public_slug, title, subtitle, series, edition, description, starts_at, ends_at, display_tz, published_at"
+PUBLIC_EVENT_COLS = ("id, slug, public_slug, title, subtitle, series, edition, description, starts_at, ends_at, display_tz, "
+                     "published_at, flyer_version, flyer_w, flyer_h")
+BASE = ["https://sync.club66.tv"]          # set from the portal's own address when the routes are added
 
 
 def _iso(d):
@@ -41,7 +43,18 @@ def event_public(ev) -> dict:
     return {"slug": ev["public_slug"], "title": ev["title"], "subtitle": ev["subtitle"], "series": ev["series"],
             "edition": ev["edition"], "description": ev["description"], "starts_at": _iso(ev["starts_at"]),
             "ends_at": _iso(_end(ev)), "timezone": ev["display_tz"],
-            "url": f"https://club66.tv/live/{ev['public_slug']}", "calendar": f"/public/v1/events/{ev['public_slug']}.ics"}
+            "url": f"https://club66.tv/live/{ev['public_slug']}", "calendar": f"/public/v1/events/{ev['public_slug']}.ics",
+            **flyer_urls(ev)}
+
+
+def flyer_urls(ev) -> dict:
+    """The flyer and its share image, versioned so a replaced flyer is never served stale."""
+    v = ev.get("flyer_version") if hasattr(ev, "get") else None
+    if not v:
+        return {"image": None, "share_image": None}
+    b = f"{BASE[0]}/public/v1/events/{ev['public_slug']}"
+    return {"image": f"{b}/flyer.jpg?v={v}", "share_image": f"{b}/share.jpg?v={v}",
+            "image_size": [ev.get("flyer_w"), ev.get("flyer_h")]}
 
 
 def station_state(t: dict | None, t_age: float | None, now_ev, next_ev, last_ev, now: datetime) -> dict:
@@ -69,6 +82,7 @@ def station_state(t: dict | None, t_age: float | None, now_ev, next_ev, last_ev,
 
 
 def add_public_routes(app, h) -> None:
+    BASE[0] = h.base_url or BASE[0]
     """h: db, limiter, client_ip, telemetry() -> (body or None, age_s or None), origins (CORS allowlist), base_url."""
 
     def headers(resp: Response, max_age: int, request: Request):
@@ -130,7 +144,7 @@ def add_public_routes(app, h) -> None:
         with h.db() as c:
             _, now_ev, next_ev, last_ev = events(c)
         st = station_state(t, age, now_ev, next_ev, last_ev, datetime.now(timezone.utc))
-        body = {**st, "event": event_public(now_ev) if now_ev else None, "next": event_public(next_ev) if next_ev else None,
+        body = {**st, "server_time": _iso(datetime.now(timezone.utc)), "event": event_public(now_ev) if now_ev else None, "next": event_public(next_ev) if next_ev else None,
                 "previous": event_public(last_ev) if last_ev and st["state"] == "concluded" else None,
                 "now": credits(t, st["live"]),
                 "watch": {"twitch": "https://www.twitch.tv/club66tv", "mixcloud": "https://www.mixcloud.com/live/club66tv/"}}
@@ -142,7 +156,24 @@ def add_public_routes(app, h) -> None:
             return JSONResponse({"error": "slow down"}, 429)
         with h.db() as c:
             rows, *_ = events(c)
-        return headers(JSONResponse({"events": [event_public(e) for e in rows]}), 60, request)
+        return headers(JSONResponse({"events": [event_public(e) for e in rows], "server_time": _iso(datetime.now(timezone.utc))}), 60, request)
+
+    @app.get("/public/v1/events/{slug}/{kind}.jpg")
+    def flyer_image(request: Request, slug: str, kind: str):
+        """The event's flyer (as uploaded, re-encoded) or its 1200x630 share image. Published events only."""
+        if kind not in ("flyer", "share") or limited(request):
+            return Response(status_code=404)
+        col = "flyer" if kind == "flyer" else "flyer_share"
+        with h.db() as c:
+            r = c.execute(f"SELECT {col} AS img, flyer_version FROM event WHERE public_slug = %s AND publish_state = 'published'",
+                          (slug,)).fetchone()
+        if not r or not r["img"]:
+            return Response(status_code=404)
+        resp = Response(bytes(r["img"]), media_type="image/jpeg")
+        # The version is in the URL: a new flyer gets a new URL, so this one can be cached for a long time.
+        resp.headers["Cache-Control"] = "public, max-age=86400" if request.query_params.get("v") == str(r["flyer_version"]) else "public, max-age=60"
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp
 
     @app.get("/public/v1/events/{slug}.ics")
     def calendar(request: Request, slug: str):
@@ -175,7 +206,7 @@ def add_public_routes(app, h) -> None:
         on = ev["starts_at"] <= now < _end(ev)
         st = station_state(t, age, ev if on else None, ev if ev["starts_at"] > now else None,
                            ev if _end(ev) <= now else None, now)
-        return headers(JSONResponse({**event_public(ev), **st, "programme": prog,
+        return headers(JSONResponse({**event_public(ev), **st, "programme": prog, "server_time": _iso(now),
                                      "now": credits(t, st["live"]) if on else {"music": None, "visual": None}}), 15, request)
 
     @app.get("/live/{slug}", response_class=HTMLResponse)
@@ -192,21 +223,26 @@ def add_public_routes(app, h) -> None:
         title = " · ".join(x for x in (ev["series"], ev["title"]) if x)
         desc = ev["description"] or f"{when}. Live on club66.tv."
         url = f"https://club66.tv/live/{ev['public_slug']}"
+        fu = flyer_urls(ev)
+        og = fu["share_image"] or "https://club66.tv/og-image.jpg"
+        flyer = (f'<img class="flyer" src="{e(fu["image"])}" alt="{e(ev["title"])}: flyer" width="{fu["image_size"][0]}" '
+                 f'height="{fu["image_size"][1]}">') if fu["image"] else ""
         page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CLUB66 — {e(title)}</title><link rel="canonical" href="{e(url)}">
 <meta name="description" content="{e(desc)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="CLUB66">
 <meta property="og:title" content="CLUB66 — {e(title)}"><meta property="og:description" content="{e(desc)}">
-<meta property="og:url" content="{e(url)}"><meta property="og:image" content="https://club66.tv/og-image.jpg">
+<meta property="og:url" content="{e(url)}"><meta property="og:image" content="{e(og)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="CLUB66 — {e(title)}">
-<meta name="twitter:description" content="{e(desc)}"><meta name="twitter:image" content="https://club66.tv/og-image.jpg">
+<meta name="twitter:description" content="{e(desc)}"><meta name="twitter:image" content="{e(og)}">
 <link rel="stylesheet" href="{e(h.base_url)}/public/live.css">
 </head><body data-slug="{e(ev['public_slug'])}" data-api="{e(h.base_url)}">
 <main class="lv"><a class="home" href="https://club66.tv/">CLUB66.TV</a>
 <p class="state" id="state" role="status" aria-live="polite">{e(when)}</p>
 <h1>{e(ev['title'])}</h1>{f'<p class="sub">{e(ev["subtitle"])}</p>' if ev['subtitle'] else ''}
 <p class="when" data-utc="{e(_iso(ev['starts_at']))}">{e(when)}</p>
+<p class="count" id="count" aria-live="off"></p>{flyer}
 <div id="now" class="now" hidden></div>
 <div class="acts"><a class="watch" id="watch" href="https://www.twitch.tv/club66tv" rel="noopener">Watch on Twitch</a>
 <a href="https://www.mixcloud.com/live/club66tv/" rel="noopener">Listen on Mixcloud</a>
@@ -239,7 +275,22 @@ LIVE_JS = r"""(function () {
                 concluded: 'This transmission has ended', upcoming: 'Upcoming', offline: 'Off air' };
   var w = document.querySelector('.when');
   if (w) w.textContent = new Date(w.getAttribute('data-utc')).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  // Countdown on the station's clock, not the visitor's: the API sends its own time, so a wrong device clock
+  // or time zone never shows a different countdown.
+  var offset = 0, startsAt = w ? Date.parse(w.getAttribute('data-utc')) : NaN, state = '';
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function countdown() {
+    var c = $('count'); if (!c) return;
+    var left = Math.floor((startsAt - (Date.now() + offset)) / 1000);
+    if (isNaN(left) || left <= 0 || state === 'live' || state === 'concluded') { c.textContent = ''; return; }
+    var d = Math.floor(left / 86400), hh = Math.floor(left / 3600) % 24, m = Math.floor(left / 60) % 60, sec = left % 60;
+    c.textContent = 'Starts in ' + (d ? d + (d === 1 ? ' day ' : ' days ') : '') + pad(hh) + ':' + pad(m) + ':' + pad(sec);
+  }
+  setInterval(countdown, 1000);
   function render(e) {
+    if (e.server_time) offset = Date.parse(e.server_time) - Date.now();
+    if (e.starts_at) startsAt = Date.parse(e.starts_at);
+    state = e.state; countdown();
     var st = $('state'); st.textContent = words[e.state] || ''; st.className = 'state s-' + e.state;
     var now = $('now'); now.textContent = '';
     if (e.now && (e.now.music || e.now.visual)) {
@@ -281,6 +332,8 @@ body{background:#050505;color:#e9e4da;font:16px/1.5 'Helvetica Neue',Helvetica,A
 .state.s-interrupted{color:#e6a23c}
 h1{font-weight:300;font-size:clamp(30px,7vw,56px);letter-spacing:.1em;text-transform:uppercase;line-height:1.05}
 .sub,.when{color:rgba(233,228,218,.72);margin-top:8px;font-variant-numeric:tabular-nums}
+.count{margin-top:18px;font:15px/1.2 'JetBrains Mono',ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:tabular-nums}
+.flyer{display:block;width:100%;height:auto;max-width:540px;margin:28px 0 0;border:1px solid rgba(233,228,218,.15)}
 .now{margin:22px 0;border-left:2px solid #e9e4da;padding-left:14px}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0}
 .acts a,.acts button{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border:1px solid rgba(233,228,218,.3);color:#e9e4da;background:none;font:inherit;font-size:13px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;cursor:pointer}
