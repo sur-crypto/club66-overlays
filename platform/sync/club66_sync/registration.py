@@ -18,6 +18,10 @@ from datetime import datetime, time as dtime, timezone
 from fastapi import Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+# Short names for the listing (the form itself keeps the full descriptions).
+SHORT = {"live_av_set": "live on camera", "live_audio_set": "live audio only", "prerecorded_mix": "prerecorded mix",
+         "original_productions": "original productions", "cleared_av_performance": "recorded audiovisual performance",
+         "vj_live": "live VJ feed", "vj_recorded": "recorded visual performance", "vj_collection": "visual loops"}
 STATES = [("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")]
 UUID = re.compile(r"^[0-9a-f-]{36}$")
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
@@ -39,7 +43,11 @@ def add_registration_routes(app, h) -> None:
             if v and v["kind"] == "artist":
                 for r in c.execute("SELECT event_id, status FROM event_registration WHERE lower(email) = lower(%s)", (v["email"],)).fetchall():
                     mine[r["event_id"]] = r["status"]
-        offered = {e["id"]: [h.formats[f] for f in (e["registration_formats"] or list(h.formats)) if f in h.formats] for e in evs}
+        offered = {}
+        for e in evs:
+            allowed = [f for f in (e["registration_formats"] or list(h.formats)) if f in h.formats]
+            offered[e["id"]] = {"Music": [SHORT[f] for f in allowed if not f.startswith("vj_")],
+                                "Visuals": [SHORT[f] for f in allowed if f.startswith("vj_")]}
         return h.render(request, "join_list.html", evs=evs, offered=offered, mine=mine, sent=request.query_params.get("sent"))
 
     # ------------------------------------------------------------------ future invitations (own consent, own list)

@@ -133,6 +133,7 @@ try:
     rid = lambda n: str(ids[n])
     nocturne = "Ensemble Nocturne für Elektronische Klangforschung und Raumklang"
     R = [  # id, surface, name, state, url, session, viewports
+        ("join-list", "Artist Sync", "Sessions open for registration (/join)", "one session open", P + "/join", None, [SMALL, LAPTOP]),
         ("join", "Artist Sync", "Signup (musician)", "open, empty", P + "/join/2026-12-18", None, [SMALL, LARGEPHONE, TABLET, LAPTOP]),
         ("verify-expired", "Artist Sync", "Email confirmation", "expired link", P + "/verify/not-a-real-token", None, [PHONE]),
         ("session-expired", "Artist Sync", "Sign-in link", "expired link", P + "/session/not-a-real-token", None, [PHONE]),

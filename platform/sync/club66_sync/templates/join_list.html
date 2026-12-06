@@ -15,7 +15,8 @@
   .sess .fm { color:var(--ink-2); font-size:14px; }
   .sess .mine { margin:0 0 12px; }
   .empty { border:1px solid var(--line-2); padding:20px; margin-top:24px; }
-  .future { margin-top:32px; border-top:1px solid var(--line-2); padding-top:22px; }
+  .future { margin-top:40px; }
+  .future h2 { margin-top:0; }
 </style>
 {% endblock %}
 {% block body %}
@@ -38,7 +39,7 @@ Registering is not a booking: we confirm slots by email, and you can change or w
       <dt>Register by</dt><dd>{{ e.reply_by | day_pt }} <span class="small">(Pacific)</span></dd>
       {% if e.recordings_due %}<dt>Files due</dt><dd>{{ e.recordings_due | day_pt }} <span class="small">(for recorded sets)</span></dd>{% endif %}
       <dt>Sets</dt><dd>{{ e.default_set_minutes }} minutes, longer if there's room</dd>
-      <dt>Formats</dt><dd class="fm">{{ offered[e.id] | join(' · ') }}</dd>
+      {% for group, items in offered[e.id].items() if items %}<dt>{{ group }}</dt>{% set t = items | join(', ') %}<dd class="fm">{{ t[:1] | upper }}{{ t[1:] }}</dd>{% endfor %}
     </dl>
     {% if mine.get(e.id) %}
       <p class="status s-{{ mine[e.id] }} mine"><span class="dot"></span>You've registered{{ ' (waiting for you to confirm your email)' if mine[e.id] == 'pending_verification' }}</p>
