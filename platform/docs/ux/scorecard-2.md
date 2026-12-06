@@ -44,7 +44,7 @@ column below the monitors (visuals, review, log) rather than a layout an operato
 | 1 | All | No human usability sessions, screen-reader pass, WebKit or Firefox runs | Needs people and devices: rehearsal week |
 | 2 | Identity | Design direction not approved (D-01); on-air graphics still the interim engine card | Director picks 1 Dark card, 2 Light card or 3 Grid (`docs/design/directions/boards/`) |
 | 3 | Engine | Memory: most of the growth was glibc arena fragmentation, now capped in the service (`MALLOC_ARENA_MAX=2`): +336 → about +190 MB/hour under show-like load. Idle is flat (+52, warm-up). The rest follows activity (clip changes, card redraws; not recorded-set takes), is native (no unbounded Python structures), and is about 1.5 GB over 8 hours on a 32 GB server: no risk for 18 December; frame rate, threads and descriptors steady | 8-hour soak on the show server during rehearsal (`tools/soak_check.py <dir> 480 veryfast`), then a native heap profile if it keeps climbing |
-| 4 | Master Control | Lower panels (visuals, review, log) in one long column; no arrangement for multi-monitor | Panel layout and a second-screen view |
+| 4 | Master Control | Lower panels (visuals, review, log) in one long column. Second screen now covered: view-only Multiview (tally, levels, running order, destinations) | Arrangeable panels |
 | 5 | Public | TWO YEARS not published in Event Studio, so club66.tv shows no programme or station state for it | Publish in Event Studio after the portal update |
 | 6 | Public | PROGRAMME on a branch of club66tv, not live | Director's go to merge to main |
 | 7 | Typeface | Helvetica Neue only on Apple devices; Inter elsewhere | Monotype web licence (director decision) |

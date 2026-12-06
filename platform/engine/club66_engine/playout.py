@@ -2099,6 +2099,9 @@ def _handler(worker: Worker):
                 boot = json.dumps({"token": worker.operator_token})
                 html = CONSOLE_HTML.read_text().replace("__C66_BOOT__", boot)
                 return self._raw(200, html.encode(), "text/html; charset=utf-8")
+            if path == "/multiview":
+                # Second screen: view only (no controls, no token), same confirmed state and pictures as the console.
+                return self._raw(200, (Path(__file__).resolve().parent / "multiview.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/preview-delayed.jpg":
                 # Post-delay monitor: the programme as viewers receive it now (dumped spans show the slate).
                 if worker.delay is None:

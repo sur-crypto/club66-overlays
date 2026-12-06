@@ -117,6 +117,21 @@ const boxes = p => p.evaluate(() => Object.fromEntries(['.programme', 'aside', '
   const st = await state();
   res.station_clips_still_looping = Object.entries(st.sources).filter(([k, v]) => v.kind === 'station' && k !== 'station:loop' || k === 'station:loop')
     .every(([, v]) => v.video_age_s !== null && v.video_age_s < 2);
+  // Second screen: view only, tally from the engine, never the operator token.
+  const mv = await (await b.newContext({ viewport: { width: 1920, height: 1080 } })).newPage();
+  const mvErr = []; mv.on('pageerror', e => mvErr.push(e.message));
+  await mv.goto(E + '/multiview'); await mv.waitForTimeout(3000);
+  const st2 = await state();
+  res.multiview_tally_matches_engine = await mv.evaluate(([v, pv, a]) => {
+    const tiles = [...document.querySelectorAll('.src')];
+    const pgm = tiles.filter(t => t.classList.contains('pgm')).map(t => t.querySelector('.a').textContent);
+    const pvw = tiles.filter(t => t.classList.contains('pvw')).map(t => t.querySelector('.a').textContent);
+    const onAir = new Set([v, a].filter(x => x && !x.startsWith('safe')));      // the safe slate has no tile
+    return pgm.length === onAir.size && (pv ? pvw.length === 1 : pvw.length === 0);
+  }, [st2.engine.video_bus, st2.engine.preview, st2.engine.audio_bus]);
+  res.multiview_has_no_controls_or_token = await mv.evaluate(() => !document.querySelector('button') && !/__C66_BOOT__|Bearer/.test(document.documentElement.outerHTML));
+  res.multiview_no_script_errors = mvErr.length === 0;
+  await mv.screenshot({ path: out + '/multiview-1920.png' });
   res.no_script_errors = errors.length === 0; if (errors.length) res.errors = errors;
   console.log(JSON.stringify(res, null, 1));
   const bools = Object.entries(res).filter(([, v]) => typeof v === 'boolean');

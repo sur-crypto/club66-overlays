@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLUB66 · Multiview</title>
+<style>
+  /* club66.tv's own system (style.css): black ground, white type, hairlines, small plain capitals. View only. */
+  :root {
+    --bg: #050505; --panel: #0a0a0a; --ink: #fff; --ink-2: rgba(255,255,255,0.55); --ink-3: rgba(255,255,255,0.48);
+    --line: rgba(255,255,255,0.10); --line-2: rgba(255,255,255,0.15);
+    --red: #e5484d; --red-fill: #c4262d; --amber: #e6a23c; --green: #4cc38a;
+    --font: 'Helvetica Neue', 'Inter', Helvetica, Arial, sans-serif;
+    --mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); -webkit-font-smoothing: antialiased; overflow: hidden; }
+  .lbl { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-2); }
+  .mono { font-family: var(--mono); }
+  body { display: grid; grid-template-rows: auto minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: 10px; padding: 12px; }
+
+  /* top: status line */
+  .top { display: flex; align-items: center; gap: 18px; min-height: 40px; }
+  .top .brand { font-size: 12px; letter-spacing: 0.42em; text-transform: uppercase; }
+  .top .sp { flex: 1; }
+  .state { font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; padding: 6px 12px; border: 1px solid var(--line-2); }
+  .state.onair { background: var(--red-fill); border-color: var(--red-fill); }
+  .state.stopped { color: var(--red); border-color: var(--red); }
+  .clock { font-family: var(--mono); font-size: 34px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+  .alerts { font-size: 14px; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+  .alerts.crit { color: var(--red); }
+
+  /* monitors */
+  .mons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+  .mons.three { grid-template-columns: 1fr 1fr 0.62fr; }
+  .mon { position: relative; border: 3px solid var(--line-2); background: #000; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .mon img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .mon.pgm { border-color: var(--red); } .mon.pvw { border-color: var(--green); }
+  .mon .cap { position: absolute; left: 0; top: 0; display: flex; gap: 10px; align-items: center; padding: 6px 10px; background: rgba(0,0,0,0.72); font-size: 14px; }
+  .mon .cap b { font-weight: 500; letter-spacing: 0.16em; font-size: 12px; text-transform: uppercase; padding: 2px 6px; }
+  .mon.pgm .cap b { background: var(--red-fill); } .mon.pvw .cap b { background: var(--green); color: #000; }
+  .mon .empty { position: absolute; color: var(--ink-3); font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; }
+  .meter { position: absolute; right: 8px; top: 8px; bottom: 8px; width: 12px; background: rgba(255,255,255,0.08); }
+  .meter i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--green); }
+  .meter i.hot { background: var(--amber); } .meter i.clip { background: var(--red); }
+  .meter s { position: absolute; left: -2px; right: -2px; height: 2px; background: #fff; text-decoration: none; }
+
+  /* sources */
+  .srcs { display: grid; gap: 10px; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+  .src { position: relative; border: 3px solid var(--line); background: #000; min-height: 0; overflow: hidden; }
+  .src img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .src.pgm { border-color: var(--red); } .src.pvw { border-color: var(--green); } .src.pgm.pvw { border-color: var(--red); outline: 3px solid var(--green); outline-offset: -9px; }
+  .src .nm { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 8px; background: rgba(0,0,0,0.78); font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+  .src .nm .a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .src .nm .t { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
+  .src .nm .t.r { color: var(--red); } .src .nm .t.g { color: var(--green); }
+  .src .bad { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--red); font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; background: rgba(0,0,0,0.55); }
+  [hidden] { display: none !important; }
+  .src .meter { top: 6px; bottom: 34px; right: 6px; width: 8px; }
+
+  /* bottom: running order and destinations */
+  .bot { display: grid; grid-template-columns: 1fr 1fr auto; gap: 24px; align-items: end; border-top: 1px solid var(--line); padding-top: 8px; min-height: 52px; }
+  .lane .now { font-size: 18px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lane .nx { font-size: 13px; color: var(--ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dests { display: flex; gap: 16px; font-size: 13px; }
+  .dests .d { display: flex; flex-direction: column; gap: 2px; }
+  .dests .v.ok { color: var(--green); } .dests .v.bad { color: var(--red); } .dests .v { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+  .lost { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.8); color: var(--red); font-size: 18px; letter-spacing: 0.2em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="brand">CLUB66 · Multiview</span>
+  <span class="state" id="st">—</span>
+  <span class="alerts" id="al" role="status"></span>
+  <span class="sp"></span>
+  <span class="lbl" id="mode"></span>
+  <span class="clock" id="clk">--:--:--</span>
+</div>
+<div class="mons" id="mons">
+  <div class="mon pvw"><img id="pv" alt="Preview"><span class="empty" id="pv-e">Nothing on preview</span><div class="cap"><b>Preview</b><span id="pv-n"></span></div></div>
+  <div class="mon pgm"><img id="pg" alt="Programme"><span class="empty" id="pg-e">No programme picture</span><div class="cap"><b>Programme</b><span id="pg-n"></span></div><div class="meter" id="pg-m"><i></i><s></s></div></div>
+  <div class="mon" id="dl" hidden><img id="dv" alt="As viewers see it"><div class="cap"><b>Viewers</b><span id="dl-n"></span></div></div>
+</div>
+<div class="srcs" id="srcs"></div>
+<div class="bot">
+  <div class="lane"><div class="lbl">Music</div><div class="now" id="mu">—</div><div class="nx" id="mu-n"></div></div>
+  <div class="lane"><div class="lbl">Visuals</div><div class="now" id="vi">—</div><div class="nx" id="vi-n"></div></div>
+  <div class="dests" id="ds"></div>
+</div>
+<div class="lost" id="lost">Engine not responding</div>
+<script>
+const $ = id => document.getElementById(id);
+let S = null, lastOk = 0, offset = 0;
+const tz = 'America/Los_Angeles';
+const hm = t => new Date(t * 1000).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
+const mmss = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+function name(ch) {
+  if (!S) return '';
+  if (ch === 'safe:slate' || ch === 'safe') return 'Safe slate';
+  if (ch === 'safe:silence') return 'Silence';
+  const s = S.sources[ch]; return s ? (s.artist ? s.artist + ' · ' + s.label : s.label) : (ch || '');
+}
+function meter(el, db, peak) {
+  const pct = d => d == null ? 0 : Math.max(0, Math.min(100, (d + 60) / 60 * 100));
+  const i = el.querySelector('i'), s = el.querySelector('s');
+  i.style.height = pct(db) + '%'; i.className = db > -3 ? 'clip' : db > -9 ? 'hot' : '';
+  if (s) { s.style.bottom = pct(peak) + '%'; s.style.display = peak == null ? 'none' : ''; }
+}
+function cycle(img, url, done) {
+  const n = new Image();
+  n.onload = () => { img.src = n.src; done && done(true); };
+  n.onerror = () => done && done(false);
+  n.src = url + '?t=' + Date.now();
+}
+const cards = {};
+function layout(ids) {
+  const n = ids.length, wrap = $('srcs');
+  const cols = n <= 4 ? Math.max(n, 1) : n <= 8 ? 4 : Math.ceil(n / 2);
+  wrap.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  wrap.textContent = '';
+  for (const id of ids) {
+    const el = document.createElement('div'); el.className = 'src';
+    el.innerHTML = '<img alt=""><div class="bad" hidden>No signal</div><div class="meter"><i></i></div><div class="nm"><span class="a"></span><span class="t"></span></div>';
+    wrap.append(el); cards[id] = el;
+  }
+}
+function render() {
+  const e = S.engine, p = S.programme, stopped = e.output === 'stopped_latched';
+  const st = $('st'); st.textContent = stopped ? 'Output stopped' : 'On air'; st.className = 'state ' + (stopped ? 'stopped' : 'onair');
+  $('mode').textContent = (e.mode || '').toUpperCase() === 'AUTO' || e.mode === 'auto' ? 'Auto' : 'Manual';
+  const al = S.alerts || [], crit = al.some(a => a.level === 'critical');
+  $('al').textContent = al.map(a => a.message).join('  ·  '); $('al').className = 'alerts' + (crit ? ' crit' : '');
+  $('pv-n').textContent = e.preview ? name(e.preview) : '';
+  $('pg-n').textContent = name(e.video_bus) + (e.audio_bus !== e.video_bus ? '  ·  sound: ' + name(e.audio_bus) : '');
+  meter($('pg-m'), p.audio_rms_db, p.audio_peak_db);
+  const delay = p.delay && p.delay.seconds;
+  $('dl').hidden = !delay; $('mons').classList.toggle('three', !!delay);
+  if (delay) $('dl-n').textContent = delay + ' s behind';
+  // sources: every input except the safe slate and silence; tally from the engine's confirmed buses
+  const ids = Object.keys(S.sources).filter(id => id !== 'safe');
+  if (ids.join() !== Object.keys(cards).join()) { for (const k in cards) delete cards[k]; layout(ids); }
+  const now = Date.now() / 1000;
+  for (const id of ids) {
+    const s = S.sources[id], el = cards[id];
+    const pgm = e.video_bus === id || e.audio_bus === id, pvw = e.preview === id;
+    el.className = 'src' + (pgm ? ' pgm' : '') + (pvw ? ' pvw' : '');
+    el.querySelector('.a').textContent = s.artist ? s.artist + ' · ' + s.label : s.label;
+    const t = el.querySelector('.t'); t.textContent = pgm ? (e.video_bus === id && e.audio_bus === id ? 'PGM' : e.video_bus === id ? 'PGM pic' : 'PGM snd') : pvw ? 'PVW' : '';
+    t.className = 't ' + (pgm ? 'r' : pvw ? 'g' : '');
+    const killed = (e.killed_sources || []).includes(id);
+    const dead = s.kind === 'live' && (s.video_age_s == null || s.video_age_s > 3);
+    const bad = el.querySelector('.bad'); bad.hidden = !(killed || dead); bad.textContent = killed ? 'Killed' : 'No signal';
+    const m = el.querySelector('.meter'); m.hidden = s.kind !== 'live' || !s.has_audio; if (!m.hidden) meter(m, s.level_db);
+  }
+  // running order
+  const tl = S.timeline || {};
+  for (const [lane, a, b] of [['music', 'mu', 'mu-n'], ['visual', 'vi', 'vi-n']]) {
+    const L = tl[lane] || {}, c = L.current, n = L.next;
+    $(a).textContent = c ? c.name + (c.end ? '  ·  ' + mmss(c.end - now) + ' left' : '') : '—';
+    $(b).textContent = n ? 'Next ' + hm(n.start) + '  ' + n.name : '';
+  }
+  // destinations
+  const ds = $('ds'); ds.textContent = '';
+  for (const o of p.outputs || []) {
+    const d = document.createElement('div'); d.className = 'd';
+    const up = o.state === 'connected' && !o.off;
+    d.innerHTML = '<span class="lbl"></span><span class="v"></span>';
+    d.firstChild.textContent = o.label;
+    d.lastChild.textContent = o.off ? 'off' : up ? (o.sent_kbps ? (o.sent_kbps / 1000).toFixed(1) + ' Mb/s' : 'on air') : o.state === 'stopped' ? 'stopped' : 'not connected';
+    d.lastChild.className = 'v ' + (up ? 'ok' : o.off || o.state === 'stopped' ? '' : 'bad');
+    ds.append(d);
+  }
+}
+async function refresh() {
+  try {
+    S = await (await fetch('/state', { cache: 'no-store' })).json(); lastOk = Date.now();
+    if (S.timeline && S.timeline.now) offset = S.timeline.now * 1000 - Date.now();
+    render();
+  } catch (e) {}
+  $('lost').style.display = Date.now() - lastOk > 4000 ? 'flex' : 'none';
+  setTimeout(refresh, 500);
+}
+function tick() {
+  $('clk').textContent = new Date(Date.now() + offset).toLocaleTimeString('en-GB', { timeZone: tz, hour12: false });
+  setTimeout(tick, 250);
+}
+function loops() {
+  cycle($('pg'), '/preview.jpg', ok => { $('pg-e').style.display = ok ? 'none' : ''; setTimeout(() => loops(), 200); });
+}
+function pvLoop() {
+  cycle($('pv'), '/preview-bus.jpg', ok => { $('pv-e').style.display = ok ? 'none' : ''; setTimeout(pvLoop, 120); });
+}
+function slow() {
+  if (S) {
+    for (const [id, el] of Object.entries(cards)) if (S.sources[id] && S.sources[id].thumb) cycle(el.querySelector('img'), '/thumb/' + encodeURIComponent(id));
+    if (S.programme.delay && S.programme.delay.seconds) cycle($('dv'), '/preview-delayed.jpg');
+  }
+  setTimeout(slow, 1000);
+}
+refresh(); tick(); loops(); pvLoop(); slow();
+</script>
+</body>
+</html>

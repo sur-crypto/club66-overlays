@@ -51,6 +51,7 @@
   .pill.lost { border-color: var(--amber); color: var(--amber); }
   .pill.lost .dot { background: var(--amber); }
   .metric { font-family: var(--mono); font-size: 12px; color: var(--ink-2); letter-spacing: 0.02em; }
+  a.metric { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; padding: 12px 0; } a.metric:hover { color: var(--ink); }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(229,72,77,0.55); } 70% { box-shadow: 0 0 0 8px rgba(229,72,77,0); } 100% { box-shadow: 0 0 0 0 rgba(229,72,77,0); } }
 
   .banner { display: none; padding: 12px 24px; font-size: 12px; letter-spacing: 0.08em; border-bottom: 1px solid var(--line); }
@@ -306,6 +307,7 @@
   <span class="pill" id="p-out"><span class="dot"></span><span>Connecting</span></span>
   <span class="pill" id="p-dest"><span class="dot"></span><span>—</span></span>
   <span class="metric" id="m-perf">—</span>
+  <a class="metric" id="mv-link" href="/multiview" target="c66-multiview" title="View-only multiview for a second screen">Multiview</a>
 </header>
 <!-- One status strip of fixed height: the most serious condition first, the rest in a list that opens over the page.
      Conditions coming and going never move the workspace (UX addendum 03: stable layout during telemetry updates). -->
