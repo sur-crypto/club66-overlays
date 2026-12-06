@@ -22,6 +22,10 @@ done (published, line-up, graphics, files, soundchecks); the rest are ticked by 
 T−21 published · T−14 line-up · T−10 graphics · T−7 files · T−5 visuals cleared · T−3 partner placements ·
 T−2 connection tests · T−1 rehearsal and go / no-go · Show · T+1 archive and publishing · T+2 edition report.
 
+Flyer: Staff → Programme → the event → **Flyer**: add or replace it at any time (JPEG, PNG or WebP). Once the event
+is published, club66.tv's PROGRAMME card, the share page and social previews use the new one at once. The
+countdowns (club66.tv, share page, the Next set card on Starting soon) all run on the station's clock.
+
 ## Show day
 
 | Time | Do | You should see |
