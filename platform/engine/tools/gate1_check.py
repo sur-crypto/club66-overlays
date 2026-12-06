@@ -259,7 +259,7 @@ def main(work: str, overlay: str | None = None):
                and a["codec_name"] == "aac" and a["sample_rate"] == "48000" and a["channels"] == 2)
     results["output format matches spec §10"] = spec_ok
     results["2 s keyframes"] = abs(float(np.median(gaps)) - 2.0) < 0.05
-    results["single continuous encode (one file, no restart)"] = True if frames / uptime > 29 else False
+    results["sustained 30 fps encode (above 29 fps; CPU headroom)"] = frames / uptime > 29
     results["output dropped while stopped (AT-06)"] = big_gap >= (resume_t - stop_t) - 0.5
 
     print("\nTIMELINE  (programme time: expected -> measured)")
