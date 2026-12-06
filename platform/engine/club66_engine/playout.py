@@ -77,12 +77,14 @@ FREEZE_DIFF = 0.6        # mean grey-level change between pictures half a second
 DEFAULT_CARD_SUB = "Club66 \u00a0\u00b7\u00a0 Friday Sessions \u00a0\u00b7\u00a0 club66.tv"
 
 
-def _jpeg_branch(name: str, fps: int, width: int, height: int, quality: int) -> str:
-    """A tee branch that keeps the latest frame as JPEG in an appsink, never blocking the tee."""
+def _jpeg_branch(name: str, fps: int, width: int, height: int, quality: int, gated: bool = False) -> str:
+    """A tee branch that keeps the latest frame as JPEG in an appsink, never blocking the tee.
+    gated: the branch sits behind a closed valve, so its sink must not wait for a first frame (async=false),
+    or the whole pipeline would stall waiting for it."""
     return (f"queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! "
             f"video/x-raw,framerate={fps}/1 ! videoscale ! video/x-raw,width={width},height={height} ! "
             f"videoconvert ! jpegenc quality={quality} ! "
-            f"appsink name={name} max-buffers=1 drop=true emit-signals=true sync=false")
+            f"appsink name={name} max-buffers=1 drop=true emit-signals=true sync=false{' async=false' if gated else ''}")
 
 
 def _sinks(channel: str, meter: bool = False) -> tuple[str, str]:
@@ -95,7 +97,10 @@ def _sinks(channel: str, meter: bool = False) -> tuple[str, str]:
     return (
         f"videoconvert ! videoscale ! videorate ! {BUS_VIDEO} ! tee name=vt "
         f"vt. ! queue ! intervideosink channel=\"{channel}\" "
-        f"vt. ! {_jpeg_branch('thumb', 2, 480, 270, 70)} {sig}",
+        f"vt. ! {_jpeg_branch('thumb', 2, 480, 270, 70)} {sig}"
+        # Preview bus: 15 fps, 960 x 540, closed unless this input is the one on preview. The gate drops picture
+        # buffers only and passes every event (end-of-stream, flushes on seek), so looping clips keep looping.
+        f"vt. ! identity name=pvgate ! {_jpeg_branch('pv', 15, 960, 540, 78, gated=True)} ",
         f"audioconvert ! audioresample ! {BUS_AUDIO} ! {lvl}interaudiosink channel=\"{channel}\"",
     )
 
@@ -108,13 +113,14 @@ def _level_of(msg) -> list[float] | None:
 
 def _latest_jpeg(appsink, store, attr):
     """Connect an appsink so store.<attr> always holds the newest JPEG bytes."""
-    def on_sample(sink):
-        sample = sink.emit("pull-sample")
+    def keep(sample):
         if sample is not None:
             buf = sample.get_buffer()
             setattr(store, attr, buf.extract_dup(0, buf.get_size()))
         return Gst.FlowReturn.OK
-    appsink.connect("new-sample", on_sample)
+    appsink.connect("new-sample", lambda sink: keep(sink.emit("pull-sample")))
+    # A paused pipeline (a cued recorded set) delivers its frame as a preroll sample, not a normal one.
+    appsink.connect("new-preroll", lambda sink: keep(sink.emit("pull-preroll")))
 
 
 class Source:
@@ -140,6 +146,8 @@ class Source:
         self.restarts = 0
         self.stopped = False
         self.thumb: bytes | None = None
+        self.pv: bytes | None = None          # latest preview-bus frame (only while on preview)
+        self.on_preview = False
         self.after_start = None          # callable(pipeline): e.g. connect SRT access control
         self.level_db: list[float] | None = None
         self.picture_changed = 0.0       # last time the picture visibly changed (live inputs)
@@ -159,6 +167,13 @@ class Source:
         thumb = self.pipeline.get_by_name("thumb")
         if thumb is not None:
             _latest_jpeg(thumb, self, "thumb")
+        pv = self.pipeline.get_by_name("pv")
+        if pv is not None:
+            _latest_jpeg(pv, self, "pv")
+        gate = self.pipeline.get_by_name("pvgate")
+        if gate is not None:
+            gate.get_static_pad("sink").add_probe(
+                Gst.PadProbeType.BUFFER, lambda pad, info: Gst.PadProbeReturn.OK if self.on_preview else Gst.PadProbeReturn.DROP)
         sig = self.pipeline.get_by_name("sig")
         if sig is not None:
             sig.connect("new-sample", self._on_signature)
@@ -168,6 +183,12 @@ class Source:
         bus.add_signal_watch()
         bus.connect("message", self._on_message)
         self.pipeline.set_state(target or Gst.State.PLAYING)
+
+    def set_preview(self, on: bool) -> None:
+        """Open or close this input's preview-bus branch (only the input on preview spends CPU on it)."""
+        self.on_preview = on
+        if not on:
+            self.pv = None
 
     def _on_signature(self, sink):
         sample = sink.emit("pull-sample")
@@ -194,7 +215,7 @@ class Source:
             self.pipeline.set_state(Gst.State.NULL)
             self.pipeline = None
         self.last_video = self.last_audio = 0.0
-        self.thumb = None
+        self.thumb = self.pv = None
 
     def _restart(self) -> bool:
         if self.stopped:
@@ -378,6 +399,13 @@ class RecordedSource(Source):
     def ensure_playing(self) -> None:
         if self.phase != "playing" and not self.stopped:
             self.play_from_start()
+
+    def set_preview(self, on: bool) -> None:
+        super().set_preview(on)
+        if on and self.pipeline is not None and self.phase != "playing":
+            # Paused at its cue point: re-show that frame so it reaches the preview bus (nothing plays, nothing airs).
+            ok, pos = self.pipeline.query_position(Gst.Format.TIME)
+            self.pipeline.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE, pos if ok and pos > 0 else 0)
 
     def cue(self) -> None:
         """Back to the first frame, paused."""
@@ -1263,8 +1291,12 @@ class Worker:
                 now, nxt = self._select(avoid={self.engine.state.visual_current} - {None})
                 cmd = replace(cmd, value=now.asset, next_asset=nxt.asset if nxt else None)
                 self._log_selection(now, "skip")
+            if cmd.op is Op.TAKE_PREVIEW and cmd.idempotency_key not in self.engine._seen:
+                cmd = replace(cmd, source=self.engine.state.preview, value=self._take_how(self.engine.state.preview))
             ack = self.engine.apply(cmd)
-            rec = self.sources.get(cmd.source) if cmd.op in (Op.TAKE_SOURCE, Op.SELECT_AUDIO, Op.SELECT_VIDEO) else None
+            if cmd.op is Op.PREVIEW_SOURCE and ack.accepted and not ack.duplicate:
+                GLib.idle_add(self._sync_preview)
+            rec = self.sources.get(cmd.source) if cmd.op in (Op.TAKE_SOURCE, Op.TAKE_PREVIEW, Op.SELECT_AUDIO, Op.SELECT_VIDEO) else None
             if ack.accepted and not ack.duplicate and isinstance(rec, RecordedSource) and rec.phase != "playing":
                 rec.last_audio = rec.last_video = time.monotonic()   # grace until it starts (on the main loop)
                 GLib.idle_add(lambda r=rec: (r.ensure_playing(), False)[1])
@@ -1306,7 +1338,8 @@ class Worker:
                     self.submit(self._sup(Op.GRAPHIC_OFF, None, "one card at a time", value=other))
             if cmd.origin is not Origin.SUPERVISOR:
                 self._auto_card = None          # shown by hand: stays until hidden by hand
-        elif (cmd.op in (Op.TAKE_SOURCE, Op.SELECT_VIDEO) and cmd.origin is not Origin.SUPERVISOR
+        elif (cmd.op in (Op.TAKE_SOURCE, Op.SELECT_VIDEO, Op.TAKE_PREVIEW) and cmd.origin is not Origin.SUPERVISOR
+              and (cmd.op is not Op.TAKE_PREVIEW or cmd.value in ("av", "picture"))
               and self.auto_card_s > 0 and s.artist(cmd.source) and f"card:{cmd.source}" in self.graphics):
             gid = f"card:{cmd.source}"
             self.submit(self._sup(Op.GRAPHIC_ON, None, "auto card on take", value=gid))
@@ -1364,6 +1397,12 @@ class Worker:
 
     def _precheck(self, cmd: Command) -> str | None:
         """Refusals that depend on what this engine has loaded (sources, buses, graphics)."""
+        if cmd.op is Op.PREVIEW_SOURCE:
+            if cmd.source and (cmd.source not in self.sources or self.sources[cmd.source] is self.player):
+                return f"unknown source {cmd.source}"
+            return None
+        if cmd.op is Op.TAKE_PREVIEW:
+            return None if self.engine.state.preview else "nothing on preview"
         if cmd.source and cmd.source not in self.by_channel:
             return f"unknown source {cmd.source}"
         # Each bus only accepts sources that carry it (the slate's sound is safe:silence).
@@ -1388,6 +1427,26 @@ class Worker:
             if why:
                 return f"{cmd.value} cannot play: {why}"     # never outside the cleared pool
         return None
+
+    def _take_how(self, sid: str | None) -> str | None:
+        """How the input on preview goes to air, from what it carries."""
+        src = self.sources.get(sid) if sid else None
+        if src is None:
+            return None
+        if src.kind == "safe":
+            return "safe"
+        if not src.has_video:
+            return "sound+visuals"
+        if not src.has_audio:
+            return "picture"
+        return "av"
+
+    def _sync_preview(self):
+        pv = self.engine.state.preview
+        for sid, src in self.sources.items():
+            if src.on_preview != (sid == pv):
+                src.set_preview(sid == pv)
+        return False
 
     def _restart_source(self, sid):
         src = self.by_channel[sid]
@@ -1844,6 +1903,11 @@ def _handler(worker: Worker):
             if path == "/preview.jpg":
                 jpg = worker.programme.preview
                 return self._raw(200, jpg, "image/jpeg") if jpg else self._send(404, {"error": "no preview yet"})
+            if path == "/preview-bus.jpg":
+                # The preview bus: the input on preview at 15 fps (its 2 fps thumbnail until the branch delivers).
+                src = worker.sources.get(worker.engine.state.preview or "")
+                jpg = src and (src.pv or src.thumb)
+                return self._raw(200, jpg, "image/jpeg") if jpg else self._send(404, {"error": "nothing on preview"})
             if path.startswith("/thumb/"):
                 src = worker.sources.get(urllib.parse.unquote(path[len("/thumb/"):]))
                 if src and src.thumb:

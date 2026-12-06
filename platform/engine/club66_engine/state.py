@@ -78,17 +78,19 @@ class Op(str, Enum):
     VISUAL_CUE = "visual_cue"           # operator: play this asset now; latches manual mode
     VISUAL_PLAY = "visual_play"         # automation: value = asset now playing, next_asset = asset queued next
     VISUAL_BLOCK = "visual_block"       # supervisor: clear a clip that lost its rights or readiness
+    PREVIEW_SOURCE = "preview_source"   # source = input to put on the preview bus (empty clears); never on air
+    TAKE_PREVIEW = "take_preview"       # put the preview on programme; the worker fills source and value (how)
 
 
 # Ops that only an explicitly authorized operator may issue.
 PRIVILEGED = {Op.STOP_ALL_OUTPUT, Op.RESUME, Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE}
 # Ops that change what is on air (blocked for the scheduler in MANUAL mode).
-ON_AIR = {Op.TAKE_SOURCE, Op.SELECT_AUDIO, Op.SELECT_VIDEO, Op.SPONSOR_LAYER, Op.GRAPHIC_ON, Op.GRAPHIC_OFF,
+ON_AIR = {Op.TAKE_SOURCE, Op.TAKE_PREVIEW, Op.SELECT_AUDIO, Op.SELECT_VIDEO, Op.SPONSOR_LAYER, Op.GRAPHIC_ON, Op.GRAPHIC_OFF,
           Op.VISUAL_SKIP, Op.VISUAL_CUE, Op.VISUAL_PLAY}
 OPERATOR_ONLY = {Op.SET_MODE, Op.VISUAL_MODE, Op.VISUAL_COLLECTION, Op.VISUAL_HOLD, Op.VISUAL_RELEASE,
                  Op.VISUAL_SKIP, Op.VISUAL_CUE}
 # Allowed while output is stopped: they cannot put anything on air.
-WHILE_STOPPED = {Op.RESUME, Op.KILL_SOURCE, Op.MUTE_AUDIO, Op.CUT_VIDEO, Op.SET_MODE, Op.GRAPHIC_OFF, Op.SET_ARTIST,
+WHILE_STOPPED = {Op.PREVIEW_SOURCE, Op.RESUME, Op.KILL_SOURCE, Op.MUTE_AUDIO, Op.CUT_VIDEO, Op.SET_MODE, Op.GRAPHIC_OFF, Op.SET_ARTIST,
                  Op.VISUAL_MODE, Op.VISUAL_COLLECTION, Op.VISUAL_HOLD, Op.VISUAL_RELEASE, Op.VISUAL_BLOCK}
 
 
@@ -121,6 +123,7 @@ class EngineState:
     visual_hold: bool = False
     visual_current: str | None = None             # asset id the visual player is showing
     visual_next: str | None = None                # asset id queued next (shown in Master Control)
+    preview: str | None = None                    # source id on the preview bus (shared by every console)
 
     def artist(self, source: str) -> str | None:
         return dict(self.artists).get(source)
@@ -189,7 +192,7 @@ class Engine:
         if cmd.op in ON_AIR and cmd.origin is Origin.SCHEDULER and s.mode is Mode.MANUAL:
             return self._reject("manual mode: scheduler may not change programme")
 
-        if cmd.op in {Op.TAKE_SOURCE, Op.SELECT_AUDIO, Op.SELECT_VIDEO} and cmd.source in s.killed_sources:
+        if cmd.op in {Op.TAKE_SOURCE, Op.TAKE_PREVIEW, Op.SELECT_AUDIO, Op.SELECT_VIDEO} and cmd.source in s.killed_sources:
             return self._reject(f"source {cmd.source} is killed until reauthorized")
         if cmd.op in {Op.VISUAL_SKIP, Op.VISUAL_CUE, Op.VISUAL_PLAY} and VISUAL_PLAYER in s.killed_sources:
             return self._reject("visual player is killed until reauthorized")
@@ -199,6 +202,25 @@ class Engine:
                 return Ack(True, replace(s, mode=Mode(cmd.value)))
             case Op.TAKE_SOURCE:
                 return Ack(True, replace(s, audio_bus=cmd.source, video_bus=cmd.source))
+            case Op.PREVIEW_SOURCE:
+                return Ack(True, replace(s, preview=cmd.source or None))
+            case Op.TAKE_PREVIEW:
+                # value says how this kind of input goes to air (decided by the worker from what the input carries):
+                #   av: picture and sound · picture: picture only (VJ) · sound+visuals: sound, visual player as picture
+                #   safe: the slate and silence
+                if not cmd.source:
+                    return self._reject("nothing on preview")
+                if cmd.value == "safe":
+                    return Ack(True, replace(s, audio_bus=SAFE_AUDIO, video_bus=SAFE_VIDEO))
+                if cmd.value == "picture":
+                    return Ack(True, replace(s, video_bus=cmd.source))
+                if cmd.value == "sound+visuals":
+                    if VISUAL_PLAYER in s.killed_sources:
+                        return self._reject("visual player is killed until reauthorized")
+                    return Ack(True, replace(s, audio_bus=cmd.source, video_bus=VISUAL_PLAYER))
+                if cmd.value == "av":
+                    return Ack(True, replace(s, audio_bus=cmd.source, video_bus=cmd.source))
+                return self._reject(f"cannot take {cmd.source}")
             case Op.SELECT_AUDIO:
                 return Ack(True, replace(s, audio_bus=cmd.source))
             case Op.SELECT_VIDEO:

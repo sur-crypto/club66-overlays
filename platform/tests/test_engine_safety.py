@@ -134,3 +134,38 @@ def test_artist_names_and_cards():
     assert e.state.artist("live/a") is None and "card:live/a" not in e.state.graphics
     e.apply(cmd(Op.STOP_ALL_OUTPUT))
     assert e.apply(cmd(Op.SET_ARTIST, source="live/b", value="Next Up")).accepted  # names can be set while stopped
+
+
+def test_preview_bus_never_changes_what_is_on_air():
+    e = Engine()
+    e.apply(cmd(Op.TAKE_SOURCE, source="live/a"))
+    assert e.apply(cmd(Op.PREVIEW_SOURCE, source="live/b")).accepted
+    assert e.state.preview == "live/b" and (e.state.audio_bus, e.state.video_bus) == ("live/a", "live/a")
+
+
+def test_take_preview_by_kind_of_input():
+    e = Engine()
+    for how, src, buses in (("av", "live/b", ("live/b", "live/b")), ("picture", "live/vj-a", ("live/b", "live/vj-a")),
+                            ("sound+visuals", "file:a", ("file:a", "visual:player")), ("safe", "safe", (SAFE_AUDIO, SAFE_VIDEO))):
+        e.apply(cmd(Op.PREVIEW_SOURCE, source=src))
+        assert e.apply(cmd(Op.TAKE_PREVIEW, source=src, value=how)).accepted, how
+        assert (e.state.audio_bus, e.state.video_bus) == buses, how
+
+
+def test_take_preview_refused_when_empty_killed_or_stopped_and_preview_allowed_while_stopped():
+    e = Engine()
+    assert not e.apply(cmd(Op.TAKE_PREVIEW, source=None, value=None)).accepted
+    e.apply(cmd(Op.PREVIEW_SOURCE, source="live/a"))
+    e.apply(cmd(Op.KILL_SOURCE, source="live/a"))
+    assert not e.apply(cmd(Op.TAKE_PREVIEW, source="live/a", value="av")).accepted
+    e.apply(cmd(Op.STOP_ALL_OUTPUT))
+    assert e.apply(cmd(Op.PREVIEW_SOURCE, source="live/b")).accepted          # checking the next source is safe
+    assert not e.apply(cmd(Op.TAKE_PREVIEW, source="live/b", value="av")).accepted
+    assert e.state.output is Output.STOPPED_LATCHED
+
+
+def test_scheduler_cannot_take_preview_in_manual():
+    e = Engine()
+    e.apply(cmd(Op.SET_MODE, value="manual"))
+    e.apply(cmd(Op.PREVIEW_SOURCE, source="live/b"))
+    assert not e.apply(cmd(Op.TAKE_PREVIEW, origin=Origin.SCHEDULER, source="live/b", value="av")).accepted

@@ -33,7 +33,9 @@
   .label { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
 
   /* Header */
-  header { display: flex; align-items: center; gap: 18px; padding: 14px 24px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(6,6,6,0.96); backdrop-filter: blur(6px); z-index: 20; }
+  /* Header and status strip stay in view together: a condition is never scrolled out of sight. */
+  .topbar { position: sticky; top: 0; z-index: 20; }
+  header { display: flex; align-items: center; gap: 18px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: rgba(6,6,6,0.98); }
   header img { height: 34px; width: auto; opacity: 0.92; }
   header .title { font-size: 12px; letter-spacing: 0.42em; text-transform: uppercase; color: var(--ink-2); padding-left: 18px; border-left: 1px solid var(--line-2); }
   header .spacer { flex: 1; }
@@ -61,14 +63,38 @@
   .alert.critical { background: rgba(229,72,77,0.14); border-color: rgba(229,72,77,0.5); color: #f2b8ba; }
   .alert strong { letter-spacing: 0.16em; text-transform: uppercase; font-size: 12px; white-space: nowrap; }
 
-  main { padding: 20px 24px 40px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) 300px; max-width: 1680px; margin: 0 auto; }
+  main { padding: 20px 24px 40px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) 300px; max-width: 2400px; margin: 0 auto; }
+  @media (min-width: 1700px) { main { grid-template-columns: minmax(0, 1fr) 340px; } }   /* wide control room: use the width */
   section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
   .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   .sec-body { padding: 16px; }
 
   /* Programme */
-  .programme { grid-column: 1; }
-  .pgm-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 14px; padding: 16px; }
+  .programme { grid-column: 1; align-self: start; }
+  .pgm-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px; gap: 14px; padding: 16px; align-items: start; }
+  /* Preview (green tally) left of programme (red), as on a vision mixer. */
+  .pv-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .screen.pv { border-color: rgba(70,167,88,0.75); }
+  .screen .tag.pvtag { background: rgba(0,0,0,0.85); color: var(--ink); border: 1px solid rgba(70,167,88,0.9); }
+  .pv-bar { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+  .pv-name { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btn.take { min-height: 44px; min-width: 120px; background: var(--ink); color: #000; border-color: var(--ink); font-size: 13px; letter-spacing: 0.3em; }
+  .btn.take:disabled { background: transparent; color: var(--ink-3); border-color: var(--line-2); }
+  .cmdline { padding: 0 16px 10px; font-size: 13px; height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmdline .sending, .cmdline .stale { color: var(--amber); } .cmdline .confirmed { color: var(--green); }
+  .cmdline .refused, .cmdline .failed { color: #f2b8ba; }
+  .strip { position: relative; display: flex; align-items: center; gap: 14px; height: 48px; padding: 0 24px; border-bottom: 1px solid var(--line);
+           font-size: 13px; letter-spacing: 0.04em; background: var(--panel); }
+  .strip .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .strip strong { letter-spacing: 0.16em; text-transform: uppercase; font-size: 12px; margin-right: 8px; }
+  .strip .btn { min-height: 32px; flex: none; }
+  .strip.ok .sym { color: var(--green); } .strip.ok { color: var(--ink-2); }
+  .strip.warning { background: rgba(230,162,60,0.12); color: var(--amber); }
+  .strip.critical { background: rgba(229,72,77,0.16); color: #f2b8ba; }
+  .strip-list { position: absolute; top: 100%; right: 16px; width: min(560px, calc(100vw - 32px)); z-index: 25; background: #121212;
+                border: 1px solid var(--line-2); padding: 6px 0; max-height: 50vh; overflow: auto; }
+  .strip-list div { padding: 8px 14px; color: var(--ink); white-space: normal; }
+  .strip-list div.critical { color: #f2b8ba; } .strip-list div.warning { color: var(--amber); }
   .screen { position: relative; aspect-ratio: 16/9; background: #000; border: 2px solid var(--line-2); border-radius: 2px; overflow: hidden; }
   .screen.onair { border-color: var(--red); }
   .screen img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -97,7 +123,7 @@
   .meter-col { display: flex; flex-direction: column; }
 
   /* Side: safety, mode */
-  aside { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 20px; }
+  aside { grid-column: 2; grid-row: 1 / span 5; align-self: start; display: flex; flex-direction: column; gap: 20px; }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; background: transparent; border: 1px solid var(--line-2); border-radius: var(--radius); font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; cursor: pointer; transition: background 120ms, border-color 120ms, color 120ms; }
   .btn:hover:not(:disabled) { border-color: var(--ink-2); background: rgba(233,228,218,0.04); }
   .btn:disabled { opacity: 0.32; cursor: not-allowed; }
@@ -123,6 +149,15 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 16px; }
   .src { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
   .src.pgm { border-color: rgba(229,72,77,0.7); }
+  .src.pv { border-color: rgba(70,167,88,0.8); box-shadow: inset 0 0 0 1px rgba(70,167,88,0.8); }
+  .src .thumb { cursor: pointer; }
+  .src .pvsel { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; border: 0; cursor: pointer; }
+  .src .pvsel:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+  .src .key { position: absolute; right: 8px; bottom: 8px; font-size: 12px; color: var(--ink-2); background: rgba(0,0,0,0.7); padding: 1px 6px; border-radius: 2px; }
+  .badge.p { border: 1px solid rgba(70,167,88,0.9); color: #fff; background: rgba(0,0,0,0.55); }
+  .src .cmd { height: 18px; font-size: 12px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+  .src .cmd.sending, .src .cmd.stale { color: var(--amber); } .src .cmd.confirmed { color: var(--green); }
+  .src .cmd.refused, .src .cmd.failed { color: #f2b8ba; }
   .src .thumb { position: relative; aspect-ratio: 16/9; background: #000; }
   .src .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .src .thumb .none { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); }
@@ -221,6 +256,8 @@
   #toast.bad { border-color: var(--red); }
 
   @media (max-width: 1100px) {
+    .pgm-wrap { grid-template-columns: minmax(0, 1fr) 64px; }
+    .pv-col { grid-column: 1 / -1; grid-row: 2; }
     main { grid-template-columns: minmax(0, 1fr); }
     aside { grid-column: 1; grid-row: auto; }
     .log { grid-column: 1; }
@@ -235,6 +272,8 @@
     #m-perf { flex-basis: 100%; order: 9; height: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     main { padding: 14px; gap: 14px; }
     .pgm-wrap { grid-template-columns: minmax(0, 1fr) 44px; padding: 12px; }
+    .pv-col, .src .key { display: none; }     /* phones: direct source buttons; no full switcher on a phone */
+    .strip { padding: 0 14px; }
     .meter { width: 14px; min-height: 150px; }
     .grid { grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; }
     .src .actions { grid-template-columns: 1fr 1fr; }
@@ -250,6 +289,7 @@
 </style>
 </head>
 <body>
+<div class="topbar">
 <header>
   <img src="/logo.png" alt="Club66" onerror="this.style.display='none'">
   <span class="title">Master Control</span>
@@ -258,15 +298,32 @@
   <span class="pill" id="p-dest"><span class="dot"></span><span>—</span></span>
   <span class="metric" id="m-perf">—</span>
 </header>
-<div class="banner stopped" id="b-stop"><strong>Output stopped</strong><span>Nothing is being sent. Resume brings the output back on the safe slate.</span></div>
-<div class="banner lost" id="b-out"><strong id="b-out-t">Output lost</strong><span id="b-out-m"></span><button class="btn" id="btn-reconnect" style="margin-left:auto;min-height:28px">Reconnect</button></div>
-<div id="alerts"></div>
-<div class="banner lost" id="b-lost"><strong>Engine not responding</strong><span>The console can't reach the engine. Check the SSH tunnel, or run <code>c66-log</code> in Cloud Shell.</span></div>
+<!-- One status strip of fixed height: the most serious condition first, the rest in a list that opens over the page.
+     Conditions coming and going never move the workspace (UX addendum 03: stable layout during telemetry updates). -->
+<div class="strip ok" id="strip">
+  <span class="sym" id="strip-sym" aria-hidden="true">●</span>
+  <div class="txt" role="status" aria-live="polite"><strong id="strip-t">Connecting to the engine</strong> <span id="strip-m"></span></div>
+  <button class="btn" id="btn-reconnect" hidden>Reconnect</button>
+  <button class="btn ghost" id="strip-more" hidden aria-expanded="false" aria-controls="strip-list"></button>
+  <div class="strip-list" id="strip-list" hidden></div>
+</div>
+</div>
 
 <main>
   <section class="programme">
-    <div class="sec-head"><span class="label">Programme</span><span class="label" id="pgm-note">What viewers receive</span></div>
+    <div class="sec-head"><span class="label">Preview · Programme</span><span class="label" id="pgm-note">What viewers receive</span></div>
     <div class="pgm-wrap">
+      <div class="pv-col">
+        <div class="screen pv" id="pv-screen">
+          <img id="pv-img" alt="Preview: the source you will take next">
+          <span class="tag pvtag" id="pv-tag">Preview</span>
+          <div class="empty" id="pv-empty">Choose a source below to preview it (keys 1–9)</div>
+        </div>
+        <div class="pv-bar">
+          <div class="pv-name"><span class="label">Next</span> <span id="pv-name">Nothing in preview</span></div>
+          <button class="btn take" id="btn-take" disabled title="Put the preview on programme (key T)">Take</button>
+        </div>
+      </div>
       <div class="screen" id="screen">
         <img id="pgm" alt="Programme output">
         <span class="tag off" id="pgm-tag">Off air</span>
@@ -286,11 +343,17 @@
         <button class="btn danger" id="btn-dump">Dump</button>
       </div>
     </div>
+    <div class="cmdline" id="cmdline" aria-live="polite"><span class="label">Last command</span> <span id="cmd-t">None yet</span></div>
     <div class="now">
       <div><div class="label">Picture</div><div class="v" id="now-v">—</div></div>
       <div><div class="label">Sound</div><div class="v" id="now-a">—</div></div>
       <div><div class="label">Graphics</div><div class="v" id="now-g">None</div></div>
     </div>
+  </section>
+
+  <section class="sources">
+    <div class="sec-head"><span class="label">Sources</span><span class="label">Take = picture and sound</span></div>
+    <div class="grid" id="grid"></div>
   </section>
 
   <aside>
@@ -397,11 +460,6 @@
     </div>
   </section>
 
-  <section class="sources">
-    <div class="sec-head"><span class="label">Sources</span><span class="label">Take = picture and sound</span></div>
-    <div class="grid" id="grid"></div>
-  </section>
-
   <section class="log">
     <div class="sec-head"><span class="label">Log</span><span class="label">Every command, newest first</span></div>
     <table><tbody id="log"></tbody></table>
@@ -415,7 +473,7 @@ const C66 = __C66_BOOT__;
 const $ = (id) => document.getElementById(id);
 let S = null, lastOk = 0, cards = {};
 
-const OPS = { take_source: 'Take', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
+const OPS = { take_source: 'Take', take_preview: 'Take', preview_source: 'Preview', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
   kill_source: 'Kill', reauthorize_source: 'Allow again', stop_all_output: 'Stop all output', resume: 'Resume',
   dump_delay: 'Dump', set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name',
   visual_mode: 'Visuals mode', visual_collection: 'Collection', visual_hold: 'Hold visuals', visual_release: 'Release visuals',
@@ -429,17 +487,120 @@ function toast(msg, bad) {
   clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', bad ? 4200 : 1800);
 }
 
+// Every command keeps a visible state until the engine answers: sending -> confirmed | refused | failed,
+// and "no answer" (stale) if the engine has not answered within 3 s. Shown on the source card it was for and
+// in the Last command line; never inferred from the button press (no optimistic on-air state).
+const CMDS = [];
+function cmdLabel(c) {
+  if (c.op === 'set_artist') return c.value ? `Artist name: ${c.value}` : 'Artist name cleared';
+  if (c.op === 'visual_mode') return (OPS[c.op] || c.op) + ' · ' + (VMODE[c.value] || c.value);
+  if (c.op === 'visual_cue') return (OPS[c.op] || c.op) + ' · ' + clipName(c.value);
+  if (c.op.startsWith('graphic')) return OPS[c.op] + (c.value ? ' · ' + gname(c.value) : ' · all');
+  return (OPS[c.op] || c.op) + (c.source ? ' · ' + label(c.source) : c.value ? ' · ' + c.value : '');
+}
+function cmdText(c, short) {
+  const name = short ? (OPS[c.op] || c.op) : cmdLabel(c);
+  const ms = c.done ? ` (${c.done - c.at} ms)` : '';
+  return c.state === 'sending' ? `${name}: sending…`
+       : c.state === 'stale' ? `${name}: no answer from the engine after ${Math.round((Date.now() - c.at) / 1000)} s`
+       : c.state === 'confirmed' ? `${name}: confirmed by the engine${short ? '' : ms}`
+       : c.state === 'refused' ? `${name}: refused (${c.reason || 'no reason given'})`
+       : `${name}: not sent (${c.reason || 'engine not responding'})`;
+}
+function lastCmdFor(id) {
+  for (let i = CMDS.length - 1; i >= 0; i--) { const c = CMDS[i]; if (c.source === id) return Date.now() - c.at < 15000 || c.state !== 'confirmed' ? c : null; }
+  return null;
+}
+function showCmds() {
+  const c = CMDS[CMDS.length - 1]; if (!c) return;
+  const t = new Date(c.at).toLocaleTimeString([], { hour12: false });
+  const el = $('cmd-t'), text = `${t} ${cmdText(c)}`;
+  if (el.textContent !== text) el.textContent = text;
+  el.className = c.state;
+  if (S) render();
+}
+setInterval(() => { for (const c of CMDS) if (c.state === 'sending' && Date.now() - c.at > 3000) c.state = 'stale';
+                    if (CMDS.some(c => c.state === 'stale' || c.state === 'sending')) showCmds(); }, 500);
+
 async function send(op, source, value) {
   if (op === 'set_artist') value = value || '';
+  // take_preview carries no source (the engine takes whatever is on preview); record which one it was, for display.
+  const c = { op, source: source || (op === 'take_preview' ? PV : null), value, at: Date.now(), state: 'sending' };
+  CMDS.push(c); if (CMDS.length > 50) CMDS.shift(); showCmds();
   try {
-    const r = await fetch('/command', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 10000);
+    const r = await fetch('/command', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
       body: JSON.stringify({ op, source: source || null, value: op === 'set_artist' ? value : (value || null), actor: 'console', idempotency_key: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()) }) });
+    clearTimeout(timer);
     const b = await r.json();
-    if (b.accepted && op.startsWith('visual')) toast((OPS[op] || op) + (op === 'visual_mode' ? ' · ' + VMODE[value] : op === 'visual_cue' ? ' · ' + clipName(value) : op === 'visual_collection' ? ' · ' + value : '')); else
-    if (b.accepted) toast(op === 'set_artist' ? (value ? `Artist: ${value}` : 'Artist name cleared') : op.startsWith('graphic') ? (OPS[op] + (value ? ' · ' + gname(value) : ' · all')) : (OPS[op] || op) + (source ? ' · ' + label(source) : value ? ' · ' + value : '')); else toast('Refused: ' + (b.reason || b.error), true);
-    refresh();
-  } catch (e) { toast('Engine not responding', true); }
+    c.done = Date.now();
+    if (b.accepted) c.state = 'confirmed'; else { c.state = 'refused'; c.reason = b.reason || b.error; toast('Refused: ' + cmdLabel(c) + ' · ' + c.reason, true); }
+    showCmds(); refresh();
+    return b;
+  } catch (e) { c.state = 'failed'; c.reason = e.name === 'AbortError' ? 'no answer in 10 s' : 'engine not responding'; showCmds(); toast('Not sent: ' + cmdLabel(c), true); }
 }
+
+// Status strip: the most serious condition, the rest behind "+N more" (opens over the page, moves nothing).
+function renderStrip(conds) {
+  const order = { critical: 0, warning: 1 };
+  conds.sort((a, b) => order[a.level] - order[b.level]);
+  const top = conds[0], st = $('strip');
+  st.className = 'strip ' + (top ? top.level : 'ok');
+  $('strip-sym').textContent = !top ? '●' : top.level === 'critical' ? '▲' : '●';
+  const t = top ? top.t : 'All clear', m = top ? top.m : 'Engine reporting; no alerts.';
+  if ($('strip-t').textContent !== t) $('strip-t').textContent = t;
+  if ($('strip-m').textContent !== m) $('strip-m').textContent = m;
+  $('btn-reconnect').hidden = !(top && top.reconnect);
+  const more = $('strip-more'), list = $('strip-list');
+  more.hidden = conds.length < 2;
+  const lbl = conds.length > 1 ? `+${conds.length - 1} more` : '';
+  if (more.textContent !== lbl) more.textContent = lbl;
+  const html = conds.map(x => `<div class="${x.level}"><strong>${x.level === 'critical' ? '▲' : '●'} ${esc(x.t)}</strong> ${esc(x.m)}</div>`).join('');
+  if (list.dataset.html !== html) { list.dataset.html = html; list.innerHTML = html; }
+  if (conds.length < 2) { list.hidden = true; more.setAttribute('aria-expanded', 'false'); }
+}
+$('strip-more').onclick = () => { const l = $('strip-list'); l.hidden = !l.hidden; $('strip-more').setAttribute('aria-expanded', String(!l.hidden)); };
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('strip-list').hidden) { $('strip-list').hidden = true; $('strip-more').setAttribute('aria-expanded', 'false'); $('strip-more').focus(); } });
+
+// Preview bus and Take, as on a vision mixer: the engine holds which input is on preview (every console sees the
+// same one), sends that input at 15 fps on its own preview branch, and Take puts it on programme in one command
+// that the engine acknowledges. Nothing here assumes the take happened: tally comes from the engine's state.
+let PV = null, ORDERED = [];
+function setPreview(id) { if (S && S.engine.preview !== id) send('preview_source', id); }
+function renderPreview(e, stopped) {
+  PV = e.preview || null;
+  const s = PV && S.sources[PV];
+  const killed = s && e.killed_sources.includes(PV);
+  const onV = s && sourceOf(e.video_bus) === PV, onA = s && sourceOf(e.audio_bus) === PV;
+  const full = s && (s.has_audio === false || (s.kind === 'file' && !s.has_video) ? onV || onA : onV && onA);
+  const name = s ? (s.artist || s.label) : 'Nothing in preview';
+  const [, health_] = s ? health(PV, s, e) : ['', ''];
+  const txt = s ? `${name} · ${health_}` : name;
+  if ($('pv-name').textContent !== txt) $('pv-name').textContent = txt;
+  const tb = $('btn-take');
+  tb.disabled = !s || stopped || killed || full;
+  const tl = !s ? 'Take' : killed ? 'Killed' : full ? 'On programme' : 'Take';
+  if (tb.textContent !== tl) tb.textContent = tl;
+  tb.title = stopped ? 'Output is stopped: Resume first' : s ? `Put ${name} on programme (key T)` : 'Choose a source to preview first';
+  $('pv-tag').textContent = s ? 'Preview' : 'Preview · empty';
+  $('pv-empty').style.display = s && s.thumb ? 'none' : '';
+  $('pv-empty').textContent = s ? 'No picture from this source' : 'Choose a source below to preview it (keys 1–9)';
+  $('pv-img').style.display = s && s.thumb ? '' : 'none';
+}
+function previewBusLoop() {
+  // About 8 pictures a second from the preview bus; one request at a time, so a slow tunnel never piles up.
+  if (document.hidden || !PV) return setTimeout(previewBusLoop, 300);
+  cycle($('pv-img'), '/preview-bus.jpg', () => setTimeout(previewBusLoop, 120));
+}
+previewBusLoop();
+$('btn-take').onclick = () => { if (PV) send('take_preview'); };
+document.addEventListener('keydown', (ev) => {
+  // Shortcuts never fire while typing, never with modifiers, and never stop, kill or resume anything.
+  const t = ev.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  if (typing || ev.ctrlKey || ev.metaKey || ev.altKey || !S) return;
+  if (/^[1-9]$/.test(ev.key) && ORDERED[+ev.key - 1]) { setPreview(ORDERED[+ev.key - 1]); ev.preventDefault(); }
+  else if ((ev.key === 't' || ev.key === 'T') && !$('btn-take').disabled) { $('btn-take').click(); ev.preventDefault(); }
+});
 
 // Two-press confirm for actions that are hard to undo.
 function armed(btn, text, fn) {
@@ -483,8 +644,8 @@ function buildCard(id, s) {
   const el = document.createElement('div'); el.className = 'src';
   const safe = s.kind === 'safe';
   el.innerHTML = `
-    <div class="thumb"><img alt=""><div class="none">No picture</div><div class="badges"></div></div>
-    <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="status"><span class="dot"></span><span class="st"></span></div>
+    <div class="thumb"><img alt=""><div class="none">No picture</div><div class="badges"></div><button class="pvsel" type="button"></button><span class="key"></span></div>
+    <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="status"><span class="dot"></span><span class="st"></span></div><div class="cmd" aria-live="polite"></div>
       ${s.can_name ? '<label class="artist"><input type="text" maxlength="80" placeholder="Artist name" aria-label="Artist name for ' + esc(s.label) + '"><span class="saved">Saved</span></label>' : ''}</div>
     <div class="actions${safe || (s.kind === 'file' && !s.has_video) || s.has_audio === false ? ' two' : ''}">${safe
       ? '<button class="btn" data-a="cut">Cut to slate</button><button class="btn" data-a="mute">Silence</button>'
@@ -496,6 +657,7 @@ function buildCard(id, s) {
     ${s.kind === 'live' ? '<div class="more"><button class="btn danger block" data-a="kill">Kill</button></div>' : ''}
     ${s.kind === 'file' ? '<div class="more two-more"><button class="btn" data-a="cue" title="Back to the start, ready to play">Cue from start</button><button class="btn danger" data-a="kill">Kill</button></div>' : ''}`;
   el.querySelector('.name').textContent = s.label;
+  el.querySelector('.pvsel').onclick = () => setPreview(id);
   const inp = el.querySelector('.artist input');
   if (inp) {
     const save = () => {
@@ -510,7 +672,7 @@ function buildCard(id, s) {
     const b = ev.target.closest('button'); if (!b || b.disabled) return;
     const a = b.dataset.a;
     if (a === 'take') send('take_source', id);
-    if (a === 'withvis') send('select_audio', id).then(() => send('select_video', 'visual:player'));
+    if (a === 'withvis') send('select_audio', id).then(b => b && b.accepted && send('select_video', 'visual:player'));
     if (a === 'cue') fetch('/source/' + encodeURIComponent(id) + '/cue', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token } })
       .then(r => r.json()).then(b => toast(b.ok ? 'Cued from the start · ' + label(id) : 'Refused: ' + b.error, !b.ok)).catch(() => toast('Engine not responding', true));
     if (a === 'video') send('select_video', id);
@@ -532,15 +694,17 @@ function render() {
   const o = p.output, down = o && !stopped && o.state !== 'connected';
   pd.className = 'pill ' + (down ? 'lost' : /LIVE/.test(dest) ? 'live' : /test/.test(dest) ? 'test' : '');
   pd.lastElementChild.textContent = (dest || 'No destination') + (down ? (o.state === 'failed' ? ' · not connected' : o.state === 'connecting' ? ' · connecting' : ` · reconnecting ${o.attempts}/${o.max_attempts}`) : '');
-  const bo = $('b-out'); bo.classList.toggle('show', !!(o && o.state === 'failed' && !stopped));
-  if (o && o.state === 'failed') { $('b-out-t').textContent = 'Not connected to ' + (dest.split(' ')[0] || 'the destination'); $('b-out-m').textContent = `Reconnecting stopped after ${o.max_attempts} ${o.max_attempts === 1 ? "try" : "tries"} (${o.last_error || 'no answer'}). The programme is still running.`; }
+  const conds = [];
+  if (stopped) conds.push({ level: 'critical', t: 'Output stopped', m: 'Nothing is being sent. Resume brings the output back on the safe slate.' });
+  if (o && o.state === 'failed' && !stopped) conds.push({ level: 'critical', reconnect: true, t: 'Not connected to ' + (dest.split(' ')[0] || 'the destination'),
+    m: `Reconnecting stopped after ${o.max_attempts} ${o.max_attempts === 1 ? "try" : "tries"} (${o.last_error || 'no answer'}). The programme is still running.` });
   const cpu = p.cpu_cores != null ? `${p.cpu_cores.toFixed(1)} / ${p.cpu_count} cores` : '';
   $('m-perf').textContent = [p.fps != null ? p.fps.toFixed(1) + ' fps' : '', cpu].filter(Boolean).join(' · ');
-  $('b-stop').classList.toggle('show', stopped);
 
   // Alerts: words and symbols, not colour alone
   const AL = { frozen_picture: 'Frozen picture', dead_air: 'No sound', output_lost: 'Not connected' };
-  $('alerts').innerHTML = (S.alerts || []).map(a => `<div class="alert ${a.level}" role="alert"><strong>${a.level === 'critical' ? '\u25b2 ' : '\u25cf '}${esc(AL[a.kind] || a.kind)}</strong><span>${esc(a.message)}</span></div>`).join('');
+  for (const a of S.alerts || []) conds.push({ level: a.level === 'critical' ? 'critical' : 'warning', t: AL[a.kind] || a.kind, m: a.message });
+  renderStrip(conds);
 
   // Archive
   const ar = S.archive;
@@ -599,6 +763,8 @@ function render() {
   const grid = $('grid');
   const ids = Object.keys(S.sources).filter(id => S.sources[id].kind !== 'visual').sort((a, b) => (ORDER[S.sources[a].kind] - ORDER[S.sources[b].kind]) || ((STATION_ORDER[a] ?? 9) - (STATION_ORDER[b] ?? 9)) || a.localeCompare(b));
   if (grid.childElementCount !== ids.length) { grid.innerHTML = ''; cards = {}; for (const id of ids) grid.appendChild(cards[id] = buildCard(id, S.sources[id])); }
+  ORDERED = ids;
+  renderPreview(e, stopped);
   for (const id of ids) {
     const s = S.sources[id], el = cards[id], killed = e.killed_sources.includes(id);
     const onV = sourceOf(e.video_bus) === id, onA = sourceOf(e.audio_bus) === id;
@@ -609,7 +775,16 @@ function render() {
       const inp = el.querySelector('.artist input');
       if (document.activeElement !== inp) inp.value = s.artist || '';
     }
-    el.querySelector('.badges').innerHTML = (onV ? '<span class="badge v">Picture</span>' : '') + (onA ? '<span class="badge a">Sound</span>' : '');
+    el.classList.toggle('pv', PV === id);
+    el.querySelector('.badges').innerHTML = (onV ? '<span class="badge v">Picture</span>' : '') + (onA ? '<span class="badge a">Sound</span>' : '') +
+      (PV === id ? '<span class="badge p">Preview</span>' : '');
+    const n = ids.indexOf(id) + 1, pb = el.querySelector('.pvsel');
+    el.querySelector('.key').textContent = n <= 9 ? n : '';
+    pb.setAttribute('aria-label', `Preview ${s.artist || s.label}${n <= 9 ? ' (key ' + n + ')' : ''}`); pb.setAttribute('aria-pressed', PV === id);
+    const cm = lastCmdFor(id), cl = el.querySelector('.cmd');
+    const ctext = cm ? cmdText(cm, true) : '';
+    if (cl.textContent !== ctext) cl.textContent = ctext;
+    cl.className = 'cmd ' + (cm ? cm.state : '');
     const [cls, text] = health(id, s, e);
     const st = el.querySelector('.status'); st.className = 'status ' + cls; st.querySelector('.st').textContent = text;
     el.querySelector('.thumb .none').style.display = s.thumb ? 'none' : '';
@@ -791,13 +966,16 @@ async function refreshReview(force) {
 async function refresh() {
   try {
     const r = await fetch('/state', { cache: 'no-store' }); S = await r.json(); lastOk = Date.now();
-    $('b-lost').classList.remove('show'); render(); renderPartner(); renderClock(); refreshReview();
+    render(); renderPartner(); renderClock(); refreshReview();
     const rms = S.programme.audio_rms_db || [], pk = S.programme.audio_peak_db || [];
     meter('mL', rms[0], pk[0]); meter('mR', rms[1] ?? rms[0], pk[1] ?? pk[0]);
     const top = Math.max(...pk.filter(x => x > -200), -100);
     $('m-db').textContent = top > -100 ? top.toFixed(0) + ' dB' : 'silent';
   } catch (e) {
-    if (Date.now() - lastOk > 3000) { $('b-lost').classList.add('show'); const po = $('p-out'); po.className = 'pill lost'; po.lastElementChild.textContent = 'No engine'; }
+    if (Date.now() - lastOk > 3000) {
+      renderStrip([{ level: 'critical', t: 'Engine not responding', m: "The console can't reach the engine. Check the SSH tunnel, or run c66-log in Cloud Shell. The portal's Emergency page works without this console." }]);
+      const po = $('p-out'); po.className = 'pill lost'; po.lastElementChild.textContent = 'No engine';
+    }
   }
 }
 
