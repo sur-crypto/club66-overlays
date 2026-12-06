@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(sys.argv[1]).resolve(); WORK.mkdir(parents=True, exist_ok=True)
 MINUTES = float(sys.argv[2]) if len(sys.argv) > 2 else 480
 PRESET = sys.argv[3] if len(sys.argv) > 3 else "veryfast"
-PORT = 8751; E = f"http://127.0.0.1:{PORT}"; TOKEN = "soak"
+PORT = int(os.environ.get("SOAK_PORT", "8751")); E = f"http://127.0.0.1:{PORT}"; TOKEN = "soak"
+SRT = PORT + 600       # two soaks can run side by side
 
 for name, hz in (("a", 440), ("b", 550)):
     if not (WORK / f"{name}.mp4").exists():
@@ -49,7 +50,7 @@ def proc(pid):
 eng = subprocess.Popen(
     ["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", "/dev/null", "--port", str(PORT), "--preset", PRESET,
      "--state-dir", str(WORK / "state"), "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}",
-     "--srt", "artist-a=9361", "--srt-vj", "vj-a=9363", "--delay-seconds", "15",
+     "--srt", f"artist-a={SRT}", "--srt-vj", f"vj-a={SRT + 2}", "--delay-seconds", "15",
      "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json")],
     cwd=ROOT / "engine", env={**os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN}, stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
 samples, refusals, ok = [], [], True

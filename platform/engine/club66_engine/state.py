@@ -161,6 +161,9 @@ class Engine:
             self.state = replace(ack.state, version=before.version + 1)
             ack = replace(ack, state=self.state)
         self._seen[cmd.idempotency_key] = ack
+        if len(self._seen) > 5000:              # duplicates only ever arrive within seconds: keep the recent ones
+            for k in list(self._seen)[:1000]:
+                del self._seen[k]
         self.audit(cmd, before, self.state, ack)
         return ack
 
