@@ -12,10 +12,9 @@
   "axe": [],
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 2,
+  "small_targets": 1,
   "small_target_samples": [
-   "A Sign in",
-   "INPUT website"
+   "A Sign in"
   ],
   "no_visible_focus": 0,
   "no_focus_samples": [],
@@ -36,10 +35,9 @@
   "axe": [],
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 2,
+  "small_targets": 1,
   "small_target_samples": [
-   "A Sign in",
-   "INPUT website"
+   "A Sign in"
   ],
   "no_visible_focus": 0,
   "no_focus_samples": [],
@@ -52,7 +50,7 @@
   "name": "Signup (VJ invitation)",
   "surface": "Artist Sync",
   "state": "open, VJ role",
-  "url": "/join/2026-12-18?as=vj&n=e10ffb2f-400f-462c-bdac-d7558c36c4c7",
+  "url": "/join/2026-12-18?as=vj&n=fe64008f-4414-4023-9b79-e8e6da5b9adc",
   "width": 390,
   "status": 200,
   "shot": "shots/join-vj-390.jpg",
@@ -60,10 +58,9 @@
   "axe": [],
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 2,
+  "small_targets": 1,
   "small_target_samples": [
-   "A Sign in",
-   "INPUT website"
+   "A Sign in"
   ],
   "no_visible_focus": 0,
   "no_focus_samples": [],
@@ -76,7 +73,7 @@
   "name": "Signup (VJ invitation)",
   "surface": "Artist Sync",
   "state": "open, VJ role",
-  "url": "/join/2026-12-18?as=vj&n=e10ffb2f-400f-462c-bdac-d7558c36c4c7",
+  "url": "/join/2026-12-18?as=vj&n=fe64008f-4414-4023-9b79-e8e6da5b9adc",
   "width": 1280,
   "status": 200,
   "shot": "shots/join-vj-1280.jpg",
@@ -84,10 +81,9 @@
   "axe": [],
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 2,
+  "small_targets": 1,
   "small_target_samples": [
-   "A Sign in",
-   "INPUT website"
+   "A Sign in"
   ],
   "no_visible_focus": 0,
   "no_focus_samples": [],
@@ -284,7 +280,7 @@
   "name": "Files and tracklist",
   "surface": "Artist Sync",
   "state": "file received with warning",
-  "url": "/me/registrations/9b7d0a10-bae3-47e1-9c29-8778e0357c45/submit",
+  "url": "/me/registrations/045b6f05-4a8b-4666-8f64-a2ea5e2e1fe2/submit",
   "width": 390,
   "status": 200,
   "shot": "shots/submit-390.jpg",
@@ -307,7 +303,7 @@
   "name": "Files and tracklist",
   "surface": "Artist Sync",
   "state": "file received with warning",
-  "url": "/me/registrations/9b7d0a10-bae3-47e1-9c29-8778e0357c45/submit",
+  "url": "/me/registrations/045b6f05-4a8b-4666-8f64-a2ea5e2e1fe2/submit",
   "width": 1280,
   "status": 200,
   "shot": "shots/submit-1280.jpg",
@@ -330,7 +326,7 @@
   "name": "Green room (musician)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/e10ffb2f-400f-462c-bdac-d7558c36c4c7/live",
+  "url": "/me/registrations/fe64008f-4414-4023-9b79-e8e6da5b9adc/live",
   "width": 390,
   "status": 200,
   "shot": "shots/green-room-390.jpg",
@@ -353,7 +349,7 @@
   "name": "Green room (musician)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/e10ffb2f-400f-462c-bdac-d7558c36c4c7/live",
+  "url": "/me/registrations/fe64008f-4414-4023-9b79-e8e6da5b9adc/live",
   "width": 1280,
   "status": 200,
   "shot": "shots/green-room-1280.jpg",
@@ -376,7 +372,7 @@
   "name": "Green room (VJ)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/bc067a83-450f-4965-8dd1-26a096410bad/live",
+  "url": "/me/registrations/b9746478-1e30-462c-ab96-a7dc8341c3d9/live",
   "width": 390,
   "status": 200,
   "shot": "shots/green-room-vj-390.jpg",
@@ -430,13 +426,13 @@
   "axe": [],
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 10,
+  "small_targets": 9,
   "small_target_samples": [
    "A Staff",
-   "A public link",
-   "A export CSV",
-   "A publishing",
-   "A emergency"
+   "A Signup page",
+   "A Event details & graphics",
+   "A Export CSV",
+   "A Archive permissions"
   ],
   "no_visible_focus": 0,
   "no_focus_samples": [],
@@ -460,10 +456,10 @@
   "small_targets": 9,
   "small_target_samples": [
    "A Staff",
-   "A public link",
-   "A export CSV",
-   "A publishing",
-   "A emergency"
+   "A Signup page",
+   "A Event details & graphics",
+   "A Export CSV",
+   "A Archive permissions"
   ],
   "no_visible_focus": 0,
   "no_focus_samples": [],
@@ -487,10 +483,10 @@
   "small_targets": 9,
   "small_target_samples": [
    "A Staff",
-   "A public link",
-   "A export CSV",
-   "A publishing",
-   "A emergency"
+   "A Signup page",
+   "A Event details & graphics",
+   "A Export CSV",
+   "A Archive permissions"
   ],
   "no_visible_focus": 0,
   "no_focus_samples": [],
@@ -768,13 +764,13 @@
   "axe": [],
   "small_text_sizes": [],
   "small_text_elements": 0,
-  "small_targets": 6,
+  "small_targets": 7,
   "small_target_samples": [
    "A Staff",
    "A Signups",
    "A Programme",
-   "A Audience notifications",
-   "A Publishing"
+   "A Visuals review",
+   "A Audience notifications"
   ],
   "no_visible_focus": 0,
   "no_focus_samples": [],

@@ -195,7 +195,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     # ------------------------------------------------------------------ rendering + CSRF
     def render(request: Request, name: str, status: int = 200, **ctx) -> HTMLResponse:
         csrf = request.cookies.get("c66_csrf") or secrets.token_urlsafe(24)
-        html = env.get_template(name).render(csrf=csrf, viewer=_viewer(request), **ctx)
+        html = env.get_template(name).render(csrf=csrf, viewer=_viewer(request), path=request.url.path, **ctx)
         resp = HTMLResponse(html, status_code=status)
         resp.set_cookie("c66_csrf", csrf, httponly=True, samesite="lax", secure=secure_cookies, max_age=86400)
         resp.headers["X-Frame-Options"] = "DENY"

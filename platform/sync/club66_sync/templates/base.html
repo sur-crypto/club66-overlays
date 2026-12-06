@@ -35,18 +35,39 @@
   form .field { margin-bottom:22px; }
   label.l { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; }
   .hint { font-size:13px; color:var(--ink-3); margin-top:6px; }
-  input[type=text], input[type=email], input[type=url], select, textarea, input[type=datetime-local] {
-    width:100%; background:transparent; border:0; border-bottom:1px solid var(--line-2); color:var(--ink); font:inherit;
-    font-size:17px; padding:10px 2px; border-radius:0; outline:none; -webkit-appearance:none; appearance:none; }
-  select { background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(135deg,var(--ink-3) 50%,transparent 50%);
-           background-position:calc(100% - 14px) 55%,calc(100% - 9px) 55%; background-size:5px 5px; background-repeat:no-repeat; }
+  /* Form controls (design foundations): visible, tappable fields; custom radios and checkboxes that match
+     the station's ink on black instead of the phone's default white controls. */
+  input[type=text], input[type=email], input[type=url], input[type=password], select, textarea, input[type=datetime-local] {
+    display:block; width:100%; min-height:50px; background:#121212; border:1px solid var(--line-2); border-radius:2px;
+    color:var(--ink); font:inherit; font-size:17px; line-height:1.3; padding:12px 14px; outline:none;
+    -webkit-appearance:none; appearance:none; transition:border-color .12s; }
+  input::placeholder, textarea::placeholder { color:rgba(233,228,218,.38); }
+  select { padding-right:40px; background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);
+           background-position:calc(100% - 20px) 52%,calc(100% - 14px) 52%; background-size:6px 6px; background-repeat:no-repeat; }
   select option { background:#111; color:var(--ink); }
-  textarea { min-height:84px; resize:vertical; }
-  input:focus, select:focus, textarea:focus { border-bottom-color:var(--ink); }
+  textarea { min-height:110px; resize:vertical; }
+  input:hover, select:hover, textarea:hover { border-color:rgba(233,228,218,.38); }
+  input:focus, select:focus, textarea:focus { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink); }
+  input[readonly] { color:var(--ink-2); background:#0d0d0d; }
   .choices { display:grid; gap:10px; }
-  .choice { display:flex; gap:12px; align-items:flex-start; border:1px solid var(--line-2); padding:14px; cursor:pointer; }
-  .choice input { margin-top:4px; accent-color:var(--ink); }
-  .choice:has(input:checked) { border-color:var(--ink); background:rgba(233,228,218,.04); }
+  .choice { display:flex; gap:14px; align-items:center; border:1px solid var(--line-2); padding:14px 16px; cursor:pointer;
+            min-height:56px; border-radius:2px; background:#0f0f0f; transition:border-color .12s, background .12s; }
+  .choice:hover { border-color:rgba(233,228,218,.4); }
+  .choice input[type=radio], .choice input[type=checkbox], input.r[type=checkbox] {
+    -webkit-appearance:none; appearance:none; flex:none; width:22px; height:22px; margin:0; border:1.5px solid var(--ink-2);
+    background:transparent; display:inline-grid; place-content:center; cursor:pointer; }
+  .choice input[type=radio] { border-radius:50%; }
+  .choice input[type=checkbox], input.r[type=checkbox] { border-radius:3px; align-self:flex-start; margin-top:2px; }
+  .choice input[type=radio]::before { content:""; width:10px; height:10px; border-radius:50%; background:var(--ink); transform:scale(0); transition:transform .1s; }
+  .choice input[type=checkbox]::before, input.r[type=checkbox]::before { content:""; width:11px; height:6px; border-left:2px solid #0a0a0a;
+    border-bottom:2px solid #0a0a0a; transform:rotate(-45deg) scale(0); margin-top:-3px; }
+  .choice input:checked { border-color:var(--ink); }
+  .choice input[type=checkbox]:checked, input.r[type=checkbox]:checked { background:var(--ink); }
+  .choice input[type=radio]:checked::before { transform:scale(1); }
+  .choice input[type=checkbox]:checked::before, input.r[type=checkbox]:checked::before { transform:rotate(-45deg) scale(1); }
+  .choice:has(input:checked) { border-color:var(--ink); background:rgba(233,228,218,.07); color:var(--ink); }
+  .choice:has(input:focus-visible) { outline:2px solid var(--focus); outline-offset:2px; }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
   .err { color:#f2b8ba; font-size:13px; margin-top:6px; }
   .btn { display:inline-flex; align-items:center; justify-content:center; min-height:50px; padding:0 22px; border:1px solid var(--ink);
          background:var(--ink); color:#0a0a0a; font:inherit; font-size:var(--t-xs); letter-spacing:.2em; text-transform:uppercase;
@@ -71,6 +92,13 @@
   .hp { position:absolute; left:-10000px; width:1px; height:1px; overflow:hidden; }
 </style>
 <style>
+  .staffnav { display:flex; gap:4px; overflow-x:auto; -webkit-overflow-scrolling:touch; margin:-18px 0 30px; padding-bottom:2px;
+              border-bottom:1px solid var(--line-2); scrollbar-width:none; }
+  .staffnav::-webkit-scrollbar { display:none; }
+  .staffnav a { flex:none; padding:10px 12px; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase;
+                color:var(--ink-2); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .staffnav a[aria-current] { color:var(--ink); border-bottom-color:var(--ink); }
+  .staffnav a.em { color:#f2b8ba; margin-left:auto; }
   .errsum { border:2px solid var(--red); background:rgba(229,72,77,.08); padding:16px 18px; margin:0 0 26px; outline:none; }
   .errsum:focus { box-shadow:0 0 0 3px rgba(229,72,77,.35); }
   .errsum h2 { margin:0 0 8px; color:var(--ink); letter-spacing:.08em; font-size:var(--t-s); }
@@ -156,6 +184,14 @@ document.addEventListener('DOMContentLoaded', function () {
       {% endif %}
     </nav>
   </header>
+  {% if viewer and viewer.kind == 'staff' and path and path.startswith('/staff') %}
+  {% set items = [('/staff', 'Signups'), ('/staff/programme', 'Programme'), ('/staff/visuals', 'Visuals'), ('/staff/audience', 'Audience'),
+                  ('/staff/partners', 'Partners'), ('/staff/publishing', 'Publishing'), ('/staff/resources', 'Crew')] %}
+  <nav class="staffnav" aria-label="Staff">
+    {% for href, label in items %}<a href="{{ href }}"{% if path == href or (href != '/staff' and path.startswith(href)) or (href == '/staff' and (path == '/staff' or path.startswith('/staff/events'))) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    <a href="/staff/emergency" class="em"{% if path == '/staff/emergency' %} aria-current="page"{% endif %}>Emergency</a>
+  </nav>
+  {% endif %}
   {% block body %}{% endblock %}
   <footer>CLUB66 &middot; club66.tv</footer>
 </div>

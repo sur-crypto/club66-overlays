@@ -8,10 +8,10 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 
 | Surface | Screen | State | Width | Axe rules failed | Text < 12px | Targets < 24px | No visible focus | Sideways scroll | Shot |
 |---|---|---|---|---|---|---|---|---|---|
-| Artist Sync | Signup (musician) | open, empty | 390 | 0 | 0 | 2 | 0 |  | [join](shots/join-390.jpg) |
-| Artist Sync | Signup (musician) | open, empty | 1280 | 0 | 0 | 2 | 0 |  | [join](shots/join-1280.jpg) |
-| Artist Sync | Signup (VJ invitation) | open, VJ role | 390 | 0 | 0 | 2 | 0 |  | [join-vj](shots/join-vj-390.jpg) |
-| Artist Sync | Signup (VJ invitation) | open, VJ role | 1280 | 0 | 0 | 2 | 0 |  | [join-vj](shots/join-vj-1280.jpg) |
+| Artist Sync | Signup (musician) | open, empty | 390 | 0 | 0 | 1 | 0 |  | [join](shots/join-390.jpg) |
+| Artist Sync | Signup (musician) | open, empty | 1280 | 0 | 0 | 1 | 0 |  | [join](shots/join-1280.jpg) |
+| Artist Sync | Signup (VJ invitation) | open, VJ role | 390 | 0 | 0 | 1 | 0 |  | [join-vj](shots/join-vj-390.jpg) |
+| Artist Sync | Signup (VJ invitation) | open, VJ role | 1280 | 0 | 0 | 1 | 0 |  | [join-vj](shots/join-vj-1280.jpg) |
 | Artist Sync | Signup | closed | 390 | 0 | 0 | 1 | 0 |  | [join-closed](shots/join-closed-390.jpg) |
 | Artist Sync | Signup | invalid link | 390 | 0 | 0 | 1 | 0 |  | [join-404](shots/join-404-390.jpg) |
 | Artist Sync | Sign in | empty | 390 | 0 | 0 | 1 | 0 |  | [login](shots/login-390.jpg) |
@@ -26,7 +26,7 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 | Artist Sync | Green room (musician) | engine up, not connected | 1280 | 0 | 0 | 1 | 0 |  | [green-room](shots/green-room-1280.jpg) |
 | Artist Sync | Green room (VJ) | engine up, not connected | 390 | 0 | 0 | 1 | 0 |  | [green-room-vj](shots/green-room-vj-390.jpg) |
 | Artist Sync | Artist home | unauthorized (signed out) | 390 | 0 | 0 | 1 | 0 |  | [me-signed-out](shots/me-signed-out-390.jpg) |
-| Operations | Signups and review | mixed states | 390 | 0 | 0 | 10 | 0 |  | [staff](shots/staff-390.jpg) |
+| Operations | Signups and review | mixed states | 390 | 0 | 0 | 9 | 0 |  | [staff](shots/staff-390.jpg) |
 | Operations | Signups and review | mixed states | 1280 | 0 | 0 | 9 | 0 |  | [staff](shots/staff-1280.jpg) |
 | Operations | Signups and review | mixed states | 1920 | 0 | 0 | 9 | 0 |  | [staff](shots/staff-1920.jpg) |
 | Operations | Two-lane programme | planning, brief fixture | 390 | 0 | 0 | 4 | 0 |  | [programme](shots/programme-390.jpg) |
@@ -39,7 +39,7 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 | Operations | Event Studio | published, default graphics | 1280 | 0 | 2 | 4 | 0 |  | [studio](shots/studio-1280.jpg) |
 | Operations | Audience notifications | empty | 1280 | 0 | 0 | 2 | 0 |  | [audience](shots/audience-1280.jpg) |
 | Operations | Partner marks | empty, no director set | 1280 | 0 | 0 | 5 | 0 |  | [partners](shots/partners-1280.jpg) |
-| Operations | Crew resources | none configured | 390 | 0 | 0 | 6 | 0 |  | [resources](shots/resources-390.jpg) |
+| Operations | Crew resources | none configured | 390 | 0 | 0 | 7 | 0 |  | [resources](shots/resources-390.jpg) |
 | Public | Transmission share page | upcoming | 390 | 0 | 0 | 1 | 0 |  | [share](shots/share-390.jpg) |
 | Public | Transmission share page | upcoming | 1280 | 0 | 0 | 1 | 0 |  | [share](shots/share-1280.jpg) |
 | Master Control | Master Control | running, no live inputs | 1280 | 0 | 0 | 0 | 0 |  | [master-control](shots/master-control-1280.jpg) |

@@ -94,7 +94,7 @@
   <div class="field">
     <label class="l" for="genres">Genre or style <span class="small">(optional)</span></label>
     {% set curg = f.genres if f.genres is defined and f.genres else ((p.genres | join(', ')) if p else '') %}
-    <input id="genres" name="genres" type="text" maxlength="400" placeholder="in your own words, separated by commas"
+    <input id="genres" name="genres" type="text" maxlength="400" placeholder="e.g. deep house, ambient"
            value="{{ curg }}">
     <div class="hint">Anything goes. It helps us match music and visuals; it never limits who plays.</div>
     {% if errors.genres %}<div class="err" id="err-genres">{{ errors.genres }}</div>{% endif %}

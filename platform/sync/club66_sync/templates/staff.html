@@ -16,14 +16,17 @@
   .chk { margin:4px 0; } .chk ul { margin:4px 0 0 16px; padding:0; }
   .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--red); }
   .sub .act input[type=text] { font-size:13px; padding:4px 2px; }
-  .queues { display:flex; gap:0; flex-wrap:wrap; margin:10px 0 26px; border-bottom:1px solid var(--line-2); }
-  .queues .q { display:flex; flex-direction:column; gap:2px; padding:10px 16px 12px; text-decoration:none; color:var(--ink-2);
-               border-bottom:2px solid transparent; margin-bottom:-1px; min-width:96px; }
+  .queues { display:flex; gap:0; flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none;
+            margin:10px 0 26px; border-bottom:1px solid var(--line-2); }
+  .queues::-webkit-scrollbar { display:none; }
+  .queues .q { flex:none; display:flex; flex-direction:column; gap:2px; padding:10px 14px 12px; text-decoration:none; color:var(--ink-2);
+               border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
   .queues .q b { font-size:22px; font-weight:300; color:var(--ink); font-variant-numeric:tabular-nums; }
   .queues .q span { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; }
   .queues .q.on { border-bottom-color:var(--ink); color:var(--ink); }
   .queues .q.hot b { color:var(--amber); }
   details.live summary { cursor:pointer; padding:4px 0; }
+  .evacts { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:var(--t-s); }
   .mailfail { color:#f2b8ba; font-size:12px; }
   @media (max-width:860px) { table, tbody, tr, td { display:block; } thead { display:none; }
     tr { border:1px solid var(--line); margin-bottom:14px; padding:6px 0; } td { border:0; padding:6px 14px; } }
@@ -33,7 +36,8 @@
 <span class="label">Staff &middot; signups</span>
 {% if ev %}
 <h1>{{ ev.title }}</h1>
-<p>{{ ev.starts_at | pt }} &middot; signup closes {{ ev.reply_by | day_pt }} &middot; <a href="/join/{{ ev.slug }}">public link</a> &middot; <a href="/staff/export.csv?event={{ ev.slug }}">export CSV</a> · <a href="/staff/visuals">visuals</a> · <a href="/staff/publishing">publishing</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a> · <a href="/staff/archive-permissions.json?event={{ ev.slug }}">archive permissions</a></p>
+<p>{{ ev.starts_at | pt }} · signup closes {{ ev.reply_by | day_pt }}</p>
+<p class="evacts"><a href="/join/{{ ev.slug }}">Signup page</a><a href="/staff/events/{{ ev.slug }}">Event details &amp; graphics</a><a href="/staff/export.csv?event={{ ev.slug }}">Export CSV</a><a href="/staff/archive-permissions.json?event={{ ev.slug }}">Archive permissions</a></p>
 <nav class="queues" aria-label="Task queues">
   {% for key, label in queues %}<a href="/staff?event={{ ev.slug }}&amp;view={{ key }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
 </nav>
