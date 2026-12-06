@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Signal · On-air frame</title>
+<link rel="stylesheet" href="system.css">
+<style>
+  /* 1920 x 1080. Action safe 5 % (96 / 54 px); all text inside title safe (192 / 108 px... relaxed to 128 / 72 for lower band). */
+  body { width: 1920px; height: 1080px; overflow: hidden; background: url('../media/still-interference.jpg') center/cover; position: relative; }
+  .bug { position: absolute; right: 128px; top: 72px; height: 64px; opacity: .9; }
+  .tx { position: absolute; left: 128px; top: 80px; font-family: var(--mono); font-size: 20px; letter-spacing: .16em; color: var(--ink); background: rgba(0,0,0,.72); padding: 8px 14px; }
+  .band { position: absolute; left: 128px; right: 128px; bottom: 96px; background: rgba(0,0,0,.82); border-top: 2px solid var(--ink); display: grid; grid-template-columns: 200px 1fr 1fr 220px; }
+  .band > div { padding: 22px 28px; border-right: 1px solid #2a2a2a; }
+  .band > div:last-child { border-right: 0; }
+  .band .ch { font-size: 18px; color: #8a8a8a; display: block; margin-bottom: 8px; letter-spacing: .14em; }
+  .band .nm { font-family: var(--cond); font-size: 54px; font-weight: 400; line-height: 1; color: #f2f2f2; }
+  .band .rl { font-family: var(--mono); font-size: 18px; color: #b8b8b8; margin-top: 10px; letter-spacing: .08em; }
+  .band .time { font-family: var(--mono); font-size: 40px; font-weight: 300; color: #f2f2f2; }
+  .safe { position: absolute; inset: 54px 96px; outline: 1px dashed rgba(255,59,48,.0); }
+</style></head>
+<body>
+<img class="bug" src="../media/wordmark.png" alt="CLUB66">
+<div class="tx">TX 066 · TWO YEARS</div>
+<div class="band" role="img" aria-label="Now: Aïsha Devi, sound. Lumen, picture.">
+  <div><span class="ch">NOW</span><span class="time">20:14</span><div class="rl">PST</div></div>
+  <div><span class="ch">01 SOUND</span><div class="nm">Aïsha Devi</div><div class="rl">LIVE AUDIO SET</div></div>
+  <div><span class="ch">02 PICTURE</span><div class="nm">Lumen</div><div class="rl">LIVE VISUALS</div></div>
+  <div><span class="ch">NEXT</span><div class="rl" style="margin-top:0;color:#f2f2f2;font-size:22px">20:30</div><div class="rl">02 · STUDIO OJO DE AGUA</div></div>
+</div>
+</body></html>
