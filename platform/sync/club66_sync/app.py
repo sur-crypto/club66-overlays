@@ -864,8 +864,29 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         v = _viewer(request)
         return v if v and v["kind"] == "staff" and v["email"].lower() in staff else None
 
+    QUEUES = [("review", "To review"), ("files", "Files to check"), ("live", "Live tonight"), ("confirmed", "Confirmed"),
+              ("waiting", "Waiting"), ("out", "Out"), ("all", "All")]
+
+    def queues_of(r, files) -> set[str]:
+        """Which staff task queues a registration is in (a row can be in several)."""
+        q = {"all"}
+        st = r["status"]
+        if st == "registered":
+            q.add("review")
+        if st == "confirmed":
+            q.add("confirmed")
+            if r["format"] in LIVE_FORMATS:
+                q.add("live")
+        if st in ("waitlist", "pending_verification"):
+            q.add("waiting")
+        if st in ("declined", "withdrawn"):
+            q.add("out")
+        if any(f["technical_status"] == "pending" or f["rights_status"] == "pending" for f in files):
+            q.add("files")
+        return q
+
     @app.get("/staff")
-    def staff_home(request: Request, event: str | None = None):
+    def staff_home(request: Request, event: str | None = None, view: str = "all"):
         if not staff_viewer(request):
             return RedirectResponse("/login?staff_login=true", status_code=303)
         with db() as c:
@@ -885,8 +906,13 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 for s_ in c.execute("SELECT * FROM upload WHERE registration_id = ANY(%s) AND status = 'received' "
                                     "ORDER BY kind DESC, version DESC", ([r["id"] for r in regs],)).fetchall():
                     subs[s_["registration_id"]].append(s_)
+        member = {r["id"]: queues_of(r, subs.get(r["id"], [])) for r in regs}
+        qcount = {k: sum(1 for m in member.values() if k in m) for k, _ in QUEUES}
+        view = view if view in dict(QUEUES) else "all"
+        regs = [r for r in regs if view in member[r["id"]]]
         live = {r["id"]: app.state.live_status(r) for r in regs if r["format"] in LIVE_FORMATS and r["ingest_input"]}
         return render(request, "staff.html", ev=ev, evs=evs, regs=regs, formats=FORMATS, counts=counts, subs=subs, live=live,
+                      queues=QUEUES, qcount=qcount, view=view,
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
 
     @app.post("/staff/registrations/{rid}/invite-vj")

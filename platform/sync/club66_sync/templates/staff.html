@@ -16,8 +16,14 @@
   .chk { margin:4px 0; } .chk ul { margin:4px 0 0 16px; padding:0; }
   .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--red); }
   .sub .act input[type=text] { font-size:13px; padding:4px 2px; }
-  .counts { display:flex; gap:22px; flex-wrap:wrap; margin:8px 0 26px; }
-  .counts b { display:block; font-size:24px; font-weight:300; color:var(--ink); }
+  .queues { display:flex; gap:0; flex-wrap:wrap; margin:10px 0 26px; border-bottom:1px solid var(--line-2); }
+  .queues .q { display:flex; flex-direction:column; gap:2px; padding:10px 16px 12px; text-decoration:none; color:var(--ink-2);
+               border-bottom:2px solid transparent; margin-bottom:-1px; min-width:96px; }
+  .queues .q b { font-size:22px; font-weight:300; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .queues .q span { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; }
+  .queues .q.on { border-bottom-color:var(--ink); color:var(--ink); }
+  .queues .q.hot b { color:var(--amber); }
+  details.live summary { cursor:pointer; padding:4px 0; }
   .mailfail { color:#f2b8ba; font-size:12px; }
   @media (max-width:860px) { table, tbody, tr, td { display:block; } thead { display:none; }
     tr { border:1px solid var(--line); margin-bottom:14px; padding:6px 0; } td { border:0; padding:6px 14px; } }
@@ -28,13 +34,9 @@
 {% if ev %}
 <h1>{{ ev.title }}</h1>
 <p>{{ ev.starts_at | pt }} &middot; signup closes {{ ev.reply_by | day_pt }} &middot; <a href="/join/{{ ev.slug }}">public link</a> &middot; <a href="/staff/export.csv?event={{ ev.slug }}">export CSV</a> · <a href="/staff/publishing">publishing</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a> · <a href="/staff/archive-permissions.json?event={{ ev.slug }}">archive permissions</a></p>
-<div class="counts">
-  <div><b>{{ counts.get('confirmed', 0) }}</b><span class="label">Confirmed</span></div>
-  <div><b>{{ counts.get('registered', 0) }}</b><span class="label">Awaiting review</span></div>
-  <div><b>{{ counts.get('waitlist', 0) }}</b><span class="label">Waiting list</span></div>
-  <div><b>{{ counts.get('pending_verification', 0) }}</b><span class="label">Email not confirmed</span></div>
-  <div><b>{{ counts.get('withdrawn', 0) + counts.get('declined', 0) }}</b><span class="label">Out</span></div>
-</div>
+<nav class="queues" aria-label="Task queues">
+  {% for key, label in queues %}<a href="/staff?event={{ ev.slug }}&amp;view={{ key }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
+</nav>
 <table>
   <thead><tr><th>Artist</th><th>Contribution</th><th>Availability / notes</th><th>Status</th><th>Action</th></tr></thead>
   <tbody>
@@ -58,7 +60,7 @@
     <td>{{ r.availability or '' }}{% if r.notes %}<div class="small">{{ r.notes }}</div>{% endif %}
       {% if r.tracklist %}<div class="small">Tracklist · {{ r.tracklist | length }} tracks</div>{% endif %}
       {% if r.format in live_formats and r.status in ('confirmed', 'registered') %}
-      <div class="sub live">
+      <details class="sub live"{% if view == 'live' %} open{% endif %}><summary class="small">Live connection and cues{% if live.get(r.id) %} · {{ 'on air' if live[r.id].on_air else ('receiving' if live[r.id].receiving else ('connected' if live[r.id].connected else 'not connected')) }}{% endif %}{% if r.cue %} · cue: {{ r.cue | replace('_', ' ') }}{% endif %}</summary>
         {% set ls = live.get(r.id) %}
         <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
           <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -83,7 +85,7 @@
           <span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
         </form>
         {% endif %}
-      </div>
+      </details>
       {% endif %}
       {% for f in subs.get(r.id, []) %}
       <div class="sub">
@@ -115,8 +117,8 @@
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="datetime-local" name="slot" aria-label="Slot start, Pacific time" step="900"
                value="{{ (r.slot_starts_at or ev.starts_at) | pt_input }}">
-        <button class="btn sm" name="action" value="confirm" type="submit">Confirm</button>
-        <button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>
+        <button class="btn sm" name="action" value="confirm" type="submit">{{ 'Move slot' if r.status == 'confirmed' else 'Confirm' }}</button>
+        {% if r.status != 'waitlist' %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
         <button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>
       </form>
       <div class="small" style="margin-top:4px">Slot time is Pacific. Confirming emails the artist.</div>
@@ -124,7 +126,7 @@
     </td>
   </tr>
   {% else %}
-  <tr><td colspan="5">No signups yet.</td></tr>
+  <tr><td colspan="5">{{ 'Nothing in this queue.' if view != 'all' else 'No signups yet.' }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
