@@ -278,7 +278,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                           (arg, rid))
             elif kind == "cue_clear":
                 c.execute("UPDATE event_registration SET cue = NULL, cue_at = NULL, cue_ack_at = NULL WHERE id = %s", (rid,))
-        return RedirectResponse(f"/staff?event={reg['slug']}#r-{rid}", status_code=303)
+        return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&done=Saved#live", status_code=303)
 
     # ---------------------------------------------------------------- emergency (independent of Master Control)
     @app.get("/staff/emergency")

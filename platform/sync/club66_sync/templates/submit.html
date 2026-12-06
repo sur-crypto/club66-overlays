@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Your files · CLUB66{% endblock %}
+{% block head %}
+<style>
+  .up .bar { height:3px; background:var(--line-2); margin:10px 0 8px; position:relative; overflow:hidden; }
+  .up .bar i { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink); transition:width .3s; }
+  .up .prog { margin-top:16px; }
+  .up input[type=checkbox] { margin-top:4px; accent-color:var(--ink); }
+  .up .pick { cursor:pointer; }
+</style>
+{% endblock %}
 {% block body %}
 <span class="label">{{ reg.title }}</span>
 <h1>Your files</h1>
@@ -76,13 +85,6 @@
 
 <a class="btn ghost" href="/me" style="margin-top:10px">Back to your page</a>
 
-<style>
-  .up .bar { height:3px; background:var(--line-2); margin:10px 0 8px; position:relative; overflow:hidden; }
-  .up .bar i { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink); transition:width .3s; }
-  .up .prog { margin-top:16px; }
-  .up input[type=checkbox] { margin-top:4px; accent-color:var(--ink); }
-  .up .pick { cursor:pointer; }
-</style>
 <script>
 (function () {
   const CSRF = {{ csrf | tojson }}, RID = {{ reg.id | string | tojson }};

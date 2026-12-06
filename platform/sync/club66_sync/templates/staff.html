@@ -1,102 +1,227 @@
 {% extends "base.html" %}
-{% block title %}Signups · CLUB66 staff{% endblock %}
+{% block title %}{{ detail.stage_name ~ ' · ' if explicit and detail else '' }}Signups · CLUB66 staff{% endblock %}
 {% block wrapclass %}wide{% endblock %}
+{% set STATUS = {'pending_verification': 'Email not confirmed', 'registered': 'To review', 'confirmed': 'Confirmed',
+                 'waitlist': 'Waitlist', 'declined': 'Declined', 'withdrawn': 'Withdrawn'} %}
 {% block head %}
 <style>
-  table { width:100%; border-collapse:collapse; font-size:14px; }
-  th { text-align:left; font-size:var(--t-xs); letter-spacing:.24em; text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 10px; border-bottom:1px solid var(--line-2); }
-  td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink-2); }
-  td.name { color:var(--ink); }
-  .act { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-  .act input[type=datetime-local] { width:200px; font-size:14px; padding:6px 2px; }
-  .sub { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
-  .sub a { font-size:13px; }
-  .rv { font-size:var(--t-xs); letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3); margin-left:4px; }
-  .rv-approved { color:var(--green); } .rv-rejected { color:var(--red); }
-  .chk { margin:4px 0; } .chk ul { margin:4px 0 0 16px; padding:0; }
-  .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--red); }
-  .sub .act input[type=text] { font-size:13px; padding:4px 2px; }
-  .queues { display:flex; gap:0; flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none;
-            margin:10px 0 26px; border-bottom:1px solid var(--line-2); }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .evhead { display:flex; justify-content:space-between; align-items:flex-end; gap:20px; flex-wrap:wrap; }
+  .evhead h1 { margin-bottom:4px; } .evpick { min-width:260px; } .evpick .l { margin-bottom:4px; }
+  .evacts { display:flex; flex-wrap:wrap; gap:0 18px; font-size:var(--t-s); margin-top:6px; }
+  .queues { display:flex; gap:0; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin:6px 0 14px; border-bottom:1px solid var(--line-2); }
   .queues::-webkit-scrollbar { display:none; }
   .queues .q { flex:none; display:flex; flex-direction:column; gap:2px; padding:10px 14px 12px; text-decoration:none; color:var(--ink-2);
                border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
   .queues .q b { font-size:22px; font-weight:300; color:var(--ink); font-variant-numeric:tabular-nums; }
   .queues .q span { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; }
-  .queues .q.on { border-bottom-color:var(--ink); color:var(--ink); }
-  .queues .q.hot b { color:var(--amber); }
-  details.live summary { cursor:pointer; padding:4px 0; }
+  .queues .q.on { border-bottom-color:var(--ink); color:var(--ink); } .queues .q.hot b { color:var(--amber); }
+  .tool { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 16px; }
+  .tool input[type=search] { flex:1 1 280px; min-height:44px; padding:10px 12px; font-size:15px; width:auto; display:block;
+                             background:#121212; border:1px solid var(--line-2); color:var(--ink); }
+  .tool select { width:auto; min-height:44px; padding:8px 36px 8px 12px; font-size:15px; }
+  .tool .clear { display:inline-flex; align-items:center; min-height:44px; padding:0 6px; }
+  .split { display:grid; grid-template-columns:minmax(300px, 420px) minmax(0, 1fr); gap:0; border-top:1px solid var(--line-2); }
+  .listcol { border-right:1px solid var(--line-2); min-width:0; }
+  .count { padding:8px 12px 6px; margin:0; }
+  .list { list-style:none; margin:0; padding:0; max-height:calc(100vh - 160px); overflow:auto; position:sticky; top:8px; }
+  .list li { border-bottom:1px solid var(--line); }
+  .list a { display:flex; justify-content:space-between; gap:12px; padding:12px; min-height:56px; text-decoration:none; color:var(--ink-2); }
+  .list a:hover { background:#121212; }
+  .list a[aria-current] { background:#171717; box-shadow:inset 3px 0 0 var(--ink); }
+  .list .who { display:grid; gap:2px; min-width:0; } .list .nm { color:var(--ink); font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .list .st { display:grid; justify-items:end; gap:3px; flex:none; text-align:right; }
+  .list .status { font-size:12px; }
+  .flags { display:flex; gap:6px; } .f { font-size:11px; letter-spacing:.06em; }
+  .f.warn { color:var(--amber); } .f.bad { color:#f2b8ba; } .f.ok { color:var(--green); }
+  .f.own { border:1px solid var(--line-2); padding:0 4px; color:var(--ink-2); }
+  .list .empty { padding:16px 12px; }
+  .detail { padding:4px 0 24px 28px; min-width:0; }
+  .detail .back { display:none; }
+  .dh { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; margin:10px 0 6px; }
+  .dh h2 { margin:0 0 4px; font-size:24px; font-weight:300; letter-spacing:.06em; text-transform:none; color:var(--ink); }
+  .own { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0 18px; }
+  .own .l { margin:0 6px 0 0; } .own select { width:auto; min-width:200px; min-height:44px; padding:8px 36px 8px 12px; font-size:14px; }
+  .next { border:1px solid var(--line-2); background:var(--panel); padding:16px 18px; margin-bottom:24px; }
+  .next > .label { display:block; margin-bottom:8px; } .next p { color:var(--ink); }
+  .next .book { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; } .next .book .field { margin:0; min-width:240px; }
+  .next .more { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; }
+  .next .more summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:var(--ink-2); font-size:14px; }
+  .next .more .row { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; } .next .more .field { margin:0; }
+  .detail h3 { font-size:var(--t-xs); font-weight:400; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-2); margin:26px 0 10px; }
+  .detail .kv dd .inl { display:inline; margin-left:6px; }
+  .detail .bad { color:#f2b8ba; }
+  .act { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px; }
+  .act input[type=text] { font-size:14px; min-height:44px; padding:8px 10px; flex:1 1 240px; }
+  .sub { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
   .sub a.file { display:inline-flex; align-items:center; min-height:44px; }
-  .evacts { display:flex; flex-wrap:wrap; gap:0 18px; font-size:var(--t-s); }
-  .mailfail { color:#f2b8ba; font-size:12px; }
-  @media (max-width:860px) { table, tbody, tr, td { display:block; } thead { display:none; }
-    tr { border:1px solid var(--line); margin-bottom:14px; padding:6px 0; } td { border:0; padding:6px 14px; } }
+  .rv { font-size:var(--t-xs); letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3); margin-left:4px; }
+  .rv-approved { color:var(--green); } .rv-rejected { color:var(--red); }
+  .chk { margin:4px 0; } .chk ul { margin:4px 0 0 16px; padding:0; }
+  .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--red); }
+  .act-log { list-style:none; margin:0; padding:0; } .act-log li { padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; color:var(--ink-2); }
+  .notice.bad { border-color:var(--red); }
+  /* Phones and narrow windows: the list, or one signup (with a way back), never both squeezed. */
+  @media (max-width:900px) {
+    .split { grid-template-columns:1fr; border-top:0; } .listcol { border-right:0; }
+    .list { max-height:none; position:static; }
+    .split .detail { display:none; padding:0; }
+    .split.picked .listcol, .split.picked ~ * { display:none; }
+    .split.picked .detail { display:block; } .detail .back { display:inline-flex; align-items:center; min-height:44px; }
+    .split.picked ~ script + style { display:none; }
+  }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff &middot; signups</span>
+<span class="label">Staff · signups</span>
 {% if ev %}
-<h1>{{ ev.title }}</h1>
-<p>{{ ev.starts_at | pt }} · signup closes {{ ev.reply_by | day_pt }}</p>
-<p class="evacts links"><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page ↗</a><a href="/staff/events/{{ ev.slug }}">Event details &amp; graphics</a><a href="/staff/export.csv?event={{ ev.slug }}" download>Download signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
+<div class="evhead">
+  <div><h1>{{ ev.title }}</h1>
+    <p class="small">{{ ev.starts_at | pt }} · signup closes {{ ev.reply_by | day_pt }}</p></div>
+  {% if evs | length > 1 %}
+  <form method="get" action="/staff" class="evpick"><label class="l" for="ev-pick">Show</label>
+    <select id="ev-pick" name="event" onchange="this.form.submit()">{% for e in evs %}<option value="{{ e.slug }}"{{ ' selected' if e.slug == ev.slug }}>{{ e.title }} · {{ e.starts_at | day_pt }}</option>{% endfor %}</select>
+    <noscript><button class="btn sm ghost">Open</button></noscript></form>{% endif %}
+</div>
+<p class="evacts links"><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page ↗</a><a href="/staff/export.csv?event={{ ev.slug }}" download>Signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
+
 <nav class="queues" aria-label="Task queues">
-  {% for key, label in queues %}<a href="/staff?event={{ ev.slug }}&amp;view={{ key }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
+  {% for key, label in queues %}<a href="{{ qs(keep, view=key) }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
 </nav>
-<table>
-  <thead><tr><th>Artist</th><th>Contribution</th><th>Availability / notes</th><th>Status</th><th>Action</th></tr></thead>
-  <tbody>
-  {% for r in regs %}
-  <tr id="r-{{ r.id }}">
-    <td class="name">{{ r.stage_name }}<div class="small">{{ r.email }}{% if r.city %} &middot; {{ r.city }}{% endif %}{% if r.timezone %} &middot; {{ r.timezone }}{% endif %}</div>
-      {% if r.social_link %}<div class="small"><a href="{{ r.social_link }}" rel="noopener noreferrer" target="_blank">{{ r.social_link }}</a></div>{% endif %}</td>
-    <td>{{ formats[r.format] }}<div class="small">{{ r.requested_minutes }} min{% if r.genres %} &middot; {{ r.genres | join(', ') }}{% endif %}</div>
-      {% if r.format in vj_formats %}
-      <div class="small">Guest VJ{% if r.visual_tools %} &middot; {{ r.visual_tools }}{% endif %}{% if r.nominated_by_name %} &middot; nominated by {{ r.nominated_by_name }}{% endif %}</div>
-      {% if r.reel_link %}<div class="small links"><a href="{{ r.reel_link }}" rel="noopener noreferrer" target="_blank">Watch reel ↗</a></div>{% endif %}
-      <div class="small">{{ 'Imagery cleared by the VJ' if r.visual_rights_ok_at else 'Imagery clearance not confirmed' }}</div>
-      {% else %}
-      <div class="small">Visuals: {{ visuals[r.visuals] }}</div>
-      {% if r.visuals == 'own_vj' %}<div class="small vjnom">Nominated VJ: {{ r.vj_name or 'name not given' }}{% if r.vj_email %} &middot; {{ r.vj_email }}{% endif %} &middot;
-        {% if r.vj_signed_up %}signed up as {{ r.vj_signed_up }}{% elif r.vj_invited_at %}invited {{ r.vj_invited_at | day_pt }}{% else %}not approved{% endif %}</div>
-        {% if r.vj_email and not r.vj_signed_up and r.status in ('registered', 'confirmed', 'waitlist') %}
-        <form class="act" method="post" action="/staff/registrations/{{ r.id }}/invite-vj"><input type="hidden" name="csrf" value="{{ csrf }}">
-          <button class="btn sm ghost" type="submit">{{ 'Invite again' if r.vj_invited_at else 'Invite nominated VJ' }}</button></form>{% endif %}
-      {% endif %}{% endif %}</td>
-    <td>{{ r.availability or '' }}{% if r.notes %}<div class="small">{{ r.notes }}</div>{% endif %}
-      {% if r.tracklist %}<div class="small">Tracklist · {{ r.tracklist | length }} tracks</div>{% endif %}
-      {% if r.format in live_formats and r.status in ('confirmed', 'registered') %}
-      <details class="sub live"{% if view == 'live' %} open{% endif %}><summary class="small">Live connection and cues{% if live.get(r.id) %} · {{ 'on air' if live[r.id].on_air else ('receiving' if live[r.id].receiving else ('connected' if live[r.id].connected else 'not connected')) }}{% endif %}{% if r.cue %} · cue: {{ r.cue | replace('_', ' ') }}{% endif %}</summary>
-        {% set ls = live.get(r.id) %}
-        <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
+
+<form class="tool" role="search" method="get" action="/staff" aria-label="Search and filter signups">
+  <input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="view" value="{{ view }}">
+  <label class="sr" for="f-q">Search signups</label>
+  <input type="search" id="f-q" name="q" value="{{ q }}" placeholder="Search name, email, city, genre" autocomplete="off">
+  <label class="sr" for="f-k">Who</label>
+  <select id="f-k" name="kind"><option value="all">Everyone</option><option value="music"{{ ' selected' if kind == 'music' }}>Musicians</option><option value="vj"{{ ' selected' if kind == 'vj' }}>VJs</option></select>
+  <label class="sr" for="f-o">Owner</label>
+  <select id="f-o" name="owner"><option value="all">Any owner</option><option value="me"{{ ' selected' if owner == 'me' }}>Mine</option><option value="none"{{ ' selected' if owner == 'none' }}>No owner</option></select>
+  <button class="btn sm ghost" type="submit">Search</button>
+  {% if filtered %}<a class="clear" href="{{ qs({'event': ev.slug, 'view': view}) }}">Clear filters</a>{% endif %}
+</form>
+
+<div class="split{{ ' picked' if explicit }}">
+  <div class="listcol">
+    <p class="small count" aria-live="polite">{{ regs | length }} {{ 'signup' if regs | length == 1 else 'signups' }}{{ ' matching' if filtered }}</p>
+    <ul class="list" aria-label="Signups">
+    {% for r in regs %}
+      {% set files = subs.get(r.id, []) %}
+      {% set tocheck = files | selectattr('technical_status', 'equalto', 'pending') | list | length + files | selectattr('rights_status', 'equalto', 'pending') | list | length %}
+      {% set ls = live.get(r.id) %}
+      <li id="r-{{ r.id }}"><a href="{{ qs(keep, sel=r.id) }}"{% if detail and detail.id == r.id %} aria-current="true"{% endif %}>
+        <span class="who"><span class="nm">{{ r.stage_name }}</span>
+          <span class="small">{{ 'VJ · ' if r.format in vj_formats }}{{ r.requested_minutes }} min{% if r.genres %} · {{ r.genres[:2] | join(', ') }}{% endif %}{% if r.city %} · {{ r.city }}{% endif %}</span></span>
+        <span class="st">
+          <span class="status s-{{ r.status }}"><span class="dot"></span>{{ STATUS[r.status] }}</span>
+          {% if r.slot_starts_at %}<span class="small">{{ r.slot_starts_at | pt_time }}</span>{% endif %}
+          <span class="flags small">{% if tocheck %}<span class="f warn">{{ tocheck }} to check</span>{% endif %}{% if r.failed_mail %}<span class="f bad">email failed</span>{% endif %}{% if ls and ls.on_air %}<span class="f bad">on air</span>{% elif ls and ls.receiving %}<span class="f ok">receiving</span>{% endif %}{% if r.owner_email %}<span class="f own" title="Owner: {{ r.owner_email }}">{{ r.owner_email[:2] | upper }}</span>{% endif %}</span>
+        </span></a></li>
+    {% else %}
+      <li class="empty small">{% if filtered %}Nothing matches. <a href="{{ qs({'event': ev.slug, 'view': view}) }}">Clear filters</a>{% elif view != 'all' %}Nothing in this queue.{% else %}No signups yet.{% endif %}</li>
+    {% endfor %}
+    </ul>
+  </div>
+
+  <section class="detail" aria-labelledby="d-name">
+  {% if detail %}{% set r = detail %}{% set ls = live.get(r.id) %}{% set back = qs(keep, sel=r.id) %}
+    <a class="back" href="{{ qs(keep) }}">← All signups</a>
+    {% if done %}<div class="notice" role="status">{{ done }}</div>{% endif %}
+    {% if error == 'slot' %}<div class="notice bad" role="alert">Choose the slot time before confirming.</div>{% endif %}
+    <header class="dh">
+      <div><h2 id="d-name">{{ r.stage_name }}</h2>
+        <p class="small">{{ r.email }}{% if r.city %} · {{ r.city }}{% endif %}{% if r.timezone %} · {{ r.timezone }}{% endif %}
+          {% if r.social_link %} · <a href="{{ r.social_link }}" rel="noopener noreferrer" target="_blank">profile ↗</a>{% endif %}</p></div>
+      <span class="status s-{{ r.status }}"><span class="dot"></span>{{ STATUS[r.status] }}</span>
+    </header>
+
+    <form class="own" method="post" action="/staff/registrations/{{ r.id }}/owner">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/staff{{ back }}">
+      <label class="l" for="own-sel">Owner</label>
+      <select id="own-sel" name="owner" class="autosub"><option value="">Nobody yet</option>{% for p in people %}<option value="{{ p.email }}"{{ ' selected' if r.owner_email == p.email }}>{{ p.name }}{{ ' (you)' if p.email == me }}</option>{% endfor %}</select>
+      {% if r.owner_email != me %}<button class="btn sm ghost" name="owner" value="me" type="submit">Take it</button>{% endif %}
+      <noscript><button class="btn sm ghost" type="submit">Set</button></noscript>
+    </form>
+
+    {# One next step, chosen by state. Everything else is under More actions. #}
+    <div class="next">
+      <span class="label">Next step</span>
+      {% if r.status == 'pending_verification' %}
+        <p>Waiting for {{ r.stage_name }} to confirm their email. Nothing to do until then; they can't be booked before it.</p>
+      {% elif r.status in ('registered', 'waitlist') %}
+        <form method="post" action="/staff/registrations/{{ r.id }}" class="book">
           <input type="hidden" name="csrf" value="{{ csrf }}">
-          <span class="rv">Live</span>
-          {% for sid in inputs_for(r.format) %}{% set name = inputs[sid] %}<button class="btn sm {{ '' if r.ingest_input == sid else 'ghost' }}" name="action" value="input:{{ sid }}" type="submit">{{ name }}</button>{% endfor %}
-          {% if r.ingest_input %}
-            {% if r.test_until and ls and ls.window == 'test' %}<button class="btn sm ghost" name="action" value="test_end" type="submit">End test</button>
-            {% else %}<button class="btn sm ghost" name="action" value="test" type="submit">Open test (2 h){% if r.test_requested_at %} · requested{% endif %}</button>{% endif %}
-            <button class="btn sm {{ '' if r.soundcheck == 'passed' else 'ghost' }}" name="action" value="soundcheck:{{ 'reset' if r.soundcheck == 'passed' else 'passed' }}" type="submit">Soundcheck {{ 'passed' if r.soundcheck == 'passed' else 'OK?' }}</button>
-            <button class="btn sm danger" name="action" value="newcode" type="submit" onclick="return confirm('Give this artist a new code? The old one stops working at once.')">New code</button>
-          {% endif %}
+          <div class="field"><label class="l" for="slot">Slot start (Pacific)</label>
+            <input type="datetime-local" id="slot" name="slot" step="900" value="{{ (r.slot_starts_at or ev.starts_at) | pt_input }}"></div>
+          <button class="btn" name="action" value="confirm" type="submit">Confirm and email {{ r.stage_name }}</button>
         </form>
-        {% if ls %}
-        <div class="small chk {{ 'chk-ok' if ls.receiving else ('chk-warn' if ls.connected else '') }}">
-          {% if not ls.engine %}Engine not reporting{% elif ls.on_air %}ON AIR · receiving{% elif ls.receiving %}Connected · receiving{% elif ls.connected %}Connected · no signal{% elif ls.window %}Not connected · open ({{ ls.window }}){% else %}Not connected · closed{% endif %}
-          {% if ls.video %} · {{ ls.video.width }}×{{ ls.video.height }}{% endif %}{% if ls.level_db %} · {{ ls.level_db | max | round | int }} dB{% endif %}
-        </div>
-        <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live" style="margin-top:6px">
-          <input type="hidden" name="csrf" value="{{ csrf }}">
-          {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}<button class="btn sm {{ '' if r.cue == name else 'ghost' }}" name="action" value="cue:{{ name }}" type="submit">{{ name | replace('_', ' ') }}</button>{% endfor %}
-          {% if r.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear</button>
-          <span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
-        </form>
+        <p class="small">{{ r.availability or 'No availability given.' }}</p>
+      {% elif r.status == 'confirmed' %}
+        {% set files = subs.get(r.id, []) %}
+        {% if files | selectattr('technical_status', 'equalto', 'pending') | list or files | selectattr('rights_status', 'equalto', 'pending') | list %}
+          <p>Check the {{ 'file' if files | length == 1 else 'files' }} below: sound and rights each need an OK.</p><a class="btn sm" href="#files">Go to files</a>
+        {% elif r.format in recorded and not files %}
+          <p>Recording not received yet{% if ev.recordings_due %}; due {{ ev.recordings_due | day_pt }}{% endif %}.</p>
+        {% elif r.format in live_formats and not r.ingest_input %}
+          <p>Give {{ r.stage_name }} a live input below so they can connect.</p><a class="btn sm" href="#live">Live connection</a>
+        {% elif r.format in live_formats and r.soundcheck != 'passed' %}
+          <p>Run a connection test and mark the soundcheck.</p><a class="btn sm" href="#live">Live connection</a>
+        {% else %}
+          <p>Ready for the show: {{ r.slot_starts_at | pt }}.</p>
         {% endif %}
-      </details>
+      {% else %}
+        <p>{{ STATUS[r.status] }}. Nothing to do unless that changes.</p>
       {% endif %}
-      {% for f in subs.get(r.id, []) %}
+      {% if r.status != 'pending_verification' %}
+      <details class="more"><summary>More actions</summary>
+        <form method="post" action="/staff/registrations/{{ r.id }}" class="row">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          {% if r.status == 'confirmed' %}
+          <div class="field"><label class="l" for="slot2">Move slot (Pacific)</label>
+            <input type="datetime-local" id="slot2" name="slot" step="900" value="{{ r.slot_starts_at | pt_input }}"></div>
+          <button class="btn sm ghost" name="action" value="confirm" type="submit">Move and email</button>
+          {% elif r.status in ('declined', 'withdrawn') %}
+          <button class="btn sm ghost" name="action" value="registered" type="submit">Back to review</button>
+          {% endif %}
+          {% if r.status not in ('waitlist', 'withdrawn') %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
+          {% if r.status not in ('declined', 'withdrawn') %}<button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>{% endif %}
+        </form>
+        <p class="small">Confirming or moving a slot emails the artist. Waitlist and decline do not.</p>
+      </details>{% endif %}
+    </div>
+
+    <section aria-labelledby="c-h"><h3 id="c-h">Contribution</h3>
+      <dl class="kv">
+        <dt>Format</dt><dd>{{ formats[r.format] }} · {{ r.requested_minutes }} min</dd>
+        {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
+        {% if r.format in vj_formats %}
+          <dt>Tools</dt><dd>{{ r.visual_tools or '—' }}</dd>
+          <dt>Imagery</dt><dd>{{ 'Cleared by the VJ' if r.visual_rights_ok_at else 'Clearance not confirmed' }}</dd>
+          {% if r.reel_link %}<dt>Reel</dt><dd><a href="{{ r.reel_link }}" rel="noopener noreferrer" target="_blank">Watch ↗</a></dd>{% endif %}
+          {% if r.nominated_by_name %}<dt>Nominated by</dt><dd>{{ r.nominated_by_name }}</dd>{% endif %}
+        {% else %}
+          <dt>Visuals</dt><dd>{{ visuals[r.visuals] }}</dd>
+          {% if r.visuals == 'own_vj' %}<dt>Nominated VJ</dt><dd>{{ r.vj_name or 'name not given' }}{% if r.vj_email %} · {{ r.vj_email }}{% endif %} ·
+            {% if r.vj_signed_up %}signed up as {{ r.vj_signed_up }}{% elif r.vj_invited_at %}invited {{ r.vj_invited_at | day_pt }}{% else %}not invited yet{% endif %}
+            {% if r.vj_email and not r.vj_signed_up and r.status in ('registered', 'confirmed', 'waitlist') %}
+            <form method="post" action="/staff/registrations/{{ r.id }}/invite-vj" class="inl"><input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="btn sm ghost" type="submit">{{ 'Invite again' if r.vj_invited_at else 'Invite nominated VJ' }}</button></form>{% endif %}</dd>{% endif %}
+        {% endif %}
+        <dt>Availability</dt><dd>{{ r.availability or '—' }}</dd>
+        {% if r.notes %}<dt>Notes</dt><dd>{{ r.notes }}</dd>{% endif %}
+        {% if r.tracklist %}<dt>Tracklist</dt><dd>{{ r.tracklist | length }} tracks</dd>{% endif %}
+        {% if r.failed_mail %}<dt>Email</dt><dd class="bad">Failed: {{ r.failed_mail }}</dd>{% endif %}
+      </dl>
+    </section>
+
+    {% set files = subs.get(r.id, []) %}
+    {% if files %}
+    <section id="files" aria-labelledby="f-h"><h3 id="f-h">Files</h3>
+      {% for f in files %}
       <div class="sub">
         <a class="file" href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }} ↗</a>
         <span class="small">{{ f.filename }} · {{ f.size_bytes | bytes }}{% if f.kind == 'recording' %} · may air{% if f.rights_archive %}, archive{% endif %}{% if f.rights_publish %}, publish{% endif %}{% endif %}</span>
-        <div class="small chk chk-{{ f.check_status or 'pending' }}">Check: {{ f.check_status or 'running' }}{% if f.check_facts and f.check_facts.lufs is defined and f.check_facts.lufs is not none %} · {{ f.check_facts.lufs }} LUFS{% endif %}{% if f.check_facts and f.check_facts.duration_s %} · {{ (f.check_facts.duration_s / 60) | round(1) }} min{% endif %}
+        <div class="small chk chk-{{ f.check_status or 'pending' }}">Automatic check: {{ f.check_status or 'running' }}{% if f.check_facts and f.check_facts.lufs is defined and f.check_facts.lufs is not none %} · {{ f.check_facts.lufs }} LUFS{% endif %}{% if f.check_facts and f.check_facts.duration_s %} · {{ (f.check_facts.duration_s / 60) | round(1) }} min{% endif %}
           {% if f.check_problems %}<ul>{% for p in f.check_problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div>
         <form class="act" method="post" action="/staff/submissions/{{ f.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -106,36 +231,66 @@
             {% if st != 'approved' %}<button class="btn sm" name="action" value="{{ field }}:approved" type="submit">OK</button>{% endif %}
             {% if st != 'rejected' %}<button class="btn sm danger" name="action" value="{{ field }}:rejected" type="submit">Reject</button>{% endif %}
           {% endfor %}
-          <input type="text" name="note" placeholder="Note to artist (with reject)" maxlength="500" style="margin-top:6px">
+          <label class="sr" for="note-{{ f.id }}">Note to the artist with a rejection</label>
+          <input type="text" id="note-{{ f.id }}" name="note" placeholder="Note to the artist (with a rejection)" maxlength="500">
         </form>
       </div>
       {% endfor %}
-    </td>
-    <td><div class="status s-{{ r.status }}"><span class="dot"></span>{{ r.status | replace('_', ' ') }}</div>
-      {% if r.slot_starts_at %}<div class="small">{{ r.slot_starts_at | pt }}</div>{% endif %}
-      {% if r.failed_mail %}<div class="mailfail">Email failed: {{ r.failed_mail }}</div>{% endif %}</td>
-    <td>
-      {% if r.status == 'pending_verification' %}
-        <span class="small">Waiting for the artist to confirm their email.</span>
-      {% else %}
-      <form class="act" method="post" action="/staff/registrations/{{ r.id }}">
+    </section>
+    {% endif %}
+
+    {% if r.format in live_formats and r.status in ('confirmed', 'registered') %}
+    <section id="live" aria-labelledby="l-h"><h3 id="l-h">Live connection{% if ls %} · {{ 'on air' if ls.on_air else ('receiving' if ls.receiving else ('connected' if ls.connected else 'not connected')) }}{% endif %}</h3>
+      <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="datetime-local" name="slot" aria-label="Slot start, Pacific time" step="900"
-               value="{{ (r.slot_starts_at or ev.starts_at) | pt_input }}">
-        <button class="btn sm" name="action" value="confirm" type="submit">{{ 'Move slot' if r.status == 'confirmed' else 'Confirm' }}</button>
-        {% if r.status != 'waitlist' %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
-        <button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>
+        <span class="rv">Input</span>
+        {% for sid in inputs_for(r.format) %}{% set name = inputs[sid] %}<button class="btn sm {{ '' if r.ingest_input == sid else 'ghost' }}" name="action" value="input:{{ sid }}" type="submit"{% if r.ingest_input == sid %} aria-pressed="true"{% endif %}>{{ name }}</button>{% endfor %}
+        {% if r.ingest_input %}
+          {% if r.test_until and ls and ls.window == 'test' %}<button class="btn sm ghost" name="action" value="test_end" type="submit">End test</button>
+          {% else %}<button class="btn sm ghost" name="action" value="test" type="submit">Open test (2 h){% if r.test_requested_at %} · requested{% endif %}</button>{% endif %}
+          <button class="btn sm {{ '' if r.soundcheck == 'passed' else 'ghost' }}" name="action" value="soundcheck:{{ 'reset' if r.soundcheck == 'passed' else 'passed' }}" type="submit">Soundcheck {{ 'passed' if r.soundcheck == 'passed' else 'OK?' }}</button>
+          <button class="btn sm danger" name="action" value="newcode" type="submit" onclick="return confirm('Give this artist a new code? The old one stops working at once.')">New code</button>
+        {% endif %}
       </form>
-      <div class="small" style="margin-top:4px">Slot time is Pacific. Confirming emails the artist.</div>
+      {% if ls %}
+      <div class="small chk {{ 'chk-ok' if ls.receiving else ('chk-warn' if ls.connected else '') }}">
+        {% if not ls.engine %}Engine not reporting{% elif ls.on_air %}ON AIR · receiving{% elif ls.receiving %}Connected · receiving{% elif ls.connected %}Connected · no signal{% elif ls.window %}Not connected · open ({{ ls.window }}){% else %}Not connected · closed{% endif %}
+        {% if ls.video %} · {{ ls.video.width }}×{{ ls.video.height }}{% endif %}{% if ls.level_db %} · {{ ls.level_db | max | round | int }} dB{% endif %}
+      </div>
+      <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <span class="rv">Cue</span>
+        {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}<button class="btn sm {{ '' if r.cue == name else 'ghost' }}" name="action" value="cue:{{ name }}" type="submit">{{ name | replace('_', ' ') }}</button>{% endfor %}
+        {% if r.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear</button>
+        <span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
+      </form>
       {% endif %}
-    </td>
-  </tr>
+    </section>
+    {% endif %}
+
+    <section aria-labelledby="a-h"><h3 id="a-h">Activity</h3>
+      {% if activity %}<ol class="act-log">{% for a in activity %}<li><span class="small">{{ a.at | day_pt }} {{ a.at | pt_time }}</span> {{ a.what }}{% if a.actor != 'email' %} <span class="small">· {{ a.actor.split('@')[0] }}</span>{% endif %}</li>{% endfor %}</ol>
+      {% else %}<p class="small">Nothing yet. Signed up {{ r.created_at | day_pt }}.</p>{% endif %}
+    </section>
   {% else %}
-  <tr><td colspan="5">{{ 'Nothing in this queue.' if view != 'all' else 'No signups yet.' }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+    <p class="small">Choose a signup to see it here.</p>
+  {% endif %}
+  </section>
+</div>
 {% else %}
 <h1>No events</h1>
+<p>Create the next show from <a href="/staff/programme">Programme</a>.</p>
 {% endif %}
+
+<script>
+  document.querySelectorAll('select.autosub').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
+  // j / k move through the list, Enter opens (never while typing).
+  document.addEventListener('keydown', function (e) {
+    var t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== 'j' && e.key !== 'k') return;
+    var links = [].slice.call(document.querySelectorAll('.list a')); if (!links.length) return;
+    var i = links.indexOf(document.activeElement); if (i < 0) i = links.findIndex(function (a) { return a.getAttribute('aria-current'); });
+    i = Math.max(0, Math.min(links.length - 1, i + (e.key === 'j' ? 1 : -1))); links[i].focus(); e.preventDefault();
+  });
+</script>
 {% endblock %}

@@ -1,6 +1,15 @@
 {% extends "base.html" %}
 {% block wrapclass %}wide{% endblock %}
 {% block title %}Partners · CLUB66{% endblock %}
+{% block head %}
+<style>
+  .pt { width:100%; border-collapse:collapse; font-size:var(--t-s); } .pt th, .pt td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .pt th { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; } @media (max-width:860px) { .cols { grid-template-columns:1fr; } }
+  .mk { display:flex; gap:12px; align-items:center; margin-top:10px; } .mk img { height:40px; background:#fff; padding:4px; }
+</style>
+{% endblock %}
 {% block body %}
 <span class="label">Staff · partners</span>
 <h1>Partner marks</h1>
@@ -103,11 +112,4 @@
   </form></details>
 </section>
 </div>
-<style>
-  .pt { width:100%; border-collapse:collapse; font-size:var(--t-s); } .pt th, .pt td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  .pt th { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; } @media (max-width:860px) { .cols { grid-template-columns:1fr; } }
-  .mk { display:flex; gap:12px; align-items:center; margin-top:10px; } .mk img { height:40px; background:#fff; padding:4px; }
-</style>
 {% endblock %}

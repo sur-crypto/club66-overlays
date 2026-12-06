@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -60,6 +60,7 @@ def env(pg, tmp_path):
                   "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL")
         c.execute("DELETE FROM graphics_revision"); c.execute("DELETE FROM graphics_package")
         c.execute("TRUNCATE subscriber_delivery, subscriber, subscriber_import")
+        c.execute("TRUNCATE staff_task, staff_activity, staff_member")
     outbox = tmp_path / "outbox"
     app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
                      secure_cookies=False, signup_limit=(5, 3600))
@@ -288,7 +289,7 @@ def test_genres_visuals_and_vj_nomination_grant_nothing(env):
     me = client.get("/me").text
     assert "I&#39;m bringing a VJ: Lumen" in me and "File due" in me      # original productions arrive as files
     s = staff_client(client, outbox)
-    assert "Nominated VJ: Lumen" in s.get("/staff").text
+    assert "<dt>Nominated VJ</dt><dd>Lumen" in s.get("/staff").text
 
 
 def test_vj_fields_validated_and_dropped_unless_nominating(env):
@@ -907,8 +908,9 @@ def test_staff_invites_nominated_vj_and_the_link_is_made_only_for_that_email(len
     vjc.get(link(mails(outbox, "lumen@example.com")[0], "verify"))
     by = {r["stage_name"]: r["nominated_by"] for r in rows(pg, "SELECT stage_name, nominated_by FROM event_registration")}
     assert str(by["Lumen"]) == rid and by["Else"] is None
-    page = s.get("/staff").text
-    assert "signed up as Lumen" in page and "nominated by Kerri Chandler" in page
+    lumen = rows(pg, "SELECT id FROM event_registration WHERE stage_name = 'Lumen'")[0]["id"]
+    assert "signed up as Lumen" in s.get(f"/staff?sel={rid}").text
+    assert "<dt>Nominated by</dt><dd>Kerri Chandler" in s.get(f"/staff?sel={lumen}").text
     assert "vj_nominated_by" in s.get("/staff/export.csv?event=2026-12-18").text
 
 
@@ -1249,7 +1251,9 @@ def test_visual_review_from_portal_relays_decisions_to_engine(lenv):
     assert reply["need_previews"] == ["nebmotion-birdwave", "fixture-strobe"] and reply["visual_decisions"] == []
     telemetry(client, {"visual_review": rev, "visual_previews": {"nebmotion-birdwave": jpg, "bad": "not-base64!"}})
     page = s.get("/staff/visuals").text
-    assert "Birdwave" in page and "Flash check FAILED" in page and "Approve all that passed" in page
+    assert "Birdwave" in page and "Strobe" not in page.split('class="vg"')[1] and "Approve all 1 that passed" in page
+    assert "Failed flash check <b>1</b>" in page and "Flash check FAILED" in s.get("/staff/visuals?show=failed").text
+    assert "Birdwave" not in s.get("/staff/visuals?show=all&q=strobe").text.split('class="vg"')[1]
     assert s.get("/staff/visuals/preview/nebmotion-birdwave.jpg").content.startswith(b"\xff\xd8\xff")
     assert TestClient(client.app).get("/staff/visuals/preview/nebmotion-birdwave.jpg").status_code == 404   # staff only
     # Approve all: only the clip that passed the flash check is sent; the strobe never is.
@@ -1257,7 +1261,11 @@ def test_visual_review_from_portal_relays_decisions_to_engine(lenv):
     s.post("/staff/visuals", data={"csrf": csrf(s, "/staff/visuals"), "asset": "fixture-strobe", "decision": "approve"})
     dec = telemetry(client, {"visual_review": rev}).json()["visual_decisions"]
     assert [(d["asset"], d["decision"], d["actor"]) for d in dec] == [("nebmotion-birdwave", "approve", STAFF)]
-    assert "waiting for the engine to confirm" in s.get("/staff/visuals").text
+    assert "waiting for the engine to confirm" in s.get("/staff/visuals?show=all").text
+    # Several at once: the strobe is refused even when chosen with others.
+    r = s.post("/staff/visuals", data={"csrf": csrf(s, "/staff/visuals"), "decision": "approve", "pick": ["fixture-strobe"], "back": "?show=all"},
+               follow_redirects=False)
+    assert "can+never+be+approved" in r.headers["location"] and r.headers["location"].startswith("/staff/visuals?show=all")
     # The engine confirms: nothing more is sent.
     telemetry(client, {"visual_review": rev, "visual_review_acks": [dec[0]["id"]]})
     assert telemetry(client, {"visual_review": rev}).json()["visual_decisions"] == []
@@ -1274,3 +1282,130 @@ def test_archive_permissions_page_is_readable(lenv):
     page = s.get("/staff/archive").text
     assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not yet: counts as No" in page
     assert "/staff/archive?event=2026-12-18" in s.get("/staff").text
+
+
+# ---------------------------------------------------------------- staff operations (UX addendum 03; team brief)
+def _staff_client(app, outbox, email):
+    s = TestClient(app)
+    s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": email, "staff_login": "1"})
+    s.get(link(mails(outbox, email, "staff sign-in")[-1], "session"))
+    return s
+
+
+def test_roles_shape_navigation_without_locking_anyone_out(pg, tmp_path):
+    outbox = tmp_path / "outbox"
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF, "partner@club66.test"],
+                     secure_cookies=False, director_emails=(STAFF,))
+    d, p = _staff_client(app, outbox, STAFF), _staff_client(app, outbox, "partner@club66.test")
+    # Before any role is assigned, everyone sees everything.
+    nav = p.get("/staff/today").text
+    assert 'href="/staff/partners"' in nav and 'href="/staff"' in nav and "Emergency" in nav
+    # Only a director can assign roles.
+    assert "Only a director" in p.get("/staff/team").text
+    r = p.post("/staff/team", data={"csrf": csrf(p, "/staff/team"), "partner@club66.test:director": "1"}, follow_redirects=True)
+    assert "Only a director can change roles" in r.text
+    d.post("/staff/team", data={"csrf": csrf(d, "/staff/team"), f"{STAFF}:director": "1", f"{STAFF}:programming": "1",
+                                "partner@club66.test:partnerships": "1", "partner@club66.test:name": "Pat"})
+    assert rows(pg, "SELECT roles FROM staff_member WHERE email = 'partner@club66.test'")[0]["roles"] == ["partnerships"]
+    page = p.get("/staff/today").text
+    main = page.split('class="main"')[1].split("</div>")[0]
+    assert 'href="/staff/partners"' in main and 'href="/staff"' not in main      # signups moved to More, not removed
+    assert 'href="/staff"' in page.split('class="menu"')[1] and "Emergency" in page
+    assert p.get("/staff").status_code == 200                                     # still reachable
+    assert "placements not verified" in page and "signups to review" not in page
+
+
+def test_tracker_milestones_owner_and_activity(env):
+    client, outbox, pg = env
+    s = _staff_client(client.app, outbox, STAFF)
+    s.get("/staff/today")                                                          # the next show gets its milestones
+    ms = rows(pg, "SELECT milestone, t_minus, due_at, status FROM staff_task ORDER BY t_minus DESC")
+    assert [m["milestone"] for m in ms][:3] == ["publish", "lineup", "graphics"] and len(ms) == 11
+    ev = rows(pg, "SELECT starts_at FROM event WHERE slug = '2026-12-18'")[0]
+    assert next(m for m in ms if m["milestone"] == "show")["due_at"] == ev["starts_at"]
+    s.get("/staff/today")
+    assert len(rows(pg, "SELECT id FROM staff_task")) == 11                         # never duplicated
+    tid = rows(pg, "SELECT id FROM staff_task WHERE milestone = 'lineup'")[0]["id"]
+    tok = csrf(s, "/staff/tasks")
+    s.post(f"/staff/tasks/{tid}", data={"csrf": tok, "owner": STAFF, "back": "/staff/tasks"})
+    s.post(f"/staff/tasks/{tid}", data={"csrf": tok, "status": "blocked", "next_action": "Waiting on two replies", "back": "/staff/tasks"})
+    t = rows(pg, "SELECT owner_email, status, next_action, updated_by FROM staff_task WHERE id = %s", tid)[0]
+    assert (t["owner_email"], t["status"], t["next_action"], t["updated_by"]) == (STAFF, "blocked", "Waiting on two replies", STAFF)
+    acts = [a["what"] for a in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s ORDER BY id", f"task:{tid}")]
+    assert acts == [f"owner {STAFF}", "status Blocked, next action"]
+    assert "Line-up confirmed" in s.get("/staff/tasks?who=me").text
+    assert "Line-up confirmed" in s.get("/staff/today").text                       # Your work
+    assert "Line-up confirmed" in s.get("/staff/tasks?show=blocked").text
+    assert "Line-up confirmed" not in s.get("/staff/tasks?who=unowned").text
+    s.post("/staff/tasks", data={"csrf": tok, "title": "Order gaffer tape", "due": "2026-12-10", "owner": "nobody@x.test"})
+    nt = rows(pg, "SELECT owner_email, due_at FROM staff_task WHERE title = 'Order gaffer tape'")[0]
+    assert nt["owner_email"] is None and nt["due_at"].astimezone(timezone.utc).date().isoformat() == "2026-12-11"  # 6 pm Pacific
+    # Open redirect refused.
+    r = s.post(f"/staff/tasks/{tid}", data={"csrf": tok, "status": "done", "back": "https://evil.example/"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/staff/tasks")
+
+
+def test_signup_owner_and_palette_search(env):
+    client, outbox, pg = env
+    signup(client)
+    client.get(link(mails(outbox, "kerri@example.com")[0], "verify"))
+    s = _staff_client(client.app, outbox, STAFF)
+    rid = rows(pg, "SELECT id FROM event_registration")[0]["id"]
+    s.post(f"/staff/registrations/{rid}/owner", data={"csrf": csrf(s, "/staff"), "owner": "me"})
+    assert rows(pg, "SELECT owner_email FROM event_registration")[0]["owner_email"] == STAFF
+    res = s.get("/staff/search.json?q=kerri").json()["results"]
+    hit = next(r for r in res if r["kind"] == "Signup")
+    assert hit["label"] == "Kerri Chandler" and f"sel={rid}" in hit["href"]
+    assert any(r["label"] == "Tracker" for r in s.get("/staff/search.json?q=track").json()["results"])
+    assert client.get("/staff/search.json?q=kerri").status_code == 403              # artists cannot search staff data
+
+
+def test_signups_list_search_filters_next_step_and_activity(env):
+    client, outbox, pg = env
+    signup(client, email="kerri@example.com", name="Kerri Chandler")
+    signup(client, email="aisha@example.com", name="Aisha Devi", genres="Experimental")
+    for m in mails(outbox):
+        if "verify" in m["text"]:
+            client.get(link(m, "verify"))
+    s = _staff_client(client.app, outbox, STAFF)
+    ids = {r["stage_name"]: str(r["id"]) for r in rows(pg, "SELECT id, stage_name FROM event_registration")}
+    page = s.get("/staff?q=aisha").text
+    lst = page.split('class="list"')[1].split("</ul>")[0]
+    assert "Aisha Devi" in lst and "Kerri Chandler" not in lst and "1 signup matching" in page and "Clear filters" in page
+    assert "Kerri Chandler" not in s.get("/staff?kind=vj").text.split('class="list"')[1].split("</ul>")[0]
+    # Selected signup: one next step, the rest under More actions.
+    d = s.get(f"/staff?sel={ids['Kerri Chandler']}").text
+    nxt = d.split('class="next"')[1]
+    assert "Confirm and email Kerri Chandler" in nxt and "More actions" in nxt
+    r = s.post(f"/staff/registrations/{ids['Kerri Chandler']}", data={"csrf": csrf(s, "/staff"), "action": "confirm",
+               "slot": "2026-12-18T19:00"}, follow_redirects=False)
+    assert f"sel={ids['Kerri Chandler']}" in r.headers["location"] and "done=Confirmed" in r.headers["location"]
+    d = s.get(r.headers["location"]).text
+    assert "Confirmed: email sent" in d and "confirmed for Friday 18 December 2026, 7:00 PM PST" in d
+    assert "Ready for the show" in d.split('class="next"')[1] or "connect" in d.split('class="next"')[1]
+    # Owner filter.
+    s.post(f"/staff/registrations/{ids['Aisha Devi']}/owner", data={"csrf": csrf(s, "/staff"), "owner": "me"})
+    mine = s.get("/staff?owner=me").text.split('class="list"')[1].split("</ul>")[0]
+    assert "Aisha Devi" in mine and "Kerri Chandler" not in mine
+
+
+def test_milestones_check_themselves_and_reopen(env):
+    client, outbox, pg = env
+    s = _staff_client(client.app, outbox, STAFF)
+    s.get("/staff/today")
+    st = lambda k: rows(pg, "SELECT status, updated_by FROM staff_task WHERE milestone = %s", k)[0]
+    assert st("graphics")["status"] == "done"                 # station default graphics
+    assert st("files")["status"] == "todo"                    # nobody confirmed yet: nothing counts as checked
+    assert st("lineup")["status"] == "todo"
+    rows(pg, "UPDATE event SET publish_state = 'published', approved_at = now(), approved_by = 'x' WHERE slug = '2026-12-18' RETURNING 1")
+    s.get("/staff/today")
+    assert st("publish") == {"status": "done", "updated_by": "system"}
+    assert "done automatically: published on club66.tv" in [a["what"] for a in rows(pg, "SELECT what FROM staff_activity")]
+    rows(pg, "UPDATE event SET publish_state = 'withdrawn' WHERE slug = '2026-12-18' RETURNING 1")
+    s.get("/staff/tasks")
+    assert st("publish")["status"] == "todo"                  # reopened: no longer true
+    # A person's "done" is never undone by the system.
+    tid = rows(pg, "SELECT id FROM staff_task WHERE milestone = 'publish'")[0]["id"]
+    s.post(f"/staff/tasks/{tid}", data={"csrf": csrf(s, "/staff/tasks"), "status": "done", "back": "/staff/tasks"})
+    s.get("/staff/today")
+    assert st("publish") == {"status": "done", "updated_by": STAFF}

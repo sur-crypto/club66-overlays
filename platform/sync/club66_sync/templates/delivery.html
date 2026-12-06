@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% block wrapclass %}wide{% endblock %}
 {% block title %}{{ d.title }} · Publishing · CLUB66{% endblock %}
+{% block head %}
+<style>
+  .copy { display:flex; gap:8px; align-items:center; } .copy input { flex:1; }
+  .tl td { padding:4px 8px; border-bottom:1px solid var(--line); }
+  .checklist li { margin:6px 0; }
+</style>
+{% endblock %}
 {% block body %}
 <span class="label">Mixcloud · {{ d.status | replace('_', ' ') }}{% if d.path %} · {{ d.path }}{% endif %}</span>
 <h1>{{ d.stage_name }}</h1>
@@ -59,11 +66,6 @@
 
 <h2>History</h2>
 <div class="small">{% for e in d.log | reverse %}<div>{{ e.at[:16] | replace('T', ' ') }} · {{ e.what }} · {{ e.who }}{% if e.error %} · {{ e.error }}{% endif %}{% if e.url %} · {{ e.url }}{% endif %}</div>{% endfor %}</div>
-<style>
-  .copy { display:flex; gap:8px; align-items:center; } .copy input { flex:1; }
-  .tl td { padding:4px 8px; border-bottom:1px solid var(--line); }
-  .checklist li { margin:6px 0; }
-</style>
 <script>
 document.querySelectorAll('.cp').forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.select(); navigator.clipboard && navigator.clipboard.writeText(i.value); b.textContent = 'Copied'; });
 </script>

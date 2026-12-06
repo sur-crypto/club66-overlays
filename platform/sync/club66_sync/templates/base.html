@@ -103,13 +103,35 @@
   .hp { position:absolute; left:-10000px; width:1px; height:1px; overflow:hidden; }
 </style>
 <style>
-  .staffnav { display:flex; gap:4px; overflow-x:auto; -webkit-overflow-scrolling:touch; margin:-18px 0 30px; padding-bottom:2px;
-              border-bottom:1px solid var(--line-2); scrollbar-width:none; }
-  .staffnav::-webkit-scrollbar { display:none; }
-  .staffnav a { flex:none; padding:10px 12px; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase;
-                color:var(--ink-2); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  /* Staff navigation: the viewer's role set, then More, Search (Ctrl/⌘ K) and Emergency, which is always there. */
+  .staffnav { display:flex; align-items:stretch; margin:-18px 0 30px; border-bottom:1px solid var(--line-2); position:relative; }
+  .staffnav .main { display:flex; gap:4px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; flex:1; min-width:0; }
+  .staffnav .main::-webkit-scrollbar { display:none; }
+  .staffnav .main.scrolls { -webkit-mask-image:linear-gradient(90deg, #000 85%, transparent); mask-image:linear-gradient(90deg, #000 85%, transparent); }
+  .staffnav a, .staffnav summary, .staffnav .find { flex:none; display:inline-flex; align-items:center; min-height:44px; padding:0 12px;
+                font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2);
+                text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
   .staffnav a[aria-current] { color:var(--ink); border-bottom-color:var(--ink); }
-  .staffnav a.em { color:#f2b8ba; margin-left:auto; }
+  .staffnav a.em { color:#f2b8ba; }
+  .staffnav details { position:relative; flex:none; }
+  .staffnav summary { cursor:pointer; list-style:none; } .staffnav summary::-webkit-details-marker { display:none; }
+  .staffnav details[open] summary { color:var(--ink); }
+  .staffnav .menu { position:absolute; right:0; top:100%; z-index:40; min-width:200px; background:#121212; border:1px solid var(--line-2); padding:6px 0; }
+  .staffnav .menu a { display:flex; width:100%; border:0; margin:0; }
+  .staffnav .menu a:hover { background:#1a1a1a; color:var(--ink); }
+  .staffnav .find { background:none; border:0; border-bottom:2px solid transparent; font:inherit; font-size:var(--t-xs); cursor:pointer; gap:8px; }
+  .staffnav .find kbd { font:11px/1 monospace; letter-spacing:0; border:1px solid var(--line-2); padding:3px 5px; color:var(--ink-3); }
+  @media (max-width:640px) { .staffnav .find kbd { display:none; } }
+  dialog.pal { width:min(640px, calc(100vw - 24px)); margin:12vh auto 0; padding:0; background:#101010; color:var(--ink); border:1px solid var(--line-2); }
+  dialog.pal::backdrop { background:rgba(0,0,0,.6); }
+  dialog.pal input { border:0; border-bottom:1px solid var(--line-2); min-height:56px; font-size:18px; }
+  dialog.pal input:focus { box-shadow:none; border-bottom-color:var(--ink); }
+  dialog.pal ul { list-style:none; margin:0; padding:6px 0; max-height:56vh; overflow:auto; }
+  dialog.pal li { display:flex; gap:12px; align-items:baseline; padding:10px 16px; min-height:44px; cursor:pointer; }
+  dialog.pal li[aria-selected="true"] { background:#1d1d1d; box-shadow:inset 2px 0 0 var(--ink); }
+  dialog.pal li .k { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-3); width:64px; flex:none; }
+  dialog.pal li .d { color:var(--ink-3); font-size:13px; margin-left:auto; }
+  dialog.pal .hint { padding:8px 16px 12px; margin:0; border-top:1px solid var(--line); }
   .errsum { border:2px solid var(--red); background:rgba(229,72,77,.08); padding:16px 18px; margin:0 0 26px; outline:none; }
   .errsum:focus { box-shadow:0 0 0 3px rgba(229,72,77,.35); }
   .errsum h2 { margin:0 0 8px; color:var(--ink); letter-spacing:.08em; font-size:var(--t-s); }
@@ -213,12 +235,62 @@ document.addEventListener('DOMContentLoaded', function () {
     </nav>
   </header>
   {% if viewer and viewer.kind == 'staff' and path and path.startswith('/staff') %}
-  {% set items = [('/staff', 'Signups'), ('/staff/programme', 'Programme'), ('/staff/visuals', 'Visuals'), ('/staff/audience', 'Audience'),
-                  ('/staff/partners', 'Partners'), ('/staff/publishing', 'Publishing'), ('/staff/resources', 'Crew')] %}
+  {% set nav = snav or {'main': [('/staff/today', 'Today'), ('/staff', 'Signups'), ('/staff/programme', 'Programme'), ('/staff/tasks', 'Tracker')], 'more': []} %}
+  {% macro cur(href) %}{% if path == href or (href not in ('/staff', '/staff/today') and path.startswith(href)) or (href == '/staff' and (path.startswith('/staff/events') or path.startswith('/staff/archive'))) %} aria-current="page"{% endif %}{% endmacro %}
   <nav class="staffnav" aria-label="Staff">
-    {% for href, label in items %}<a href="{{ href }}"{% if path == href or (href != '/staff' and path.startswith(href)) or (href == '/staff' and (path == '/staff' or path.startswith('/staff/events') or path.startswith('/staff/archive'))) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    <div class="main">{% for href, label in nav.main %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div>
+    {% if nav.more %}<details><summary>More</summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
+    <button class="find" type="button" id="pal-open" aria-haspopup="dialog">Find <kbd>Ctrl K</kbd></button>
     <a href="/staff/emergency" class="em"{% if path == '/staff/emergency' %} aria-current="page"{% endif %}>Emergency</a>
   </nav>
+  <dialog class="pal" id="pal" aria-label="Find a page, person, show or task">
+    <input type="text" id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"
+           aria-label="Find a page, person, show or task" placeholder="Find a page, artist, show or task" autocomplete="off">
+    <ul id="pal-list" role="listbox" aria-label="Results"></ul>
+    <p class="hint small">↑ ↓ to choose · Enter to open · Esc to close</p>
+  </dialog>
+  <script>
+  (function () {
+    // Command palette (UX addendum 03 efficiency): one place to reach any page, person, show or task, so new tools
+    // add a result here instead of another button on every page.
+    var m = document.querySelector('.staffnav .main');
+    function edge() { m.classList.toggle('scrolls', m.scrollWidth > m.clientWidth + 2 && m.scrollLeft + m.clientWidth < m.scrollWidth - 2); }
+    edge(); m.addEventListener('scroll', edge); addEventListener('resize', edge);
+    var cur = m.querySelector('[aria-current]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    var d = document.getElementById('pal'), q = document.getElementById('pal-q'), list = document.getElementById('pal-list');
+    var items = [], sel = 0, timer = null, back = null;
+    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function draw() {
+      list.innerHTML = items.map(function (r, i) {
+        return '<li role="option" id="pal-' + i + '" aria-selected="' + (i === sel) + '" data-href="' + esc(r.href) + '"><span class="k">' + esc(r.kind) +
+          '</span><span>' + esc(r.label) + '</span>' + (r.detail ? '<span class="d">' + esc(r.detail) + '</span>' : '') + '</li>';
+      }).join('') || '<li class="small" aria-disabled="true">Nothing found</li>';
+      q.setAttribute('aria-activedescendant', items.length ? 'pal-' + sel : '');
+      var on = document.getElementById('pal-' + sel); if (on) on.scrollIntoView({ block: 'nearest' });
+    }
+    function fetchNow() {
+      fetch('/staff/search.json?q=' + encodeURIComponent(q.value), { cache: 'no-store' }).then(function (r) { return r.json(); })
+        .then(function (b) { items = b.results || []; sel = 0; draw(); }).catch(function () {});
+    }
+    function open() { back = document.activeElement; q.value = ''; d.showModal(); q.focus(); fetchNow(); }
+    function go(i) { if (items[i]) location.href = items[i].href; }
+    document.getElementById('pal-open').addEventListener('click', open);
+    document.addEventListener('keydown', function (e) {
+      var t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); d.open ? d.close() : open(); }
+      else if (e.key === '/' && !typing && !d.open) { e.preventDefault(); open(); }
+    });
+    q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(fetchNow, 120); });
+    q.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); draw(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); draw(); e.preventDefault(); }
+      else if (e.key === 'Enter') { go(sel); e.preventDefault(); }
+    });
+    list.addEventListener('click', function (e) { var li = e.target.closest('li[data-href]'); if (li) location.href = li.getAttribute('data-href'); });
+    d.addEventListener('close', function () { if (back && back.focus) back.focus(); });
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+  })();
+  </script>
   {% endif %}
   {% block body %}{% endblock %}
   <footer>CLUB66 &middot; club66.tv</footer>

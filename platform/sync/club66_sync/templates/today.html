@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Today · CLUB66 staff{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block head %}
+<style>
+  .show { border:1px solid var(--line-2); background:var(--panel); padding:18px 20px 8px; margin-bottom:28px; }
+  .show-head { display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; align-items:flex-start; }
+  .show h2 { margin:0 0 4px; } .show .big { font-size:22px; font-weight:300; letter-spacing:.08em; color:var(--ink); margin:0 0 4px; }
+  .ms { list-style:none; margin:16px -20px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); border-top:1px solid var(--line); }
+  .ms li { border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .ms a { display:flex; flex-direction:column; gap:3px; padding:12px 14px; min-height:96px; text-decoration:none; color:var(--ink-2); }
+  .ms a:hover { background:#141414; }
+  .ms .tm { font-size:var(--t-xs); letter-spacing:var(--track-caps); color:var(--ink-3); }
+  .ms .mt { color:var(--ink); font-size:14px; line-height:1.3; }
+  .ms .ms-st { font-size:12px; } .ms .m-done .ms-st { color:var(--green); } .ms .m-blocked .ms-st, .ms .late .ms-st { color:var(--amber); }
+  .ms .m-done .mt { color:var(--ink-2); }
+  .cols { display:grid; grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr); gap:32px; }
+  @media (max-width:900px) { .cols { grid-template-columns:1fr; } }
+  .work, .att { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+  .work li, .att li { border-bottom:1px solid var(--line); }
+  .work a { display:grid; gap:2px; padding:12px 4px; text-decoration:none; color:var(--ink); min-height:44px; }
+  .work a:hover, .att a:hover { background:#121212; }
+  .work .meta { color:var(--ink-3); } .work li.late .meta { color:var(--amber); }
+  .att a { display:flex; gap:14px; align-items:baseline; padding:10px 4px; text-decoration:none; color:var(--ink-2); min-height:44px; }
+  .att b { font-size:22px; font-weight:300; min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-3); }
+  .att li.hot b { color:var(--amber); } .att li.hot span { color:var(--ink); }
+  .engine { margin-top:14px; } .engine.ok::before { content:'● '; color:var(--green); } .engine.off::before { content:'○ '; color:var(--ink-3); }
+</style>
+{% endblock %}
+{% block body %}
+<span class="label">Staff · {{ role_labels | join(' · ') }}</span>
+<h1>Today</h1>
+
+{% if ev %}
+{% set days = ((ev.starts_at - now).total_seconds() / 86400) | round(0, 'ceil') | int %}
+<section class="show" aria-labelledby="show-h">
+  <div class="show-head">
+    <div><h2 id="show-h">Next show</h2>
+      <p class="big">{{ ev.title }}</p>
+      <p>{{ ev.starts_at | pt }} · {{ 'today' if days <= 0 else ('tomorrow' if days == 1 else 'in ' ~ days ~ ' days') }}
+         · {{ {'draft': 'not published yet', 'approved': 'approved, not published', 'published': 'published on club66.tv', 'withdrawn': 'withdrawn'}[ev.publish_state] }}</p></div>
+    <p class="links"><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff?event={{ ev.slug }}">Signups</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/staff/tasks?event={{ ev.slug }}">All tasks</a></p>
+  </div>
+  <ol class="ms" aria-label="Milestones">
+    {% for m in milestones %}
+    {% set late = m.status != 'done' and m.due_at < now %}
+    <li class="m-{{ m.status }}{{ ' late' if late }}">
+      <a href="/staff/tasks?event={{ ev.slug }}#t-{{ m.id }}">
+        <span class="tm">{{ 'T−' ~ m.t_minus if m.t_minus > 0 else ('Show' if m.t_minus == 0 else 'T+' ~ (-m.t_minus)) }}</span>
+        <span class="mt">{{ m.title }}</span>
+        <span class="ms-st">{{ '✓ Done' if m.status == 'done' else ('Late · ' if late else '') ~ (statuses[m.status] if m.status != 'done' else '') }}</span>
+        <span class="who small">{{ m.owner_email.split('@')[0] if m.owner_email else 'No owner' }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+<div class="cols">
+<section aria-labelledby="mine-h">
+  <h2 id="mine-h">Your work</h2>
+  {% if mine %}
+  <ul class="work">
+    {% for t in mine %}{% set late = t.due_at and t.due_at < now %}
+    <li{{ ' class=late' if late }}><a href="/staff/tasks?who=me#t-{{ t.id }}">
+      <span class="ttl">{{ t.title }}</span>
+      <span class="small">{{ t.next_action or '' }}</span>
+      <span class="meta small">{{ statuses[t.status] }}{% if t.due_at %} · {{ 'late, was due ' if late else 'due ' }}{{ t.due_at | day_pt }}{% endif %}{% if t.event_title %} · {{ t.event_title }}{% endif %}</span></a></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="small">Nothing assigned to you{% if unowned %}. {{ unowned }} task{{ 's' if unowned != 1 }} in your area {{ 'have' if unowned != 1 else 'has' }} no owner: <a href="/staff/tasks?who=unowned">take one</a>{% endif %}.</p>{% endif %}
+</section>
+
+<section aria-labelledby="att-h">
+  <h2 id="att-h">Needs attention</h2>
+  <ul class="att">
+    {% macro row(n, label, href, hot=true) %}<li class="{{ 'hot' if n and hot else '' }}"><a href="{{ href }}"><b>{{ n }}</b><span>{{ label }}</span></a></li>{% endmacro %}
+    {% if 'programming' in roles or 'director' in roles %}
+      {% if ev %}{{ row(q.review, 'signups to review' ~ (' · ' ~ q.unowned_review ~ ' without an owner' if q.unowned_review else ''), '/staff?event=' ~ ev.slug ~ '&view=review') }}
+      {{ row(q.files, 'files to check', '/staff?event=' ~ ev.slug ~ '&view=files') }}{% endif %}
+    {% endif %}
+    {% if 'director' in roles %}
+      {{ row(q.graphics_pending, 'graphics revisions to approve', '/staff/events/' ~ ev.slug if ev else '/staff') }}
+      {{ row(q.campaigns_pending, 'partner campaigns to approve', '/staff/partners') }}
+    {% endif %}
+    {% if 'broadcast' in roles and ev %}
+      {{ row(q.live, 'live inputs booked', '/staff?event=' ~ ev.slug ~ '&view=live', false) }}
+      {{ row(q.no_soundcheck, 'live artists without a soundcheck', '/staff?event=' ~ ev.slug ~ '&view=live') }}
+    {% endif %}
+    {% if 'visuals' in roles %}{{ row(q.clips_to_review, 'acquired clips to review', '/staff/visuals') }}{% endif %}
+    {% if 'partnerships' in roles %}{{ row(q.placements_unverified, 'placements not verified', '/staff/partners') }}{% endif %}
+  </ul>
+  <p class="small engine {{ 'ok' if q.engine else 'off' }}">{{ 'Engine reporting.' if q.engine else 'Engine not reporting (normal when it is switched off between shows).' }}
+    <a href="/staff/emergency">Emergency page</a></p>
+</section>
+</div>
+
+{% endblock %}

@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Archive permissions · CLUB66 staff{% endblock %}
+{% block head %}
+<style>
+  .ap { width:100%; border-collapse:collapse; margin-top:18px; font-size:var(--t-s); }
+  .ap th { text-align:left; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 8px; border-bottom:1px solid var(--line-2); }
+  .ap td { padding:12px 8px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink); }
+  @media (max-width:640px) { .ap thead { display:none; } .ap tr { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--line); padding:8px 0; }
+    .ap td { border:0; padding:4px 8px; } .ap td:first-child { grid-column:1 / -1; } }
+</style>
+{% endblock %}
 {% block body %}
 <span class="label">Staff · archive</span>
 <h1>Archive permissions</h1>
@@ -21,11 +30,4 @@
 <p class="small" style="margin-top:14px">For the archive cutter on the engine server: <a href="/staff/archive-permissions.json?event={{ ev.slug }}">machine-readable file</a> (used by <code>c66 archive-cut {{ ev.slug }}</code>).</p>
 {% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/archive?event={{ e.slug }}">{{ e.slug }} {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 {% else %}<p>No shows yet.</p>{% endif %}
-<style>
-  .ap { width:100%; border-collapse:collapse; margin-top:18px; font-size:var(--t-s); }
-  .ap th { text-align:left; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 8px; border-bottom:1px solid var(--line-2); }
-  .ap td { padding:12px 8px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink); }
-  @media (max-width:640px) { .ap thead { display:none; } .ap tr { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--line); padding:8px 0; }
-    .ap td { border:0; padding:4px 8px; } .ap td:first-child { grid-column:1 / -1; } }
-</style>
 {% endblock %}

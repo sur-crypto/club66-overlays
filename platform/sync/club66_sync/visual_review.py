@@ -44,7 +44,7 @@ def add_visual_review_routes(app, h) -> None:
     app.state.visual_review_sync = sync
 
     @app.get("/staff/visuals")
-    def visuals_page(request: Request, msg: str = ""):
+    def visuals_page(request: Request, msg: str = "", show: str = "review", q: str = ""):
         if not h.staff_viewer(request):
             return RedirectResponse("/login?staff_login=true", status_code=303)
         t = h.telemetry()
@@ -53,7 +53,18 @@ def add_visual_review_routes(app, h) -> None:
             pending = {r["asset_id"]: r for r in c.execute(
                 "SELECT asset_id, decision, actor, created_at FROM visual_decision WHERE delivered_at IS NULL").fetchall()}
             have = {r["asset_id"] for r in c.execute("SELECT asset_id FROM visual_preview").fetchall()}
-        return h.render(request, "visuals.html", rows=rows, pending=pending, have=have, engine=bool(t), msg=msg)
+        def state(r):
+            return "approved" if r.get("approved") else "rejected" if r.get("rejected") else \
+                "failed" if not r.get("photosensitive_safe") else "review"
+        counts = {k: sum(1 for r in rows if state(r) == k) for k in ("review", "approved", "rejected", "failed")}
+        counts["all"] = len(rows)
+        show = show if show in counts else "review"
+        ql = q.strip().lower()[:80]
+        shown = [r for r in rows if (show == "all" or state(r) == show) and
+                 (not ql or any(ql in str(r.get(k) or "").lower() for k in ("title", "creator", "credit", "source", "item"))
+                  or any(ql in d.lower() for d in r.get("descriptors") or []))]
+        return h.render(request, "visuals.html", rows=shown, all_rows=rows, pending=pending, have=have, engine=bool(t), msg=msg,
+                        show=show, q=q.strip(), counts=counts)
 
     @app.get("/staff/visuals/preview/{aid}.jpg")
     def preview(request: Request, aid: str):
@@ -65,7 +76,12 @@ def add_visual_review_routes(app, h) -> None:
             else Response(status_code=404)
 
     @app.post("/staff/visuals")
-    def decide(request: Request, csrf: str = Form(""), asset: str = Form(""), decision: str = Form(""), all_safe: str = Form("")):
+    async def decide(request: Request):
+        form = await request.form()
+        csrf, asset, decision, all_safe = (form.get(k, "") for k in ("csrf", "asset", "decision", "all_safe"))
+        picked = [a for a in form.getlist("pick") if ASSET.match(a)]     # several chosen on the page
+        back = form.get("back", "")
+        back = back if back.startswith("?") and "//" not in back else ""
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
@@ -74,6 +90,8 @@ def add_visual_review_routes(app, h) -> None:
         if all_safe:
             targets = [aid for aid, r in rows.items() if not r.get("approved") and not r.get("rejected") and r.get("photosensitive_safe")]
             decision = "approve"
+        elif picked and decision in ("approve", "reject"):
+            targets = [a for a in picked if a in rows]
         else:
             targets = [asset] if asset in rows and decision in ("approve", "reject") else []
         if decision == "approve":
@@ -82,5 +100,7 @@ def add_visual_review_routes(app, h) -> None:
             for a in targets:
                 c.execute("INSERT INTO visual_decision (asset_id, decision, actor) VALUES (%s, %s, %s)", (a, decision, v["email"]))
         n = len(targets)
-        return RedirectResponse(f"/staff/visuals?msg={'Sent to the engine: ' + str(n) + ' ' + decision + ('s' if n != 1 else '') if n else 'Nothing to send.'}",
-                                status_code=303)
+        msg = (f"Sent to the engine: {n} {'approval' if decision == 'approve' else 'rejection'}{'s' if n != 1 else ''}" if n else
+               "Nothing to send." if not picked else "Nothing sent: clips that failed the flash check can never be approved.")
+        sep = "&" if back else "?"
+        return RedirectResponse(f"/staff/visuals{back}{sep}msg={msg.replace(' ', '+')}", status_code=303)

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Tracker · CLUB66 staff{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block head %}
+<style>
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .filters { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:8px 0 14px; }
+  .filters select { width:auto; min-width:220px; }
+  .seg { display:inline-flex; border:1px solid var(--line-2); }
+  .seg a { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; text-decoration:none; color:var(--ink-2); font-size:14px; }
+  .seg a + a { border-left:1px solid var(--line-2); }
+  .seg a[aria-current] { background:var(--ink); color:#000; }
+  form.inline { margin:0 0 16px; }
+  .tt { width:100%; border-collapse:collapse; font-size:14px; }
+  .tt th { text-align:left; font-size:var(--t-xs); letter-spacing:.24em; text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 8px; border-bottom:1px solid var(--line-2); }
+  .tt td { padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .tt td.task { display:grid; gap:2px; }
+  .tt .tm { font-size:var(--t-xs); letter-spacing:var(--track-caps); color:var(--ink-3); }
+  .tt .ttl { color:var(--ink); font-size:15px; }
+  .tt tr.s-done .ttl { color:var(--ink-3); text-decoration:line-through; }
+  .tt tr.late .ttl::after { content:' · late'; color:var(--amber); font-size:13px; }
+  .tt select, .tt input[type=date] { min-height:44px; font-size:14px; padding:8px 10px; width:auto; min-width:150px; }
+  .tt .edit summary { cursor:pointer; color:var(--ink-2); font-size:13px; padding:4px 0; min-height:24px; }
+  .tt .edit form { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; margin-top:6px; }
+  .tt .edit input { min-width:260px; }
+  .warn { color:var(--amber); }
+  .new { margin-top:22px; } .new summary { list-style:none; display:inline-flex; } .new summary::-webkit-details-marker { display:none; }
+  .new form { margin-top:12px; max-width:760px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  @media (max-width:760px) { .grid3 { grid-template-columns:1fr; }
+    .tt, .tt tbody, .tt tr, .tt td { display:block; } .tt thead { display:none; }
+    .tt tr { border:1px solid var(--line); margin-bottom:12px; padding:6px 0; } .tt td { border:0; padding:6px 12px; } }
+</style>
+{% endblock %}
+{% block body %}
+<span class="label">Staff · tracker</span>
+<h1>Tracker</h1>
+{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+
+<form class="filters" method="get" action="/staff/tasks" aria-label="Filter tasks">
+  <div class="seg" role="group" aria-label="Show">
+    {% for k, label in [('open', 'Open'), ('overdue', 'Late'), ('blocked', 'Blocked'), ('all', 'All')] %}
+    <a href="?show={{ k }}&amp;who={{ who }}{% if ev %}&amp;event={{ ev.slug }}{% endif %}"{% if show == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+  </div>
+  <div class="seg" role="group" aria-label="Whose">
+    {% for k, label in [('all', 'Everyone'), ('me', 'Mine'), ('unowned', 'No owner')] %}
+    <a href="?show={{ show }}&amp;who={{ k }}{% if ev %}&amp;event={{ ev.slug }}{% endif %}"{% if who == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+  </div>
+  <label class="sr" for="f-ev">Show</label>
+  <select id="f-ev" name="event" onchange="this.form.submit()">
+    <option value="">All shows</option>
+    {% for e in evs %}<option value="{{ e.slug }}"{{ ' selected' if ev and ev.slug == e.slug }}>{{ e.title }} · {{ e.starts_at | day_pt }}</option>{% endfor %}
+  </select>
+  <input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="who" value="{{ who }}">
+  <noscript><button class="btn sm ghost" type="submit">Apply</button></noscript>
+</form>
+{% if ev %}
+<form method="post" action="/staff/events/{{ ev.slug }}/milestones" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="btn sm ghost" type="submit">Add any missing show milestones</button></form>
+{% endif %}
+
+<table class="tt">
+  <thead><tr><th scope="col">Task</th><th scope="col">Owner</th><th scope="col">Due</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for t in rows %}{% set late = t.status != 'done' and t.due_at and t.due_at < now %}
+  <tr id="t-{{ t.id }}" class="s-{{ t.status }}{{ ' late' if late }}">
+    <td class="task">
+      {% if t.t_minus is not none %}<span class="tm">{{ 'T−' ~ t.t_minus if t.t_minus > 0 else ('Show' if t.t_minus == 0 else 'T+' ~ (-t.t_minus)) }}</span>{% endif %}
+      <span class="ttl">{{ t.title }}</span>
+      {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}{% if t.milestone in auto %} · checked automatically{% endif %}</span>{% endif %}
+      <details class="edit"><summary>{{ t.next_action or 'Add the next action' }}</summary>
+        <form method="post" action="/staff/tasks/{{ t.id }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request_path }}">
+          <label class="l" for="na-{{ t.id }}">Next action</label>
+          <input type="text" id="na-{{ t.id }}" name="next_action" value="{{ t.next_action or '' }}" maxlength="300">
+          <button class="btn sm" type="submit">Save</button>
+        </form></details>
+    </td>
+    <td><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="back" value="{{ request_path }}">
+        <label class="sr" for="o-{{ t.id }}">Owner of {{ t.title }}</label>
+        <select id="o-{{ t.id }}" name="owner">
+          <option value="">No owner</option>
+          {% for p in people if p.active %}<option value="{{ p.email }}"{{ ' selected' if t.owner_email == p.email }}>{{ p.name }}</option>{% endfor %}
+        </select><noscript><button class="btn sm ghost">Set</button></noscript></form></td>
+    <td><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="back" value="{{ request_path }}">
+        <label class="sr" for="d-{{ t.id }}">Due date for {{ t.title }}</label>
+        <input type="date" id="d-{{ t.id }}" name="due" value="{{ t.due_at | pt_date if t.due_at else '' }}">
+        {% if late %}<span class="small warn">Late</span>{% endif %}<noscript><button class="btn sm ghost">Set</button></noscript></form></td>
+    <td><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="back" value="{{ request_path }}">
+        <label class="sr" for="s-{{ t.id }}">Status of {{ t.title }}</label>
+        <select id="s-{{ t.id }}" name="status">{% for k, label in statuses %}<option value="{{ k }}"{{ ' selected' if t.status == k }}>{{ label }}</option>{% endfor %}</select>
+        <noscript><button class="btn sm ghost">Set</button></noscript></form></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4">Nothing here.{% if ev %} Use “Add any missing show milestones” to start this show's checklist.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<details class="new"><summary class="btn sm ghost">New task</summary>
+<form method="post" action="/staff/tasks" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="field"><label class="l" for="n-t">Task</label><input type="text" id="n-t" name="title" maxlength="160" required></div>
+  <div class="field"><label class="l" for="n-a">Next action <span class="small">(optional)</span></label><input type="text" id="n-a" name="next_action" maxlength="300"></div>
+  <div class="grid3">
+    <div class="field"><label class="l" for="n-o">Owner</label><select id="n-o" name="owner"><option value="">No owner</option>{% for p in people if p.active %}<option value="{{ p.email }}">{{ p.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="l" for="n-d">Due</label><input type="date" id="n-d" name="due"></div>
+    <div class="field"><label class="l" for="n-e">Show</label><select id="n-e" name="event"><option value="">None</option>{% for e in evs %}<option value="{{ e.slug }}"{{ ' selected' if ev and ev.slug == e.slug }}>{{ e.title }}</option>{% endfor %}</select></div>
+  </div>
+  <button class="btn" type="submit">Add task</button>
+</form></details>
+
+<script>
+  // Owner, due date and status save as soon as they change (each is its own small form; works without JS via Set).
+  document.querySelectorAll('form.auto select, form.auto input[type=date]').forEach(function (el) {
+    el.addEventListener('change', function () { el.form.submit(); });
+  });
+</script>
+{% endblock %}

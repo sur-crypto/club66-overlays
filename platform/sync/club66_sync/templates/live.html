@@ -1,5 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Green room · CLUB66{% endblock %}
+{% block head %}
+<style>
+  .gr .row { display:flex; justify-content:space-between; gap:16px; padding:8px 0; border-bottom:1px solid var(--line); }
+  .gr .row:last-child { border-bottom:0; }
+  .gr .v { color:var(--ink); text-align:right; }
+  .gr .ok { color:var(--green); } .gr .warn { color:var(--amber); } .gr .bad { color:var(--red); }
+  .meter { height:8px; background:#111; border:1px solid var(--line); margin:4px 0 6px; position:relative; overflow:hidden; }
+  .meter i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--green) 0 70%, var(--amber) 85%, var(--red) 97%); background-size:var(--w, 300px) 100%; transition:width .2s; }
+  .cue { border:1px solid var(--ink); padding:18px; margin:0 0 18px; display:flex; gap:14px; align-items:center; justify-content:space-between; }
+  .cue.air { border-color:var(--red); background:rgba(229,72,77,.12); }
+  .cue-text { font-size:18px; letter-spacing:.04em; }
+  .copy { display:flex; gap:8px; } .copy input { font-family:monospace; font-size:12px; }
+</style>
+{% endblock %}
 {% block body %}
 <span class="label">{{ reg.title }}</span>
 <h1>Green room</h1>
@@ -60,18 +74,6 @@
 </form>
 <a class="btn ghost" href="/me" style="margin-top:12px">Back to your page</a>
 
-<style>
-  .gr .row { display:flex; justify-content:space-between; gap:16px; padding:8px 0; border-bottom:1px solid var(--line); }
-  .gr .row:last-child { border-bottom:0; }
-  .gr .v { color:var(--ink); text-align:right; }
-  .gr .ok { color:var(--green); } .gr .warn { color:var(--amber); } .gr .bad { color:var(--red); }
-  .meter { height:8px; background:#111; border:1px solid var(--line); margin:4px 0 6px; position:relative; overflow:hidden; }
-  .meter i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--green) 0 70%, var(--amber) 85%, var(--red) 97%); background-size:var(--w, 300px) 100%; transition:width .2s; }
-  .cue { border:1px solid var(--ink); padding:18px; margin:0 0 18px; display:flex; gap:14px; align-items:center; justify-content:space-between; }
-  .cue.air { border-color:var(--red); background:rgba(229,72,77,.12); }
-  .cue-text { font-size:18px; letter-spacing:.04em; }
-  .copy { display:flex; gap:8px; } .copy input { font-family:monospace; font-size:12px; }
-</style>
 <script>
 (function () {
   const RID = {{ reg.id | string | tojson }}, CSRF = {{ csrf | tojson }}, VJ = {{ 'true' if vj else 'false' }};

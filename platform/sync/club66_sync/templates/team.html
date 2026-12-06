@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Team · CLUB66 staff{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block head %}
+<style>
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .team { width:100%; border-collapse:collapse; margin:18px 0; font-size:14px; }
+  .team th, .team td { padding:10px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+  .team thead th { font-size:var(--t-xs); letter-spacing:.2em; text-transform:uppercase; color:var(--ink-3); font-weight:400; }
+  .team tbody th { font-weight:400; color:var(--ink); }
+  .team td.c { text-align:center; } .team td input[type=text] { min-width:160px; }
+  .team .choice-sm { display:inline-grid; place-items:center; min-width:44px; min-height:44px; cursor:pointer; }
+  .team tr.gone { opacity:.6; }
+  @media (max-width:860px) { .team { display:block; overflow-x:auto; } }
+</style>
+{% endblock %}
+{% block body %}
+<span class="label">Staff · team</span>
+<h1>Team and roles</h1>
+<p>Roles decide what each person sees first: their Today page, their navigation and the milestones they are given. They are not a
+lock: everyone on staff can open every staff page, approvals keep their own checks, and Emergency is always there for everyone.
+Who is on staff at all is set on the server (sign-in allowlist).</p>
+{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+{% if bootstrap %}<div class="notice">No roles assigned yet, so everyone currently sees everything. Assign roles to focus each person's workspace.</div>{% endif %}
+{% if not can %}<p class="small">Only a director can change roles{% if directors %} ({{ directors | join(', ') }}){% endif %}.</p>{% endif %}
+
+<form method="post" action="/staff/team">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <table class="team">
+    <thead><tr><th scope="col">Person</th><th scope="col">Name shown</th>{% for k, label in roles %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for p in people %}
+    <tr{{ ' class=gone' if not p.active }}>
+      <th scope="row">{{ p.email }}{% if not p.active %}<div class="small">No longer on the sign-in allowlist</div>{% endif %}
+        {% if p.email in directors %}<div class="small">Director (server setting)</div>{% endif %}</th>
+      <td><label class="sr" for="n-{{ loop.index }}">Name shown for {{ p.email }}</label>
+        <input type="text" id="n-{{ loop.index }}" name="{{ p.email }}:name" value="{{ p.name }}" maxlength="80"{{ ' disabled' if not can }}></td>
+      {% for k, label in roles %}
+      <td class="c"><label class="choice-sm"><input class="r" type="checkbox" name="{{ p.email }}:{{ k }}" value="1"{{ ' checked' if k in p.roles }}{{ ' disabled' if not can }}>
+        <span class="sr">{{ label }} for {{ p.email }}</span></label></td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if can %}<button class="btn" type="submit">Save roles</button>{% endif %}
+</form>
+<h2>What each role sees first</h2>
+<dl class="kv">
+  <dt>Director</dt><dd>Approvals (event, graphics, partner campaigns), go / no-go, edition report, team</dd>
+  <dt>Programming</dt><dd>Signups, programme, files, Event Studio, publishing</dd>
+  <dt>Broadcast</dt><dd>Live inputs, connection tests and soundchecks, programme, crew links, Master Control</dd>
+  <dt>Partnerships</dt><dd>Partners, placements, delivery reports, audience</dd>
+  <dt>Visuals</dt><dd>Acquired clips to review, visual slots in the programme</dd>
+</dl>
+{% endblock %}

@@ -177,6 +177,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
     env.filters["day_pt"] = fmt_day_pt
+    # Query string from the current filters with some values changed (links keep search and filters as they are).
+    env.globals["qs"] = lambda keep, **kw: "?" + __import__("urllib.parse").parse.urlencode(
+        {k: v for k, v in {**keep, **kw}.items() if v not in ("", None, "all") or k == "view" and v != "all"})
+    env.filters["pt_date"] = lambda d: d.astimezone(PT).strftime("%Y-%m-%d")
     env.filters["pt_input"] = lambda d: d.astimezone(PT).strftime("%Y-%m-%dT%H:%M") if d else ""
     env.filters["iso"] = lambda d: d.astimezone(timezone.utc).isoformat() if d else ""
     env.globals.update(visuals=VISUALS, recorded=RECORDED, max_genres=MAX_GENRES, vj_formats=VJ_FORMATS, formats=FORMATS)
@@ -195,7 +199,11 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     # ------------------------------------------------------------------ rendering + CSRF
     def render(request: Request, name: str, status: int = 200, **ctx) -> HTMLResponse:
         csrf = request.cookies.get("c66_csrf") or secrets.token_urlsafe(24)
-        html = env.get_template(name).render(csrf=csrf, viewer=_viewer(request), path=request.url.path, **ctx)
+        viewer = _viewer(request)
+        snav = None
+        if viewer and viewer["kind"] == "staff" and viewer["email"].lower() in staff and hasattr(app.state, "staff_nav"):
+            snav = app.state.staff_nav(viewer["email"])
+        html = env.get_template(name).render(csrf=csrf, viewer=viewer, path=request.url.path, snav=snav, **ctx)
         resp = HTMLResponse(html, status_code=status)
         resp.set_cookie("c66_csrf", csrf, httponly=True, samesite="lax", secure=secure_cookies, max_age=86400)
         resp.headers["X-Frame-Options"] = "DENY"
@@ -533,7 +541,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             if not t:
                 return render(request, "message.html", 400, title="Link expired",
                               lines=["This sign-in link has already been used or has expired.", "Request a new one."])
-            resp = RedirectResponse("/staff" if staff else "/me", status_code=303)
+            resp = RedirectResponse("/staff/today" if staff else "/me", status_code=303)
             start_session(resp, c, "staff" if staff else "artist", t["email"])
         return resp
 
@@ -836,6 +844,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     add_visual_review_routes(app, SimpleNamespace(db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r),
                                                   telemetry=lambda: app.state.fresh_telemetry()))
 
+    # ------------------------------------------------------------------ staff operations: roles, Today, tracker, palette
+    from .staff_ops import add_staff_ops_routes
+    add_staff_ops_routes(app, SimpleNamespace(
+        db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r), staff=staff,
+        directors={d.strip().lower() for d in director_emails if d.strip()}, telemetry=lambda: app.state.fresh_telemetry()))
+
     # ------------------------------------------------------------------ staff resources (replaces the crew page's links)
     @app.get("/staff/resources")
     def staff_resources_page(request: Request):
@@ -891,7 +905,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return q
 
     @app.get("/staff")
-    def staff_home(request: Request, event: str | None = None, view: str = "all"):
+    def staff_home(request: Request, event: str | None = None, view: str = "all", q: str = "", kind: str = "all",
+                   owner: str = "all", sel: str | None = None):
         if not staff_viewer(request):
             return RedirectResponse("/login?staff_login=true", status_code=303)
         with db() as c:
@@ -911,13 +926,45 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 for s_ in c.execute("SELECT * FROM upload WHERE registration_id = ANY(%s) AND status = 'received' "
                                     "ORDER BY kind DESC, version DESC", ([r["id"] for r in regs],)).fetchall():
                     subs[s_["registration_id"]].append(s_)
+        me = staff_viewer(request)["email"].lower()
         member = {r["id"]: queues_of(r, subs.get(r["id"], [])) for r in regs}
-        qcount = {k: sum(1 for m in member.values() if k in m) for k, _ in QUEUES}
+        # Search and filters narrow the list; the queue counts stay those of the whole show.
+        ql = q.strip().lower()[:80]
+
+        def match(r):
+            if ql and not any(ql in (r[k] or "").lower() for k in ("stage_name", "email", "city", "vj_name", "notes", "availability")) \
+                    and not any(ql in g.lower() for g in r["genres"] or []):
+                return False
+            if kind == "music" and r["format"] in VJ_FORMATS or kind == "vj" and r["format"] not in VJ_FORMATS:
+                return False
+            if owner == "me" and r["owner_email"] != me or owner == "none" and r["owner_email"]:
+                return False
+            return True
+        filtered = [r for r in regs if match(r)]
+        qcount = {k: sum(1 for r in filtered if k in member[r["id"]]) for k, _ in QUEUES}
         view = view if view in dict(QUEUES) else "all"
-        regs = [r for r in regs if view in member[r["id"]]]
-        live = {r["id"]: app.state.live_status(r) for r in regs if r["format"] in LIVE_FORMATS and r["ingest_input"]}
-        return render(request, "staff.html", ev=ev, evs=evs, regs=regs, formats=FORMATS, counts=counts, subs=subs, live=live,
-                      queues=QUEUES, qcount=qcount, view=view,
+        shown = [r for r in filtered if view in member[r["id"]]]
+        chosen = next((r for r in regs if str(r["id"]) == sel), None) if sel else None
+        detail = chosen or (shown[0] if shown else None)
+        live = {r["id"]: app.state.live_status(r) for r in ([detail] if detail else []) + shown
+                if r["format"] in LIVE_FORMATS and r["ingest_input"]}
+        activity, people = [], []
+        with db() as c:
+            if detail:
+                activity = c.execute("SELECT at, actor, what FROM staff_activity WHERE subject = %s ORDER BY at DESC LIMIT 12",
+                                     (f"registration:{detail['id']}",)).fetchall()
+                activity += [{"at": n["created_at"], "actor": "email", "what": f"{n['kind'].replace('_', ' ')} email {n['status']}"}
+                             for n in c.execute("SELECT kind, status, created_at FROM notification WHERE registration_id = %s "
+                                                "ORDER BY created_at DESC LIMIT 8", (detail["id"],)).fetchall()]
+                activity.sort(key=lambda a: a["at"], reverse=True)
+            names = {r["email"]: r["name"] for r in c.execute("SELECT email, name FROM staff_member").fetchall()}
+            people = [{"email": e, "name": names.get(e) or e.split("@")[0]} for e in sorted(staff)]
+        keep = {"event": ev["slug"] if ev else "", "view": view, "q": q.strip(), "kind": kind, "owner": owner}
+        return render(request, "staff.html", ev=ev, evs=evs, regs=shown, formats=FORMATS, counts=counts, subs=subs, live=live,
+                      queues=QUEUES, qcount=qcount, view=view, q=q.strip(), kind=kind, owner=owner, keep=keep,
+                      detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me,
+                      filtered=len(filtered) != len(regs), done=request.query_params.get("done"),
+                      error=request.query_params.get("error"),
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
 
     @app.post("/staff/registrations/{rid}/invite-vj")
@@ -943,7 +990,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     "your slot and how to connect by email. A live VJ feed is picture only; the music comes from the artist.",
                     "If this isn't for you, ignore this email: nothing else will be sent."],
                    ("Sign up as a VJ", f"{base_url}/join/{reg['slug']}?as=vj&n={rid}"), rid)
-        return RedirectResponse(f"/staff?event={reg['slug']}#r-{rid}", status_code=303)
+        return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&done=VJ+invited", status_code=303)
 
     @app.post("/staff/submissions/{sid}")
     def staff_review(request: Request, sid: str, csrf: str = Form(""), action: str = Form(""), note: str = Form("")):
@@ -960,7 +1007,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                             "RETURNING registration_id", (verdict, note.strip()[:500], v["email"], sid)).fetchone()
             slug = c.execute("SELECT e.slug FROM event e JOIN event_registration r ON r.event_id = e.id WHERE r.id = %s",
                              (sub["registration_id"],)).fetchone()["slug"] if sub else ""
-        return RedirectResponse(f"/staff?event={slug}" if slug else "/staff", status_code=303)
+            if sub:
+                c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
+                          (v["email"], f"registration:{sub['registration_id']}", f"{'sound' if field == 'technical' else 'rights'} {verdict}"))
+        return RedirectResponse(f"/staff?event={slug}&sel={sub['registration_id']}&done=Saved#files" if slug else "/staff", status_code=303)
 
     @app.post("/staff/registrations/{rid}")
     def staff_action(request: Request, rid: str, csrf: str = Form(""), action: str = Form(""),
@@ -978,7 +1028,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 try:
                     slot_at = datetime.fromisoformat(slot).replace(tzinfo=PT)   # staff enter Pacific time
                 except ValueError:
-                    return RedirectResponse(f"/staff?event={reg['slug']}&error=slot", status_code=303)
+                    return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&error=slot", status_code=303)
                 c.execute("UPDATE event_registration SET status='confirmed', slot_starts_at=%s, staff_note=%s, updated_at=now() "
                           "WHERE id=%s", (slot_at, note, rid))
                 c.execute("UPDATE artist SET stage = 'confirmed' WHERE id = %s AND stage IN ('discovered','contacted','interested')",
@@ -999,7 +1049,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 c.execute("UPDATE event_registration SET status=%s, slot_starts_at = CASE WHEN %s = 'registered' "
                           "THEN NULL ELSE slot_starts_at END, staff_note=%s, updated_at=now() WHERE id=%s",
                           (status, status, note, rid))
-        return RedirectResponse(f"/staff?event={reg['slug']}", status_code=303)
+            what = {"confirm": f"confirmed for {fmt_pt(slot_at)}" if action == "confirm" else "", "waitlist": "waitlisted",
+                    "decline": "declined", "registered": "back to review"}.get(action)
+            if what:
+                c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)", (sv["email"], f"registration:{rid}", what))
+        done = {"confirm": "Confirmed: email sent", "waitlist": "Waitlisted", "decline": "Declined", "registered": "Back to review"}.get(action, "")
+        return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&done={done.replace(' ', '+')}", status_code=303)
 
     @app.get("/staff/export.csv")
     def staff_export(request: Request, event: str):

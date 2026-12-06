@@ -1,5 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Emergency · CLUB66{% endblock %}
+{% block head %}
+<style>
+  .em { display:grid; gap:12px; margin:18px 0 8px; }
+  .em .emb + .emb { margin-top:6px; }   /* keep Stop clear of its neighbours */
+  .emb { min-height:64px; border:1px solid var(--line-2); background:transparent; color:var(--ink); font:inherit; font-size:13px;
+         letter-spacing:.26em; text-transform:uppercase; cursor:pointer; }
+  .emb.stop { background:#8f1d21; border-color:var(--red); color:#fff; min-height:84px; font-size:15px; }
+  .emb.armed { background:var(--red); border-color:var(--red); color:#fff; }
+  .emack { min-height:3em; margin:4px 0 6px; font-size:15px; color:var(--ink); }   /* space kept: nothing below moves */
+  .em-state .row { display:flex; justify-content:space-between; gap:14px; padding:8px 0; border-bottom:1px solid var(--line); }
+  .em-state .row:last-of-type { border-bottom:0; }
+  .em-state .v { text-align:right; color:var(--ink); }
+  .ok { color:var(--green) !important; } .bad { color:var(--red) !important; } .warn { color:var(--amber) !important; }
+  pre { white-space:pre-wrap; word-break:break-all; background:#111; padding:10px; border:1px solid var(--line); font-size:12px; }
+  #al div { margin-top:8px; color:var(--amber); font-size:13px; }
+</style>
+{% endblock %}
 {% block body %}
 <span class="label">Staff · independent emergency control</span>
 <h1>Emergency</h1>
@@ -32,21 +49,6 @@
   <pre>gcloud compute instances stop club66-engine --zone=us-west1-b</pre>
 </div>
 
-<style>
-  .em { display:grid; gap:12px; margin:18px 0 8px; }
-  .em .emb + .emb { margin-top:6px; }   /* keep Stop clear of its neighbours */
-  .emb { min-height:64px; border:1px solid var(--line-2); background:transparent; color:var(--ink); font:inherit; font-size:13px;
-         letter-spacing:.26em; text-transform:uppercase; cursor:pointer; }
-  .emb.stop { background:#8f1d21; border-color:var(--red); color:#fff; min-height:84px; font-size:15px; }
-  .emb.armed { background:var(--red); border-color:var(--red); color:#fff; }
-  .emack { min-height:3em; margin:4px 0 6px; font-size:15px; color:var(--ink); }   /* space kept: nothing below moves */
-  .em-state .row { display:flex; justify-content:space-between; gap:14px; padding:8px 0; border-bottom:1px solid var(--line); }
-  .em-state .row:last-of-type { border-bottom:0; }
-  .em-state .v { text-align:right; color:var(--ink); }
-  .ok { color:var(--green) !important; } .bad { color:var(--red) !important; } .warn { color:var(--amber) !important; }
-  pre { white-space:pre-wrap; word-break:break-all; background:#111; padding:10px; border:1px solid var(--line); font-size:12px; }
-  #al div { margin-top:8px; color:var(--amber); font-size:13px; }
-</style>
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
