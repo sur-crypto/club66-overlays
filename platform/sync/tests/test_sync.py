@@ -1039,7 +1039,14 @@ def test_flyer_upload_replace_and_public_use(lenv):
     assert "server_time" in anon.get("/public/v1/events/two-years").json()
     s.post("/staff/events/2026-12-18/flyer", data={"csrf": csrf(s, "/staff/events/2026-12-18"), "action": "remove"})
     assert anon.get("/public/v1/events/two-years").json()["image"] is None
-    assert "club66.tv/og-image.jpg" in anon.get("/live/two-years").text
+    assert "/public/v1/events/two-years/share.jpg" in anon.get("/live/two-years").text      # the CLUB66 card instead
+    from PIL import Image as _I
+    assert _I.open(io.BytesIO(anon.get("/public/v1/events/two-years/share.jpg").content)).size == (1200, 630)
+    # Signup links preview well too: a share image and a solid icon (never the outlined bare logo).
+    j = anon.get("/join/2026-12-18").text
+    assert 'og:image" content="' in j and "/join/2026-12-18/share.jpg" in j and 'apple-touch-icon" href="/icon.png"' in j
+    assert anon.get("/join/2026-12-18/share.jpg").headers["content-type"] == "image/jpeg"
+    assert anon.get("/icon.png").content[:4] == b"\x89PNG"
 
 
 def test_station_state_follows_the_engine_not_the_clock(lenv):

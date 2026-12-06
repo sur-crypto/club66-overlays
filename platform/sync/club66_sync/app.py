@@ -205,7 +205,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         snav = None
         if viewer and viewer["kind"] == "staff" and viewer["email"].lower() in staff and hasattr(app.state, "staff_nav"):
             snav = app.state.staff_nav(viewer["email"])
-        html = env.get_template(name).render(csrf=csrf, viewer=viewer, path=request.url.path, snav=snav, **ctx)
+        html = env.get_template(name).render(csrf=csrf, viewer=viewer, path=request.url.path, snav=snav, base_url=base_url, **ctx)
         resp = HTMLResponse(html, status_code=status)
         resp.set_cookie("c66_csrf", csrf, httponly=True, samesite="lax", secure=secure_cookies, max_age=86400)
         resp.headers["X-Frame-Options"] = "DENY"
@@ -294,6 +294,27 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     def logo():
         return Response((Path(__file__).resolve().parent / "static" / "logo.png").read_bytes(), media_type="image/png",
                         headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/icon.png")
+    def icon():
+        """Home-screen and link-preview icon: the white wordmark on black (the bare logo.png is white on transparent,
+        which previews draw as an outline)."""
+        from .share_image import app_icon
+        return Response(app_icon(180), media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/join/{slug}/share.jpg")
+    def join_share(slug: str):
+        """Link preview for a signup link: the event's flyer once there is one, else a CLUB66 card with the date."""
+        from .share_image import share_card
+        with db() as c:
+            ev = c.execute("SELECT title, starts_at, flyer_share FROM event WHERE slug = %s", (slug,)).fetchone()
+        if not ev:
+            return Response(status_code=404)
+        if ev["flyer_share"]:
+            return Response(bytes(ev["flyer_share"]), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=600"})
+        when = ev["starts_at"].astimezone(ZoneInfo("America/Los_Angeles")).strftime("%a %d.%m.%Y · %H:%M PT")
+        return Response(share_card(ev["title"], "Artist signup", when), media_type="image/jpeg",
+                        headers={"Cache-Control": "public, max-age=600"})
 
     FONT_DIR = Path(__file__).resolve().parent / "static" / "fonts"
 

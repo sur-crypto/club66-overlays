@@ -165,8 +165,12 @@ def add_public_routes(app, h) -> None:
             return Response(status_code=404)
         col = "flyer" if kind == "flyer" else "flyer_share"
         with h.db() as c:
-            r = c.execute(f"SELECT {col} AS img, flyer_version FROM event WHERE public_slug = %s AND publish_state = 'published'",
+            r = c.execute(f"SELECT {col} AS img, flyer_version, title, starts_at FROM event WHERE public_slug = %s AND publish_state = 'published'",
                           (slug,)).fetchone()
+        if r and not r["img"] and kind == "share":            # no flyer: the CLUB66 card for this transmission
+            from .share_image import share_card
+            when = r["starts_at"].astimezone(PT).strftime("%a %d.%m.%Y · %H:%M PT")
+            return headers(Response(share_card(r["title"], "Live transmission", when), media_type="image/jpeg"), 600, request)
         if not r or not r["img"]:
             return Response(status_code=404)
         resp = Response(bytes(r["img"]), media_type="image/jpeg")
@@ -224,7 +228,7 @@ def add_public_routes(app, h) -> None:
         desc = ev["description"] or f"{when}. Live on club66.tv."
         url = f"https://club66.tv/live/{ev['public_slug']}"
         fu = flyer_urls(ev)
-        og = fu["share_image"] or "https://club66.tv/og-image.jpg"
+        og = fu["share_image"] or f"{h.base_url}/public/v1/events/{ev['public_slug']}/share.jpg"
         flyer = (f'<img class="flyer" src="{e(fu["image"])}" alt="{e(ev["title"])}: flyer" width="{fu["image_size"][0]}" '
                  f'height="{fu["image_size"][1]}">') if fu["image"] else ""
         page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">

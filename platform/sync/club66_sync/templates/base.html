@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#050505">
 <title>{% block title %}CLUB66{% endblock %}</title>
-<link rel="icon" href="/logo.png">
+<link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
+{% block share %}<meta property="og:site_name" content="CLUB66"><meta property="og:image" content="{{ base_url }}/icon.png">{% endblock %}
 <link rel="stylesheet" href="/fonts/inter.css">
 <style>
   /* Foundation tokens (design audit 2026-12): --ink-3 is the faintest text allowed and still meets 4.5:1 on
