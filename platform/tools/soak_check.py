@@ -52,7 +52,8 @@ eng = subprocess.Popen(
      "--state-dir", str(WORK / "state"), "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}",
      "--srt", f"artist-a={SRT}", "--srt-vj", f"vj-a={SRT + 2}", "--delay-seconds", "15",
      "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json")],
-    cwd=ROOT / "engine", env={**os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN}, stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
+    cwd=ROOT / "engine", env={"MALLOC_ARENA_MAX": "2", **os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN},   # arenas as the service sets them
+    stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
 samples, refusals, ok = [], [], True
 try:
     for _ in range(120):

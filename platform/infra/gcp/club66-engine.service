@@ -7,6 +7,9 @@ Wants=network-online.target
 User=club66
 Group=club66
 EnvironmentFile=/etc/club66/engine.env
+# Two malloc arenas: with ~190 threads glibc's default per-thread arenas fragment and the engine's memory climbs
+# for hours (soak: +1.3 GB/hour default, flat with 2). Measured with tools/soak_check.py.
+Environment=MALLOC_ARENA_MAX=2
 ExecStart=/opt/club66/platform/infra/gcp/start-engine.sh
 # A restarted engine comes up on the safe slate with no source restored (spec AT-07).
 Restart=on-failure
