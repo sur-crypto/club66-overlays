@@ -1484,3 +1484,14 @@ def test_future_invitation_list_is_its_own_consent(env):
         s.post("/staff/events/2027-01-22/invite-interested", data={"csrf": csrf(s, "/staff/events/2027-01-22")})
     inv = mails(outbox, "new@example.com", "Registration open: JANUARY")
     assert len(inv) == 1 and "Stop these emails" in inv[0]["text"]
+
+
+def test_portal_ships_its_own_typeface(env):
+    client, _, _ = env
+    page = client.get("/join/2026-12-18").text
+    assert '/fonts/inter.css' in page and "--font:'Helvetica Neue','Inter'" in page
+    css = client.get("/fonts/inter.css")
+    assert css.status_code == 200 and "unicode-range" in css.text and "inter-cyrillic-400-normal.woff2" in css.text
+    f = client.get("/fonts/inter-latin-400-normal.woff2")
+    assert f.status_code == 200 and f.content[:4] == b"wOF2" and "max-age" in f.headers["cache-control"]
+    assert client.get("/fonts/../app.py").status_code == 404 and client.get("/fonts/LICENSE-inter.txt").status_code == 404

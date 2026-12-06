@@ -6,13 +6,14 @@
 <meta name="theme-color" content="#060606">
 <title>{% block title %}CLUB66{% endblock %}</title>
 <link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/fonts/inter.css">
 <style>
   /* Foundation tokens (design audit 2026-12): --ink-3 is the faintest text allowed and still meets 4.5:1 on
      --panel; type never goes below --t-xs (12px); figures that change (times, levels) are tabular. */
   :root { --bg:#060606; --panel:#0d0d0d; --ink:#e9e4da; --ink-2:rgba(233,228,218,.72); --ink-3:rgba(233,228,218,.58);
           --t-xs:12px; --t-s:13.5px; --t-m:16px; --track-caps:.16em; --focus:#e9e4da;
           --line:rgba(233,228,218,.10); --line-2:rgba(233,228,218,.22); --red:#e5484d; --green:#4cc38a; --amber:#e6a23c;
-          --font:'Helvetica Neue',Helvetica,Arial,sans-serif; }
+          --font:'Helvetica Neue','Inter',Helvetica,Arial,sans-serif; }   /* the CLUB66 typeface first; Inter (self-hosted, OFL) only where it is missing */
   * { box-sizing:border-box; margin:0; padding:0; }
   html,body { background:var(--bg); color:var(--ink); font-family:var(--font); -webkit-font-smoothing:antialiased; }
   body { min-height:100vh; font-size:16px; line-height:1.5; }
