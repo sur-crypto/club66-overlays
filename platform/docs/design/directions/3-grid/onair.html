@@ -1,0 +1,24 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>3 · Grid · On air</title>
+<link rel="stylesheet" href="../site.css">
+<style>
+  html,body { width:1920px; height:1080px; overflow:hidden; background:#000 url('../media/still-tide.jpg') center/cover; position:relative; }
+  /* The site's grid: the frame divided by its 1px lines; the card's data sits in the bottom-left cell, the logo top-left. */
+  .g { position:absolute; inset:0; display:grid; grid-template-columns:repeat(4, 1fr); grid-template-rows:repeat(3, 1fr); }
+  .g div { border-right:1px solid var(--line-color); border-bottom:1px solid var(--line-color); }
+  .g div:nth-child(4n) { border-right:0; } .g div:nth-last-child(-n+4) { border-bottom:0; }
+  .lg { position:absolute; left:40px; top:40px; transform:scale(2); transform-origin:left top; }
+  .lg img { filter:brightness(0) invert(1); }
+  .cell { position:absolute; left:0; bottom:0; width:480px; height:360px; background:rgba(5,5,5,0.86); display:flex; align-items:flex-end; }
+  .cell .data { transform:scale(1.6); transform-origin:left bottom; width:300px; }
+</style></head><body>
+<div class="g" aria-hidden="true"><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+<div class="lg"><img class="logo" src="../media/wordmark.png" alt="CLUB66"></div>
+<div class="cell" role="img" aria-label="Now playing: Aïsha Devi, live audio set. Lumen, live visuals.">
+  <div class="data">
+      <div><span class="nav-header">Now playing</span>
+        <h3 style="margin-top:8px">Aïsha Devi</h3><p>Live audio set</p>
+        <h3 style="margin-top:12px">Lumen</h3><p>Live visuals</p></div>
+      <div class="data-foot" style="margin-top:18px"><span class="date">LOG: 18.12.2026</span><span class="type-tag">Type: live</span></div>
+    </div>
+</div>
+</body></html>

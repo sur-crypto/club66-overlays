@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
 const dir = path.join(__dirname, '..', 'docs', 'design', 'directions');
 const SIZES = { public: [1440, 900, 1], artist: [390, 844, 2], mc: [1440, 900, 1], onair: [1920, 1080, 1], system: [1440, 900, 1] };
-const only = (process.argv[2] || '1-card,2-line,3-mount').split(','), boards = (process.argv[3] || Object.keys(SIZES).join(',')).split(',');
+const only = (process.argv[2] || '1-dark,2-light,3-grid').split(','), boards = (process.argv[3] || Object.keys(SIZES).join(',')).split(',');
 (async () => {
   const b = await chromium.launch(); fs.mkdirSync(path.join(dir, 'boards'), { recursive: true });
   for (const d of only) for (const k of boards) {

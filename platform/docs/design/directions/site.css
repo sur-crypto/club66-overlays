@@ -1,0 +1,26 @@
+/* club66.tv's own system, copied from club66tv/style.css (tokens, card, metadata). The directions only place it. */
+@font-face { font-family:'Inter'; font-weight:400; src:url('fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family:'Inter'; font-weight:400; src:url('fonts/inter-latin-ext-400-normal.woff2') format('woff2'); unicode-range:U+0100-024F,U+1E00-1EFF; }
+@font-face { font-family:'JetBrains Mono'; font-weight:400; src:url('fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
+:root {
+  --bg-color:#050505; --text-main:#ffffff; --text-dim:rgba(255,255,255,0.55); --text-date:rgba(255,255,255,0.35);
+  --line-color:rgba(255,255,255,0.15); --card-bg:rgba(0,0,0,0.4); --card-hover:#111111; --thumb-bg:#0a0a0a;
+  --font-main:'Helvetica Neue','Inter',Helvetica,Arial,sans-serif; --font-mono:'JetBrains Mono',monospace;
+}
+[data-theme="light"] {
+  --bg-color:#F4F4F4; --text-main:#000000; --text-dim:#555555; --text-date:#888888;
+  --line-color:#D6D6D6; --card-bg:#FFFFFF; --card-hover:#FFFFFF; --thumb-bg:#e5e5e5;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--bg-color); color:var(--text-main); font-family:var(--font-main); -webkit-font-smoothing:antialiased; }
+/* the site's card data block */
+.data { padding:24px; display:flex; flex-direction:column; justify-content:space-between; }
+h3 { font-weight:400; font-size:13px; color:var(--text-main); margin-bottom:6px; text-transform:uppercase; }
+p { font-weight:400; font-size:11px; letter-spacing:0.5px; color:var(--text-dim); text-transform:uppercase; }
+.data-foot { display:flex; justify-content:space-between; align-items:flex-end; width:100%; gap:24px; }
+.date { font-family:var(--font-mono); font-size:10px; letter-spacing:1px; color:var(--text-date); opacity:0.7; }
+.type-tag { font-family:var(--font-mono); font-size:9px; letter-spacing:1px; color:var(--text-dim); opacity:0.6; text-transform:uppercase; }
+.nav-header { font-weight:500; font-size:9px; letter-spacing:0.5px; color:var(--text-date); text-transform:uppercase; }
+.logo { width:25px; height:25px; display:block; }
+/* On a 1080p programme the site's card is scaled as one piece (site proportions kept). */
+.tv { transform-origin:left bottom; }
