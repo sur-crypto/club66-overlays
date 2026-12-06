@@ -18,6 +18,14 @@
 {% set f = form if form else {} %}
 {% set p = prefill %}
 {% from "_forms.html" import error_summary %}
+{% if p and p.event_id == ev.id %}
+<div class="notice" role="status">You're changing your signup for {{ ev.title }}. Everything you entered is filled in below; change what you need and save.
+  <a href="/me">Back to your page</a></div>
+{% elif p %}
+<div class="notice" role="status">Filled in from your last signup ({{ p.stage_name }}). Check it still fits this session, then send.</div>
+{% elif not viewer %}
+<p class="small">Already signed up? <a href="/login">Sign in</a> to see or change your details instead of filling this in again.</p>
+{% endif %}
 <form method="post" action="/join/{{ ev.slug }}#problems" novalidate data-validate>
   {{ error_summary(errors) }}
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -154,7 +162,7 @@
     {% if errors.notes %}<div class="err" id="err-notes">{{ errors.notes }}</div>{% endif %}
   </div>
 
-  <button class="btn" type="submit">{{ 'Save changes' if p else 'Sign up' }}</button>
+  <button class="btn" type="submit">{{ 'Save changes' if p and p.event_id == ev.id else 'Sign up' }}</button>
   <p class="small" style="margin-top:14px">Signing up isn't a booking yet. We'll confirm your slot by email.</p>
 </form>
 <script>
