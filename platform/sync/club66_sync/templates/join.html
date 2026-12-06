@@ -1,9 +1,16 @@
 {% extends "base.html" %}
 {% block title %}{{ "Error: " if errors }}{{ ev.title }} · CLUB66 signup{% endblock %}
 {% block body %}
+<p class="small"><a href="/join">← All sessions open for registration</a></p>
+{% if ev.slug == '2026-12-18' and not ev.description %}
 <span class="label">Online anniversary session</span>
 <h1>{{ ev.title }}</h1>
 <p>CLUB66 turned two in September. We're kicking off our own broadcast platform with an online session, and we'd love you to play.</p>
+{% else %}
+<span class="label">{{ ev.subtitle or ev.series or 'CLUB66 session' }}</span>
+<h1>{{ ev.title }}</h1>
+<p>{{ ev.description or "An online CLUB66 transmission: music and moving image, live. We'd love you to take part." }}</p>
+{% endif %}
 
 <div class="when">
   <div><span class="label">When</span><span class="v">{{ ev.starts_at | pt }}<span class="local" data-utc="{{ ev.starts_at | iso }}"></span></span></div>

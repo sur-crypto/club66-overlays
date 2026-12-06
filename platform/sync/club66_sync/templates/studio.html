@@ -14,6 +14,9 @@
   .ac-n { font-size:max(14px, 2.4cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ac-s { font-size:max(9px, .85cqw); letter-spacing:.4em; text-transform:uppercase; color:rgba(233,228,218,.6); }
   .hist { list-style:none; font-size:var(--t-s); color:var(--ink-2); } .hist li { padding:6px 0; border-bottom:1px solid var(--line); }
+  .regpanel { border-top:1px solid var(--line-2); margin-top:32px; padding-top:4px; max-width:760px; }
+  .regpanel .segs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; } @media (max-width:600px) { .regpanel .segs { grid-template-columns:1fr 1fr; } }
+  .regpanel fieldset { border:0; padding:0; } .interest { margin-top:16px; }
 </style>
 {% endblock %}
 {% block body %}
@@ -93,6 +96,39 @@
     <button class="btn sm" name="action" value="approve">Approve revision {{ current.revision }} for air</button></form>{% endif %}
 </section>
 </div>
+
+<section id="registration" class="regpanel" aria-labelledby="reg-h">
+  <h2 id="reg-h">Registration</h2>
+  {% set listed = ev.registration_state == 'open' and ev.reply_by > now and ev.starts_at > now %}
+  <p class="small">{% if listed %}Listed on <a href="/join" target="_blank" rel="noopener">sync.club66.tv/join ↗</a> and taking registrations at
+    <a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">/join/{{ ev.slug }} ↗</a> until {{ ev.reply_by | day_pt }} (Pacific).
+  {% elif ev.registration_state == 'open' %}Open, but the deadline or the show has passed, so it is not listed and takes no registrations.
+  {% else %}Not listed on /join, and /join/{{ ev.slug }} takes no registrations.{% endif %}
+  {{ nregs }} registered so far. The line-up is never shown publicly.</p>
+  <form method="post" action="/staff/events/{{ ev.slug }}/registration">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <fieldset class="field"><legend class="l">State</legend>
+      <div class="segs">{% for k, label in reg_states %}<label class="choice"><input type="radio" name="state" value="{{ k }}"{{ ' checked' if ev.registration_state == k }}><span>{{ label }}</span></label>{% endfor %}</div>
+    </fieldset>
+    <div class="two">
+      <div class="field"><label class="l" for="rb">Register by (Pacific, end of day)</label><input type="date" id="rb" name="reply_by" value="{{ ev.reply_by | pt_date }}"></div>
+      <div class="field"><label class="l" for="rd">Recorded files due</label><input type="date" id="rd" name="recordings_due" value="{{ ev.recordings_due | pt_date if ev.recordings_due else '' }}"></div>
+    </div>
+    <div class="field"><label class="l" for="dm">Default set length (minutes)</label><input type="number" id="dm" name="default_set_minutes" min="15" max="240" step="5" value="{{ ev.default_set_minutes }}"></div>
+    <fieldset class="field"><legend class="l">Formats offered</legend>
+      <div class="choices">{% for k, label in formats.items() %}<label class="choice"><input type="checkbox" name="formats" value="{{ k }}"{{ ' checked' if not ev.registration_formats or k in ev.registration_formats }}><span>{{ label }}</span></label>{% endfor %}</div>
+    </fieldset>
+    <button class="btn" type="submit">Save registration</button>
+  </form>
+  {% if interest %}
+  <div class="interest">
+    <p class="small">{{ interest.confirmed }} {{ 'person has' if interest.confirmed == 1 else 'people have' }} asked to hear when registration opens
+      ({{ interest.pending }} not confirmed yet){% if interest.sent %}; {{ interest.sent }} already told about this session{% endif %}.</p>
+    {% if listed and interest.confirmed > interest.sent %}
+    <form method="post" action="/staff/events/{{ ev.slug }}/invite-interested"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn sm ghost" type="submit" onclick="return confirm('Email {{ interest.confirmed - interest.sent }} people that {{ ev.title }} is open?')">Tell them this session is open</button></form>{% endif %}
+  </div>{% endif %}
+</section>
 
 <h2>History</h2>
 <ol class="hist">{% for h in ev.history | reverse %}<li><span class="tnum">{{ h.at[:16] | replace('T', ' ') }} UTC</span> · {{ h.by }} · {{ h.what }}</li>{% else %}<li class="small">No changes recorded yet.</li>{% endfor %}</ol>

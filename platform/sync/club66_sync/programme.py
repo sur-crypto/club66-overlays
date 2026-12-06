@@ -177,6 +177,7 @@ def add_programme_routes(app, h) -> None:
             start = next_show(max(last or datetime.now(timezone.utc), datetime.now(timezone.utc)))
             day_end = lambda d: datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=PT)
             slug = start.strftime("%Y-%m-%d")
+            # New editions start with registration unpublished: staff open it in Event Studio when ready.
             c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s) "
                       "ON CONFLICT (slug) DO NOTHING",
                       (slug, title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),

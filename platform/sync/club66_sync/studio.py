@@ -104,7 +104,12 @@ def add_studio_routes(app, h) -> None:
             spec = {**DEFAULT_SPEC, **current["spec"]}
             preview = {"label": spec["card_label"], "sub": fill(spec["sub_line"], ev), "accent": ACCENTS[spec["accent"]],
                        "intermission": fill(spec["intermission"], ev)}
-        return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg,
+            ic = request.app.state.interest_counts(c, ev["id"]) if hasattr(request.app.state, "interest_counts") else None
+            regs = c.execute("SELECT count(*) AS n FROM event_registration WHERE event_id = %s AND status <> 'pending_verification'",
+                             (ev["id"],)).fetchone()["n"]
+        return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs,
+                        reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
+                        now=datetime.now(timezone.utc),
                         accents=ACCENTS, default_spec=DEFAULT_SPEC)
 
     @app.post("/staff/events/{slug}")

@@ -180,6 +180,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     # Query string from the current filters with some values changed (links keep search and filters as they are).
     env.globals["qs"] = lambda keep, **kw: "?" + __import__("urllib.parse").parse.urlencode(
         {k: v for k, v in {**keep, **kw}.items() if v not in ("", None, "all") or k == "view" and v != "all"})
+    env.filters["pt_dom"] = lambda d: d.astimezone(PT).strftime("%-d")
+    env.filters["pt_mon"] = lambda d: d.astimezone(PT).strftime("%a · %B %Y")
     env.filters["pt_date"] = lambda d: d.astimezone(PT).strftime("%Y-%m-%d")
     env.filters["pt_input"] = lambda d: d.astimezone(PT).strftime("%Y-%m-%dT%H:%M") if d else ""
     env.filters["iso"] = lambda d: d.astimezone(timezone.utc).isoformat() if d else ""
@@ -256,7 +258,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
 
     # ------------------------------------------------------------------ notifications
     def notify(c, key: str, kind: str, to: str, subject: str, title: str, paras: list[str],
-               button: tuple[str, str] | None = None, registration_id=None) -> bool:
+               button: tuple[str, str] | None = None, registration_id=None, headers: dict | None = None) -> bool:
         """Send at most once per dedupe key; a failed send may be retried, a sent one never repeats."""
         row = c.execute(
             "INSERT INTO notification (dedupe_key, kind, to_email, registration_id, status) "
@@ -267,7 +269,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             return False                                   # already sent: never twice
         text, html_body = message(title, paras, button)
         try:
-            pid = mailer.send(to, subject, text, html_body)
+            pid = mailer.send(to, subject, text, html_body, headers) if headers else mailer.send(to, subject, text, html_body)
             c.execute("UPDATE notification SET status = 'sent', provider_id = %s, error = NULL, updated_at = now() "
                       "WHERE id = %s", (pid, row["id"]))
             return True
@@ -280,7 +282,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
 
     def open_for_signup(ev) -> bool:
-        return ev["registration_open"] and datetime.now(timezone.utc) <= ev["reply_by"]
+        return ev["registration_open"] and ev.get("registration_state", "open") == "open" and datetime.now(timezone.utc) <= ev["reply_by"]
+
+    def offered_formats(ev) -> dict:
+        """The formats this event takes (staff choose per event; all by default)."""
+        allowed = ev.get("registration_formats") or list(FORMATS)
+        return {k: v for k, v in FORMATS.items() if k in allowed}
 
     # ------------------------------------------------------------------ public pages
     @app.get("/logo.png")
@@ -296,12 +303,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
 
     @app.get("/")
     def home(request: Request):
-        with db() as c:
-            ev = c.execute("SELECT * FROM event WHERE registration_open AND reply_by > now() "
-                           "ORDER BY starts_at LIMIT 1").fetchone()
-        if ev:
-            return RedirectResponse(f"/join/{ev['slug']}", status_code=303)
-        return render(request, "message.html", title="CLUB66", lines=["No transmission is open for signup right now."])
+        return RedirectResponse("/join", status_code=303)      # the permanent registration calendar
 
     @app.get("/join/{slug}")
     def join_form(request: Request, slug: str):
@@ -312,12 +314,17 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             prefill = None
             v = _viewer(request)
             if v and v["kind"] == "artist":
+                # This event's registration, or else the artist's most recent one: one profile reused across events.
                 prefill = c.execute("SELECT * FROM event_registration WHERE event_id = %s AND lower(email) = lower(%s)",
-                                    (ev["id"], v["email"])).fetchone()
+                                    (ev["id"], v["email"])).fetchone() or \
+                    c.execute("SELECT * FROM event_registration WHERE lower(email) = lower(%s) AND status <> 'pending_verification' "
+                              "ORDER BY updated_at DESC NULLS LAST, created_at DESC LIMIT 1", (v["email"],)).fetchone()
         nom = request.query_params.get("n", "")
         form = {"role": "visual", "nominated": nom} if request.query_params.get("as") == "vj" and UUID_RE.fullmatch(nom or "") else \
             ({"role": "visual"} if request.query_params.get("as") == "vj" else {})
-        return render(request, "join.html", ev=ev, formats=FORMATS, durations=DURATIONS, open=open_for_signup(ev),
+        if prefill and prefill["event_id"] != ev["id"] and prefill["format"] not in offered_formats(ev):
+            prefill = {**prefill, "format": None}       # that format is not offered this time
+        return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=open_for_signup(ev),
                       prefill=prefill, errors={}, form=form)
 
     @app.post("/join/{slug}")
@@ -342,7 +349,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             if not ev:
                 return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."])
             if not open_for_signup(ev):
-                return render(request, "join.html", ev=ev, formats=FORMATS, durations=DURATIONS, open=False,
+                return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=False,
                               prefill=None, errors={}, form=form)
             if website:                       # honeypot field, hidden from people
                 return render(request, "check_email.html", ev=ev, email=form["email"])
@@ -355,7 +362,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 errors["city"] = "Keep this under 80 characters."
             if form["social_link"] and (not re.match(r"^https?://", form["social_link"]) or len(form["social_link"]) > 200):
                 errors["social_link"] = "Use a full link starting with https://"
-            if form["format"] not in (VJ_FORMATS if form["role"] == "visual" else MUSIC_FORMATS):
+            if form["format"] not in (VJ_FORMATS if form["role"] == "visual" else MUSIC_FORMATS) or form["format"] not in offered_formats(ev):
                 errors["format"] = "Choose what you'll contribute."
             if form["role"] == "visual":
                 # A VJ contributes picture only: the music questions do not apply to them.
@@ -392,7 +399,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 errors["notes"] = "That's longer than we can take here; keep it brief."
             tzname = form["tz"] if form["tz"] in available_timezones() else None
             if errors:
-                return render(request, "join.html", 422, ev=ev, formats=FORMATS, durations=DURATIONS, open=True,
+                return render(request, "join.html", 422, ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=True,
                               prefill=None, errors=errors, form=form)
             ip = client_ip(request)
             if not (limiter.allow(f"ip:{ip}", *signup_limit) and limiter.allow(f"email:{form['email'].lower()}", 3, 600)):
@@ -843,6 +850,13 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     from .visual_review import add_visual_review_routes
     add_visual_review_routes(app, SimpleNamespace(db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r),
                                                   telemetry=lambda: app.state.fresh_telemetry()))
+
+    # ------------------------------------------------------------------ permanent registration calendar (/join)
+    from .registration import add_registration_routes
+    add_registration_routes(app, SimpleNamespace(
+        db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r), viewer=_viewer, notify=notify,
+        base_url=base_url, secret=link_token or secrets.token_hex(32), limiter=limiter, client_ip=client_ip, formats=FORMATS,
+        pt=PT, fmt_pt=fmt_pt, fmt_day_pt=fmt_day_pt))
 
     # ------------------------------------------------------------------ staff operations: roles, Today, tracker, palette
     from .staff_ops import add_staff_ops_routes
