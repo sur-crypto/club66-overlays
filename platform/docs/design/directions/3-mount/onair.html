@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>3 · Mount · On air</title>
+<link rel="stylesheet" href="../identity.css">
+<style>
+  /* Direction 3 · MOUNT — the picture is hung like a work: a hairline mount inside the frame, the mark in its corner,
+     credits as a wall label. The artists' image stays whole; CLUB66 is the frame around it, not a layer on top. */
+  body { width:1920px; height:1080px; overflow:hidden; background:url('../media/still-tide.jpg') center/cover; position:relative; }
+  .mount { position:absolute; inset:48px 64px; border:1px solid var(--rule); }
+  .wm { position:absolute; right:88px; top:72px; width:34px; opacity:.85; }
+  .label { position:absolute; left:64px; bottom:48px; transform:translateY(100%); }
+  .label { transform:none; left:88px; bottom:72px; background:rgba(6,6,6,.82); padding:18px 26px 18px 22px; border-left:1px solid var(--rule);
+           display:grid; grid-template-columns:auto auto; gap:10px 22px; align-items:baseline; }
+  .label .name { font-size:22px; } .label .micro { justify-self:start; }
+  .label .foot { grid-column:1 / -1; margin-top:6px; }
+</style></head><body>
+<div class="mount"></div>
+<img class="wm" src="../media/wordmark.png" alt="CLUB66">
+<div class="label" role="img" aria-label="Aïsha Devi, sound. Lumen, picture.">
+  <span class="name">Aïsha Devi</span><span class="micro">Sound</span>
+  <span class="name">Lumen</span><span class="micro">Picture</span>
+  <span class="micro foot">Two Years &nbsp;·&nbsp; Club66 &nbsp;·&nbsp; 18.12.2026</span>
+</div>
+</body></html>

@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>1 · Card · On air</title>
+<link rel="stylesheet" href="../identity.css">
+<style>
+  /* Direction 1 · CARD — the approved lower-third card, extended to credit sound and picture separately. */
+  body { width:1920px; height:1080px; overflow:hidden; background:url('../media/still-tide.jpg') center/cover; position:relative; }
+  .shade { position:absolute; inset:0; background:radial-gradient(ellipse at 0% 100%, rgba(0,0,0,.52) 0%, transparent 48%); }
+  .card { position:absolute; left:80px; bottom:72px; display:flex; align-items:stretch; }
+  .logo { background:var(--ground); padding:18px 20px; display:flex; align-items:center; border-right:1px solid var(--rule-2); }
+  .logo img { width:36px; opacity:.8; }
+  .body { background:var(--ground); padding:20px 34px 20px 24px; display:flex; flex-direction:column; gap:9px; border-left:1px solid var(--rule); }
+  .now { font-size:8.5px; letter-spacing:.55em; opacity:.92; }
+  .credit { display:flex; align-items:baseline; gap:18px; }
+  .credit .name { font-size:30px; }
+  .credit.v .name { font-size:20px; color:var(--ink-2); }
+  .credit .micro { width:64px; }
+</style></head><body>
+<div class="shade"></div>
+<div class="card" role="img" aria-label="Now playing: Aïsha Devi, sound. Lumen, picture.">
+  <div class="logo"><img class="wm" src="../media/wordmark.png" alt=""></div>
+  <div class="body">
+    <span class="micro now">Now playing</span>
+    <div class="credit"><span class="micro">Sound</span><span class="name">Aïsha Devi</span></div>
+    <div class="credit v"><span class="micro">Picture</span><span class="name">Lumen</span></div>
+    <span class="micro">Club66 &nbsp;·&nbsp; Two Years &nbsp;·&nbsp; 18 Dec 2026</span>
+  </div>
+</div>
+</body></html>

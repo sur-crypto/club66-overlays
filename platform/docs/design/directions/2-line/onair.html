@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>2 · Line · On air</title>
+<link rel="stylesheet" href="../identity.css">
+<style>
+  /* Direction 2 · LINE — the evening as one hairline. The programme is a line across the foot of the frame;
+     where we are is a point on it; credits sit on the line like captions. No panels. */
+  body { width:1920px; height:1080px; overflow:hidden; background:url('../media/still-tide.jpg') center/cover; position:relative; }
+  .shade { position:absolute; left:0; right:0; bottom:0; height:300px; background:linear-gradient(to top, rgba(6,6,6,.72), transparent); }
+  .wm { position:absolute; left:80px; bottom:52px; width:30px; opacity:.85; }
+  .line { position:absolute; left:136px; right:80px; bottom:66px; height:1px; background:var(--rule); }
+  .line i { position:absolute; top:-4px; width:1px; height:9px; background:var(--ink-3); }
+  .line b { position:absolute; top:-3px; width:7px; height:7px; border-radius:50%; background:var(--ink); left:38.3%; }
+  .line .done { position:absolute; left:0; top:0; height:1px; width:38.3%; background:var(--ink-2); }
+  .cap { position:absolute; bottom:90px; display:flex; flex-direction:column; gap:10px; }
+  .cap .name { font-size:26px; } .cap.v .name { font-size:18px; color:var(--ink-2); }
+  .next { position:absolute; right:80px; bottom:90px; text-align:right; display:flex; flex-direction:column; gap:10px; }
+  .next .name { font-size:14px; color:var(--ink-2); letter-spacing:.3em; }
+  .times { position:absolute; left:136px; right:80px; bottom:40px; }
+  .times span { position:absolute; transform:translateX(-50%); font-size:8.5px; letter-spacing:.3em; color:var(--ink-3); }
+</style></head><body>
+<div class="shade"></div>
+<img class="wm" src="../media/wordmark.png" alt="CLUB66">
+<div class="cap" style="left:136px"><span class="micro">Sound</span><span class="name">Aïsha Devi</span></div>
+<div class="cap v" style="left:560px"><span class="micro">Picture</span><span class="name">Lumen</span></div>
+<div class="next"><span class="micro">Next · 20.30 · Picture</span><span class="name">Studio Ojo de Agua</span></div>
+<div class="line"><div class="done"></div><i style="left:0"></i><i style="left:26.1%"></i><i style="left:39.1%"></i><i style="left:52.2%"></i><i style="left:100%"></i><b></b></div>
+<div class="times tnum"><span style="left:0">19.00</span><span style="left:26.1%">20.00</span><span style="left:39.1%">20.30</span><span style="left:52.2%">21.00</span><span style="left:100%">22.35</span></div>
+</body></html>
