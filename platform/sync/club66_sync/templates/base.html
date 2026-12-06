@@ -70,6 +70,77 @@
   .vj .field:last-child { margin-bottom:0; }
   .hp { position:absolute; left:-10000px; width:1px; height:1px; overflow:hidden; }
 </style>
+<style>
+  .errsum { border:2px solid var(--red); background:rgba(229,72,77,.08); padding:16px 18px; margin:0 0 26px; outline:none; }
+  .errsum:focus { box-shadow:0 0 0 3px rgba(229,72,77,.35); }
+  .errsum h2 { margin:0 0 8px; color:var(--ink); letter-spacing:.08em; font-size:var(--t-s); }
+  .errsum ul { margin:0 0 0 18px; padding:0; } .errsum li { margin:4px 0; } .errsum a { color:#f2b8ba; }
+  .err::before { content:"\26A0\FE0E  "; }
+  [aria-invalid="true"] { border-bottom-color:var(--red) !important; }
+  .field.has-err .choice { border-color:rgba(229,72,77,.5); }
+</style>
+<script>
+// Shared form feedback: an error summary that is always seen, errors tied to their fields, and the same checks
+// in the browser before sending (the server still checks everything).
+document.addEventListener('DOMContentLoaded', function () {
+  function visible(el) { return !el.closest('[hidden]') && !el.disabled; }
+  function mark(form) {
+    form.querySelectorAll('.err[id^="err-"]').forEach(function (e) {
+      var field = e.closest('.field') || e.parentElement; field.classList.add('has-err');
+      field.querySelectorAll('input:not([type=hidden]), select, textarea').forEach(function (i) {
+        i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', e.id);
+      });
+    });
+  }
+  function errorAt(el, key, msg) {
+    var id = 'err-' + key, e = document.getElementById(id);
+    if (!e) { e = document.createElement('div'); e.className = 'err'; e.id = id;
+              var field = el.closest('.field') || el.parentElement; field.appendChild(e); }
+    e.textContent = msg; return e;
+  }
+  document.querySelectorAll('form[data-validate]').forEach(function (form) {
+    mark(form);
+    var sum = form.querySelector('#problems');
+    if (sum && !sum.hidden) {                                   // server found problems: take the person to them
+      if (!document.title.startsWith('Error: ')) document.title = 'Error: ' + document.title;
+      sum.scrollIntoView({ block: 'start' }); sum.focus({ preventScroll: true });
+    }
+    form.addEventListener('submit', function (ev) {
+      var problems = [], seen = {};
+      form.querySelectorAll('[required], [data-group-required]').forEach(function (el) {
+        if (!visible(el)) return;
+        var key = el.getAttribute('data-err') || el.name, bad;
+        if (seen[key]) return;
+        if (el.hasAttribute('data-group-required')) {
+          bad = !Array.prototype.some.call(form.querySelectorAll('[name="' + el.name + '"]'), function (r) { return r.checked && visible(r); });
+        } else if (el.type === 'checkbox') { bad = !el.checked; }
+        else if (el.type === 'email') { bad = !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(el.value.trim()); }
+        else { bad = !el.value.trim(); }
+        if (bad) { seen[key] = 1; problems.push([key, el.getAttribute('data-msg') || 'Please fill this in.', el]); }
+      });
+      if (!problems.length || !sum) return;
+      ev.preventDefault();
+      form.querySelectorAll('.err[id^="err-"]').forEach(function (e) { e.remove(); });
+      form.querySelectorAll('[aria-invalid]').forEach(function (e) { e.removeAttribute('aria-invalid'); });
+      form.querySelectorAll('.has-err').forEach(function (e) { e.classList.remove('has-err'); });
+      var ul = sum.querySelector('ul'); ul.textContent = '';
+      problems.forEach(function (p) {
+        errorAt(p[2], p[0], p[1]);
+        var li = document.createElement('li'), a = document.createElement('a');
+        a.href = '#err-' + p[0]; a.textContent = p[1]; li.appendChild(a); ul.appendChild(li);
+      });
+      sum.querySelector('h2').textContent = 'Please fix ' + problems.length + ' thing' + (problems.length > 1 ? 's' : '') + ' before sending';
+      sum.hidden = false; mark(form);
+      sum.scrollIntoView({ block: 'start' }); sum.focus({ preventScroll: true });
+    });
+    form.addEventListener('input', function (ev) {          // a fixed answer clears its own message
+      var key = ev.target.getAttribute('data-err') || ev.target.name, e = document.getElementById('err-' + key);
+      if (e && (ev.target.value || ev.target.checked)) { e.remove(); ev.target.removeAttribute('aria-invalid');
+        var f = ev.target.closest('.has-err'); if (f) f.classList.remove('has-err'); }
+    });
+  });
+});
+</script>
 {% block head %}{% endblock %}
 </head>
 <body>

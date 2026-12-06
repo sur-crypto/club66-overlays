@@ -1,0 +1,9 @@
+{# Shared form feedback (design foundations). errors: {field: message} in form order. #}
+{% macro error_summary(errors) %}
+{% if errors %}
+<div class="errsum" id="problems" role="alert" tabindex="-1">
+  <h2>Please fix {{ errors | length }} thing{{ 's' if errors | length != 1 }} before sending</h2>
+  <ul>{% for key, msg in errors.items() %}<li><a href="#err-{{ key }}">{{ msg }}</a></li>{% endfor %}</ul>
+</div>
+{% else %}<div class="errsum" id="problems" role="alert" tabindex="-1" hidden><h2></h2><ul></ul></div>{% endif %}
+{% endmacro %}

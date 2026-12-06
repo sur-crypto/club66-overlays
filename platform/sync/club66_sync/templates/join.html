@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ ev.title }} · CLUB66 signup{% endblock %}
+{% block title %}{{ "Error: " if errors }}{{ ev.title }} · CLUB66 signup{% endblock %}
 {% block body %}
 <span class="label">Online anniversary session</span>
 <h1>{{ ev.title }}</h1>
@@ -17,7 +17,9 @@
 {% else %}
 {% set f = form if form else {} %}
 {% set p = prefill %}
-<form method="post" action="/join/{{ ev.slug }}" novalidate>
+{% from "_forms.html" import error_summary %}
+<form method="post" action="/join/{{ ev.slug }}#problems" novalidate data-validate>
+  {{ error_summary(errors) }}
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="tz" value="{{ f.tz or (p.timezone if p else '') }}">
   <input type="hidden" name="nominated" value="{{ f.nominated or '' }}">
@@ -34,17 +36,17 @@
 
   <div class="field">
     <label class="l" for="stage_name">Name on screen</label>
-    <input id="stage_name" name="stage_name" type="text" maxlength="80" autocomplete="nickname" required
+    <input id="stage_name" name="stage_name" type="text" maxlength="80" autocomplete="nickname" required data-msg="Enter the name you want on screen."
            value="{{ f.stage_name or (p.stage_name if p else '') }}">
-    {% if errors.stage_name %}<div class="err">{{ errors.stage_name }}</div>{% endif %}
+    {% if errors.stage_name %}<div class="err" id="err-stage_name">{{ errors.stage_name }}</div>{% endif %}
   </div>
 
   <div class="field">
     <label class="l" for="email">Email</label>
-    <input id="email" name="email" type="email" autocomplete="email" required inputmode="email"
+    <input id="email" name="email" type="email" autocomplete="email" required inputmode="email" data-msg="Enter a valid email address."
            value="{{ f.email or (p.email if p else '') }}" {% if p %}readonly{% endif %}>
     <div class="hint">We'll send a link to confirm it's you. No password needed.</div>
-    {% if errors.email %}<div class="err">{{ errors.email }}</div>{% endif %}
+    {% if errors.email %}<div class="err" id="err-email">{{ errors.email }}</div>{% endif %}
   </div>
 
   <div class="field">
@@ -52,7 +54,7 @@
     <input id="city" name="city" type="text" maxlength="80" autocomplete="address-level2"
            value="{{ f.city or (p.city if p else '') }}">
     <div class="hint">So we can show times in your time zone.</div>
-    {% if errors.city %}<div class="err">{{ errors.city }}</div>{% endif %}
+    {% if errors.city %}<div class="err" id="err-city">{{ errors.city }}</div>{% endif %}
   </div>
 
   <div class="field">
@@ -60,12 +62,12 @@
     {% set cur = f.format or (p.format if p else '') %}
     <div class="choices">
       {% for key, text in formats.items() %}
-      <label class="choice" data-role="{{ 'visual' if key in vj_formats else 'music' }}"><input type="radio" name="format" value="{{ key }}" {% if cur == key %}checked{% endif %}><span>{{ text }}</span></label>
+      <label class="choice" data-role="{{ 'visual' if key in vj_formats else 'music' }}"><input type="radio" name="format" value="{{ key }}" {% if cur == key %}checked{% endif %} data-group-required data-err="format" data-msg="Choose what you'll contribute."><span>{{ text }}</span></label>
       {% endfor %}
     </div>
     <div class="hint">Submit once; we take care of where it's shown. Recorded material should be your own or cleared for you to share.</div>
     <div class="hint" data-role="visual">VJ feeds are picture only: any sound you send is dropped, and the music comes from the artist on air.</div>
-    {% if errors.format %}<div class="err">{{ errors.format }}</div>{% endif %}
+    {% if errors.format %}<div class="err" id="err-format">{{ errors.format }}</div>{% endif %}
   </div>
 
   <div data-role="visual">
@@ -74,18 +76,18 @@
     <input id="reel_link" name="reel_link" type="url" maxlength="200" placeholder="https://"
            value="{{ f.reel_link or (p.reel_link if p and p.reel_link else '') }}">
     <div class="hint">Vimeo, YouTube, Instagram or your site: something that shows your style.</div>
-    {% if errors.reel_link %}<div class="err">{{ errors.reel_link }}</div>{% endif %}
+    {% if errors.reel_link %}<div class="err" id="err-reel_link">{{ errors.reel_link }}</div>{% endif %}
   </div>
   <div class="field">
     <label class="l" for="visual_tools">Tools <span class="small">(optional)</span></label>
     <input id="visual_tools" name="visual_tools" type="text" maxlength="200" placeholder="e.g. Resolume, TouchDesigner, analogue"
            value="{{ f.visual_tools or (p.visual_tools if p and p.visual_tools else '') }}">
-    {% if errors.visual_tools %}<div class="err">{{ errors.visual_tools }}</div>{% endif %}
+    {% if errors.visual_tools %}<div class="err" id="err-visual_tools">{{ errors.visual_tools }}</div>{% endif %}
   </div>
   <div class="field">
-    <label class="choice"><input type="checkbox" name="rights_ok" value="1" {% if f.rights_ok or (p and p.visual_rights_ok_at) %}checked{% endif %}>
+    <label class="choice"><input type="checkbox" name="rights_ok" value="1" {% if f.rights_ok or (p and p.visual_rights_ok_at) %}checked{% endif %} required data-err="rights_ok" data-msg="We can only show imagery you made or are cleared to use.">
       <span>Everything I show is my own work or I'm cleared to use it (no film clips, logos or other people's footage without permission).</span></label>
-    {% if errors.rights_ok %}<div class="err">{{ errors.rights_ok }}</div>{% endif %}
+    {% if errors.rights_ok %}<div class="err" id="err-rights_ok">{{ errors.rights_ok }}</div>{% endif %}
   </div>
   </div>
 
@@ -95,7 +97,7 @@
     <input id="genres" name="genres" type="text" maxlength="400" placeholder="in your own words, separated by commas"
            value="{{ curg }}">
     <div class="hint">Anything goes. It helps us match music and visuals; it never limits who plays.</div>
-    {% if errors.genres %}<div class="err">{{ errors.genres }}</div>{% endif %}
+    {% if errors.genres %}<div class="err" id="err-genres">{{ errors.genres }}</div>{% endif %}
   </div>
 
   <div class="field" data-role="music">
@@ -110,17 +112,17 @@
       <div class="field">
         <label class="l" for="vj_name">VJ's name <span class="small">(optional)</span></label>
         <input id="vj_name" name="vj_name" type="text" maxlength="80" value="{{ f.vj_name or (p.vj_name if p and p.vj_name else '') }}">
-        {% if errors.vj_name %}<div class="err">{{ errors.vj_name }}</div>{% endif %}
+        {% if errors.vj_name %}<div class="err" id="err-vj_name">{{ errors.vj_name }}</div>{% endif %}
       </div>
       <div class="field">
         <label class="l" for="vj_email">VJ's email <span class="small">(optional)</span></label>
         <input id="vj_email" name="vj_email" type="email" maxlength="254" inputmode="email"
                value="{{ f.vj_email or (p.vj_email if p and p.vj_email else '') }}">
         <div class="hint">We'll get in touch with them separately to set things up.</div>
-        {% if errors.vj_email %}<div class="err">{{ errors.vj_email }}</div>{% endif %}
+        {% if errors.vj_email %}<div class="err" id="err-vj_email">{{ errors.vj_email }}</div>{% endif %}
       </div>
     </div>
-    {% if errors.visuals %}<div class="err">{{ errors.visuals }}</div>{% endif %}
+    {% if errors.visuals %}<div class="err" id="err-visuals">{{ errors.visuals }}</div>{% endif %}
   </div>
 
   <div class="field">
@@ -129,7 +131,7 @@
     <select id="requested_minutes" name="requested_minutes">
       {% for m in durations %}<option value="{{ m }}" {% if curm == m|string %}selected{% endif %}>{{ m }} minutes</option>{% endfor %}
     </select>
-    {% if errors.requested_minutes %}<div class="err">{{ errors.requested_minutes }}</div>{% endif %}
+    {% if errors.requested_minutes %}<div class="err" id="err-requested_minutes">{{ errors.requested_minutes }}</div>{% endif %}
   </div>
 
   <div class="field">
@@ -137,7 +139,7 @@
     <input id="social_link" name="social_link" type="url" maxlength="200" placeholder="https://"
            value="{{ f.social_link or (p.social_link if p else '') }}">
     <div class="hint">Instagram, SoundCloud, Mixcloud or your site.</div>
-    {% if errors.social_link %}<div class="err">{{ errors.social_link }}</div>{% endif %}
+    {% if errors.social_link %}<div class="err" id="err-social_link">{{ errors.social_link }}</div>{% endif %}
   </div>
 
   <div class="field">
@@ -149,7 +151,7 @@
   <div class="field">
     <label class="l" for="notes">Anything else <span class="small">(optional)</span></label>
     <textarea id="notes" name="notes" maxlength="1000">{{ f.notes or (p.notes if p else '') }}</textarea>
-    {% if errors.notes %}<div class="err">{{ errors.notes }}</div>{% endif %}
+    {% if errors.notes %}<div class="err" id="err-notes">{{ errors.notes }}</div>{% endif %}
   </div>
 
   <button class="btn" type="submit">{{ 'Save changes' if p else 'Sign up' }}</button>
