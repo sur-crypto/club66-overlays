@@ -1495,3 +1495,32 @@ def test_portal_ships_its_own_typeface(env):
     f = client.get("/fonts/inter-latin-400-normal.woff2")
     assert f.status_code == 200 and f.content[:4] == b"wOF2" and "max-age" in f.headers["cache-control"]
     assert client.get("/fonts/../app.py").status_code == 404 and client.get("/fonts/LICENSE-inter.txt").status_code == 404
+
+
+def test_event_studio_graphics_take_and_rollback(env):
+    client, outbox, pg = env
+    s = _staff_client(client.app, outbox, STAFF)
+    tok = csrf(s, "/staff/events/2026-12-18")
+    s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "name": "Two Years", "card_label": "Now playing",
+                                     "sub_line": "First", "intermission": "Back soon", "accent": "ink", "auto_card_s": "20"})
+    pid = str(rows(pg, "SELECT id FROM graphics_package")[0]["id"])
+    for rev, sub in ((1, None), (2, "Second")):
+        if sub:
+            s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "card_label": "Now playing",
+                                             "sub_line": sub, "intermission": "Back soon", "accent": "ink", "auto_card_s": "20"})
+        s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": str(rev), "action": "approve"})
+    s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": "2", "action": "take"})
+    assert rows(pg, "SELECT graphics_revision FROM event WHERE slug = '2026-12-18'")[0]["graphics_revision"] == 2
+    page = s.get("/staff/events/2026-12-18").text
+    assert "Roll back to r1" in page and "Chosen" in page
+    r = s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": "1", "action": "take"},
+               follow_redirects=False)
+    assert "rolled+back" in r.headers["location"].replace("%20", "+") or "rolled back" in r.headers["location"]
+    assert rows(pg, "SELECT graphics_revision FROM event WHERE slug = '2026-12-18'")[0]["graphics_revision"] == 1
+    hist = rows(pg, "SELECT history FROM event WHERE slug = '2026-12-18'")[0]["history"]
+    assert any("rolled back to revision 1" in (h.get("what") or "") for h in hist)
+    # An unapproved revision can never be taken.
+    s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "card_label": "x", "sub_line": "Third",
+                                     "intermission": "y", "accent": "ink", "auto_card_s": "20"})
+    s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": "3", "action": "take"})
+    assert rows(pg, "SELECT graphics_revision FROM event WHERE slug = '2026-12-18'")[0]["graphics_revision"] == 1

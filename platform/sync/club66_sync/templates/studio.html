@@ -14,6 +14,9 @@
   .ac-n { font-size:max(14px, 2.4cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ac-s { font-size:max(9px, .85cqw); letter-spacing:.4em; text-transform:uppercase; color:rgba(233,228,218,.6); }
   .hist { list-style:none; font-size:var(--t-s); color:var(--ink-2); } .hist li { padding:6px 0; border-bottom:1px solid var(--line); }
+  .revs { margin-top:18px; } .revlist { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
+  .revlist li { display:grid; grid-template-columns:40px 1fr auto auto; gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .revlist li.pinned { color:var(--ink); } .revlist .rv-d { display:grid; } .revlist form { margin:0; }
   .regpanel { border-top:1px solid var(--line-2); margin-top:32px; padding-top:4px; max-width:760px; }
   .regpanel .segs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; } @media (max-width:600px) { .regpanel .segs { grid-template-columns:1fr 1fr; } }
   .regpanel fieldset { border:0; padding:0; }
@@ -95,6 +98,28 @@
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
     <input type="hidden" name="package_id" value="{{ current.id }}"><input type="hidden" name="revision" value="{{ current.revision }}">
     <button class="btn sm" name="action" value="approve">Approve revision {{ current.revision }} for air</button></form>{% endif %}
+  {% if ev.graphics_package_id %}
+  <div class="revs" aria-labelledby="revs-h">
+    <h3 id="revs-h" class="label">Revisions · take or roll back</h3>
+    <p class="small">{% if not engine %}The engine isn't reporting (normal between shows): what you take here is used when it starts.
+      {% elif on_air_rev %}On air now: revision {{ on_air_rev[1] }}, as the engine reports it.{% else %}The engine is using the station default (the show is more than two hours away, or not approved).{% endif %}</p>
+    <ol class="revlist">
+    {% for p in pkgs if p.id == ev.graphics_package_id %}
+      <li class="{{ 'pinned' if p.revision == ev.graphics_revision }}">
+        <span class="tm">r{{ p.revision }}</span>
+        <span class="rv-d">{{ p.spec.card_label or 'Now playing' }} · {{ (p.spec.sub_line or '')[:48] }}
+          <span class="small">{{ 'approved by ' ~ p.approved_by if p.approved_at else 'not approved' }}</span></span>
+        <span class="rv-s">{% if on_air_rev and on_air_rev[1] == p.revision and on_air_rev[0] == ev.graphics_package_id | string %}<span class="status s-confirmed"><span class="dot"></span>On air</span>
+          {% elif p.revision == ev.graphics_revision %}<span class="status">Chosen</span>{% endif %}</span>
+        {% if p.approved_at and p.revision != ev.graphics_revision %}
+        <form method="post" action="/staff/graphics"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
+          <input type="hidden" name="package_id" value="{{ p.id }}"><input type="hidden" name="revision" value="{{ p.revision }}">
+          <button class="btn sm ghost" name="action" value="take">{{ 'Roll back to r' ~ p.revision if p.revision < (ev.graphics_revision or 0) else 'Take r' ~ p.revision }}</button></form>{% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+  </div>
+  {% endif %}
 </section>
 </div>
 

@@ -107,7 +107,14 @@ def add_studio_routes(app, h) -> None:
             spec = {**DEFAULT_SPEC, **current["spec"]}
             preview = {"label": spec["card_label"], "sub": fill(spec["sub_line"], ev), "accent": ACCENTS[spec["accent"]],
                        "intermission": fill(spec["intermission"], ev)}
+        t = request.app.state.fresh_telemetry() if hasattr(request.app.state, "fresh_telemetry") else None
+        on_air = (t or {}).get("package") or None       # what the engine reports it is drawing with: {"id": "pkg:rev:eventrev"}
+        on_air_rev = None
+        if on_air and on_air.get("id"):
+            pid, _, rest = on_air["id"].partition(":")
+            on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
         return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs,
+                        engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
                         now=datetime.now(timezone.utc),
                         accents=ACCENTS, default_spec=DEFAULT_SPEC)
@@ -197,6 +204,17 @@ def add_studio_routes(app, h) -> None:
             return RedirectResponse("/login?staff_login=true", status_code=303)
         ret = (lambda m: back(event, m)) if event else (lambda m: RedirectResponse("/staff/programme", status_code=303))
         with h.db() as c:
+            if action == "take" and UUID.fullmatch(package_id) and revision.isdigit() and event:
+                # Take an approved revision for the event: the newest goes on air, an older one is a rollback.
+                ok_rev = c.execute("SELECT revision FROM graphics_revision WHERE package_id = %s AND revision = %s AND approved_at IS NOT NULL",
+                                   (package_id, int(revision))).fetchone()
+                ev = c.execute("SELECT id, graphics_package_id, graphics_revision FROM event WHERE slug = %s", (event,)).fetchone()
+                if not ok_rev or not ev:
+                    return ret("Only an approved revision can be taken.")
+                older = str(ev["graphics_package_id"]) == package_id and ev["graphics_revision"] and int(revision) < ev["graphics_revision"]
+                c.execute("UPDATE event SET graphics_package_id = %s, graphics_revision = %s WHERE id = %s", (package_id, int(revision), ev["id"]))
+                log(c, ev["id"], v["email"], f"graphics {'rolled back to' if older else 'took'} revision {revision}")
+                return ret(f"Graphics {'rolled back to' if older else 'set to'} revision {revision}. The engine picks it up within seconds when the show is within two hours.")
             if action == "approve" and UUID.fullmatch(package_id) and revision.isdigit():
                 c.execute("UPDATE graphics_revision SET approved_by=%s, approved_at=now() WHERE package_id=%s AND revision=%s "
                           "AND approved_at IS NULL", (v["email"], package_id, int(revision)))
