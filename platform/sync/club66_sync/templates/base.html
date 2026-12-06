@@ -107,6 +107,11 @@
   .staffnav { display:flex; align-items:stretch; margin:-18px 0 30px; border-bottom:1px solid var(--line-2); position:relative; }
   .staffnav .main { display:flex; gap:4px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; flex:1; min-width:0; }
   .staffnav .main::-webkit-scrollbar { display:none; }
+  /* External-link mark: drawn, in the text colour (a ↗ character turns into an emoji on iPhones). */
+  .ext::after { content:""; display:inline-block; width:.62em; height:.62em; margin-left:.32em; vertical-align:.06em; background:currentColor;
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3 1h6v6M9 1L1 9' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat;
+            mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3 1h6v6M9 1L1 9' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .staffnav .main.scrolls { -webkit-mask-image:linear-gradient(90deg, #000 85%, transparent); mask-image:linear-gradient(90deg, #000 85%, transparent); }
   .staffnav a, .staffnav summary, .staffnav .find { flex:none; display:inline-flex; align-items:center; min-height:44px; padding:0 12px;
                 font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2);
@@ -121,7 +126,20 @@
   .staffnav .menu a:hover { background:#1a1a1a; color:var(--ink); }
   .staffnav .find { background:none; border:0; border-bottom:2px solid transparent; font:inherit; font-size:var(--t-xs); cursor:pointer; gap:8px; }
   .staffnav .find kbd { font:11px/1 monospace; letter-spacing:0; border:1px solid var(--line-2); padding:3px 5px; color:var(--ink-3); }
-  @media (max-width:640px) { .staffnav .find kbd { display:none; } }
+  .staffnav .pmenu { display:none; }
+  .staffnav .chev { display:inline-block; width:7px; height:7px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
+                    transform:rotate(45deg) translateY(-3px); margin-left:10px; }
+  .staffnav details[open] .chev { transform:rotate(225deg) translate(-2px, -1px); }
+  /* Phones: one menu named after the page you're on, instead of a strip that hides most pages off the edge. */
+  @media (max-width:640px) {
+    .staffnav .find kbd { display:none; }
+    .staffnav .main, .staffnav .mored { display:none; }
+    .staffnav .pmenu { display:block; flex:1; }
+    .staffnav .pmenu summary { color:var(--ink); border-bottom-color:var(--ink); }
+    .staffnav .pmenu .menu { left:0; right:auto; min-width:240px; }
+    .staffnav .pmenu .menu a { min-height:48px; padding:0 18px; font-size:13px; }
+    .staffnav .pmenu .menu a[aria-current] { box-shadow:inset 3px 0 0 var(--ink); }
+  }
   dialog.pal { width:min(640px, calc(100vw - 24px)); margin:12vh auto 0; padding:0; background:#101010; color:var(--ink); border:1px solid var(--line-2); }
   dialog.pal::backdrop { background:rgba(0,0,0,.6); }
   dialog.pal input { border:0; border-bottom:1px solid var(--line-2); min-height:56px; font-size:18px; }
@@ -239,7 +257,10 @@ document.addEventListener('DOMContentLoaded', function () {
   {% macro cur(href) %}{% if path == href or (href not in ('/staff', '/staff/today') and path.startswith(href)) or (href == '/staff' and (path.startswith('/staff/events') or path.startswith('/staff/archive'))) %} aria-current="page"{% endif %}{% endmacro %}
   <nav class="staffnav" aria-label="Staff">
     <div class="main">{% for href, label in nav.main %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div>
-    {% if nav.more %}<details><summary>More</summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
+    {% set ns = namespace(cur='Menu') %}{% for href, label in nav.main + nav.more %}{% if cur(href) | trim %}{% set ns.cur = label %}{% endif %}{% endfor %}
+    <details class="pmenu"><summary aria-label="Staff pages, now on {{ ns.cur }}"><span>{{ ns.cur }}</span><i class="chev" aria-hidden="true"></i></summary>
+      <div class="menu">{% for href, label in nav.main + nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>
+    {% if nav.more %}<details class="mored"><summary>More</summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
     <button class="find" type="button" id="pal-open" aria-haspopup="dialog">Find <kbd>Ctrl K</kbd></button>
     <a href="/staff/emergency" class="em"{% if path == '/staff/emergency' %} aria-current="page"{% endif %}>Emergency</a>
   </nav>

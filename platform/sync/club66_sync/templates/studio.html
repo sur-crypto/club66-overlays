@@ -100,8 +100,8 @@
 <section id="registration" class="regpanel" aria-labelledby="reg-h">
   <h2 id="reg-h">Registration</h2>
   {% set listed = ev.registration_state == 'open' and ev.reply_by > now and ev.starts_at > now %}
-  <p class="small">{% if listed %}Listed on <a href="/join" target="_blank" rel="noopener">sync.club66.tv/join ↗</a> and taking registrations at
-    <a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">/join/{{ ev.slug }} ↗</a> until {{ ev.reply_by | day_pt }} (Pacific).
+  <p class="small">{% if listed %}Listed on <a href="/join" target="_blank" rel="noopener">sync.club66.tv/join<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> and taking registrations at
+    <a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">/join/{{ ev.slug }}<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> until {{ ev.reply_by | day_pt }} (Pacific).
   {% elif ev.registration_state == 'open' %}Open, but the deadline or the show has passed, so it is not listed and takes no registrations.
   {% else %}Not listed on /join, and /join/{{ ev.slug }} takes no registrations.{% endif %}
   {{ nregs }} registered so far. The line-up is never shown publicly.</p>
