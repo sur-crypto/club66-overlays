@@ -168,6 +168,12 @@ def test_eligibility_fails_closed(lib, tmp_path):
     assert L.eligible("unknown", NOW) == {}             # unknown destination: nothing
 
 
+def test_two_destinations_need_rights_for_both(lib, tmp_path):
+    L = lib({"twitch": asset("twitch", tmp_path), "both": asset("both", tmp_path, destinations=["twitch", "mixcloud"])})
+    assert set(L.eligible("twitch+mixcloud", NOW)) == {"both"}
+    assert L.assets["twitch"].eligibility("twitch+mixcloud", NOW) == "not cleared for mixcloud"
+
+
 def test_broken_manifest_empties_the_pool(tmp_path):
     p = tmp_path / "library.json"
     p.write_text("{not json")

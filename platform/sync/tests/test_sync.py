@@ -1015,6 +1015,11 @@ def test_station_state_follows_the_engine_not_the_clock(lenv):
     assert st()["state"] == "interrupted"
     telemetry(client, {**on, "on_air": {**on["on_air"], "stopped": True}})
     assert st()["live"] is False
+    # Two destinations: Twitch on a private test, Mixcloud connected and public -> live; Mixcloud switched off -> not.
+    telemetry(client, {**on, "output": {"state": "connected"}, "outputs": [{"id": "twitch"}, {"id": "mixcloud"}], "public_output": True})
+    assert st()["live"] is True
+    telemetry(client, {**on, "outputs": [{"id": "twitch"}, {"id": "mixcloud", "off": True}], "public_output": False})
+    assert st()["live"] is False
     telemetry(client, on)
     client.app.state.live["at"] = time.time() - 30                                  # reports went stale
     assert st()["state"] == "interrupted" and st()["now"] == {"music": None, "visual": None}

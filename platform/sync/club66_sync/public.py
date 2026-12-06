@@ -47,7 +47,9 @@ def event_public(ev) -> dict:
 def station_state(t: dict | None, t_age: float | None, now_ev, next_ev, last_ev, now: datetime) -> dict:
     out = t and t.get("output") or {}
     on_air = t or {}
-    live = bool(t and out.get("state") == "connected" and t.get("public_output") and not (on_air.get("on_air") or {}).get("stopped"))
+    # An engine with several destinations reports public_output only while a public one is connected.
+    sending = "outputs" in (t or {}) or out.get("state") == "connected"
+    live = bool(t and sending and t.get("public_output") and not (on_air.get("on_air") or {}).get("stopped"))
     if live:
         state = "live"
     elif now_ev and (now < now_ev["starts_at"] + timedelta(minutes=15)):

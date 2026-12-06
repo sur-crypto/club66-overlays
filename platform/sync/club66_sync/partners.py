@@ -96,7 +96,7 @@ def eligible(c, surface: str, now: datetime | None = None, destination: str | No
                 continue
         if surface == "website" and (not r["mark_approved_revision"] or (state and state not in r["states"])):
             continue
-        if surface == "broadcast" and (not destination or destination not in r["destinations"]):
+        if surface == "broadcast" and (not destination or not all(d in r["destinations"] for d in destination.split("+"))):
             continue
         out.append(r)
     # Exclusive category: two different sponsors of one exclusive category at once is a conflict: show neither.

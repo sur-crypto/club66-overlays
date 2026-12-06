@@ -21,6 +21,8 @@
 #   c66 archive-upload         move finished recordings to the private archive bucket (not while recording)
 #   c66 dump                   safety delay: replace what viewers have not seen yet with the slate
 #   c66 cue file:<name>        recorded set back to its start (not while on air); taking it plays it from the top
+#   c66 dests                  destinations (Twitch, Mixcloud): state and rate
+#   c66 dest <id> on|off|reconnect   one destination on its own (an added one starts off)
 #   c66 level                  programme loudness: automatic gain, trim, measured files
 #   c66 trim <source> <dB>     level trim for one input, -12..12 (e.g. c66 trim live/artist-a -2)
 #   c66 audit                  command log
@@ -149,6 +151,15 @@ t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/source/"+urllib.par
 try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
 except urllib.error.HTTPError as e: b=json.loads(e.read())
 print("OK  trim %+.0f dB" % b["trim_db"] if b.get("ok") else "REFUSED  " + b.get("error", ""))' "$url" "$2" "${3:-0}" ;;
+  dests) curl -sf "$url/state" | python3 -c 'import json,sys
+for o in json.load(sys.stdin)["programme"].get("outputs") or []:
+    print("%-12s %-10s %-11s %s" % (o["id"], o["label"], "off" if o["off"] else o["state"], ("%s kbps" % o["sent_kbps"]) if o["sent_kbps"] else ""))' ;;
+  dest) club66_secret club66-operator-token | python3 -c 'import json,sys,urllib.request,urllib.parse
+if len(sys.argv) < 4 or sys.argv[3] not in ("on", "off", "reconnect"): sys.exit("usage: c66 dest <id from c66 dests> on|off|reconnect")
+t=sys.stdin.read(); req=urllib.request.Request(sys.argv[1]+"/outputs/"+urllib.parse.quote(sys.argv[2])+"/"+sys.argv[3], data=b"{}", method="POST", headers={"Authorization":"Bearer "+t})
+try: r=urllib.request.urlopen(req, timeout=8); b=json.loads(r.read())
+except urllib.error.HTTPError as e: b=json.loads(e.read())
+print(("OK  " + sys.argv[2] + " " + sys.argv[3]) if b.get("ok") else "REFUSED  " + (b.get("error") or ""))' "$url" "${2:-}" "${3:-}" ;;
   level) curl -sf "$url/state" | python3 -c 'import json,sys; L=json.load(sys.stdin)["programme"].get("loudness") or {}; print(json.dumps(L, indent=2))' ;;
   *) sed -n '2,24p' "$0"; exit 2 ;;
 esac

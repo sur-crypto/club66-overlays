@@ -814,6 +814,7 @@ class OutputRelay:
         bus.connect("message", self._on_message)
         self.state, self.need_key = "connecting", True
         self._started, self._bytes, self._bytes_at = time.monotonic(), 0, time.monotonic()
+        self._rate.clear()                       # a new connection counts its bytes from zero
         q = p.get_by_name("upq")
         q.connect("overrun", lambda *_: setattr(self, "overruns", self.overruns + 1))
         with self.lock:
@@ -971,6 +972,22 @@ class FileOutput:
         return None
 
 
+class Fanout:
+    """The same programme stream to every destination (Twitch, Mixcloud, ...). Each relay connects, drops and
+    reconnects on its own, so one destination failing never touches another."""
+
+    def __init__(self, outs):
+        self.outs = list(outs)
+
+    def set_caps(self, caps) -> None:
+        for o in self.outs:
+            o.set_caps(caps)
+
+    def push_bytes(self, data: bytes, header: bool) -> None:
+        for o in self.outs:
+            o.push_bytes(data, header)
+
+
 def _sample_bytes(sample) -> tuple[bytes, bool]:
     buf = sample.get_buffer()
     ok, info = buf.map(Gst.MapFlags.READ)
@@ -996,7 +1013,8 @@ class Worker:
                  auto_card_s: int = 20, state_dir: Path | None = None, visuals: Path | None = None,
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
                  portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
-                 archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256):
+                 archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256,
+                 extra_outputs: list[tuple[str, str, str]] = ()):
         self.player = VisualPlayer()
         sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
@@ -1060,11 +1078,36 @@ class Worker:
         self.relay = None
         self.public_output = (output.startswith(("rtmp://", "rtmps://")) and "bandwidthtest=true" not in output.lower()
                               and "bandwidth test" not in str(destination).lower())
+        # Every network destination has its own relay, id and label; the first is the main one (self.relay).
+        self.relays: dict[str, OutputRelay] = {}
+        self.output_info: dict[str, dict] = {}
         if output.startswith(("rtmp://", "rtmps://")):
             self.relay = OutputRelay(output, reconnect_attempts, want_keyframe=self.programme.force_keyframe)
             self.out = self.relay
+            mid = _destination_of(output)
+            self.relays[mid] = self.relay
+            self.output_info[mid] = {"label": (destination or mid).split(" \u00b7 ")[0], "public": self.public_output}
         else:
             self.out = FileOutput(output)
+        for oid, url, label in extra_outputs:
+            while oid in self.relays:
+                oid += "-2"
+            self.relays[oid] = OutputRelay(url, reconnect_attempts, want_keyframe=self.programme.force_keyframe)
+            self.output_info[oid] = {"label": label, "public": True}
+            self.output_info[oid]["public"] = True   # an added destination (Mixcloud, YouTube) has no private test mode
+        if extra_outputs:
+            self.out = Fanout([self.out, *[r for k, r in self.relays.items() if r is not self.relay]])
+            # Visuals and partner credit must be cleared for every destination the programme goes to (fail closed).
+            destination_id = "+".join(dict.fromkeys([destination_id, *[k.split("-")[0] for k in self.relays if self.relays[k] is not self.relay]]))
+        # Each destination's own on/off is remembered across restarts. The main one starts on; an added one (Mixcloud,
+        # YouTube: no private test mode) starts OFF until an operator switches it on, so nothing goes public by itself.
+        saved = {}
+        try:
+            saved = json.loads((state_dir / "outputs.json").read_text()) if state_dir else {}
+        except (OSError, ValueError):
+            pass
+        self.outputs_off: set[str] = {oid for oid, r in self.relays.items()
+                                      if saved.get(oid, "on" if r is self.relay else "off") == "off"}
         # The archive records exactly what is sent (after the delay and any dumps), beside the destination.
         self.archive = Archive(archive_dir, delay_s) if archive_dir else None
 
@@ -1222,7 +1265,7 @@ class Worker:
     # -- partner credit (Partner Marks addendum 03, 05): fail closed; operator suppress is latched
     def _authorise_sponsor(self, sp):
         ok = None
-        if isinstance(sp, dict) and sp.get("id") and self.destination_id in (sp.get("destinations") or []):
+        if isinstance(sp, dict) and sp.get("id") and all(d in (sp.get("destinations") or []) for d in self.destination_id.split("+")):
             d, n = " ".join(str(sp.get("disclosure", "")).split()), " ".join(str(sp.get("name", "")).split())
             if 0 < len(d) <= 80 and 0 < len(n) <= 60 and not re.search(r"[<>]", d + n):
                 ok = {"id": str(sp["id"])[:64], "disclosure": d, "name": n, "until": float(sp.get("until") or 0)}
@@ -1336,9 +1379,10 @@ class Worker:
                 "on_air": {"video": s.video_bus, "audio": s.audio_bus,
                            "stopped": s.output is Output.STOPPED_LATCHED},
                 "output": self.relay.status() if self.relay else None,
+                "outputs": self.outputs_status(),
                 # For the public station state: where the programme goes and whether it is a private test
                 # (a Twitch bandwidth test is never public). The address itself is never sent.
-                "destination": self.destination_id, "public_output": self.public_output,
+                "destination": self.destination_id, "public_output": self.is_public(),
                 "delay_s": self.delay.delay_s if self.delay else 0,
                 "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
                 "timeline": self.timeline.status(),
@@ -1425,10 +1469,13 @@ class Worker:
         if self.delay is not None and cmd.op is Op.KILL_SOURCE:
             r = self.delay.dump()              # what viewers have not seen yet is replaced by the safe slate
             log.warning("safety delay: dumped %.1f s of held programme on kill", r["replaced_s"])
-        if self.relay is not None and cmd.op is Op.STOP_ALL_OUTPUT:
-            self.relay.stop()                  # close the connection, not just send nothing
-        elif self.relay is not None and cmd.op is Op.RESUME:
-            self.relay.resume()
+        if cmd.op is Op.STOP_ALL_OUTPUT:
+            for r in self.relays.values():
+                r.stop()                       # close every connection, not just send nothing
+        elif cmd.op is Op.RESUME:
+            for oid, r in self.relays.items():
+                if oid not in self.outputs_off:   # one switched off on its own stays off
+                    r.resume()
         if cmd.op is Op.RESUME:
             self.programme.force_keyframe()
         if cmd.op in (Op.STOP_ALL_OUTPUT, Op.RESUME) and self.state_dir:
@@ -1818,19 +1865,23 @@ class Worker:
         self._alert("dead_air", live and s.audio_bus != SAFE_AUDIO and silent_for > self.DEAD_AIR_S, "dead_air", "warning",
                     f"No sound on the programme for {silent_for:.0f} s from {label_of(self.sources.get(s.audio_bus), s)}. "
                     f"If this is not intentional, take another source.")
-        # Destination connection given up.
-        self._alert("output", bool(self.relay and self.relay.state == "failed"), "output_lost", "critical",
-                    f"Not connected to the destination: {self.relay.last_error if self.relay else ''}")
-        # Uplink falling behind: data waiting to leave for more than 2 s, or old data already dropped recently.
-        st_ = self.relay.status() if self.relay else {}
-        slow = bool(st_.get("backlog_s") and st_["backlog_s"] > 2.0)
-        if self.relay is not None:
-            if self.relay.overruns != getattr(self, "_seen_overruns", 0):
-                self._seen_overruns, self._overrun_at = self.relay.overruns, now
-            slow = slow or now - getattr(self, "_overrun_at", -1e9) < 60
-        self._alert("uplink", slow, "uplink_slow", "warning",
-                    f"The connection to the destination is falling behind ({st_.get('backlog_s') or 0:.1f} s waiting to send"
-                    f"{'; some video was dropped' if self.relay and self.relay.overruns else ''}). Viewers may see buffering.")
+        for oid, r in self.relays.items():
+            main = r is self.relay
+            name = "the destination" if main and len(self.relays) == 1 else self.output_info[oid]["label"]
+            # Destination connection given up.
+            self._alert("output" if main else f"output:{oid}", r.state == "failed", "output_lost", "critical",
+                        f"Not connected to {name}: {r.last_error}")
+            # Uplink falling behind: data waiting to leave for more than 2 s, or old data already dropped recently.
+            st_ = r.status()
+            slow = bool(st_.get("backlog_s") and st_["backlog_s"] > 2.0)
+            seen = getattr(self, "_seen_overruns", {})
+            if r.overruns != seen.get(oid, 0):
+                seen[oid] = r.overruns; self._seen_overruns = seen
+                self._overrun_at = {**getattr(self, "_overrun_at", {}), oid: now}
+            slow = slow or now - getattr(self, "_overrun_at", {}).get(oid, -1e9) < 60
+            self._alert("uplink" if main else f"uplink:{oid}", slow, "uplink_slow", "warning",
+                        f"The connection to {name} is falling behind ({st_.get('backlog_s') or 0:.1f} s waiting to send"
+                        f"{'; some video was dropped' if r.overruns else ''}). Viewers may see buffering.")
 
     @staticmethod
     def _sup(op, source, reason, value=None):  # noqa: D401
@@ -1865,6 +1916,7 @@ class Worker:
                 "audio_peak_db": self.programme.peak_db,
                 "destination": self.destination,
                 "output": self.relay.status() if self.relay else None,
+                "outputs": self.outputs_status(),
                 "delay": ({"seconds": self.delay.delay_s, "held_s": self.delay.held_s(), "dumps": self.delay.dumps,
                            "last_dump": self.delay.last_dump} if self.delay else {"seconds": 0}),
             },
@@ -1888,6 +1940,43 @@ class Worker:
                        "connected": {k: v[:6] for k, v in self.gate.connected.items()} if self.gate else {},
                        "refused": dict(self.gate.rejections) if self.gate else {}},
         }
+
+    def is_public(self) -> bool:
+        """Viewers can see the programme now: a public destination (not a Twitch bandwidth test) is connected."""
+        if not self.relays:
+            return False
+        return any(self.output_info[oid]["public"] and r.state == "connected" and oid not in self.outputs_off
+                   for oid, r in self.relays.items())
+
+    def outputs_status(self) -> list[dict]:
+        return [{"id": oid, "label": self.output_info[oid]["label"], "main": r is self.relay,
+                 "off": oid in self.outputs_off, **r.status()} for oid, r in self.relays.items()]
+
+    def set_output(self, oid: str, on: bool, actor: str = "console") -> tuple[bool, str]:
+        """One destination on or off on its own (the others keep going). Main loop only. Audited and remembered."""
+        r = self.relays.get(oid)
+        if r is None:
+            return False, "no such destination"
+        if on and self.engine.state.output is Output.STOPPED_LATCHED:
+            return False, "all output is stopped: Resume first"
+        if on:
+            self.outputs_off.discard(oid)
+            if r.state == "stopped":
+                r.resume()
+        else:
+            self.outputs_off.add(oid)
+            r.stop()
+        if self.state_dir:
+            try:
+                tmp = self.state_dir / "outputs.json.tmp"
+                tmp.write_text(json.dumps({oid: "off" if oid in self.outputs_off else "on" for oid in self.relays}))
+                tmp.replace(self.state_dir / "outputs.json")
+            except OSError as e:
+                log.warning("could not record destination state: %s", e)
+        self.audit.append({"at": time.time(), "op": "output_on" if on else "output_off", "origin": "operator", "actor": actor,
+                           "source": oid, "value": None, "accepted": True, "reason": ""})
+        log.warning("destination %s switched %s by %s", oid, "on" if on else "off", actor)
+        return True, ""
 
     def _visual_status(self) -> dict:
         s = self.engine.state
@@ -1918,11 +2007,11 @@ class Worker:
             s.start()
         self.programme.start()
         self._sync()
-        if self.relay is not None:
-            if self.engine.state.output is Output.STOPPED_LATCHED:
-                self.relay.state = "stopped"   # latched stop survives restarts: no connection until RESUME
+        for oid, r in self.relays.items():
+            if self.engine.state.output is Output.STOPPED_LATCHED or oid in self.outputs_off:
+                r.state = "stopped"            # latched stop survives restarts: no connection until RESUME / on
             else:
-                GLib.idle_add(self.relay.start)
+                GLib.idle_add(r.start)
         GLib.idle_add(self._load_artists)
         GLib.idle_add(self._load_package)
         if self.archive is not None and self.state_dir and (self.state_dir / "archive-on").exists():
@@ -2130,6 +2219,27 @@ def _handler(worker: Worker):
                 done.wait(5)
                 return self._send(200 if result.get("ok") else 409,
                                   {"ok": bool(result.get("ok")), "output": worker.relay.status()})
+            m_ = re.fullmatch(r"/outputs/([a-z0-9-]{1,32})/(on|off|reconnect)", self.path)
+            if m_:
+                # One destination on its own: switch on, off (remembered across restarts) or reconnect now.
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                oid, action = m_.groups()
+                done, result = threading.Event(), {}
+                def go():
+                    try:
+                        if action == "reconnect":
+                            r = worker.relays.get(oid)
+                            result["ok"], result["error"] = (r.reconnect(), "destination is off or stopped") if r else (False, "no such destination")
+                        else:
+                            result["ok"], result["error"] = worker.set_output(oid, action == "on")
+                    finally:
+                        done.set()
+                    return False
+                GLib.idle_add(go)
+                done.wait(5)
+                return self._send(200 if result.get("ok") else 409,
+                                  {"ok": bool(result.get("ok")), "error": result.get("error") or None, "outputs": worker.outputs_status()})
             if self.path.startswith("/source/") and self.path.endswith("/cue"):
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
@@ -2265,6 +2375,8 @@ def main(argv=None):
                    help="near-silence on the programme this long raises an alert (no automatic switch)")
     p.add_argument("--state-dir", default=os.environ.get("CLUB66_STATE_DIR", "/var/lib/club66"),
                    help="where artist names are kept between restarts ('' = nowhere)")
+    p.add_argument("--extra-output-label", action="append", default=[], metavar="LABEL",
+                   help="label for CLUB66_OUTPUT_2, _3 (default from the address, e.g. Mixcloud)")
     args = p.parse_args(argv)
 
     token = os.environ.get("CLUB66_OPERATOR_TOKEN")
@@ -2307,7 +2419,27 @@ def main(argv=None):
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
            link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds),
            archive_dir=Path(args.archive_dir) if args.archive_dir else None,
-           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps).run(args.port)
+           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps, extra_outputs=extra_outputs(args.extra_output_label)).run(args.port)
+
+
+def extra_outputs(labels=()) -> list[tuple[str, str, str]]:
+    """More destinations beside --output, each from an environment variable so no stream key is ever on a command
+    line: CLUB66_OUTPUT_2, CLUB66_OUTPUT_3. Returned as (id, address, label)."""
+    names = {"twitch": "Twitch", "mixcloud": "Mixcloud", "youtube": "YouTube"}
+    out = []
+    for n, var in enumerate(("CLUB66_OUTPUT_2", "CLUB66_OUTPUT_3")):
+        url = os.environ.get(var, "").strip()
+        if not url:
+            continue
+        if not url.startswith(("rtmp://", "rtmps://")):
+            raise SystemExit(f"{var} must be an rtmp:// or rtmps:// address")
+        did = destination_id(url)
+        out.append((did, url, labels[n] if n < len(labels) else names.get(did, f"Destination {n + 2}")))
+    return out
+
+
+def _destination_of(output: str) -> str:
+    return destination_id(output)          # for code where a parameter called destination_id hides the function
 
 
 def destination_id(output: str) -> str:
@@ -2320,6 +2452,8 @@ def destination_id(output: str) -> str:
         return "twitch"
     if host.endswith("mixcloud.com"):
         return "mixcloud"
+    if host.endswith(("youtube.com", "youtube-nocookie.com")):
+        return "youtube"
     return "unknown"
 
 

@@ -142,6 +142,14 @@
   .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; }
   .seg button { min-height: 34px; background: transparent; border: 0; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); cursor: pointer; }
   .seg button.on { background: var(--ink); color: #0a0a0a; }
+  .dest { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .dest .hd { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
+  .dest .st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .dest .rc[hidden] + .tg { grid-column: 1 / -1; }
+  .dest:last-child { border-bottom: 0; }
+  .dest .nm { font-size: 13px; } .dest .st { font-size: 11px; color: var(--ink-3); font-family: var(--mono); text-align: right; }
+  .dest .st.bad { color: var(--red); } .dest .st.ok { color: var(--green); }
+  .dest .btn { min-height: 44px; }
   .hint { font-size: 12px; color: var(--ink-3); line-height: 1.5; }
 
   /* Sources */
@@ -371,6 +379,13 @@
           <button class="btn" id="btn-mute" title="Sound to silence">Silence</button>
         </div>
         <p class="hint">Stop and Kill act on the first press. Putting anything back on air (Resume, Allow again) asks for a second press.</p>
+      </div>
+    </section>
+    <section id="dests" hidden>
+      <div class="sec-head"><span class="label">Destinations</span></div>
+      <div class="sec-body stack">
+        <div id="dest-list"></div>
+        <p class="hint">Each destination connects and reconnects on its own. Switching one off (two presses) leaves the others on air and stays off after a restart. Stop all output stops every one.</p>
       </div>
     </section>
     <section>
@@ -620,6 +635,57 @@ document.addEventListener('keydown', (ev) => {
   else if ((ev.key === 't' || ev.key === 'T') && !$('btn-take').disabled) { $('btn-take').click(); ev.preventDefault(); }
 });
 
+// Destinations: one row each, built once and updated in place so an armed button keeps its state.
+function destState(o, stopped) {
+  if (o.off) return ['Off', ''];
+  if (stopped || o.state === 'stopped') return ['Stopped', ''];
+  if (o.state === 'connected') return [`On air · ${o.sent_kbps ? (o.sent_kbps / 1000).toFixed(1) + ' Mb/s' : 'connected'}` + (o.backlog_s > 0.5 ? ` · backlog ${o.backlog_s.toFixed(1)} s` : ''), 'ok'];
+  if (o.state === 'failed') return ['Not connected', 'bad'];
+  if (o.state === 'retrying') return [`Reconnecting ${o.attempts}/${o.max_attempts}`, 'bad'];
+  return ['Connecting', ''];
+}
+function renderDests(outs, stopped) {
+  $('dests').hidden = !outs.length;
+  const list = $('dest-list');
+  if (list.dataset.ids !== outs.map(o => o.id).join()) {
+    list.dataset.ids = outs.map(o => o.id).join();
+    list.innerHTML = '';
+    for (const o of outs) {
+      const row = document.createElement('div'); row.className = 'dest'; row.dataset.id = o.id;
+      row.innerHTML = '<div class="hd"><span class="nm"></span><span class="st" role="status"></span></div>' +
+        '<button class="btn rc">Reconnect</button><button class="btn tg"></button>';
+      row.querySelector('.nm').textContent = o.label;
+      row.querySelector('.rc').onclick = () => destAction(o.id, 'reconnect');
+      row.querySelector('.tg').onclick = ev => {
+        const cur = (S.programme.outputs || []).find(x => x.id === o.id);
+        if (cur && cur.off) destAction(o.id, 'on');
+        else armed(ev.currentTarget, 'Press again', () => destAction(o.id, 'off'));
+      };
+      list.append(row);
+    }
+  }
+  for (const o of outs) {
+    const row = list.querySelector(`[data-id="${o.id}"]`); if (!row) continue;
+    const [t, cls] = destState(o, stopped);
+    const st = row.querySelector('.st'); st.textContent = t; st.className = 'st ' + cls;
+    st.title = o.last_error && cls === 'bad' ? o.last_error : '';
+    const tg = row.querySelector('.tg');
+    if (!tg.dataset.armed) tg.textContent = o.off ? 'Switch on' : 'Switch off';
+    tg.disabled = stopped && o.off;
+    tg.setAttribute('aria-label', (o.off ? 'Switch on ' : 'Switch off ') + o.label);
+    row.querySelector('.rc').hidden = !(o.state === 'failed' || o.state === 'retrying') || o.off || stopped;
+  }
+}
+async function destAction(id, action) {
+  try {
+    const r = await fetch(`/outputs/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token } });
+    const b = await r.json();
+    const name = ((b.outputs || []).find(x => x.id === id) || {}).label || id;
+    toast(b.ok ? `${name}: ${action === 'on' ? 'switched on' : action === 'off' ? 'switched off' : 'reconnecting'}` : 'Refused: ' + (b.error || 'no answer'), !b.ok);
+    refresh();
+  } catch (e) { toast('Engine not responding', true); }
+}
+
 // Two-press confirm for actions that are hard to undo.
 function armed(btn, text, fn) {
   if (btn.dataset.armed) { delete btn.dataset.armed; btn.classList.remove('armed'); btn.textContent = btn.dataset.text; fn(); return; }
@@ -717,6 +783,7 @@ function render() {
   if (stopped) conds.push({ level: 'critical', t: 'Output stopped', m: 'Nothing is being sent. Resume brings the output back on the safe slate.' });
   if (o && o.state === 'failed' && !stopped) conds.push({ level: 'critical', reconnect: true, t: 'Not connected to ' + (dest.split(' ')[0] || 'the destination'),
     m: `Reconnecting stopped after ${o.max_attempts} ${o.max_attempts === 1 ? "try" : "tries"} (${o.last_error || 'no answer'}). The programme is still running.` });
+  renderDests(p.outputs || [], stopped);
   const cpu = p.cpu_cores != null ? `${p.cpu_cores.toFixed(1)} / ${p.cpu_count} cores` : '';
   $('m-perf').textContent = [p.fps != null ? p.fps.toFixed(1) + ' fps' : '', cpu].filter(Boolean).join(' · ');
 

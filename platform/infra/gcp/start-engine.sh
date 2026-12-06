@@ -27,6 +27,19 @@ CLUB66_OUTPUT="${TWITCH_SCHEME:-rtmps}://${TWITCH_INGEST:-ingest.global-contribu
 unset key
 export CLUB66_OPERATOR_TOKEN CLUB66_SRT_PASSPHRASE CLUB66_OUTPUT
 
+# A second destination (Mixcloud or YouTube) beside Twitch, only when engine.env names it. It has no private test
+# mode: the engine starts it switched off, and it goes public only when an operator switches it on in Master Control.
+if [ -n "${SECOND_DESTINATION:-}" ]; then
+  CLUB66_OUTPUT_2="$(club66_secret "${SECOND_DESTINATION}-stream-url" 2>/dev/null || true)"
+  if [ -n "$CLUB66_OUTPUT_2" ]; then
+    export CLUB66_OUTPUT_2
+    echo "Second destination: ${SECOND_DESTINATION} (PUBLIC once switched on in Master Control)"
+  else
+    unset CLUB66_OUTPUT_2
+    echo "Second destination ${SECOND_DESTINATION}: secret ${SECOND_DESTINATION}-stream-url not readable; Twitch only" >&2
+  fi
+fi
+
 # Per-artist codes via the Artist Sync portal, when it is set up.
 if [ -n "${CLUB66_PORTAL_URL:-}" ]; then
   CLUB66_LINK_TOKEN="$(club66_secret club66-engine-link 2>/dev/null || true)"

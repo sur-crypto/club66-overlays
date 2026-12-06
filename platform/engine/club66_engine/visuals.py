@@ -105,8 +105,9 @@ class Asset:
             return "not cleared as photosensitive-safe"
         if "live" not in self.uses:
             return "no live-use permission"
-        if destination not in self.destinations:
-            return f"not cleared for {destination}"
+        for d in destination.split("+"):          # every destination the programme goes to
+            if d not in self.destinations:
+                return f"not cleared for {d}"
         if self.expires is None:
             return "rights have no expiry recorded"
         if now >= self.expires:
