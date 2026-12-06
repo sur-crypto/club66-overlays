@@ -179,7 +179,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.filters["day_pt"] = fmt_day_pt
     env.filters["pt_input"] = lambda d: d.astimezone(PT).strftime("%Y-%m-%dT%H:%M") if d else ""
     env.filters["iso"] = lambda d: d.astimezone(timezone.utc).isoformat() if d else ""
-    env.globals.update(visuals=VISUALS, recorded=RECORDED, max_genres=MAX_GENRES, vj_formats=VJ_FORMATS)
+    env.globals.update(visuals=VISUALS, recorded=RECORDED, max_genres=MAX_GENRES, vj_formats=VJ_FORMATS, formats=FORMATS)
     env.filters["bytes"] = fmt_bytes
     env.filters["pt_time"] = lambda d: d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") if d else ""
     env.filters["ts_pt"] = lambda t: datetime.fromtimestamp(t, PT).strftime("%-I:%M").replace(":00", "") + \

@@ -1250,3 +1250,16 @@ def test_visual_review_from_portal_relays_decisions_to_engine(lenv):
     # The engine confirms: nothing more is sent.
     telemetry(client, {"visual_review": rev, "visual_review_acks": [dec[0]["id"]]})
     assert telemetry(client, {"visual_review": rev}).json()["visual_decisions"] == []
+
+
+def test_archive_permissions_page_is_readable(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    empty = s.get("/staff/archive").text
+    assert "No confirmed artists for this show yet" in empty and 'aria-current="page"' in empty   # staff nav stays
+    slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": slot})
+    page = s.get("/staff/archive").text
+    assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not yet: counts as No" in page
+    assert "/staff/archive?event=2026-12-18" in s.get("/staff").text

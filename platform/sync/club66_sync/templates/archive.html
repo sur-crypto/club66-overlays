@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Archive permissions · CLUB66 staff{% endblock %}
+{% block body %}
+<span class="label">Staff · archive</span>
+<h1>Archive permissions</h1>
+{% if ev %}
+<p>{{ ev.title }} · {{ ev.starts_at | pt }}. After the show, only sets whose artist agreed are kept (private archive) or published. Artists choose in their green room and can change it any time before the show.</p>
+<table class="ap">
+  <thead><tr><th>Artist</th><th>Keep a private recording</th><th>Publish after the show</th><th>Answered</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td>{{ r.stage_name }}<div class="small">{{ formats[r.format] if formats else r.format }}</div></td>
+      <td><span class="status {{ 's-confirmed' if r.live_archive_ok else 's-declined' }}"><span class="dot"></span>{{ 'Yes' if r.live_archive_ok else 'No' }}</span></td>
+      <td><span class="status {{ 's-confirmed' if r.live_publish_ok else 's-declined' }}"><span class="dot"></span>{{ 'Yes' if r.live_publish_ok else 'No' }}</span></td>
+      <td class="small">{{ r.live_permissions_at | pt if r.live_permissions_at else 'Not yet: counts as No' }}</td></tr>
+  {% else %}
+  <tr><td colspan="4" class="small">No confirmed artists for this show yet. Once artists are confirmed, their answers appear here; anyone who hasn't answered counts as No.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="small" style="margin-top:14px">For the archive cutter on the engine server: <a href="/staff/archive-permissions.json?event={{ ev.slug }}">machine-readable file</a> (used by <code>c66 archive-cut {{ ev.slug }}</code>).</p>
+{% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/archive?event={{ e.slug }}">{{ e.slug }} {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% else %}<p>No shows yet.</p>{% endif %}
+<style>
+  .ap { width:100%; border-collapse:collapse; margin-top:18px; font-size:var(--t-s); }
+  .ap th { text-align:left; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 8px; border-bottom:1px solid var(--line-2); }
+  .ap td { padding:12px 8px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink); }
+  @media (max-width:640px) { .ap thead { display:none; } .ap tr { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--line); padding:8px 0; }
+    .ap td { border:0; padding:4px 8px; } .ap td:first-child { grid-column:1 / -1; } }
+</style>
+{% endblock %}

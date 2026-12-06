@@ -188,7 +188,7 @@ document.addEventListener('DOMContentLoaded', function () {
   {% set items = [('/staff', 'Signups'), ('/staff/programme', 'Programme'), ('/staff/visuals', 'Visuals'), ('/staff/audience', 'Audience'),
                   ('/staff/partners', 'Partners'), ('/staff/publishing', 'Publishing'), ('/staff/resources', 'Crew')] %}
   <nav class="staffnav" aria-label="Staff">
-    {% for href, label in items %}<a href="{{ href }}"{% if path == href or (href != '/staff' and path.startswith(href)) or (href == '/staff' and (path == '/staff' or path.startswith('/staff/events'))) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    {% for href, label in items %}<a href="{{ href }}"{% if path == href or (href != '/staff' and path.startswith(href)) or (href == '/staff' and (path == '/staff' or path.startswith('/staff/events') or path.startswith('/staff/archive'))) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
     <a href="/staff/emergency" class="em"{% if path == '/staff/emergency' %} aria-current="page"{% endif %}>Emergency</a>
   </nav>
   {% endif %}

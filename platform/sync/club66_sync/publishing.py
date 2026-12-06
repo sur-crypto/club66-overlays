@@ -441,6 +441,19 @@ def add_publishing_routes(app, h) -> None:
                              "WHERE e.slug = %s AND r.status = 'confirmed'", (event,)).fetchall()
         return JSONResponse({r["stage_name"]: bool(r["live_archive_ok"]) for r in rows})
 
+    @app.get("/staff/archive")
+    def archive_page(request: Request, event: str = ""):
+        """Who may be kept and published after the show: the readable version of the permissions file."""
+        if not staff_only(request):
+            return _redirect("/login?staff_login=true")
+        with h.db() as c:
+            evs = c.execute("SELECT slug, title, starts_at FROM event ORDER BY starts_at DESC").fetchall()
+            ev = next((e for e in evs if e["slug"] == event), evs[0] if evs else None)
+            rows = c.execute("SELECT r.stage_name, r.format, r.live_archive_ok, r.live_publish_ok, r.live_permissions_at "
+                             "FROM event_registration r JOIN event e ON e.id = r.event_id WHERE e.slug = %s AND r.status = 'confirmed' "
+                             "ORDER BY r.slot_starts_at NULLS LAST, r.stage_name", (ev["slug"],)).fetchall() if ev else []
+        return h.render(request, "archive.html", ev=ev, evs=evs, rows=rows)
+
     # ---------------------------------------------------------------- artist
     @app.post("/me/registrations/{rid}/live/permissions")
     def live_permissions(request: Request, rid: str, csrf: str = Form(""), archive: str = Form(""), publish: str = Form("")):

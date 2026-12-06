@@ -37,7 +37,7 @@
 {% if ev %}
 <h1>{{ ev.title }}</h1>
 <p>{{ ev.starts_at | pt }} · signup closes {{ ev.reply_by | day_pt }}</p>
-<p class="evacts"><a href="/join/{{ ev.slug }}">Signup page</a><a href="/staff/events/{{ ev.slug }}">Event details &amp; graphics</a><a href="/staff/export.csv?event={{ ev.slug }}">Export CSV</a><a href="/staff/archive-permissions.json?event={{ ev.slug }}">Archive permissions</a></p>
+<p class="evacts"><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page ↗</a><a href="/staff/events/{{ ev.slug }}">Event details &amp; graphics</a><a href="/staff/export.csv?event={{ ev.slug }}" download>Download signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
 <nav class="queues" aria-label="Task queues">
   {% for key, label in queues %}<a href="/staff?event={{ ev.slug }}&amp;view={{ key }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
 </nav>
