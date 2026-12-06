@@ -1409,3 +1409,78 @@ def test_milestones_check_themselves_and_reopen(env):
     s.post(f"/staff/tasks/{tid}", data={"csrf": csrf(s, "/staff/tasks"), "status": "done", "back": "/staff/tasks"})
     s.get("/staff/today")
     assert st("publish") == {"status": "done", "updated_by": STAFF}
+
+
+def test_permanent_registration_calendar(env):
+    """Artist Sync spec 03 (director, 5 Dec): /join lists open sessions from the event record, nothing else."""
+    client, outbox, pg = env
+    import psycopg
+    with psycopg.connect(pg, autocommit=True) as c:
+        for slug, title, days, state, deadline_days, fmts in (
+                ("2027-01-22", "JANUARY", 47, "open", 30, None),
+                ("2027-02-19", "FEBRUARY", 75, "open", 60, ["prerecorded_mix", "vj_recorded"]),
+                ("2027-03-26", "MARCH", 110, "unpublished", 100, None),
+                ("2027-04-23", "APRIL", 140, "closed", 130, None),
+                ("2027-05-21", "MAY", 170, "withdrawn", 160, None),
+                ("2027-06-18", "JUNE (DEADLINE PASSED)", 200, "open", -1, None)):
+            c.execute("INSERT INTO event (slug, title, starts_at, reply_by, registration_state, registration_open, registration_formats) "
+                      "VALUES (%s, %s, now() + %s * interval '1 day', now() + %s * interval '1 day', %s, %s, %s)",
+                      (slug, title, days, deadline_days, state, state == "open", fmts))
+    page = client.get("/join").text
+    lst = page.split('aria-label="Sessions open for registration"')[1].split("</ul>")[0]
+    assert all(t in lst for t in ("TWO YEARS", "JANUARY", "FEBRUARY")) and lst.index("TWO YEARS") < lst.index("JANUARY") < lst.index("FEBRUARY")
+    assert not any(t in page for t in ("MARCH", "APRIL", "MAY", "DEADLINE PASSED"))       # unpublished, closed, withdrawn, past deadline
+    assert 'data-utc=' in lst and "(Pacific)" in lst and 'href="/join/2027-01-22"' in lst
+    assert "Kerri" not in page                                                             # never the line-up
+    assert client.get("/", follow_redirects=False).headers["location"] == "/join"
+    # December 18's own link is unchanged; unpublished and closed events take no registrations.
+    assert "Sign up" in client.get("/join/2026-12-18").text
+    assert "is closed" in client.get("/join/2027-03-26").text and "is closed" in client.get("/join/2027-05-21").text
+    # Formats are per event: February offers recorded formats only, and a live format is refused there.
+    feb = client.get("/join/2027-02-19").text
+    assert 'value="prerecorded_mix"' in feb and 'value="live_av_set"' not in feb
+    r = client.post("/join/2027-02-19", data=dict(csrf=csrf(client, "/join/2027-02-19"), stage_name="X", email="x@example.com",
+                                                  format="live_av_set", requested_minutes="60"))
+    assert r.status_code == 422
+    # Verified application, then the same profile reused for another session, with independent registrations.
+    signup(client)
+    client.get(link(mails(outbox, "kerri@example.com")[0], "verify"))                  # confirms and signs the artist in
+    jan = client.get("/join/2027-01-22").text
+    assert 'value="Kerri Chandler"' in jan and "Filled in from your last signup" in jan
+    r = client.post("/join/2027-01-22", data=dict(csrf=csrf(client, "/join/2027-01-22"), stage_name="Kerri Chandler",
+                    email="kerri@example.com", city="Berlin", tz="Europe/Berlin", format="live_audio_set", requested_minutes="60"),
+                    follow_redirects=False)
+    assert r.headers["location"].startswith("/me")
+    regs = rows(pg, "SELECT e.slug, r.status FROM event_registration r JOIN event e ON e.id = r.event_id ORDER BY e.starts_at")
+    assert [(x["slug"], x["status"]) for x in regs] == [("2026-12-18", "registered"), ("2027-01-22", "registered")]
+    assert "You've registered" in client.get("/join").text
+    # No duplicate: applying again updates the same registration.
+    client.post("/join/2027-01-22", data=dict(csrf=csrf(client, "/join/2027-01-22"), stage_name="Kerri C", email="kerri@example.com",
+                format="live_audio_set", requested_minutes="60"))
+    assert len(rows(pg, "SELECT id FROM event_registration WHERE lower(email) = 'kerri@example.com'")) == 2
+
+
+def test_future_invitation_list_is_its_own_consent(env):
+    client, outbox, pg = env
+    rows(pg, "UPDATE event SET registration_state = 'closed', registration_open = false RETURNING 1")
+    page = client.get("/join").text
+    assert "No sessions are open for registration right now" in page
+    tok = csrf(client, "/join")
+    client.post("/join/interest", data={"csrf": tok, "email": "new@example.com"})                 # no consent tick: nothing
+    assert not rows(pg, "SELECT id FROM invite_interest")
+    r = client.post("/join/interest", data={"csrf": tok, "email": "new@example.com", "consent": "1"}, follow_redirects=False)
+    assert r.headers["location"] == "/join?sent=1#future", r.headers["location"]
+    i = rows(pg, "SELECT id, status FROM invite_interest")[0]
+    assert i["status"] == "pending" and not rows(pg, "SELECT id FROM subscriber")                 # never the audience list
+    confirm = re.search(r"https://sync\.test(/join/interest/confirm/\S+)", mails(outbox, "new@example.com")[0]["text"]).group(1)
+    client.get(confirm)
+    assert rows(pg, "SELECT status FROM invite_interest")[0]["status"] == "confirmed"
+    assert client.get(confirm.replace("confirm/", "confirm/x")).status_code in (400, 404)
+    # Staff open January and tell them once.
+    rows(pg, "INSERT INTO event (slug, title, starts_at, reply_by, registration_state, registration_open) "
+             "VALUES ('2027-01-22', 'JANUARY', now() + interval '47 days', now() + interval '30 days', 'open', true) RETURNING 1")
+    s = _staff_client(client.app, outbox, STAFF)
+    for _ in range(2):
+        s.post("/staff/events/2027-01-22/invite-interested", data={"csrf": csrf(s, "/staff/events/2027-01-22")})
+    inv = mails(outbox, "new@example.com", "Registration open: JANUARY")
+    assert len(inv) == 1 and "Stop these emails" in inv[0]["text"]

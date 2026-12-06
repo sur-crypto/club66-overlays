@@ -305,6 +305,14 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     def home(request: Request):
         return RedirectResponse("/join", status_code=303)      # the permanent registration calendar
 
+    # ------------------------------------------------------------------ permanent registration calendar (/join; registered before /join/{slug} so /join/interest is not taken for an event)
+    from types import SimpleNamespace
+    from .registration import add_registration_routes
+    add_registration_routes(app, SimpleNamespace(
+        db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r), viewer=_viewer, notify=notify,
+        base_url=base_url, secret=link_token or secrets.token_hex(32), limiter=limiter, client_ip=client_ip, formats=FORMATS,
+        pt=PT, fmt_pt=fmt_pt, fmt_day_pt=fmt_day_pt))
+
     @app.get("/join/{slug}")
     def join_form(request: Request, slug: str):
         with db() as c:
@@ -850,13 +858,6 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     from .visual_review import add_visual_review_routes
     add_visual_review_routes(app, SimpleNamespace(db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r),
                                                   telemetry=lambda: app.state.fresh_telemetry()))
-
-    # ------------------------------------------------------------------ permanent registration calendar (/join)
-    from .registration import add_registration_routes
-    add_registration_routes(app, SimpleNamespace(
-        db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r), viewer=_viewer, notify=notify,
-        base_url=base_url, secret=link_token or secrets.token_hex(32), limiter=limiter, client_ip=client_ip, formats=FORMATS,
-        pt=PT, fmt_pt=fmt_pt, fmt_day_pt=fmt_day_pt))
 
     # ------------------------------------------------------------------ staff operations: roles, Today, tracker, palette
     from .staff_ops import add_staff_ops_routes

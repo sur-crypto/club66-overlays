@@ -99,14 +99,14 @@ def add_studio_routes(app, h) -> None:
                              "FROM graphics_package p JOIN graphics_revision r ON r.package_id = p.id "
                              "ORDER BY p.name, r.revision DESC").fetchall()
             current = next((p for p in pkgs if ev["graphics_package_id"] == p["id"] and ev["graphics_revision"] == p["revision"]), None)
+            ic = request.app.state.interest_counts(c, ev["id"]) if hasattr(request.app.state, "interest_counts") else None
+            regs = c.execute("SELECT count(*) AS n FROM event_registration WHERE event_id = %s AND status <> 'pending_verification'",
+                             (ev["id"],)).fetchone()["n"]
         preview = None
         if current:
             spec = {**DEFAULT_SPEC, **current["spec"]}
             preview = {"label": spec["card_label"], "sub": fill(spec["sub_line"], ev), "accent": ACCENTS[spec["accent"]],
                        "intermission": fill(spec["intermission"], ev)}
-            ic = request.app.state.interest_counts(c, ev["id"]) if hasattr(request.app.state, "interest_counts") else None
-            regs = c.execute("SELECT count(*) AS n FROM event_registration WHERE event_id = %s AND status <> 'pending_verification'",
-                             (ev["id"],)).fetchone()["n"]
         return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
                         now=datetime.now(timezone.utc),
