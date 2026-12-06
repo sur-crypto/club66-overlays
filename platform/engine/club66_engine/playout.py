@@ -1036,6 +1036,15 @@ class Worker:
         if self.state_dir and (self.state_dir / "output-stopped").exists():
             self.engine.state = replace(self.engine.state, output=Output.STOPPED_LATCHED, mode=Mode.MANUAL)
             log.warning("output was stopped before this restart: staying stopped until an authorized RESUME")
+        # So does a kill: a source an operator killed stays killed (and the engine stays in Manual) until an
+        # authorized re-allow, or a crash would quietly let an unsafe input back on air.
+        try:
+            killed = set(json.loads((self.state_dir / "killed.json").read_text())) if self.state_dir else set()
+        except (OSError, ValueError):
+            killed = set()
+        if killed:
+            self.engine.state = replace(self.engine.state, killed_sources=frozenset(killed), mode=Mode.MANUAL)
+            log.warning("sources killed before this restart stay killed: %s", ", ".join(sorted(killed)))
 
     STALL_S = 5.0
 
@@ -1294,6 +1303,13 @@ class Worker:
             if cmd.op is Op.TAKE_PREVIEW and cmd.idempotency_key not in self.engine._seen:
                 cmd = replace(cmd, source=self.engine.state.preview, value=self._take_how(self.engine.state.preview))
             ack = self.engine.apply(cmd)
+            if cmd.op in (Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE) and ack.accepted and not ack.duplicate and self.state_dir:
+                try:
+                    tmp = self.state_dir / "killed.json.tmp"
+                    tmp.write_text(json.dumps(sorted(self.engine.state.killed_sources)))
+                    tmp.replace(self.state_dir / "killed.json")      # atomic: a crash mid-write never loses the kill list
+                except OSError as e:
+                    log.warning("could not record killed sources: %s", e)
             if cmd.op is Op.PREVIEW_SOURCE and ack.accepted and not ack.duplicate:
                 GLib.idle_add(self._sync_preview)
             rec = self.sources.get(cmd.source) if cmd.op in (Op.TAKE_SOURCE, Op.TAKE_PREVIEW, Op.SELECT_AUDIO, Op.SELECT_VIDEO) else None
