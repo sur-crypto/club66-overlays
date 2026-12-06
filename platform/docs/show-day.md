@@ -27,7 +27,7 @@ T−2 connection tests · T−1 rehearsal and go / no-go · Show · T+1 archive 
 | Time | Do | You should see |
 |---|---|---|
 | 15:00 | Start the engine server: `gcloud compute instances start club66-engine --zone=us-west1-b` | Ready in about 2 minutes |
-| 15:05 | `c66 state` | `"output": "on"`, about 30 fps |
+| 15:05 | `c66 state` | `"output": "on"`, about 30 fps, `"killed_sources": []`. A stop or kill from a previous show is remembered on purpose: check why, then `c66 resume` / `c66 reauth <input>` |
 | 15:10 | Open Master Control: `source ~/.bashrc && c66-console`, then the link it prints | Status strip: All clear |
 | 15:10 | Second operator opens the Emergency page on a phone | "Engine: reporting" |
 | 15:15 | Check Programme (Staff → Programme): both lanes, right times; Master Control mode **Auto** | Programme clock shows the evening |

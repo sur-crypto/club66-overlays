@@ -119,11 +119,21 @@ def main(work: str, overlay: str | None = None):
     flv.unlink(missing_ok=True)
     make_media(w)
 
+    def fresh_state(w):
+        d = w / "state"
+        d.mkdir(exist_ok=True)
+        for f in d.iterdir():
+            if f.is_file():
+                f.unlink()
+        return d
+
     env = {**os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "PYTHONPATH": str(ENGINE_DIR)}
     engine = subprocess.Popen([
         "/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(flv), "--port", str(PORT),
         "--srt", "a=9101", "--srt", "b=9102", "--file", f"set1={w/'set1.mp4'}",
         "--station-loop", str(w / "loop.mp4"), *(["--overlay", overlay] if overlay else []),
+        # Its own, empty state folder: a stop or kill from an earlier run is remembered by design and would leak in.
+        "--state-dir", str(fresh_state(w)),
     ], env=env, stdout=open(w / "engine.log", "w"), stderr=subprocess.STDOUT)
     pubs = {}
     marks: list[tuple[float, str, str]] = []   # (programme time, expected video, expected audio)

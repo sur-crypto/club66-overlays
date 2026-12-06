@@ -980,7 +980,7 @@ class Worker:
                  auto_card_s: int = 20, state_dir: Path | None = None, visuals: Path | None = None,
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
                  portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
-                 archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 160):
+                 archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256):
         self.player = VisualPlayer()
         sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
@@ -2210,7 +2210,7 @@ def main(argv=None):
     p.add_argument("--preset", default="veryfast", help="x264 speed preset")
     p.add_argument("--video-kbps", type=int, default=int(os.environ.get("CLUB66_VIDEO_KBPS", "4500")),
                    help="programme video bitrate, CBR (Twitch allows up to 6000)")
-    p.add_argument("--audio-kbps", type=int, default=int(os.environ.get("CLUB66_AUDIO_KBPS", "160")),
+    p.add_argument("--audio-kbps", type=int, default=int(os.environ.get("CLUB66_AUDIO_KBPS", "256")),
                    help="programme AAC bitrate (Twitch allows up to 320)")
     p.add_argument("--srt-latency-ms", type=int, default=int(os.environ.get("CLUB66_SRT_LATENCY_MS", "1500")),
                    help="SRT receive latency for remote artists; more absorbs internet packet loss (the safety delay hides it)")
