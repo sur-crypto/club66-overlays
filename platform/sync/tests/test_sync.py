@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -794,6 +794,26 @@ def slot(s, ev_id, lane, start, end, source, reg="", slot_id="", action="save"):
     return s.post("/staff/programme/slots", data={"csrf": csrf(s, "/staff/programme"), "event_id": ev_id, "slot_id": slot_id,
                                                   "lane": lane, "start": start, "end": end, "source": source,
                                                   "registration_id": reg, "action": action}, follow_redirects=False)
+
+
+def test_all_recorded_evening_is_ordinary_programming(lenv):
+    """VEN-09: an edition of recorded sets only validates and is scheduled like any other; formats are labelled."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = str(rows(pg, "SELECT id FROM event WHERE slug = '2026-12-18'")[0]["id"])
+    post = lambda **d: s.post("/staff/programme/slots", data={"csrf": csrf(s, "/staff/programme"), "event_id": ev, "lane": "music",
+                                                              "registration_id": "", "action": "save", **d}, follow_redirects=False)
+    r = post(start="2026-12-18T19:00", end="2026-12-18T20:00", source="live/artist-a", contribution="exclusive_recorded")
+    assert "plays from a file" in urllib.parse.unquote(r.headers["location"])           # recorded needs a file source
+    post(start="2026-12-18T19:00", end="2026-12-18T20:00", source="file:set1", contribution="exclusive_recorded", title="Guest A")
+    post(start="2026-12-18T20:00", end="2026-12-18T21:00", source="file:set2", contribution="archive_recorded", title="Guest B")
+    post(start="2026-12-18T21:00", end="2026-12-18T22:00", source="file:set3", title="Guest C")                  # inferred
+    got = rows(pg, "SELECT source, contribution FROM programme_slot WHERE event_id = %s ORDER BY starts_at", ev)
+    assert [g["contribution"] for g in got] == ["exclusive_recorded", "archive_recorded", "exclusive_recorded"]
+    rows(pg, "UPDATE event SET publish_state = 'published', approved_at = now(), public_slug = 'rec' RETURNING 1")
+    prog = TestClient(client.app).get("/public/v1/events/rec").json()["programme"]["music"]
+    assert [p_["format"] for p_ in prog] == ["Recorded", "Archive", "Recorded"]
+    assert "file:" not in str(prog)                                                    # never the input
 
 
 def test_two_independent_lanes(lenv):

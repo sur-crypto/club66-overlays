@@ -21,6 +21,16 @@ from fastapi.responses import JSONResponse, RedirectResponse
 PT = ZoneInfo("America/Los_Angeles")
 UUID = re.compile(r"[0-9a-f-]{36}")
 VISUAL_SPECIAL = re.compile(r"^visual:(auto|collection:[A-Za-z0-9_-]{1,40})$")
+CONTRIBUTIONS = {"local_live": "Live in the room", "remote_live": "Live (remote)",
+                 "exclusive_recorded": "Recorded for CLUB66", "archive_recorded": "From the archive"}
+PUBLIC_LABEL = {"local_live": "Live", "remote_live": "Live", "exclusive_recorded": "Recorded", "archive_recorded": "Archive"}
+
+
+def infer_contribution(source: str) -> str:
+    """Default when staff do not choose: a live input is remote live, a file is a recording made for CLUB66."""
+    return "remote_live" if source.startswith("live/") else "exclusive_recorded" if source.startswith("file:") else "remote_live"
+
+
 SOURCE = re.compile(r"^[a-z]+[:/][A-Za-z0-9_.:/-]{1,100}$")
 
 
@@ -51,13 +61,14 @@ def add_programme_routes(app, h) -> None:
 
     def schedule(c) -> list[dict]:
         rows = c.execute(
-            "SELECT s.id, s.lane, s.starts_at, s.ends_at, s.source, s.revision, coalesce(s.title, r.stage_name) AS name, "
+            "SELECT s.id, s.lane, s.starts_at, s.ends_at, s.source, s.revision, s.contribution, coalesce(s.title, r.stage_name) AS name, "
             "r.stage_name AS contributor "
             "FROM programme_slot s LEFT JOIN event_registration r ON r.id = s.registration_id "
             "WHERE s.status = 'planned' AND s.ends_at > now() - interval '1 hour' AND s.starts_at < now() + interval '24 hours' "
             "ORDER BY s.starts_at").fetchall()
         return [{"id": str(r["id"]), "lane": r["lane"], "start": r["starts_at"].timestamp(), "end": r["ends_at"].timestamp(),
                  "source": r["source"], "rev": r["revision"], "name": r["name"],
+                 "format": r["contribution"] or infer_contribution(r["source"]),
                  # The visuals credit names the contributor booked on a visual slot (addendum 06).
                  "credit": r["contributor"] if r["lane"] == "visual" else None} for r in rows]
 
@@ -117,13 +128,15 @@ def add_programme_routes(app, h) -> None:
         start = min([s["starts_at"] for s in slots] + ([ev["starts_at"]] if ev else []), default=None)
         end = max([s["ends_at"] for s in slots] + ([ev["starts_at"] + timedelta(hours=3)] if ev else []), default=None)
         return h.render(request, "programme.html", ev=ev, evs=evs, slots=slots, people=people, error=error,
+                        contributions=CONTRIBUTIONS,
                         sources=t.get("sources") or {}, collections=t.get("collections") or [], timeline=t.get("timeline"),
                         span=(start, end), now=datetime.now(timezone.utc))
 
     @app.post("/staff/programme/slots")
     def slot_save(request: Request, csrf: str = Form(""), event_id: str = Form(""), slot_id: str = Form(""),
                   lane: str = Form(""), start: str = Form(""), end: str = Form(""), source: str = Form(""),
-                  registration_id: str = Form(""), title: str = Form(""), action: str = Form("save"), why: str = Form("")):
+                  registration_id: str = Form(""), title: str = Form(""), action: str = Form("save"), why: str = Form(""),
+                  contribution: str = Form("")):
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
             return _redirect("/login?staff_login=true")
@@ -145,21 +158,24 @@ def add_programme_routes(app, h) -> None:
             if not valid_source(lane, source.strip()):
                 return _redirect(back + "&error=" + "Choose a source that fits this lane.")
             reg = registration_id if UUID.fullmatch(registration_id or "") else None
+            contrib = contribution if contribution in CONTRIBUTIONS else infer_contribution(source.strip())
+            if contrib.endswith("_recorded") and source.strip().startswith("live/"):
+                return _redirect(back + "&error=" + "A recorded set plays from a file: choose its recorded source, or mark the slot live.")
             try:
                 if UUID.fullmatch(slot_id):
                     old = c.execute("SELECT * FROM programme_slot WHERE id = %s AND event_id = %s", (slot_id, event_id)).fetchone()
                     if not old or old["lane"] != lane:
                         return _redirect(back + "&error=" + "A slot keeps its lane; cancel it and add a new one instead.")
                     c.execute("UPDATE programme_slot SET starts_at = %s, ends_at = %s, source = %s, registration_id = %s, title = %s, "
-                              "revision = revision + 1, updated_by = %s, updated_at = now(), history = history || %s::jsonb WHERE id = %s",
-                              (s, e, source.strip(), reg, title.strip() or None, v["email"],
+                              "contribution = %s, revision = revision + 1, updated_by = %s, updated_at = now(), history = history || %s::jsonb WHERE id = %s",
+                              (s, e, source.strip(), reg, title.strip() or None, contrib, v["email"],
                                json.dumps([{**entry, "what": "changed", "from": [old["starts_at"].isoformat(), old["ends_at"].isoformat(), old["source"]]}]),
                               slot_id))
                     if (old["starts_at"], old["ends_at"]) != (s, e):
                         tell(c, slot_id, "moved")
                 else:
-                    c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, title, updated_by, history) "
-                              "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", (event_id, lane, s, e, source.strip(), reg, title.strip() or None,
+                    c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, title, contribution, updated_by, history) "
+                              "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", (event_id, lane, s, e, source.strip(), reg, title.strip() or None, contrib,
                                                                       v["email"], json.dumps([{**entry, "what": "created"}])))
             except psycopg.errors.ExclusionViolation:
                 return _redirect(back + "&error=" + f"That overlaps another {lane} slot. Slots in one lane cannot overlap.")

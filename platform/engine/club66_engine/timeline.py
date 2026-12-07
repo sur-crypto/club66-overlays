@@ -32,6 +32,9 @@ def _ts(v) -> float:
     return datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
 
 
+FORMATS = {"local_live", "remote_live", "exclusive_recorded", "archive_recorded"}
+
+
 class Timeline:
     def __init__(self, state_dir: Path | None = None):
         self.slots: list[dict] = []
@@ -50,7 +53,8 @@ class Timeline:
             try:
                 clean.append({"id": str(s["id"]), "lane": s["lane"], "start": _ts(s["start"]), "end": _ts(s["end"]),
                               "source": str(s["source"]), "rev": int(s.get("rev", 1)), "name": s.get("name"),
-                              "credit": (str(s["credit"])[:80] if s.get("credit") else None)})
+                              "credit": (str(s["credit"])[:80] if s.get("credit") else None),
+                              "format": s.get("format") if s.get("format") in FORMATS else None})
             except (KeyError, ValueError, TypeError):
                 continue
         self.slots = sorted(clean, key=lambda x: x["start"])

@@ -1540,9 +1540,20 @@ class Worker:
         src = self.sources.get(sid)
         img = render_card(name, self.card_sub if self.card_style != "classic" else sub, self.assets / "logo.png",
                           label=self.card_label, style=self.card_style, visual=credit,
-                          kind="recorded" if src is not None and src.kind == "file" else "live", date=self._log_date())
+                          kind=self._card_kind(sid), date=self._log_date())
         self.programme.set_card(g, img.tobytes())
         g.label = name
+
+    def _card_kind(self, sid: str) -> str:
+        """TYPE on the card: the running order's contribution format for this input's slot, else from the input."""
+        now = time.time()
+        slot = next((x for x in getattr(self.timeline, "slots", []) if x.get("lane") == "music" and x.get("source") == sid
+                     and x["start"] - 600 <= now < x["end"]), None)
+        fmt = (slot or {}).get("format")
+        if fmt:
+            return {"local_live": "live", "remote_live": "live", "exclusive_recorded": "recorded", "archive_recorded": "archive"}[fmt]
+        src = self.sources.get(sid)
+        return "recorded" if src is not None and src.kind == "file" else "live"
 
     @staticmethod
     def _log_date() -> str:

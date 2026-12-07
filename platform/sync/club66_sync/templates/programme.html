@@ -46,6 +46,11 @@
       {% if not sources %}<option value="{{ cur or ('live/artist-a' if lane == 'music' else 'visual:auto') }}">{{ cur or 'engine not reporting: ' ~ ('live/artist-a' if lane == 'music' else 'visual:auto') }}</option>{% endif %}
     </select></label>
   <label>Contributor
+    {% if lane == 'music' %}<label>Contribution
+    <select name="contribution">{% set cf = (s.contribution if s else '') or '' %}
+      <option value="">From the source (live input = live; file = recorded)</option>
+      {% for k, v in contributions.items() %}<option value="{{ k }}" {{ 'selected' if cf == k }}>{{ v }}</option>{% endfor %}
+    </select></label>{% endif %}
     <select name="registration_id"><option value="">— (CLUB66)</option>
       {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if s and s.registration_id == p.id }}>{{ p.stage_name }}</option>{% endfor %}
     </select></label>
@@ -93,7 +98,7 @@
   {% endif %}
   {% for s in slots if s.lane == lane %}
   <details class="card slot" id="slot-{{ s.id }}">
-    <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }} <span class="small">{{ s.source }} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
+    <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }} <span class="small">{{ s.source }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
     {{ slot_form(s, lane) }}
   </details>
   {% else %}<p class="small">No {{ 'music' if lane == 'music' else 'visual' }} slots yet.{% if lane == 'visual' %} Gaps use the music artist's camera, or CLUB66's automatic visuals.{% endif %}</p>{% endfor %}

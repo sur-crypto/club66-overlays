@@ -81,6 +81,9 @@ def station_state(t: dict | None, t_age: float | None, now_ev, next_ev, last_ev,
             "verified_at": _iso(datetime.now(timezone.utc) - timedelta(seconds=t_age)) if t and t_age is not None else None}
 
 
+from .programme import PUBLIC_LABEL, infer_contribution  # noqa: E402
+
+
 def add_public_routes(app, h) -> None:
     BASE[0] = h.base_url or BASE[0]
     """h: db, limiter, client_ip, telemetry() -> (body or None, age_s or None), origins (CORS allowlist), base_url."""
@@ -119,14 +122,16 @@ def add_public_routes(app, h) -> None:
         return out
 
     def programme(c, ev) -> dict:
-        rows = c.execute("SELECT s.lane, s.starts_at, s.ends_at, s.actual_start, coalesce(s.title, r.stage_name) AS name, "
+        rows = c.execute("SELECT s.lane, s.starts_at, s.ends_at, s.actual_start, s.source, s.contribution, coalesce(s.title, r.stage_name) AS name, "
                          "CASE WHEN r.public_profile_ok THEN r.public_link END AS link FROM programme_slot s "
                          "LEFT JOIN event_registration r ON r.id = s.registration_id "
                          "WHERE s.event_id = %s AND s.status = 'planned' ORDER BY s.starts_at", (ev["id"],)).fetchall()
         lanes = {"music": [], "visual": []}
         for r in rows:
             lanes[r["lane"]].append({"name": r["name"] or "CLUB66", "starts_at": _iso(r["starts_at"]), "ends_at": _iso(r["ends_at"]),
-                                     "started_at": _iso(r["actual_start"]), "link": r["link"]})
+                                     "started_at": _iso(r["actual_start"]), "link": r["link"],
+                                     # How it is delivered, never which input: Live / Recorded / Archive (Venue addendum 06).
+                                     "format": PUBLIC_LABEL[r["contribution"] or infer_contribution(r["source"])] if r["lane"] == "music" else None})
         return lanes
 
     def current_state() -> str:
@@ -306,7 +311,7 @@ LIVE_JS = r"""(function () {
     ['music', 'visual'].forEach(function (lane) {
       (e.programme && e.programme[lane] || []).forEach(function (s) {
         var li = document.createElement('li'); li.className = lane;
-        var k = document.createElement('span'); k.className = 'k'; k.textContent = (lane === 'music' ? 'Music' : 'Visuals') + ' · ' + t(s.starts_at) + '–' + t(s.ends_at);
+        var k = document.createElement('span'); k.className = 'k'; k.textContent = (lane === 'music' ? 'Music' : 'Visuals') + ' · ' + t(s.starts_at) + '–' + t(s.ends_at) + (s.format ? ' · ' + s.format : '');
         var n = s.link ? document.createElement('a') : document.createElement('span');
         n.textContent = s.name; if (s.link) { n.href = s.link; n.rel = 'noopener'; }
         li.appendChild(k); li.appendChild(n); ol.appendChild(li);
