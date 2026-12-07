@@ -64,6 +64,7 @@ AUDIO_CAPS = "audio/x-raw,rate=48000,channels=2"
 BUS_VIDEO = f"video/x-raw,format=I420,{VIDEO_CAPS[len('video/x-raw,'):]}"
 BUS_AUDIO = "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
 STATION_LOOP = "station:loop"
+SIGNAL = "visual:signal"
 DEFAULT_ASSETS = Path(__file__).resolve().parent.parent / "assets"
 CONSOLE_HTML = Path(__file__).resolve().parent / "console.html"
 # Checked at startup so a missing package fails with a clear message, not mid-pipeline.
@@ -707,6 +708,7 @@ class Programme:
         GLib.timeout_add(10, down)
 
     next_ready = False               # set by the worker when a "Next set" card is drawn
+    clean = False                    # "Clean picture": no overlay at all (logo, cards, credits), set by the operator
 
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
@@ -722,6 +724,8 @@ class Programme:
             if g.gid == "next":          # the reverse: only over the intermission / starting-soon screens
                 show = (state.output is Output.ON and not state.emergency and self.next_ready
                         and state.video_bus in ("station:loop", "station:starting"))
+            if self.clean:
+                show = False             # natural picture: nothing overlaid (a partner credit stays off too: fail closed)
             g.pad.set_property("alpha", 1.0 if show else 0.0)
         # A latched stop drops all data at the output. Gate II replaces this
         # with tearing down the destination connection and blocking reconnect.
@@ -1053,6 +1057,23 @@ class Worker:
                 self.card_style = st_
         except (OSError, ImportError):
             pass
+        self.signal = None
+        if SIGNAL in self.sources:
+            from .signal import Driver, PALETTES
+            def level():
+                lv = self.programme.level_db
+                return max(lv) if lv else None
+            self.signal = Driver(self.sources[SIGNAL], level)
+            try:
+                saved = json.loads((state_dir / "signal.json").read_text()) if state_dir else {}
+                if saved.get("custom"):
+                    self.signal.field.custom = [tuple(c) for c in saved["custom"]][:4]
+                if saved.get("palette") in PALETTES or (saved.get("palette") == "custom" and self.signal.field.custom):
+                    self.signal.field.palette = saved["palette"]
+                self.signal.field.intensity = max(0.0, min(1.0, float(saved.get("intensity", 0.5))))
+                self.signal.field.speed = max(0.0, min(2.0, float(saved.get("speed", 1.0))))
+            except (OSError, ValueError, TypeError):
+                pass
         self.next_override: dict | None = None      # operator's own "next" (name, optional time), else the running order
         self._next_drawn = None
         self.auto_card_s = self.default_auto_card_s = auto_card_s
@@ -2056,6 +2077,8 @@ class Worker:
             "sponsor": {"authorised": self.sponsor_auth, "on": self.engine.state.sponsor_campaign,
                         "suppressed": self.sponsor_suppressed},
             "card_style": self.card_style,
+            "signal": self.signal_status(),
+            "clean_picture": self.programme.clean,
             "next_set": {**(self._next_info() or {}), "manual": bool(self.next_override), "ready": self.programme.next_ready},
             "event_graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
                          "auto_card_s": self.auto_card_s, "recent": list(self.graphics_log)[:8]},
@@ -2102,6 +2125,58 @@ class Worker:
         log.warning("destination %s switched %s by %s", oid, "on" if on else "off", actor)
         return True, ""
 
+    def set_clean(self, on: bool, actor: str = "console") -> None:
+        self.programme.clean = bool(on)
+        self.programme.apply(self.engine.state)
+        if self.state_dir:
+            try:
+                flag = self.state_dir / "clean-picture"
+                flag.touch() if on else flag.unlink(missing_ok=True)
+            except OSError:
+                pass
+        self.graphics_log.appendleft({"at": time.time(), "what": "clean picture on" if on else "overlays back", "by": actor})
+        self.audit.append({"at": time.time(), "op": "clean_picture", "origin": "operator", "actor": actor, "source": None,
+                           "value": bool(on), "accepted": True, "reason": ""})
+
+    def signal_status(self) -> dict | None:
+        if self.signal is None:
+            return None
+        from .signal import LABELS
+        f = self.signal.field
+        return {"palette": f.palette, "palettes": LABELS, "intensity": f.intensity, "speed": f.speed,
+                "custom": ["#%02x%02x%02x" % c for c in f.custom[1:]] if f.custom else None,
+                "envelope": round(self.signal.env.value, 2), "render_ms": round(self.signal.render_ms, 1)}
+
+    def set_signal(self, body: dict) -> tuple[bool, str]:
+        from .signal import PALETTES
+        if self.signal is None:
+            return False, "no visualizer"
+        f = self.signal.field
+        try:
+            if "colors" in body:
+                from .signal import custom_palette
+                f.custom = custom_palette(body["colors"])
+                f.palette = "custom"
+            if "palette" in body:
+                if body["palette"] not in PALETTES and not (body["palette"] == "custom" and f.custom):
+                    return False, "unknown palette"
+                f.palette = body["palette"]
+            if "intensity" in body:
+                f.intensity = max(0.0, min(1.0, float(body["intensity"])))
+            if "speed" in body:
+                f.speed = max(0.0, min(2.0, float(body["speed"])))      # 0 = still (reduced motion)
+        except (TypeError, ValueError) as e:
+            return False, str(e) if str(e) in ("three colours", "colours as #rrggbb") else "bad value"
+        if self.state_dir:
+            try:
+                (self.state_dir / "signal.json").write_text(json.dumps({"palette": f.palette, "intensity": f.intensity, "speed": f.speed,
+                                                                        "custom": f.custom}))
+            except OSError:
+                pass
+        self.audit.append({"at": time.time(), "op": "signal", "origin": "operator", "actor": "console", "source": SIGNAL,
+                           "value": {"palette": f.palette, "intensity": f.intensity, "speed": f.speed}, "accepted": True, "reason": ""})
+        return True, ""
+
     def _visual_status(self) -> dict:
         s = self.engine.state
         lib = self.library
@@ -2136,6 +2211,11 @@ class Worker:
                 r.state = "stopped"            # latched stop survives restarts: no connection until RESUME / on
             else:
                 GLib.idle_add(r.start)
+        if self.signal is not None:
+            self.signal.start()
+        if self.state_dir and (self.state_dir / "clean-picture").exists():
+            self.programme.clean = True
+            self.programme.apply(self.engine.state)
         GLib.idle_add(self._load_artists)
         GLib.idle_add(self._load_package)
         if self.archive is not None and self.state_dir and (self.state_dir / "archive-on").exists():
@@ -2346,6 +2426,26 @@ def _handler(worker: Worker):
                 done.wait(5)
                 return self._send(200 if result.get("ok") else 409,
                                   {"ok": bool(result.get("ok")), "output": worker.relay.status()})
+            if self.path == "/visuals/signal":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                except ValueError:
+                    return self._send(400, {"error": "bad json"})
+                ok, err = worker.set_signal(body if isinstance(body, dict) else {})
+                return self._send(200 if ok else 400, {"ok": ok, "error": err or None, "signal": worker.signal_status()})
+            if self.path == "/graphics/clean":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    on = bool(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}").get("on"))
+                except (ValueError, AttributeError):
+                    return self._send(400, {"error": "bad json"})
+                done = threading.Event()
+                GLib.idle_add(lambda: (worker.set_clean(on), done.set(), False)[2])
+                done.wait(5)
+                return self._send(200, {"ok": True, "clean_picture": worker.programme.clean})
             if self.path in ("/graphics/style", "/graphics/next"):
                 # On-air look, or the operator's own "Next set" name (empty = follow the running order). Audited.
                 if not self._authorized():
@@ -2560,6 +2660,11 @@ def main(argv=None):
         name, _, port = spec.partition("=")
         sources.append(srt_source(f"live/{name}", int(port), latency_ms=args.srt_latency_ms, passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE"),
                                   picture_only=True))
+    # The station's own visualizer (North Star addendum 05): a picture-only input in the visual lane.
+    from .signal import signal_description
+    sig = Source(SIGNAL, signal_description(_sinks(SIGNAL)[0]), "signal", "Chromatic Signal")
+    sig.has_audio = False
+    sources.append(sig)
     for spec in args.file:
         name, path = spec.split("=", 1)
         sources.append(RecordedSource(f"file:{name}", path, f"Recorded \u00b7 {name}"))

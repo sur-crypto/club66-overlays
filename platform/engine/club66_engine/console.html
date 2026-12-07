@@ -153,13 +153,19 @@
   .dest .btn { min-height: 44px; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
   .seg .btn { min-height: 40px; } .seg .btn + .btn { border-left: 0; }
+  #clean-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   .seg .btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   .next-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   #next-name { min-height: 40px; background: transparent; color: var(--ink); border: 1px solid var(--line-2); padding: 0 10px; font: inherit; font-size: 13px; }
+  .sig-cust[hidden] { display: none; }
+  .sig-cust { display: flex; gap: 8px; align-items: center; } .sig-cust input[type=color] { width: 44px; height: 40px; border: 1px solid var(--line-2); background: none; padding: 2px; }
+  .sig-st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sig { margin-top: 14px; display: grid; gap: 8px; } .sig input[type=range] { width: 100%; accent-color: var(--ink); }
   .hint { font-size: 12px; color: var(--ink-3); line-height: 1.5; }
 
   /* Sources */
   .sources { grid-column: 1; }
+  #grid:empty { min-height: 560px; }   /* room for two rows of inputs before the first state arrives: no jump */
   .clock, .review { grid-column: 1; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 16px; }
   .src { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
@@ -212,7 +218,8 @@
   .lanes .ph { position: absolute; top: 18px; bottom: 0; width: 0; border-left: 2px solid var(--red); }
   .cn { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } @media (max-width: 700px) { .cn { grid-template-columns: 1fr; } }
   .cn .v.warn { color: var(--amber); }
-  .pkg-log { list-style: none; font-size: 12px; color: var(--ink-3); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .pkg-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.6; }
+  .pkg-log { list-style: none; font-size: 12px; color: var(--ink-3); margin-top: 6px; height: 6.4em; overflow: hidden; font-variant-numeric: tabular-nums; }
   .chip .k { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.82; margin-right: 6px; }
   .status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-3); margin-top: 3px; }
   .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); flex: none; }
@@ -229,7 +236,7 @@
   .dock { display: none; }
 
   /* Graphics */
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; height: 92px; overflow-y: auto; align-content: flex-start; }   /* fixed: cards arriving never push the panel (scrolls if many) */
   .chip { min-height: 32px; padding: 0 14px; border: 1px solid var(--line-2); background: transparent; border-radius: 999px; font-size: 12px; letter-spacing: 0.08em; cursor: pointer; color: var(--ink-2); }
   .chip:hover:not(:disabled) { border-color: var(--ink-2); }
   .chip.on { background: var(--ink); color: #0a0a0a; border-color: var(--ink); }
@@ -413,7 +420,8 @@
       <div class="sec-head"><span class="label">Graphics</span><button class="btn" id="gfx-clear" style="min-height:26px;padding:0 10px">Clear</button></div>
       <div class="sec-body stack">
         <div class="chips" id="chips"></div>
-        <p class="hint" id="gfx-hint"></p>
+        <p class="hint" id="gfx-hint" style="min-height:5.4em">Artist cards are made from the names on each input.</p>
+        <button class="btn block" id="clean-btn" aria-pressed="false" title="Natural picture: no logo, cards or credits">Clean picture: off</button>
         <div class="label">On-air look</div>
         <div class="seg" id="looks" role="group" aria-label="On-air look">
           <button class="btn" data-style="dark">1 Dark</button><button class="btn" data-style="light">2 Light</button><button class="btn" data-style="grid">3 Grid</button>
@@ -467,6 +475,17 @@
           <button class="btn primary" id="vis-take" title="Visuals become the programme picture; sound is untouched">Visuals on air</button>
           <button class="btn" id="vis-artist" title="Picture back to the camera of the artist you can hear">Artist camera</button>
           <button class="btn" id="vis-slate" title="Picture to the safe slate">Cut to slate</button>
+        </div>
+        <div class="sig" id="sig">
+          <div class="label">Chromatic Signal</div>
+          <div class="hint sig-st" id="sig-state">&nbsp;</div>
+          <div class="next-row"><select class="c66" id="sig-pal" aria-label="Chromatic Signal colours"></select>
+            <button class="btn" id="sig-pv" title="Put the visualizer on Preview; Take puts it on air">Preview</button></div>
+          <div class="sig-cust" id="sig-cust" hidden>
+            <input type="color" id="sig-c1" value="#ff5e78" aria-label="Colour 1"><input type="color" id="sig-c2" value="#ffaa46" aria-label="Colour 2"><input type="color" id="sig-c3" value="#9650e6" aria-label="Colour 3">
+            <button class="btn" id="sig-cset">Use these colours</button></div>
+          <label class="hint">Music response <input type="range" id="sig-int" min="0" max="1" step="0.1" aria-label="Music response"></label>
+          <label class="hint">Movement <input type="range" id="sig-spd" min="0" max="2" step="0.25" aria-label="Movement speed (0 = still)"></label>
         </div>
       </div>
       <div class="stack">
@@ -915,7 +934,34 @@ function artistCamera(e) {
   const s = S.sources[e.audio_bus];
   return s && (s.kind === 'live' || s.kind === 'file') && !e.killed_sources.includes(e.audio_bus) ? e.audio_bus : null;
 }
+function renderSignal() {
+  const g = S.signal; if (!g) { $('sig-state').textContent = '· not available on this engine'; return; }
+  $('sig-cust').hidden = $('sig-pal').value !== 'custom';
+  if (g.custom && document.activeElement && !document.activeElement.id.startsWith('sig-c')) g.custom.forEach((c, i) => { $('sig-c' + (i + 1)).value = c; });
+  const sel = $('sig-pal');
+  if (sel.options.length !== Object.keys(g.palettes).length) {
+    sel.textContent = '';
+    for (const [k, v] of Object.entries(g.palettes)) { const o = document.createElement('option'); o.value = k; o.textContent = v; sel.append(o); }
+  }
+  if (document.activeElement !== sel) sel.value = g.palette;
+  if (document.activeElement !== $('sig-int')) $('sig-int').value = g.intensity;
+  if (document.activeElement !== $('sig-spd')) $('sig-spd').value = g.speed;
+  const onAir = S.engine.video_bus === 'visual:signal';
+  $('sig-state').textContent = (onAir ? 'on air' : S.engine.preview === 'visual:signal' ? 'on preview' : 'ready') + ' · ' + g.render_ms + ' ms/frame';
+}
+async function sigPost(body) {
+  try { const r = await fetch('/visuals/signal', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const b = await r.json(); if (!b.ok) toast('Refused: ' + (b.error || ''), true); refresh(); } catch (e) { toast('Engine not responding', true); }
+}
+$('sig-pal').onchange = ev => { $('sig-cust').hidden = ev.target.value !== 'custom';
+  if (ev.target.value !== 'custom' || (S.signal && S.signal.custom)) sigPost({ palette: ev.target.value }); };
+$('sig-cset').onclick = () => sigPost({ colors: [1, 2, 3].map(i => $('sig-c' + i).value) });
+$('sig-int').onchange = ev => sigPost({ intensity: +ev.target.value });
+$('sig-spd').onchange = ev => sigPost({ speed: +ev.target.value });
+$('sig-pv').onclick = () => send('preview_source', 'visual:signal');
+
 function renderVisuals(e, stopped) {
+  renderSignal();
   const v = S.visuals, killed = v.killed, onair = e.video_bus === 'visual:player';
   $('vis-dest').textContent = v.library_error ? v.library_error : `Cleared for ${v.destination_id} only`;
   $('vis-screen').classList.toggle('onair', onair && !stopped);
@@ -1018,7 +1064,18 @@ function renderClock() {
   if (any) { const ph = document.createElement('div'); ph.className = 'ph'; ph.style.left = at(pc(now)); ph.setAttribute('aria-hidden', 'true'); lanes.appendChild(ph); }
 }
 
+function renderClean() {
+  const on = !!S.clean_picture, b = $('clean-btn');
+  b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'Clean picture: ON (nothing overlaid)' : 'Clean picture: off';
+}
+$('clean-btn').onclick = async () => {
+  const on = !S.clean_picture;
+  try { const r = await fetch('/graphics/clean', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });
+        await r.json(); toast(on ? 'Clean picture: nothing overlaid' : 'Overlays back'); refresh(); } catch (e) { toast('Engine not responding', true); }
+};
+
 function renderPartner() {
+  renderClean();
   const g = S.event_graphics || {}, sp = S.sponsor || {};
   document.querySelectorAll('#looks [data-style]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.style === S.card_style)));
   const nx = S.next_set || {};

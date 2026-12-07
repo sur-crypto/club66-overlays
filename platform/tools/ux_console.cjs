@@ -12,7 +12,7 @@ const boxes = p => p.evaluate(() => Object.fromEntries(['.programme', 'aside', '
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
   const p = await ctx.newPage();
   const errors = []; p.on('pageerror', e => errors.push(e.message));
-  await p.addInitScript(() => { window.__cls = 0; new PerformanceObserver(l => l.getEntries().forEach(e => { if (!e.hadRecentInput) window.__cls += e.value; }))
+  await p.addInitScript(() => { window.__cls = 0; new PerformanceObserver(l => l.getEntries().forEach(e => { if (!e.hadRecentInput) { window.__cls += e.value; (window.__clsSrc = window.__clsSrc || []).push(e.value.toFixed(3) + ' ' + (e.sources || []).map(x => x.node ? (x.node.id || x.node.className || x.node.nodeName) + '@' + Math.round(x.previousRect.y) + '>' + Math.round(x.currentRect.y) + 'h' + Math.round(x.currentRect.height) : '?').join('|')); } }))
     .observe({ type: 'layout-shift', buffered: true }); });
   await p.goto(E + '/'); await p.waitForTimeout(2500);
   const ordered = await p.evaluate('ORDERED');
@@ -96,6 +96,7 @@ const boxes = p => p.evaluate(() => Object.fromEntries(['.programme', 'aside', '
   if (!res.panels_did_not_move) res.boxes = { box0, box1, box2 };
   res.layout_shift = await p.evaluate(() => Math.round(window.__cls * 1000) / 1000);
   res.layout_shift_ok = res.layout_shift < 0.1;
+  if (!res.layout_shift_ok) res.shift_sources = await p.evaluate(() => (window.__clsSrc || []).slice(0, 12));
   // 5. Engine lost: the strip says so, and the panels still do not move.
   await p.route('**/state', r => r.abort());
   res.strip_shows_engine_lost = !!await until(() => p.evaluate(() => /Engine not responding/.test(document.getElementById('strip-t').textContent)), 8000);

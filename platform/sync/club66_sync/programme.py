@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 PT = ZoneInfo("America/Los_Angeles")
 UUID = re.compile(r"[0-9a-f-]{36}")
-VISUAL_SPECIAL = re.compile(r"^visual:(auto|collection:[A-Za-z0-9_-]{1,40})$")
+VISUAL_SPECIAL = re.compile(r"^visual:(auto|signal|collection:[A-Za-z0-9_-]{1,40})$")
 CONTRIBUTIONS = {"local_live": "Live in the room", "remote_live": "Live (remote)",
                  "exclusive_recorded": "Recorded for CLUB66", "archive_recorded": "From the archive"}
 PUBLIC_LABEL = {"local_live": "Live", "remote_live": "Live", "exclusive_recorded": "Recorded", "archive_recorded": "Archive"}
