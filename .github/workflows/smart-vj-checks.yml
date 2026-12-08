@@ -17,7 +17,7 @@ jobs:
       - name: Install existing engine dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq python3-numpy python3-pil
+          sudo apt-get install -y -qq python3-numpy python3-pil ffmpeg python3-venv
       - name: Pure compositor and lab checks
         working-directory: platform/engine
         env:
@@ -25,7 +25,17 @@ jobs:
         run: |
           /usr/bin/python3 -m py_compile club66_engine/vj_compositor.py club66_engine/vj_lab.py
           /usr/bin/python3 tools/vj_compositor_check.py
+          /usr/bin/python3 tools/vj_media_check.py
       - name: Check booth script syntax
         run: |
           python3 -c 'from pathlib import Path; s=Path("platform/engine/club66_engine/vj_booth.html").read_text(); Path("/tmp/vj-booth.js").write_text(s.split("<script>")[1].split("</script>")[0])'
           node --check /tmp/vj-booth.js
+      - name: Optional offline beat-map integration
+        working-directory: platform/engine
+        env:
+          PYTHONPATH: .
+          C66_LIBROSA_TEST: '1'
+        run: |
+          python3 -m venv /tmp/c66-beats
+          /tmp/c66-beats/bin/pip install 'librosa==0.11.0' Pillow
+          /tmp/c66-beats/bin/python tools/vj_media_check.py
