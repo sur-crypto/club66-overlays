@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "020_event_interest.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -59,7 +59,7 @@ def env(pg, tmp_path):
                   "edition = NULL, description = NULL, public_slug = slug, publish_state = 'draft', approved_at = NULL, "
                   "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL")
         c.execute("DELETE FROM graphics_revision"); c.execute("DELETE FROM graphics_package")
-        c.execute("TRUNCATE subscriber_delivery, subscriber, subscriber_import")
+        c.execute("TRUNCATE subscriber_event_interest, subscriber_delivery, subscriber, subscriber_import")
         c.execute("TRUNCATE staff_task, staff_activity, staff_member")
     outbox = tmp_path / "outbox"
     app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
@@ -1627,3 +1627,47 @@ def test_discovered_visuals_are_never_playable_and_shortlisting_asks_the_creator
     # An item the engine never reported cannot be decided.
     s.post("/staff/visuals/discovery", data={"csrf": tok, "key": "youtube:notreported1", "decision": "shortlisted"})
     assert len(rows(pg, "SELECT key FROM visual_discovery_decision")) == 1
+
+
+def test_event_interest_scopes_confirmation_dedup_and_recap(lenv):
+    client, outbox, pg = lenv
+    anon = TestClient(client.app)
+    rows(pg, "UPDATE event SET starts_at=now()+interval '22 hours', public_slug='two-years', "
+             "publish_state='published', approved_at=now() RETURNING id")
+    def request(email, preference="reminder", all_updates="no"):
+        return anon.post("/public/v1/broadcast-interest", json={"email":email,"event":"two-years",
+                         "preference":preference,"all-updates":all_updates}, headers={"Origin":"https://club66.tv"})
+    def confirm(email):
+        m = mails(outbox,email,"Confirm CLUB66 broadcast request")[-1]
+        url = re.search(r"https://sync\.test(/s/event-confirm/\S+)", m["text"]).group(1)
+        assert anon.get(url).status_code == 200
+        assert anon.post(url).status_code == 200
+        assert anon.post(url).status_code == 400
+    assert request("one@example.com").status_code == 200
+    assert rows(pg,"SELECT status FROM subscriber")[0]["status"] == "pending"
+    assert client.app.state.send_reminders() == 0
+    confirm("one@example.com")
+    assert rows(pg,"SELECT status FROM subscriber")[0]["status"] == "pending"
+    assert request("one@example.com").status_code == 200
+    assert len(mails(outbox,"one@example.com","Confirm CLUB66 broadcast request")) == 1
+    assert request("all@example.com",all_updates="yes").status_code == 200
+    confirm("all@example.com")
+    assert rows(pg,"SELECT status FROM subscriber WHERE email='all@example.com'")[0]["status"] == "confirmed"
+    assert client.app.state.send_reminders() == 2
+    assert client.app.state.send_reminders() == 0
+    assert request("recap@example.com","recap").status_code == 200
+    confirm("recap@example.com")
+    ev = rows(pg,"SELECT id FROM event WHERE public_slug='two-years'")[0]["id"]
+    s = staff_of(client,outbox)
+    post = lambda: s.post("/staff/audience/recap",data={"csrf":csrf(s,"/staff/audience"),"event":str(ev),"ready":"1"},follow_redirects=False)
+    assert post().status_code == 303
+    assert not mails(outbox,"recap@example.com","Recap:")
+    rows(pg,"UPDATE event SET starts_at=now()-interval '6 hours' WHERE id=%s RETURNING id",ev)
+    assert post().status_code == 303
+    assert post().status_code == 303
+    assert len(mails(outbox,"recap@example.com","Recap:")) == 1
+    assert not mails(outbox,"one@example.com","Recap:")
+    assert not mails(outbox,"all@example.com","Recap:")
+    unsub = re.search(r"https://sync\.test(/s/unsubscribe/\S+)",mails(outbox,"one@example.com","Tomorrow")[0]["text"]).group(1)
+    anon.post(unsub)
+    assert rows(pg,"SELECT i.status FROM subscriber_event_interest i JOIN subscriber s ON s.id=i.subscriber_id WHERE s.email='one@example.com'")[0]["status"] == "unsubscribed"

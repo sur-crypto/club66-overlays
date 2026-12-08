@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import io
 import re
+import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -79,7 +80,9 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
         with h.db() as c:
             row = c.execute("INSERT INTO subscriber (email, source, consent_evidence, timezone) VALUES (%s, 'club66.tv', %s, %s) "
                             "ON CONFLICT (lower(email)) DO UPDATE SET status = CASE WHEN subscriber.status = 'unsubscribed' "
-                            "THEN 'pending' ELSE subscriber.status END, timezone = coalesce(EXCLUDED.timezone, subscriber.timezone) "
+                            "THEN 'pending' ELSE subscriber.status END, timezone = coalesce(EXCLUDED.timezone, subscriber.timezone), "
+                            "source = CASE WHEN subscriber.source = 'club66.tv event-only' THEN EXCLUDED.source ELSE subscriber.source END, "
+                            "consent_evidence = CASE WHEN subscriber.source = 'club66.tv event-only' THEN EXCLUDED.consent_evidence ELSE subscriber.consent_evidence END "
                             "RETURNING id, status, email",
                             (email, f"Asked for transmission notifications on club66.tv, {datetime.now(timezone.utc).isoformat()[:19]}Z",
                              tz if tz in available_timezones() else None)).fetchone()
@@ -103,6 +106,115 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
                                  "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400"})
         return resp
 
+
+    # Event-specific requests use fresh, expiring, single-use confirmation tokens.
+    # Merely requesting one show never confirms the ongoing subscriber list.
+    def interest_response(request, status=200, **body):
+        resp = JSONResponse(body, status_code=status)
+        if request.headers.get("origin") in h.origins:
+            resp.headers["Access-Control-Allow-Origin"] = request.headers["origin"]
+            resp.headers["Vary"] = "Origin"
+        return resp
+
+    @app.options("/public/v1/broadcast-interest")
+    def interest_preflight(request: Request):
+        return subscribe_preflight(request)
+
+    @app.post("/public/v1/broadcast-interest")
+    async def event_interest(request: Request):
+        if request.headers.get("origin") not in (None, *h.origins):
+            return interest_response(request, 403, error="origin not allowed")
+        if not h.limiter.allow(f"event-interest:{h.client_ip(request)}", 12, 3600):
+            return interest_response(request, 429, error="slow down")
+        try:
+            data = await request.json() if request.headers.get("content-type", "").startswith("application/json") else dict(await request.form())
+            email = str(data.get("email", "")).strip().lower()
+            event = str(data.get("event", "")).strip()
+            preference = str(data.get("preference", ""))
+            optin = str(data.get("all-updates", "no"))
+        except Exception:
+            return interest_response(request, 422, error="invalid request")
+        if not EMAIL.fullmatch(email) or len(email) > 254 or preference not in ("reminder", "recap") or optin not in ("yes", "no"):
+            return interest_response(request, 422, error="invalid request")
+        if not h.limiter.allow(f"event-interest-email:{email}:{event[:80]}", 3, 3600):
+            return interest_response(request, 429, error="slow down")
+        # Fallback cards use an exact ISO start time; published cards use their public slug.
+        stamp = None
+        if not re.fullmatch(r"[a-z0-9-]{1,61}", event):
+            try:
+                stamp = datetime.fromisoformat(event.replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    raise ValueError()
+            except ValueError:
+                return interest_response(request, 422, error="invalid event")
+        with h.db() as c:
+            evs = c.execute("SELECT id, title, starts_at FROM event WHERE publish_state='published' "
+                            "AND (public_slug=%s OR starts_at=%s) LIMIT 2", (event, stamp)).fetchall()
+            if len(evs) != 1:
+                return interest_response(request, 409, error="event not available")
+            ev = evs[0]
+            if preference == "reminder" and ev["starts_at"] <= datetime.now(timezone.utc):
+                return interest_response(request, 409, error="event has started")
+            nonce = secrets.token_urlsafe(32)
+            digest = hashlib.sha256(nonce.encode()).hexdigest()
+            evidence = f"club66.tv broadcast-interest; event={ev['id']}; preference={preference}; all-updates={optin}; {datetime.now(timezone.utc).isoformat()}"
+            with c.transaction():
+                person = c.execute("INSERT INTO subscriber(email,source,consent_evidence) VALUES (%s,'club66.tv event-only',%s) "
+                                   "ON CONFLICT (lower(email)) DO UPDATE SET email=subscriber.email RETURNING id",
+                                   (email, evidence)).fetchone()
+                interest = c.execute(
+                    "INSERT INTO subscriber_event_interest(subscriber_id,event_id,preference,all_updates,consent_evidence,confirm_hash,expires_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,now()+interval '48 hours') "
+                    "ON CONFLICT (subscriber_id,event_id,preference) DO UPDATE SET status='pending', "
+                    "all_updates=EXCLUDED.all_updates, consent_evidence=EXCLUDED.consent_evidence, "
+                    "confirm_hash=EXCLUDED.confirm_hash, expires_at=EXCLUDED.expires_at, confirmed_at=NULL "
+                    "WHERE subscriber_event_interest.status<>'confirmed' OR "
+                    "(EXCLUDED.all_updates AND NOT subscriber_event_interest.all_updates) RETURNING id",
+                    (person["id"], ev["id"], preference, optin == "yes", evidence, digest)).fetchone()
+            if interest:
+                scope = "a reminder for this transmission" if preference == "reminder" else "a recap for this transmission"
+                paras = [f"You requested {scope}: {ev['title']}.",
+                         "Confirm below. " + ("You also opted into ongoing CLUB66 transmission notifications." if optin == "yes" else "This request is for this transmission only."),
+                         "If this wasn't you, ignore this email."]
+                text, body = h.message("Confirm CLUB66 broadcast request", paras,
+                                       ("Confirm request", f"{h.base_url}/s/event-confirm/{interest['id']}/{nonce}"))
+                try:
+                    h.mailer.send(email, "Confirm CLUB66 broadcast request", text, body)
+                except Exception:
+                    return interest_response(request, 503, error="confirmation email could not be sent")
+        return interest_response(request, ok=True, message="Check your email to confirm if needed.")
+
+    @app.get("/s/event-confirm/{iid}/{nonce}")
+    def interest_confirm_page(iid: str, nonce: str):
+        if not UUID.fullmatch(iid) or not re.fullmatch(r"[A-Za-z0-9_-]{40,60}", nonce):
+            return page("Link not valid", ["Request a new confirmation link."], status=400)
+        return page("Confirm broadcast request", ["Confirm the request you made to CLUB66."], button="Confirm request")
+
+    @app.post("/s/event-confirm/{iid}/{nonce}")
+    def interest_confirm(iid: str, nonce: str):
+        if not UUID.fullmatch(iid) or not re.fullmatch(r"[A-Za-z0-9_-]{40,60}", nonce):
+            return page("Link not valid", ["Request a new confirmation link."], status=400)
+        digest = hashlib.sha256(nonce.encode()).hexdigest()
+        with h.db() as c:
+            with c.transaction():
+                # Lock subscriber before scope rows, matching the signup/unsubscribe order.
+                person = c.execute("SELECT s.id FROM subscriber s JOIN subscriber_event_interest i ON i.subscriber_id=s.id "
+                                   "WHERE i.id=%s FOR UPDATE OF s", (iid,)).fetchone()
+                if not person:
+                    return page("Link expired", ["Request a new confirmation link."], status=400)
+                interest = c.execute("UPDATE subscriber_event_interest SET status='confirmed', confirmed_at=now(), "
+                                     "confirm_hash=NULL, expires_at=NULL WHERE id=%s AND status='pending' "
+                                     "AND confirm_hash=%s AND expires_at>now() RETURNING *", (iid, digest)).fetchone()
+                if not interest:
+                    return page("Link expired", ["Request a new confirmation link."], status=400)
+                if interest["all_updates"]:
+                    c.execute("UPDATE subscriber SET status='confirmed', confirmed_at=now(), unsubscribed_at=NULL, "
+                              "source='club66.tv broadcast-interest opt-in', consent_evidence=%s WHERE id=%s AND status<>'confirmed'",
+                              (interest["consent_evidence"], person["id"]))
+        return page("Request confirmed", ["Your broadcast request is confirmed.",
+                     "You also opted into ongoing CLUB66 transmission notifications." if interest["all_updates"] else "This request is for this transmission only.",
+                     f'<a href="{link(person["id"], "unsubscribe")}">Unsubscribe from CLUB66 broadcast emails</a>.'])
+
     @app.get("/s/confirm/{sid}/{tok}")
     def confirm(sid: str, tok: str):
         if not valid(sid, "confirm", tok):
@@ -118,14 +230,17 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
         # A GET only shows the button: mail scanners that open links must not unsubscribe people.
         if not valid(sid, "unsubscribe", tok):
             return page("Link not valid", ["This unsubscribe link is not valid."], status=400)
-        return page("Unsubscribe", ["Stop transmission notifications from CLUB66?"], button="Unsubscribe")
+        return page("Unsubscribe", ["Stop all CLUB66 transmission reminders and recap requests?"], button="Unsubscribe")
 
     @app.post("/s/unsubscribe/{sid}/{tok}")
     def unsubscribe(sid: str, tok: str):
         if not valid(sid, "unsubscribe", tok):
             return page("Link not valid", ["This unsubscribe link is not valid."], status=400)
         with h.db() as c:
-            c.execute("UPDATE subscriber SET status = 'unsubscribed', unsubscribed_at = now() WHERE id = %s", (sid,))
+            with c.transaction():
+                c.execute("UPDATE subscriber SET status = 'unsubscribed', unsubscribed_at = now() WHERE id = %s", (sid,))
+                c.execute("UPDATE subscriber_event_interest SET status='unsubscribed', confirm_hash=NULL, expires_at=NULL "
+                          "WHERE subscriber_id=%s", (sid,))
         return page("Unsubscribed", ["You won't get any more emails from this list."])
 
     # ---------------------------------------------------------------- reminders
@@ -139,9 +254,11 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
                 " (k.kind = 'day_before' AND now() BETWEEN e.starts_at - interval '26 hours' AND e.starts_at - interval '20 hours') OR"
                 " (k.kind = 'starting' AND now() BETWEEN e.starts_at - interval '30 minutes' AND e.starts_at + interval '10 minutes'))").fetchall()
             for ev in due:
-                subs = c.execute("SELECT s.id, s.email, s.timezone FROM subscriber s WHERE s.status = 'confirmed' AND NOT EXISTS ("
+                subs = c.execute("SELECT s.id, s.email, s.timezone FROM subscriber s WHERE (s.status='confirmed' OR EXISTS ("
+                                 "SELECT 1 FROM subscriber_event_interest i WHERE i.subscriber_id=s.id AND i.event_id=%s "
+                                 "AND i.preference='reminder' AND i.status='confirmed')) AND NOT EXISTS ("
                                  "SELECT 1 FROM subscriber_delivery d WHERE d.subscriber_id = s.id AND d.event_id = %s AND d.kind = %s)",
-                                 (ev["id"], ev["kind"])).fetchall()
+                                 (ev["id"], ev["id"], ev["kind"])).fetchall()
                 for s in subs:
                     if not c.execute("INSERT INTO subscriber_delivery (subscriber_id, event_id, kind) VALUES (%s,%s,%s) "
                                      "ON CONFLICT DO NOTHING RETURNING 1", (s["id"], ev["id"], ev["kind"])).fetchone():
@@ -181,17 +298,64 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
             threading.Thread(target=loop, daemon=True, name="reminders").start()
 
     # ---------------------------------------------------------------- staff
+
+    @app.post("/staff/audience/recap")
+    def audience_recap(request: Request, csrf: str = Form(""), event: str = Form(""), ready: str = Form("")):
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        if ready != "1" or not UUID.fullmatch(event):
+            return RedirectResponse("/staff/audience?msg=Confirm that the recap is ready.", status_code=303)
+        sent = failed = 0
+        with h.db() as c:
+            ev = c.execute("SELECT id,title,public_slug FROM event WHERE id=%s AND publish_state='published' "
+                           "AND coalesce(ends_at,starts_at+interval '4 hours')<=now()", (event,)).fetchone()
+            if not ev:
+                return RedirectResponse("/staff/audience?msg=Recaps are available after a published transmission ends.", status_code=303)
+            people = c.execute("SELECT s.id,s.email FROM subscriber s JOIN subscriber_event_interest i ON i.subscriber_id=s.id "
+                               "WHERE i.event_id=%s AND i.preference='recap' AND i.status='confirmed'", (event,)).fetchall()
+            for person in people:
+                if not c.execute("INSERT INTO subscriber_delivery(subscriber_id,event_id,kind) "
+                                 "SELECT %s,%s,'recap' WHERE EXISTS (SELECT 1 FROM subscriber_event_interest "
+                                 "WHERE subscriber_id=%s AND event_id=%s AND preference='recap' AND status='confirmed') "
+                                 "ON CONFLICT DO NOTHING RETURNING 1",
+                                 (person["id"], event, person["id"], event)).fetchone():
+                    continue
+                unsub = link(person["id"], "unsubscribe")
+                text, body = h.message(ev["title"], ["The CLUB66 transmission you requested has concluded. "
+                                                     "Open the broadcast page for the programme and available archive links.",
+                                                     f"Unsubscribe from CLUB66 transmission emails: {unsub}"],
+                                       ("Open broadcast page", f"https://club66.tv/live/{ev['public_slug']}"))
+                try:
+                    pid = h.mailer.send(person["email"], f"CLUB66 — Recap: {ev['title']}", text, body,
+                                        headers={"List-Unsubscribe": f"<{unsub}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"})
+                    c.execute("UPDATE subscriber_delivery SET status='sent',provider_id=%s WHERE subscriber_id=%s AND event_id=%s AND kind='recap'",
+                              (pid, person["id"], event))
+                    sent += 1
+                except Exception as exc:
+                    c.execute("UPDATE subscriber_delivery SET status='failed',error=%s WHERE subscriber_id=%s AND event_id=%s AND kind='recap'",
+                              (str(exc)[:300], person["id"], event))
+                    failed += 1
+            c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                      (v["email"], f"event:{event}", f"recap requested: {sent} sent, {failed} failed"))
+        return RedirectResponse(f"/staff/audience?msg=Recap: {sent} sent, {failed} failed.", status_code=303)
+
     @app.get("/staff/audience")
     def audience(request: Request, msg: str = ""):
         if not h.staff_viewer(request):
             return RedirectResponse("/login?staff_login=true", status_code=303)
         with h.db() as c:
-            counts = {r["status"]: r["n"] for r in c.execute("SELECT status, count(*) AS n FROM subscriber GROUP BY status")}
+            counts = {r["status"]: r["n"] for r in c.execute("SELECT status, count(*) AS n FROM subscriber WHERE source<>'club66.tv event-only' GROUP BY status")}
+            interests = c.execute("SELECT e.id,e.title,e.starts_at, (e.publish_state='published' AND coalesce(e.ends_at,e.starts_at+interval '4 hours')<=now()) AS ended, "
+                                  "count(*) FILTER(WHERE i.preference='reminder' AND i.status='confirmed') AS reminders, "
+                                  "count(*) FILTER(WHERE i.preference='recap' AND i.status='confirmed') AS recaps, "
+                                  "count(*) FILTER(WHERE i.status='pending') AS pending "
+                                  "FROM subscriber_event_interest i JOIN event e ON e.id=i.event_id GROUP BY e.id ORDER BY e.starts_at DESC").fetchall()
             imports = c.execute("SELECT * FROM subscriber_import ORDER BY at DESC LIMIT 10").fetchall()
             log = c.execute("SELECT e.title, d.kind, d.status, count(*) AS n, max(d.at) AS last FROM subscriber_delivery d "
                             "JOIN event e ON e.id = d.event_id GROUP BY e.title, d.kind, d.status ORDER BY last DESC LIMIT 20").fetchall()
         return h.render(request, "audience.html", counts=counts, imports=imports, log=log, msg=msg,
-                        importable=IMPORTABLE, held_back=HELD_BACK)
+                        importable=IMPORTABLE, held_back=HELD_BACK, interests=interests)
 
     @app.post("/staff/audience/import")
     async def audience_import(request: Request, csrf: str = Form(""), form_name: str = Form(""), file: UploadFile = File(None)):
