@@ -1064,9 +1064,11 @@ class Worker:
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
                  portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
                  archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256,
-                 extra_outputs: list[tuple[str, str, str]] = ()):
+                 extra_outputs: list[tuple[str, str, str]] = (), vj_clips=None):
         self.vj = None
         smart_vj = any(s.sid == SMART_VJ for s in sources)
+        if vj_clips is not None and (not smart_vj or archive_dir):
+            raise ValueError("clip composition requires private Smart VJ recording without separate archive")
         if smart_vj and ("://" in output or extra_outputs or destination_id != "recording" or portal_url):
             raise ValueError("Smart VJ staging supports local recording only, without portal or network outputs")
         self.player = VisualPlayer()
@@ -1142,7 +1144,7 @@ class Worker:
                                    safe_stream=delay_s > 0, video_kbps=video_kbps, audio_kbps=audio_kbps, smart_vj=smart_vj)
         if smart_vj:
             from .vj_bridge import Bridge
-            self.vj = Bridge(self.sources[SMART_VJ], self.programme)
+            self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips)
             self.programme.on_audio_transition = self.vj.reset_audio
         # File inputs (recorded sets, station clips) are measured once (EBU R128) so taking one sets its level at once.
         from .loudness import measure_in_background
@@ -2723,6 +2725,8 @@ def main(argv=None):
     p.add_argument("--overlay", help="transparent 1920x1080 PNG always shown over programme video")
     p.add_argument("--port", type=int, default=8700)
     p.add_argument("--smart-vj", action="store_true", help="experimental Visual Booth, private local recording only")
+    p.add_argument("--smart-vj-library", help="dedicated approved local compositing manifest, private staging only")
+    p.add_argument("--smart-vj-clip", action="append", default=[], help="explicit eligible asset ID, up to three")
     p.add_argument("--preset", default="veryfast", help="x264 speed preset")
     p.add_argument("--video-kbps", type=int, default=int(os.environ.get("CLUB66_VIDEO_KBPS", "4500")),
                    help="programme video bitrate, CBR (Twitch allows up to 6000)")
@@ -2761,6 +2765,10 @@ def main(argv=None):
     if args.smart_vj and ("://" in args.output or extra_outputs(args.extra_output_label) or args.portal_url or args.destination_id not in (None, "recording")):
         p.error("--smart-vj requires local file output, recording rights and no portal or extra output")
 
+    if bool(args.smart_vj_library)!=bool(args.smart_vj_clip) or ((args.smart_vj_library or args.smart_vj_clip) and not args.smart_vj):
+        p.error("--smart-vj-library and --smart-vj-clip require each other and --smart-vj")
+    if args.smart_vj_clip and args.archive_dir:
+        p.error("Smart VJ clip composition requires local recording without a separate archive")
     token = os.environ.get("CLUB66_OPERATOR_TOKEN")
     if not token:
         raise SystemExit("set CLUB66_OPERATOR_TOKEN")
@@ -2803,6 +2811,17 @@ def main(argv=None):
                    "Twitch" if args.output.startswith("rtmp") else "Recording")
     state_dir = Path(args.state_dir) if args.state_dir and os.access(args.state_dir, os.W_OK) else None
     visuals = Path(args.visuals) if args.visuals else (assets / "visuals" / "library.json" if assets else None)
+    vj_clips=None
+    if args.smart_vj_clip:
+        from .vj_media import ClipBank
+        try:
+            vj_clips=ClipBank(args.smart_vj_library,args.smart_vj_clip,"recording",strict=True)
+            # Attribution accompanies the local recording, including all potential layers.
+            sidecar=Path(str(args.output)+".vj-credits.json")
+            with sidecar.open("x") as stream:
+                json.dump({"mode":"private recording only","selected_clips":vj_clips.credit_records},stream,indent=2)
+        except (ValueError,RuntimeError,OSError,KeyError,TypeError) as e:
+            p.error("Smart VJ staging clips refused: "+str(e))
     Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
@@ -2810,7 +2829,7 @@ def main(argv=None):
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
            link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds),
            archive_dir=Path(args.archive_dir) if args.archive_dir else None,
-           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps, extra_outputs=extra_outputs(args.extra_output_label)).run(args.port)
+           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps, extra_outputs=extra_outputs(args.extra_output_label), vj_clips=vj_clips).run(args.port)
 
 
 def extra_outputs(labels=()) -> list[tuple[str, str, str]]:
