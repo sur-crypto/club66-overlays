@@ -172,6 +172,7 @@ class Bridge:
         if d.get("op")=="reset_black":
             # Reset is explicit; never clear a fault automatically on a black frame.
             with self.booth.lock:
+                self.booth.pending=None;self.booth.pending_auto=False;self.booth.fade=None
                 result=self.booth.command(d)
                 with self._fault_lock:
                     self.error=None
