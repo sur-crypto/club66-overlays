@@ -25,12 +25,12 @@ def defaults():
             {"source":"grid","mode":"screen","opacity":.45,"enabled":True,"key":"none","effect":"none","speed":1},
             {"source":"rings","mode":"difference","opacity":.25,"enabled":False,"key":"none","effect":"none","speed":1}]
 
-def validate_scene(raw):
+def validate_scene(raw, sources=SOURCES):
     if not isinstance(raw,list) or len(raw)!=3: raise ValueError("three layers required")
     out=[]
     for l in raw:
         if not isinstance(l,dict): raise ValueError("layer object required")
-        if l.get("source") not in SOURCES or l.get("mode") not in MODES or l.get("effect") not in EFFECTS or l.get("key") not in ("none","luma","green"):
+        if l.get("source") not in sources or l.get("mode") not in MODES or l.get("effect") not in EFFECTS or l.get("key") not in ("none","luma","green"):
             raise ValueError("invalid layer selection")
         out.append({"source":l["source"],"mode":l["mode"],"opacity":unit(l["opacity"]),
                     "enabled":bool(l["enabled"]),"key":l["key"],"effect":l["effect"],
@@ -60,18 +60,18 @@ def effect(frame,fx):
     return np.asarray(im)
 
 class Booth:
-    def __init__(self, now=time.monotonic):
+    def __init__(self, now=time.monotonic, clips=None):
         self.now=now; self.lock=threading.RLock(); self.clock=BeatClock(now=now())
         self.started=now(); self.preview=defaults(); self.programme=copy.deepcopy(self.preview)
         self.pending=None; self.scenes={}; self.field=Field("pacific_dusk")
-        self.black=False
+        self.black=False; self.clips=clips; self.sources=SOURCES+(() if clips is None else clips.names())
     def tick(self):
         if self.pending and self.now()>=self.pending[0]:
             self.programme=self.pending[1]; self.pending=None
     def command(self,d):
         with self.lock:
             self.tick(); op=d.get("op"); t=self.now()
-            if op=="edit": self.preview=validate_scene(d["layers"])
+            if op=="edit": self.preview=validate_scene(d["layers"],self.sources)
             elif op=="take":
                 if self.black: raise ValueError("reset black first")
                 at=self.clock.boundary(t,int(d.get("beats",0)))
@@ -102,21 +102,30 @@ class Booth:
     def status(self):
         with self.lock:
             self.tick()
-            return {"mode":"LAB — synthetic sources only","clock":self.clock.status(self.now()),
+            return {"mode":"LAB — local preview only","clock":self.clock.status(self.now()),
                     "preview":copy.deepcopy(self.preview),"programme":copy.deepcopy(self.programme),
                     "pending_s":round(max(0,self.pending[0]-self.now()),2) if self.pending else None,
-                    "black":self.black,"scenes":list(self.scenes),"modes":MODES,"sources":SOURCES,"effects":EFFECTS}
+                    "black":self.black,"scenes":list(self.scenes),"modes":MODES,"sources":self.sources,"effects":EFFECTS}
+    def source_frame(self,name,t):
+        if name.startswith("clip:"): return self.clips.frame(name,t)
+        return pattern(name,t,self.field)
     def frame(self,which):
         with self.lock:
             self.tick(); t=self.now()-self.started
             if which=="programme" and self.black: return np.zeros((H,W,3),np.uint8)
             scene=self.preview if which=="preview" else self.programme
-            return composite([Layer(effect(pattern(l["source"],t*l["speed"],self.field),l["effect"]),
+            return composite([Layer(effect(self.source_frame(l["source"],t*l["speed"]),l["effect"]),
                                      l["mode"],l["opacity"],l["enabled"],key=l["key"]) for l in scene],(H,W))
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--port",type=int,default=8791);a=p.parse_args()
-    booth=Booth(); render_gate=threading.BoundedSemaphore(2)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--port",type=int,default=8791)
+    p.add_argument("--library",help="local approved visual library manifest")
+    p.add_argument("--clip",action="append",default=[],help="approved asset ID; max three")
+    p.add_argument("--destination",default="recording")
+    a=p.parse_args()
+    from .vj_media import ClipBank
+    clips=ClipBank(a.library,a.clip,a.destination)
+    booth=Booth(clips=clips); render_gate=threading.BoundedSemaphore(2)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args): pass
         def send_data(self,body,mime,status=200):
