@@ -1,25 +1,14 @@
-name: CLUB66 Urban Studies acquisition (isolated)
+name: CLUB66 MANIFEST authorized intake
 on:
   push:
-    branches: [ops/visual-urban-studies]
-    paths:
-      - '.github/workflows/visual-acquisition.yml'
-      - 'platform/ops/visual-acquisition/**'
-  workflow_dispatch:
+    branches: [ops/visual-beeple-manifest]
+    paths: ['.github/workflows/visual-acquisition.yml']
 permissions:
   contents: read
-concurrency:
-  group: club66-visual-urban-studies
-  cancel-in-progress: false
 jobs:
   acquire:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        batch: ['006']
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,17 +17,15 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg python3-numpy
-      - name: Acquire verified licensed review batch
+      - name: Resolve official public pack and normalize twelve review candidates
         env:
           PYTHONPATH: platform/engine
-          BATCH: ${{ matrix.batch }}
-        run: |
-          /usr/bin/python3 platform/ops/visual-acquisition/run_batch.py "$RUNNER_TEMP/c66-review" "$BATCH"
-      - name: Preserve review bundle and actual results
+        run: /usr/bin/python3 platform/ops/visual-acquisition/beeple_manifest.py "$RUNNER_TEMP/c66-review"
+      - name: Preserve isolated review evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: club66-visual-review-${{ matrix.batch }}
+          name: club66-visual-review-007-beeple
           path: ${{ runner.temp }}/c66-review/
           if-no-files-found: warn
           retention-days: 30
