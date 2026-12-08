@@ -1,5 +1,5 @@
 """Deterministic beat tests and real recording-only engine smoke test."""
-import json, math, os, threading, socket, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error, wave
+import json, math, os, threading, socket, uuid, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error, wave
 from pathlib import Path
 import numpy as np
 from club66_engine.vj_beat import LiveBeat
@@ -107,6 +107,45 @@ class FaultTests(unittest.TestCase):
         self.assertTrue(b.jpeg("preview").startswith(bytes([255,216])))
 
 
+class RevisionTests(unittest.TestCase):
+    def setUp(self):
+        self.b=Bridge(FakeSource(),type("Programme",(),{"pipeline":FakePipe()})())
+    def request(self,op,**extra):
+        s=self.b.status()
+        return {"op":op,"session":s["session"],"expected_revision":s["revision"],"request_id":uuid.uuid4().hex,**extra}
+    def test_replay_and_stale_tab(self):
+        a=self.request("save",name="A");b=self.request("save",name="B")
+        code,first=self.b.execute(a)
+        self.assertEqual(code,200)
+        rev=first["revision_after"]
+        self.assertEqual(self.b.execute(b)[0],409)
+        code,replay=self.b.execute(a)
+        self.assertEqual(code,200);self.assertTrue(replay["duplicate"])
+        self.assertEqual(replay["revision_after"],rev)
+        self.assertEqual(self.b.execute({**a,"name":"tampered"})[0],409)
+        self.assertEqual(self.b.status()["scenes"],["A"])
+    def test_session_and_safety_revision(self):
+        stale=self.request("take")
+        black=self.request("black")
+        self.b.invalidate("killed")
+        self.assertEqual(self.b.execute(stale)[0],409)
+        self.assertEqual(self.b.execute(black)[0],200)
+        self.assertTrue(self.b.status()["black"])
+        self.assertEqual(self.b.execute(self.request("reset_black"),lambda op:"safety latch")[0],400)
+        self.assertEqual(self.b.execute(self.request("reset_black",session="old"))[0],409)
+        self.assertTrue(self.b.status()["black"])
+    def test_refused_replay_does_not_mutate(self):
+        bad=self.request("take",fade=99)
+        before=self.b.status()["revision"]
+        code,result=self.b.execute(bad)
+        self.assertEqual(code,400);self.assertEqual(result["revision_after"],before)
+        code,result=self.b.execute(bad)
+        self.assertEqual(code,400);self.assertTrue(result["duplicate"])
+    def test_bounded_cache(self):
+        for _ in range(260):
+            self.assertEqual(self.b.execute(self.request("cancel"))[0],200)
+        self.assertEqual(len(self.b._requests),256)
+
 def engine_smoke():
     with tempfile.TemporaryDirectory() as td:
         root=Path(td);wav=root/"pulse.wav";output=root/"recording.flv";log=root/"engine.log"
@@ -124,6 +163,8 @@ def engine_smoke():
         def get(path="/state"):
             with urllib.request.urlopen(url+path,timeout=4) as r:return json.load(r)
         def post(path,body,auth=True):
+            if path=="/vj/command" and "request_id" not in body:
+                st=get()["smart_vj"];body={**body,"request_id":uuid.uuid4().hex,"session":st["session"],"expected_revision":st["revision"]}
             headers={"Content-Type":"application/json"}
             if auth:headers["Authorization"]="Bearer "+token
             req=urllib.request.Request(url+path,data=json.dumps(body).encode(),headers=headers)
@@ -155,7 +196,13 @@ def engine_smoke():
                 assert locked["engine"]["audio_bus"]=="file:pulse" and locked["engine"]["video_bus"]=="visual:booth"
                 assert post("/vj/command",{"op":"auto_tempo","on":True})[0]==200
                 layers=locked["smart_vj"]["preview"];layers[0]["source"]="rings"
-                assert post("/vj/command",{"op":"edit","layers":layers})[0]==200
+                before=get()["smart_vj"]
+                edit={"op":"edit","layers":layers,"request_id":uuid.uuid4().hex,"session":before["session"],"expected_revision":before["revision"]}
+                code,ack=post("/vj/command",edit);assert code==200 and ack["accepted"]
+                code,replay=post("/vj/command",edit);assert code==200 and replay["duplicate"]
+                code,stale=post("/vj/command",{**edit,"request_id":uuid.uuid4().hex});assert code==409 and not stale["accepted"]
+                assert stale["revision_after"]==ack["revision_after"]
+                print("REVISION_REPLAY_CONFLICT_PASS",flush=True)
                 assert post("/vj/command",{"op":"take","beats":1,"fade":.5})[0]==200
                 after=await_state(lambda s:s["smart_vj"]["programme"][0]["source"]=="rings" and s["smart_vj"]["fade_s"] is None,5)
                 assert after["engine"]["audio_bus"]=="file:pulse"
