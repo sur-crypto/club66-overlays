@@ -1746,7 +1746,7 @@ class Worker:
         if target == SMART_VJ and cmd.op in (Op.PREVIEW_SOURCE, Op.TAKE_PREVIEW, Op.SELECT_VIDEO):
             if self.vj is None or not cmd.authorized or cmd.origin is not Origin.OPERATOR:
                 return "Smart VJ requires an authenticated staging operator"
-            if cmd.op is not Op.PREVIEW_SOURCE and (self.vj.booth.black or self.vj.unhealthy(time.monotonic()) or not self.sources[SMART_VJ].last_video):
+            if cmd.op is not Op.PREVIEW_SOURCE and (self.vj.booth.black or not self.vj.ready(time.monotonic())):
                 return "Smart VJ is black or not ready"
         if cmd.op is Op.PREVIEW_SOURCE:
             if cmd.source and (cmd.source not in self.sources or self.sources[cmd.source] is self.player):
