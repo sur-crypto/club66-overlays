@@ -1,7 +1,7 @@
-name: CLUB66 visual acquisition (isolated)
+name: CLUB66 visual library expansion (isolated)
 on:
   push:
-    branches: [ops/visual-acquisition]
+    branches: [ops/visual-library-expansion]
     paths:
       - '.github/workflows/visual-acquisition.yml'
       - 'platform/ops/visual-acquisition/**'
@@ -9,12 +9,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: club66-visual-acquisition
+  group: club66-visual-library-expansion
   cancel-in-progress: false
 jobs:
   acquire:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        batch: ['003', '004', '005']
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,16 +28,17 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg python3-numpy
-      - name: Acquire only the verified CC0 batch
+      - name: Acquire verified licensed review batch
         env:
           PYTHONPATH: platform/engine
+          BATCH: ${{ matrix.batch }}
         run: |
-          /usr/bin/python3 platform/ops/visual-acquisition/run_batch.py "$RUNNER_TEMP/c66-review"
+          /usr/bin/python3 platform/ops/visual-acquisition/run_batch.py "$RUNNER_TEMP/c66-review" "$BATCH"
       - name: Preserve review bundle and actual results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: club66-immerground-review
+          name: club66-visual-review-${{ matrix.batch }}
           path: ${{ runner.temp }}/c66-review/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 30
