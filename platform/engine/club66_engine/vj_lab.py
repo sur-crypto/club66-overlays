@@ -63,21 +63,29 @@ class Booth:
     def __init__(self, now=time.monotonic, clips=None):
         self.now=now; self.lock=threading.RLock(); self.clock=BeatClock(now=now())
         self.started=now(); self.preview=defaults(); self.programme=copy.deepcopy(self.preview)
-        self.pending=None; self.scenes={}; self.field=Field("pacific_dusk")
+        self.pending=None; self.fade=None; self.scenes={}; self.field=Field("pacific_dusk")
         self.black=False; self.clips=clips; self.sources=SOURCES+(() if clips is None else clips.names())
     def tick(self):
-        if self.pending and self.now()>=self.pending[0]:
-            self.programme=self.pending[1]; self.pending=None
+        now=self.now()
+        if self.fade and now>=self.fade[0]+self.fade[1]:
+            self.fade=None
+        if self.pending and now>=self.pending[0]:
+            at,scene,duration=self.pending
+            self.fade=(at,duration,copy.deepcopy(self.programme)) if duration and now<at+duration else None
+            self.programme=scene; self.pending=None
     def command(self,d):
         with self.lock:
             self.tick(); op=d.get("op"); t=self.now()
             if op=="edit": self.preview=validate_scene(d["layers"],self.sources)
             elif op=="take":
                 if self.black: raise ValueError("reset black first")
+                if self.fade: raise ValueError("transition in progress")
                 at=self.clock.boundary(t,int(d.get("beats",0)))
-                self.pending=(at,copy.deepcopy(self.preview)); self.tick()
+                duration=float(d.get("fade",0))
+                if not 0<=duration<=8: raise ValueError("fade must be 0–8 seconds")
+                self.pending=(at,copy.deepcopy(self.preview),duration); self.tick()
             elif op=="cancel": self.pending=None
-            elif op=="black": self.pending=None; self.black=True
+            elif op=="black": self.pending=None; self.fade=None; self.black=True
             elif op=="reset_black": self.black=False; self.pending=None
             elif op=="tempo":
                 if self.pending: raise ValueError("cancel queued take before changing timing")
@@ -105,6 +113,7 @@ class Booth:
             return {"mode":"LAB — local preview only","clock":self.clock.status(self.now()),
                     "preview":copy.deepcopy(self.preview),"programme":copy.deepcopy(self.programme),
                     "pending_s":round(max(0,self.pending[0]-self.now()),2) if self.pending else None,
+                    "fade_s":round(max(0,self.fade[0]+self.fade[1]-self.now()),2) if self.fade else None,
                     "black":self.black,"scenes":list(self.scenes),"modes":MODES,"sources":self.sources,"effects":EFFECTS}
     def source_frame(self,name,t):
         if name.startswith("clip:"): return self.clips.frame(name,t)
@@ -114,8 +123,16 @@ class Booth:
             self.tick(); t=self.now()-self.started
             if which=="programme" and self.black: return np.zeros((H,W,3),np.uint8)
             scene=self.preview if which=="preview" else self.programme
-            return composite([Layer(effect(self.source_frame(l["source"],t*l["speed"]),l["effect"]),
-                                     l["mode"],l["opacity"],l["enabled"],key=l["key"]) for l in scene],(H,W))
+            def render(layers):
+                return composite([Layer(effect(self.source_frame(l["source"],t*l["speed"]),l["effect"]),
+                                        l["mode"],l["opacity"],l["enabled"],key=l["key"]) for l in layers if l["enabled"]],(H,W))
+            frame=render(scene)
+            if which=="programme" and self.fade:
+                at,duration,previous=self.fade
+                amount=unit((self.now()-at)/duration)
+                old=render(previous)
+                frame=np.rint(old.astype(np.float32)*(1-amount)+frame.astype(np.float32)*amount).astype(np.uint8)
+            return frame
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--port",type=int,default=8791)
