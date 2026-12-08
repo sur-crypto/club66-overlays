@@ -1,0 +1,134 @@
+{
+  "note": "California continuity footage; review only. Preserve credits, license and changes.",
+  "sources": [
+    {
+      "id": "cal-arena-cove",
+      "creator": "Sarah Stierch",
+      "credit": "Pacific Ocean at Arena Cove - April 2023 - Sarah Stierch.webm — Sarah Stierch; CC BY 4.0; https://creativecommons.org/licenses/by/4.0/; https://commons.wikimedia.org/wiki/File:Pacific_Ocean_at_Arena_Cove_-_April_2023_-_Sarah_Stierch.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Pacific_Ocean_at_Arena_Cove_-_April_2023_-_Sarah_Stierch.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states CC BY 4.0. Pacific Ocean, Mendocino coast. Attribution as listed; separate depiction/territory and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Pacific_Ocean_at_Arena_Cove_-_April_2023_-_Sarah_Stierch.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/4.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Pacific Ocean, Mendocino coast",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/c/c6/Pacific_Ocean_at_Arena_Cove_-_April_2023_-_Sarah_Stierch.webm",
+          "max_bytes": 60000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "arena-cove",
+            "Pacific Ocean, Mendocino coast"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cal-newport-surf",
+      "creator": "Daniel Peckham",
+      "credit": "Aerial Surfing.webm — Daniel Peckham; CC BY 3.0; https://creativecommons.org/licenses/by/3.0/; https://commons.wikimedia.org/wiki/File:Aerial_Surfing.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Aerial_Surfing.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states CC BY 3.0. The Wedge, Newport Beach. Attribution as listed; separate depiction/territory and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Aerial_Surfing.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/3.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "The Wedge, Newport Beach",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/d/da/Aerial_Surfing.webm",
+          "max_bytes": 12000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "newport-surf",
+            "The Wedge, Newport Beach"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cal-laguna-coast",
+      "creator": "Don Ramey Logan",
+      "credit": "40 seconds over Laguna Beach California by Don Ramey Logan alt 1.webm — Don Ramey Logan; CC BY-SA 4.0; https://creativecommons.org/licenses/by-sa/4.0/; https://commons.wikimedia.org/wiki/File:40_seconds_over_Laguna_Beach_California_by_Don_Ramey_Logan_alt_1.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:40_seconds_over_Laguna_Beach_California_by_Don_Ramey_Logan_alt_1.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states CC BY-SA 4.0. Laguna Beach coastline, March 2026. Preserve CC BY-SA 4.0 for adaptations; composite and broadcast blocked until share-alike/credit review.",
+        "url": "https://commons.wikimedia.org/wiki/File:40_seconds_over_Laguna_Beach_California_by_Don_Ramey_Logan_alt_1.webm",
+        "checked": "2026-12-07",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Laguna Beach coastline, March 2026",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/6/68/40_seconds_over_Laguna_Beach_California_by_Don_Ramey_Logan_alt_1.webm",
+          "max_bytes": 80000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "laguna-coast",
+            "Laguna Beach coastline, March 2026"
+          ]
+        }
+      ]
+    }
+  ]
+}
