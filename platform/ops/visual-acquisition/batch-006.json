@@ -1,0 +1,299 @@
+{
+  "note": "Self-published CC0/CC BY footage; isolated review only.",
+  "sources": [
+    {
+      "id": "commons-shibuya",
+      "creator": "Asanagi",
+      "credit": "Shibuya_crossing_time-lapse_2019-01-05.webm — Asanagi, CC0, https://creativecommons.org/publicdomain/zero/1.0/, https://commons.wikimedia.org/wiki/File:Shibuya_crossing_time-lapse_2019-01-05.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Shibuya_crossing_time-lapse_2019-01-05.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "Self-published work; file page explicitly grants CC0. No source audio. Credit as specified in manifest; separate depiction, signage, publicity and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Shibuya_crossing_time-lapse_2019-01-05.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "notes": "Candidate only. Not approval for use or composition. Review framing, loop seams and third-party rights."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Shibuya crossing time-lapse 2019-01-05",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/4/47/Shibuya_crossing_time-lapse_2019-01-05.webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "urban studies",
+            "Tokyo",
+            "crossing",
+            "city motion",
+            "1080p"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commons-lujiazui",
+      "creator": "Tomtoom03",
+      "credit": "Timelapse_de_nuit_de_la_vue_du_quartier_de_Lujiazui.webm — Tomtoom03, CC0, https://creativecommons.org/publicdomain/zero/1.0/, https://commons.wikimedia.org/wiki/File:Timelapse_de_nuit_de_la_vue_du_quartier_de_Lujiazui.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Timelapse_de_nuit_de_la_vue_du_quartier_de_Lujiazui.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "Self-published work; file page explicitly grants CC0. No source audio. Credit as specified in manifest; separate depiction, signage, publicity and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Timelapse_de_nuit_de_la_vue_du_quartier_de_Lujiazui.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "notes": "Candidate only. Not approval for use or composition. Review framing, loop seams and third-party rights."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Timelapse de nuit de la vue du quartier de Lujiazui",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/a/aa/Timelapse_de_nuit_de_la_vue_du_quartier_de_Lujiazui.webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "urban studies",
+            "Shanghai",
+            "night",
+            "skyline",
+            "1080p"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commons-quebec",
+      "creator": "Magpieturtle",
+      "credit": "Overnight_Timelapse_of_Rue-St-Louis_facing_Porte_St-Louis.webm — Magpieturtle, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/, https://commons.wikimedia.org/wiki/File:Overnight_Timelapse_of_Rue-St-Louis_facing_Porte_St-Louis.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Overnight_Timelapse_of_Rue-St-Louis_facing_Porte_St-Louis.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "Self-published work; file page explicitly grants CC BY 4.0. No source audio. Credit as specified in manifest; separate depiction, signage, publicity and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Overnight_Timelapse_of_Rue-St-Louis_facing_Porte_St-Louis.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "notes": "Candidate only. Not approval for use or composition. Review framing, loop seams and third-party rights."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Overnight Timelapse of Rue-St-Louis facing Porte St-Louis",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/1/14/Overnight_Timelapse_of_Rue-St-Louis_facing_Porte_St-Louis.webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "urban studies",
+            "Quebec",
+            "night",
+            "architecture",
+            "vertical"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commons-mirabeau",
+      "creator": "X4m3",
+      "credit": "Metro-paris-ligne-10-mirabeau-passage-metro.webm — X4m3, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/, https://commons.wikimedia.org/wiki/File:Metro-paris-ligne-10-mirabeau-passage-metro.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Metro-paris-ligne-10-mirabeau-passage-metro.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "Self-published work; file page explicitly grants CC BY 4.0. No source audio. Credit as specified in manifest; separate depiction, signage, publicity and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Metro-paris-ligne-10-mirabeau-passage-metro.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "notes": "Candidate only. Not approval for use or composition. Review framing, loop seams and third-party rights."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Metro-paris-ligne-10-mirabeau-passage-metro",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/0/09/Metro-paris-ligne-10-mirabeau-passage-metro.webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "urban studies",
+            "Paris",
+            "underground",
+            "rail",
+            "1080p"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commons-saopaulo",
+      "creator": "Geogast",
+      "credit": "Monorail_switch_moving_(São_Paulo_Metro).webm — Geogast, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/, https://commons.wikimedia.org/wiki/File:Monorail_switch_moving_(S%C3%A3o_Paulo_Metro).webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Monorail_switch_moving_(S%C3%A3o_Paulo_Metro).webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "Self-published work; file page explicitly grants CC BY 4.0. No source audio. Credit as specified in manifest; separate depiction, signage, publicity and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Monorail_switch_moving_(S%C3%A3o_Paulo_Metro).webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "notes": "Candidate only. Not approval for use or composition. Review framing, loop seams and third-party rights."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Monorail switch moving (São Paulo Metro)",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Monorail_switch_moving_(S%C3%A3o_Paulo_Metro).webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "urban studies",
+            "São Paulo",
+            "industrial",
+            "rail",
+            "720p"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commons-creteil",
+      "creator": "Tasye24",
+      "credit": "Entrée_Créteil_-_Pointe_du_Lac,_vue_sur_C1.webm — Tasye24, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/, https://commons.wikimedia.org/wiki/File:Entr%C3%A9e_Cr%C3%A9teil_-_Pointe_du_Lac%2C_vue_sur_C1.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Entr%C3%A9e_Cr%C3%A9teil_-_Pointe_du_Lac%2C_vue_sur_C1.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "Self-published work; file page explicitly grants CC BY 4.0. No source audio. Credit as specified in manifest; separate depiction, signage, publicity and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Entr%C3%A9e_Cr%C3%A9teil_-_Pointe_du_Lac%2C_vue_sur_C1.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "notes": "Candidate only. Not approval for use or composition. Review framing, loop seams and third-party rights."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Entrée Créteil - Pointe du Lac, vue sur C1",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/b/bd/Entr%C3%A9e_Cr%C3%A9teil_-_Pointe_du_Lac%2C_vue_sur_C1.webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "urban studies",
+            "Paris",
+            "cableway",
+            "infrastructure",
+            "1080p"
+          ]
+        }
+      ]
+    }
+  ]
+}
