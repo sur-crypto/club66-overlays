@@ -356,6 +356,36 @@ def file_source(sid: str, path: str, kind: str = "file", label: str | None = Non
     return src
 
 
+class BoothSource(Source):
+    """Only the experimental booth shares a pipeline lifecycle lock with its renderer."""
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.pipeline_lock=threading.RLock()
+
+    def start(self,target=None):
+        with self.pipeline_lock:
+            self.last_video=0.0
+            super().start(target)
+            # Bound the nonblocking appsrc's internal queue, as well as the downstream queue.
+            src=self.pipeline.get_by_name("src")
+            src.set_property("max-buffers",2)
+            src.set_property("leaky-type",2)  # downstream: drop oldest
+
+    def stop(self):
+        with self.pipeline_lock:
+            super().stop()
+
+    def _restart(self):
+        with self.pipeline_lock:
+            return super()._restart()
+
+    def _on_message(self,bus,msg):
+        # Stale bus callbacks after stop/restart must not restart killed content.
+        with self.pipeline_lock:
+            if self.stopped or self.pipeline is None or bus!=self.pipeline.get_bus(): return
+            return super()._on_message(bus,msg)
+
+
 class RecordedSource(Source):
     """A recorded set: cued at its first frame, played once from the top when taken.
 
@@ -1459,7 +1489,7 @@ class Worker:
     def _purge(self, sid: str) -> None:
         src = self.by_channel.get(sid)
         if self.vj is not None and sid == SMART_VJ:
-            self.vj.booth.invalidate("Booth source killed", black=True)
+            self.vj.invalidate("Booth source killed")
         if src is not None and src.kind in ("live", "visual", "file"):
             src.stop()      # drops its pipeline, and with it any picture still buffered
 
@@ -1496,7 +1526,7 @@ class Worker:
                 cmd = replace(cmd, source=self.engine.state.preview, value=self._take_how(self.engine.state.preview))
             ack = self.engine.apply(cmd)
             if self.vj is not None and ack.accepted and not ack.duplicate and cmd.op is Op.STOP_ALL_OUTPUT:
-                self.vj.booth.invalidate("Output stopped", black=True)
+                self.vj.invalidate("Output stopped")
             if cmd.op in (Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE) and ack.accepted and not ack.duplicate and self.state_dir:
                 try:
                     tmp = self.state_dir / "killed.json.tmp"
@@ -1716,7 +1746,7 @@ class Worker:
         if target == SMART_VJ and cmd.op in (Op.PREVIEW_SOURCE, Op.TAKE_PREVIEW, Op.SELECT_VIDEO):
             if self.vj is None or not cmd.authorized or cmd.origin is not Origin.OPERATOR:
                 return "Smart VJ requires an authenticated staging operator"
-            if cmd.op is not Op.PREVIEW_SOURCE and (self.vj.booth.black or self.vj.error or not self.sources[SMART_VJ].last_video):
+            if cmd.op is not Op.PREVIEW_SOURCE and (self.vj.booth.black or self.vj.unhealthy(time.monotonic()) or not self.sources[SMART_VJ].last_video):
                 return "Smart VJ is black or not ready"
         if cmd.op is Op.PREVIEW_SOURCE:
             if cmd.source and (cmd.source not in self.sources or self.sources[cmd.source] is self.player):
@@ -1889,7 +1919,10 @@ class Worker:
         s = self.engine.state
         if s.output is Output.ON:
             v = self.by_channel.get(s.video_bus)
-            if v and s.video_bus != SAFE_VIDEO and (not v.last_video or now - v.last_video > self.STALE_VIDEO_S):
+            booth_fault = bool(self.vj and s.video_bus == SMART_VJ and self.vj.unhealthy(now))
+            if booth_fault:
+                self.vj.latch_fault("Renderer heartbeat or flow failure")
+            if v and s.video_bus != SAFE_VIDEO and (booth_fault or not v.last_video or now - v.last_video > self.STALE_VIDEO_S):
                 self.submit(self._sup(Op.SELECT_VIDEO, STATION_LOOP if STATION_LOOP in self.by_channel else SAFE_VIDEO,
                                       f"video stale on {s.video_bus}"))
             a = self.by_channel.get(s.audio_bus)
@@ -2342,7 +2375,8 @@ def _handler(worker: Worker):
                 html = (Path(__file__).resolve().parent / "vj_engine.html").read_text().replace("__C66_BOOT__", boot)
                 return self._raw(200, html.encode(), "text/html; charset=utf-8")
             if path in ("/vj/preview.jpg", "/vj/composite.jpg") and worker.vj is not None:
-                return self._raw(200, worker.vj.jpeg("preview" if "preview" in path else "programme"), "image/jpeg")
+                jpg = worker.vj.jpeg("preview" if "preview" in path else "programme")
+                return self._raw(200, jpg, "image/jpeg") if jpg is not None else self._send(503, {"error":"preview busy"})
             if path == "/multiview":
                 # Second screen: view only (no controls, no token), same confirmed state and pictures as the console.
                 return self._raw(200, (Path(__file__).resolve().parent / "multiview.html").read_bytes(), "text/html; charset=utf-8")
@@ -2417,7 +2451,7 @@ def _handler(worker: Worker):
                         st = worker.engine.state
                         if body.get("op") in ("take", "reset_black") and (st.output is Output.STOPPED_LATCHED or SMART_VJ in st.killed_sources):
                             raise ValueError("engine safety latch: resume or reauthorize first")
-                        result = worker.vj.booth.command(body)
+                        result = worker.vj.command(body)
                         worker.audit.append({"at": time.time(), "op": "smart_vj:" + str(body.get("op")), "origin": "operator", "actor": "console", "source": SMART_VJ, "accepted": True})
                         del worker.audit[:-500]
                     return self._send(200, result)
@@ -2731,7 +2765,7 @@ def main(argv=None):
     sig.has_audio = False
     sources.append(sig)
     if args.smart_vj:
-        booth = Source(SMART_VJ, signal_description(_sinks(SMART_VJ)[0]), "visual", "Visual Booth (staging)")
+        booth = BoothSource(SMART_VJ, signal_description(_sinks(SMART_VJ)[0]), "visual", "Visual Booth (staging)")
         booth.has_audio = False
         sources.append(booth)
     for spec in args.file:
