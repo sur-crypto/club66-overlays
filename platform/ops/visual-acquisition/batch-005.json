@@ -1,0 +1,298 @@
+{
+  "note": "Bounded acquisition review batch; never auto-approve assets",
+  "sources": [
+    {
+      "id": "immerground",
+      "creator": "ImmerGround",
+      "credit": "Visuals: ImmerGround",
+      "priority": "P1",
+      "url": "https://immerground.com/loops",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "files.immerground.com"
+      ],
+      "grant": {
+        "statement": "Creator collection pages dedicate each listed loop to CC0, permitting commercial and noncommercial use, including shows, streams and music videos; no credit required. Applies only to named loop files, not app code.",
+        "url": "https://immerground.com/loops",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "notes": "No blanket editorial approval; require flash test, actual clip review and applicable destination rules."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "ink-smoke-magenta-smoke",
+          "title": "magenta smoke",
+          "url": "https://files.immerground.com/loops/ink-smoke/immerground-ink-smoke-magenta-smoke-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "fluid",
+            "atmospheric"
+          ]
+        },
+        {
+          "id": "ink-smoke-ink-storm",
+          "title": "ink storm",
+          "url": "https://files.immerground.com/loops/ink-smoke/immerground-ink-smoke-ink-storm-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "fluid",
+            "atmospheric"
+          ]
+        },
+        {
+          "id": "ink-smoke-double-helix",
+          "title": "double helix",
+          "url": "https://files.immerground.com/loops/ink-smoke/immerground-ink-smoke-double-helix-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "fluid",
+            "atmospheric"
+          ]
+        },
+        {
+          "id": "ink-smoke-black-tide",
+          "title": "black tide",
+          "url": "https://files.immerground.com/loops/ink-smoke/immerground-ink-smoke-black-tide-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "fluid",
+            "atmospheric"
+          ]
+        },
+        {
+          "id": "ink-smoke-gold-bleed",
+          "title": "gold bleed",
+          "url": "https://files.immerground.com/loops/ink-smoke/immerground-ink-smoke-gold-bleed-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "fluid",
+            "atmospheric"
+          ]
+        },
+        {
+          "id": "ink-smoke-sunrise-ink",
+          "title": "sunrise ink",
+          "url": "https://files.immerground.com/loops/ink-smoke/immerground-ink-smoke-sunrise-ink-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "fluid",
+            "atmospheric"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commons-dtla",
+      "creator": "Benoît Prieur",
+      "credit": "DTLA by night — Benoît Prieur, CC0 1.0, https://commons.wikimedia.org/wiki/File:DTLA_by_night,_Los_Angeles_July_2022.webm; normalized, audio removed",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:DTLA_by_night,_Los_Angeles_July_2022.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page specifies CC0 1.0; authorized hosted copy on Wikimedia Commons. Depiction/third-party rights require editorial review. No source audio.",
+        "url": "https://commons.wikimedia.org/wiki/File:DTLA_by_night,_Los_Angeles_July_2022.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "DTLA by night",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/9/92/DTLA_by_night%2C_Los_Angeles_July_2022.webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "urban studies",
+            "Los Angeles",
+            "night",
+            "vertical"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commons-earth",
+      "creator": "Wikideas1",
+      "credit": "Earth 360 animation — Wikideas1, CC0 1.0, https://commons.wikimedia.org/wiki/File:Earth_360_animation.webm; normalized, audio removed",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Earth_360_animation.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page specifies CC0 1.0; authorized hosted copy on Wikimedia Commons. Depiction/third-party rights require editorial review. No source audio.",
+        "url": "https://commons.wikimedia.org/wiki/File:Earth_360_animation.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Earth 360 animation",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/e/e9/Earth_360_animation.webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "globe",
+            "CGI"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commons-tokyo-rain",
+      "creator": "Fumikas Sagisavas",
+      "credit": "Heavy rain in early spring in Tokyo — Fumikas Sagisavas, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Heavy_rain_in_early_spring_in_Tokyo.webm; normalized, audio removed",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Heavy_rain_in_early_spring_in_Tokyo.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page specifies CC BY 4.0; authorized hosted copy on Wikimedia Commons. Credit author, title, source URL, license link and modification notice; no implied endorsement. Depiction/third-party rights require editorial review. No source audio.",
+        "url": "https://commons.wikimedia.org/wiki/File:Heavy_rain_in_early_spring_in_Tokyo.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/4.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Heavy rain in early spring in Tokyo",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/5/5c/Heavy_rain_in_early_spring_in_Tokyo.webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "urban studies",
+            "Tokyo",
+            "rain",
+            "night"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commons-sf-night",
+      "creator": "YouTube Editor (as credited on Commons)",
+      "credit": "City at night — San Francisco — YouTube Editor (as credited on Commons), CC BY 3.0, https://commons.wikimedia.org/wiki/File:City_at_night.webm; normalized, audio removed",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:City_at_night.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page specifies CC BY 3.0; authorized hosted copy on Wikimedia Commons. Credit author, title, source URL, license link and modification notice; no implied endorsement. Depiction/third-party rights require editorial review. No source audio.",
+        "url": "https://commons.wikimedia.org/wiki/File:City_at_night.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/3.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "City at night — San Francisco",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/c/cd/City_at_night.webm",
+          "max_bytes": 50000000,
+          "sample": 1,
+          "tags": [
+            "urban studies",
+            "San Francisco",
+            "aerial",
+            "night"
+          ]
+        }
+      ]
+    }
+  ]
+}
