@@ -1,7 +1,7 @@
-name: CLUB66 visual library expansion (isolated)
+name: CLUB66 Urban Studies acquisition (isolated)
 on:
   push:
-    branches: [ops/visual-library-expansion]
+    branches: [ops/visual-urban-studies]
     paths:
       - '.github/workflows/visual-acquisition.yml'
       - 'platform/ops/visual-acquisition/**'
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: club66-visual-library-expansion
+  group: club66-visual-urban-studies
   cancel-in-progress: false
 jobs:
   acquire:
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        batch: ['003', '004', '005']
+        batch: ['006']
     steps:
       - uses: actions/checkout@v4
         with:
