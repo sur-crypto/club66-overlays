@@ -25,6 +25,7 @@ jobs:
         run: |
           /usr/bin/python3 -m py_compile club66_engine/vj_compositor.py club66_engine/vj_lab.py
           /usr/bin/python3 tools/vj_compositor_check.py
+          /usr/bin/python3 tools/vj_live_check.py
           /usr/bin/python3 tools/vj_media_check.py
       - name: Check booth script syntax
         run: |
@@ -39,3 +40,25 @@ jobs:
           python3 -m venv /tmp/c66-beats
           /tmp/c66-beats/bin/pip install 'librosa==0.11.0' Pillow
           /tmp/c66-beats/bin/python tools/vj_media_check.py
+  engine-staging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install engine runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-gi python3-gst-1.0 python3-numpy python3-pil python3-requests ffmpeg gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x
+      - name: Compile and run actual private recording
+        working-directory: platform/engine
+        env:
+          PYTHONPATH: .
+        run: |
+          /usr/bin/python3 -m py_compile club66_engine/playout.py club66_engine/vj_bridge.py club66_engine/vj_beat.py
+          /usr/bin/python3 tools/vj_live_check.py --engine
+      - name: Check engine booth script
+        run: |
+          python3 -c 'from pathlib import Path; s=Path("platform/engine/club66_engine/vj_engine.html").read_text(); Path("/tmp/vj-engine.js").write_text(s.split("<script>")[1].split("</script>")[0])'
+          node --check /tmp/vj-engine.js
