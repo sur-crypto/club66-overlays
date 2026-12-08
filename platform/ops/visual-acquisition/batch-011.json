@@ -1,0 +1,134 @@
+{
+  "note": "California continuity footage; review only. Preserve credits, license and changes.",
+  "sources": [
+    {
+      "id": "cal-san-jacinto",
+      "creator": "Chad Douglas / BLM California",
+      "credit": "Santa Rosa and San Jacinto Mountains National Monument (29552839442).webm — Chad Douglas / BLM California; US public domain (US government official work); https://commons.wikimedia.org/wiki/File:Santa_Rosa_and_San_Jacinto_Mountains_National_Monument_%2829552839442%29.webm; https://commons.wikimedia.org/wiki/File:Santa_Rosa_and_San_Jacinto_Mountains_National_Monument_%2829552839442%29.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Santa_Rosa_and_San_Jacinto_Mountains_National_Monument_%2829552839442%29.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states US public domain (US government official work). San Jacinto and Santa Rosa Mountains. Attribution as listed; separate depiction/territory and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Santa_Rosa_and_San_Jacinto_Mountains_National_Monument_%2829552839442%29.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": false,
+        "license_url": "https://commons.wikimedia.org/wiki/File:Santa_Rosa_and_San_Jacinto_Mountains_National_Monument_%2829552839442%29.webm"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "San Jacinto and Santa Rosa Mountains",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/c/c3/Santa_Rosa_and_San_Jacinto_Mountains_National_Monument_%2829552839442%29.webm",
+          "max_bytes": 12000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "san-jacinto",
+            "San Jacinto and Santa Rosa Mountains"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cal-baldy",
+      "creator": "Daniel Peckham",
+      "credit": "Mount San Antonio in California, USA as viewed from a FPV drone.webm — Daniel Peckham; CC BY 3.0 (external review pending); https://creativecommons.org/licenses/by/3.0/; https://commons.wikimedia.org/wiki/File:Mount_San_Antonio_in_California%2C_USA_as_viewed_from_a_FPV_drone.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Mount_San_Antonio_in_California%2C_USA_as_viewed_from_a_FPV_drone.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states CC BY 3.0 (external review pending). Mount Baldy cloud flight, San Gabriel Mountains; external license review not completed. External license verification pending; no programme use until independently confirmed.",
+        "url": "https://commons.wikimedia.org/wiki/File:Mount_San_Antonio_in_California%2C_USA_as_viewed_from_a_FPV_drone.webm",
+        "checked": "2026-12-07",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/3.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Mount Baldy cloud flight, San Gabriel Mountains; external license review not completed",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/e/ed/Mount_San_Antonio_in_California%2C_USA_as_viewed_from_a_FPV_drone.webm",
+          "max_bytes": 125000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "baldy",
+            "Mount Baldy cloud flight, San Gabriel Mountains; external license review not completed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cal-joshua-sky",
+      "creator": "NPS / Hannah Schwalbe",
+      "credit": "Clouds over Joshua Tree (30585891255).webm — NPS / Hannah Schwalbe; US public domain (US government official work); https://commons.wikimedia.org/wiki/File:Clouds_over_Joshua_Tree_%2830585891255%29.webm; https://commons.wikimedia.org/wiki/File:Clouds_over_Joshua_Tree_%2830585891255%29.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Clouds_over_Joshua_Tree_%2830585891255%29.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states US public domain (US government official work). Joshua Tree sky timelapse. Attribution as listed; separate depiction/territory and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Clouds_over_Joshua_Tree_%2830585891255%29.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": false,
+        "license_url": "https://commons.wikimedia.org/wiki/File:Clouds_over_Joshua_Tree_%2830585891255%29.webm"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Joshua Tree sky timelapse",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Clouds_over_Joshua_Tree_%2830585891255%29.webm",
+          "max_bytes": 6000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "joshua-sky",
+            "Joshua Tree sky timelapse"
+          ]
+        }
+      ]
+    }
+  ]
+}
