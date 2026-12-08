@@ -31,8 +31,8 @@ def tap_description():
             "vj_audio. ! queue max-size-buffers=32 max-size-bytes=0 max-size-time=0 ! ")
 
 class EngineBooth(Booth):
-    def __init__(self, now=time.monotonic):
-        super().__init__(now)
+    def __init__(self, now=time.monotonic, clips=None):
+        super().__init__(now,clips=clips)
         self.tracker=LiveBeat()
         self.auto=False
         self.pending_auto=False
@@ -94,6 +94,15 @@ class EngineBooth(Booth):
             st["live_beat"]=live;st["auto_tempo"]=self.auto
             st["clock_warning"]=self.clock_warning
             st["mode"]="ENGINE STAGING — local recording only"
+            if self.clips is not None:
+                def credits(scenes):
+                    return list(dict.fromkeys(self.clips.credits[l["source"]] for scene in scenes for l in scene
+                                if l["enabled"] and l["opacity"]>0 and l["source"] in self.clips.credits))
+                st["preview_credits"]=credits([self.preview])
+                st["programme_credits"]=credits([self.programme]+([self.fade[2]] if self.fade else [])) if not self.black else []
+                st["clip_credits"]=dict(self.clips.credits)
+            else:
+                st["preview_credits"]=[];st["programme_credits"]=[];st["clip_credits"]={}
             if self.auto:
                 st["clock"]={"bpm":live["bpm"],"source":"live estimate" if live["locked"] else "unlocked",
                              "phase":live["phase"],"beat":None,"bar":None}
@@ -107,9 +116,9 @@ class EngineBooth(Booth):
                 self.fade=None;self.black=True
 
 class Bridge:
-    def __init__(self,source,programme):
+    def __init__(self,source,programme,clips=None):
         self.source=source;self.programme=programme
-        self.booth=EngineBooth()
+        self.booth=EngineBooth(clips=clips)
         self.pcm=queue.Queue(maxsize=8)
         self.stop_event=threading.Event()
         self.threads=[]
@@ -336,7 +345,8 @@ class Bridge:
         # Never queue HTTP render work behind another render or the real-time renderer.
         if not self._jpeg_gate.acquire(blocking=False): return None
         try:
-            frame=self.booth.frame(which)
+            try:frame=self.booth.frame(which)
+            except RuntimeError:return None  # revoked preview never renders; programme thread latches its own fault
             b=io.BytesIO()
             Image.fromarray(frame).save(b,format="JPEG",quality=82)
             return b.getvalue()
