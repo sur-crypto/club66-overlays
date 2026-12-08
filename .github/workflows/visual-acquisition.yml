@@ -1,0 +1,38 @@
+name: CLUB66 visual acquisition (isolated)
+on:
+  push:
+    branches: [ops/visual-acquisition]
+    paths:
+      - '.github/workflows/visual-acquisition.yml'
+      - 'platform/ops/visual-acquisition/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: club66-visual-acquisition
+  cancel-in-progress: false
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install media tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3-numpy
+      - name: Acquire only the verified CC0 batch
+        env:
+          PYTHONPATH: platform/engine
+        run: |
+          /usr/bin/python3 platform/ops/visual-acquisition/run_batch.py "$RUNNER_TEMP/c66-review"
+      - name: Preserve review bundle and actual results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: club66-immerground-review
+          path: ${{ runner.temp }}/c66-review/
+          if-no-files-found: warn
+          retention-days: 14
