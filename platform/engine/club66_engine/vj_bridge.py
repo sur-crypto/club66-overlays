@@ -4,6 +4,8 @@ Only synthetic creative layers in this stage. Audio is a read-only branch
 of the selected post-gain programme bus. No audio is injected by this source.
 """
 import io
+import copy
+import math
 import queue
 import threading
 import time
@@ -51,18 +53,32 @@ class EngineBooth(Booth):
                 if self.pending: raise ValueError("cancel queued take before changing timing")
                 self.auto=False
             if op=="take":
-                q=int(d.get("beats",0))
-                if self.auto and q:
+                # Validate everything before touching a previous pending take or its clock.
+                q=d.get("beats",0)
+                if isinstance(q,bool) or not isinstance(q,(int,float)) or q not in (0,1,4,8,16,32,64,128):
+                    raise ValueError("invalid quantization")
+                duration=float(d.get("fade",0))
+                if not math.isfinite(duration) or not 0<=duration<=8:
+                    raise ValueError("fade must be 0–8 seconds")
+                if self.black: raise ValueError("reset black first")
+                now=self.now()
+                if self.fade and now<self.fade[0]+self.fade[1]:
+                    raise ValueError("transition in progress")
+                auto=bool(self.auto and q)
+                if auto:
                     if q!=1: raise ValueError("Auto estimates beat phase only; mark a manual downbeat for bars")
-                    st=self.tracker.status(self.now())
+                    st=self.tracker.status(now)
                     if not st["locked"]: raise ValueError("No reliable live beat; choose instant or manual tempo")
-                    self.clock.set_bpm(st["bpm"],self.now())
-                    self.clock.epoch=st["anchor"]
-                self.pending_auto=False
+                    period=st["period"]; anchor=st["anchor"]
+                    at=anchor+(math.floor((now-anchor)/period)+1)*period
+                else:
+                    at=self.clock.boundary(now,q)
+                snapshot=copy.deepcopy(self.preview)
+                self.pending=(at,snapshot,duration)
+                self.pending_auto=auto
                 self.clock_warning=None
-                result=super().command(d)
-                self.pending_auto=bool(self.auto and q and self.pending)
-                return result
+                self.tick()
+                return self.status()
             return super().command(d)
 
     def status(self):
@@ -93,6 +109,9 @@ class Bridge:
         self.threads=[]
         self.render_ms=0.
         self.error=None
+        self._fault_lock=threading.RLock()
+        self._fault_generation=0
+        self._jpeg_gate=threading.BoundedSemaphore(1)
         self.generation=0
         self._bus=None
         self._generation_lock=threading.Lock()
@@ -142,22 +161,67 @@ class Bridge:
                     if g==self.generation:self.booth.tracker.push(carry[:BLOCK],RATE,start)
                 carry=carry[BLOCK:];start+=BLOCK/RATE
 
+    def latch_fault(self,reason):
+        # Fault state is independent of the potentially stalled render/scene lock.
+        with self._fault_lock:
+            if self.error is None:
+                self.error=reason
+                self._fault_generation+=1
+
+    def command(self,d):
+        if d.get("op")=="reset_black":
+            # Reset is explicit; never clear a fault automatically on a black frame.
+            with self.booth.lock:
+                result=self.booth.command(d)
+                with self._fault_lock:
+                    self.error=None
+                    self._fault_generation+=1
+                    self._last_render=None
+                return result
+        if self.error and d.get("op")=="take":
+            raise ValueError("render fault latched; reset black first")
+        return self.booth.command(d)
+
+    def invalidate(self,reason):
+        # Do not let an in-flight render push a frame after a kill/stop latch.
+        with self._fault_lock:
+            self._fault_generation+=1
+        self.booth.invalidate(reason,black=True)
+
+    def render_once(self,Gst):
+        with self._fault_lock:
+            if self.error or self.stop_event.is_set(): return
+            generation=self._fault_generation
+        try:
+            # Rendering outside the source lifecycle lock: stop cannot wait on NumPy.
+            with self.source.pipeline_lock:
+                pipe=self.source.pipeline
+                if pipe is None or self.source.stopped: return
+            frame=self.booth.frame("programme")
+            with self.source.pipeline_lock:
+                with self._fault_lock:
+                    if (self.error or self.stop_event.is_set() or generation!=self._fault_generation
+                            or self.source.pipeline is not pipe or self.source.stopped): return
+                    app=pipe.get_by_name("src")
+                    if app is None: raise RuntimeError("missing appsrc")
+                    flow=app.emit("push-buffer",Gst.Buffer.new_wrapped(frame.tobytes()))
+                    if flow!=Gst.FlowReturn.OK:
+                        raise RuntimeError("appsrc flow: "+str(flow))
+                    self._last_render=time.monotonic()
+        except Exception as e:
+            self.latch_fault(type(e).__name__+": "+str(e)[:100])
+            self.booth.invalidate("Render fault",black=True)
+
+    def unhealthy(self,now):
+        # Called by supervisor, never acquire the render/scene lock here.
+        with self._fault_lock:
+            return bool(self.error or (self._last_render is not None and now-self._last_render>1.0))
+
     def render(self):
         from gi.repository import Gst
         while not self.stop_event.is_set():
             t=time.monotonic()
-            try:
-                pipe=self.source.pipeline
-                if pipe is not None and not self.source.stopped:
-                    frame=self.booth.frame("programme")
-                    app=pipe.get_by_name("src")
-                    if app is not None and self.source.pipeline is pipe and not self.source.stopped:
-                        app.emit("push-buffer",Gst.Buffer.new_wrapped(frame.tobytes()))
-                        self._last_render=time.monotonic()
-                self.error=None
-            except Exception as e:
-                self.error=type(e).__name__
-                self.booth.invalidate("Render fault",black=True)
+            self.render_once(Gst)
             self.render_ms=.95*self.render_ms+.05*(time.monotonic()-t)*1000
             self.stop_event.wait(max(0,1/FPS-(time.monotonic()-t)))
 
@@ -169,15 +233,26 @@ class Bridge:
 
     def stop(self):
         self.stop_event.set()
-        self.booth.invalidate("Engine stopped",black=True)
+        self.invalidate("Engine stopped")
         for th in self.threads:th.join(timeout=1)
 
     def status(self):
         st=self.booth.status()
         st["render_ms"]=round(self.render_ms,2);st["render_error"]=self.error
+        st["black"]=bool(st["black"] or self.error)
         return st
 
     def jpeg(self,which):
-        b=io.BytesIO()
-        Image.fromarray(self.booth.frame(which)).save(b,format="JPEG",quality=82)
-        return b.getvalue()
+        # Never queue HTTP render work behind another render or the real-time renderer.
+        if not self._jpeg_gate.acquire(blocking=False): return None
+        try:
+            if not self.booth.lock.acquire(blocking=False): return None
+            try:
+                frame=self.booth.frame(which)
+            finally:
+                self.booth.lock.release()
+            b=io.BytesIO()
+            Image.fromarray(frame).save(b,format="JPEG",quality=82)
+            return b.getvalue()
+        finally:
+            self._jpeg_gate.release()
