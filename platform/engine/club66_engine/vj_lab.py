@@ -21,9 +21,9 @@ Y,X=np.mgrid[0:H,0:W].astype(np.float32)
 X=X/W; Y=Y/H
 
 def defaults():
-    return [{"source":"signal","mode":"normal","opacity":1,"enabled":True,"key":"none","effect":"none","speed":1},
-            {"source":"grid","mode":"screen","opacity":.45,"enabled":True,"key":"none","effect":"none","speed":1},
-            {"source":"rings","mode":"difference","opacity":.25,"enabled":False,"key":"none","effect":"none","speed":1}]
+    return [{"source":"signal","mode":"normal","opacity":1,"enabled":True,"key":"none","threshold":.35,"softness":.12,"effect":"none","speed":1},
+            {"source":"grid","mode":"screen","opacity":.45,"enabled":True,"key":"none","threshold":.35,"softness":.12,"effect":"none","speed":1},
+            {"source":"rings","mode":"difference","opacity":.25,"enabled":False,"key":"none","threshold":.35,"softness":.12,"effect":"none","speed":1}]
 
 def validate_scene(raw, sources=SOURCES):
     if not isinstance(raw,list) or len(raw)!=3: raise ValueError("three layers required")
@@ -34,6 +34,7 @@ def validate_scene(raw, sources=SOURCES):
             raise ValueError("invalid layer selection")
         out.append({"source":l["source"],"mode":l["mode"],"opacity":unit(l["opacity"]),
                     "enabled":bool(l["enabled"]),"key":l["key"],"effect":l["effect"],
+                    "threshold":unit(l.get("threshold",.35)),"softness":unit(l.get("softness",.12)),
                     "speed":2*unit(float(l.get("speed",1))/2)})
     return out
 
@@ -128,7 +129,8 @@ class Booth:
             fade=copy.deepcopy(self.fade) if which=="programme" else None
         def render(layers):
             return composite([Layer(effect(self.source_frame(l["source"],t*l["speed"]),l["effect"]),
-                                    l["mode"],l["opacity"],l["enabled"],key=l["key"]) for l in layers if l["enabled"]],(H,W))
+                                    l["mode"],l["opacity"],l["enabled"],key=l["key"],
+                                    threshold=l["threshold"],softness=l["softness"]) for l in layers if l["enabled"]],(H,W))
         frame=render(scene)
         if fade:
             at,duration,previous=fade
