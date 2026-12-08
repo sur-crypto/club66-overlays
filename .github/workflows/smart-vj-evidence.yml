@@ -1,0 +1,64 @@
+name: Immutable Smart VJ delta evidence
+on:
+  push:
+    branches: [qa/evidence-d43a6fb8]
+    paths: ['.github/workflows/smart-vj-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d43a6fb82ff101c53344586442042b74d29f48fc
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Capture actual Git delta and both exact source snapshots
+        env:
+          BASE: 705207d6afb72a131205dfcf00b9d2c7e25f908c
+          HEAD_SHA: d43a6fb82ff101c53344586442042b74d29f48fc
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git merge-base --is-ancestor "$BASE" "$HEAD_SHA"
+          mkdir "$RUNNER_TEMP/evidence"
+          git diff --no-ext-diff --full-index --binary "$BASE" "$HEAD_SHA" > "$RUNNER_TEMP/evidence/delta.patch"
+          git diff --numstat "$BASE" "$HEAD_SHA" > "$RUNNER_TEMP/evidence/numstat.txt"
+          python3 - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"evidence"
+          base,head=os.environ["BASE"],os.environ["HEAD_SHA"]
+          def git(*args):return subprocess.check_output(["git",*args])
+          paths=git("diff","--name-only","-z",base,head).decode().strip("\0").split("\0")
+          assert len(paths)==12
+          records=[]
+          for p in paths:
+              rec={"path":p}
+              for label,rev in [("before",base),("after",head)]:
+                  ref=f"{rev}:{p}"
+                  if subprocess.run(["git","cat-file","-e",ref],capture_output=True).returncode:
+                      rec[label]=None;continue
+                  b=git("show",ref)
+                  blob=git("rev-parse",ref).decode().strip()
+                  assert hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()==blob
+                  f=root/label/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(b)
+                  rec[label]={"revision":rev,"git_blob_sha":blob,"sha256":hashlib.sha256(b).hexdigest(),"bytes":len(b)}
+              records.append(rec)
+          result={"repository":"sur-crypto/club66-overlays","base":base,"head":head,"files":records,
+                  "delta_sha256":hashlib.sha256((root/"delta.patch").read_bytes()).hexdigest()}
+          (root/"manifest.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result,indent=2))
+          PY
+          cd "$RUNNER_TEMP/evidence"
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" .
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smart-vj-d43a6fb8-exact-git-evidence
+          path: ${{ runner.temp }}/evidence/
+          include-hidden-files: true
+          retention-days: 30
