@@ -119,20 +119,23 @@ class Booth:
         if name.startswith("clip:"): return self.clips.frame(name,t)
         return pattern(name,t,self.field)
     def frame(self,which):
+        # Snapshot only: the pure render may be expensive, and safety commands must
+        # not wait for it. Field.render reads fixed arrays and returns a new frame.
         with self.lock:
-            self.tick(); t=self.now()-self.started
+            self.tick(); now=self.now(); t=now-self.started
             if which=="programme" and self.black: return np.zeros((H,W,3),np.uint8)
-            scene=self.preview if which=="preview" else self.programme
-            def render(layers):
-                return composite([Layer(effect(self.source_frame(l["source"],t*l["speed"]),l["effect"]),
-                                        l["mode"],l["opacity"],l["enabled"],key=l["key"]) for l in layers if l["enabled"]],(H,W))
-            frame=render(scene)
-            if which=="programme" and self.fade:
-                at,duration,previous=self.fade
-                amount=unit((self.now()-at)/duration)
-                old=render(previous)
-                frame=np.rint(old.astype(np.float32)*(1-amount)+frame.astype(np.float32)*amount).astype(np.uint8)
-            return frame
+            scene=copy.deepcopy(self.preview if which=="preview" else self.programme)
+            fade=copy.deepcopy(self.fade) if which=="programme" else None
+        def render(layers):
+            return composite([Layer(effect(self.source_frame(l["source"],t*l["speed"]),l["effect"]),
+                                    l["mode"],l["opacity"],l["enabled"],key=l["key"]) for l in layers if l["enabled"]],(H,W))
+        frame=render(scene)
+        if fade:
+            at,duration,previous=fade
+            amount=unit((now-at)/duration)
+            old=render(previous)
+            frame=np.rint(old.astype(np.float32)*(1-amount)+frame.astype(np.float32)*amount).astype(np.uint8)
+        return frame
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--port",type=int,default=8791)
