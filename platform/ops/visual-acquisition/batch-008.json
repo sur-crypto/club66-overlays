@@ -1,0 +1,222 @@
+{
+  "note": "Artist-led CGI and 2026 scientific art. Share-alike clips fail closed for programme uses; review only.",
+  "sources": [
+    {
+      "id": "catmac-dark-city",
+      "creator": "Catmac",
+      "credit": "Dark City Loop — Catmac; CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/; https://vimeo.com/1046332266; https://commons.wikimedia.org/wiki/File:Dark_City_Loop.webm; normalized, audio removed",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "priority": "P1",
+      "url": "https://vimeo.com/1046332266",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "Creator's individual Vimeo description permits commercial use and modification with attribution and identical license on adaptations. Commons file labels CC BY-SA 3.0; external review pending there. Keep adapted media under CC BY-SA 3.0, do not use in compositor or broadcast until share-alike and attribution handling reviewed.",
+        "url": "https://commons.wikimedia.org/wiki/File:Dark_City_Loop.webm",
+        "checked": "2026-12-07",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+        "notes": "Review only; no standing approval. No live approval implied."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Dark City Loop",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Dark_City_Loop.webm",
+          "max_bytes": 55000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "architectural",
+            "2025"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "catmac-silent-city",
+      "creator": "Catmac",
+      "credit": "Silent City — Catmac; CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/; https://vimeo.com/1035599951; https://commons.wikimedia.org/wiki/File:Silent_City_Free_Vj_Loop.webm; normalized, audio removed",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "priority": "P1",
+      "url": "https://vimeo.com/1035599951",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "Creator's individual Vimeo description permits commercial use and modification with attribution and identical license on adaptations. Commons file labels CC BY-SA 3.0; external review pending there. Keep adapted media under CC BY-SA 3.0, do not use in compositor or broadcast until share-alike and attribution handling reviewed.",
+        "url": "https://commons.wikimedia.org/wiki/File:Silent_City_Free_Vj_Loop.webm",
+        "checked": "2026-12-07",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+        "notes": "Review only; no standing approval. No live approval implied."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Silent City",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/2/29/Silent_City_Free_Vj_Loop.webm",
+          "max_bytes": 55000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "architectural",
+            "2024"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "svs-galaxies",
+      "creator": "NASA Goddard Space Flight Center / Conceptual Image Lab",
+      "credit": "Flying Through Galaxies — NASA Goddard Space Flight Center / Conceptual Image Lab; NASA SVS public-domain policy; https://svs.gsfc.nasa.gov/14950; https://svs.gsfc.nasa.gov/help/; normalized, audio removed",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "priority": "P1",
+      "url": "https://svs.gsfc.nasa.gov/14950",
+      "delivery_hosts": [
+        "svs.gsfc.nasa.gov"
+      ],
+      "grant": {
+        "statement": "NASA SVS states its content is public domain unless noted. Individual page credits the specified NASA visualization team. Remove any source audio; no logo, sponsorship or endorsement claim.",
+        "url": "https://svs.gsfc.nasa.gov/help/",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": true,
+        "license_url": "https://svs.gsfc.nasa.gov/help/",
+        "notes": "Review only; no standing approval. No live approval implied."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Flying Through Galaxies",
+          "url": "https://svs.gsfc.nasa.gov/vis/a010000/a014900/a014950/14950_Galaxies_FlyThrough_1080.mp4",
+          "max_bytes": 55000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "cosmic",
+            "2026"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "svs-spherical",
+      "creator": "NASA SVS / Alex Kekesi and AJ Christensen",
+      "credit": "Spherical Inspiral — NASA SVS / Alex Kekesi and AJ Christensen; NASA SVS public-domain policy; https://svs.gsfc.nasa.gov/5586; https://svs.gsfc.nasa.gov/help/; normalized, audio removed",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "priority": "P1",
+      "url": "https://svs.gsfc.nasa.gov/5586",
+      "delivery_hosts": [
+        "svs.gsfc.nasa.gov"
+      ],
+      "grant": {
+        "statement": "NASA SVS states its content is public domain unless noted. Individual page credits the specified NASA visualization team. Remove any source audio; no logo, sponsorship or endorsement claim.",
+        "url": "https://svs.gsfc.nasa.gov/help/",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": true,
+        "license_url": "https://svs.gsfc.nasa.gov/help/",
+        "notes": "Review only; no standing approval. No live approval implied."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Spherical Inspiral",
+          "url": "https://svs.gsfc.nasa.gov/vis/a000000/a005500/a005586/spherical_bigscreen_HD.mp4",
+          "max_bytes": 55000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "mathematical",
+            "2026"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "svs-birds-nest",
+      "creator": "NASA SVS / Alex Kekesi and AJ Christensen",
+      "credit": "Bird's Nest Inspiral — NASA SVS / Alex Kekesi and AJ Christensen; NASA SVS public-domain policy; https://svs.gsfc.nasa.gov/5586; https://svs.gsfc.nasa.gov/help/; normalized, audio removed",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "priority": "P1",
+      "url": "https://svs.gsfc.nasa.gov/5586",
+      "delivery_hosts": [
+        "svs.gsfc.nasa.gov"
+      ],
+      "grant": {
+        "statement": "NASA SVS states its content is public domain unless noted. Individual page credits the specified NASA visualization team. Remove any source audio; no logo, sponsorship or endorsement claim.",
+        "url": "https://svs.gsfc.nasa.gov/help/",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": true,
+        "license_url": "https://svs.gsfc.nasa.gov/help/",
+        "notes": "Review only; no standing approval. No live approval implied."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Bird's Nest Inspiral",
+          "url": "https://svs.gsfc.nasa.gov/vis/a000000/a005500/a005586/birds_nest_bigscreen_HD.mp4",
+          "max_bytes": 55000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "mathematical",
+            "2026"
+          ]
+        }
+      ]
+    }
+  ]
+}
