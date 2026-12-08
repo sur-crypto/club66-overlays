@@ -6,6 +6,9 @@ of the selected post-gain programme bus. No audio is injected by this source.
 import io
 import copy
 import math
+import json
+import uuid
+from collections import OrderedDict
 import queue
 import threading
 import time
@@ -47,11 +50,14 @@ class EngineBooth(Booth):
             op=d.get("op")
             if op=="auto_tempo":
                 if self.pending: raise ValueError("cancel queued take before changing timing")
-                self.auto=bool(d.get("on"));self.clock_warning=None
+                if type(d.get("on")) is not bool: raise ValueError("auto_tempo requires boolean on")
+                self.auto=d["on"];self.clock_warning=None
                 return self.status()
             if op in ("tempo","tap","downbeat","nudge"):
                 if self.pending: raise ValueError("cancel queued take before changing timing")
+                result=super().command(d)
                 self.auto=False
+                return self.status()
             if op=="take":
                 # Validate everything before touching a previous pending take or its clock.
                 q=d.get("beats",0)
@@ -111,6 +117,9 @@ class Bridge:
         self.error=None
         self._fault_lock=threading.RLock()
         self._fault_generation=0
+        self._revision=0
+        self._session=uuid.uuid4().hex
+        self._requests=OrderedDict()
         self._jpeg_gate=threading.BoundedSemaphore(1)
         self.generation=0
         self._bus=None
@@ -124,7 +133,9 @@ class Bridge:
         if bus==self._bus: return
         self._bus=bus
         with self._generation_lock: self.generation+=1
-        self.booth.invalidate("Music source changed: reacquiring beat")
+        with self.booth.lock:
+            self.booth.invalidate("Music source changed: reacquiring beat")
+            with self._fault_lock: self._revision+=1
 
     def sample(self,sink):
         from gi.repository import Gst
@@ -167,6 +178,7 @@ class Bridge:
             if self.error is None:
                 self.error=reason
                 self._fault_generation+=1
+                self._revision+=1
 
     def command(self,d):
         if d.get("op")=="reset_black":
@@ -191,6 +203,7 @@ class Bridge:
         with self.booth.lock:
             with self._fault_lock:
                 self._fault_generation+=1
+                self._revision+=1
                 self.booth.invalidate(reason,black=True)
 
     def render_once(self,Gst):
@@ -246,11 +259,58 @@ class Bridge:
         self.invalidate("Engine stopped")
         for th in self.threads:th.join(timeout=1)
 
+    def execute(self,d,allowed=lambda op:None):
+        """Authenticated handler holds Worker.lock. Compare-and-swap + bounded replay
+        memory. The session prevents commands queued before engine restart from taking.
+        Black is a safety action and may use an old revision of the current session.
+        Replays return current truth; they never apply the operation twice.
+        """
+        with self.booth.lock, self._fault_lock:
+            before=self._revision
+            def result(code,reason="",duplicate=False):
+                return code,{"accepted":code==200,"duplicate":duplicate,"error":reason,
+                             "state":self.status(),"revision_before":before,
+                             "revision_after":self._revision}
+            rid=d.get("request_id")
+            op=d.get("op")
+            if not isinstance(rid,str) or not 1<=len(rid)<=96 or not all(c.isascii() and (c.isalnum() or c in "-_") for c in rid):
+                return result(400,"valid request_id required")
+            if d.get("session")!=self._session:
+                return result(409,"booth session changed; refresh")
+            rev=d.get("expected_revision")
+            if type(rev) is not int or rev<0:
+                return result(400,"expected_revision required")
+            try:
+                signature=json.dumps(d,sort_keys=True,separators=(",",":"),allow_nan=False)
+            except (TypeError,ValueError):
+                return result(400,"invalid command values")
+            if rid in self._requests:
+                old_signature,code,reason=self._requests[rid]
+                if old_signature!=signature:return result(409,"request_id reused with different command")
+                return result(code,reason,True)
+            reason=allowed(op)
+            code=400 if reason else 200
+            if not reason and rev!=self._revision and op!="black":
+                code,reason=409,"booth changed in another session; refresh and retry"
+            if code==200:
+                try:
+                    self.command(d)
+                except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as e:
+                    code,reason=400,str(e)[:180]
+                else:
+                    self._revision+=1
+            self._requests[rid]=(signature,code,reason or "")
+            if len(self._requests)>256:self._requests.popitem(last=False)
+            return result(code,reason or "")
+
     def status(self):
-        st=self.booth.status()
-        st["render_ms"]=round(self.render_ms,2);st["render_error"]=self.error
-        st["black"]=bool(st["black"] or self.error)
-        return st
+        with self.booth.lock,self._fault_lock:
+            st=self.booth.status()
+            st["render_ms"]=round(self.render_ms,2);st["render_error"]=self.error
+            st["black"]=bool(st["black"] or self.error)
+            st["session"]=self._session;st["revision"]=self._revision
+            st["ready"]=self.ready(time.monotonic()) if hasattr(self.source,"last_video") else False
+            return st
 
     def jpeg(self,which):
         # Never queue HTTP render work behind another render or the real-time renderer.
