@@ -30,6 +30,15 @@ class BlendTests(unittest.TestCase):
         dark=np.zeros((2,2,3),np.uint8); white=np.full_like(dark,255); green=dark.copy();green[:,:,1]=255
         self.assertTrue(np.all(composite([Layer(white),Layer(dark,key="luma")],(2,2))==255))
         self.assertTrue(np.all(composite([Layer(white),Layer(green,key="green")],(2,2))==255))
+    def test_key_calibration(self):
+        bg=np.full((1,1,3),255,np.uint8)
+        muted=np.array([[[40,160,40]]],dtype=np.uint8)
+        low=composite([Layer(bg),Layer(muted,key="green",threshold=.2,softness=.1)],(1,1))
+        high=composite([Layer(bg),Layer(muted,key="green",threshold=.7,softness=.1)],(1,1))
+        np.testing.assert_array_equal(low,muted)
+        np.testing.assert_array_equal(high,bg)
+        mid=composite([Layer(bg),Layer(muted,key="green",threshold=.4,softness=.2)],(1,1))
+        self.assertTrue(40<mid[0,0,0]<255)
     def test_capacity(self):
         with self.assertRaises(ValueError): composite([Layer(np.zeros((1,1,3)))]*4,(1,1))
     def test_invalid_parameters(self):
@@ -69,6 +78,17 @@ class BoothTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.b.command({"op":"take"})
     def test_scene_copy(self):
         d=self.edit();self.b.command({"op":"save","name":"test"});self.b.command({"op":"edit","layers":defaults()});self.b.command({"op":"recall","name":"test"});self.assertEqual(self.b.preview,d)
+    def test_key_settings_scene_roundtrip(self):
+        scene=defaults();scene[1].update(key="green",threshold=.65,softness=.24)
+        self.b.command({"op":"edit","layers":scene})
+        self.b.command({"op":"save","name":"calibrated"})
+        self.b.command({"op":"edit","layers":defaults()})
+        self.b.command({"op":"recall","name":"calibrated"})
+        self.assertEqual(self.b.preview,scene)
+        self.b.command({"op":"take","beats":0})
+        self.assertEqual(self.b.programme,scene)
+        scene[1]["softness"]=float("nan")
+        with self.assertRaises(ValueError):self.b.command({"op":"edit","layers":scene})
     def test_frame_shape(self):
         self.assertEqual(self.b.frame("preview").shape,(180,320,3))
     def test_reject_invalid_source(self):
