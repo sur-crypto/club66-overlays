@@ -1,0 +1,171 @@
+{
+  "note": "Bounded acquisition review batch; never auto-approve assets",
+  "sources": [
+    {
+      "id": "immerground",
+      "creator": "ImmerGround",
+      "credit": "Visuals: ImmerGround",
+      "priority": "P1",
+      "url": "https://immerground.com/loops",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "files.immerground.com"
+      ],
+      "grant": {
+        "statement": "Creator collection pages dedicate each listed loop to CC0, permitting commercial and noncommercial use, including shows, streams and music videos; no credit required. Applies only to named loop files, not app code.",
+        "url": "https://immerground.com/loops",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "notes": "No blanket editorial approval; require flash test, actual clip review and applicable destination rules."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "dither-halftone-dither-wave-blue",
+          "title": "dither wave blue",
+          "url": "https://files.immerground.com/loops/dither-halftone/immerground-dither-halftone-dither-wave-blue-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "optical"
+          ]
+        },
+        {
+          "id": "dither-halftone-dither-wave-gold",
+          "title": "dither wave gold",
+          "url": "https://files.immerground.com/loops/dither-halftone/immerground-dither-halftone-dither-wave-gold-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "optical"
+          ]
+        },
+        {
+          "id": "dither-halftone-dither-field-phosphor",
+          "title": "dither field phosphor",
+          "url": "https://files.immerground.com/loops/dither-halftone/immerground-dither-halftone-dither-field-phosphor-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "optical"
+          ]
+        },
+        {
+          "id": "dither-halftone-halftone-night",
+          "title": "halftone night",
+          "url": "https://files.immerground.com/loops/dither-halftone/immerground-dither-halftone-halftone-night-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "optical"
+          ]
+        },
+        {
+          "id": "dither-halftone-dither-field-plasma",
+          "title": "dither field plasma",
+          "url": "https://files.immerground.com/loops/dither-halftone/immerground-dither-halftone-dither-field-plasma-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "optical"
+          ]
+        },
+        {
+          "id": "living-matter-coral-bloom",
+          "title": "coral bloom",
+          "url": "https://files.immerground.com/loops/living-matter/immerground-living-matter-coral-bloom-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "organic",
+            "generative"
+          ]
+        },
+        {
+          "id": "living-matter-split-cells",
+          "title": "split cells",
+          "url": "https://files.immerground.com/loops/living-matter/immerground-living-matter-split-cells-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "organic",
+            "generative"
+          ]
+        },
+        {
+          "id": "living-matter-frost",
+          "title": "frost",
+          "url": "https://files.immerground.com/loops/living-matter/immerground-living-matter-frost-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "organic",
+            "generative"
+          ]
+        },
+        {
+          "id": "living-matter-slime-veins",
+          "title": "slime veins",
+          "url": "https://files.immerground.com/loops/living-matter/immerground-living-matter-slime-veins-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "organic",
+            "generative"
+          ]
+        },
+        {
+          "id": "living-matter-leopard",
+          "title": "leopard",
+          "url": "https://files.immerground.com/loops/living-matter/immerground-living-matter-leopard-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "organic",
+            "generative"
+          ]
+        },
+        {
+          "id": "living-matter-ember-churn",
+          "title": "ember churn",
+          "url": "https://files.immerground.com/loops/living-matter/immerground-living-matter-ember-churn-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "organic",
+            "generative"
+          ]
+        }
+      ]
+    }
+  ]
+}
