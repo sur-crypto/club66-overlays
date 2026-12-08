@@ -7,6 +7,7 @@ The caller is responsible for authorization to analyse the audio reference.
 from pathlib import Path
 from datetime import datetime, timezone
 import bisect
+import json
 import math
 import subprocess
 import numpy as np
@@ -21,7 +22,10 @@ class ClipBank:
     """Bounded lab cache: <=3 clips, <=20s each, RGB 320x180 at 15 fps.
     Not the production decoder; max raw cache ~156 MB.
     """
-    def __init__(self, manifest=None, ids=(), destination="recording"):
+    def __init__(self, manifest=None, ids=(), destination="recording", strict=False):
+        self.strict=strict
+        self._pins={}
+        self.credits={}
         self.frames={}
         self.labels={}
         self.library=None
@@ -29,8 +33,29 @@ class ClipBank:
         if not ids: return
         if not manifest or len(ids)>MAX_CLIPS or len(set(ids))!=len(ids):
             raise ValueError("select up to three distinct approved asset IDs")
-        self.library=Library(Path(manifest).resolve())
-        base=self.library.path.parent.resolve()
+        manifest=Path(manifest).resolve()
+        base=manifest.parent
+        if strict:
+            # Dedicated local staging manifest: only the explicitly selected IDs.
+            # Reject unsafe paths BEFORE Library verifies (and reads) any files.
+            if destination!="recording" or manifest.stat().st_size>1024*1024:
+                raise ValueError("private recording-only staging manifest required")
+            self._manifest_pin=self._fingerprint(manifest)
+            raw=json.loads(manifest.read_text())["assets"]
+            if set(raw)!=set(ids):
+                raise ValueError("staging manifest must contain only selected clip IDs")
+            for aid,entry in raw.items():
+                path=(base/entry["file"]).resolve()
+                if not path.is_relative_to(base) or not path.is_file():
+                    raise ValueError("asset outside local library")
+                rights=entry.get("rights",{})
+                if not {"live","recording","composite","modify"}<=set(rights.get("uses",[])):
+                    raise ValueError(f"{aid}: explicit recording, modification and composite permissions required")
+                if rights.get("credit_mode") not in ("metadata","not_required") or not rights.get("evidence"):
+                    raise ValueError(f"{aid}: documented rights and metadata-compatible credit required")
+                if not entry.get("credit") or entry.get("artists"):
+                    raise ValueError(f"{aid}: credit and unrestricted artist eligibility required")
+        self.library=Library(manifest)
         for aid in ids:
             a=self.library.assets.get(aid)
             if not a or a.eligibility(destination,datetime.now(timezone.utc)):
@@ -51,9 +76,27 @@ class ClipBank:
             key="clip:"+aid
             self.frames[key]=np.frombuffer(r.stdout,dtype=np.uint8).reshape(-1,H,W,3)
             self.labels[key]=a.title
+            self.credits[key]=a.credit
+            if strict:self._pins[key]=self._fingerprint(a.path)
+        if strict and self._fingerprint(manifest)!=self._manifest_pin:
+            raise ValueError("staging manifest changed during initialization")
     def names(self):
         return tuple(self.frames)
+    @staticmethod
+    def _fingerprint(path):
+        st=path.stat()
+        return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns)
+    def check(self,key):
+        if not self.strict:return
+        a=self.library.assets[key.removeprefix("clip:")]
+        try:
+            unchanged=(self._fingerprint(self.library.path)==self._manifest_pin and
+                       self._fingerprint(a.path)==self._pins[key])
+        except OSError:unchanged=False
+        if not unchanged or a.eligibility(self.destination,datetime.now(timezone.utc)):
+            raise RuntimeError("staging clip revoked, changed or expired; reload engine")
     def frame(self,key,t):
+        self.check(key)
         frames=self.frames[key]
         return frames[int(max(0,t)*FPS)%len(frames)]
 
