@@ -563,6 +563,7 @@ class Programme:
         self.loudness_of = lambda channel: None     # set by the worker: measured (LUFS, peak) of a file input
         self._abus = None                           # audio bus the pipeline is set to (after any fade)
         self._fade_to = None
+        self.on_audio_transition = None       # opt-in staging analysis only
         self.frames = 0
         self.level_db: list[float] = []
         self.peak_db: list[float] = []
@@ -714,11 +715,15 @@ class Programme:
         in the silent moment. A stop or an emergency switch is immediate."""
         if bus == self._abus or bus == self._fade_to:
             return
+        if self.on_audio_transition:
+            self.on_audio_transition(bus,"starting")
         def switch():
             self.asel.set_property("active-pad", self.apads[bus])
             self._abus, self._fade_to = bus, None
             src_off = bus == SAFE_AUDIO
             self._set_gain(self.leveller.switch(bus, self.loudness_of(bus), off=src_off))
+            if self.on_audio_transition:
+                self.on_audio_transition(bus,"switched")
         if immediate or self._abus is None:
             self.pfade.set_property("volume", 1.0)
             return switch()
@@ -1138,6 +1143,7 @@ class Worker:
         if smart_vj:
             from .vj_bridge import Bridge
             self.vj = Bridge(self.sources[SMART_VJ], self.programme)
+            self.programme.on_audio_transition = self.vj.reset_audio
         # File inputs (recorded sets, station clips) are measured once (EBU R128) so taking one sets its level at once.
         from .loudness import measure_in_background
         self._loudness: dict[str, tuple[float, float]] = {}
@@ -1810,8 +1816,6 @@ class Worker:
     def _sync(self):
         s = self.engine.state
         self.programme.apply(s)
-        if self.vj is not None:
-            self.vj.reset_audio(s.audio_bus)
         if VISUAL_PLAYER not in s.killed_sources and s.visual_current != self.player.asset:
             a = self.library.assets.get(s.visual_current or "")
             self.player.play(s.visual_current, a.path if a else None)
