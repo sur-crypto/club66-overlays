@@ -9,7 +9,7 @@ from club66_engine.acquire import Worker, status, sha256, probe
 root = Path(__file__).resolve().parent
 out = Path(sys.argv[1]).resolve()
 batch = sys.argv[2]
-assert batch in {"003", "004", "005", "006"}
+assert batch in {"003", "004", "005", "006", "008"}
 out.mkdir(parents=True, exist_ok=False)
 registry_path = root / f"batch-{batch}.json"
 registry = json.loads(registry_path.read_text())
@@ -19,11 +19,11 @@ for source in registry["sources"]:
     assert source["standing_approval"] is None
     assert source["adapter"] == "direct_https"
     assert source["status"] == "approved_source"
-    assert set(source["delivery_hosts"]) <= {"files.immerground.com", "upload.wikimedia.org"}
+    assert set(source["delivery_hosts"]) <= {"files.immerground.com", "upload.wikimedia.org", "svs.gsfc.nasa.gov"}
     for item in source["items"]:
         u = urlparse(item["url"])
         assert u.scheme == "https" and u.hostname in source["delivery_hosts"]
-        assert item["max_bytes"] <= 50000000
+        assert item["max_bytes"] <= 55000000
 shutil.copyfile(registry_path, out / "sources.json")
 library = out / "library.json"
 library.write_text(json.dumps({"assets": {}, "collections": {}}, indent=2))
