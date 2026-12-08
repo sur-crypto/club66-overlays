@@ -26,6 +26,7 @@ class ClipBank:
         self.strict=strict
         self._pins={}
         self.credits={}
+        self.credit_records={}
         self.frames={}
         self.labels={}
         self.library=None
@@ -55,6 +56,9 @@ class ClipBank:
                     raise ValueError(f"{aid}: documented rights and metadata-compatible credit required")
                 if not entry.get("credit") or entry.get("artists"):
                     raise ValueError(f"{aid}: credit and unrestricted artist eligibility required")
+                self._pins["clip:"+aid]=self._fingerprint(path)
+                self.credit_records["clip:"+aid]={"credit":entry["credit"],"evidence":rights["evidence"],
+                    "sha256":entry.get("sha256"),"credit_mode":rights["credit_mode"]}
         self.library=Library(manifest)
         for aid in ids:
             a=self.library.assets.get(aid)
@@ -77,7 +81,8 @@ class ClipBank:
             self.frames[key]=np.frombuffer(r.stdout,dtype=np.uint8).reshape(-1,H,W,3)
             self.labels[key]=a.title
             self.credits[key]=a.credit
-            if strict:self._pins[key]=self._fingerprint(a.path)
+            if strict and self._fingerprint(a.path)!=self._pins[key]:
+                raise ValueError("staging clip changed during verification or decode")
         if strict and self._fingerprint(manifest)!=self._manifest_pin:
             raise ValueError("staging manifest changed during initialization")
     def names(self):
