@@ -35,7 +35,7 @@ class ClipBank:
             a=self.library.assets.get(aid)
             if not a or a.eligibility(destination,datetime.now(timezone.utc)):
                 raise ValueError(f"{aid}: asset not eligible for requested destination")
-            if not a.path.is_relative_to(base) or not a.path.is_file():
+            if not a.path.resolve().is_relative_to(base) or not a.path.is_file():
                 raise ValueError("asset outside local library")
             if not 0<a.duration_s<=MAX_SECONDS:
                 raise ValueError(f"{aid}: lab requires <=20-second loops")
