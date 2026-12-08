@@ -104,7 +104,7 @@
     <select id="ev-pick" name="event" onchange="this.form.submit()">{% for e in evs %}<option value="{{ e.slug }}"{{ ' selected' if e.slug == ev.slug }}>{{ e.title }} · {{ e.starts_at | day_pt }}</option>{% endfor %}</select>
     <noscript><button class="btn sm ghost">Open</button></noscript></form>{% endif %}
 </div>
-<p class="evacts links"><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a><a href="/staff/export.csv?event={{ ev.slug }}" download>Signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
+<p class="evacts links"><a href="/staff/add-artist?event={{ ev.slug }}"><strong>+ Add artist</strong></a><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a><a href="/staff/export.csv?event={{ ev.slug }}" download>Signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
 
 <nav class="queues" aria-label="Task queues">
   {% for key, label in queues %}<a href="{{ qs(keep, view=key) }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
@@ -169,7 +169,11 @@
     <div class="next">
       <span class="label">Next step</span>
       {% if r.status == 'pending_verification' %}
-        <p>Waiting for {{ r.stage_name }} to confirm their email. Nothing to do until then; they can't be booked before it.</p>
+        <p>Waiting for {{ r.stage_name }} to confirm their email. They can't be booked before it.</p>
+        <form method="post" action="/staff/registrations/{{ r.id }}/send-verification">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn sm ghost" type="submit">Send verification invitation</button>
+        </form>
       {% elif r.status in ('registered', 'waitlist') %}
         <form method="post" action="/staff/registrations/{{ r.id }}" class="book">
           <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -231,6 +235,7 @@
         {% endif %}
         <dt>Availability</dt><dd>{{ r.availability or '—' }}</dd>
         {% if r.notes %}<dt>Notes</dt><dd>{{ r.notes }}</dd>{% endif %}
+        {% if r.staff_note %}<dt>Staff note (private)</dt><dd>{{ r.staff_note }}</dd>{% endif %}
         {% if r.tracklist %}<dt>Tracklist</dt><dd>{{ r.tracklist | length }} tracks</dd>{% endif %}
         {% if r.failed_mail %}<dt>Email</dt><dd class="bad">Failed: {{ r.failed_mail }}</dd>{% endif %}
       </dl>
