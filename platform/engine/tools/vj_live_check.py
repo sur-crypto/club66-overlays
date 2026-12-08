@@ -215,6 +215,8 @@ def engine_smoke():
                 restored=await_state(lambda s:"visual:booth" not in s["engine"]["killed_sources"])
                 assert restored["engine"]["video_bus"]!="visual:booth"
                 assert post("/vj/command",{"op":"reset_black"})[0]==200
+                if os.environ.get("C66_VJ_BROWSER_TEST")=="1":
+                    subprocess.run(["node",str(Path(__file__).with_name("vj_browser_check.cjs")),url],env=env,check=True,timeout=50)
                 assert post("/command",{"op":"stop_all_output"})[0]==200
                 assert post("/vj/command",{"op":"take"})[0]==400
                 print("ENGINE_SMOKE_PASS",json.dumps({"frames":killed["programme"]["frames"],"fps":killed["programme"]["fps"],"render_ms":killed["smart_vj"]["render_ms"],"audio_bus":killed["engine"]["audio_bus"]}),flush=True)
