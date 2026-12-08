@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Add artist · CLUB66 staff{% endblock %}
+{% block body %}
+<span class="label">Staff · signups</span>
+<p><a href="/staff?event={{ ev.slug }}">← Signups</a> · <a href="/staff/programme?event={{ ev.slug }}">Programme</a></p>
+<h1>Add artist</h1>
+<p class="small">{{ ev.title }} · {{ ev.starts_at | pt }}</p>
+<p>Log an artist or VJ directly, even after public signups close. A new email needs confirmation before booking; previously verified artists can move directly to review. Adding an artist does not book a slot or grant access to the broadcast.</p>
+{% if errors %}<div class="notice bad" role="alert"><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" action="/staff/add-artist">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="event" value="{{ ev.slug }}">
+  <div class="field"><label class="l" for="artist-name">Artist / stage name</label><input id="artist-name" name="stage_name" required maxlength="80" value="{{ form.stage_name or '' }}"></div>
+  <div class="field"><label class="l" for="artist-email">Artist email</label><input id="artist-email" type="email" name="email" required maxlength="254" value="{{ form.email or '' }}"><p class="small">Use their real address, not a staff or placeholder email.</p></div>
+  <div class="field"><label class="l" for="artist-format">Contribution</label><select id="artist-format" name="format" required><option value="">Choose contribution</option>{% for key, label in formats.items() %}<option value="{{ key }}"{{ ' selected' if form.format == key }}>{{ label }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="l" for="artist-minutes">Set length (minutes)</label><select id="artist-minutes" name="requested_minutes">{% for n in durations %}<option value="{{ n }}"{{ ' selected' if form.requested_minutes == n|string }}>{{ n }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="l" for="artist-city">City (optional)</label><input id="artist-city" name="city" maxlength="80" value="{{ form.city or '' }}"></div>
+  <div class="field"><label class="l" for="artist-availability">Availability (optional)</label><textarea id="artist-availability" name="availability" maxlength="300">{{ form.availability or '' }}</textarea></div>
+  <div class="field"><label class="l" for="artist-note">Private staff note (optional)</label><textarea id="artist-note" name="staff_note" maxlength="500">{{ form.staff_note or '' }}</textarea></div>
+  <div class="field" id="vj-clearance"><label class="choice"><input type="checkbox" name="rights_ok" value="1"{{ ' checked' if form.rights_ok }}> For a VJ only: I have documented the artist's own imagery-rights declaration.</label><p class="small">Do not attest on the artist's behalf without their declaration.</p></div>
+  <div class="field"><label class="choice"><input type="checkbox" name="invite" value="1"{{ ' checked' if form.invite }}> Send email verification invitation now if needed</label><p class="small">Leave unchecked to log the artist without contacting them. Staff can send an invitation later.</p></div>
+  <button class="btn" type="submit">Add artist</button>
+  <a class="btn sm ghost" href="/staff?event={{ ev.slug }}">Cancel</a>
+</form>
+<script>
+(function(){const fmt=document.getElementById('artist-format'),block=document.getElementById('vj-clearance'),box=block.querySelector('input');
+function sync(){const v=fmt.value.startsWith('vj_');block.hidden=!v;box.required=v;}
+fmt.addEventListener('change',sync);sync();})();
+</script>
+{% endblock %}
