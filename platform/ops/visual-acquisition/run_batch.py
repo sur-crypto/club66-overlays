@@ -9,7 +9,7 @@ from club66_engine.acquire import Worker, status, sha256, probe
 root = Path(__file__).resolve().parent
 out = Path(sys.argv[1]).resolve()
 batch = sys.argv[2]
-assert batch in {"003", "004", "005"}
+assert batch in {"003", "004", "005", "006"}
 out.mkdir(parents=True, exist_ok=False)
 registry_path = root / f"batch-{batch}.json"
 registry = json.loads(registry_path.read_text())
