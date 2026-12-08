@@ -1,0 +1,153 @@
+"""Local-only Smart VJ lab. Synthetic sources, no programme or live engine control.
+
+Run from platform/engine: python3 -m club66_engine.vj_lab
+"""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import argparse
+import copy
+import io
+import json
+import threading
+import time
+import numpy as np
+from PIL import Image, ImageEnhance, ImageFilter
+from .vj_compositor import MODES, Layer, composite, BeatClock, unit
+from .signal import Field, PALETTES, W, H
+
+SOURCES=("signal","grid","rings","grain")
+EFFECTS=("none","monochrome","invert","blur","mirror","pixelate")
+Y,X=np.mgrid[0:H,0:W].astype(np.float32)
+X=X/W; Y=Y/H
+
+def defaults():
+    return [{"source":"signal","mode":"normal","opacity":1,"enabled":True,"key":"none","effect":"none","speed":1},
+            {"source":"grid","mode":"screen","opacity":.45,"enabled":True,"key":"none","effect":"none","speed":1},
+            {"source":"rings","mode":"difference","opacity":.25,"enabled":False,"key":"none","effect":"none","speed":1}]
+
+def validate_scene(raw):
+    if not isinstance(raw,list) or len(raw)!=3: raise ValueError("three layers required")
+    out=[]
+    for l in raw:
+        if not isinstance(l,dict): raise ValueError("layer object required")
+        if l.get("source") not in SOURCES or l.get("mode") not in MODES or l.get("effect") not in EFFECTS or l.get("key") not in ("none","luma","green"):
+            raise ValueError("invalid layer selection")
+        out.append({"source":l["source"],"mode":l["mode"],"opacity":unit(l["opacity"]),
+                    "enabled":bool(l["enabled"]),"key":l["key"],"effect":l["effect"],
+                    "speed":2*unit(float(l.get("speed",1))/2)})
+    return out
+
+def pattern(name,t,field):
+    if name=="signal": return field.render(t,0.)
+    if name=="grid":
+        a=np.sin(X*42+t*.4)*np.cos(Y*35-t*.25)
+        return np.stack([.42+.3*a,.48+.35*a,.52+.38*a],axis=-1)
+    if name=="rings":
+        r=np.hypot((X-.5)*1.78,Y-.5)
+        a=.5+.5*np.cos(r*36-t*.55)
+        return np.stack([a*.8,a*.48,a*.65],axis=-1)
+    a=.5+.22*np.sin(X*125+Y*100+t*.17)+.12*np.cos(X*230-Y*170)
+    return np.stack([a*.85,a*.9,a],axis=-1)
+
+def effect(frame,fx):
+    if frame.dtype!=np.uint8: frame=np.rint(np.clip(frame,0,1)*255).astype(np.uint8)
+    im=Image.fromarray(frame)
+    if fx=="monochrome": im=ImageEnhance.Color(im).enhance(0)
+    elif fx=="invert": return 255-frame
+    elif fx=="blur": im=im.filter(ImageFilter.GaussianBlur(3))
+    elif fx=="mirror": return frame[:,::-1,:].copy()
+    elif fx=="pixelate": im=im.resize((40,23),Image.Resampling.NEAREST).resize((W,H),Image.Resampling.NEAREST)
+    return np.asarray(im)
+
+class Booth:
+    def __init__(self, now=time.monotonic):
+        self.now=now; self.lock=threading.RLock(); self.clock=BeatClock(now=now())
+        self.started=now(); self.preview=defaults(); self.programme=copy.deepcopy(self.preview)
+        self.pending=None; self.scenes={}; self.field=Field("pacific_dusk")
+        self.black=False
+    def tick(self):
+        if self.pending and self.now()>=self.pending[0]:
+            self.programme=self.pending[1]; self.pending=None
+    def command(self,d):
+        with self.lock:
+            self.tick(); op=d.get("op"); t=self.now()
+            if op=="edit": self.preview=validate_scene(d["layers"])
+            elif op=="take":
+                if self.black: raise ValueError("reset black first")
+                at=self.clock.boundary(t,int(d.get("beats",0)))
+                self.pending=(at,copy.deepcopy(self.preview)); self.tick()
+            elif op=="cancel": self.pending=None
+            elif op=="black": self.pending=None; self.black=True
+            elif op=="reset_black": self.black=False; self.pending=None
+            elif op=="tempo":
+                if self.pending: raise ValueError("cancel queued take before changing timing")
+                self.clock.set_bpm(d["bpm"],t)
+            elif op=="tap":
+                if self.pending: raise ValueError("cancel queued take before changing timing")
+                self.clock.tap(t)
+            elif op=="downbeat":
+                if self.pending: raise ValueError("cancel queued take before changing timing")
+                self.clock.reset(t)
+            elif op=="nudge":
+                if self.pending: raise ValueError("cancel queued take before changing timing")
+                self.clock.nudge(d["ms"])
+            elif op=="save":
+                name=str(d["name"]).strip()[:40]
+                if not name: raise ValueError("scene name required")
+                if name not in self.scenes and len(self.scenes)>=24: raise ValueError("scene limit")
+                self.scenes[name]=copy.deepcopy(self.preview)
+            elif op=="recall": self.preview=copy.deepcopy(self.scenes[d["name"]])
+            else: raise ValueError("unknown command")
+            return self.status()
+    def status(self):
+        with self.lock:
+            self.tick()
+            return {"mode":"LAB — synthetic sources only","clock":self.clock.status(self.now()),
+                    "preview":copy.deepcopy(self.preview),"programme":copy.deepcopy(self.programme),
+                    "pending_s":round(max(0,self.pending[0]-self.now()),2) if self.pending else None,
+                    "black":self.black,"scenes":list(self.scenes),"modes":MODES,"sources":SOURCES,"effects":EFFECTS}
+    def frame(self,which):
+        with self.lock:
+            self.tick(); t=self.now()-self.started
+            if which=="programme" and self.black: return np.zeros((H,W,3),np.uint8)
+            scene=self.preview if which=="preview" else self.programme
+            return composite([Layer(effect(pattern(l["source"],t*l["speed"],self.field),l["effect"]),
+                                     l["mode"],l["opacity"],l["enabled"],key=l["key"]) for l in scene],(H,W))
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--port",type=int,default=8791);a=p.parse_args()
+    booth=Booth(); render_gate=threading.BoundedSemaphore(2)
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args): pass
+        def send_data(self,body,mime,status=200):
+            self.send_response(status);self.send_header("Content-Type",mime);self.send_header("Content-Length",str(len(body)))
+            self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.end_headers();self.wfile.write(body)
+        def reply(self,d,status=200): self.send_data(json.dumps(d).encode(),"application/json",status)
+        def trusted(self):
+            return self.headers.get("Host") in (f"127.0.0.1:{a.port}",f"localhost:{a.port}")
+        def do_GET(self):
+            if not self.trusted(): return self.reply({"error":"local host required"},403)
+            path=self.path.split("?")[0]
+            if path=="/": return self.send_data(Path(__file__).with_name("vj_booth.html").read_bytes(),"text/html; charset=utf-8")
+            if path=="/state": return self.reply(booth.status())
+            if path in ("/preview.jpg","/programme.jpg"):
+                if not render_gate.acquire(blocking=False): return self.reply({"error":"busy"},503)
+                try:
+                    b=io.BytesIO();Image.fromarray(booth.frame(path[1:-4])).save(b,format="JPEG",quality=82)
+                    return self.send_data(b.getvalue(),"image/jpeg")
+                finally: render_gate.release()
+            self.reply({"error":"not found"},404)
+        def do_POST(self):
+            if not self.trusted() or self.headers.get("Origin") not in (f"http://127.0.0.1:{a.port}",f"http://localhost:{a.port}"):
+                return self.reply({"error":"local origin required"},403)
+            if self.path!="/command" or self.headers.get("Content-Type")!="application/json": return self.reply({"error":"bad request"},400)
+            try:
+                n=int(self.headers.get("Content-Length","0"))
+                if not 0<n<=12000: raise ValueError("body size")
+                data=json.loads(self.rfile.read(n))
+                return self.reply(booth.command(data))
+            except (KeyError,ValueError,TypeError,AttributeError) as e: return self.reply({"error":str(e)},400)
+    print(f"Smart VJ lab: http://127.0.0.1:{a.port} (no live output)")
+    ThreadingHTTPServer(("127.0.0.1",a.port),Handler).serve_forever()
+
+if __name__=="__main__": main()
