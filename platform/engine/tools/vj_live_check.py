@@ -1,9 +1,9 @@
 """Deterministic beat tests and real recording-only engine smoke test."""
-import json, math, os, socket, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error, wave
+import json, math, os, threading, socket, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error, wave
 from pathlib import Path
 import numpy as np
 from club66_engine.vj_beat import LiveBeat
-from club66_engine.vj_bridge import EngineBooth
+from club66_engine.vj_bridge import EngineBooth, Bridge
 
 def pulses(tracker,bpm=120,seconds=10):
     rate=16000;dt=.02;period=60/bpm
@@ -36,9 +36,76 @@ class LiveTests(unittest.TestCase):
         self.assertIsNotNone(b.pending)
         b.tracker.reset();b.tick();self.assertIsNone(b.pending)
         with self.assertRaises(ValueError): b.command({"op":"take","beats":4})
+    def test_rejected_take_preserves_auto_queue(self):
+        t=[0.];b=EngineBooth(lambda:t[0]);b.command({"op":"auto_tempo","on":True})
+        t[0]=pulses(b.tracker);b.command({"op":"take","beats":1})
+        pending=b.pending;clock=(b.clock.bpm,b.clock.epoch)
+        with self.assertRaises(ValueError):b.command({"op":"take","beats":1,"fade":99})
+        self.assertIs(b.pending,pending);self.assertTrue(b.pending_auto)
+        self.assertEqual((b.clock.bpm,b.clock.epoch),clock)
+        b.tracker.reset();b.tick();self.assertIsNone(b.pending)
+
+    def test_invalid_quantization_preserves_queue(self):
+        t=[0.];b=EngineBooth(lambda:t[0]);b.command({"op":"take","beats":4})
+        pending=b.pending
+        for q in (True,1.5,3,"1"):
+            with self.assertRaises(ValueError):b.command({"op":"take","beats":q})
+            self.assertIs(b.pending,pending)
+
     def test_manual_fallback(self):
         b=EngineBooth(lambda:0.);b.command({"op":"auto_tempo","on":True});b.command({"op":"tempo","bpm":126})
         self.assertFalse(b.auto);self.assertEqual(b.clock.bpm,126)
+
+class FakeGst:
+    class FlowReturn:
+        OK=0
+    class Buffer:
+        @staticmethod
+        def new_wrapped(data):return data
+
+class FakePipe:
+    def __init__(self):self.pushes=0;self.flow=0
+    def get_by_name(self,name):return self
+    def connect(self,*args):pass
+    def emit(self,*args):self.pushes+=1;return self.flow
+
+class FakeSource:
+    def __init__(self):
+        self.pipeline_lock=threading.RLock();self.pipeline=FakePipe();self.stopped=False
+
+class FaultTests(unittest.TestCase):
+    def bridge(self):
+        source=FakeSource()
+        programme=type("Programme",(),{"pipeline":FakePipe()})()
+        return Bridge(source,programme)
+    def test_exception_latches_until_explicit_reset(self):
+        b=self.bridge();frame=b.booth.frame
+        def broken(which):raise RuntimeError("fixture renderer")
+        b.booth.frame=broken;b.render_once(FakeGst)
+        self.assertTrue(b.error);self.assertTrue(b.booth.black)
+        b.booth.frame=frame;b.render_once(FakeGst)
+        self.assertEqual(b.source.pipeline.pushes,0);self.assertTrue(b.unhealthy(time.monotonic()))
+        b.command({"op":"reset_black"});b.render_once(FakeGst)
+        self.assertIsNone(b.error);self.assertEqual(b.source.pipeline.pushes,1)
+    def test_non_ok_flow_and_stale_heartbeat(self):
+        b=self.bridge();b.source.pipeline.flow=-1;b.render_once(FakeGst)
+        self.assertTrue(b.error);self.assertIsNone(b._last_render)
+        b.command({"op":"reset_black"});b.source.pipeline.flow=0;b.render_once(FakeGst)
+        self.assertTrue(b.unhealthy(b._last_render+1.1))
+    def test_teardown_during_render_drops_frame(self):
+        b=self.bridge();pipe=b.source.pipeline;frame=b.booth.frame
+        def teardown(which):
+            with b.source.pipeline_lock:b.source.pipeline=None;b.source.stopped=True
+            return frame(which)
+        b.booth.frame=teardown;b.render_once(FakeGst)
+        self.assertEqual(pipe.pushes,0)
+    def test_preview_cap(self):
+        b=self.bridge()
+        self.assertTrue(b._jpeg_gate.acquire(blocking=False))
+        try:self.assertIsNone(b.jpeg("preview"))
+        finally:b._jpeg_gate.release()
+        self.assertTrue(b.jpeg("preview").startswith(bytes([255,216])))
+
 
 def engine_smoke():
     with tempfile.TemporaryDirectory() as td:
@@ -97,6 +164,10 @@ def engine_smoke():
                 killed=await_state(lambda s:s["smart_vj"]["black"] and s["engine"]["video_bus"]!="visual:booth")
                 assert killed["engine"]["audio_bus"]=="file:pulse"
                 assert post("/vj/command",{"op":"reset_black"})[0]==400
+                assert post("/command",{"op":"reauthorize_source","source":"visual:booth"})[0]==200
+                restored=await_state(lambda s:"visual:booth" not in s["engine"]["killed_sources"])
+                assert restored["engine"]["video_bus"]!="visual:booth"
+                assert post("/vj/command",{"op":"reset_black"})[0]==200
                 assert post("/command",{"op":"stop_all_output"})[0]==200
                 assert post("/vj/command",{"op":"take"})[0]==400
                 print("ENGINE_SMOKE_PASS",json.dumps({"frames":killed["programme"]["frames"],"fps":killed["programme"]["fps"],"render_ms":killed["smart_vj"]["render_ms"],"audio_bus":killed["engine"]["audio_bus"]}),flush=True)
