@@ -2440,23 +2440,45 @@ def _handler(worker: Worker):
                     return self._send(401, {"error": "unauthorized"})
                 if worker.vj is None:
                     return self._send(404, {"error": "Smart VJ not enabled"})
+                body = {}
                 try:
                     n = int(self.headers.get("Content-Length", "0"))
                     if not 0 < n <= 12000:
                         raise ValueError("invalid body size")
-                    body = json.loads(self.rfile.read(n))
-                    if not isinstance(body, dict):
+                    parsed = json.loads(self.rfile.read(n))
+                    if not isinstance(parsed, dict):
                         raise ValueError("object required")
-                    with worker.lock:
-                        st = worker.engine.state
-                        if body.get("op") in ("take", "reset_black") and (st.output is Output.STOPPED_LATCHED or SMART_VJ in st.killed_sources):
-                            raise ValueError("engine safety latch: resume or reauthorize first")
-                        result = worker.vj.command(body)
-                        worker.audit.append({"at": time.time(), "op": "smart_vj:" + str(body.get("op")), "origin": "operator", "actor": "console", "source": SMART_VJ, "accepted": True})
-                        del worker.audit[:-500]
-                    return self._send(200, result)
-                except (ValueError, TypeError, KeyError, AttributeError) as e:
-                    return self._send(400, {"error": str(e)})
+                    body = parsed
+                    malformed = None
+                except (ValueError, TypeError, OverflowError) as e:
+                    malformed = str(e)[:180]
+                with worker.lock:
+                    st = worker.engine.state
+                    def allowed(op):
+                        if op in ("take", "reset_black") and (st.output is Output.STOPPED_LATCHED or SMART_VJ in st.killed_sources):
+                            return "engine safety latch: resume or reauthorize first"
+                        return None
+                    if malformed is None:
+                        code, result = worker.vj.execute(body,allowed)
+                    else:
+                        current = worker.vj.status()
+                        code, result = 400, {"accepted":False,"duplicate":False,"error":malformed,
+                                             "state":current,"revision_before":current["revision"],
+                                             "revision_after":current["revision"]}
+                    # Never log tokens or raw request bodies; bounded audit is shared with Master Control.
+                    op = str(body.get("op","invalid"))[:40]
+                    request_id = body.get("request_id")
+                    entry = {"at":time.time(),"op":"smart_vj:"+op,"origin":"operator","actor":"console",
+                             "source":SMART_VJ,"accepted":result["accepted"],"reason":result["error"],
+                             "duplicate":result["duplicate"],"request_id":request_id[:96] if isinstance(request_id,str) else None,
+                             "version_before":st.version,"version_after":worker.engine.state.version,
+                             "booth_revision_before":result["revision_before"],"booth_revision_after":result["revision_after"]}
+                    worker.audit.append(entry)
+                    del worker.audit[:-500]
+                    if result["accepted"] and not result["duplicate"] and worker.archive is not None and worker.archive.on:
+                        worker.archive.event({"event":"smart_vj:"+op,"source":SMART_VJ,
+                                              "booth_revision":result["revision_after"],"audio":st.audio_bus,"video":st.video_bus})
+                return self._send(code,result)
             if self.path == "/shutdown":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
