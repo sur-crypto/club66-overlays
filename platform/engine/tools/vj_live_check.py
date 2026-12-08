@@ -28,6 +28,38 @@ class LiveTests(unittest.TestCase):
         tr=LiveBeat()
         for i in range(500):tr.push(np.ones(320)*.1,16000,i*.02)
         self.assertFalse(tr.status(9.98)["locked"])
+    def test_compressed_mix_tempo_phase(self):
+        # Generated kick, sustained bass/mid tones, eighth-note hats and soft clipping.
+        # Not a real-music corpus; only a deterministic stress fixture.
+        rate=16000
+        for bpm in (100,120,126,135):
+            with self.subTest(bpm=bpm):
+                period=60/bpm;t=np.arange(rate*16)/rate;p=t%period;h=t%(period/2)
+                y=.12*np.sin(2*np.pi*330*t)+.08*np.sin(2*np.pi*110*t)
+                y+=.5*np.sin(2*np.pi*(75*p-15*p*p))*np.exp(-p*18)
+                y+=.08*np.sin(2*np.pi*5500*t)*np.exp(-h*80)
+                y=np.tanh(y*5)*.38
+                tr=LiveBeat();bpms=[];errors=[];samples=0
+                for i in range(0,len(y),160):
+                    now=i/rate;tr.push(y[i:i+160],rate,now);st=tr.status(now)
+                    if now<=6:continue
+                    samples+=1
+                    if st["locked"]:
+                        bpms.append(st["bpm"])
+                        errors.append(abs(st["anchor"]-round(st["anchor"]/period)*period)*1000)
+                self.assertGreater(len(bpms)/samples,.9)
+                self.assertAlmostEqual(float(np.median(bpms)),bpm,delta=1)
+                self.assertLess(float(np.percentile(errors,95)),50)
+                print("MIX_FIXTURE",json.dumps({"bpm":bpm,"locked_fraction":len(bpms)/samples,
+                      "median_bpm":float(np.median(bpms)),"p95_anchor_error_ms":float(np.percentile(errors,95))}),flush=True)
+    def test_lock_decay_and_missing_hop(self):
+        tr=LiveBeat();now=pulses(tr)
+        self.assertTrue(tr.status(now)["locked"])
+        for i in range(1,101):tr.push(np.zeros(320),16000,now+i*.02)
+        self.assertFalse(tr.status(now+2)["locked"])
+        tr=LiveBeat();now=pulses(tr)
+        tr.push(np.ones(160)*.1,16000,now+.08)
+        self.assertFalse(tr.status(now+.08)["locked"])
     def test_auto_grid_fails_closed(self):
         t=[0.];b=EngineBooth(lambda:t[0]);b.command({"op":"auto_tempo","on":True})
         with self.assertRaises(ValueError): b.command({"op":"take","beats":1})
@@ -99,6 +131,18 @@ class FaultTests(unittest.TestCase):
             return frame(which)
         b.booth.frame=teardown;b.render_once(FakeGst)
         self.assertEqual(pipe.pushes,0)
+    def test_pcm_generation_cutover(self):
+        b=self.bridge()
+        b.reset_audio("file:old","switched")
+        old=b.capture_generation(time.monotonic()+1)
+        self.assertIsNotNone(old)
+        b.reset_audio("file:new","starting")
+        self.assertIsNone(b.capture_generation(time.monotonic()+1))
+        b.reset_audio("file:new","switched")
+        self.assertIsNone(b.capture_generation(time.monotonic()))
+        new=b.capture_generation(time.monotonic()+1)
+        self.assertNotEqual(old,new)
+        self.assertFalse(b.booth.tracker.status(time.monotonic())["locked"])
     def test_preview_cap(self):
         b=self.bridge()
         self.assertTrue(b._jpeg_gate.acquire(blocking=False))
@@ -148,18 +192,22 @@ class RevisionTests(unittest.TestCase):
 
 def engine_smoke():
     with tempfile.TemporaryDirectory() as td:
-        root=Path(td);wav=root/"pulse.wav";output=root/"recording.flv";log=root/"engine.log"
+        root=Path(td);wav=root/"pulse.wav";wav2=root/"pulse126.wav";output=root/"recording.flv";log=root/"engine.log"
         sr=48000;y=np.zeros(sr*32,np.float32)
         click=.48*np.sin(2*np.pi*90*np.arange(3840)/sr)*np.exp(-np.arange(3840)/1000)
         for p in range(0,len(y)-len(click),sr//2):y[p:p+len(click)]=click
         with wave.open(str(wav),"wb") as w:
             w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((y*32767).astype("<i2").tobytes())
+        y2=np.zeros(sr*24,np.float32)
+        for p in range(0,len(y2)-len(click),round(sr*60/126)):y2[p:p+len(click)]=click
+        with wave.open(str(wav2),"wb") as w:
+            w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((y2*32767).astype("<i2").tobytes())
         with socket.socket() as sock:
             sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
         token="fixture-token";url=f"http://127.0.0.1:{port}"
         env={**os.environ,"CLUB66_OPERATOR_TOKEN":token}
         for key in ("CLUB66_OUTPUT_2","CLUB66_OUTPUT_3","CLUB66_PORTAL_URL","CLUB66_DESTINATION_ID","CLUB66_ARCHIVE_DIR","CLUB66_VISUALS"):env.pop(key,None)
-        cmd=[sys.executable,"-m","club66_engine.playout","--smart-vj","--output",str(output),"--assets","","--state-dir","","--file",f"pulse={wav}","--port",str(port),"--preset","ultrafast","--video-kbps","1500","--delay-seconds","0"]
+        cmd=[sys.executable,"-m","club66_engine.playout","--smart-vj","--output",str(output),"--assets","","--state-dir","","--file",f"pulse={wav}","--file",f"pulse126={wav2}","--port",str(port),"--preset","ultrafast","--video-kbps","1500","--delay-seconds","0"]
         def get(path="/state"):
             with urllib.request.urlopen(url+path,timeout=4) as r:return json.load(r)
         def post(path,body,auth=True):
@@ -217,6 +265,12 @@ def engine_smoke():
                 assert post("/vj/command",{"op":"reset_black"})[0]==200
                 if os.environ.get("C66_VJ_BROWSER_TEST")=="1":
                     subprocess.run(["node",str(Path(__file__).with_name("vj_browser_check.cjs")),url],env=env,check=True,timeout=50)
+                assert post("/command",{"op":"select_audio","source":"file:pulse126"})[0]==200
+                await_state(lambda s:s["engine"]["audio_bus"]=="file:pulse126" and not s["smart_vj"]["live_beat"]["locked"],4)
+                reacquired=await_state(lambda s:s["smart_vj"]["live_beat"]["locked"] and
+                    abs(s["smart_vj"]["live_beat"]["bpm"]-126)<3,16)
+                assert reacquired["engine"]["video_bus"]!="visual:booth"
+                print("PCM_SWITCH_REACQUIRED",json.dumps(reacquired["smart_vj"]["live_beat"]),flush=True)
                 assert post("/command",{"op":"stop_all_output"})[0]==200
                 assert post("/vj/command",{"op":"take"})[0]==400
                 print("ENGINE_SMOKE_PASS",json.dumps({"frames":killed["programme"]["frames"],"fps":killed["programme"]["fps"],"render_ms":killed["smart_vj"]["render_ms"],"audio_bus":killed["engine"]["audio_bus"]}),flush=True)
