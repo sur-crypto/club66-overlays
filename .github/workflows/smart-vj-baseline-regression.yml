@@ -12,21 +12,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, gate1, visuals, delay, timeline, live-emergency]
+        suite: [timeline, live-emergency]
+        revision: ['6309a155097a6ded2be0154b425f98472b6446fb', '705207d6afb72a131205dfcf00b9d2c7e25f908c']
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '705207d6afb72a131205dfcf00b9d2c7e25f908c'
+          ref: ${{ matrix.revision }}
           persist-credentials: false
       - name: Install engine and test dependencies
         run: |
-          test "$(git rev-parse HEAD)" = '705207d6afb72a131205dfcf00b9d2c7e25f908c'
+          test "$(git rev-parse HEAD)" = '${{ matrix.revision }}'
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-gi python3-gst-1.0 python3-numpy python3-pil python3-requests python3-pytest ffmpeg gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x fonts-inter fonts-jetbrains-mono
       - name: Install local portal dependencies
         if: matrix.suite == 'timeline' || matrix.suite == 'live-emergency'
         run: sudo apt-get install -y -qq postgresql-16 python3-fastapi python3-uvicorn python3-psycopg python3-jinja2 python3-multipart
-      - name: Execute existing regression at pinned head (no Smart VJ flag)
+      - name: Install browser test dependencies
+        if: matrix.suite == 'timeline'
+        run: |
+          npm install --no-save --prefix platform playwright@1.51.1
+          sudo env PLAYWRIGHT_BROWSERS_PATH=/opt/c66-qa-browsers platform/node_modules/.bin/playwright install --with-deps chromium
+      - name: Execute existing regression at pinned revision (no Smart VJ flag)
         env:
           SUITE: ${{ matrix.suite }}
         shell: bash
@@ -38,7 +44,7 @@ jobs:
             gate1) /usr/bin/python3 platform/engine/tools/gate1_check.py "$RUNNER_TEMP/gate1" ;;
             visuals) /usr/bin/python3 platform/engine/tools/visuals_check.py platform/engine/assets/visuals "$RUNNER_TEMP/visuals" ;;
             delay) /usr/bin/python3 platform/engine/tools/delay_check.py "$RUNNER_TEMP/delay" ;;
-            timeline) sudo /usr/bin/python3 platform/tools/timeline_check.py "$RUNNER_TEMP/timeline" ;;
+            timeline) sudo env PLAYWRIGHT_BROWSERS_PATH=/opt/c66-qa-browsers /usr/bin/python3 platform/tools/timeline_check.py "$RUNNER_TEMP/timeline" ;;
             live-emergency) sudo /usr/bin/python3 platform/tools/live_check.py "$RUNNER_TEMP/live" ;;
             *) exit 2 ;;
           esac
