@@ -1,0 +1,50 @@
+name: Smart VJ pinned baseline regression review
+on:
+  push:
+    branches: [qa/smart-vj-2173b1f6]
+    paths: ['.github/workflows/smart-vj-baseline-regression.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit, gate1, visuals, delay, timeline, live-emergency]
+        revision: ['2173b1f65169702cd2f596d3dde154edbe537971']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - name: Install engine and test dependencies
+        run: |
+          test "$(git rev-parse HEAD)" = '${{ matrix.revision }}'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-gi python3-gst-1.0 python3-numpy python3-pil python3-requests python3-pytest ffmpeg gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x fonts-inter fonts-jetbrains-mono
+      - name: Install local portal dependencies
+        if: matrix.suite == 'timeline' || matrix.suite == 'live-emergency'
+        run: sudo apt-get install -y -qq postgresql-16 python3-fastapi python3-uvicorn python3-psycopg python3-jinja2 python3-multipart
+      - name: Install browser test dependencies
+        if: matrix.suite == 'timeline'
+        run: |
+          npm install --no-save --prefix platform playwright@1.51.1
+          sudo env PLAYWRIGHT_BROWSERS_PATH=/opt/c66-qa-browsers platform/node_modules/.bin/playwright install --with-deps chromium
+      - name: Execute existing regression at pinned revision (no Smart VJ flag)
+        env:
+          SUITE: ${{ matrix.suite }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset CLUB66_OUTPUT CLUB66_OUTPUT_2 CLUB66_OUTPUT_3 CLUB66_PORTAL_URL CLUB66_LINK_TOKEN CLUB66_ARCHIVE_DIR CLUB66_STATE_DIR CLUB66_VISUALS CLUB66_DESTINATION_ID
+          case "$SUITE" in
+            unit) cd platform; /usr/bin/python3 -m pytest -q ;;
+            gate1) /usr/bin/python3 platform/engine/tools/gate1_check.py "$RUNNER_TEMP/gate1" ;;
+            visuals) /usr/bin/python3 platform/engine/tools/visuals_check.py platform/engine/assets/visuals "$RUNNER_TEMP/visuals" ;;
+            delay) /usr/bin/python3 platform/engine/tools/delay_check.py "$RUNNER_TEMP/delay" ;;
+            timeline) sudo env PLAYWRIGHT_BROWSERS_PATH=/opt/c66-qa-browsers /usr/bin/python3 platform/tools/timeline_check.py "$RUNNER_TEMP/timeline" ;;
+            live-emergency) sudo /usr/bin/python3 platform/tools/live_check.py "$RUNNER_TEMP/live" ;;
+            *) exit 2 ;;
+          esac
