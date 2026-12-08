@@ -1627,3 +1627,66 @@ def test_discovered_visuals_are_never_playable_and_shortlisting_asks_the_creator
     # An item the engine never reported cannot be decided.
     s.post("/staff/visuals/discovery", data={"csrf": tok, "key": "youtube:notreported1", "decision": "shortlisted"})
     assert len(rows(pg, "SELECT key FROM visual_discovery_decision")) == 1
+
+
+def test_staff_add_artist_is_private_duplicate_safe_and_requires_verification(env):
+    client, outbox, pg = env
+    path = "/staff/add-artist"
+    event = "2026-12-18"
+    assert client.get(path, params={"event": event}, follow_redirects=False).status_code == 303
+    s = staff_client(client, outbox)
+    assert "+ Add artist" in s.get("/staff").text
+    assert "+ Add artist" in s.get("/staff/programme").text
+    tok = csrf(s, path + "?event=" + event)
+    data = dict(csrf=tok, event=event, stage_name="Manual Artist", email="manual@example.com",
+                format="live_audio_set", requested_minutes="60", staff_note="Private outreach note")
+    assert client.post(path, data=data, follow_redirects=False).status_code == 303
+    assert s.post(path, data={**data, "csrf": "bad"}, follow_redirects=False).status_code == 303
+    assert not rows(pg, "SELECT id FROM event_registration")
+    rows(pg, "UPDATE event SET registration_open=false WHERE slug=%s RETURNING id", event)
+    r = s.post(path, data=data, follow_redirects=False)
+    assert r.status_code == 303
+    reg = rows(pg, "SELECT * FROM event_registration")[0]
+    rid = reg["id"]
+    assert reg["status"] == "pending_verification" and reg["verified_at"] is None and reg["artist_id"] is None
+    assert reg["owner_email"] == STAFF and reg["staff_note"] == "Private outreach note"
+    assert not mails(outbox, "manual@example.com")
+    assert "staff-added registration" in s.get(r.headers["location"]).text
+    duplicate = s.post(path, data={**data, "email": "MANUAL@example.com", "stage_name": "Overwrite"}, follow_redirects=False)
+    assert duplicate.status_code == 303
+    assert rows(pg, "SELECT stage_name FROM event_registration") == [{"stage_name": "Manual Artist"}]
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T19:00"})
+    assert rows(pg, "SELECT status FROM event_registration")[0]["status"] == "pending_verification"
+    for _ in range(2):
+        s.post(f"/staff/registrations/{rid}/send-verification", data={"csrf": tok})
+    invites = mails(outbox, "manual@example.com")
+    assert len(invites) == 1
+    client.get(link(invites[0], "verify"))
+    assert rows(pg, "SELECT status FROM event_registration")[0]["status"] == "registered"
+    assert "Private outreach note" not in client.get("/me").text
+    assert "Manual Artist" in s.get("/staff/programme").text
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T19:00"})
+    assert rows(pg, "SELECT status, staff_note FROM event_registration")[0] == {"status": "confirmed", "staff_note": "Private outreach note"}
+
+
+def test_staff_add_previously_verified_artist_and_validate_vj_rights(env):
+    client, outbox, pg = env
+    signup(client)
+    client.get(link(mails(outbox, "kerri@example.com")[0], "verify"))
+    rows(pg, "INSERT INTO event (slug,title,starts_at,reply_by) VALUES ('manual-test','Manual test',now()+interval '10 days',now()+interval '3 days') RETURNING id")
+    s = staff_client(client, outbox)
+    path = "/staff/add-artist"
+    tok = csrf(s, path + "?event=manual-test")
+    data = dict(csrf=tok, event="manual-test", stage_name="Kerri", email="KERRI@example.com",
+                format="live_audio_set", requested_minutes="60", invite="1")
+    before = len(mails(outbox, "kerri@example.com"))
+    assert s.post(path, data=data, follow_redirects=False).status_code == 303
+    reg = rows(pg, "SELECT r.* FROM event_registration r JOIN event e ON e.id=r.event_id WHERE e.slug='manual-test'")[0]
+    assert reg["status"] == "registered" and reg["verified_at"] and reg["artist_id"]
+    assert len(mails(outbox, "kerri@example.com")) == before
+    vj = {**data, "stage_name": "Manual VJ", "email": "manualvj@example.com", "format": "vj_live"}
+    assert s.post(path, data=vj).status_code == 422
+    assert not rows(pg, "SELECT id FROM event_registration WHERE email='manualvj@example.com'")
+    assert s.post(path, data={**vj, "rights_ok": "1"}, follow_redirects=False).status_code == 303
+    assert len(mails(outbox, "manualvj@example.com")) == 1
+    assert rows(pg, "SELECT visual_rights_ok_at FROM event_registration WHERE email='manualvj@example.com'")[0]["visual_rights_ok_at"]
