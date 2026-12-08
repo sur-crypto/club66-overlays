@@ -1,0 +1,87 @@
+{
+  "note": "Isolated CC0 acquisition batch; no standing editorial approval. Only the exact listed creator-provided files. Not the production registry.",
+  "sources": [
+    {
+      "id": "immerground",
+      "creator": "ImmerGround",
+      "credit": "Visuals: ImmerGround",
+      "priority": "P1",
+      "url": "https://immerground.com/loops",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "files.immerground.com"
+      ],
+      "grant": {
+        "statement": "Creator collection pages dedicate each listed loop to CC0, permitting commercial and noncommercial use, including shows, streams and music videos; no credit required. Applies only to named loop files, not app code.",
+        "url": "https://immerground.com/loops/thermal ; https://immerground.com/loops/living-matter ; https://immerground.com/loops/dither-halftone",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "notes": "No blanket editorial approval; require flash test, actual clip review and applicable destination rules."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "white-hot",
+          "title": "White Hot",
+          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-orbs-white-hot-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "monochrome",
+            "optical"
+          ]
+        },
+        {
+          "id": "arctic",
+          "title": "Arctic",
+          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-waves-arctic-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "cool",
+            "waves"
+          ]
+        },
+        {
+          "id": "bone-maze",
+          "title": "Bone Maze",
+          "url": "https://files.immerground.com/loops/living-matter/immerground-living-matter-bone-maze-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "organic",
+            "monochrome"
+          ]
+        },
+        {
+          "id": "braille-terrain",
+          "title": "Braille Terrain",
+          "url": "https://files.immerground.com/loops/dither-halftone/immerground-dither-halftone-braille-ridge-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "monochrome"
+          ]
+        }
+      ]
+    }
+  ]
+}
