@@ -19,7 +19,7 @@ from .vj_beat import LiveBeat
 
 BOOTH_ID="visual:booth"
 RATE=16000
-BLOCK=320
+BLOCK=160
 FPS=30
 
 def tap_description():
@@ -123,19 +123,33 @@ class Bridge:
         self._jpeg_gate=threading.BoundedSemaphore(1)
         self.generation=0
         self._bus=None
+        self._accept_after=float('inf')
         self._generation_lock=threading.Lock()
         self._last_render=None
         self._sink=programme.pipeline.get_by_name("vj_pcm")
         if self._sink is None: raise RuntimeError("missing booth PCM tap")
         self._sink.connect("new-sample",self.sample)
 
-    def reset_audio(self,bus):
-        if bus==self._bus: return
-        self._bus=bus
-        with self._generation_lock: self.generation+=1
+    def reset_audio(self,bus,phase="switched"):
+        """Called at the actual audio selector transition, not the requested bus.
+        Reject buffered outgoing PCM and suppress lock throughout the short fade.
+        """
         with self.booth.lock:
-            self.booth.invalidate("Music source changed: reacquiring beat")
+            with self._generation_lock:
+                self._bus=bus
+                self.generation+=1
+                self._accept_after=(float("inf") if phase=="starting"
+                                    else time.monotonic()+.25)
+                self.booth.invalidate("Music source changed: reacquiring beat")
             with self._fault_lock: self._revision+=1
+
+    def capture_generation(self,stamp):
+        # Never wait for analysis on the GStreamer streaming thread.
+        if not self._generation_lock.acquire(blocking=False): return None
+        try:
+            return self.generation if stamp>=self._accept_after else None
+        finally:
+            self._generation_lock.release()
 
     def sample(self,sink):
         from gi.repository import Gst
@@ -150,8 +164,10 @@ class Bridge:
             if clock is None or rt==Gst.CLOCK_TIME_NONE: return Gst.FlowReturn.OK
             running=(clock.get_time()-self.programme.pipeline.get_base_time())/Gst.SECOND
             stamp=time.monotonic()+rt/Gst.SECOND-running
+            generation=self.capture_generation(stamp)
+            if generation is None:return Gst.FlowReturn.OK
             data=b.extract_dup(0,n)
-            try:self.pcm.put_nowait((self.generation,stamp,data))
+            try:self.pcm.put_nowait((generation,stamp,data))
             except queue.Full:pass
         except (ValueError,TypeError,OverflowError):pass
         return Gst.FlowReturn.OK
@@ -161,15 +177,19 @@ class Bridge:
         while not self.stop_event.is_set():
             try:g,t,data=self.pcm.get(timeout=.1)
             except queue.Empty:continue
-            if g!=self.generation:continue
             a=np.frombuffer(data,dtype="<f4")
-            if gen!=g or start is None or abs(t-(start+len(carry)/RATE))>.045:
-                carry=np.empty(0,np.float32);start=t;gen=g
-                self.booth.tracker.reset()
-            carry=np.concatenate((carry,a))
+            with self._generation_lock:
+                if g!=self.generation or t<self._accept_after:continue
+                # A missed hop is not contiguous PCM. Preserve timestamps and reset
+                # conservatively rather than stitching unrelated blocks together.
+                if gen!=g or start is None or abs(t-(start+len(carry)/RATE))>.015:
+                    carry=np.empty(0,np.float32);start=t;gen=g
+                    self.booth.tracker.reset()
+                carry=np.concatenate((carry,a))
             while len(carry)>=BLOCK:
                 with self._generation_lock:
-                    if g==self.generation:self.booth.tracker.push(carry[:BLOCK],RATE,start)
+                    if g!=self.generation:break
+                    self.booth.tracker.push(carry[:BLOCK],RATE,start)
                 carry=carry[BLOCK:];start+=BLOCK/RATE
 
     def latch_fault(self,reason):
