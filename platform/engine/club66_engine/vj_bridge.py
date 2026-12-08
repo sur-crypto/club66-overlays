@@ -179,15 +179,19 @@ class Bridge:
                     self._fault_generation+=1
                     self._last_render=None
                 return result
+        if d.get("op")=="black":
+            self.invalidate("Operator black")
+            return self.status()
         if self.error and d.get("op")=="take":
             raise ValueError("render fault latched; reset black first")
         return self.booth.command(d)
 
     def invalidate(self,reason):
         # Do not let an in-flight render push a frame after a kill/stop latch.
-        with self._fault_lock:
-            self._fault_generation+=1
-        self.booth.invalidate(reason,black=True)
+        with self.booth.lock:
+            with self._fault_lock:
+                self._fault_generation+=1
+                self.booth.invalidate(reason,black=True)
 
     def render_once(self,Gst):
         with self._fault_lock:
@@ -218,6 +222,11 @@ class Bridge:
         with self._fault_lock:
             return bool(self.error or (self._last_render is not None and now-self._last_render>1.0))
 
+    def ready(self,now):
+        with self._fault_lock:
+            return bool(not self.error and self._last_render is not None and now-self._last_render<=1.0
+                        and self.source.last_video and now-self.source.last_video<=1.0)
+
     def render(self):
         from gi.repository import Gst
         while not self.stop_event.is_set():
@@ -247,11 +256,7 @@ class Bridge:
         # Never queue HTTP render work behind another render or the real-time renderer.
         if not self._jpeg_gate.acquire(blocking=False): return None
         try:
-            if not self.booth.lock.acquire(blocking=False): return None
-            try:
-                frame=self.booth.frame(which)
-            finally:
-                self.booth.lock.release()
+            frame=self.booth.frame(which)
             b=io.BytesIO()
             Image.fromarray(frame).save(b,format="JPEG",quality=82)
             return b.getvalue()
