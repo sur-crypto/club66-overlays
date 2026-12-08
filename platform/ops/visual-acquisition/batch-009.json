@@ -1,0 +1,180 @@
+{
+  "note": "California continuity footage; review only. Preserve credits, license and changes.",
+  "sources": [
+    {
+      "id": "cal-palm-sunset",
+      "creator": "Johann Mynhardt",
+      "credit": "Free video clip - Sunset through Palm Tree.webm — Johann Mynhardt; CC BY 2.0; https://creativecommons.org/licenses/by/2.0/; https://commons.wikimedia.org/wiki/File:Free_video_clip_-_Sunset_through_Palm_Tree.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Free_video_clip_-_Sunset_through_Palm_Tree.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states CC BY 2.0. Palm silhouette against sunset sky; location undocumented, visual continuity only. Attribution as listed; separate depiction/territory and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Free_video_clip_-_Sunset_through_Palm_Tree.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Palm silhouette against sunset sky; location undocumented, visual continuity only",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/f/fe/Free_video_clip_-_Sunset_through_Palm_Tree.webm",
+          "max_bytes": 12000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "palm-sunset",
+            "Palm silhouette against sunset sky; location undocumented, visual continuity only"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cal-borrego-palms",
+      "creator": "Hectonichus",
+      "credit": "Arecaceae - Washingtonia filifera - California Fan Palm.webm — Hectonichus; CC BY-SA 4.0; https://creativecommons.org/licenses/by-sa/4.0/; https://commons.wikimedia.org/wiki/File:Arecaceae_-_Washingtonia_filifera_-_California_Fan_Palm.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Arecaceae_-_Washingtonia_filifera_-_California_Fan_Palm.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states CC BY-SA 4.0. California fan palm, Borrego Palm Canyon; 4:3 original. Preserve CC BY-SA 4.0 for adaptations; composite and broadcast blocked until share-alike/credit review.",
+        "url": "https://commons.wikimedia.org/wiki/File:Arecaceae_-_Washingtonia_filifera_-_California_Fan_Palm.webm",
+        "checked": "2026-12-07",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "California fan palm, Borrego Palm Canyon; 4:3 original",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Arecaceae_-_Washingtonia_filifera_-_California_Fan_Palm.webm",
+          "max_bytes": 18000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "borrego-palms",
+            "California fan palm, Borrego Palm Canyon; 4:3 original"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cal-joshua-clouds",
+      "creator": "NPS / Kristi Rugg",
+      "credit": "Timelapse Joshua Tree Clouds and Sunset Near West Entrance.webm — NPS / Kristi Rugg; US public domain (US government official work); https://commons.wikimedia.org/wiki/File:Timelapse_Joshua_Tree_Clouds_and_Sunset_Near_West_Entrance.webm; https://commons.wikimedia.org/wiki/File:Timelapse_Joshua_Tree_Clouds_and_Sunset_Near_West_Entrance.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Timelapse_Joshua_Tree_Clouds_and_Sunset_Near_West_Entrance.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states US public domain (US government official work). Joshua Tree clouds and sunset. Attribution as listed; separate depiction/territory and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Timelapse_Joshua_Tree_Clouds_and_Sunset_Near_West_Entrance.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": false,
+        "license_url": "https://commons.wikimedia.org/wiki/File:Timelapse_Joshua_Tree_Clouds_and_Sunset_Near_West_Entrance.webm"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Joshua Tree clouds and sunset",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Timelapse_Joshua_Tree_Clouds_and_Sunset_Near_West_Entrance.webm",
+          "max_bytes": 22000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "joshua-clouds",
+            "Joshua Tree clouds and sunset"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cal-hidden-valley",
+      "creator": "NPS / Jesmira Bonoan",
+      "credit": "Sunset Near Hidden Valley timelapse (40734114682).webm — NPS / Jesmira Bonoan; US public domain (US government official work); https://commons.wikimedia.org/wiki/File:Sunset_Near_Hidden_Valley_timelapse_%2840734114682%29.webm; https://commons.wikimedia.org/wiki/File:Sunset_Near_Hidden_Valley_timelapse_%2840734114682%29.webm; normalized to silent video",
+      "priority": "P1",
+      "url": "https://commons.wikimedia.org/wiki/File:Sunset_Near_Hidden_Valley_timelapse_%2840734114682%29.webm",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "upload.wikimedia.org"
+      ],
+      "grant": {
+        "statement": "File page states US public domain (US government official work). Hidden Valley golden hour. Attribution as listed; separate depiction/territory and destination review required.",
+        "url": "https://commons.wikimedia.org/wiki/File:Sunset_Near_Hidden_Valley_timelapse_%2840734114682%29.webm",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "recording",
+          "twitch",
+          "mixcloud"
+        ],
+        "credit_required": false,
+        "license_url": "https://commons.wikimedia.org/wiki/File:Sunset_Near_Hidden_Valley_timelapse_%2840734114682%29.webm"
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "original",
+          "title": "Hidden Valley golden hour",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/e/e9/Sunset_Near_Hidden_Valley_timelapse_%2840734114682%29.webm",
+          "max_bytes": 8000000,
+          "sample": 1,
+          "tags": [
+            "california atmospheres",
+            "hidden-valley",
+            "Hidden Valley golden hour"
+          ]
+        }
+      ]
+    }
+  ]
+}
