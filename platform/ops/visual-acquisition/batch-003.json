@@ -1,0 +1,183 @@
+{
+  "note": "Bounded acquisition review batch; never auto-approve assets",
+  "sources": [
+    {
+      "id": "immerground",
+      "creator": "ImmerGround",
+      "credit": "Visuals: ImmerGround",
+      "priority": "P1",
+      "url": "https://immerground.com/loops",
+      "status": "approved_source",
+      "adapter": "direct_https",
+      "delivery_hosts": [
+        "files.immerground.com"
+      ],
+      "grant": {
+        "statement": "Creator collection pages dedicate each listed loop to CC0, permitting commercial and noncommercial use, including shows, streams and music videos; no credit required. Applies only to named loop files, not app code.",
+        "url": "https://immerground.com/loops",
+        "checked": "2026-12-07",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "notes": "No blanket editorial approval; require flash test, actual clip review and applicable destination rules."
+      },
+      "standing_approval": null,
+      "recheck_days": 180,
+      "items": [
+        {
+          "id": "thermal-liquid-inferno",
+          "title": "liquid inferno",
+          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-liquid-inferno-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "chromatic signal",
+            "thermal"
+          ]
+        },
+        {
+          "id": "thermal-liquid-night-vision",
+          "title": "liquid night vision",
+          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-liquid-night-vision-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "chromatic signal",
+            "thermal"
+          ]
+        },
+        {
+          "id": "thermal-tunnel-plasma",
+          "title": "tunnel plasma",
+          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-tunnel-plasma-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "chromatic signal",
+            "thermal"
+          ]
+        },
+        {
+          "id": "thermal-grid-plasma",
+          "title": "grid plasma",
+          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-grid-plasma-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "chromatic signal",
+            "thermal"
+          ]
+        },
+        {
+          "id": "thermal-orbs-jet",
+          "title": "orbs jet",
+          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-orbs-jet-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "chromatic signal",
+            "thermal"
+          ]
+        },
+        {
+          "id": "ascii-glitch-liquid-ascii",
+          "title": "liquid ascii",
+          "url": "https://files.immerground.com/loops/ascii-glitch/immerground-ascii-glitch-liquid-ascii-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "glitch"
+          ]
+        },
+        {
+          "id": "ascii-glitch-orbs-ascii-electric",
+          "title": "orbs ascii electric",
+          "url": "https://files.immerground.com/loops/ascii-glitch/immerground-ascii-glitch-orbs-ascii-electric-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "glitch"
+          ]
+        },
+        {
+          "id": "ascii-glitch-waves-rgb-glitch",
+          "title": "waves rgb glitch",
+          "url": "https://files.immerground.com/loops/ascii-glitch/immerground-ascii-glitch-waves-rgb-glitch-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "glitch"
+          ]
+        },
+        {
+          "id": "ascii-glitch-currency-sky",
+          "title": "currency sky",
+          "url": "https://files.immerground.com/loops/ascii-glitch/immerground-ascii-glitch-currency-sky-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "glitch"
+          ]
+        },
+        {
+          "id": "ascii-glitch-liquid-pixel",
+          "title": "liquid pixel",
+          "url": "https://files.immerground.com/loops/ascii-glitch/immerground-ascii-glitch-liquid-pixel-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "glitch"
+          ]
+        },
+        {
+          "id": "ascii-glitch-tunnel-glitch-jet",
+          "title": "tunnel glitch jet",
+          "url": "https://files.immerground.com/loops/ascii-glitch/immerground-ascii-glitch-tunnel-glitch-jet-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "glitch"
+          ]
+        },
+        {
+          "id": "ascii-glitch-orbs-slice-invert",
+          "title": "orbs slice invert",
+          "url": "https://files.immerground.com/loops/ascii-glitch/immerground-ascii-glitch-orbs-slice-invert-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "graphic",
+            "glitch"
+          ]
+        }
+      ]
+    }
+  ]
+}
