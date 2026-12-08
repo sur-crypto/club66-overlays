@@ -14,7 +14,7 @@
       ],
       "grant": {
         "statement": "Creator collection pages dedicate each listed loop to CC0, permitting commercial and noncommercial use, including shows, streams and music videos; no credit required. Applies only to named loop files, not app code.",
-        "url": "https://immerground.com/loops/thermal ; https://immerground.com/loops/living-matter ; https://immerground.com/loops/dither-halftone",
+        "url": "https://immerground.com/loops",
         "checked": "2026-12-07",
         "uses": [
           "live",
@@ -34,51 +34,99 @@
       "recheck_days": 180,
       "items": [
         {
-          "id": "white-hot",
-          "title": "White Hot",
-          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-orbs-white-hot-1080p.mp4",
+          "id": "tunnel-ascii-dots",
+          "title": "Tunnel, ASCII dots",
+          "url": "https://files.immerground.com/loops/ascii-glitch/immerground-ascii-glitch-tunnel-ascii-dots-1080p.mp4",
           "max_bytes": 40000000,
           "sample": 1,
           "tags": [
-            "chromatic signal",
+            "constructed worlds",
             "monochrome",
-            "optical"
+            "spatial geometry"
           ]
         },
         {
-          "id": "arctic",
-          "title": "Arctic",
-          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-waves-arctic-1080p.mp4",
+          "id": "grid-slice",
+          "title": "Grid, Slice",
+          "url": "https://files.immerground.com/loops/ascii-glitch/immerground-ascii-glitch-grid-slice-1080p.mp4",
           "max_bytes": 40000000,
           "sample": 1,
           "tags": [
-            "chromatic signal",
-            "cool",
-            "waves"
+            "constructed worlds",
+            "monochrome",
+            "architecture"
           ]
         },
         {
-          "id": "bone-maze",
-          "title": "Bone Maze",
-          "url": "https://files.immerground.com/loops/living-matter/immerground-living-matter-bone-maze-1080p.mp4",
-          "max_bytes": 40000000,
-          "sample": 1,
-          "tags": [
-            "chromatic signal",
-            "organic",
-            "monochrome"
-          ]
-        },
-        {
-          "id": "braille-terrain",
-          "title": "Braille Terrain",
-          "url": "https://files.immerground.com/loops/dither-halftone/immerground-dither-halftone-braille-ridge-1080p.mp4",
+          "id": "halftone-ink",
+          "title": "Halftone blobs, ink",
+          "url": "https://files.immerground.com/loops/dither-halftone/immerground-dither-halftone-halftone-ink-1080p.mp4",
           "max_bytes": 40000000,
           "sample": 1,
           "tags": [
             "chromatic signal",
             "graphic",
             "monochrome"
+          ]
+        },
+        {
+          "id": "contour-amber",
+          "title": "Contour map, amber",
+          "url": "https://files.immerground.com/loops/dither-halftone/immerground-dither-halftone-contour-amber-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "topography",
+            "amber"
+          ]
+        },
+        {
+          "id": "violet-tide",
+          "title": "Violet tide",
+          "url": "https://files.immerground.com/loops/living-matter/immerground-living-matter-violet-tide-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "organic",
+            "violet"
+          ]
+        },
+        {
+          "id": "indigo-drop",
+          "title": "Indigo drop",
+          "url": "https://files.immerground.com/loops/ink-smoke/immerground-ink-smoke-indigo-drop-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "fluid",
+            "indigo"
+          ]
+        },
+        {
+          "id": "chimney",
+          "title": "Chimney",
+          "url": "https://files.immerground.com/loops/ink-smoke/immerground-ink-smoke-chimney-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "chromatic signal",
+            "smoke",
+            "monochrome"
+          ]
+        },
+        {
+          "id": "tunnel-iron",
+          "title": "Tunnel, Iron",
+          "url": "https://files.immerground.com/loops/thermal/immerground-thermal-tunnel-iron-1080p.mp4",
+          "max_bytes": 40000000,
+          "sample": 1,
+          "tags": [
+            "constructed worlds",
+            "spatial geometry",
+            "metallic"
           ]
         }
       ]
