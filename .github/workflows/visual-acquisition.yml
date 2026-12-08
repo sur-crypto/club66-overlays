@@ -1,15 +1,14 @@
-name: CLUB66 Artist Editions acquisition (isolated)
+name: CLUB66 California Atmospheres acquisition (isolated)
 on:
   push:
-    branches: [ops/visual-artist-editions]
+    branches: [ops/visual-california-atmospheres]
     paths:
       - '.github/workflows/visual-acquisition.yml'
-      - 'platform/ops/visual-acquisition/**'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: club66-visual-artist-editions
+  group: club66-visual-california-atmospheres
   cancel-in-progress: false
 jobs:
   acquire:
@@ -19,7 +18,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        batch: ['008']
+        batch: ['009', '010', '011']
     steps:
       - uses: actions/checkout@v4
         with:
