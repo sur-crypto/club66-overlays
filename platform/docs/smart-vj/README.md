@@ -4,7 +4,7 @@ Addendum: [Smart VJ & Live Visual Compositor V1](https://docs.google.com/documen
 
 ## Scope and startup
 
-Branch feature/smart-vj-booth is based on Claude's 6309a155 engine commit, not main. Additive files only; no change to playout.py, state.py, console.html, deployment scripts, production library, destinations or safety delay.
+Branch feature/smart-vj-booth is based on Adrian Laurent's 6309a155 engine commit, not main. Opt-in hooks in playout.py and console.html; no changes to state.py, deployment scripts, production library, destinations or safety delay.
 
 From platform/engine on Ubuntu with python3-numpy and python3-pil (already engine dependencies):
 
@@ -21,9 +21,9 @@ Open http://127.0.0.1:8791 locally. For a remote *staging* machine use an authen
 - Read-only PCM RMS and three relative frequency band features as integration primitive. Manual clock only, not automatic BPM/downbeat detection.
 - Tests for reference arithmetic, alpha/mask, keys, parameter bounds, clock, band features, preview isolation, queued snapshot/cancel, local black and scene recall. Dedicated GitHub Actions workflow.
 
-## Merge guidance for Claude
+## Merge guidance for Adrian Laurent
 
-Review this branch against claude/club66-broadcast-platform-npwhhj. Merge the additive module and lab after review; no reason to merge into main or deploy the lab. Use the pure compositor interface as a reference, not a guarantee of 1080p30. The next implementation is the actual engine integration:
+Review this branch against the literal Git ref claude/club66-broadcast-platform-npwhhj. Merge the additive module and lab after review; no reason to merge into main or deploy the lab. Use the pure compositor interface as a reference, not a guarantee of 1080p30. The next implementation is the actual engine integration:
 
 1. Implement an opt-in picture-only source (e.g. visual:booth) using the existing Source, appsrc and independent bus. Keep preview and committed programme separate; do not route station graphics into creative compositor. Design a bounded source sampler/decoder with per-layer timestamp, current/next pins, rights checks for all destinations and independent kill propagation. Avoid fetching /thumb JPEGs as real video. Benchmark native/GPU alternative versus NumPy; use measured limits.
 2. Connect a read-only post-gain music tap on a leaky queue before A/V alignment. Implement confidence-aware onset/tempo/phase tracker, manual grid and loss fallback. Use GStreamer running time for frame-accurate visual takes, rather than the lab monotonic/request-driven tick. No audio stretching. Add smoothing and modulation mapping, actual crossfades, in/out loops and transform controls.
@@ -73,3 +73,7 @@ Live tracker: causal repeated-onset intervals from 20 ms PCM blocks, estimated p
 The production-path prototype uses synthetic sources only at 320x180 upscaled to the existing 1080p output. Real eligible local clips remain available in the isolated lab, not the engine bridge. Before any network output, integrate eligibility/credit intersection and bounded decoder for actual assets/guest VJ layers, actual composite/output flash analysis, output-alignment measurements, frame-rate and memory budgets, deterministic kill/dump/stop and restart evidence, real music corpus tempo/phase validation, manual visual-lock/scheduler precedence, audited scene revisions and browser/operator tests. No public release until independent review and director approval.
 
 Tests: tools/vj_live_check.py checks deterministic tempo/phase, no-lock silence/tone, auto queue invalidation and manual fallback. --engine exercises the actual GStreamer file recording with generated pulse-track audio: authenticated routing, live BPM lock, quantized dissolve, audio continuity, kill and stop latches, and audio/video stream presence in the recorded file. Run in the dedicated CI engine-staging job. Initial increment 20/20 tests passed; second increment including FFmpeg and optional librosa passed run 47977990597. Third increment: see latest workflow status; do not claim success until logs confirm. All results are staging evidence only, not a broadcast-readiness claim.
+
+## Independent review corrections — C1–C4
+
+Corrective increment against reviewed head 705207d6. Render failures latch until explicit reset; GStreamer push results and a one-second renderer heartbeat are checked, and the booth-only source shares a lifecycle lock with the renderer. Automatic take validates before changing queue state and uses the exact estimated period. The staging UI exposes two-press reauthorization/reset, explicit safety latches, hidden-tab image backoff and a non-secure HTTP command-ID fallback. JPEG work is limited to one concurrent request with nonblocking acquisition of the scene lock. Tests cover rejected auto take, invalid quantization, render exception, non-OK flow, heartbeat, teardown, preview cap and engine reauthorization. C8 resolved-path check and C9 scope documentation also corrected; chroma-key calibration, C5 and remaining C6/C7 are not completed. These are proposed corrections, not independent acceptance. No change to default-off, private recording only, production BLOCK or December 18 stable path. Re-run current-head CI and default-off regression, then request independent delta review.
