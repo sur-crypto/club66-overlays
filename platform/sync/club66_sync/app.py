@@ -29,6 +29,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, available_timezones
+from urllib.parse import urlencode
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -1013,6 +1014,122 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                       error=request.query_params.get("error"),
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
 
+
+    def staff_registration_back(reg, done: str):
+        return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": str(reg["id"]), "done": done}), status_code=303)
+
+    def staff_send_verification(c, reg, actor: str) -> str:
+        if reg["status"] != "pending_verification":
+            return "Email is already confirmed or registration is no longer pending."
+        if not limiter.allow(f"staff-verify:{reg['id']}", 1, 300):
+            return "A verification invitation was recently attempted. Try again in five minutes."
+        tok = new_token(c, "verify", reg["email"], reg["id"])
+        sent = notify(c, f"staff-verify:{reg['id']}:{tok[:16]}", "verify", reg["email"],
+                      f"Confirm your {reg['title']} signup", "Confirm your email",
+                      [f"CLUB66 staff added your registration for {reg['title']}, {fmt_pt(reg['starts_at'])}.",
+                       "Confirm your email to complete your signup. This is not a booking yet.",
+                       "The link works once and expires in 48 hours."],
+                      ("Confirm my email", f"{base_url}/verify/{tok}"), reg["id"])
+        c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
+                  (actor, f"registration:{reg['id']}", "verification invitation sent" if sent else "verification invitation failed"))
+        return "Verification invitation sent." if sent else "Verification invitation failed; check email status."
+
+    @app.get("/staff/add-artist")
+    def staff_add_artist_page(request: Request, event: str):
+        if not staff_viewer(request):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        with db() as c:
+            ev = event_by_slug(c, event)
+        if not ev:
+            return RedirectResponse("/staff", status_code=303)
+        return render(request, "staff_add_artist.html", ev=ev, formats=offered_formats(ev),
+                      durations=DURATIONS, form={"requested_minutes": str(ev["default_set_minutes"])}, errors=[])
+
+    @app.post("/staff/add-artist")
+    def staff_add_artist(request: Request, csrf: str = Form(""), event: str = Form(""),
+                         stage_name: str = Form(""), email: str = Form(""), format: str = Form(""),
+                         requested_minutes: str = Form("60"), city: str = Form(""),
+                         availability: str = Form(""), staff_note: str = Form(""),
+                         rights_ok: str = Form(""), invite: str = Form("")):
+        sv = staff_viewer(request)
+        if not sv or not csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        form = dict(stage_name=stage_name.strip(), email=email.strip().lower(), format=format,
+                    requested_minutes=requested_minutes, city=city.strip(), availability=availability.strip(),
+                    staff_note=staff_note.strip(), rights_ok=rights_ok == "1", invite=invite == "1")
+        with db() as c:
+            ev = event_by_slug(c, event)
+            if not ev:
+                return RedirectResponse("/staff", status_code=303)
+            formats = offered_formats(ev)
+            errors = []
+            if not 1 <= len(form["stage_name"]) <= 80:
+                errors.append("Enter a stage name of up to 80 characters.")
+            if not EMAIL_RE.fullmatch(form["email"]) or len(form["email"]) > 254:
+                errors.append("Enter the artist's actual email address.")
+            if format not in formats:
+                errors.append("Choose a contribution format offered for this event.")
+            try:
+                minutes = int(requested_minutes)
+            except ValueError:
+                minutes = 0
+            if minutes not in DURATIONS:
+                errors.append("Choose a set length.")
+            if len(form["city"]) > 80 or len(form["availability"]) > 300 or len(form["staff_note"]) > 500:
+                errors.append("Keep city, availability and staff notes within the indicated limits.")
+            if format in VJ_FORMATS and not form["rights_ok"]:
+                errors.append("For a VJ, record the artist's own imagery clearance before adding the registration.")
+            if errors:
+                return render(request, "staff_add_artist.html", 422, ev=ev, formats=formats,
+                              durations=DURATIONS, form=form, errors=errors)
+            # Staff may register someone after public signups close. Do not impersonate the artist
+            # or overwrite an existing registration, and do not invent email verification.
+            with c.transaction():
+                prior = c.execute("SELECT a.id, max(r.verified_at) AS verified_at FROM artist a "
+                                  "JOIN event_registration r ON r.artist_id = a.id "
+                                  "WHERE lower(a.email) = %s AND lower(r.email) = %s AND r.verified_at IS NOT NULL "
+                                  "GROUP BY a.id", (form["email"], form["email"])).fetchone()
+                status = "registered" if prior else "pending_verification"
+                reg = c.execute(
+                    "INSERT INTO event_registration (event_id, artist_id, email, stage_name, city, format, requested_minutes, "
+                    "availability, staff_note, owner_email, status, verified_at, visual_rights_ok_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END) "
+                    "ON CONFLICT (event_id, lower(email)) DO NOTHING RETURNING *",
+                    (ev["id"], prior["id"] if prior else None, form["email"], form["stage_name"], form["city"] or None,
+                     format, minutes, form["availability"] or None, form["staff_note"] or None,
+                     sv["email"].lower(), status, prior["verified_at"] if prior else None,
+                     format in VJ_FORMATS and form["rights_ok"])).fetchone()
+                if not reg:
+                    existing = c.execute("SELECT id FROM event_registration WHERE event_id = %s AND lower(email) = %s",
+                                         (ev["id"], form["email"])).fetchone()
+                    return staff_registration_back({**existing, "slug": ev["slug"]},
+                                                   "Already registered for this event. Existing details were not changed.")
+                c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
+                          (sv["email"], f"registration:{reg['id']}",
+                           "staff-added registration; " + ("previously verified email" if prior else "email verification pending")
+                           + ("; artist imagery clearance documented by staff" if format in VJ_FORMATS else "")))
+            reg = {**reg, "slug": ev["slug"], "title": ev["title"], "starts_at": ev["starts_at"]}
+            done = "Artist added. Ready for staff review." if prior else "Artist added. Email verification pending."
+            if not prior and form["invite"]:
+                done += " " + staff_send_verification(c, reg, sv["email"])
+            return staff_registration_back(reg, done)
+
+    @app.post("/staff/registrations/{rid}/send-verification")
+    def staff_invite_artist(request: Request, rid: str, csrf: str = Form("")):
+        sv = staff_viewer(request)
+        if not sv or not csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        if not UUID_RE.fullmatch(rid):
+            return RedirectResponse("/staff", status_code=303)
+        with db() as c:
+            reg = c.execute("SELECT r.*, e.slug, e.title, e.starts_at FROM event_registration r "
+                            "JOIN event e ON e.id = r.event_id WHERE r.id = %s", (rid,)).fetchone()
+            if not reg:
+                return RedirectResponse("/staff", status_code=303)
+            if reg["format"] in VJ_FORMATS and not reg["visual_rights_ok_at"]:
+                return staff_registration_back(reg, "Artist imagery clearance is required first.")
+            return staff_registration_back(reg, staff_send_verification(c, reg, sv["email"]))
+
     @app.post("/staff/registrations/{rid}/invite-vj")
     def staff_invite_vj(request: Request, rid: str, csrf: str = Form("")):
         """Invite the VJ a musician nominated (addendum 06). The invitation is to sign up, nothing more:
@@ -1075,7 +1192,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     slot_at = datetime.fromisoformat(slot).replace(tzinfo=PT)   # staff enter Pacific time
                 except ValueError:
                     return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&error=slot", status_code=303)
-                c.execute("UPDATE event_registration SET status='confirmed', slot_starts_at=%s, staff_note=%s, updated_at=now() "
+                c.execute("UPDATE event_registration SET status='confirmed', slot_starts_at=%s, staff_note=coalesce(%s, staff_note), updated_at=now() "
                           "WHERE id=%s", (slot_at, note, rid))
                 c.execute("UPDATE artist SET stage = 'confirmed' WHERE id = %s AND stage IN ('discovered','contacted','interested')",
                           (reg["artist_id"],))
@@ -1093,7 +1210,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             elif action in ("waitlist", "decline", "registered"):
                 status = {"waitlist": "waitlist", "decline": "declined", "registered": "registered"}[action]
                 c.execute("UPDATE event_registration SET status=%s, slot_starts_at = CASE WHEN %s = 'registered' "
-                          "THEN NULL ELSE slot_starts_at END, staff_note=%s, updated_at=now() WHERE id=%s",
+                          "THEN NULL ELSE slot_starts_at END, staff_note=coalesce(%s, staff_note), updated_at=now() WHERE id=%s",
                           (status, status, note, rid))
             what = {"confirm": f"confirmed for {fmt_pt(slot_at)}" if action == "confirm" else "", "waitlist": "waitlisted",
                     "decline": "declined", "registered": "back to review"}.get(action)
