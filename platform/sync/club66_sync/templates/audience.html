@@ -3,7 +3,7 @@
 {% block body %}
 <span class="label">Staff · audience</span>
 <h1>Transmission notifications</h1>
-<p>One list, one purpose: an email the day before and as a transmission starts. No other mail goes to it.</p>
+<p>Ongoing transmission notifications are separate from one-event reminder and recap requests. Only confirmed requests receive mail.</p>
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 <dl class="kv">
   <dt>Confirmed</dt><dd>{{ counts.get('confirmed', 0) }}</dd>
@@ -11,6 +11,20 @@
   <dt>Unsubscribed</dt><dd>{{ counts.get('unsubscribed', 0) }}</dd>
 </dl>
 
+<h2>Broadcast requests</h2>
+{% for e in interests %}
+<div class="card">
+  <h3>{{ e.title }} · {{ e.starts_at | day_pt }}</h3>
+  <p>Confirmed reminders: {{ e.reminders }} · Confirmed recaps: {{ e.recaps }} · Awaiting confirmation: {{ e.pending }}</p>
+  {% if e.ended and e.recaps %}
+  <form method="post" action="/staff/audience/recap">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ e.id }}">
+    <label class="choice"><input type="checkbox" name="ready" value="1" required> The recap page and any archive links are ready and cleared for publication.</label>
+    <button class="btn sm" type="submit">Send recap to confirmed requests</button>
+    <p class="small">Only unsent requests are processed. Delivery failures remain in the log for review.</p>
+  </form>{% endif %}
+</div>
+{% else %}<p class="small">No event-specific requests yet.</p>{% endfor %}
 <h2>Import from club66.tv forms</h2>
 <form method="post" action="/staff/audience/import" enctype="multipart/form-data" class="card">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -28,5 +42,5 @@
 <ol class="small" style="list-style:none">{% for i in imports %}<li>{{ i.at | pt }} · {{ i.form_name }} · imported {{ i.imported }}, skipped {{ i.skipped }}, held back {{ i.held_back }} · {{ i.by_email }}</li>{% else %}<li>None yet.</li>{% endfor %}</ol>
 
 <h2>Delivery log</h2>
-<ol class="small" style="list-style:none">{% for l in log %}<li>{{ l.title }} · {{ 'day before' if l.kind == 'day_before' else 'starting' }} · {{ l.status }} × {{ l.n }} · {{ l.last | pt }}</li>{% else %}<li>Nothing sent yet.</li>{% endfor %}</ol>
+<ol class="small" style="list-style:none">{% for l in log %}<li>{{ l.title }} · {{ 'day before' if l.kind == 'day_before' else 'recap' if l.kind == 'recap' else 'starting' }} · {{ l.status }} × {{ l.n }} · {{ l.last | pt }}</li>{% else %}<li>Nothing sent yet.</li>{% endfor %}</ol>
 {% endblock %}
