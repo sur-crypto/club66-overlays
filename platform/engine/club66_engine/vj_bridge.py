@@ -58,9 +58,11 @@ class EngineBooth(Booth):
                     if not st["locked"]: raise ValueError("No reliable live beat; choose instant or manual tempo")
                     self.clock.set_bpm(st["bpm"],self.now())
                     self.clock.epoch=st["anchor"]
-                    self.pending_auto=True
-                else: self.pending_auto=False
+                self.pending_auto=False
                 self.clock_warning=None
+                result=super().command(d)
+                self.pending_auto=bool(self.auto and q and self.pending)
+                return result
             return super().command(d)
 
     def status(self):
