@@ -1,44 +1,129 @@
-name: CLUB66 Urban Studies acquisition (isolated)
+name: CLUB66 review bundle transport
 on:
   push:
-    branches: [ops/visual-urban-studies]
-    paths:
-      - '.github/workflows/visual-acquisition.yml'
-      - 'platform/ops/visual-acquisition/**'
-  workflow_dispatch:
+    branches: [ops/visual-drive-bundles]
+    paths: ['.github/workflows/visual-acquisition.yml']
 permissions:
   contents: read
-concurrency:
-  group: club66-visual-urban-studies
-  cancel-in-progress: false
+  actions: read
 jobs:
-  acquire:
+  repack:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
-        batch: ['006']
+        include:
+          - batch: '002'
+            run: 47974950985
+            artifact: club66-immerground-review
+          - batch: '003'
+            run: 47975506737
+            artifact: club66-visual-review-003
+          - batch: '004'
+            run: 47975506737
+            artifact: club66-visual-review-004
+          - batch: '005'
+            run: 47975506737
+            artifact: club66-visual-review-005
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install media tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg python3-numpy
-      - name: Acquire verified licensed review batch
-        env:
-          PYTHONPATH: platform/engine
-          BATCH: ${{ matrix.batch }}
-        run: |
-          /usr/bin/python3 platform/ops/visual-acquisition/run_batch.py "$RUNNER_TEMP/c66-review" "$BATCH"
-      - name: Preserve review bundle and actual results
-        if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: club66-visual-review-${{ matrix.batch }}
-          path: ${{ runner.temp }}/c66-review/
-          if-no-files-found: warn
+          name: ${{ matrix.artifact }}
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/input
+      - name: Verify and partition exact clip bytes
+        run: python3 platform/ops/visual-acquisition/repack.py "$RUNNER_TEMP/input" "$RUNNER_TEMP/parts" '${{ matrix.batch }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-report
+          path: ${{ runner.temp }}/parts/partition-report.json
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-01
+          path: ${{ runner.temp }}/parts/part-01/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-02
+          path: ${{ runner.temp }}/parts/part-02/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-03
+          path: ${{ runner.temp }}/parts/part-03/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-04
+          path: ${{ runner.temp }}/parts/part-04/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-05
+          path: ${{ runner.temp }}/parts/part-05/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-06
+          path: ${{ runner.temp }}/parts/part-06/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-07
+          path: ${{ runner.temp }}/parts/part-07/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-08
+          path: ${{ runner.temp }}/parts/part-08/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-09
+          path: ${{ runner.temp }}/parts/part-09/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-10
+          path: ${{ runner.temp }}/parts/part-10/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-11
+          path: ${{ runner.temp }}/parts/part-11/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c66-transport-${{ matrix.batch }}-12
+          path: ${{ runner.temp }}/parts/part-12/
+          compression-level: 0
+          if-no-files-found: ignore
           retention-days: 30
