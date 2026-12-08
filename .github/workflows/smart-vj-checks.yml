@@ -51,10 +51,15 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-gi python3-gst-1.0 python3-numpy python3-pil python3-requests ffmpeg gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x
+      - name: Install Chromium for real operator UI checks
+        run: |
+          npm install --no-save --prefix platform playwright@1.51.1
+          platform/node_modules/.bin/playwright install --with-deps chromium
       - name: Compile and run actual private recording
         working-directory: platform/engine
         env:
           PYTHONPATH: .
+          C66_VJ_BROWSER_TEST: "1"
         run: |
           /usr/bin/python3 -m py_compile club66_engine/playout.py club66_engine/vj_bridge.py club66_engine/vj_beat.py
           /usr/bin/python3 tools/vj_live_check.py --engine
