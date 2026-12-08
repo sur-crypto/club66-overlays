@@ -1,5 +1,5 @@
 """Deterministic beat tests and real recording-only engine smoke test."""
-import json, math, os, threading, socket, uuid, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error, wave
+import json, hashlib, math, os, threading, socket, uuid, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error, wave
 from pathlib import Path
 import numpy as np
 from club66_engine.vj_beat import LiveBeat
@@ -202,12 +202,21 @@ def engine_smoke():
         for p in range(0,len(y2)-len(click),round(sr*60/126)):y2[p:p+len(click)]=click
         with wave.open(str(wav2),"wb") as w:
             w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((y2*32767).astype("<i2").tobytes())
+        clip=root/"fixture.mp4";manifest=root/"staging-clips.json"
+        subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-f","lavfi","-i","testsrc2=size=160x90:rate=15",
+                        "-t","2","-c:v","mpeg4",str(clip)],check=True,timeout=20)
+        asset={"file":clip.name,"sha256":hashlib.sha256(clip.read_bytes()).hexdigest(),
+               "title":"Generated geometry fixture","credit":"CLUB66 test fixture","duration_s":2,
+               "approved":True,"photosensitive_safe":True,"rights":{"uses":["live","recording","composite","modify"],
+               "destinations":["recording"],"expires":"2099-12-31T00:00:00Z",
+               "credit_mode":"metadata","evidence":"generated test fixture, no external rights"}}
+        manifest.write_text(json.dumps({"assets":{"fixture":asset}}))
         with socket.socket() as sock:
             sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
         token="fixture-token";url=f"http://127.0.0.1:{port}"
         env={**os.environ,"CLUB66_OPERATOR_TOKEN":token}
         for key in ("CLUB66_OUTPUT_2","CLUB66_OUTPUT_3","CLUB66_PORTAL_URL","CLUB66_DESTINATION_ID","CLUB66_ARCHIVE_DIR","CLUB66_VISUALS"):env.pop(key,None)
-        cmd=[sys.executable,"-m","club66_engine.playout","--smart-vj","--output",str(output),"--assets","","--state-dir","","--file",f"pulse={wav}","--file",f"pulse126={wav2}","--port",str(port),"--preset","ultrafast","--video-kbps","1500","--delay-seconds","0"]
+        cmd=[sys.executable,"-m","club66_engine.playout","--smart-vj","--smart-vj-library",str(manifest),"--smart-vj-clip","fixture","--output",str(output),"--assets","","--state-dir","","--file",f"pulse={wav}","--file",f"pulse126={wav2}","--port",str(port),"--preset","ultrafast","--video-kbps","1500","--delay-seconds","0"]
         def get(path="/state"):
             with urllib.request.urlopen(url+path,timeout=4) as r:return json.load(r)
         def post(path,body,auth=True):
@@ -271,6 +280,19 @@ def engine_smoke():
                     abs(s["smart_vj"]["live_beat"]["bpm"]-126)<3,16)
                 assert reacquired["engine"]["video_bus"]!="visual:booth"
                 print("PCM_SWITCH_REACQUIRED",json.dumps(reacquired["smart_vj"]["live_beat"]),flush=True)
+                layers=reacquired["smart_vj"]["preview"];layers[0]["source"]="clip:fixture"
+                assert post("/vj/command",{"op":"edit","layers":layers})[0]==200
+                assert post("/vj/command",{"op":"take","beats":0})[0]==200
+                ready=await_state(lambda s:s["smart_vj"]["ready"] and
+                    s["smart_vj"]["programme_credits"]==["CLUB66 test fixture"])
+                assert post("/command",{"op":"select_video","source":"visual:booth"})[0]==200
+                await_state(lambda s:s["engine"]["video_bus"]=="visual:booth")
+                asset["approved"]=False
+                manifest.write_text(json.dumps({"assets":{"fixture":asset}}))
+                revoked=await_state(lambda s:bool(s["smart_vj"]["render_error"]) and
+                    s["engine"]["video_bus"]!="visual:booth",8)
+                assert revoked["engine"]["audio_bus"]=="file:pulse126"
+                print("REAL_CLIP_REVOCATION_PASS audio unchanged",flush=True)
                 assert post("/command",{"op":"stop_all_output"})[0]==200
                 assert post("/vj/command",{"op":"take"})[0]==400
                 print("ENGINE_SMOKE_PASS",json.dumps({"frames":killed["programme"]["frames"],"fps":killed["programme"]["fps"],"render_ms":killed["smart_vj"]["render_ms"],"audio_bus":killed["engine"]["audio_bus"]}),flush=True)
@@ -283,6 +305,8 @@ def engine_smoke():
                 print(log.read_text()[-12000:],flush=True)
         streams=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_entries","stream=codec_type","-of","json",str(output)]))["streams"]
         assert {"video","audio"} <= {s["codec_type"] for s in streams}
+        credits=json.loads(Path(str(output)+".vj-credits.json").read_text())
+        assert credits["selected_clips"]["clip:fixture"]["credit"]=="CLUB66 test fixture"
         print("RECORDING_HAS_AUDIO_AND_VIDEO",output.stat().st_size,flush=True)
 if __name__=="__main__":
     if "--engine" in sys.argv:engine_smoke()
