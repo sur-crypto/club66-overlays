@@ -1,7 +1,7 @@
-name: CLUB66 Urban Studies acquisition (isolated)
+name: CLUB66 Artist Editions acquisition (isolated)
 on:
   push:
-    branches: [ops/visual-urban-studies]
+    branches: [ops/visual-artist-editions]
     paths:
       - '.github/workflows/visual-acquisition.yml'
       - 'platform/ops/visual-acquisition/**'
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: club66-visual-urban-studies
+  group: club66-visual-artist-editions
   cancel-in-progress: false
 jobs:
   acquire:
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        batch: ['006']
+        batch: ['008']
     steps:
       - uses: actions/checkout@v4
         with:
