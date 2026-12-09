@@ -1772,14 +1772,15 @@ def test_manual_continuity_plan_no_automatic_standby_and_stale_revision(lenv):
 
 def test_standby_replacement_is_atomic_and_planning_only(lenv, monkeypatch):
     client,outbox,pg=lenv
-    rid=verified(client,outbox)
-    rows(pg,"UPDATE event_registration SET status='confirmed' WHERE id=%s RETURNING id",rid)
-    # Seed received, approved upload revisions to isolate the roster transaction.
+    # Separate confirmed artists with valid slots and one current recording each.
     def recording(n):
+        artist=TestClient(client.app)
+        rid=verified(artist,outbox,email=f"standby{n}@example.com")
+        rows(pg,"UPDATE event_registration SET status='confirmed',slot_starts_at=now()+%s*interval '1 hour' WHERE id=%s RETURNING id",n,rid)
         return str(rows(pg,"INSERT INTO upload(registration_id,kind,version,object_name,filename,content_type,size_bytes,"
                            "status,technical_status,rights_status,rights_live,completed_at) "
-                           "VALUES (%s,'recording',%s,%s,%s,'audio/wav',1024,'received','approved','approved',true,now()) RETURNING id",
-                           rid,n,f"standby-{n}",f"standby-{n}.wav")[0]["id"])
+                           "VALUES (%s,'recording',1,%s,%s,'audio/wav',1024,'received','approved','approved',true,now()) RETURNING id",
+                           rid,f"standby-{n}",f"standby-{n}.wav")[0]["id"])
     old,new,other=recording(1),recording(2),recording(3)
     monkeypatch.setattr(client.app.state,"fresh_telemetry",lambda: {"sources": {
         "file:a":{"audio":True,"label":"A"},"file:b":{"audio":True,"label":"B"},"file:c":{"audio":True,"label":"C"}}})
