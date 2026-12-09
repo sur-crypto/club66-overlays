@@ -851,8 +851,31 @@ def test_two_independent_lanes(lenv):
     assert m[0]["name"] == "Kerri Chandler" and m[0]["source"] == "live/artist-a"
     # The engine reports what it carried out: actual start is recorded.
     cur = next(x for x in sched if x["lane"] == "visual" and x["start"] <= time.time() < x["end"])
-    telemetry(client, {"timeline": {"visual": {"current": {"id": cur["id"]}, "applied": f"{cur['id']}:2"}}})
-    assert rows(pg, "SELECT actual_start FROM programme_slot WHERE id = %s", cur["id"])[0]["actual_start"]
+    key = f"{cur['id']}:{cur['rev']}"
+    current = {"id": cur["id"], "source": cur["source"], "rev": cur["rev"]}
+    observed = {"current": current, "applied": key, "confirmed": key}
+    actual = lambda: rows(pg, "SELECT actual_start FROM programme_slot WHERE id = %s", cur["id"])[0]["actual_start"]
+    # A scheduled or attempted selection is not proof that it aired.
+    for state, on_air in (
+        ({"current": current, "applied": key}, {"video": "visual:player", "stopped": False}),
+        ({**observed, "confirmed": None}, {"video": "visual:player", "stopped": False}),
+        ({**observed, "held": "selection refused"}, {"video": "visual:player", "stopped": False}),
+        ({**observed, "held": "engine in Manual"}, {"video": "visual:player", "stopped": False}),
+        (observed, {"video": "visual:player", "stopped": True}),
+        (observed, {"video": "safe:slate", "stopped": False}),
+        (observed, None),
+        ({**observed, "current": {**current, "source": "visual:auto"}}, {"video": "visual:player", "stopped": False}),
+        ({**observed, "current": {**current, "rev": 1}, "applied": f"{cur['id']}:1", "confirmed": f"{cur['id']}:1"},
+         {"video": "visual:player", "stopped": False}),
+        ({**observed, "confirmed": key + "0"}, {"video": "visual:player", "stopped": False}),
+    ):
+        telemetry(client, {"timeline": {"visual": state}, "on_air": on_air})
+        assert actual() is None
+    telemetry(client, {"timeline": {"visual": observed}, "on_air": {"video": "visual:player", "stopped": False}})
+    first_observed = actual()
+    assert first_observed
+    telemetry(client, {"timeline": {"visual": observed}, "on_air": {"video": "visual:player", "stopped": False}})
+    assert actual() == first_observed
     # Routine cancellation cannot modify an on-air slot.
     rejected=slot(s, ev, "visual", "", "", "", slot_id=cur["id"], action="cancel", expected_revision="2")
     assert "locked" in rejected.headers["location"]
