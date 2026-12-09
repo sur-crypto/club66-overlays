@@ -9,6 +9,7 @@ carried out on each lane, which becomes the slot's actual start and end.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -17,6 +18,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 from fastapi import Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from urllib.parse import urlencode
 
 PT = ZoneInfo("America/Los_Angeles")
 UUID = re.compile(r"[0-9a-f-]{36}")
@@ -55,6 +57,72 @@ def next_show(after: datetime) -> datetime:
 def _redirect(url):
     return RedirectResponse(url, status_code=303)
 
+
+
+def running_order_plan(event, slots, selected, operation, minutes, timing, now):
+    """Pure preview. Preserve contribution identity and gaps; never move a started slot."""
+    ordered = sorted(slots, key=lambda r: (r["starts_at"], str(r["id"])))
+    by_id = {str(r["id"]): r for r in ordered}
+    if selected not in by_id or operation not in ("up", "down", "resize"):
+        raise ValueError("Choose an existing slot and operation.")
+    i = next(i for i,r in enumerate(ordered) if str(r["id"]) == selected)
+    def locked(r):
+        return r["actual_start"] is not None or r["actual_end"] is not None or r["starts_at"] <= now + timedelta(minutes=1)
+    if locked(ordered[i]):
+        raise ValueError("Started, completed and imminent slots are locked.")
+    times = {str(r["id"]): (r["starts_at"], r["ends_at"]) for r in ordered}
+    if operation in ("up", "down"):
+        j = i + (-1 if operation == "up" else 1)
+        if not 0 <= j < len(ordered) or locked(ordered[j]):
+            raise ValueError("There is no editable adjacent slot.")
+        first, second = sorted((i,j))
+        a,b = ordered[first],ordered[second]
+        da,db = a["ends_at"]-a["starts_at"], b["ends_at"]-b["starts_at"]
+        gap = b["starts_at"]-a["ends_at"]
+        start = a["starts_at"]
+        times[str(b["id"])] = (start,start+db)
+        start2 = start+db+gap
+        times[str(a["id"])] = (start2,start2+da)
+    else:
+        if timing not in ("keep","ripple") or not 5 <= minutes <= 360:
+            raise ValueError("Choose a duration from 5 to 360 minutes and a timing policy.")
+        row = ordered[i]
+        end = row["starts_at"]+timedelta(minutes=minutes)
+        delta = end-row["ends_at"]
+        times[selected] = (row["starts_at"],end)
+        if timing == "ripple":
+            for r in ordered[i+1:]:
+                if locked(r):
+                    raise ValueError("A following slot is locked.")
+                times[str(r["id"])] = (r["starts_at"]+delta,r["ends_at"]+delta)
+    planned = sorted(((key,*value) for key,value in times.items()),key=lambda x:x[1])
+    ceiling = event.get("ends_at") or max(r["ends_at"] for r in ordered)
+    changes = []
+    for n,(key,start,end) in enumerate(planned):
+        if end <= start or (n and start < planned[n-1][2]):
+            raise ValueError("The revised order overlaps another slot. Choose ripple or a shorter duration.")
+        r = by_id[key]
+        if times[key] != (r["starts_at"],r["ends_at"]):
+            if locked(r) or start <= now+timedelta(minutes=1):
+                raise ValueError("A changed slot is locked or too close to transmission.")
+            if start < event["starts_at"] or end > ceiling:
+                raise ValueError("The revised slot exceeds the event window. Extend the event separately first.")
+            if r.get("registration_id") and (r.get("registration_event") != event["id"] or r.get("registration_status") != "confirmed"):
+                raise ValueError("Changed contributor slots require a confirmed registration for this event.")
+            changes.append({"id":key,"name":r.get("title") or r.get("stage_name") or r["source"],
+                            "old_start":r["starts_at"],"old_end":r["ends_at"],"start":start,"end":end,
+                            "revision":r["revision"]})
+    if not changes:
+        raise ValueError("No changes to save.")
+    return changes
+
+
+def running_order_revision(event, rows, lane):
+    # All rows on this lane, including actuals and source identity; a stale preview is refused.
+    fields = ("id","revision","starts_at","ends_at","actual_start","actual_end","source","registration_id","registration_status","registration_event","title")
+    snapshot = [str(event["id"]),lane,str(event["starts_at"]),str(event.get("ends_at")),
+                [[str(r.get(k)) for k in fields] for r in rows]]
+    return hashlib.sha256(json.dumps(snapshot,separators=(",",":")).encode()).hexdigest()
 
 def add_programme_routes(app, h) -> None:
     """h: db, render, csrf_ok, staff_viewer, notify, base_url, telemetry()."""
@@ -131,6 +199,68 @@ def add_programme_routes(app, h) -> None:
                         contributions=CONTRIBUTIONS,
                         sources=t.get("sources") or {}, collections=t.get("collections") or [], timeline=t.get("timeline"),
                         span=(start, end), now=datetime.now(timezone.utc))
+
+
+    @app.post("/staff/programme/running-order")
+    def running_order(request: Request, csrf: str = Form(""), event_id: str = Form(""), lane: str = Form(""),
+                      selected: str = Form(""), operation: str = Form(""), minutes: int = Form(60),
+                      timing: str = Form("keep"), why: str = Form(""), expected: str = Form(""),
+                      action: str = Form("preview")):
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request,csrf):
+            return _redirect("/login?staff_login=true")
+        roles = set(app.state.staff_nav(v["email"])["roles"]) if hasattr(app.state,"staff_nav") else set()
+        allowed = {"director","programming","broadcast"} | ({"visuals"} if lane=="visual" else set())
+        if not roles & allowed:
+            return JSONResponse({"error":"Programme editing requires an authorized staff role."},403)
+        if lane not in ("music","visual") or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",event_id):
+            return JSONResponse({"error":"Choose an event and lane."},422)
+        if action not in ("preview","apply"):
+            return JSONResponse({"error":"Unknown action."},422)
+        moved=[]
+        with h.db() as c:
+            try:
+                with c.transaction():
+                    ev=c.execute("SELECT * FROM event WHERE id=%s FOR UPDATE",(event_id,)).fetchone()
+                    if not ev:
+                        return JSONResponse({"error":"Event not found."},404)
+                    back="/staff/programme?"+urlencode({"event":ev["slug"]})
+                    rows=c.execute("SELECT s.*,r.stage_name,r.status AS registration_status,r.event_id AS registration_event "
+                                   "FROM programme_slot s LEFT JOIN event_registration r ON r.id=s.registration_id "
+                                   "WHERE s.event_id=%s AND s.lane=%s AND s.status='planned' ORDER BY s.starts_at,s.id FOR UPDATE OF s",
+                                   (event_id,lane)).fetchall()
+                    rev=running_order_revision(ev,rows,lane)
+                    if action=="apply" and expected!=rev:
+                        raise ValueError("The running order changed. Preview again before saving.")
+                    changes=running_order_plan(ev,rows,selected,operation,minutes,timing,datetime.now(timezone.utc))
+                    fields={"event_id":event_id,"lane":lane,"selected":selected,"operation":operation,"minutes":minutes,"timing":timing,"why":why.strip()[:200]}
+                    if action=="preview":
+                        return h.render(request,"running_order_preview.html",ev=ev,changes=changes,fields=fields,expected=rev,back=back)
+                    if not why.strip():
+                        raise ValueError("Enter a reason for the schedule revision.")
+                    # The immediate exclusion constraint prevents swaps by ordinary UPDATEs.
+                    # Temporarily withdraw only affected rows INSIDE this transaction: no external
+                    # reader can observe a gap, and every restored row must pass the constraint.
+                    ids=[x["id"] for x in changes]
+                    c.execute("UPDATE programme_slot SET status='cancelled' WHERE id=ANY(%s::uuid[])",(ids,))
+                    now=datetime.now(timezone.utc)
+                    for change in changes:
+                        if change["start"]<=now+timedelta(minutes=1):
+                            raise ValueError("The change is too close to transmission. Use manual continuity.")
+                        history={"at":now.isoformat(),"by":v["email"],"what":"running_order_revision","why":why.strip()[:200],
+                                 "from":[change["old_start"].isoformat(),change["old_end"].isoformat()],"revision":rev}
+                        c.execute("UPDATE programme_slot SET status='planned',starts_at=%s,ends_at=%s,revision=revision+1,"
+                                  "updated_by=%s,updated_at=now(),history=history||%s::jsonb WHERE id=%s",
+                                  (change["start"],change["end"],v["email"],json.dumps([history]),change["id"]))
+                        moved.append(change["id"])
+                    c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                              (v["email"],f"event:{event_id}",f"{lane} running order revised: {len(moved)} slots"))
+            except (ValueError,psycopg.errors.ExclusionViolation) as exc:
+                return _redirect(back+"&"+urlencode({"error":str(exc) if isinstance(exc,ValueError) else "Overlap detected; no changes saved."}))
+            # Side effects occur only after successful commit, using the existing revision dedupe.
+            for sid in moved:
+                tell(c,sid,"moved")
+        return _redirect(back)
 
     @app.post("/staff/programme/slots")
     def slot_save(request: Request, csrf: str = Form(""), event_id: str = Form(""), slot_id: str = Form(""),
