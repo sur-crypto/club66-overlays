@@ -24,22 +24,20 @@ function configure(){
 }
 try {
   if(!globalThis.textmode?.create)throw new Error("Audited textmode bundle missing.");
-  t=textmode.create({canvas,width:1920,height:1080,fontSize:12,pixelDensity:1});
+  t=textmode.create({canvas,width:1920,height:1080,fontSize:12,pixelDensity:1,frameRate:30});
   canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();fault("GPU context lost.");});
   source.addEventListener("error",()=>fault("Local fixture failed."));
   t.setup(()=>{
-    texture=t.createTexture(source);
-    configure();
     byId("start").disabled=false;
     status.textContent="Ready for local synthetic fixture only. GPU/latency acceptance pending.";
-  });
+  }).catch(()=>fault("Textmode initialization failed."));
   t.draw(()=>{
     t.background(0);
     if(running&&!faulted&&texture&&source.readyState>=2)t.image(texture);
   });
   byId("start").addEventListener("click",async()=>{
-    if(faulted||!texture)return;
-    try{await source.play();running=true;canvas.style.visibility="visible";status.textContent="Local picture conversion preview only.";}
+    if(faulted)return;
+    try{await source.play();if(faulted||document.hidden){source.pause();return;}if(!texture){texture=t.createTexture(source);configure();}running=true;canvas.style.visibility="visible";status.textContent="Local picture conversion preview only.";}
     catch(e){fault("Playback failed.");}
   });
   byId("stop").addEventListener("click",stop);
