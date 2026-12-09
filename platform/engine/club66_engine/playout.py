@@ -1197,7 +1197,6 @@ class Worker:
         self.timeline = Timeline(state_dir)
         # Each explicit return to Auto starts a distinct scheduling activation.
         self._timeline_generation = 0
-        self._last_mode = self.engine.state.mode
         self._sound_at = time.monotonic()
         self._video_on_since: tuple[str, float] = ("", 0.0)
         self._last_frames, self._last_progress = 0, time.monotonic()
@@ -1921,10 +1920,6 @@ class Worker:
 
     def _timeline_tick(self):
         s = self.engine.state
-        if self._last_mode is Mode.MANUAL and s.mode is Mode.AUTO:
-            self.timeline.applied = {"music": None, "visual": None}     # back to AUTO: follow the schedule again
-            self.timeline.confirmed = {"music": None, "visual": None}
-        self._last_mode = s.mode
         if not self.timeline.slots or s.output is Output.STOPPED_LATCHED:
             return
         if s.mode is Mode.MANUAL:
