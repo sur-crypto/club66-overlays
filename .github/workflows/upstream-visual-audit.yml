@@ -21,13 +21,21 @@ jobs:
       - name: Static syntax checks only
         working-directory: platform/upstream_visual_eval
         run: |
-          python3 -m py_compile audit_textmode.py
+          python3 -m py_compile audit_textmode.py audit_signal.py
           node --check preview.js
       - name: Retrieve and inventory pinned artifact without execution
         working-directory: platform/upstream_visual_eval
         run: python3 audit_textmode.py
       - uses: actions/upload-artifact@v4
         with:
-          name: textmode-0.19.0-download-only-audit
+          name: textmode-core-and-filters-download-only-audit
           path: platform/upstream_visual_eval/upstream-audit-evidence/
+          retention-days: 14
+      - name: Inventory upstream SIGNAL host and existing ISF files without execution
+        working-directory: platform/upstream_visual_eval
+        run: python3 audit_signal.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signal-download-only-review
+          path: platform/upstream_visual_eval/signal-audit-evidence/
           retention-days: 14
