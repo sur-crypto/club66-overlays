@@ -5,6 +5,8 @@ SYNTH is a clearly labeled procedural proxy, not AI inference.
 """
 from dataclasses import dataclass
 import math
+import ctypes
+from pathlib import Path
 import numpy as np
 
 PILOT_FAMILIES = frozenset(('SIGNAL', 'GLYPH'))
@@ -106,12 +108,21 @@ CHARACTER_ATLAS = np.array(sorted(
     ([[int(c) for c in row] for row in glyph] for glyph in CHARACTERS.values()),
     key=lambda g:sum(map(sum,g))),dtype=np.uint8)
 
+def _native_signal():
+    lib=Path(__file__).with_name("libsignal_lab.so")
+    if not lib.is_file():
+        return None
+    fn=ctypes.CDLL(str(lib.resolve())).c66_signal
+    fn.argtypes=[ctypes.c_int]*3+[ctypes.c_float]*3+[ctypes.c_int]+[ctypes.c_void_p]*12
+    fn.restype=None
+    return fn
+
 class Renderer:
     """Native-resolution output. Procedural glyphs evaluate at cell centers;
     input pictures pool complete/partial cells. Signal synthesis is per pixel.
     Each grayscale scene retains a single uint8 plane, OFFSET retains RGB.
     """
-    def __init__(self,width=320,height=180):
+    def __init__(self,width=320,height=180,*,native=True):
         if not isinstance(width,int) or not isinstance(height,int) or not (64<=width<=1920 and 48<=height<=1080):
             raise ValueError("lab resolution out of bounds")
         self.width,self.height=width,height
@@ -125,6 +136,11 @@ class Renderer:
         self.radsin=np.sin(radial)
         self.stripes=(.90+.10*np.sin(self.yy.astype(np.float32)*math.pi*.5))
         self._cell_cache=None
+        self._native=_native_signal() if native else None
+        if self._native is not None:
+            self._xsin=np.sin(5*self.x).astype(np.float32).ravel()
+            self._xcos=np.cos(5*self.x).astype(np.float32).ravel()
+            self._scratch=np.empty((height,width),dtype=np.float32)
         self.reset()
 
     def reset(self):
@@ -202,6 +218,26 @@ class Renderer:
             picture=(1-gain)*picture+gain*np.roll(self.previous,2,axis=1)/255.
         return np.rint(np.clip(picture,.04,.82)*255).astype(np.uint8)
 
+    def _signal_compiled(self,scene,p,low,source,limit):
+        phase=2*np.sin(4*self.y+p)+p
+        ys=np.sin(phase).astype(np.float32).ravel()
+        yc=np.cos(phase).astype(np.float32).ravel()
+        wave=np.sin(self.yy.astype(np.float32)*.13+p*2)+.4*np.sin(self.yy.astype(np.float32)*.027-p*3)
+        shift=np.rint(wave*(3+20*scene.intensity+9*low)).astype(np.int32)
+        if scene.preset=="FIELD":
+            shift//=2
+        mode={"FIELD":0,"OFFSET":1,"ECHO":2}[scene.preset]
+        shape=(self.height,self.width,3) if mode==1 else (self.height,self.width)
+        out=np.empty(shape,dtype=np.uint8)
+        # Keep contiguous buffers alive through synchronous call.
+        src=np.ascontiguousarray(source) if source is not None else None
+        arrays=(self._xsin,self._xcos,ys,yc,self.radcos,self.radsin,
+                self.stripes,shift,src,self.previous,self._scratch,out)
+        self._native(self.width,self.height,mode,.22*math.cos(2*p),.22*math.sin(2*p),
+                     min(.65,scene.feedback*.65),limit,
+                     *(None if a is None else a.ctypes.data for a in arrays))
+        return out
+
     def render(self,scene: Scene,time_s: float,features=Features(),source=None):
         if scene.family not in PILOT_FAMILIES:
             raise ValueError("Deferred family: not available in the reviewed pilot lab")
@@ -217,13 +253,16 @@ class Renderer:
         self.smooth+=(features.values()-self.smooth)*(1-math.exp(-dt/.25))
         low,mid,high,energy=self.smooth
         p=t*(.15+scene.speed*.65)+scene.seed%997*.017
-        if scene.family=="SIGNAL":
+        compiled=scene.family=="SIGNAL" and self._native is not None
+        limit=int(min(.12,dt*2.)*255)
+        if compiled:
+            picture=self._signal_compiled(scene,p,low,source,limit)
+        elif scene.family=="SIGNAL":
             picture=self._signal(scene,p,low,source)
         else:
             picture=self._glyph(scene,p,mid,source)
         # Integer saturating temporal slew. Bounds still apply; not flash certification.
-        if self.previous is not None:
-            limit=int(min(.12,dt*2.)*255)
+        if self.previous is not None and not compiled:
             lo=np.maximum(self.previous,limit)-np.uint8(limit)
             hi=np.minimum(self.previous,255-limit)+np.uint8(limit)
             np.maximum(picture,lo,out=picture)
