@@ -180,7 +180,7 @@ def add_studio_routes(app, h) -> None:
             assets=c.execute("SELECT u.id,u.filename,u.check_facts,r.stage_name FROM upload u JOIN event_registration r ON r.id=u.registration_id "
                              "WHERE r.event_id=%s AND r.status='confirmed' AND u.kind='recording' AND u.status='received' "
                              "AND u.technical_status='approved' AND u.rights_status='approved' AND u.rights_live "
-                             "AND r.format NOT LIKE 'vj_%%' ORDER BY r.stage_name,u.version DESC",(ev["id"],)).fetchall()
+                             "AND left(r.format::text,3) <> 'vj_' ORDER BY r.stage_name,u.version DESC",(ev["id"],)).fetchall()
             standby=c.execute("SELECT b.*,u.filename,u.check_facts,r.stage_name,(r.status='confirmed' AND u.status='received' "
                               "AND u.technical_status='approved' AND u.rights_status='approved' AND u.rights_live) AS eligible "
                               "FROM event_standby b JOIN upload u ON u.id=b.upload_id JOIN event_registration r ON r.id=u.registration_id "
@@ -216,7 +216,7 @@ def add_studio_routes(app, h) -> None:
                     asset=c.execute("SELECT u.id,u.staff_uploaded_by,u.destination_scope FROM upload u JOIN event_registration r ON r.id=u.registration_id "
                                     "WHERE u.id=%s AND r.event_id=%s AND r.status='confirmed' AND u.kind='recording' AND u.status='received' "
                                     "AND u.technical_status='approved' AND u.rights_status='approved' AND u.rights_live "
-                                    "AND r.format NOT LIKE 'vj_%%'",(upload_id,ev["id"])).fetchone()
+                                    "AND left(r.format::text,3) <> 'vj_'",(upload_id,ev["id"])).fetchone()
                     if not asset:
                         raise ValueError("Recording is not cleared for this event.")
                     if asset["staff_uploaded_by"] and destination_scope.strip()!=asset["destination_scope"]:
