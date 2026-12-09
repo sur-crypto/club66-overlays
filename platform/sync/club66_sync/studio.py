@@ -16,7 +16,9 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import File, Form, Request, UploadFile
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response, JSONResponse
+from urllib.parse import urlencode
+import psycopg
 from psycopg.types.json import Jsonb
 
 FLYER_MAX = 15 * 1024 * 1024
@@ -152,6 +154,91 @@ def add_studio_routes(app, h) -> None:
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
                         now=datetime.now(timezone.utc),
                         accents=ACCENTS, default_spec=DEFAULT_SPEC)
+
+
+    def continuity_back(slug, msg):
+        return RedirectResponse(f"/staff/events/{slug}/continuity?"+urlencode({"msg":msg}),status_code=303)
+
+    def continuity_actor(request):
+        v=h.staff_viewer(request)
+        if not v:
+            return None
+        return v if set(app.state.staff_nav(v["email"])["roles"]) & {"director","programming","broadcast"} else None
+
+    # The planning roster is deliberately never consumed by the automatic engine.
+    # File identity and destination-specific eligibility still need engine acknowledgment.
+    @app.get("/staff/events/{slug}/continuity")
+    def continuity_page(request: Request,slug: str,msg: str=""):
+        v=continuity_actor(request)
+        if not v:
+            return RedirectResponse("/login?staff_login=true",status_code=303)
+        with h.db() as c:
+            ev=c.execute("SELECT * FROM event WHERE slug=%s",(slug,)).fetchone()
+            if not ev:
+                return RedirectResponse("/staff/programme",status_code=303)
+            policy=c.execute("SELECT * FROM event_continuity WHERE event_id=%s",(ev["id"],)).fetchone()
+            assets=c.execute("SELECT u.id,u.filename,u.check_facts,r.stage_name FROM upload u JOIN event_registration r ON r.id=u.registration_id "
+                             "WHERE r.event_id=%s AND r.status='confirmed' AND u.kind='recording' AND u.status='received' "
+                             "AND u.technical_status='approved' AND u.rights_status='approved' AND u.rights_live "
+                             "AND r.format NOT LIKE 'vj_%%' ORDER BY r.stage_name,u.version DESC",(ev["id"],)).fetchall()
+            standby=c.execute("SELECT b.*,u.filename,u.check_facts,r.stage_name,(r.status='confirmed' AND u.status='received' "
+                              "AND u.technical_status='approved' AND u.rights_status='approved' AND u.rights_live) AS eligible "
+                              "FROM event_standby b JOIN upload u ON u.id=b.upload_id JOIN event_registration r ON r.id=u.registration_id "
+                              "WHERE b.event_id=%s ORDER BY b.priority",(ev["id"],)).fetchall()
+        tel=app.state.fresh_telemetry() or {}
+        sources={k:v for k,v in tel.get("sources",{}).items() if k.startswith("file:") and v.get("audio")}
+        return h.render(request,"continuity.html",ev=ev,policy=policy,assets=assets,standby=standby,sources=sources,online=bool(tel),msg=msg)
+
+    @app.post("/staff/events/{slug}/continuity")
+    def continuity_save(request: Request,slug: str,csrf: str=Form(""),action: str=Form("notes"),
+                        expected_revision: int=Form(0),station_notes: str=Form(""),upload_id: str=Form(""),
+                        standby_id: str=Form(""),source_id: str=Form(""),priority: int=Form(1),
+                        destination_scope: str=Form(""),restrictions: str=Form(""),mode: str=Form("manual")):
+        v=continuity_actor(request)
+        if not v or not h.csrf_ok(request,csrf):
+            return RedirectResponse("/login?staff_login=true",status_code=303)
+        if mode!="manual":
+            return JSONResponse({"error":"Automatic standby selection is disabled for this pilot."},422)
+        if action not in ("notes","add","remove"):
+            return JSONResponse({"error":"Unknown action."},422)
+        try:
+            with h.db() as c,c.transaction():
+                ev=c.execute("SELECT id FROM event WHERE slug=%s FOR UPDATE",(slug,)).fetchone()
+                if not ev:
+                    return JSONResponse({"error":"Event not found."},404)
+                policy=c.execute("SELECT revision FROM event_continuity WHERE event_id=%s",(ev["id"],)).fetchone()
+                rev=policy["revision"] if policy else 0
+                if rev!=expected_revision:
+                    raise ValueError("Continuity plan changed. Reload before saving.")
+                if action=="add":
+                    if not UUID.fullmatch(upload_id) or not re.fullmatch(r"file:[A-Za-z0-9_.-]{1,100}",source_id) or not 1<=priority<=99 or not 2<=len(destination_scope.strip())<=500 or len(restrictions)>500:
+                        raise ValueError("Choose an approved recording, file source, priority and permitted destination.")
+                    asset=c.execute("SELECT u.id,u.staff_uploaded_by,u.destination_scope FROM upload u JOIN event_registration r ON r.id=u.registration_id "
+                                    "WHERE u.id=%s AND r.event_id=%s AND r.status='confirmed' AND u.kind='recording' AND u.status='received' "
+                                    "AND u.technical_status='approved' AND u.rights_status='approved' AND u.rights_live "
+                                    "AND r.format NOT LIKE 'vj_%%'",(upload_id,ev["id"])).fetchone()
+                    if not asset:
+                        raise ValueError("Recording is not cleared for this event.")
+                    if asset["staff_uploaded_by"] and destination_scope.strip()!=asset["destination_scope"]:
+                        raise ValueError("Use the exact recorded destination scope; resolve rights separately.")
+                    tel=app.state.fresh_telemetry() or {}
+                    if not tel.get("sources",{}).get(source_id,{}).get("audio"):
+                        raise ValueError("File source is not reported by the engine. Stage it first.")
+                    c.execute("INSERT INTO event_standby(event_id,upload_id,source_id,priority,destination_scope,owner_email,restrictions) "
+                              "VALUES (%s,%s,%s,%s,%s,%s,%s)",(ev["id"],upload_id,source_id,priority,destination_scope.strip(),v["email"],restrictions.strip()))
+                elif action=="remove":
+                    if not UUID.fullmatch(standby_id) or not c.execute("DELETE FROM event_standby WHERE id=%s AND event_id=%s RETURNING id",(standby_id,ev["id"])).fetchone():
+                        raise ValueError("Standby not found.")
+                elif len(station_notes)>1000:
+                    raise ValueError("Continuity notes must be at most 1000 characters.")
+                notes=station_notes.strip() if action=="notes" else None
+                c.execute("INSERT INTO event_continuity(event_id,revision,station_notes,updated_by) VALUES (%s,1,coalesce(%s,''),%s) "
+                          "ON CONFLICT(event_id) DO UPDATE SET revision=event_continuity.revision+1,station_notes=coalesce(%s,event_continuity.station_notes),"
+                          "updated_by=EXCLUDED.updated_by,updated_at=now()",(ev["id"],notes,v["email"],notes))
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",(v["email"],f"event:{ev['id']}",f"manual continuity plan revision {rev+1}: {action}"))
+        except (ValueError,psycopg.errors.UniqueViolation) as exc:
+            return continuity_back(slug,str(exc) if isinstance(exc,ValueError) else "That recording or priority is already assigned.")
+        return continuity_back(slug,"Planning revision saved. Manual take only; verify actual source and rights in Master Control.")
 
     @app.post("/staff/events/{slug}")
     def studio_save(request: Request, slug: str, csrf: str = Form(""), action: str = Form("save"),
