@@ -140,16 +140,41 @@ def add_programme_routes(app, h) -> None:
                  # The visuals credit names the contributor booked on a visual slot (addendum 06).
                  "credit": r["contributor"] if r["lane"] == "visual" else None} for r in rows]
 
-    def record_actuals(c, timeline: dict | None) -> None:
-        """The engine says which slot each lane carried out: that is when the slot actually started."""
-        for lane in ("music", "visual"):
-            cur = ((timeline or {}).get(lane) or {}).get("current")
-            applied = ((timeline or {}).get(lane) or {}).get("applied") or ""
-            if cur and applied.startswith(cur["id"]) and UUID.fullmatch(cur["id"]):
-                c.execute("UPDATE programme_slot SET actual_start = coalesce(actual_start, now()) WHERE id = %s", (cur["id"],))
-                c.execute("UPDATE programme_slot SET actual_end = coalesce(actual_end, now()) WHERE lane = %s AND id <> %s "
-                          "AND actual_start IS NOT NULL AND actual_end IS NULL AND event_id = "
-                          "(SELECT event_id FROM programme_slot WHERE id = %s)", (lane, cur["id"], cur["id"]))
+    def record_actuals(c, timeline: dict | None, on_air: dict | None = None) -> None:
+        """Record observed selection only, not attempted schedule keys or delivery proof.
+
+        Older engines lack positive acknowledgement; leave history unverified rather
+        than infer airtime. This records the observation time, not frame-exact airtime.
+        """
+        if not isinstance(timeline, dict) or not isinstance(on_air, dict) or on_air.get("stopped") is not False:
+            return
+        for lane, bus in (("music", "audio"), ("visual", "video")):
+            state = timeline.get(lane)
+            if not isinstance(state, dict) or state.get("held"):
+                continue
+            cur = state.get("current")
+            if not isinstance(cur, dict) or not isinstance(cur.get("id"), str) or not UUID.fullmatch(cur["id"]):
+                continue
+            revision = cur.get("rev")
+            if type(revision) is not int or revision < 1:
+                continue
+            key = f"{cur['id']}:{revision}"
+            if state.get("confirmed") != key or state.get("applied") != key:
+                continue
+            row = c.execute("SELECT id, event_id, source FROM programme_slot WHERE id=%s AND lane=%s "
+                            "AND revision=%s AND status='planned' AND starts_at <= now() AND ends_at > now() FOR UPDATE",
+                            (cur["id"], lane, revision)).fetchone()
+            if not row or row["source"] != cur.get("source"):
+                continue
+            expected = row["source"]
+            if lane == "visual" and (expected == "visual:auto" or expected.startswith("visual:collection:")):
+                expected = "visual:player"
+            if on_air.get(bus) != expected:
+                continue
+            c.execute("UPDATE programme_slot SET actual_start=coalesce(actual_start, now()) WHERE id=%s", (row["id"],))
+            c.execute("UPDATE programme_slot SET actual_end=coalesce(actual_end, now()) WHERE lane=%s AND id<>%s "
+                      "AND actual_start IS NOT NULL AND actual_end IS NULL AND event_id=%s",
+                      (lane, row["id"], row["event_id"]))
 
     app.state.programme_schedule = schedule
     app.state.programme_actuals = record_actuals
