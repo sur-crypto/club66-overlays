@@ -1,0 +1,39 @@
+name: Isolated musicality study
+on:
+  push:
+    branches: [feature/visual-musicality-lab]
+  pull_request:
+    paths:
+      - platform/visual_synthesis/music_analysis.py
+      - platform/visual_synthesis/test_music_analysis.py
+      - platform/visual_synthesis/musicality_study.py
+      - .github/workflows/visual-musicality-lab.yml
+permissions:
+  contents: read
+jobs:
+  musicality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6
+      - working-directory: platform/visual_synthesis
+        run: |
+          git rev-parse HEAD
+          cc -O3 -fPIC -shared -Wall -Wextra -Werror signal_lab.c -o libsignal_lab.so
+          cc -O3 -fPIC -shared -Wall -Wextra -Werror signal_lab002.c -o libsignal_lab002.so
+          python -m py_compile music_analysis.py test_music_analysis.py musicality_study.py
+          python test_music_analysis.py
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - working-directory: platform/visual_synthesis
+        run: python musicality_study.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: club66-musicality-study
+          path: platform/visual_synthesis/evidence-musicality/
+          retention-days: 30
