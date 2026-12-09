@@ -1,6 +1,7 @@
 """Download-only audit for approved textmode.js candidate. No package execution."""
 import base64, hashlib, io, json, pathlib, tarfile, urllib.request
 NAME,VERSION="textmode.js","0.19.0"
+CORE_SHA="5afd49aaaff42307b2d90b8257e39e95b625410ebcd55ceb3f0d49920f2cbeba"
 ROOT="https://registry.npmjs.org"
 LIMIT=32*1024*1024
 
@@ -12,7 +13,8 @@ def fetch(url,limit=LIMIT):
     if len(body)>limit: raise ValueError("download exceeds limit")
     return body
 
-def main():
+def audit(name,version):
+    NAME,VERSION=name,version
     meta=json.loads(fetch(f"{ROOT}/{NAME}/{VERSION}",2*1024*1024))
     if (meta["name"],meta["version"])!=(NAME,VERSION): raise ValueError("identity mismatch")
     url=f"{ROOT}/{NAME}/-/{NAME}-{VERSION}.tgz"
@@ -26,6 +28,7 @@ def main():
             "license":meta.get("license"),"dependencies":meta.get("dependencies",{}),
             "status":"registry integrity matched; independent license/bundle review and hardware pending",
             "files":[],"notices":[],"flags":[]}
+    if NAME=="textmode.js" and report["sha256"]!=CORE_SHA: raise ValueError("core archive changed from approved candidate")
     total=0
     with tarfile.open(fileobj=io.BytesIO(archive),mode="r:gz") as tf:
         for m in tf:
@@ -48,7 +51,17 @@ def main():
                 hits=[s.decode() for s in (b"fetch(",b"WebSocket",b"XMLHttpRequest",b"eval(",b"new Function",b"import(",b"navigator.mediaDevices") if s in data]
                 if hits: report["flags"].append({"path":m.name,"indicators":hits})
     if "manifest" not in report: raise ValueError("missing package manifest")
-    (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+    (out/f"{NAME}-{VERSION}-report.json").write_text(json.dumps(report,indent=2)+"\n")
     (out/f"{NAME}-{VERSION}.tgz").write_bytes(archive)
     print("AUDIT_ONLY",json.dumps({k:report[k] for k in ("name","version","integrity","sha256","license","dependencies","status")}))
+    return report
+
+def main():
+    audit("textmode.js","0.19.0")
+    r=audit("textmode.filters.js","1.3.1")
+    p=r["manifest"]
+    if p.get("peerDependencies")!={"textmode.js":">=0.18.0 <1.0.0"}: raise ValueError("peer range differs from inspected upstream source; review required")
+    if p.get("dependencies") or p.get("optionalDependencies") or p.get("bundledDependencies"): raise ValueError("unexpected dependency; audit required")
+    if p.get("license")!="MIT" or not r["notices"]: raise ValueError("license evidence missing")
+    print("FILTER_PEER_COMPATIBLE 0.19.0 satisfies >=0.18.0 <1.0.0; no execution")
 if __name__=="__main__": main()
