@@ -19,7 +19,9 @@ from uuid import UUID
 def digest(path):
     """Bounded memory; reject nonregular or changing files."""
     sha, md5 = hashlib.sha256(), hashlib.md5(usedforsecurity=False)
-    with Path(path).open("rb") as fp:
+    # Linux staging workstation: refuse symlinks and avoid blocking on a FIFO.
+    flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
+    with os.fdopen(os.open(path, flags), "rb") as fp:
         before = os.fstat(fp.fileno())
         if not stat.S_ISREG(before.st_mode):
             raise ValueError("regular files required")
@@ -29,7 +31,7 @@ def digest(path):
         after = os.fstat(fp.fileno())
         if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
             raise ValueError("file changed during hashing")
-        if not os.path.samestat(after, os.stat(path)):
+        if not os.path.samestat(after, os.stat(path, follow_symlinks=False)):
             raise ValueError("file identity changed during hashing")
     return {"size": after.st_size, "sha256": sha.hexdigest(),
             "md5": base64.b64encode(md5.digest()).decode()}
@@ -37,6 +39,8 @@ def digest(path):
 
 def verify(snapshot, approved_copy, staged, *, source, destination, event_id):
     """Compare bytes, not title or source name. Snapshot authenticity is external."""
+    if not isinstance(snapshot, dict):
+        raise ValueError("upload snapshot must be an object")
     for name in ("id", "registration_id", "event_id"):
         UUID(snapshot[name])
     if snapshot["event_id"] != str(UUID(event_id)):
