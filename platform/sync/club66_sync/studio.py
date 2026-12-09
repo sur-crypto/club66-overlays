@@ -199,7 +199,7 @@ def add_studio_routes(app, h) -> None:
             return RedirectResponse("/login?staff_login=true",status_code=303)
         if mode!="manual":
             return JSONResponse({"error":"Automatic standby selection is disabled for this pilot."},422)
-        if action not in ("notes","add","remove"):
+        if action not in ("notes","add","replace","remove"):
             return JSONResponse({"error":"Unknown action."},422)
         try:
             with h.db() as c,c.transaction():
@@ -210,7 +210,11 @@ def add_studio_routes(app, h) -> None:
                 rev=policy["revision"] if policy else 0
                 if rev!=expected_revision:
                     raise ValueError("Continuity plan changed. Reload before saving.")
-                if action=="add":
+                if action in ("add","replace"):
+                    if action=="replace" and not UUID.fullmatch(standby_id):
+                        raise ValueError("Choose an existing standby to replace.")
+                    if action=="add" and standby_id:
+                        raise ValueError("Use Replace to change an existing standby.")
                     if not UUID.fullmatch(upload_id) or not re.fullmatch(r"file:[A-Za-z0-9_.-]{1,100}",source_id) or not 1<=priority<=99 or not 2<=len(destination_scope.strip())<=500 or len(restrictions)>500:
                         raise ValueError("Choose an approved recording, file source, priority and permitted destination.")
                     asset=c.execute("SELECT u.id,u.staff_uploaded_by,u.destination_scope FROM upload u JOIN event_registration r ON r.id=u.registration_id "
@@ -224,8 +228,15 @@ def add_studio_routes(app, h) -> None:
                     tel=app.state.fresh_telemetry() or {}
                     if not tel.get("sources",{}).get(source_id,{}).get("audio"):
                         raise ValueError("File source is not reported by the engine. Stage it first.")
-                    c.execute("INSERT INTO event_standby(event_id,upload_id,source_id,priority,destination_scope,owner_email,restrictions) "
-                              "VALUES (%s,%s,%s,%s,%s,%s,%s)",(ev["id"],upload_id,source_id,priority,destination_scope.strip(),v["email"],restrictions.strip()))
+                    if action=="replace":
+                        changed=c.execute("UPDATE event_standby SET upload_id=%s,source_id=%s,priority=%s,destination_scope=%s,"
+                                          "owner_email=%s,restrictions=%s WHERE id=%s AND event_id=%s RETURNING id",
+                                          (upload_id,source_id,priority,destination_scope.strip(),v["email"],restrictions.strip(),standby_id,ev["id"])).fetchone()
+                        if not changed:
+                            raise ValueError("Standby not found in this event.")
+                    else:
+                        c.execute("INSERT INTO event_standby(event_id,upload_id,source_id,priority,destination_scope,owner_email,restrictions) "
+                                  "VALUES (%s,%s,%s,%s,%s,%s,%s)",(ev["id"],upload_id,source_id,priority,destination_scope.strip(),v["email"],restrictions.strip()))
                 elif action=="remove":
                     if not UUID.fullmatch(standby_id) or not c.execute("DELETE FROM event_standby WHERE id=%s AND event_id=%s RETURNING id",(standby_id,ev["id"])).fetchone():
                         raise ValueError("Standby not found.")
