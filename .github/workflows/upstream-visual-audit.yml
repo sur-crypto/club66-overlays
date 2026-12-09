@@ -1,0 +1,33 @@
+name: Upstream visual package audit
+on:
+  push:
+    branches: [feature/upstream-visual-evaluation]
+  pull_request:
+    paths:
+      - 'platform/upstream_visual_eval/**'
+      - '.github/workflows/upstream-visual-audit.yml'
+permissions:
+  contents: read
+jobs:
+  download-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Review exact source revision
+        run: git rev-parse HEAD
+      - name: Static syntax checks only
+        working-directory: platform/upstream_visual_eval
+        run: |
+          python3 -m py_compile audit_textmode.py
+          node --check preview.js
+      - name: Retrieve and inventory pinned artifact without execution
+        working-directory: platform/upstream_visual_eval
+        run: python3 audit_textmode.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: textmode-0.19.0-download-only-audit
+          path: platform/upstream_visual_eval/upstream-audit-evidence/
+          retention-days: 14
