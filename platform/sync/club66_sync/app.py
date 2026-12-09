@@ -1109,6 +1109,58 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                   (actor, f"registration:{reg['id']}", "verification invitation sent" if sent else "verification invitation failed"))
         return "Verification invitation sent." if sent else "Verification invitation failed; check email status."
 
+
+    @app.get("/staff/registrations/{rid}/edit")
+    def staff_edit_artist_page(request: Request,rid: str):
+        if not staff_file_viewer(request) or not UUID_RE.fullmatch(rid):
+            return RedirectResponse("/staff",status_code=303)
+        with db() as c:
+            reg=submission_registration(c,request,rid)
+            if not reg:
+                return RedirectResponse("/staff",status_code=303)
+        return render(request,"staff_edit_artist.html",reg=reg,durations=DURATIONS,errors=[])
+
+    @app.post("/staff/registrations/{rid}/edit")
+    def staff_edit_artist(request: Request,rid: str,csrf: str=Form(""),expected: str=Form(""),
+                          stage_name: str=Form(""),city: str=Form(""),availability: str=Form(""),
+                          staff_note: str=Form(""),requested_minutes: str=Form("60")):
+        v=staff_file_viewer(request)
+        if not v or not csrf_ok(request,csrf) or not UUID_RE.fullmatch(rid):
+            return RedirectResponse("/login?staff_login=true",status_code=303)
+        values={"stage_name":stage_name.strip(),"city":city.strip(),"availability":availability.strip(),"staff_note":staff_note.strip()}
+        with db() as c,c.transaction():
+            reg=c.execute("SELECT r.*,e.slug,e.title FROM event_registration r JOIN event e ON e.id=r.event_id "
+                          "WHERE r.id=%s FOR UPDATE OF r",(rid,)).fetchone()
+            if not reg:
+                return RedirectResponse("/staff",status_code=303)
+            if reg["updated_at"].isoformat()!=expected:
+                return staff_registration_back(reg,"Registration changed. Reopen edit form.")
+            if reg["status"] in ("declined","withdrawn"):
+                return staff_registration_back(reg,"Registration is closed. Return it to review before editing.")
+            errors=[]
+            if not 1<=len(values["stage_name"])<=80 or len(values["city"])>80 or len(values["availability"])>300 or len(values["staff_note"])>500:
+                errors.append("Check name, city, availability and note limits.")
+            try:
+                minutes=int(requested_minutes)
+            except ValueError:
+                minutes=0
+            if minutes!=reg["requested_minutes"] and (minutes not in DURATIONS or reg["status"]=="confirmed" or
+                 c.execute("SELECT 1 FROM programme_slot WHERE registration_id=%s AND status='planned'",(rid,)).fetchone()):
+                errors.append("Booked or scheduled contributions must be resized in Programme; otherwise choose an offered duration.")
+            if values["stage_name"]!=reg["stage_name"] and c.execute("SELECT 1 FROM programme_slot WHERE registration_id=%s AND actual_start IS NOT NULL AND actual_end IS NULL",(rid,)).fetchone():
+                errors.append("Do not rename an on-air contributor.")
+            if errors:
+                return render(request,"staff_edit_artist.html",422,reg={**reg,**values},durations=DURATIONS,errors=errors)
+            changed=[k for k,value in values.items() if (reg[k] or "")!=value]
+            if minutes!=reg["requested_minutes"]:
+                changed.append("requested_minutes")
+            if changed:
+                c.execute("UPDATE event_registration SET stage_name=%s,city=%s,availability=%s,staff_note=%s,requested_minutes=%s,updated_at=now() WHERE id=%s",
+                          (values["stage_name"],values["city"] or None,values["availability"] or None,values["staff_note"] or None,minutes,rid))
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (v["email"],f"registration:{rid}","staff edited: "+", ".join(changed)))
+        return staff_registration_back(reg,"Artist details saved.")
+
     @app.get("/staff/add-artist")
     def staff_add_artist_page(request: Request, event: str):
         if not staff_viewer(request):
