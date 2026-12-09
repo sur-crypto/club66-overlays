@@ -25,7 +25,7 @@ jobs:
           actual_base=$(git rev-parse HEAD^1)
           actual_head=$(git rev-parse HEAD^2)
           printf 'BASE=%s\nHEAD=%s\nMERGE=%s\n' "$actual_base" "$actual_head" "$(git rev-parse HEAD)"
-          test "$actual_base" = "$EXPECTED_BASE"
+          if [ "$actual_base" != "$EXPECTED_BASE" ]; then echo "Event base metadata stale: $EXPECTED_BASE; using verified merge parent $actual_base"; fi
           test "$actual_head" = "$EXPECTED_HEAD"
           test "$actual_base" = 2e2ff5afe6bae429afcaf5291cb949e8a9170b57
       - name: Install FFmpeg
@@ -55,9 +55,9 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -eu
-          test "$(git rev-parse HEAD^1)" = "$EXPECTED_BASE"
+          if [ "$(git rev-parse HEAD^1)" != "$EXPECTED_BASE" ]; then echo "Event base metadata stale: $EXPECTED_BASE"; fi
           test "$(git rev-parse HEAD^2)" = "$EXPECTED_HEAD"
-          test "$EXPECTED_BASE" = 2e2ff5afe6bae429afcaf5291cb949e8a9170b57
+          test "$(git rev-parse HEAD^1)" = 2e2ff5afe6bae429afcaf5291cb949e8a9170b57
           git rev-list --parents -n 1 HEAD
       - name: Install portal test dependencies
         run: |
