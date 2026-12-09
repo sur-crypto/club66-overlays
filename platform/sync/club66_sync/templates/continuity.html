@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Continuity · CLUB66{% endblock %}
+{% block body %}
+<span class="label">Staff · Event Studio</span>
+<h1>Continuity &amp; Fallback</h1>
+<p>{{ ev.title }} · {{ ev.starts_at | pt }} · <a href="/staff/events/{{ ev.slug }}">Event Studio</a> · <a href="/staff/programme?event={{ ev.slug }}">Programme</a> · <a href="/staff/emergency">Emergency</a></p>
+{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+<div class="notice">MANUAL TAKE ONLY. No standby will be taken automatically. This is a planning roster, not an engine-acknowledged fallback configuration. Automatic safety slate/silence is unchanged.</div>
+<p>Plan revision {{ policy.revision if policy else 0 }} · {{ 'Engine reporting' if online else 'Engine telemetry unavailable' }}</p>
+<form class="card" method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision if policy else 0 }}">
+<h2>Station continuity</h2>
+<p class="small">Record opening, intermission, end, permitted continuity audio/visuals and failure response. These notes do not alter the engine configuration.</p>
+<label class="l" for="station-notes">Continuity instructions</label><textarea id="station-notes" name="station_notes" maxlength="1000" rows="5">{{ policy.station_notes if policy else '' }}</textarea>
+<button class="btn" name="action" value="notes">Save continuity notes</button>
+</form>
+<h2>Standby recordings</h2>
+{% for b in standby %}
+<div class="card">
+<h3>{{ b.priority }} · {{ b.stage_name }}</h3>
+<p>{{ b.filename }} · {{ b.source_id }}{% if b.check_facts and b.check_facts.duration_s %} · {{ (b.check_facts.duration_s/60)|round(1) }} min{% endif %}</p>
+<p class="small">Upload approvals: {{ 'current' if b.eligible else 'REVOKED / superseded — do not use' }}. File source: {{ 'reported (identity and readiness unverified)' if b.source_id in sources else 'not reported' }}.</p>
+<p class="small">Destination scope: {{ b.destination_scope }} · Owner: {{ b.owner_email }}{% if b.restrictions %} · {{ b.restrictions }}{% endif %}</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision }}"><input type="hidden" name="standby_id" value="{{ b.id }}"><button class="btn sm danger" name="action" value="remove">Remove from roster</button></form>
+</div>
+{% else %}<p>No standby recordings planned.</p>{% endfor %}
+<h2>Add standby</h2>
+{% if assets and sources %}
+<form method="post" class="card">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision if policy else 0 }}">
+<div class="field"><label class="l">Approved recording<select name="upload_id" required>{% for a in assets %}<option value="{{ a.id }}">{{ a.stage_name }} · {{ a.filename }}</option>{% endfor %}</select></label></div>
+<div class="field"><label class="l">Reported file source<select name="source_id" required>{% for k,v in sources.items() %}<option value="{{ k }}">{{ v.label }} ({{ k }})</option>{% endfor %}</select></label></div>
+<div class="field"><label class="l">Priority<input name="priority" type="number" min="1" max="99" required value="1"></label></div>
+<div class="field"><label class="l">Cleared destinations<input name="destination_scope" required maxlength="500"></label></div>
+<div class="field"><label class="l">Use restrictions<textarea name="restrictions" maxlength="500"></textarea></label></div>
+<p class="small">Before manually taking the source, verify the exact staged file/checksum, actual sound and destination permissions. This link is not proof of readiness.</p>
+<button class="btn" name="action" value="add">Add to manual standby roster</button>
+</form>
+{% else %}<p>Requires a confirmed artist's approved recording and a file source reported by the engine.</p>{% endif %}
+{% endblock %}
