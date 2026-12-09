@@ -30,7 +30,7 @@
 {% macro slot_form(s, lane) %}
 <form method="post" action="/staff/programme/slots" class="sf">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}">
-  <input type="hidden" name="lane" value="{{ lane }}"><input type="hidden" name="slot_id" value="{{ s.id if s else '' }}">
+  <input type="hidden" name="lane" value="{{ lane }}"><input type="hidden" name="slot_id" value="{{ s.id if s else '' }}"><input type="hidden" name="expected_revision" value="{{ s.revision if s else '' }}">
   <label>Start (Pacific)<input type="datetime-local" name="start" step="300" required value="{{ s.starts_at | pt_input if s else ev.starts_at | pt_input }}"></label>
   <label>End (Pacific)<input type="datetime-local" name="end" step="300" required value="{{ s.ends_at | pt_input if s else '' }}"></label>
   <label>Source
@@ -114,7 +114,7 @@
   {% for s in slots if s.lane == lane %}
   <details class="card slot" id="slot-{{ s.id }}">
     <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }} <span class="small">{{ s.source }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
-    {{ slot_form(s, lane) }}
+    {% if s.actual_start or s.actual_end or s.starts_at <= now %}<p class="small">Started / completed slot: locked for routine editing.</p>{% else %}{{ slot_form(s, lane) }}{% endif %}
   </details>
   {% else %}<p class="small">No {{ 'music' if lane == 'music' else 'visual' }} slots yet.{% if lane == 'visual' %} Gaps use the music artist's camera, or CLUB66's automatic visuals.{% endif %}</p>{% endfor %}
   <details class="card"><summary>Add a {{ 'music' if lane == 'music' else 'visual' }} slot</summary>{{ slot_form(None, lane) }}</details>
