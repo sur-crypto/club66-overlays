@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>CLUB66 / Upstream visual evaluation</title><link rel="stylesheet" href="preview.css"></head>
+<body>
+<header><strong>CLUB66</strong><span>OFF-HOST / EVALUATION ONLY</span></header>
+<main><section><h2>Source / bypass</h2><video id="source" muted loop playsinline preload="metadata" src="fixture.mp4"></video></section>
+<section><h2>Textmode / processed</h2><canvas id="processed" width="1920" height="1080"></canvas></section></main>
+<div class="controls"><button id="start" disabled>Play fixture</button><button id="stop">Stop / clear</button>
+<label>Glyph size <select id="size"><option>8</option><option selected>12</option><option>16</option><option>24</option></select></label>
+<label>Character treatment <select id="style"><option value="mono">Monochrome</option><option value="sampled">Source color</option></select></label>
+<label>Ramp <select id="ramp"><option value="fine">Fine</option><option value="block">Block</option></select></label></div>
+<p id="status" role="status">Awaiting verified local bundle and synthetic fixture. Not for broadcast.</p>
+<script src="vendor/textmode.umd.js" defer></script><script src="preview.js" defer></script></body></html>
