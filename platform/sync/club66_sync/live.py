@@ -165,7 +165,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             pending = c.execute("SELECT id, op, actor FROM emergency_command WHERE acked_at IS NULL "
                                 "AND created_at > now() - interval '60 seconds' ORDER BY created_at").fetchall()
             if getattr(app.state, "programme_actuals", None):
-                app.state.programme_actuals(c, body.get("timeline"))
+                app.state.programme_actuals(c, body.get("timeline"), body.get("on_air"))
             sched = app.state.programme_schedule(c) if getattr(app.state, "programme_schedule", None) else []
             pkg = app.state.engine_package(c) if getattr(app.state, "engine_package", None) else None
             sponsor = None
