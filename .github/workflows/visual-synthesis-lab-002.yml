@@ -1,0 +1,42 @@
+name: Visual synthesis Lab 002
+on:
+  push:
+    branches: [feature/visual-synthesis-lab-002]
+  pull_request:
+    paths:
+      - platform/visual_synthesis/lab002.py
+      - platform/visual_synthesis/signal_lab002.c
+      - platform/visual_synthesis/test_lab002.py
+      - platform/visual_synthesis/reel002.py
+      - .github/workflows/visual-synthesis-lab-002.yml
+permissions:
+  contents: read
+jobs:
+  alternate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6
+      - working-directory: platform/visual_synthesis
+        run: |
+          git rev-parse HEAD
+          cc -O3 -fPIC -shared -Wall -Wextra -Werror signal_lab.c -o libsignal_lab.so
+          cc -O3 -fPIC -shared -Wall -Wextra -Werror signal_lab002.c -o libsignal_lab002.so
+          set -o pipefail
+          mkdir -p evidence
+          python -m py_compile lab002.py test_lab002.py reel002.py
+          python test_lab002.py 2>&1 | tee evidence/benchmark-lab002.log
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - working-directory: platform/visual_synthesis
+        run: python reel002.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: club66-lab002-evidence
+          path: platform/visual_synthesis/evidence/
+          retention-days: 30
