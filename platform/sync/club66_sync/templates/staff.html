@@ -241,9 +241,10 @@
       </dl>
     </section>
 
+    <p class="row"><a class="btn sm ghost" href="/staff/registrations/{{ r.id }}/edit">Edit artist details</a>
     {% if r.status in ('registered','confirmed','waitlist') %}
-    <p><a class="btn sm" href="/staff/registrations/{{ r.id }}/submit">Upload files / edit tracklist</a></p>
-    {% endif %}
+    <a class="btn sm" href="/staff/registrations/{{ r.id }}/submit">Upload files / edit tracklist</a>
+    {% endif %}</p>
     {% set files = subs.get(r.id, []) %}
     {% if files %}
     <section id="files" aria-labelledby="f-h"><h3 id="f-h">Files</h3>
