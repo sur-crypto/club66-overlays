@@ -21,6 +21,7 @@ jobs:
       - working-directory: platform/visual_synthesis
         run: |
           git rev-parse HEAD
+          cc -O3 -fPIC -shared -Wall -Wextra -Werror signal_lab.c -o libsignal_lab.so
           python -m py_compile renderer.py test_renderer.py reel.py
           set -o pipefail
           mkdir -p evidence
