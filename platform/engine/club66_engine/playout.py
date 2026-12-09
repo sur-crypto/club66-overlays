@@ -1195,6 +1195,8 @@ class Worker:
         self.alerts: dict[str, dict] = {}        # active alerts: key -> {kind, level, message, since}
         self._emergency_acks: dict[str, dict] = {}
         self.timeline = Timeline(state_dir)
+        # Each explicit return to Auto starts a distinct scheduling activation.
+        self._timeline_generation = 0
         self._last_mode = self.engine.state.mode
         self._sound_at = time.monotonic()
         self._video_on_since: tuple[str, float] = ("", 0.0)
@@ -1480,7 +1482,13 @@ class Worker:
                 self._log_selection(now, "skip")
             if cmd.op is Op.TAKE_PREVIEW and cmd.idempotency_key not in self.engine._seen:
                 cmd = replace(cmd, source=self.engine.state.preview, value=self._take_how(self.engine.state.preview))
+            prior_mode = self.engine.state.mode
             ack = self.engine.apply(cmd)
+            if (cmd.op is Op.SET_MODE and ack.accepted and not ack.duplicate
+                    and prior_mode is Mode.MANUAL and self.engine.state.mode is Mode.AUTO):
+                self._timeline_generation += 1
+                self.timeline.applied = {"music": None, "visual": None}
+                self.timeline.confirmed = {"music": None, "visual": None}
             if cmd.op in (Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE) and ack.accepted and not ack.duplicate and self.state_dir:
                 try:
                     tmp = self.state_dir / "killed.json.tmp"
@@ -1908,7 +1916,7 @@ class Worker:
 
     # -- programme timeline (VJ scheduling addendum 05)
     def _sched(self, op, source=None, value=None, key=""):
-        return self.submit(Command(op=op, origin=Origin.SCHEDULER, actor="timeline", idempotency_key=f"tl:{key}:{op.value}",
+        return self.submit(Command(op=op, origin=Origin.SCHEDULER, actor="timeline", idempotency_key=f"tl:{self._timeline_generation}:{key}:{op.value}",
                                    source=source, value=value, reason="programme timeline"))
 
     def _timeline_tick(self):
