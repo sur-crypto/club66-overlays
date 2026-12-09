@@ -1786,3 +1786,14 @@ def test_staff_edit_artist_details_preserves_identity_and_rejects_stale(env):
     stale=s.post(path,data={**form,"stage_name":"Stale"},follow_redirects=False)
     assert "changed" in stale.headers["location"]
     assert rows(pg,"SELECT stage_name FROM event_registration")[0]["stage_name"]=="Updated name"
+
+
+def test_today_readiness_does_not_treat_artwork_as_recording_or_missing_live_input_as_passed(lenv):
+    client,outbox,pg=lenv
+    rid=verified(client,outbox,fmt="live_audio_set")
+    s=staff_of(client,outbox)
+    rows(pg,"UPDATE event_registration SET status='confirmed',slot_starts_at=now()+interval '2 days' WHERE id=%s RETURNING id",rid)
+    page=s.get("/staff/today")
+    assert page.status_code==200
+    assert "Transmission readiness" in page.text and "Not configured" in page.text
+    assert rows(pg,"SELECT status FROM staff_task WHERE milestone='tests'")[0]["status"]!="done"
