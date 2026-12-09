@@ -165,11 +165,11 @@ def add_programme_routes(app, h) -> None:
             return True
         return bool(SOURCE.match(src)) and not src.startswith("visual:") and not src.startswith("safe")
 
-    def tell(c, slot_id, what: str):
+    def tell(c, slot_id, what: str, expected_revision=None):
         r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title FROM programme_slot s "
                       "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = s.event_id "
                       "WHERE s.id = %s", (slot_id,)).fetchone()
-        if not r:
+        if not r or (expected_revision is not None and r["revision"] != expected_revision):
             return
         lane = "set" if r["lane"] == "music" else "visual slot"
         start = r["starts_at"].astimezone(PT).strftime("%A %-d %B, %-I:%M %p")
@@ -230,12 +230,13 @@ def add_programme_routes(app, h) -> None:
                                    "WHERE s.event_id=%s AND s.lane=%s AND s.status='planned' ORDER BY s.starts_at,s.id FOR UPDATE OF s",
                                    (event_id,lane)).fetchall()
                     rev=running_order_revision(ev,rows,lane)
-                    if action=="apply" and expected!=rev:
-                        raise ValueError("The running order changed. Preview again before saving.")
-                    changes=running_order_plan(ev,rows,selected,operation,minutes,timing,datetime.now(timezone.utc))
                     fields={"event_id":event_id,"lane":lane,"selected":selected,"operation":operation,"minutes":minutes,"timing":timing,"why":why.strip()[:200]}
+                    preview_key=hashlib.sha256(json.dumps([rev,fields],sort_keys=True,separators=(",",":")).encode()).hexdigest()
+                    if action=="apply" and expected!=preview_key:
+                        raise ValueError("The running order or proposed change changed. Preview again before saving.")
+                    changes=running_order_plan(ev,rows,selected,operation,minutes,timing,datetime.now(timezone.utc))
                     if action=="preview":
-                        return h.render(request,"running_order_preview.html",ev=ev,changes=changes,fields=fields,expected=rev,back=back)
+                        return h.render(request,"running_order_preview.html",ev=ev,changes=changes,fields=fields,expected=preview_key,back=back)
                     if not why.strip():
                         raise ValueError("Enter a reason for the schedule revision.")
                     # The immediate exclusion constraint prevents swaps by ordinary UPDATEs.
@@ -252,61 +253,75 @@ def add_programme_routes(app, h) -> None:
                         c.execute("UPDATE programme_slot SET status='planned',starts_at=%s,ends_at=%s,revision=revision+1,"
                                   "updated_by=%s,updated_at=now(),history=history||%s::jsonb WHERE id=%s",
                                   (change["start"],change["end"],v["email"],json.dumps([history]),change["id"]))
-                        moved.append(change["id"])
+                        moved.append((change["id"],change["revision"]+1))
                     c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
                               (v["email"],f"event:{event_id}",f"{lane} running order revised: {len(moved)} slots"))
             except (ValueError,psycopg.errors.ExclusionViolation) as exc:
                 return _redirect(back+"&"+urlencode({"error":str(exc) if isinstance(exc,ValueError) else "Overlap detected; no changes saved."}))
             # Side effects occur only after successful commit, using the existing revision dedupe.
-            for sid in moved:
-                tell(c,sid,"moved")
+            for sid, revision in moved:
+                tell(c,sid,"moved",revision)
         return _redirect(back)
 
     @app.post("/staff/programme/slots")
     def slot_save(request: Request, csrf: str = Form(""), event_id: str = Form(""), slot_id: str = Form(""),
                   lane: str = Form(""), start: str = Form(""), end: str = Form(""), source: str = Form(""),
                   registration_id: str = Form(""), title: str = Form(""), action: str = Form("save"), why: str = Form(""),
-                  contribution: str = Form("")):
+                  contribution: str = Form(""), expected_revision: str = Form("")):
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
             return _redirect("/login?staff_login=true")
-        with h.db() as c:
-            ev = c.execute("SELECT * FROM event WHERE id = %s", (event_id,)).fetchone() if UUID.fullmatch(event_id) else None
+        roles = set(app.state.staff_nav(v["email"])["roles"]) if hasattr(app.state,"staff_nav") else set()
+        if not roles & ({"director","programming","broadcast"} | ({"visuals"} if lane=="visual" else set())):
+            return JSONResponse({"error":"Programme editing requires an authorized staff role."},403)
+        with h.db() as c, c.transaction():
+            ev = c.execute("SELECT * FROM event WHERE id = %s FOR UPDATE", (event_id,)).fetchone() if UUID.fullmatch(event_id) else None
             if not ev:
                 return _redirect("/staff/programme")
             back = f"/staff/programme?event={ev['slug']}"
             entry = {"at": datetime.now(timezone.utc).isoformat(), "by": v["email"], "why": why.strip()[:200] or None}
-            if action == "cancel" and UUID.fullmatch(slot_id):
+            old = None
+            if slot_id:
+                if not UUID.fullmatch(slot_id):
+                    return _redirect(back+"&error=Invalid+slot.")
+                old = c.execute("SELECT * FROM programme_slot WHERE id=%s AND event_id=%s FOR UPDATE",(slot_id,event_id)).fetchone()
+                if not old or old["lane"] != lane or old["status"] != "planned":
+                    return _redirect(back+"&error=Slot+not+available+in+this+lane.")
+                if old["actual_start"] or old["actual_end"] or old["starts_at"] <= datetime.now(timezone.utc)+timedelta(minutes=1):
+                    return _redirect(back+"&error=Started+completed+and+imminent+slots+are+locked.")
+                if expected_revision != str(old["revision"]):
+                    return _redirect(back+"&error=Slot+changed.+Reload+before+editing.")
+            if action == "cancel" and old:
                 c.execute("UPDATE programme_slot SET status = 'cancelled', revision = revision + 1, updated_by = %s, updated_at = now(), "
                           "history = history || %s::jsonb WHERE id = %s AND event_id = %s",
                           (v["email"], json.dumps([{**entry, "what": "cancelled"}]), slot_id, event_id))
                 tell(c, slot_id, "cancelled")
                 return _redirect(back)
             s, e = parse_pt(start), parse_pt(end)
-            if lane not in ("music", "visual") or not s or not e or e <= s:
+            if lane not in ("music", "visual") or not s or not e or e <= s or s <= datetime.now(timezone.utc)+timedelta(minutes=1):
                 return _redirect(back + "&error=" + "Check the lane, start and end.")
             if not valid_source(lane, source.strip()):
                 return _redirect(back + "&error=" + "Choose a source that fits this lane.")
             reg = registration_id if UUID.fullmatch(registration_id or "") else None
+            if registration_id and (not reg or not c.execute("SELECT 1 FROM event_registration WHERE id=%s AND event_id=%s AND status IN ('registered','confirmed')",(reg,event_id)).fetchone()):
+                return _redirect(back+"&error=Contributor+must+belong+to+this+event.")
             contrib = contribution if contribution in CONTRIBUTIONS else infer_contribution(source.strip())
             if contrib.endswith("_recorded") and source.strip().startswith("live/"):
                 return _redirect(back + "&error=" + "A recorded set plays from a file: choose its recorded source, or mark the slot live.")
             try:
-                if UUID.fullmatch(slot_id):
-                    old = c.execute("SELECT * FROM programme_slot WHERE id = %s AND event_id = %s", (slot_id, event_id)).fetchone()
-                    if not old or old["lane"] != lane:
-                        return _redirect(back + "&error=" + "A slot keeps its lane; cancel it and add a new one instead.")
-                    c.execute("UPDATE programme_slot SET starts_at = %s, ends_at = %s, source = %s, registration_id = %s, title = %s, "
-                              "contribution = %s, revision = revision + 1, updated_by = %s, updated_at = now(), history = history || %s::jsonb WHERE id = %s",
-                              (s, e, source.strip(), reg, title.strip() or None, contrib, v["email"],
-                               json.dumps([{**entry, "what": "changed", "from": [old["starts_at"].isoformat(), old["ends_at"].isoformat(), old["source"]]}]),
-                              slot_id))
-                    if (old["starts_at"], old["ends_at"]) != (s, e):
-                        tell(c, slot_id, "moved")
-                else:
-                    c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, title, contribution, updated_by, history) "
-                              "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", (event_id, lane, s, e, source.strip(), reg, title.strip() or None, contrib,
-                                                                      v["email"], json.dumps([{**entry, "what": "created"}])))
+                with c.transaction():
+                    if UUID.fullmatch(slot_id):
+                        c.execute("UPDATE programme_slot SET starts_at = %s, ends_at = %s, source = %s, registration_id = %s, title = %s, "
+                                  "contribution = %s, revision = revision + 1, updated_by = %s, updated_at = now(), history = history || %s::jsonb WHERE id = %s",
+                                  (s, e, source.strip(), reg, title.strip() or None, contrib, v["email"],
+                                   json.dumps([{**entry, "what": "changed", "from": [old["starts_at"].isoformat(), old["ends_at"].isoformat(), old["source"]]}]),
+                                  slot_id))
+                        if (old["starts_at"], old["ends_at"]) != (s, e):
+                            tell(c, slot_id, "moved")
+                    else:
+                        c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, title, contribution, updated_by, history) "
+                                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", (event_id, lane, s, e, source.strip(), reg, title.strip() or None, contrib,
+                                                                          v["email"], json.dumps([{**entry, "what": "created"}])))
             except psycopg.errors.ExclusionViolation:
                 return _redirect(back + "&error=" + f"That overlaps another {lane} slot. Slots in one lane cannot overlap.")
         return _redirect(back)
