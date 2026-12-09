@@ -241,6 +241,9 @@
       </dl>
     </section>
 
+    {% if r.status in ('registered','confirmed','waitlist') %}
+    <p><a class="btn sm" href="/staff/registrations/{{ r.id }}/submit">Upload files / edit tracklist</a></p>
+    {% endif %}
     {% set files = subs.get(r.id, []) %}
     {% if files %}
     <section id="files" aria-labelledby="f-h"><h3 id="f-h">Files</h3>
@@ -248,6 +251,7 @@
       <div class="sub">
         <a class="file" href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }}<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>
         <span class="small">{{ f.filename }} · {{ f.size_bytes | bytes }}{% if f.kind == 'recording' %} · may air{% if f.rights_archive %}, archive{% endif %}{% if f.rights_publish %}, publish{% endif %}{% endif %}</span>
+        {% if f.staff_uploaded_by %}<details class="small"><summary>Staff-assisted · {{ f.staff_uploaded_by }}</summary><p>Provenance: {{ f.asset_provenance }}</p><p>Permission evidence: {{ f.permission_evidence }}</p><p>Destination scope: {{ f.destination_scope }}</p></details>{% endif %}
         <div class="small chk chk-{{ f.check_status or 'pending' }}">Automatic check: {{ f.check_status or 'running' }}{% if f.check_facts and f.check_facts.lufs is defined and f.check_facts.lufs is not none %} · {{ f.check_facts.lufs }} LUFS{% endif %}{% if f.check_facts and f.check_facts.duration_s %} · {{ (f.check_facts.duration_s / 60) | round(1) }} min{% endif %}
           {% if f.check_problems %}<ul>{% for p in f.check_problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div>
         <form class="act" method="post" action="/staff/submissions/{{ f.id }}">
