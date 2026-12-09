@@ -685,7 +685,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                       types={k: sorted(allowed_types(k, reg["format"])) for k in ("recording", "artwork")},
                       max_bytes=MAX_BYTES, open_for_files=reg["status"] in SUBMIT_STATUSES,
                       assisted=assisted, upload_prefix="/staff" if assisted else "/me",
-                      upload_session_scope=_hash(staff_file_viewer(request)["email"])[:16] if assisted else "artist")
+                      upload_session_scope=_hash(staff_file_viewer(request)["email"]).hex()[:16] if assisted else "artist")
 
     @app.post("/staff/registrations/{rid}/uploads")
     @app.post("/me/registrations/{rid}/uploads")
