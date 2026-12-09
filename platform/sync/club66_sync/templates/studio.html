@@ -28,6 +28,7 @@
 {% set states = {'draft': 'Draft: private', 'approved': 'Approved: not public yet', 'published': 'Published on club66.tv', 'withdrawn': 'Withdrawn: not public'} %}
 <span class="label">Staff · Event Studio</span>
 <h1>{{ ev.title }}</h1>
+<p><a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/continuity">Continuity &amp; Fallback</a></p>
 <p>{{ ev.starts_at | pt }} · <a href="/staff/programme?event={{ ev.slug }}">programme</a> · <a href="/staff?event={{ ev.slug }}">signups</a>
   {% if ev.publish_state == 'published' %} · <a href="/live/{{ ev.public_slug }}" target="_blank" rel="noopener">public page</a>{% endif %}</p>
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
