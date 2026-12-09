@@ -649,6 +649,20 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                          "JOIN event e ON e.id = r.event_id WHERE r.id = %s AND lower(r.email) = lower(%s)",
                          (rid, v["email"])).fetchone()
 
+    def staff_file_viewer(request):
+        v = staff_viewer(request)
+        if not v:
+            return None
+        return v if set(app.state.staff_nav(v["email"])["roles"]) & {"director", "programming"} else None
+
+    def submission_registration(c, request, rid):
+        if request.url.path.startswith("/staff/"):
+            if not staff_file_viewer(request) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", rid):
+                return None
+            return c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
+                             "JOIN event e ON e.id=r.event_id WHERE r.id=%s", (rid,)).fetchone()
+        return own_registration(c, request, rid)
+
     def latest_submissions(c, rid) -> dict:
         rows = c.execute("SELECT DISTINCT ON (kind) * FROM upload WHERE registration_id = %s "
                          "AND status = 'received' ORDER BY kind, version DESC", (rid,)).fetchall()
@@ -657,18 +671,23 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     def json_csrf_ok(request: Request) -> bool:
         return csrf_ok(request, request.headers.get("x-csrf", ""))
 
+    @app.get("/staff/registrations/{rid}/submit")
     @app.get("/me/registrations/{rid}/submit")
     def submit_page(request: Request, rid: str, saved: str = ""):
+        assisted = request.url.path.startswith("/staff/")
         with db() as c:
-            reg = own_registration(c, request, rid)
+            reg = submission_registration(c, request, rid)
             if not reg:
                 return RedirectResponse("/login", status_code=303)
             subs = latest_submissions(c, rid)
         return render(request, "submit.html", reg=reg, subs=subs, formats=FORMATS, saved=saved,
                       storage_ready=storage is not None, chunk=CHUNK,
                       types={k: sorted(allowed_types(k, reg["format"])) for k in ("recording", "artwork")},
-                      max_bytes=MAX_BYTES, open_for_files=reg["status"] in SUBMIT_STATUSES)
+                      max_bytes=MAX_BYTES, open_for_files=reg["status"] in SUBMIT_STATUSES,
+                      assisted=assisted, upload_prefix="/staff" if assisted else "/me",
+                      upload_session_scope=_hash(staff_file_viewer(request)["email"])[:16] if assisted else "artist")
 
+    @app.post("/staff/registrations/{rid}/uploads")
     @app.post("/me/registrations/{rid}/uploads")
     async def start_upload(request: Request, rid: str):
         if not json_csrf_ok(request):
@@ -680,13 +699,16 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             kind, filename, size = body["kind"], str(body["filename"])[:200], int(body["size"])
         except (ValueError, KeyError, TypeError):
             return JSONResponse({"error": "Bad request."}, 400)
-        with db() as c:
-            reg = own_registration(c, request, rid)
-            if not reg:
+        assisted = request.url.path.startswith("/staff/")
+        actor = staff_file_viewer(request) if assisted else None
+        with db() as c, c.transaction():
+            reg = submission_registration(c, request, rid)
+            if not reg or (assisted and not actor):
                 return JSONResponse({"error": "Sign in again."}, 403)
-            if reg["status"] not in SUBMIT_STATUSES:
+            locked = c.execute("SELECT status FROM event_registration WHERE id=%s FOR UPDATE",(rid,)).fetchone()
+            if not locked or locked["status"] not in SUBMIT_STATUSES:
                 return JSONResponse({"error": "This signup is not open for files."}, 409)
-            if kind not in MAX_BYTES:
+            if not isinstance(kind,str) or kind not in MAX_BYTES or not filename:
                 return JSONResponse({"error": "Bad request."}, 400)
             types = allowed_types(kind, reg["format"])
             ext = Path(filename).suffix.lower()
@@ -694,7 +716,15 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 return JSONResponse({"error": "Use " + ", ".join(sorted(t.lstrip('.').upper() for t in types)) + "."}, 422)
             if not 0 < size <= MAX_BYTES[kind]:
                 return JSONResponse({"error": f"Files up to {fmt_bytes(MAX_BYTES[kind])}."}, 422)
-            rights = {k: bool(body.get(k)) for k in ("rights_live", "rights_archive", "rights_publish")}
+            rights = {k: body.get(k) is True for k in ("rights_live", "rights_archive", "rights_publish")}
+            evidence = provenance = destinations = None
+            if assisted:
+                evidence = str(body.get("permission_evidence") or "").strip()
+                provenance = str(body.get("asset_provenance") or "").strip()
+                destinations = str(body.get("destination_scope") or "").strip()
+                if not (8 <= len(evidence) <= 2000 and 3 <= len(provenance) <= 500 and 2 <= len(destinations) <= 500
+                        and body.get("staff_attestation") is True and rights["rights_live"]):
+                    return JSONResponse({"error": "Record actual contributor permission, provenance and permitted destinations before uploading."}, 422)
             if kind == "recording" and not rights["rights_live"]:
                 return JSONResponse({"error": "Please confirm you have the rights to share this recording."}, 422)
             if not limiter.allow(f"upload:{rid}", 20, 3600):
@@ -710,27 +740,45 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 return JSONResponse({"error": "Storage is not reachable right now; try again shortly.",
                                      "detail": str(e)[:200]}, 502)
             c.execute("INSERT INTO upload (id, registration_id, kind, version, object_name, filename, content_type, "
-                      "size_bytes, rights_live, rights_archive, rights_publish, rights_declared_at) "
-                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, CASE WHEN %s THEN now() END)",
+                      "size_bytes, rights_live, rights_archive, rights_publish, rights_declared_at, "
+                      "staff_uploaded_by, permission_evidence, asset_provenance, destination_scope) "
+                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, CASE WHEN %s THEN now() END,%s,%s,%s,%s)",
                       (sid, rid, kind, version, name, filename, types[ext], size, rights["rights_live"],
-                       rights["rights_archive"], rights["rights_publish"], kind == "recording"))
+                       rights["rights_archive"], rights["rights_publish"], kind == "recording" and not assisted,
+                       actor["email"] if actor else None, evidence, provenance, destinations))
+            if assisted:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (actor["email"], f"registration:{rid}", f"staff began {kind} upload v{version}; permission recorded"))
         return JSONResponse({"id": str(sid), "url": url, "chunk": CHUNK})
 
+    @app.post("/staff/uploads/{sid}/complete")
     @app.post("/me/uploads/{sid}/complete")
     def complete_upload(request: Request, sid: str):
         if not json_csrf_ok(request):
             return JSONResponse({"error": "Your session expired. Reload the page."}, 403)
-        v = _viewer(request)
-        if not v or v["kind"] != "artist" or not re.fullmatch(r"[0-9a-f-]{36}", sid):
+        assisted = request.url.path.startswith("/staff/")
+        v = staff_file_viewer(request) if assisted else _viewer(request)
+        if not v or (not assisted and v["kind"] != "artist") or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", sid):
             return JSONResponse({"error": "Sign in again."}, 403)
-        with db() as c:
+        if storage is None:
+            return JSONResponse({"error": "Uploads are not available yet."}, 503)
+        with db() as c, c.transaction():
+            owner = c.execute("SELECT r.id,r.status FROM event_registration r JOIN upload u ON u.registration_id=r.id "
+                              "WHERE u.id=%s AND " + ("u.staff_uploaded_by=%s" if assisted else "lower(r.email)=lower(%s) AND u.staff_uploaded_by IS NULL") +
+                              " FOR UPDATE OF r", (sid,v["email"])).fetchone()
+            if not owner:
+                return JSONResponse({"error": "Not found."}, 404)
             sub = c.execute("SELECT s.*, r.stage_name, r.email, r.id AS rid, e.title FROM upload s "
                             "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = r.event_id "
-                            "WHERE s.id = %s AND lower(r.email) = lower(%s)", (sid, v["email"])).fetchone()
-            if not sub:
-                return JSONResponse({"error": "Not found."}, 404)
+                            "WHERE s.id=%s FOR UPDATE OF s", (sid,)).fetchone()
             if sub["status"] == "received":
                 return JSONResponse({"ok": True})
+            if sub["status"] != "uploading" or owner["status"] not in SUBMIT_STATUSES:
+                return JSONResponse({"error": "This upload is no longer open."},409)
+            if c.execute("SELECT 1 FROM upload WHERE registration_id=%s AND kind=%s AND version>%s AND status='received'",
+                         (sub["rid"],sub["kind"],sub["version"])).fetchone():
+                c.execute("UPDATE upload SET status='failed' WHERE id=%s",(sid,))
+                return JSONResponse({"error": "A newer version has arrived."},409)
             try:
                 st = storage.stat(sub["object_name"])
             except (StorageError, OSError):
@@ -745,6 +793,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             c.execute("UPDATE upload SET status = 'received', md5 = %s, crc32c = %s, completed_at = now() "
                       "WHERE id = %s", (st.get("md5"), st.get("crc32c"), sid))
             what = "recording" if sub["kind"] == "recording" else "artwork"
+            if assisted:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (v["email"], f"registration:{sub['rid']}", f"staff completed {what} upload v{sub['version']}"))
+        with db() as c:
             notify(c, f"received:{sid}", "submission_receipt", sub["email"], f"We've got your {what}",
                    f"Your {what} arrived",
                    [f"Thanks, {sub['stage_name']}. We've received {sub['filename']} ({fmt_bytes(sub['size_bytes'])}) "
@@ -755,26 +807,49 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             for s_ in sorted(staff):
                 notify(c, f"staff-received:{sid}:{s_}", "staff_submission", s_,
                        f"New {what}: {sub['stage_name']} (v{sub['version']})", f"New {what} to review",
-                       [f"{sub['stage_name']} sent {sub['filename']} ({fmt_bytes(sub['size_bytes'])}), version "
+                       [f"{'Staff uploaded for ' if assisted else ''}{sub['stage_name']}{': ' if assisted else ' sent '}{sub['filename']} ({fmt_bytes(sub['size_bytes'])}), version "
                         f"{sub['version']}, for {sub['title']}.",
                         "It needs technical and rights approval before it can air."],
                        ("Review", f"{base_url}/staff"), sub["rid"])
         return JSONResponse({"ok": True})
 
+    @app.post("/staff/registrations/{rid}/tracklist")
     @app.post("/me/registrations/{rid}/tracklist")
     def save_tracklist(request: Request, rid: str, csrf: str = Form(""), tracklist: str = Form("")):
+        assisted = request.url.path.startswith("/staff/")
+        prefix = "/staff" if assisted else "/me"
+        actor = staff_file_viewer(request) if assisted else None
         if not csrf_ok(request, csrf):
-            return RedirectResponse(f"/me/registrations/{rid}/submit", status_code=303)
+            return RedirectResponse(f"{prefix}/registrations/{rid}/submit", status_code=303)
         text = tracklist.strip()[:20000]
         rows, bad = parse_tracklist(text)
-        with db() as c:
-            reg = own_registration(c, request, rid)
+        with db() as c, c.transaction():
+            reg = submission_registration(c, request, rid)
             if not reg:
                 return RedirectResponse("/login", status_code=303)
+            if assisted and (not actor or reg["status"] not in SUBMIT_STATUSES):
+                return RedirectResponse(f"{prefix}/registrations/{rid}/submit",status_code=303)
             c.execute("UPDATE event_registration SET tracklist_text = %s, tracklist = %s, tracklist_updated_at = now() "
                       "WHERE id = %s", (text or None, Jsonb(rows) if text else None, rid))
-        return RedirectResponse(f"/me/registrations/{rid}/submit?saved=tracklist" + ("-partial" if bad else ""),
+            if assisted:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (actor["email"], f"registration:{rid}", "staff updated tracklist"))
+        return RedirectResponse(f"{prefix}/registrations/{rid}/submit?saved=tracklist" + ("-partial" if bad else ""),
                                 status_code=303)
+
+    @app.post("/staff/uploads/{sid}/cancel")
+    def staff_cancel_upload(request: Request, sid: str):
+        v = staff_file_viewer(request)
+        if not v or not json_csrf_ok(request) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",sid):
+            return JSONResponse({"error":"Sign in again."},403)
+        with db() as c,c.transaction():
+            sub=c.execute("UPDATE upload SET status='failed' WHERE id=%s AND status='uploading' AND staff_uploaded_by=%s "
+                          "RETURNING registration_id",(sid,v["email"])).fetchone()
+            if not sub:
+                return JSONResponse({"error":"Upload is not open."},409)
+            c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                      (v["email"],f"registration:{sub['registration_id']}","staff cancelled incomplete upload"))
+        return JSONResponse({"ok":True})
 
     # ------------------------------------------------------------------ automatic checks (brief 05)
     def run_pending_checks(limit: int = 5) -> int:
@@ -1165,6 +1240,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 or not re.fullmatch(r"[0-9a-f-]{36}", sid):
             return RedirectResponse("/staff", status_code=303)
         with db() as c:
+            if field=="rights" and verdict=="approved":
+                origin=c.execute("SELECT staff_uploaded_by,permission_evidence,asset_provenance,destination_scope FROM upload WHERE id=%s",(sid,)).fetchone()
+                if origin and origin["staff_uploaded_by"] and (origin["staff_uploaded_by"]==v["email"] or not all(origin[k] for k in ("permission_evidence","asset_provenance","destination_scope"))):
+                    return RedirectResponse("/staff?done=Staff-assisted+rights+approval+requires+another+reviewer+and+recorded+permission",status_code=303)
             sub = c.execute(f"UPDATE upload SET {field}_status = %s, review_note = coalesce(nullif(%s, ''), review_note), "
                             "reviewed_by = %s, reviewed_at = now() WHERE id = %s AND status = 'received' "
                             "RETURNING registration_id", (verdict, note.strip()[:500], v["email"], sid)).fetchone()
