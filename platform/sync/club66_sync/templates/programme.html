@@ -96,6 +96,21 @@
   {% if timeline and timeline[lane] %}
   <p class="small">Engine: {{ 'carrying ' ~ (timeline[lane].current.name or timeline[lane].current.source) if timeline[lane].current else 'nothing scheduled now' }}{% if timeline[lane].held %} · <b style="color:var(--amber)">held: {{ timeline[lane].held }}</b>{% endif %}</p>
   {% endif %}
+  {% if slots | selectattr('lane','equalto',lane) | list %}
+  <details class="card">
+    <summary>Edit running order</summary>
+    <form method="post" action="/staff/programme/running-order" class="sf">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}"><input type="hidden" name="lane" value="{{ lane }}">
+      <label>Slot<select name="selected" required>{% for r in slots if r.lane == lane and not r.actual_start and not r.actual_end and r.starts_at > now %}<option value="{{ r.id }}">{{ r.starts_at | pt_time }} · {{ r.title or r.stage_name or r.source }}</option>{% endfor %}</select></label>
+      <label>Change<select name="operation"><option value="up">Move earlier</option><option value="down">Move later</option><option value="resize">Change duration</option></select></label>
+      <label>Duration (for resize)<input name="minutes" type="number" min="5" max="360" value="60"></label>
+      <label>Resize timing<select name="timing"><option value="keep">Keep following times</option><option value="ripple">Shift following slots</option></select></label>
+      <label>Reason<input name="why" required maxlength="200"></label>
+      <div class="row"><button class="btn sm" name="action" value="preview">Preview revision</button></div>
+      <p class="small">Started and imminent slots stay locked. The other lane is unchanged. No change is saved until confirmed.</p>
+    </form>
+  </details>
+  {% endif %}
   {% for s in slots if s.lane == lane %}
   <details class="card slot" id="slot-{{ s.id }}">
     <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }} <span class="small">{{ s.source }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
