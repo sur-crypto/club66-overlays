@@ -9,7 +9,7 @@ permissions:
 jobs:
   lab:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,5 +21,15 @@ jobs:
       - working-directory: platform/visual_synthesis
         run: |
           git rev-parse HEAD
-          python -m py_compile renderer.py test_renderer.py
-          python test_renderer.py
+          python -m py_compile renderer.py test_renderer.py reel.py
+          set -o pipefail
+          mkdir -p evidence
+          python test_renderer.py 2>&1 | tee evidence/benchmark.log
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - working-directory: platform/visual_synthesis
+        run: python reel.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: club66-synthesis-lab-evidence
+          path: platform/visual_synthesis/evidence/
+          retention-days: 30
