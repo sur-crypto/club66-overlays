@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import math
 import numpy as np
 
+PILOT_FAMILIES = frozenset(('SIGNAL', 'GLYPH'))
+
 PRESETS = {
     "SIGNAL": ("FIELD", "OFFSET", "ECHO"),
     "GLYPH": ("GRID", "VECTOR", "FIELD TYPE"),
@@ -105,6 +107,8 @@ class Renderer:
         self.smooth=np.zeros(4,np.float32)
 
     def render(self,scene: Scene, time_s: float, features=Features(), source=None):
+        if scene.family not in PILOT_FAMILIES:
+            raise ValueError('Deferred family: not available in the reviewed pilot lab')
         t=float(time_s)
         if not math.isfinite(t) or t<0:
             raise ValueError("invalid clock")
