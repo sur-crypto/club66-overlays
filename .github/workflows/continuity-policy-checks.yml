@@ -1,0 +1,23 @@
+name: Pilot continuity policy verification
+on:
+  push:
+    branches: [feature/ops-event-continuity-policy]
+  pull_request:
+    branches: [feature/ops-continuity-programme]
+permissions:
+  contents: read
+jobs:
+  control-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pytest
+        run: python -m pip install pytest
+      - name: Verify control and engine state unit tests
+        working-directory: platform
+        run: |
+          git rev-parse HEAD
+          python -m pytest -q
