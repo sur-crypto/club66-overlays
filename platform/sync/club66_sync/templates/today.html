@@ -41,6 +41,21 @@
          · {{ {'draft': 'not published yet', 'approved': 'approved, not published', 'published': 'published on club66.tv', 'withdrawn': 'withdrawn'}[ev.publish_state] }}</p></div>
     <p class="links"><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff?event={{ ev.slug }}">Signups</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/staff/tasks?event={{ ev.slug }}">All tasks</a></p>
   </div>
+  {% if readiness %}
+  <div style="border-top:1px solid var(--line);padding:14px 0">
+    <h2>Transmission readiness</h2>
+    <p class="small">Planning checks only — actual staged files, destination rights, engine acknowledgments and live rehearsal must be verified separately. This is not a go/no-go clearance.</p>
+    <dl class="kv">
+    {% for key,label in [('publish','Public event'),('lineup','Lineup'),('graphics','Graphics'),('files','Recorded sets'),('tests','Live soundchecks')] %}
+      <dt>{{ label }}</dt><dd>{{ readiness.checks[key] or 'Needs attention' }}</dd>
+    {% endfor %}
+    <dt>Programme</dt><dd>{{ readiness.planned }} planned music slots · <a href="/staff/programme?event={{ ev.slug }}">Review</a></dd>
+    <dt>Continuity</dt><dd>{{ ('Manual plan rev ' ~ readiness.policy_revision) if readiness.policy_revision else 'Not configured' }} · <a href="/staff/events/{{ ev.slug }}/continuity">Review</a></dd>
+    <dt>Standby</dt><dd>{{ readiness.standby_current }}/{{ readiness.standby_total }} with current upload approval · engine identity/readiness unverified</dd>
+    <dt>Rehearsal milestone</dt><dd>{{ 'Marked done in tracker; verify evidence' if readiness.rehearsal_done else 'Outstanding' }}</dd>
+    </dl>
+  </div>
+  {% endif %}
   <ol class="ms" aria-label="Milestones">
     {% for m in milestones %}
     {% set late = m.status != 'done' and m.due_at < now %}
