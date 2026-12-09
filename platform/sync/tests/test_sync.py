@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -60,7 +60,7 @@ def env(pg, tmp_path):
                   "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL")
         c.execute("DELETE FROM graphics_revision"); c.execute("DELETE FROM graphics_package")
         c.execute("TRUNCATE subscriber_delivery, subscriber, subscriber_import")
-        c.execute("TRUNCATE staff_task, staff_activity, staff_member")
+        c.execute("TRUNCATE event_continuity, event_standby, staff_task, staff_activity, staff_member")
     outbox = tmp_path / "outbox"
     app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
                      secure_cookies=False, signup_limit=(5, 3600))
@@ -1749,3 +1749,21 @@ def test_staff_assisted_submission_requires_evidence_and_remains_pending(senv):
     assert rows(pg,"SELECT rights_status FROM upload")[0]["rights_status"]=="pending"
     s.post(f"/staff/registrations/{rid}/tracklist",data={"csrf":tok,"tracklist":"00:00 Artist - Track"})
     assert rows(pg,"SELECT tracklist_text FROM event_registration")[0]["tracklist_text"]=="00:00 Artist - Track"
+
+
+def test_manual_continuity_plan_no_automatic_standby_and_stale_revision(lenv):
+    client,outbox,pg=lenv
+    s=staff_of(client,outbox)
+    path="/staff/events/2026-12-18/continuity"
+    assert "Continuity &amp; Fallback" in s.get(path).text
+    tok=csrf(s,path)
+    body={"csrf":tok,"action":"notes","expected_revision":"0","station_notes":"Station slate and approved intermission"}
+    assert s.post(path,data={**body,"mode":"auto"}).status_code==422
+    assert not rows(pg,"SELECT * FROM event_continuity")
+    r=s.post(path,data=body,follow_redirects=False)
+    assert r.status_code==303
+    row,=rows(pg,"SELECT * FROM event_continuity")
+    assert row["mode"]=="manual" and row["revision"]==1
+    assert "changed" in urllib.parse.unquote(s.post(path,data=body,follow_redirects=False).headers["location"])
+    assert rows(pg,"SELECT revision FROM event_continuity")[0]["revision"]==1
+    assert not rows(pg,"SELECT * FROM event_standby")
