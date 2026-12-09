@@ -790,10 +790,10 @@ def test_configured_per_artist_limit_blocks(penv):
 
 
 # ------------------------------------------------------------------ programme timelines (VJ addendum 02)
-def slot(s, ev_id, lane, start, end, source, reg="", slot_id="", action="save"):
+def slot(s, ev_id, lane, start, end, source, reg="", slot_id="", action="save", expected_revision=""):
     return s.post("/staff/programme/slots", data={"csrf": csrf(s, "/staff/programme"), "event_id": ev_id, "slot_id": slot_id,
                                                   "lane": lane, "start": start, "end": end, "source": source,
-                                                  "registration_id": reg, "action": action}, follow_redirects=False)
+                                                  "registration_id": reg, "action": action, "expected_revision": expected_revision}, follow_redirects=False)
 
 
 def test_all_recorded_evening_is_ordinary_programming(lenv):
@@ -836,7 +836,7 @@ def test_two_independent_lanes(lenv):
     # VJ-03: change the visual lane; music revisions stay as they were.
     vslot = rows(pg, "SELECT id FROM programme_slot WHERE lane = 'visual'")[0]["id"]
     before = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
-    slot(s, ev, "visual", D + "19:00", D + "20:30", "visual:collection:calm", reg=vj, slot_id=str(vslot))
+    slot(s, ev, "visual", D + "19:00", D + "20:30", "visual:collection:calm", reg=vj, slot_id=str(vslot), expected_revision="1")
     after = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
     assert before == after
     assert len(mails(outbox, "vj@example.com", "moved")) == 1
@@ -853,9 +853,10 @@ def test_two_independent_lanes(lenv):
     cur = next(x for x in sched if x["lane"] == "visual" and x["start"] <= time.time() < x["end"])
     telemetry(client, {"timeline": {"visual": {"current": {"id": cur["id"]}, "applied": f"{cur['id']}:2"}}})
     assert rows(pg, "SELECT actual_start FROM programme_slot WHERE id = %s", cur["id"])[0]["actual_start"]
-    # Cancel tells the contributor.
-    slot(s, ev, "visual", "", "", "", slot_id=cur["id"], action="cancel")
-    assert rows(pg, "SELECT status FROM programme_slot WHERE id = %s", cur["id"])[0]["status"] == "cancelled"
+    # Routine cancellation cannot modify an on-air slot.
+    rejected=slot(s, ev, "visual", "", "", "", slot_id=cur["id"], action="cancel", expected_revision="2")
+    assert "locked" in rejected.headers["location"]
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id = %s", cur["id"])[0]["status"] == "planned"
     resp = s.get("/staff/programme", follow_redirects=False)
     page = resp.text
     assert resp.status_code == 200, (resp.status_code, resp.headers.get("location"))
