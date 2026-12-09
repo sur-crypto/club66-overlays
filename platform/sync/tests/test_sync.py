@@ -1769,6 +1769,45 @@ def test_manual_continuity_plan_no_automatic_standby_and_stale_revision(lenv):
     assert not rows(pg,"SELECT * FROM event_standby")
 
 
+
+def test_standby_replacement_is_atomic_and_planning_only(lenv, monkeypatch):
+    client,outbox,pg=lenv
+    rid=verified(client,outbox)
+    rows(pg,"UPDATE event_registration SET status='confirmed' WHERE id=%s RETURNING id",rid)
+    # Seed received, approved upload revisions to isolate the roster transaction.
+    def recording(n):
+        return str(rows(pg,"INSERT INTO upload(registration_id,kind,version,object_name,filename,content_type,size_bytes,"
+                           "status,technical_status,rights_status,rights_live,completed_at) "
+                           "VALUES (%s,'recording',%s,%s,%s,'audio/wav',1024,'received','approved','approved',true,now()) RETURNING id",
+                           rid,n,f"standby-{n}",f"standby-{n}.wav")[0]["id"])
+    old,new,other=recording(1),recording(2),recording(3)
+    monkeypatch.setattr(client.app.state,"fresh_telemetry",lambda: {"sources": {
+        "file:a":{"audio":True,"label":"A"},"file:b":{"audio":True,"label":"B"},"file:c":{"audio":True,"label":"C"}}})
+    s=staff_of(client,outbox)
+    path="/staff/events/2026-12-18/continuity"
+    tok=csrf(s,path)
+    base={"csrf":tok,"mode":"manual","destination_scope":"Twitch"}
+    def save(**kw):
+        return s.post(path,data={**base,**kw},follow_redirects=False)
+    assert save(action="add",expected_revision=0,upload_id=old,source_id="file:a",priority=1).status_code==303
+    assert save(action="add",expected_revision=1,upload_id=other,source_id="file:c",priority=2).status_code==303
+    roster=rows(pg,"SELECT * FROM event_standby ORDER BY priority")
+    assert len(roster)==2
+    entry=str(roster[0]["id"])
+    body={"action":"replace","expected_revision":2,"standby_id":entry,"upload_id":new,"source_id":"file:b","priority":1}
+    # A collision or an unknown source must preserve both entries and the revision.
+    for change in ({"priority":2},{"source_id":"file:unreported"},{"expected_revision":1},{"standby_id":"00000000-0000-0000-0000-000000000000"}):
+        assert save(**{**body,**change}).status_code==303
+        assert rows(pg,"SELECT * FROM event_standby ORDER BY priority")==roster
+        assert rows(pg,"SELECT revision FROM event_continuity")[0]["revision"]==2
+    assert save(**body).status_code==303
+    after=rows(pg,"SELECT * FROM event_standby ORDER BY priority")
+    assert str(after[0]["id"])==entry and str(after[0]["upload_id"])==new and after[0]["source_id"]=="file:b"
+    assert after[1]==roster[1]
+    assert rows(pg,"SELECT revision FROM event_continuity")[0]["revision"]==3
+    assert "revision 3: replace" in rows(pg,"SELECT what FROM staff_activity ORDER BY id DESC LIMIT 1")[0]["what"]
+
+
 def test_staff_edit_artist_details_preserves_identity_and_rejects_stale(env):
     client,outbox,pg=env
     signup(client)
