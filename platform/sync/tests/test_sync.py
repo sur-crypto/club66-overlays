@@ -54,7 +54,7 @@ def env(pg, tmp_path):
         c.execute("TRUNCATE notification, email_token, web_session, event_registration RESTART IDENTITY CASCADE")
         c.execute("DELETE FROM artist")
         c.execute("DELETE FROM event WHERE slug <> '2026-12-18'")
-        c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true, "
+        c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true, registration_state = 'open', registration_formats = NULL, "
                   "starts_at = '2026-12-19 03:00:00+00', ends_at = NULL, title = 'TWO YEARS', subtitle = NULL, series = NULL, "
                   "edition = NULL, description = NULL, public_slug = slug, publish_state = 'draft', approved_at = NULL, "
                   "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL")
