@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -1720,3 +1720,32 @@ def test_running_order_preview_atomic_swap_and_stale_rejection(lenv):
     stale=s.post(url,data={**form,"action":"apply","expected":expected},follow_redirects=False)
     assert "changed" in urllib.parse.unquote(stale.headers["location"])
     assert rows(pg,"SELECT id,lane,source,starts_at,ends_at,revision FROM programme_slot ORDER BY lane,starts_at")==after
+
+
+def test_staff_assisted_submission_requires_evidence_and_remains_pending(senv):
+    client,outbox,pg,store=senv
+    client.app.state.pg=pg
+    rid=verified(client,outbox)
+    s=staff_of(client,outbox)
+    path=f"/staff/registrations/{rid}/submit"
+    assert "Staff-assisted files" in s.get(path).text
+    tok=csrf(s,path)
+    body={"kind":"recording","filename":"staff.wav","size":1024,"rights_live":True}
+    endpoint=f"/staff/registrations/{rid}/uploads"
+    assert s.post(endpoint,json=body,headers={"x-csrf":tok}).status_code==422
+    body.update(permission_evidence="Artist written permission email",asset_provenance="Direct from contributor",
+                destination_scope="Twitch DJ Program",staff_attestation=True)
+    assert client.post(endpoint,json=body,headers={"x-csrf":csrf(client,"/me")}).status_code==403
+    r=s.post(endpoint,json=body,headers={"x-csrf":tok})
+    assert r.status_code==200,r.text
+    up=r.json()
+    upload_chunks(s,up["url"],b"a"*1024,256)
+    assert s.post(f"/staff/uploads/{up['id']}/complete",headers={"x-csrf":tok}).json()["ok"]
+    sub,=rows(pg,"SELECT * FROM upload")
+    assert sub["staff_uploaded_by"]==STAFF and sub["rights_declared_at"] is None
+    assert sub["technical_status"]=="pending" and sub["rights_status"]=="pending"
+    assert sub["destination_scope"]=="Twitch DJ Program" and sub["md5"]
+    s.post(f"/staff/submissions/{up['id']}",data={"csrf":tok,"action":"rights:approved"})
+    assert rows(pg,"SELECT rights_status FROM upload")[0]["rights_status"]=="pending"
+    s.post(f"/staff/registrations/{rid}/tracklist",data={"csrf":tok,"tracklist":"00:00 Artist - Track"})
+    assert rows(pg,"SELECT tracklist_text FROM event_registration")[0]["tracklist_text"]=="00:00 Artist - Track"
