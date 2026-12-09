@@ -1767,3 +1767,22 @@ def test_manual_continuity_plan_no_automatic_standby_and_stale_revision(lenv):
     assert "changed" in urllib.parse.unquote(s.post(path,data=body,follow_redirects=False).headers["location"])
     assert rows(pg,"SELECT revision FROM event_continuity")[0]["revision"]==1
     assert not rows(pg,"SELECT * FROM event_standby")
+
+
+def test_staff_edit_artist_details_preserves_identity_and_rejects_stale(env):
+    client,outbox,pg=env
+    signup(client)
+    client.get(link(mails(outbox,"kerri@example.com")[0],"verify"))
+    reg,=rows(pg,"SELECT * FROM event_registration")
+    s=staff_client(client,outbox)
+    path=f"/staff/registrations/{reg['id']}/edit"
+    form={"csrf":csrf(s,path),"expected":reg["updated_at"].isoformat(),"stage_name":"Updated name","city":"Los Angeles",
+          "availability":"After 8 PM","staff_note":"Private","requested_minutes":str(reg["requested_minutes"])}
+    assert client.post(path,data=form,follow_redirects=False).status_code==303
+    assert s.post(path,data=form,follow_redirects=False).status_code==303
+    updated,=rows(pg,"SELECT * FROM event_registration")
+    assert updated["stage_name"]=="Updated name" and updated["email"]==reg["email"] and updated["verified_at"]==reg["verified_at"]
+    assert updated["staff_note"]=="Private"
+    stale=s.post(path,data={**form,"stage_name":"Stale"},follow_redirects=False)
+    assert "changed" in stale.headers["location"]
+    assert rows(pg,"SELECT stage_name FROM event_registration")[0]["stage_name"]=="Updated name"
