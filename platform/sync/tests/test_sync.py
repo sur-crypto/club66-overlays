@@ -1690,3 +1690,32 @@ def test_staff_add_previously_verified_artist_and_validate_vj_rights(env):
     assert s.post(path, data={**vj, "rights_ok": "1"}, follow_redirects=False).status_code == 303
     assert len(mails(outbox, "manualvj@example.com")) == 1
     assert rows(pg, "SELECT visual_rights_ok_at FROM event_registration WHERE email='manualvj@example.com'")[0]["visual_rights_ok_at"]
+
+
+def test_running_order_preview_atomic_swap_and_stale_rejection(lenv):
+    client,outbox,pg=lenv
+    s=staff_of(client,outbox)
+    ev=str(rows(pg,"SELECT id FROM event")[0]["id"])
+    D="2026-12-18T"
+    slot(s,ev,"music",D+"19:00",D+"19:45","file:a")
+    slot(s,ev,"music",D+"20:00",D+"21:00","file:b")
+    slot(s,ev,"visual",D+"19:00",D+"21:00","visual:auto")
+    original=rows(pg,"SELECT id,lane,source,starts_at,ends_at,revision FROM programme_slot ORDER BY lane,starts_at")
+    sel=str(original[0]["id"])
+    form={"csrf":csrf(s,"/staff/programme"),"event_id":ev,"lane":"music","selected":sel,
+          "operation":"down","minutes":"60","timing":"keep","why":"Artist availability"}
+    url="/staff/programme/running-order"
+    preview=s.post(url,data={**form,"action":"preview"})
+    assert preview.status_code==200,preview.text
+    assert "Confirm revision" in preview.text
+    expected=re.search(r'name="expected" value="([a-f0-9]{64})"',preview.text).group(1)
+    assert rows(pg,"SELECT id,lane,source,starts_at,ends_at,revision FROM programme_slot ORDER BY lane,starts_at")==original
+    result=s.post(url,data={**form,"action":"apply","expected":expected},follow_redirects=False)
+    assert result.status_code==303 and "error" not in result.headers["location"],result.headers["location"]
+    after=rows(pg,"SELECT id,lane,source,starts_at,ends_at,revision FROM programme_slot ORDER BY lane,starts_at")
+    assert [x["source"] for x in after[:2]]==["file:b","file:a"]
+    assert after[2]==original[2]
+    assert all(x["revision"]==2 for x in after[:2])
+    stale=s.post(url,data={**form,"action":"apply","expected":expected},follow_redirects=False)
+    assert "changed" in urllib.parse.unquote(stale.headers["location"])
+    assert rows(pg,"SELECT id,lane,source,starts_at,ends_at,revision FROM programme_slot ORDER BY lane,starts_at")==after
