@@ -177,18 +177,32 @@ try:
     check("actual starts recorded from the engine", all(a[1] for a in acts), acts)
     check("engine never fatal", eng.poll() is None)
     if PILOT:
+        observations = []
+        def observe(label):
+            snapshot = get(E + "/state")
+            data = {"label": label, "monotonic_s": time.monotonic(),
+                    "selected_audio": snapshot["engine"]["audio_bus"],
+                    "sources": {sid: {k: snapshot["sources"][sid].get(k)
+                                       for k in ("phase", "position_s", "duration_s")}
+                                for sid in ("file:b", "file:c")}}
+            observations.append(data)
+            print("POSITION " + json.dumps(data), flush=True)
         # Isolated synthetic rehearsal. All controls are the existing local operator interface.
         check("standby is cued and not selected", st()["audio_bus"] == "file:b" and
               get(E + "/state")["sources"]["file:c"]["phase"] == "cued")
         check("operator explicitly holds schedule", cmd("set_mode", "manual").get("accepted"))
         check("operator previews standby", cmd("preview_source", source="file:c").get("accepted"))
         check("preview does not change programme", st()["audio_bus"] == "file:b")
+        observe("before_standby")
         check("operator explicitly takes standby", cmd("take_preview").get("accepted"))
         time.sleep(4)
         check("standby selected under manual hold", st()["audio_bus"] == "file:c", st()["audio_bus"])
+        observe("during_standby")
         check("operator explicitly returns to Auto", cmd("set_mode", "auto").get("accepted"))
         time.sleep(3)
         check("return to current scheduled recording", st()["audio_bus"] == "file:b", st()["audio_bus"])
+        observe("after_return")
+        (WORK / "standby-positions.json").write_text(json.dumps(observations, indent=2))
         # Preserve independent evidence of the existing emergency controls.
         check("operator enters Manual for next exercise", cmd("set_mode", "manual").get("accepted"))
         check("operator takes primary explicitly", cmd("select_audio", source="file:b").get("accepted"))
@@ -210,6 +224,31 @@ try:
         urllib.request.urlopen(urllib.request.Request(E + "/shutdown", method="POST", data=b"{}",
                                                        headers={"Authorization": "Bearer t"}), timeout=3)
         eng.wait(30)
+        # Decode the actual extended rehearsal output, not the separate recorded_check fixture.
+        out = WORK / "engine2.flv"
+        subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(out),
+                        "-f", "null", "-"], check=True)
+        import numpy as np
+        audio = np.frombuffer(subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(out),
+                              "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"]), dtype="<f4")
+        runs = []
+        for i in range(0, len(audio) - 8000 + 1, 8000):
+            block = audio[i:i+8000]
+            rms = float(np.sqrt(np.mean(block**2)))
+            peak = int(np.argmax(np.abs(np.fft.rfft(block * np.hanning(len(block))))) * 2)
+            label = ("primary" if abs(peak - 660) <= 4 else "standby" if abs(peak - 880) <= 4 else "other") if rms > .001 else "silence"
+            if runs and runs[-1]["label"] == label:
+                runs[-1]["end_s"] = (i+8000)/16000
+            else:
+                runs.append({"label": label, "start_s": i/16000, "end_s": (i+8000)/16000})
+        # Require a sustained tone, allowing transition windows and startup silence.
+        sequence = [r["label"] for r in runs if r["label"] in ("primary", "standby") and r["end_s"]-r["start_s"] >= 1.0]
+        first = next((i for i, label in enumerate(sequence) if label == "primary"), -1)
+        second = next((i for i, label in enumerate(sequence) if i > first and label == "standby"), -1)
+        third = next((i for i, label in enumerate(sequence) if i > second and label == "primary"), -1)
+        (WORK / "standby-audio-evidence.json").write_text(json.dumps({"tone_runs": runs, "sequence": sequence,
+            "limitations": "Synthetic dominant-tone classification; not a gapless-delivery or external-destination test."}, indent=2))
+        check("encoded audio contains primary, standby, primary in order", first >= 0 and second > first and third > second, sequence)
         eng = engine_proc("engine3")
         procs.append(eng)
         for _ in range(40):
