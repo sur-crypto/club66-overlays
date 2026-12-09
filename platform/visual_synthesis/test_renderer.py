@@ -70,6 +70,19 @@ class PilotTests(unittest.TestCase):
                 g=b.render(s,i/30)
             self.assertFalse(np.array_equal(f,g))
 
+    def test_compiled_reference_parity(self):
+        for preset in PRESETS["SIGNAL"]:
+            a,b=Renderer(323,181),Renderer(323,181,native=False)
+            if a._native is None:
+                self.skipTest("optional compiled lab library not built")
+            scene=Scene("SIGNAL",preset,feedback=.55)
+            src=np.random.default_rng(66).integers(0,256,(181,323,3),dtype=np.uint8)
+            for input_frame in (None,src,src[:,::-1]):
+                a.reset();b.reset()
+                for i in range(12):
+                    f,g=(r.render(scene,i/30,Features(.4,.3,.2,.5,True),input_frame) for r in (a,b))
+                    self.assertLessEqual(np.max(np.abs(f.astype(np.int16)-g.astype(np.int16))),2)
+
     def test_invalid_parameters(self):
         for kw in ({"density":0},{"feedback":2},{"seed":-1},{"intensity":float("nan")},{"text":"UNREVIEWED"}):
             with self.assertRaises(ValueError):
