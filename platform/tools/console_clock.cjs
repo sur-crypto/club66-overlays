@@ -4,7 +4,12 @@ const { chromium } = require('playwright');
   const [url, shot] = process.argv.slice(2);
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto(url, { waitUntil: 'load' }); await p.waitForTimeout(2500);
+  // Ready when the clock shows the engine's schedule, not on the 'load' event: Master Control's live pictures are fetched
+  // by script continuously and also hold 'load' back on a busy machine, though the operator never waits for them.
+  await p.goto(url, { waitUntil: 'domcontentloaded' });
+  await p.waitForFunction(() => { const m = document.getElementById('cn-music'); return m && m.textContent.trim() && m.textContent.trim() !== '—'; },
+                          null, { timeout: 30000 });
+  await p.waitForTimeout(1000);
   const step = await p.evaluate(() => { const out = {};
     for (const f of ['render', 'renderPartner', 'renderClock']) { try { window[f](); out[f] = 'ok'; } catch (e) { out[f] = e.message; } } return out; });
   errs.push(...Object.entries(step).filter(([, v]) => v !== 'ok').map(([k, v]) => k + ': ' + v));
