@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -1860,3 +1860,74 @@ def test_today_readiness_does_not_treat_artwork_as_recording_or_missing_live_inp
     assert page.status_code==200
     assert "Transmission readiness" in page.text and "Not configured" in page.text
     assert rows(pg,"SELECT status FROM staff_task WHERE milestone='tests'")[0]["status"]!="done"
+
+
+def test_staff_coordinated_intake_without_email_booking_and_later_verification(env):
+    client,outbox,pg=env
+    s=staff_client(client,outbox)
+    path="/staff/add-artist?event=2026-12-18"
+    tok=csrf(s,path)
+    before=len(mails(outbox))
+    form=dict(csrf=tok,event="2026-12-18",stage_name="No Email Artist",
+              format="prerecorded_mix",requested_minutes="60",invite="1")
+    assert client.post("/staff/add-artist",data=form,follow_redirects=False).status_code==303
+    assert s.post("/staff/add-artist",data={**form,"csrf":"bad"},follow_redirects=False).status_code==303
+    assert not rows(pg,"SELECT id FROM event_registration")
+    assert s.post("/staff/add-artist",data=form,follow_redirects=False).status_code==303
+    reg,=rows(pg,"SELECT * FROM event_registration")
+    rid=reg["id"]
+    assert reg["staff_coordinated"] and reg["status"]=="registered"
+    assert reg["email"] is None and reg["verified_at"] is None and reg["artist_id"] is None
+    assert len(mails(outbox))==before and not rows(pg,"SELECT * FROM email_token WHERE purpose='verify'")
+    assert "Coordinated by staff" in s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "No Email Artist" in s.get("/staff/programme?event=2026-12-18").text
+    s.post("/staff/add-artist",data={**form,"stage_name":"no email artist"},follow_redirects=False)
+    assert len(rows(pg,"SELECT id FROM event_registration"))==1
+    s.post(f"/staff/registrations/{rid}/send-verification",data={"csrf":tok})
+    s.post(f"/staff/registrations/{rid}",data={"csrf":tok,"action":"confirm","slot":"2026-12-18T19:00"})
+    reg,=rows(pg,"SELECT * FROM event_registration")
+    assert reg["status"]=="confirmed" and reg["verified_at"] is None
+    assert len(mails(outbox))==before
+    assert "Staff-assisted files" in s.get(f"/staff/registrations/{rid}/submit").text
+    attach=f"/staff/registrations/{rid}/attach-email"
+    s.post(attach,data={"csrf":"bad","email":"wrong@example.com"},follow_redirects=False)
+    assert rows(pg,"SELECT email FROM event_registration")[0]["email"] is None
+    s.post(attach,data={"csrf":tok,"email":"real@example.com"},follow_redirects=False)
+    s.post(attach,data={"csrf":tok,"email":"other@example.com"},follow_redirects=False)
+    reg,=rows(pg,"SELECT * FROM event_registration")
+    assert reg["email"]=="real@example.com" and reg["verified_at"] is None and reg["status"]=="confirmed"
+    assert len(mails(outbox))==before
+    # A public signup for the attached contact cannot replace the staff-managed record.
+    other=TestClient(client.app)
+    signup(other,email="real@example.com",name="Overwrite")
+    assert rows(pg,"SELECT stage_name FROM event_registration")[0]["stage_name"]=="No Email Artist"
+    assert "No Email Artist" not in other.get("/me").text
+    invitation=mails(outbox,"real@example.com")[0]
+    assert other.get(link(invitation,"verify")).status_code==200
+    reg,=rows(pg,"SELECT * FROM event_registration")
+    assert reg["verified_at"] and reg["artist_id"] and reg["status"]=="confirmed"
+    assert "No Email Artist" in other.get("/me").text
+
+
+def test_staff_coordinated_live_settings_private_and_no_automatic_archive(lenv):
+    client,outbox,pg=lenv
+    s=staff_of(client,outbox)
+    path="/staff/add-artist?event=2026-12-18"
+    tok=csrf(s,path)
+    s.post("/staff/add-artist",data=dict(csrf=tok,event="2026-12-18",stage_name="Staff live",
+           format="live_audio_set",requested_minutes="60",staff_coordinated="1"))
+    reg,=rows(pg,"SELECT * FROM event_registration")
+    rid=reg["id"]
+    before=len(mails(outbox))
+    settings=f"/staff/registrations/{rid}/connection-settings"
+    assert client.get(settings,follow_redirects=False).status_code==303
+    assert "srt://" not in s.get(settings).text
+    s.post(f"/staff/registrations/{rid}/live",data={"csrf":tok,"action":"input:live/a"})
+    assigned=rows(pg,"SELECT ingest_input FROM event_registration")[0]["ingest_input"]
+    assert assigned
+    page=s.get(settings)
+    assert page.status_code==200 and "srt://" in page.text and page.headers["cache-control"]=="no-store"
+    s.post(f"/staff/registrations/{rid}/live",data={"csrf":tok,"action":"test"})
+    assert len(mails(outbox))==before
+    reg,=rows(pg,"SELECT * FROM event_registration")
+    assert reg["test_until"] and not reg["live_archive_ok"] and not reg["live_publish_ok"]

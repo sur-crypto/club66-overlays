@@ -1,0 +1,24 @@
+name: Staff coordinated intake candidate
+on:
+  push:
+    branches: [feature/staff-coordinated-intake]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portal-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install portal dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-16 python3-fastapi python3-uvicorn python3-psycopg python3-jinja2 python3-multipart python3-pytest python3-httpx python3-pil python3-requests ffmpeg
+      - name: Verify exact commit and full portal regression
+        run: |
+          git rev-parse HEAD
+          /usr/bin/python3 -m compileall -q platform/sync/club66_sync
+          sudo /usr/bin/python3 -m pytest -q platform/sync/tests/test_sync.py platform/sync/tests/test_checks.py

@@ -193,7 +193,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         if not v or v["kind"] != "artist" or not re.fullmatch(r"[0-9a-f-]{36}", rid or ""):
             return None
         return c.execute("SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON e.id = r.event_id "
-                         "WHERE r.id = %s AND lower(r.email) = lower(%s) AND r.format = ANY(%s)",
+                         "WHERE r.id = %s AND lower(r.email) = lower(%s) AND r.format = ANY(%s) "
+                         "AND (NOT r.staff_coordinated OR r.verified_at IS NOT NULL)",
                          (rid, v["email"], list(LIVE_FORMATS))).fetchone()
 
     @app.get("/me/registrations/{rid}/live")
@@ -246,6 +247,25 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         return RedirectResponse(f"/me/registrations/{rid}/live?requested=1", status_code=303)
 
     # ---------------------------------------------------------------- staff
+    @app.get("/staff/registrations/{rid}/connection-settings")
+    def staff_connection_settings(request: Request, rid: str):
+        v = h.staff_viewer(request)
+        if not v or not UUID_RE.fullmatch(rid) or not (
+                set(app.state.staff_nav(v["email"])["roles"]) & {"director","programming","broadcast"}):
+            return RedirectResponse("/staff", status_code=303)
+        with h.db() as c:
+            reg = c.execute("SELECT r.*, e.title, e.slug FROM event_registration r JOIN event e ON e.id=r.event_id "
+                            "WHERE r.id=%s AND r.staff_coordinated AND r.status IN ('registered','confirmed') "
+                            "AND r.format=ANY(%s)", (rid,list(LIVE_FORMATS))).fetchone()
+        if not reg:
+            return RedirectResponse("/staff", status_code=303)
+        code = code_for(reg) if reg["ingest_input"] in INPUTS else None
+        server = (f"srt://{h.engine_host}:{INPUTS[reg['ingest_input']]}?streamid={code}&passphrase={h.passphrase}"
+                  f"&pbkeylen=16&latency=200000") if code and h.engine_host and h.passphrase else None
+        resp = h.render(request,"staff_connection_settings.html",reg=reg,server=server)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
     @app.post("/staff/registrations/{rid}/live")
     def staff_live(request: Request, rid: str, csrf: str = Form(""), action: str = Form("")):
         v = h.staff_viewer(request)

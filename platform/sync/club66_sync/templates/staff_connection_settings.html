@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Private connection settings · CLUB66 staff{% endblock %}
+{% block body %}
+<span class="label">Staff · private</span>
+<h1>{{ reg.stage_name }}</h1>
+<p>Coordinated by staff · {{ reg.title }}</p>
+{% if server %}
+<div class="card">
+  <label class="l">OBS → Stream → Custom server<input readonly type="text" value="{{ server }}"></label>
+  <p class="small">Stream Key empty. Share only privately with the assigned artist. The existing test/show window and input controls still apply.</p>
+</div>
+{% else %}<div class="notice">Assign an input and configure the engine before sharing settings.</div>{% endif %}
+<p>Keep cue acknowledgements and any artist permissions separately documented. This page grants neither archive nor publication permission.</p>
+<a class="btn ghost" href="/staff?event={{ reg.slug }}&amp;sel={{ reg.id }}#live">Back to Signups</a>
+{% endblock %}

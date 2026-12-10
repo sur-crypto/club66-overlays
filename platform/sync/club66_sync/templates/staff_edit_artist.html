@@ -3,7 +3,7 @@
 {% block body %}
 <span class="label">Staff · Signups</span>
 <h1>Edit artist details</h1>
-<p>{{ reg.title }} · {{ reg.email }}</p>
+<p>{{ reg.title }} · {{ reg.email or 'No email yet' }}{% if reg.staff_coordinated %} · Coordinated by staff{% endif %}</p>
 <p class="small">Event-specific details only. Email identity, verification, rights and contribution format are not changed here. Scheduled duration changes belong in Programme.</p>
 {% if errors %}<div class="notice" role="alert">{% for error in errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
 <form class="card" method="post">
