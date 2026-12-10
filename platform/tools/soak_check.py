@@ -18,6 +18,9 @@ SOAK_PORT (default 8751), SOAK_WARMUP_S (default 1800), SOAK_IDLE=1 (no commands
 import json, os, re, shutil, signal, statistics, subprocess, sys, time, urllib.request, uuid
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from soak_timestamps import evaluate, probe_segment  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(sys.argv[1]).resolve(); WORK.mkdir(parents=True, exist_ok=True)
 ANALYSE_ONLY = len(sys.argv) > 2 and sys.argv[2] == "analyse"     # re-run the analysis on a finished run's saved data
@@ -228,43 +231,8 @@ def av_offsets(path):
     return pairs
 
 
-def continuity(path):
-    # FLV packet timestamps use millisecond precision. The default null-output
-    # encoder time base (1/fps) can round distinct timestamps onto the same tick.
-    # Keep the strict decode and independently reject invalid original packets.
-    probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-         "packet=pts,dts,pts_time", "-of", "json", str(path)],
-        capture_output=True, text=True)
-    try:
-        if probe.returncode or probe.stderr.strip():
-            raise ValueError(probe.stderr.strip() or "ffprobe failed")
-        packets = json.loads(probe.stdout)["packets"]
-        pts = [int(p["pts"]) for p in packets]
-        dts = [int(p["dts"]) for p in packets]
-        ts = sorted(float(p["pts_time"]) for p in packets)
-        if not ts:
-            raise ValueError("no video packets")
-        timestamps_ok = len(set(pts)) == len(pts) and all(b > a for a, b in zip(dts, dts[1:]))
-    except (ValueError, TypeError, KeyError) as exc:
-        print(f"S10 {path.name}: invalid or missing packet timestamp evidence: {exc}", file=sys.stderr)
-        return (None, None, None, False)
-    gap = max((b - a for a, b in zip(ts, ts[1:])), default=None)
-    dec = subprocess.run(
-        ["ffmpeg", "-v", "error", "-xerror", "-i", str(path),
-         "-fps_mode:v", "passthrough", "-enc_time_base:v", "1:1000", "-f", "null", "-"],
-        capture_output=True, text=True)
-    decode_ok = dec.returncode == 0 and not dec.stderr.strip()
-    if not timestamps_ok:
-        print(f"S10 {path.name}: duplicate original PTS or non-increasing original DTS", file=sys.stderr)
-    if not decode_ok:
-        print(f"S10 {path.name}: strict decode failed (exit {dec.returncode}): {dec.stderr.strip()}", file=sys.stderr)
-    return (ts[0], ts[-1], gap, timestamps_ok and decode_ok)
-
-
 av = {p.name: av_offsets(p) for p in segments}
-cont = {p.name: continuity(p) for p in segments}
-across = [(cont[a.name][1], cont[b.name][0]) for a, b in zip(segments, segments[1:])]
+cont = [probe_segment(p) for p in segments]          # S10: PTS/DTS gaps within and across segments, strict decode
 
 # ---------------------------------------------------------------- S1-S12
 results = []
@@ -331,10 +299,9 @@ offsets = {k: round(statistics.median(v) * 1000) for k, v in av.items() if v}
 verdict("S9", "A/V offset <= 80 ms in every segment; change first -> last <= 33 ms",
         {"median_ms_by_segment": offsets, "pairs": {k: len(v) for k, v in av.items()}} if offsets and len(offsets) == len(segments) else None,
         bool(offsets) and all(abs(v) <= 80 for v in offsets.values()) and abs(list(offsets.values())[-1] - list(offsets.values())[0]) <= 33)
-gaps = [c[2] for c in cont.values() if c[2] is not None] + [b - a for a, b in across if a is not None and b is not None]
-verdict("S10", "no gap > 1 s in the recording; every segment decodes",
-        {"segments": len(segments), "max_gap_s": gaps and round(max(gaps), 3), "decode_ok": all(c[3] for c in cont.values())}
-        if segments else None, bool(segments) and gaps and max(gaps) <= 1 and all(c[3] for c in cont.values()))
+s10_ok, s10 = evaluate(cont)
+verdict("S10", "no PTS or DTS gap > 1 s within or across segments; timestamps valid; every segment decodes strictly",
+        s10, bool(s10_ok))
 end_s = samples[-1] if samples else None
 verdict("S11", ">= 20 % storage free and room for an 8-hour archive (~17 GB)",
         {"free_pct": end_s["disk_free_pct"], "free_gb": end_s["disk_free_gb"], "archive_gb": round(ARCHIVE_GB_8H, 1)} if end_s else None,
