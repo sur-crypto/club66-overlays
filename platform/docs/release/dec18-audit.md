@@ -197,3 +197,16 @@ delay_check pass.
 |---|---|
 | CI, three consecutive full runs | 48600696847, 48600704599, 48600707689: unit 118, portal 76, recorded + timeline rehearsal, speaker feed (15 checks): all pass |
 | Engine checks (same engine code at ca85264) | gate1, delay_check, speaker_check, ux_console_check: pass |
+
+## 10. Reconciliation before deployment — 10 December (raised by Marcus Adler with A-12)
+
+1. **PR #14's head (ac3eb94) is not the release candidate.** The candidate is `e4073fe21567756a3a3b32401c9360fa418b8069`
+   on `claude/club66-broadcast-platform-npwhhj`. It contains all of PR #14's head (ac3eb94 is an ancestor; 15 commits
+   on top: F-01, F-06 off by default, F-10/A-8, F-13 speaker feed, revision reporting, the single CI workflow). Commits
+   after it on that branch are documents and tests only; engine, portal and control code are identical to e4073fe.
+   Deployment pins the full SHA, so branch heads do not affect what is deployed. Before any merge, PR #14's branch
+   must be brought to e4073fe, or the PR replaced by one from the candidate's branch: a merge-path decision for Eron
+   through Nicolas. Engineering does not push to Marcus's branch.
+2. **The deployment procedure named an E2 server.** `rehearsal-deployment.md` P5 now specifies n2-standard-8 with the
+   100 GB disk, the stop/resize/start steps, the escalation rule to n2-standard-16 and rollback, matching
+   `show-server-sizing.md` and Eron's approved direction. Documentation only; the candidate is unchanged.
