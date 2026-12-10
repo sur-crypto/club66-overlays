@@ -1,255 +1,398 @@
 #!/usr/bin/env bash
-# CLUB66 — rehearsal infrastructure validation, deployment, precursor checks, sizing run and 8-hour soak.
-# Run in Cloud Shell (project club66-broadcast-28540), one stage at a time, from a checkout of the tooling commit:
+# CLUB66 — rehearsal infrastructure validation, pinned deployment, precursor checks, sizing run and 8-hour soak.
+# Cloud Shell, project club66-broadcast-28540. Two commands in all:
 #
-#   git clone -q https://github.com/sur-crypto/club66-overlays c66 && cd c66 && git checkout -q <tooling commit>
-#   bash platform/infra/gcp/rehearsal.sh <stage>
+#   bash platform/infra/gcp/rehearsal.sh go       prices -> credit -> rollback revisions + backup/restore -> resize ->
+#                                                 settings -> deploy + verify -> precursor checks -> 30-min sizing run
+#                                                 (escalates once to n2-standard-16 if the sizing rule says so) -> starts
+#                                                 the 8-hour soak on the server. About 75 minutes.
+#   bash platform/infra/gcp/rehearsal.sh finish   after the soak (about 8 h 40 min later): verdicts, evidence bundle,
+#                                                 server parked.
 #
-# Stages, in order (docs/release/rehearsal-deployment.md, show-server-sizing.md, soak-acceptance.md):
-#   prices      exact list prices (N2, Balanced PD) from the billing catalogue; plan cost vs the $35 budget; credits
-#   preflight   P1 current revisions (rollback targets), P2 fresh portal backup + integrity, P3 restore test   (read-only
-#               except the backup and a scratch database that is dropped again)
-#   resize      P5 engine server -> n2-standard-8 (or the type given) and disk -> 100 GB; engine rollback revision
-#   settings    P4 rehearsal settings in /etc/club66/engine.env (bandwidth test, fades off, Twitch only, delay)
-#   deploy      the pinned candidate on portal and engine; verifies the running revision and effective configuration
-#   checks      precursor checks on the engine server (engine service stopped), each with its exit code
-#   sizing      30-minute show-equivalent run (detached; read it with `status`, `report sizing`)
-#   soak        the 8-hour soak (detached; survives Cloud Shell disconnecting)
-#   status      what is running on the engine server and the latest soak sample
-#   report <sizing|soak|checks>   the verdicts
-#   park        stop the engine server (no compute billing; the disk is still billed)
+# Both are resumable: if Cloud Shell disconnects, run the same command again; finished steps are skipped and running
+# jobs are waited for (they run on the server, not in Cloud Shell). Every check is automatic; any failure prints
+# STOP with the reason and the summary to paste, and changes nothing further. A failed deployment check rolls the
+# portal and engine back to the recorded previous revisions before stopping.
+# Also: status (what is running), park (stop the engine server), rollback (redeploy the recorded previous revisions).
 #
-# Nothing here transmits publicly: the soak and checks stream to local receivers; the deployed engine runs with
-# Twitch in bandwidth-test mode. Every stage writes a log under ~/c66-rehearsal/ for the evidence record.
+# Nothing here transmits publicly: checks and the soak stream to local receivers on the server; the deployed engine
+# runs with Twitch in bandwidth-test mode. Logs, state and evidence: ~/c66-rehearsal/.
 set -euo pipefail
 SHA=e4073fe21567756a3a3b32401c9360fa418b8069           # the authorized release candidate (full SHA, never a branch)
 PROJECT="${PROJECT:-club66-broadcast-28540}"; ZONE="${ZONE:-us-west1-b}"; REGION="${ZONE%-*}"
 ENGINE=club66-engine; SYNC=club66-sync
-BUDGET_USD=35
-DELAY_S="${DELAY_S:-15}"                               # safety delay for the rehearsal (Director decision; 15 as tested)
+BUDGET_USD=35; SHOW_DATE=2026-12-18
+DELAY_S="${DELAY_S:-15}"                               # rehearsal safety delay (Director decision; 15 s as tested)
+PLAN_HOURS=32     # engine hours to the show, parked between uses: sizing 1, checks 1, soak 8.5, rehearsals 8, show 10, margin
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../.." && pwd)"
-TOOLS="$(git -C "$repo" rev-parse HEAD)"               # this checkout: the test tools (engine code identical to $SHA)
-LOGDIR="$HOME/c66-rehearsal"; mkdir -p "$LOGDIR"
-stage="${1:-}"; shift || true
-exec > >(tee -a "$LOGDIR/$(date -u +%Y%m%dT%H%MZ)-${stage:-help}.log") 2>&1
+TOOLS="$(git -C "$repo" rev-parse HEAD)"               # this checkout: the test tools (deployed code identical to $SHA)
+LOGDIR="$HOME/c66-rehearsal"; ST="$LOGDIR/state"; SUM="$LOGDIR/summary.txt"; mkdir -p "$ST"
+cmd="${1:-}"
+exec > >(tee -a "$LOGDIR/$(date -u +%Y%m%dT%H%M%SZ)-${cmd:-help}.log") 2>&1
 gcloud config set -q project "$PROJECT" >/dev/null 2>&1
 
 say()  { printf '\n== %s\n' "$*"; }
-die()  { printf 'STOP: %s\n' "$*"; exit 1; }
+note() { echo "$*" | tee -a "$SUM"; }
+paste_summary() { echo; echo "=================== PASTE FROM HERE TO ADRIAN ==================="; cat "$SUM"; echo "=================== END ==================="; }
+die()  { note "STOP [$(date -u +%FT%TZ)]: $*"; paste_summary; exit 1; }
+have() { [ -f "$ST/$1" ]; }
+put()  { printf '%s\n' "$2" > "$ST/$1"; }
+val()  { cat "$ST/$1" 2>/dev/null || true; }
 on()   { local vm="$1"; shift; gcloud compute ssh "$vm" --zone="$ZONE" --quiet --command="$*"; }
 onsh() { local vm="$1"; shift; gcloud compute ssh "$vm" --zone="$ZONE" --quiet --command="sudo env $* bash -s"; }
 vmstatus() { gcloud compute instances describe "$1" --zone="$ZONE" --format='value(status)'; }
-confirm() { read -r -p "Type $1 to continue: " a; [ "$a" = "$1" ] || die "not confirmed"; }
+fetchable() { git -C "$repo" fetch -q origin "$1" 2>/dev/null; }      # a rollback target must be installable again
 
-# The tools checkout must not differ from the candidate in anything that runs on air.
+# Guard: the tools checkout must not differ from the candidate in anything that is deployed.
 git -C "$repo" cat-file -e "$SHA^{commit}" 2>/dev/null || git -C "$repo" fetch -q origin "$SHA"
-git -C "$repo" diff --quiet "$SHA" "$TOOLS" -- platform/engine/club66_engine platform/sync platform/control platform/infra/gcp/install.sh platform/infra/gcp/start-engine.sh platform/infra/gcp/sync platform/db \
+git -C "$repo" diff --quiet "$SHA" "$TOOLS" -- platform/engine/club66_engine platform/sync platform/control platform/db \
+    platform/infra/gcp/install.sh platform/infra/gcp/start-engine.sh platform/infra/gcp/c66 platform/infra/gcp/sync \
   || die "tooling commit $TOOLS differs from candidate $SHA in deployed code"
 
-case "$stage" in
-prices)
-  say "List prices, $REGION, from the Cloud Billing catalogue (USD, on-demand)"
-  python3 - "$(gcloud auth print-access-token)" "$REGION" "$BUDGET_USD" <<'PY'
+# ---------------------------------------------------------------- 1. prices and budget
+step_prices() {
+  say "1. List prices ($REGION, Cloud Billing catalogue, USD on-demand) and plan cost against \$$BUDGET_USD"
+  local out
+  out=$(python3 - "$(gcloud auth print-access-token)" "$REGION" "$PLAN_HOURS" <<'PY'
 import json, sys, urllib.request, urllib.parse
-tok, region, budget = sys.argv[1], sys.argv[2], float(sys.argv[3])
+tok, region, hours = sys.argv[1], sys.argv[2], float(sys.argv[3])
 want = {"core": "N2 Instance Core running in Americas", "ram": "N2 Instance Ram running in Americas", "pd": "Balanced PD Capacity"}
 found, page = {}, ""
 while True:
     q = urllib.parse.urlencode({"currencyCode": "USD", "pageSize": 5000, **({"pageToken": page} if page else {})})
-    r = urllib.request.Request(f"https://cloudbilling.googleapis.com/v1/services/6F81-5844-456A/skus?{q}", headers={"Authorization": f"Bearer {tok}"})
+    r = urllib.request.Request(f"https://cloudbilling.googleapis.com/v1/services/6F81-5844-456A/skus?{q}",
+                               headers={"Authorization": f"Bearer {tok}"})
     d = json.load(urllib.request.urlopen(r))
     for s in d.get("skus", []):
         if s["category"].get("usageType") != "OnDemand" or region not in s.get("serviceRegions", []):
             continue
         for k, desc in want.items():
-            if s["description"].startswith(desc) and "Regional" not in s["description"] and k not in found:
-                rate = s["pricingInfo"][0]["pricingExpression"]["tieredRates"][-1]["unitPrice"]
-                found[k] = (int(rate.get("units", 0)) + rate.get("nanos", 0) / 1e9, s["pricingInfo"][0]["pricingExpression"]["usageUnitDescription"], s["description"], s["skuId"])
+            if k not in found and s["description"].startswith(desc) and "Regional" not in s["description"]:
+                e = s["pricingInfo"][0]["pricingExpression"]; u = e["tieredRates"][-1]["unitPrice"]
+                found[k] = (int(u.get("units", 0)) + u.get("nanos", 0) / 1e9, e["usageUnitDescription"], s["description"], s["skuId"])
     page = d.get("nextPageToken")
     if not page:
         break
+missing = [want[k] for k in want if k not in found]
+if missing:
+    print("PRICE_MISSING", "; ".join(missing)); sys.exit(0)
 for k in want:
-    if k not in found:
-        sys.exit(f"STOP: no catalogue price found for {want[k]} in {region}")
-    p, unit, desc, sku = found[k]
-    print(f"  {desc:45s} {p:.6f} USD per {unit}   (SKU {sku})")
+    p, unit, desc, sku = found[k]; print(f"  price: {desc} = {p:.6f} USD per {unit} (SKU {sku})")
 core, ram, pd = found["core"][0], found["ram"][0], found["pd"][0]
-h8, h16 = 8 * core + 32 * ram, 16 * core + 64 * ram
-# Engine hours to 18 Dec, server parked between uses: sizing 1, checks 1, soak 8.5, two rehearsals 2x4, show day 10, margin 3.5
-hours = 32
-disk = 100 * pd * 21 / 30            # 100 GB through 31 Dec (billed while the disk exists, server running or not)
-print(f"\n  n2-standard-8   {h8:.4f} USD/hour   n2-standard-16  {h16:.4f} USD/hour")
-print(f"  100 GB disk     {100*pd:.2f} USD/month ({disk:.2f} to 31 Dec)")
-for name, h in (("n2-standard-8", h8), ("n2-standard-16", h16)):
-    total = hours * h + disk
-    print(f"  plan on {name:15s} {hours} h x {h:.4f} + disk {disk:.2f} = {total:6.2f} USD   budget {budget:.0f}: {'within' if total <= budget else 'OVER'}")
-print("  Not included: internet egress to Twitch in bandwidth-test rehearsals (~2.2 GB/hour at 4.8 Mb/s, at the"
-      "\n  billing account's egress rate). The soak and checks send nothing off the server.")
+h8, h16, disk = 8 * core + 32 * ram, 16 * core + 64 * ram, 100 * pd * 21 / 30      # disk: 100 GB to 31 Dec
+t8, t16 = hours * h8 + disk, hours * h16 + disk
+print(f"  n2-standard-8 {h8:.4f} USD/h; n2-standard-16 {h16:.4f} USD/h; 100 GB disk {100*pd:.2f} USD/month ({disk:.2f} to 31 Dec)")
+print(f"  plan {hours:.0f} h: n2-standard-8 {t8:.2f} USD, n2-standard-16 {t16:.2f} USD (excl. egress to Twitch in rehearsals, ~2.2 GB/h)")
+print(f"PLAN {t8:.2f} {t16:.2f}")
 PY
-  say "Billing account and credits"
-  acct="$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName)')"
-  echo "  billing account: ${acct:-NONE}   billing enabled: $(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)')"
-  echo "  Credits cannot be read through the API. Open https://console.cloud.google.com/billing/${acct#billingAccounts/}/credits"
-  echo "  and record: remaining credit, expiry, and whether it applies to Compute Engine (N2 and Persistent Disk)."
-  ;;
+) || die "price lookup failed (billing catalogue not reachable)"
+  echo "$out" | grep -v '^PLAN' | tee -a "$SUM"
+  grep -q '^PRICE_MISSING' <<<"$out" && die "price not found in the catalogue: $(grep '^PRICE_MISSING' <<<"$out")"
+  read -r _ t8 t16 < <(grep '^PLAN' <<<"$out")
+  put total8 "$t8"; put total16 "$t16"
+  python3 -c "import sys; sys.exit(0 if float('$t8') <= $BUDGET_USD else 1)" \
+    || die "plan on n2-standard-8 costs $t8 USD, over the approved \$$BUDGET_USD"
+  note "  budget: n2-standard-8 plan $t8 USD within \$$BUDGET_USD; n2-standard-16 plan $t16 USD $(python3 -c "print('within' if float('$t16') <= $BUDGET_USD else 'OVER')") budget"
+}
 
-preflight)
-  say "Servers"
-  gcloud compute instances list --filter="name~^club66" --format="table(name,status,machineType.basename(),disks[0].diskSizeGb)"
-  gcloud compute disks list --filter="name~^club66" --format="table(name,sizeGb,type.basename(),status)"
-  say "P1 rollback targets (current revisions)"
-  echo "  portal ($SYNC): $(on $SYNC 'git -C /opt/club66 rev-parse HEAD')"
+# ---------------------------------------------------------------- 2. credit
+step_credit() {
+  say "2. Billing and credit"
+  local acct en c e y
+  acct=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName)')
+  en=$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)')
+  [ "$en" = True ] || die "billing is not enabled on $PROJECT"
+  echo "  Open https://console.cloud.google.com/billing/${acct#billingAccounts/}/credits and answer from that page:"
+  read -r -p "  Remaining credit in USD (number only): " c </dev/tty
+  read -r -p "  Credit expiry date (YYYY-MM-DD): " e </dev/tty
+  read -r -p "  Does it apply to Compute Engine (VMs and Persistent Disk)? yes/no: " y </dev/tty
+  note "  credit (from the Billing page, entered by operator): ${c} USD, expires ${e}, applies to Compute Engine: ${y}; account ${acct#billingAccounts/}"
+  python3 -c "import sys; sys.exit(0 if float('${c:-0}') >= float('$(val total8)') else 1)" 2>/dev/null \
+    || die "credit ${c} USD does not cover the n2-standard-8 plan ($(val total8) USD)"
+  [[ "$e" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$e" > "$SHOW_DATE" ]] || die "credit expires ${e}, before the show"
+  [ "$y" = yes ] || die "credit does not apply to Compute Engine"
+  put credit "$c"
+}
+
+# ---------------------------------------------------------------- 3. rollback revisions, backup, restore test
+read_engine_p1() {
+  local r; r=$(on $ENGINE 'git -C /opt/club66 rev-parse HEAD') || die "cannot read the engine revision"
+  fetchable "$r" || die "engine rollback target $r cannot be fetched from GitHub (not installable again)"
+  put p1_engine "$r"; note "  P1 engine rollback target: $r (fetchable)"
+}
+step_preflight() {
+  say "3. P1 rollback revisions, P2 backup integrity, P3 restore test"
+  gcloud compute instances list --filter="name~^club66" --format="table(name,status,machineType.basename())"
+  local r out
+  r=$(on $SYNC 'git -C /opt/club66 rev-parse HEAD') || die "cannot read the portal revision"
+  fetchable "$r" || die "portal rollback target $r cannot be fetched from GitHub (not installable again)"
+  put p1_sync "$r"; note "  P1 portal rollback target: $r (fetchable)"
   if [ "$(vmstatus $ENGINE)" = RUNNING ]; then
-    echo "  engine ($ENGINE): $(on $ENGINE 'git -C /opt/club66 rev-parse HEAD')"
-    on $ENGINE "c66 state | python3 -c 'import json,sys; d=json.load(sys.stdin); e=d[\"engine\"]; r=d[\"programme\"].get(\"output\") or {}; print(\"  engine now: output\", e.get(\"output\"), \"| relay\", r.get(\"state\"), \"| destination\", d[\"programme\"].get(\"destination\"), \"| config\", d.get(\"config\"))' || echo '  engine service not answering'"
+    read_engine_p1
+    on $ENGINE "c66 state | python3 -c 'import json,sys; d=json.load(sys.stdin); e=d[\"engine\"]; p=d[\"programme\"]; print(\"  engine before: output\", e.get(\"output\"), \"| destination\", p.get(\"destination\"), \"| config\", d.get(\"config\"))'" \
+      | tee -a "$SUM" || note "  engine before: service not answering"
   else
-    echo "  engine ($ENGINE): server stopped; its revision is read by 'resize' after the server starts, before any deploy"
+    note "  engine server stopped; its rollback target is read after it starts (step 4), before any deploy"
   fi
-  say "P2 fresh portal backup and integrity"
-  onsh $SYNC <<'EOF'
+  out=$(onsh $SYNC <<'EOF'
 set -euo pipefail
 systemctl start club66-sync-backup
 f=$(ls -t /var/backups/club66-*.sql.gz | head -1)
-echo "  backup: $f  $(stat -c %s "$f") bytes  $(date -u -r "$f" +%FT%TZ)"
-gzip -t "$f" && echo "  gzip integrity: ok"
-zcat "$f" | tail -3 | grep -q "PostgreSQL database dump complete" && echo "  dump complete marker: ok" || { echo "  dump complete marker: MISSING"; exit 1; }
-echo "  sha256: $(sha256sum "$f" | cut -c1-64)"
-. /etc/club66/sync.env 2>/dev/null || true
+age=$(( $(date +%s) - $(date -r "$f" +%s) )); [ $age -lt 900 ] || { echo "  backup: newest file is ${age}s old, not fresh"; exit 1; }
+echo "  backup: $f $(stat -c %s "$f") bytes $(date -u -r "$f" +%FT%TZ)"
+gzip -t "$f"; echo "  backup gzip integrity: ok"
+zcat "$f" | tail -5 | grep -q "PostgreSQL database dump complete" || { echo "  backup: dump-complete marker MISSING"; exit 1; }
+echo "  backup dump-complete marker: ok; sha256 $(sha256sum "$f" | cut -c1-64)"
+. /etc/club66/sync.env
 if [ -n "${SYNC_BACKUP_BUCKET:-}" ]; then
-  gcloud storage ls -l "gs://$SYNC_BACKUP_BUCKET/$(basename "$f")" | head -1 | sed 's/^/  off-server copy: /'
-fi
-echo "== P3 restore test into a scratch database (the live database is only read)"
+  gcloud storage ls "gs://$SYNC_BACKUP_BUCKET/$(basename "$f")" >/dev/null && echo "  backup off-server copy: ok (gs://$SYNC_BACKUP_BUCKET)" \
+    || { echo "  backup off-server copy: MISSING"; exit 1; }
+else echo "  backup off-server copy: no bucket configured"; fi
 sudo -u postgres dropdb --if-exists club66_restore_test
 sudo -u postgres createdb club66_restore_test
+trap 'sudo -u postgres dropdb --if-exists club66_restore_test' EXIT
 gunzip -c "$f" | sudo -u postgres psql -q -v ON_ERROR_STOP=1 club66_restore_test >/dev/null
-bad=0
-for t in $(sudo -u postgres psql -tAc "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY 1" club66_restore_test); do
-  r=$(sudo -u postgres psql -tAc "SELECT count(*) FROM \"$t\"" club66_restore_test)
-  l=$(sudo -u postgres psql -tAc "SELECT count(*) FROM \"$t\"" club66)
-  m=ok; [ "$r" = "$l" ] || m="differs (live changed since the backup?)"; [ "$r" -le "$l" ] || { m="RESTORED HAS MORE"; bad=1; }
-  printf '  %-32s restored %8s  live %8s  %s\n' "$t" "$r" "$l" "$m"
+bad=0; n=0
+for t in $(sudo -u postgres psql -tAc "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY 1" club66); do
+  r=$(sudo -u postgres psql -tAc "SELECT count(*) FROM \"$t\"" club66_restore_test 2>/dev/null || echo MISSING)
+  l=$(sudo -u postgres psql -tAc "SELECT count(*) FROM \"$t\"" club66); n=$((n+1))
+  if [ "$r" = MISSING ] || [ "$r" -gt "$l" ]; then bad=1; echo "  table $t: restored $r live $l  FAIL"
+  elif [ "$r" != "$l" ]; then echo "  table $t: restored $r live $l (changed since the backup)"; fi
 done
-sudo -u postgres dropdb club66_restore_test
-[ $bad = 0 ] && echo "  restore test: PASS (scratch database dropped)" || { echo "  restore test: FAIL"; exit 1; }
+[ $bad = 0 ] || { echo "  P3 restore test: FAIL"; exit 1; }
+echo "  P3 restore test: PASS ($n tables restored into a scratch database, counts match the live portal; scratch dropped)"
 EOF
-  ;;
+) && { echo "$out" | tee -a "$SUM"; } || { echo "$out" | tee -a "$SUM"; die "backup or restore test failed"; }
+}
 
-resize)
-  type="${1:-n2-standard-8}"
-  case "$type" in n2-standard-8|n2-standard-16) ;; *) die "type must be n2-standard-8 or n2-standard-16";; esac
-  say "P5 $ENGINE -> $type, disk -> 100 GB (approved direction; costs confirmed by 'prices')"
-  gcloud compute instances describe $ENGINE --zone="$ZONE" --format="value(machineType.basename(),status)"
-  echo "  rollback: set-machine-type back to the type above; the disk cannot be shrunk"
-  confirm RESIZE
-  [ "$(vmstatus $ENGINE)" = TERMINATED ] || gcloud compute instances stop $ENGINE --zone="$ZONE"
-  gcloud compute instances set-machine-type $ENGINE --zone="$ZONE" --machine-type="$type"
+# ---------------------------------------------------------------- 4. server size
+step_resize() {
+  local type="$1" cur size
+  say "4. $ENGINE -> $type, disk 100 GB"
+  cur=$(gcloud compute instances describe $ENGINE --zone="$ZONE" --format='value(machineType.basename())')
   size=$(gcloud compute disks describe $ENGINE --zone="$ZONE" --format='value(sizeGb)')
-  [ "$size" -ge 100 ] || gcloud compute disks resize $ENGINE --zone="$ZONE" --size=100GB --quiet
-  gcloud compute instances start $ENGINE --zone="$ZONE"
-  for i in $(seq 30); do on $ENGINE true 2>/dev/null && break; sleep 5; done
-  on $ENGINE 'echo "  vCPUs $(nproc)  RAM $(free -g | awk "/Mem/{print \$2}") GB  root $(df -h / | awk "NR==2{print \$2}")"'
-  echo "  P1 engine rollback target: $(on $ENGINE 'git -C /opt/club66 rev-parse HEAD')"
-  ;;
+  have prev_type || put prev_type "$cur"
+  if [ "$cur" != "$type" ] || [ "$size" -lt 100 ]; then
+    [ "$(vmstatus $ENGINE)" = TERMINATED ] || gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet
+    [ "$cur" = "$type" ] || gcloud compute instances set-machine-type $ENGINE --zone="$ZONE" --machine-type="$type"
+    [ "$size" -ge 100 ] || gcloud compute disks resize $ENGINE --zone="$ZONE" --size=100GB --quiet
+  fi
+  [ "$(vmstatus $ENGINE)" = RUNNING ] || gcloud compute instances start $ENGINE --zone="$ZONE"
+  local i; for i in $(seq 36); do on $ENGINE true >/dev/null 2>&1 && break; sleep 5; done
+  local hw; hw=$(on $ENGINE 'echo "$(nproc) $(free -g | awk "/Mem/{print \$2}") $(df -BG --output=size / | tail -1 | tr -dc 0-9)"') \
+    || die "engine server not reachable after start"
+  read -r cpus ram disk <<<"$hw"
+  local want=8; [ "$type" = n2-standard-16 ] && want=16
+  [ "$cpus" = "$want" ] && [ "$ram" -ge $((want * 4 - 3)) ] && [ "$disk" -ge 95 ] \
+    || die "engine server is $cpus vCPU / ${ram} GB / ${disk} GB disk, expected $type with 100 GB"
+  note "  engine server: $type, $cpus vCPU, ${ram} GB RAM, ${disk} GB disk (was $(val prev_type); rollback: set-machine-type $(val prev_type); disk cannot shrink)"
+  have p1_engine || read_engine_p1
+}
 
-settings)
-  say "P4 rehearsal settings on $ENGINE (no secrets in this file)"
-  onsh $ENGINE "DELAY_S=$DELAY_S" <<'EOF'
+# ---------------------------------------------------------------- 5. settings
+step_settings() {
+  say "5. Rehearsal settings (bandwidth test, fades off, Twitch only, delay ${DELAY_S} s)"
+  local out
+  out=$(onsh $ENGINE "DELAY_S=$DELAY_S" <<'EOF'
 set -euo pipefail
 f=/etc/club66/engine.env
 [ -f $f.pre-rehearsal ] || cp -p $f $f.pre-rehearsal
 setv() { if grep -q "^$1=" $f; then sed -i "s|^$1=.*|$1=$2|" $f; else echo "$1=$2" >> $f; fi; }
-setv TWITCH_BANDWIDTH_TEST 1
-setv SECOND_DESTINATION ""
-setv CLUB66_FADE_MS 0
-setv CLUB66_DELAY_SECONDS "$DELAY_S"
-grep -v '^\s*#' $f | grep -v '^\s*$' | sed 's/^/  /'
-echo "  previous file kept as $f.pre-rehearsal"
+setv TWITCH_BANDWIDTH_TEST 1; setv SECOND_DESTINATION ""; setv CLUB66_FADE_MS 0; setv CLUB66_DELAY_SECONDS "$DELAY_S"
+for kv in TWITCH_BANDWIDTH_TEST=1 SECOND_DESTINATION= CLUB66_FADE_MS=0 "CLUB66_DELAY_SECONDS=$DELAY_S"; do
+  grep -qx "$kv" $f || { echo "  setting $kv NOT applied"; exit 1; }
+done
+echo "  settings: TWITCH_BANDWIDTH_TEST=1 SECOND_DESTINATION=(none) CLUB66_FADE_MS=0 CLUB66_DELAY_SECONDS=$DELAY_S (previous file kept: $f.pre-rehearsal)"
 EOF
-  ;;
+) || { echo "$out"; die "rehearsal settings could not be applied"; }
+  echo "$out" | tee -a "$SUM"
+}
 
-deploy)
-  say "Deploy $SHA (portal, then engine)"
-  confirm DEPLOY
-  on $SYNC "sudo bash /opt/club66/platform/infra/gcp/sync/install-sync.sh $SHA"
-  [ "$(vmstatus $ENGINE)" = RUNNING ] || die "engine server is stopped: run 'resize' first"
-  on $ENGINE "sudo bash /opt/club66/platform/infra/gcp/install.sh $SHA && sudo systemctl daemon-reload && sudo systemctl restart club66-engine"
-  sleep 20
-  say "Verify running revision and effective configuration"
-  p=$(on $SYNC 'git -C /opt/club66 rev-parse HEAD'); echo "  portal revision $p"
+# ---------------------------------------------------------------- 6. deploy and verify
+verify_engine() {   # running revision and effective configuration of the engine service
+  local _; for _ in $(seq 12); do on $ENGINE "c66 state" >/dev/null 2>&1 && break; sleep 10; done
   on $ENGINE "c66 state" | python3 -c '
 import json, sys
-sha, delay = sys.argv[1], int(sys.argv[2]); d = json.load(sys.stdin); c = d.get("config") or {}
+sha, delay = sys.argv[1], int(sys.argv[2]); d = json.load(sys.stdin); c = d.get("config") or {}; e, p = d["engine"], d["programme"]
 want = {"revision": sha, "fade_ms": 0, "bandwidth_test": True, "delay_s": delay, "video_kbps": 4500, "audio_kbps": 256, "srt_latency_ms": 1500}
 bad = [f"{k}={c.get(k)!r} (want {v!r})" for k, v in want.items() if c.get(k) != v]
-print("  engine config:", json.dumps(c)); e, p = d["engine"], d["programme"]
-print("  output:", e.get("output"), "| relay:", (p.get("output") or {}).get("state"), "| fps:", p.get("fps"),
-      "| destination:", p.get("destination"), "| killed:", e.get("killed_sources"))
-sys.exit("  VERIFY FAIL: " + ", ".join(bad)) if bad else print("  engine configuration: PASS")' "$SHA" "$DELAY_S"
-  [ "$p" = "$SHA" ] && echo "  portal revision: PASS" || die "portal revision $p is not $SHA"
-  on $ENGINE "c66 dests"
-  ;;
+dest = p.get("destination")
+if dest and "bandwidth" not in str(dest).lower():
+    bad.append(f"destination {dest!r} is not the bandwidth test")
+rev, fade, dl, bw, out, fps = c.get("revision"), c.get("fade_ms"), c.get("delay_s"), c.get("bandwidth_test"), e.get("output"), p.get("fps")
+print(f"  engine running: revision {rev}, fade {fade} ms, delay {dl} s, bandwidth test {bw}, output {out}, fps {fps}, destination {dest}")
+sys.exit("  engine verification FAIL: " + "; ".join(bad) if bad else 0)' "$SHA" "$DELAY_S"
+}
+rollback() {
+  say "ROLLBACK to the recorded previous revisions"
+  local s e; s=$(val p1_sync); e=$(val p1_engine)
+  [ -n "$s" ] && on $SYNC "sudo bash /opt/club66/platform/infra/gcp/sync/install-sync.sh $s" && note "  portal rolled back to $s"
+  [ -n "$e" ] && on $ENGINE "sudo bash /opt/club66/platform/infra/gcp/install.sh $e && sudo systemctl daemon-reload && sudo systemctl restart club66-engine" \
+    && note "  engine rolled back to $e"
+  rm -f "$ST/deploy"
+}
+step_deploy() {
+  say "6. Deploy $SHA (portal, then engine) and verify"
+  on $SYNC "sudo bash /opt/club66/platform/infra/gcp/sync/install-sync.sh $SHA" || { rollback; die "portal install failed; rolled back"; }
+  on $SYNC "curl -sf http://127.0.0.1:8080/healthz >/dev/null" || { rollback; die "portal health check failed after install; rolled back"; }
+  local p; p=$(on $SYNC 'git -C /opt/club66 rev-parse HEAD')
+  [ "$p" = "$SHA" ] || { rollback; die "portal revision $p is not $SHA; rolled back"; }
+  note "  portal running revision: $p, health ok"
+  on $ENGINE "sudo bash /opt/club66/platform/infra/gcp/install.sh $SHA && sudo systemctl daemon-reload && sudo systemctl restart club66-engine" \
+    || { rollback; die "engine install failed; rolled back"; }
+  local v; v=$(verify_engine 2>&1) && { echo "$v" | tee -a "$SUM"; } || { echo "$v" | tee -a "$SUM"; rollback; die "engine verification failed; rolled back"; }
+  on $ENGINE "c66 dests" | sed 's/^/  /'
+}
 
-checks|sizing|soak)
-  [ "$(vmstatus $ENGINE)" = RUNNING ] || die "engine server is stopped"
-  say "Preparing the test tools at $TOOLS on $ENGINE (engine code identical to $SHA; checked above)"
-  onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA STAGE=$stage" <<'EOF'
+# ---------------------------------------------------------------- 7-9. jobs on the engine server
+job_state() { on $ENGINE "if systemctl is-active -q c66-$1; then echo running; elif [ -f /var/tmp/c66-$1/finished ]; then echo done; else echo none; fi"; }
+start_job() {   # name kind minutes warmup
+  onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA NAME=$1 KIND=$2 MINS=${3:-0} WARM=${4:-0}" <<'EOF'
 set -euo pipefail
-if systemctl list-units 'c66-*' --state=active --no-legend | grep -q .; then echo "STOP: a run is already in progress"; systemctl list-units 'c66-*' --no-legend; exit 1; fi
-git -C /opt/club66 fetch -q origin "$TOOLS"
-rm -rf /var/tmp/c66-tools; git -C /opt/club66 worktree prune
-git -C /opt/club66 worktree add -q --detach /var/tmp/c66-tools "$TOOLS"
-git -C /var/tmp/c66-tools diff --quiet "$SHA" -- platform/engine/club66_engine || { echo "STOP: engine code differs from $SHA"; exit 1; }
+if [ "$(git -C /var/tmp/c66-tools rev-parse HEAD 2>/dev/null)" != "$TOOLS" ]; then
+  git -C /opt/club66 fetch -q origin "$TOOLS"
+  rm -rf /var/tmp/c66-tools; git -C /opt/club66 worktree prune
+  git -C /opt/club66 worktree add -q --detach /var/tmp/c66-tools "$TOOLS"
+fi
+git -C /var/tmp/c66-tools diff --quiet "$SHA" -- platform/engine/club66_engine || { echo "engine code differs from $SHA"; exit 1; }
 systemctl stop club66-engine          # tests and the soak never run next to a live engine
-T=/var/tmp/c66-tools/platform; W=/var/tmp/c66-$STAGE; rm -rf "$W"; mkdir -p "$W"
-case "$STAGE" in
-checks)
+T=/var/tmp/c66-tools/platform; W=/var/tmp/c66-$NAME; rm -rf "$W"; mkdir -p "$W"
+if [ "$KIND" = checks ]; then
   cat > "$W/run.sh" <<RUN
 cd /var/tmp/c66-tools
-: > $W/exit-codes.txt
-for c in "engine/tools/gate1_check.py gate1" "engine/tools/delay_check.py delay" "tools/live_check.py live" \
+for c in "engine/tools/gate1_check.py gate1" "engine/tools/delay_check.py delay" \
          "engine/tools/output_check.py output" "engine/tools/multi_output_check.py multi_output" "engine/tools/speaker_check.py speaker"; do
   set -- \$c; s=\$(date +%s)
   /usr/bin/python3 $T/\$1 $W/\$2 > $W/\$2.log 2>&1; rc=\$?
-  echo "\$2 exit=\$rc seconds=\$((\$(date +%s)-s))" | tee -a $W/exit-codes.txt
+  echo "\$2 exit=\$rc seconds=\$((\$(date +%s)-s))" >> $W/exit-codes.txt
 done
-systemctl start club66-engine
+systemctl start club66-engine; touch $W/finished
 RUN
-  systemd-run -q --unit=c66-checks --collect bash "$W/run.sh"
-  echo "  started: precursor checks (about 15 minutes). Follow with: rehearsal.sh status; results: rehearsal.sh report checks";;
-sizing|soak)
-  mins=30; warm=300; [ "$STAGE" = soak ] && { mins=480; warm=1800; }
+else
   cat > "$W/run.sh" <<RUN
 cd /var/tmp/c66-tools
-SOAK_WARMUP_S=$warm /usr/bin/python3 $T/tools/soak_check.py $W $mins > $W/soak.log 2>&1; echo "exit=\$?" > $W/exit-code.txt
-systemctl start club66-engine
+SOAK_WARMUP_S=$WARM /usr/bin/python3 $T/tools/soak_check.py $W $MINS > $W/soak.log 2>&1; echo "exit=\$?" > $W/exit-code.txt
+systemctl start club66-engine; touch $W/finished
 RUN
-  systemd-run -q --unit=c66-$STAGE --collect bash "$W/run.sh"
-  echo "  started: $STAGE, $mins minutes plus analysis. The engine service restarts by itself afterwards."
-  echo "  Cloud Shell can disconnect. Follow with: rehearsal.sh status; results: rehearsal.sh report $STAGE";;
-esac
+fi
+systemd-run -q --collect --unit=c66-$NAME bash "$W/run.sh"
+echo "  started $NAME on the engine server ($(date -u +%FT%TZ))"
 EOF
-  ;;
+}
+wait_job() {
+  local t0=$SECONDS s
+  while :; do
+    s=$(job_state "$1") || { sleep 30; continue; }       # a dropped SSH connection is not a failure: ask again
+    [ "$s" = running ] || break
+    printf '  %s running, %d min waited  (%s)\n' "$1" $(( (SECONDS - t0) / 60 )) "$(date -u +%H:%M:%SZ)"; sleep 120
+  done
+  [ "$s" = done ] || die "job $1 is not running and left no result (server restarted?)"
+}
+run_job() { case "$(job_state "$1")" in none) start_job "$@" || die "could not start $1";; esac; wait_job "$1"; }
 
-status)
-  on $ENGINE 'systemctl list-units "c66-*" --all --no-legend; echo "engine service: $(systemctl is-active club66-engine)";
-    for d in /var/tmp/c66-sizing /var/tmp/c66-soak /var/tmp/c66-checks; do [ -d $d ] || continue; echo "-- $d"; tail -3 $d/soak.log $d/exit-codes.txt 2>/dev/null; done'
-  ;;
+step_checks() {
+  say "7. Precursor checks on the engine server (gate1, delay, output, multi-output, speaker; about 15 min)"
+  run_job checks checks
+  local out; out=$(on $ENGINE "cat /var/tmp/c66-checks/exit-codes.txt")
+  echo "$out" | sed 's/^/  check /' | tee -a "$SUM"
+  [ "$(grep -c ' exit=0 ' <<<"$out")" = 5 ] || {
+    on $ENGINE 'for f in /var/tmp/c66-checks/*.log; do echo "-- $f"; tail -15 "$f"; done' | tee -a "$SUM"
+    die "a precursor check failed (exit codes above)"; }
+  note "  precursor checks on the server: 5/5 exit 0 (live, timeline and console checks need a database or a browser, which the show server does not carry: run by engineering on $SHA)"
+}
 
-report)
-  what="${1:-soak}"; d=/var/tmp/c66-$what
-  case "$what" in
-    checks) on $ENGINE "cat $d/exit-codes.txt; for f in $d/*.log; do echo \"-- \$f\"; tail -5 \$f; done" ;;
-    sizing|soak) on $ENGINE "cat $d/exit-code.txt 2>/dev/null || echo 'still running'; cat $d/soak-report.txt 2>/dev/null"
-      echo; echo "  Sizing rule: move to n2-standard-16 if S3 or S4 fails, or engine CPU p95 exceeds 60 % of vCPUs." ;;
-    *) die "report sizing|soak|checks" ;;
+soak_eval() {   # name mode -> prints verdicts; last line DECISION=OK|ESCALATE|STOP
+  on $ENGINE "python3 - /var/tmp/c66-$1/soak.json $2" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1])); res = {r["id"]: r for r in d["results"]}
+except Exception as e:
+    print(f"  no results ({e!r})"); print("DECISION=STOP"); sys.exit()
+mode = sys.argv[2]
+for r in d["results"]:
+    print(f"  {r['verdict']:<7} {r['id']:<4} {r['name']}  {json.dumps(r['value'], default=str)[:300]}")
+bad = {k for k, r in res.items() if r["verdict"] != "PASS"}
+if mode == "soak":
+    print("DECISION=" + ("OK" if not bad else "STOP")); sys.exit()
+s4 = res.get("S4", {}).get("value"); p95 = s4.get("engine_p95_pct") if isinstance(s4, dict) else None
+print(f"  sizing: engine CPU p95 {p95} % of vCPUs (escalation above 60 %)")
+size_bad = bool(bad & {"S3", "S4"}) or (p95 is not None and p95 > 60)
+other = bad - {"S3", "S4", "S6"}        # S6 needs the 30-minute warm-up of the full soak
+print("DECISION=" + ("STOP" if other else "ESCALATE" if size_bad else "OK"))
+PY
+}
+step_sizing() {
+  local name=sizing; [ "$(val type)" = n2-standard-16 ] && name=sizing16
+  say "8. 30-minute show-equivalent sizing run on $(val type) (about 40 min with analysis)"
+  run_job $name soak 30 300
+  local out dec; out=$(soak_eval $name sizing); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
+  dec=$(grep '^DECISION=' <<<"$out" | cut -d= -f2)
+  case "$dec" in
+    OK) note "  sizing on $(val type): accepted";;
+    ESCALATE)
+      [ "$(val type)" = n2-standard-16 ] && die "sizing fails on n2-standard-16 as well: a material failure for Eron"
+      python3 -c "import sys; sys.exit(0 if float('$(val total16)') <= $BUDGET_USD and float('$(val credit)') >= float('$(val total16)') else 1)" \
+        || die "sizing requires n2-standard-16, whose plan ($(val total16) USD) exceeds the budget or credit"
+      note "  sizing rule met on n2-standard-8: escalating once to n2-standard-16 (approved direction)"
+      put type n2-standard-16; step_resize n2-standard-16
+      local v; v=$(verify_engine 2>&1) && { echo "$v" | tee -a "$SUM"; } || { echo "$v"; die "engine verification failed after resize"; }
+      step_sizing;;
+    *) die "sizing run failed a criterion that more CPU does not fix (verdicts above)";;
   esac
-  ;;
+}
 
-park)
-  on $ENGINE 'systemctl list-units "c66-*" --state=active --no-legend | grep -q . && { echo "STOP: a run is in progress"; exit 1; } || true'
-  gcloud compute instances stop $ENGINE --zone="$ZONE"
-  echo "  engine server stopped: compute billing paused (disk still billed)"
-  ;;
+step_soak_start() {
+  say "9. Starting the 8-hour soak on $(val type)"
+  case "$(job_state soak)" in
+    none) start_job soak soak 480 1800 || die "could not start the soak"
+          note "  8-hour soak started $(date -u +%FT%TZ) on $(val type); run 'rehearsal.sh finish' after $(date -u -d '+8 hours 40 minutes' +%FT%H:%MZ)";;
+    running) note "  8-hour soak already running; run 'rehearsal.sh finish' when it has ended";;
+    *) note "  8-hour soak already finished; run 'rehearsal.sh finish'";;
+  esac
+}
 
-*) sed -n '2,23p' "$0"; exit 2 ;;
+# ---------------------------------------------------------------- finish
+evidence() {
+  say "Evidence bundle"
+  local b; b="c66-evidence-$(date -u +%Y%m%dT%H%MZ)"
+on $ENGINE "cd /var/tmp; sudo find c66-checks c66-sizing c66-sizing16 c66-soak -type f -size -50M 2>/dev/null > /tmp/$b.list; sudo tar czf /tmp/$b-server.tgz -T /tmp/$b.list; sudo cp /etc/club66/engine.env /tmp/$b-engine.env; sudo chmod a+r /tmp/$b-*" \
+    || die "could not bundle the server evidence"
+  gcloud compute scp --zone="$ZONE" --quiet "$ENGINE:/tmp/$b-server.tgz" "$ENGINE:/tmp/$b-engine.env" "$LOGDIR/"
+  tar czf "$HOME/$b.tgz" -C "$HOME" c66-rehearsal
+  on $ENGINE "sudo find /var/tmp/c66-sizing /var/tmp/c66-sizing16 /var/tmp/c66-soak -type f -size +50M -delete 2>/dev/null; sudo rm -f /tmp/$b*; true"
+  note "  evidence: $HOME/$b.tgz (logs, summary, results; media deleted from the server). Download: Cloud Shell menu -> Download -> $b.tgz"
+}
+step_finish() {
+  case "$(job_state soak)" in
+    running) on $ENGINE "tail -1 /var/tmp/c66-soak/soak.log" || true; echo "  the soak is still running; run 'finish' again later"; exit 0;;
+    none) die "no soak has run on the engine server";;
+  esac
+  say "10. 8-hour soak verdicts"
+  local out; out=$(soak_eval soak soak); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
+  evidence
+  gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet && note "  engine server parked (compute billing stopped)"
+  grep -q '^DECISION=OK' <<<"$out" || die "8-hour soak NOT ACCEPTED (verdicts above)"
+  note "  8-hour soak: ALL PASS on $(val type) at $SHA"
+}
+
+case "$cmd" in
+go)
+  note "---- go $(date -u +%FT%TZ)  candidate $SHA  tools $TOOLS"
+  have prices    || { step_prices;    put prices ok; }
+  have credit    || { step_credit; }
+  have preflight || { step_preflight; put preflight ok; }
+  have type      || put type n2-standard-8
+  step_resize "$(val type)"          # idempotent: changes only what differs, always verifies vCPU, RAM and disk
+  have settings  || { step_settings;  put settings ok; }
+  have deploy    || { step_deploy;    put deploy ok; }
+  have checks    || { step_checks;    put checks ok; }
+  have sizing    || { step_sizing;    put sizing ok; }
+  step_soak_start
+  note "  go complete: every gate passed"; paste_summary;;
+finish) note "---- finish $(date -u +%FT%TZ)"; step_finish; paste_summary;;
+status) on $ENGINE 'systemctl list-units "c66-*" --all --no-legend; echo "engine service: $(systemctl is-active club66-engine)"; for d in /var/tmp/c66-*/; do echo "-- $d"; tail -2 $d/soak.log $d/exit-codes.txt 2>/dev/null; done';;
+park)   on $ENGINE 'systemctl is-active -q c66-soak c66-sizing c66-sizing16 c66-checks && { echo "a run is in progress"; exit 1; } || true' \
+          && gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet;;
+rollback) rollback; note "  rollback done; verify with 'status'"; paste_summary;;
+*) sed -n '2,20p' "$0"; exit 2;;
 esac

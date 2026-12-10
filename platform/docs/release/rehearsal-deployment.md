@@ -20,7 +20,7 @@ is the deployment record.
 
 ## 2. Before the first rehearsal deployment (once)
 
-Every step below, plus the price check, the precursor checks, the sizing run and the soak, is scripted in `platform/infra/gcp/rehearsal.sh` (Cloud Shell, one stage at a time: `prices`, `preflight`, `resize`, `settings`, `deploy`, `checks`, `sizing`, `soak`, `report`, `park`). It deploys only the pinned SHA, refuses to run if its own checkout differs from that SHA in any deployed code, and logs each stage to `~/c66-rehearsal/` for the evidence record.
+Every step below, plus the price and credit check, the precursor checks, the sizing run and the soak, is scripted in `platform/infra/gcp/rehearsal.sh`: `go` (about 75 minutes, ends by starting the 8-hour soak) and `finish` (after the soak: verdicts, evidence bundle, server parked). Each step verifies itself and stops with the reason on any failure; a failed deployment check rolls back to the P1 revisions first. It deploys only the pinned SHA, refuses to run if its own checkout differs from that SHA in any deployed code, is resumable after a disconnect, and logs to `~/c66-rehearsal/`. The live, timeline and console checks need a database or a browser the show server does not carry; engineering runs them on the pinned SHA.
 
 | # | Step | Command (Cloud Shell, project `club66-broadcast-28540`) | Record |
 |---|---|---|---|
