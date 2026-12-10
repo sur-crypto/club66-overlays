@@ -105,3 +105,37 @@ their remaining parts re-proposed after the show if still wanted.
 - **D-03** Deployment freeze (F-08): approve the "exact SHA, then freeze" control.
 - **D-04** Runbook: loss fallback "about 5 s"; picture fades off for the show.
 - **D-05** Verify what is deployed now: run `gcloud compute ssh club66-sync --zone=us-west1-b --command="git -C /opt/club66 log -1 --format=%h"` and the same for `club66-engine`, and record the two revisions.
+
+## 6. Update — 10 December (release stabilization)
+
+**F-10 (test-harness defect, not runtime) — timeline rehearsal failures in CI run 48484858135 (on ac3eb94).** Three
+failures, one cause. The first Master Control clock check (Chromium via Node) took 30.3 s on the runner (06:09:56 →
+06:10:26) inside a schedule window of about 7 s; a warm launch takes 3 s (the second clock check). `at(t0, s)` does not
+wait once its time has passed, so the next checks ran about 17 s late, against a later slot (CLUB66 Auto from +30 s):
+"visual gap" saw `visual:player` and "manual lock" was set after the automatic slot had started. The clock probe printed
+nothing and its stderr is not captured, so the first failure has no detail. The engine behaved correctly for the
+times at which it was actually checked. Fix (A-8), without changing any acceptance criterion: start Chromium once before
+`t0`; a check that runs more than 1 s after its scheduled time FAILS as "ran N s late (harness)" instead of testing
+another slot; capture and print the probe's stderr.
+
+**F-08 resolved — deployment control.** The install scripts already deploy an exact commit when given its full SHA
+(tested). Procedure: `rehearsal-deployment.md`. Deployments use full SHAs only; the branch head no longer determines
+what runs.
+
+**Candidate status.** ac3eb94 = 9db8b8e + CI coverage (A-6) + this audit; no runtime change (verified by diff: only
+`.github/workflows/dec18-combined-operations.yml` and this document). Final candidate = ac3eb94 + A-8 (test tool only),
+once CI is green on it.
+
+**Soak thresholds:** `soak-acceptance.md` (S1–S12), with one deliberate change from the proposed envelope (S6).
+
+| ID | Owner | Action | Done when |
+|---|---|---|---|
+| A-8 | Marcus Adler | F-10 harness fix in `platform/tools/timeline_check.py` (+ `console_clock.cjs` stderr) | recorded-programme-rehearsal green on 3 consecutive CI runs; a temporary 20 s delay injected before the first clock check produces an explicit "ran late" FAIL (then removed) |
+| A-9 | Marcus Adler | Soak tooling gaps listed in `soak-acceptance.md` | a 30-minute dry run on a development host produces every S1–S12 measurement |
+| A-10 | Marcus Adler (after 18 Dec) | Continuity page: active menu item, empty space above notes, explain that standby needs the engine reporting | — |
+| A-11 | Nicolas Moreau | Collect the Director decisions below with their evidence | decisions recorded in the CLUB66 queue |
+
+Director decisions (A-11): D-01 standby semantics; D-02 candidate approval after Sophia's review; D-03 freeze and
+pinned-SHA deployment (`rehearsal-deployment.md` §5); D-04 runbook wording; D-05 current deployed revisions (P1);
+D-06 written rehearsal authorization naming the SHA, including deploying it to the live portal; D-07 show-size engine
+server (cost); D-08 Mixcloud in or out for 18 December; D-09 the S6 soak criterion.
