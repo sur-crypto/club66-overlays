@@ -12,6 +12,10 @@ checks the recording is continuous and decodes, and prints S1-S12 as PASS / FAIL
 BLOCKED, never PASS). Writes soak.json (every sample) and soak-report.txt.
 
 Run it on the show-size engine server with the engine service stopped, never next to a live engine.
+Synthetic artists (SOAK_SENDERS): "prepared" (default) encodes the artist stream once before the run, with the same
+encoder and settings as an artist's OBS, and each sender plays it in real time over SRT without re-encoding. On show
+day the artists encode on their own machines; encoding four live streams on the engine server would load it with
+about 2.5 cores the show does not have. "live" encodes each sender on this server as before.
 Options (environment): SOAK_SEGMENT_S, SOAK_AV_WINDOW_S (seconds of each segment analysed for A/V, default 600),
 SOAK_PORT (default 8751), SOAK_WARMUP_S (default 1800), SOAK_IDLE=1 (no commands: baseline), SOAK_ONLY=visuals|recorded|graphics (bisecting).
 """
@@ -88,8 +92,25 @@ if not ANALYSE_ONLY:
         return 100 * (m["MemTotal"] - m["MemAvailable"]) / m["MemTotal"], m["MemTotal"] / 1024
 
 
+    SENDERS = os.environ.get("SOAK_SENDERS", "prepared")
+    PREPARED = WORK / "sender.ts"
+    if SENDERS == "prepared" and not PREPARED.exists():
+        # Five minutes of an artist stream at a real artist's rate, encoded once (not live) and looped while sending:
+        # moving picture with grain at a constant 2.5 Mb/s (x264 ultrafast/zerolatency, keyframe every 2 s), AAC tone.
+        # Real camera content costs the engine more to decode than a flat test pattern, so this is the stricter load.
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y",
+                        "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=300,noise=alls=12:allf=t",
+                        "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=300",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-pix_fmt", "yuv420p",
+                        "-b:v", "2500k", "-maxrate", "2500k", "-bufsize", "2500k", "-x264-params", "nal-hrd=cbr", "-g", "60",
+                        "-c:a", "aac", "-b:a", "128k", "-f", "mpegts", str(PREPARED)], check=True)
+
     def sender(port):
-        """A synthetic live artist or VJ over SRT (moving picture, tone), like OBS."""
+        """A synthetic live artist or VJ over SRT (moving picture, tone), like OBS; encoded beforehand unless SOAK_SENDERS=live."""
+        if SENDERS == "prepared":
+            return subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-re", "-stream_loop", "-1", "-i", str(PREPARED),
+                                     "-c", "copy", "-f", "mpegts", f"srt://127.0.0.1:{port}?mode=caller&latency=1500000"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return subprocess.Popen([
             "gst-launch-1.0", "-q", "videotestsrc", "is-live=true", "pattern=ball", "!",
             "video/x-raw,width=1280,height=720,framerate=30/1", "!", "x264enc", "tune=zerolatency", "speed-preset=ultrafast",
