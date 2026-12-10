@@ -20,6 +20,8 @@ is the deployment record.
 
 ## 2. Before the first rehearsal deployment (once)
 
+Every step below, plus the price check, the precursor checks, the sizing run and the soak, is scripted in `platform/infra/gcp/rehearsal.sh` (Cloud Shell, one stage at a time: `prices`, `preflight`, `resize`, `settings`, `deploy`, `checks`, `sizing`, `soak`, `report`, `park`). It deploys only the pinned SHA, refuses to run if its own checkout differs from that SHA in any deployed code, and logs each stage to `~/c66-rehearsal/` for the evidence record.
+
 | # | Step | Command (Cloud Shell, project `club66-broadcast-28540`) | Record |
 |---|---|---|---|
 | P1 | Current revisions = rollback targets | `gcloud compute ssh club66-sync --zone=us-west1-b --command="git -C /opt/club66 rev-parse HEAD"` and the same with `club66-engine` | both full SHAs |
