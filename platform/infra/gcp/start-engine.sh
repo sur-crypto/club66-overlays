@@ -40,6 +40,20 @@ if [ -n "${SECOND_DESTINATION:-}" ]; then
   fi
 fi
 
+# Speaker feed (F-13): private high-fidelity programme audio for CLUB66's own speakers, only when engine.env names a
+# port and the passphrase secret is readable (set up with infra/gcp/speaker-feed.sh).
+if [ -n "${SPEAKER_FEED_PORT:-}" ]; then
+  CLUB66_SPEAKER_PASSPHRASE="$(club66_secret club66-speaker-passphrase 2>/dev/null || true)"
+  if [ -n "$CLUB66_SPEAKER_PASSPHRASE" ]; then
+    CLUB66_SPEAKER_PORT="$SPEAKER_FEED_PORT"
+    export CLUB66_SPEAKER_PORT CLUB66_SPEAKER_PASSPHRASE
+    echo "Speaker feed: private SRT on port ${SPEAKER_FEED_PORT}"
+  else
+    unset CLUB66_SPEAKER_PASSPHRASE
+    echo "Speaker feed: secret club66-speaker-passphrase not readable; feed off" >&2
+  fi
+fi
+
 # Per-artist codes via the Artist Sync portal, when it is set up.
 if [ -n "${CLUB66_PORTAL_URL:-}" ]; then
   CLUB66_LINK_TOKEN="$(club66_secret club66-engine-link 2>/dev/null || true)"

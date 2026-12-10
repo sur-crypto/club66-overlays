@@ -25,6 +25,7 @@ MINUTES = float(sys.argv[2]) if len(sys.argv) > 2 and not ANALYSE_ONLY else 480
 PRESET = sys.argv[3] if len(sys.argv) > 3 else "veryfast"
 PORT = int(os.environ.get("SOAK_PORT", "8751")); E = f"http://127.0.0.1:{PORT}"; TOKEN = "soak"
 SRT, RTMP_PORT = PORT + 600, PORT + 1100           # two soaks can run side by side
+SPK_PORT, SPK_PASS = PORT + 1200, "soak-speaker-passphrase"   # the speaker feed, with a receiver attached
 SEGMENT_S = int(os.environ.get("SOAK_SEGMENT_S", "3600"))
 LIVE = int(os.environ.get("SOAK_LIVE_INPUTS", "4"))     # synthetic SRT senders: artist-a, vj-a, artist-b, vj-b (the show's worst case)
 AV_WINDOW_S = int(os.environ.get("SOAK_AV_WINDOW_S", "600"))
@@ -109,9 +110,11 @@ if not ANALYSE_ONLY:
          "--destination-id", "twitch", "--port", str(PORT), "--preset", PRESET, "--state-dir", str(WORK / "state"),
          "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}", "--srt", f"artist-a={SRT}", "--srt-vj", f"vj-a={SRT + 2}",
          "--srt", f"artist-b={SRT + 1}", "--srt-vj", f"vj-b={SRT + 3}", "--archive-dir", str(WORK / "archive"),
+         "--speaker-port", str(SPK_PORT),
          "--delay-seconds", str(DELAY_S), "--video-kbps", str(VIDEO_KBPS), "--audio-kbps", str(AUDIO_KBPS),
          "--srt-latency-ms", "1500", "--fade-ms", "0", "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json")],
-        cwd=ROOT / "engine", env={"MALLOC_ARENA_MAX": "2", **os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_FADE_MS": "0"},
+        cwd=ROOT / "engine", env={"MALLOC_ARENA_MAX": "2", **os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_FADE_MS": "0",
+                                                       "CLUB66_SPEAKER_PASSPHRASE": SPK_PASS},
         stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
     txs = {}
     samples, refusals, events, configs = [], [], [], []
@@ -128,6 +131,11 @@ if not ANALYSE_ONLY:
                                headers={"Authorization": "Bearer " + TOKEN}), timeout=10)
         ports = [SRT, SRT + 2, SRT + 1, SRT + 3][:LIVE]
         txs = {p_: sender(p_) for p_ in ports}
+        # The room: a receiver on the speaker feed for the whole run (decoded and discarded).
+        spk_rx = lambda: subprocess.Popen(["ffmpeg", "-v", "error", "-i", f"srt://127.0.0.1:{SPK_PORT}?mode=caller&passphrase={SPK_PASS}"
+                                           "&pbkeylen=16&latency=200000", "-f", "null", "-"],
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        txs["speaker-receiver"] = spk_rx()
         start = time.time(); end = start + MINUTES * 60; step = 0
         script = [("set_mode", None, "manual"), ("take_source", "station:loop", None), ("preview_source", "file:a", None),
                   ("take_preview", None, None), ("set_artist", "file:a", "Soak Artist A"), ("graphic_on", None, "card:file:a"),
@@ -154,14 +162,16 @@ if not ANALYSE_ONLY:
             for p_, t_ in list(txs.items()):              # every synthetic sender must send for the whole run
                 if t_.poll() is not None:
                     events.append({"t": round(time.time() - start), "event": f"SRT sender {p_} exited; restarted"})
-                    txs[p_] = sender(p_)
+                    txs[p_] = spk_rx() if p_ == "speaker-receiver" else sender(p_)
             samples.append({"t": round(time.time() - start), "fps": st["programme"]["fps"], "engine_cpu": st["programme"]["cpu_cores"],
                             "rss_mb": round(rss, 1), "threads": threads, "fds": fds, "host_cpu_pct": round(host_cpu, 1),
                             "host_mem_pct": round(mem_pct, 1), "host_mem_total_mb": round(mem_total_mb),
                             "disk_free_pct": round(100 * du.free / du.total, 1), "disk_free_gb": round(du.free / 1e9, 1),
                             "out_state": out.get("state"), "sent_kbps": out.get("sent_kbps"), "backlog_s": out.get("backlog_s"),
                             "overruns": out.get("overruns"), "reconnects": out.get("reconnects"),
-                            "alerts": [a["key"] for a in st.get("alerts") or []]})
+                            "alerts": [a["key"] for a in st.get("alerts") or []],
+                            "speaker_listeners": (st.get("speaker") or {}).get("listeners"),
+                            "speaker_restarts": (st.get("speaker") or {}).get("restarts")})
             if not os.environ.get("SOAK_IDLE"):
                 op, source, value = script[step % len(script)]; step += 1
                 r = cmd(op, source, value)
@@ -241,6 +251,9 @@ def verdict(sid, name, value, ok):
 
 fps = [s["fps"] for s in samples if s["fps"] is not None]
 warm = [s for s in samples if s["t"] >= WARMUP_S] or None
+spk_restarts = max((s.get("speaker_restarts") or 0 for s in samples), default=0)
+if spk_restarts:
+    events.append({"event": f"speaker feed restarted {spk_restarts} time(s)"})
 verdict("S1", "engine alive, no crash or restart", {"alive": alive, "events": events} if alive is not None else None,
         bool(alive) and not events)
 verdict("S2", "no unexpected command refusals", refusals[:5], not refusals)

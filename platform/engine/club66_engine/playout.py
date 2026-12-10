@@ -65,6 +65,7 @@ BUS_VIDEO = f"video/x-raw,format=I420,{VIDEO_CAPS[len('video/x-raw,'):]}"
 BUS_AUDIO = "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
 STATION_LOOP = "station:loop"
 SIGNAL = "visual:signal"
+SPEAKER_CHANNEL = "c66-speaker-feed"
 DEFAULT_ASSETS = Path(__file__).resolve().parent.parent / "assets"
 CONSOLE_HTML = Path(__file__).resolve().parent / "console.html"
 # Checked at startup so a missing package fails with a clear message, not mid-pipeline.
@@ -569,6 +570,11 @@ class Programme:
             return (head + f"videoconvert ! video/x-raw,format=AYUV ! imagefreeze is-live=true allow-replace=true ! "
                     f"video/x-raw,framerate={FPS}/1 ! comp.sink_{2 + k} ")
         layers = "".join(layer(k, g) for k, g in enumerate(graphics))
+        # Speaker feed (F-13): the programme sound after levelling, before the broadcast encode, handed to its own pipeline
+        # (speaker.py) so a speaker-side problem never reaches the programme. Muted while output is stopped.
+        speaker_tap = "tee name=pat pat. ! queue ! " if self.SPEAKER else ""
+        speaker_branch = (f"pat. ! queue leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! "
+                          f"volume name=spkmute ! interaudiosink channel=\"{SPEAKER_CHANNEL}\" sync=false async=false ") if self.SPEAKER else ""
         # Every output (Twitch connection or recording) is fed from this tap, through the safety
         # delay when one is set, by the worker's output stage.
         sink = "appsink name=outtap emit-signals=true sync=false max-buffers=0 drop=false"
@@ -598,8 +604,9 @@ class Programme:
             # Loudness: measured before the gain (prelevel), levelled by gain only (pgain), switches faded (pfade).
             f"input-selector name=asel sync-streams=false cache-buffers=false ! audioconvert ! audioresample ! "
             f"{AUDIO_CAPS} ! level name=prelevel interval=100000000 ! volume name=pgain ! volume name=pfade ! "
-            f"level name=meter interval=100000000 ! audioconvert ! avenc_aac bitrate={audio_kbps * 1000} ! "
+            f"level name=meter interval=100000000 ! {speaker_tap}audioconvert ! avenc_aac bitrate={audio_kbps * 1000} ! "
             f"aacparse ! queue ! mux. "
+            f"{speaker_branch}"
             f"flvmux name=mux streamable=true ! valve name=gate drop=false ! {sink} "
             f"{vbranches}{abranches}{layers}{safe}"
         )
@@ -725,6 +732,7 @@ class Programme:
         GLib.timeout_add(10, down)
 
     next_ready = False               # set by the worker when a "Next set" card is drawn
+    SPEAKER = False                  # speaker feed configured (set from --speaker-port before the programme is built)
     FADE_MS = 0                      # picture fades OFF by default: see docs/release/dec18-audit.md (F-06)
     clean = False                    # "Clean picture": no overlay at all (logo, cards, credits), set by the operator
 
@@ -788,6 +796,9 @@ class Programme:
         # A latched stop drops all data at the output. Gate II replaces this
         # with tearing down the destination connection and blocking reconnect.
         self.gate.set_property("drop", state.output is Output.STOPPED_LATCHED)
+        spk = self.pipeline.get_by_name("spkmute") if self.SPEAKER else None
+        if spk is not None:
+            spk.set_property("mute", state.output is Output.STOPPED_LATCHED)    # Stop silences the room too
 
     def start(self):
         self.pipeline.set_state(Gst.State.PLAYING)
@@ -1071,6 +1082,7 @@ class Worker:
     # Level-based silence detection (with a longer, configurable threshold) is Gate II.
     STALE_VIDEO_S = 2.0
     CONFIG: dict = {}
+    SPEAKER = None                   # SpeakerFeed, when configured
     FROZEN_S = 20.0          # a live picture unchanged this long while on air is treated as frozen
     DEAD_AIR_S = 30.0        # programme sound below DEAD_AIR_DB this long raises an alert (no automatic action)
     DEAD_AIR_DB = -55.0
@@ -2126,6 +2138,8 @@ class Worker:
         return {
             "engine": st,
             "config": self.CONFIG,
+            "speaker": ({**self.SPEAKER.status(), "muted": self.engine.state.output is Output.STOPPED_LATCHED}
+                        if self.SPEAKER is not None else None),
             "programme": {
                 "uptime_s": round(now - self.programme.started, 1),
                 "frames": self.programme.frames,
@@ -2290,6 +2304,8 @@ class Worker:
                 r.state = "stopped"            # latched stop survives restarts: no connection until RESUME / on
             else:
                 GLib.idle_add(r.start)
+        if self.SPEAKER is not None:
+            self.SPEAKER.start()
         if self.signal is not None and os.environ.get("CLUB66_SIGNAL_DRIVER", "1") != "0":
             self.signal.start()
         if self.state_dir and (self.state_dir / "clean-picture").exists():
@@ -2713,6 +2729,11 @@ def main(argv=None):
                    help="where artist names are kept between restarts ('' = nowhere)")
     p.add_argument("--fade-ms", type=int, default=int(os.environ.get("CLUB66_FADE_MS", "0")),
                    help="picture fade through black on ordinary source changes, ms (0 = cut, the default until the fade defect F-06 is fixed); emergencies always cut")
+    p.add_argument("--speaker-port", type=int, default=int(os.environ.get("CLUB66_SPEAKER_PORT", "0")),
+                   help="speaker feed: private SRT listener port for CLUB66's own speakers (0 = off); passphrase from "
+                        "CLUB66_SPEAKER_PASSPHRASE")
+    p.add_argument("--speaker-kbps", type=int, default=int(os.environ.get("CLUB66_SPEAKER_KBPS", "320")),
+                   help="speaker feed Opus bitrate, kb/s (64-510)")
     p.add_argument("--extra-output-label", action="append", default=[], metavar="LABEL",
                    help="label for CLUB66_OUTPUT_2, _3 (default from the address, e.g. Mixcloud)")
     args = p.parse_args(argv)
@@ -2758,12 +2779,23 @@ def main(argv=None):
     visuals = Path(args.visuals) if args.visuals else (assets / "visuals" / "library.json" if assets else None)
     Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
     Programme.FADE_MS = max(0, min(3000, args.fade_ms))
+    speaker = None
+    if args.speaker_port:
+        from .speaker import SpeakerFeed
+        try:
+            speaker = SpeakerFeed(SPEAKER_CHANNEL, args.speaker_port, os.environ.get("CLUB66_SPEAKER_PASSPHRASE", ""),
+                                  kbps=args.speaker_kbps)
+        except ValueError as e:
+            raise SystemExit(f"speaker feed: {e} (set CLUB66_SPEAKER_PASSPHRASE)")
+        Programme.SPEAKER = True
+    Worker.SPEAKER = speaker
     # Effective settings and the running commit, reported in /state so rehearsals and soaks verify them, not defaults.
     from .revision import running_revision
     rev = running_revision()
     Worker.CONFIG = {"revision": rev, "fade_ms": Programme.FADE_MS, "delay_s": max(0.0, args.delay_seconds),
                      "video_kbps": args.video_kbps, "audio_kbps": args.audio_kbps, "srt_latency_ms": args.srt_latency_ms,
-                     "preset": args.preset, "bandwidth_test": os.environ.get("TWITCH_BANDWIDTH_TEST", "1") != "0"}
+                     "preset": args.preset, "bandwidth_test": os.environ.get("TWITCH_BANDWIDTH_TEST", "1") != "0",
+                     "speaker_port": args.speaker_port or None}
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),

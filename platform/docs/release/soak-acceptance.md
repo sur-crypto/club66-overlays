@@ -15,7 +15,7 @@ Approval rests on: the soak runs on the show-size engine server at the release c
 - Show settings: preset `veryfast`, video 4500 / audio 256 kbps, safety delay 15 s, SRT latency 1500 ms,
   `CLUB66_FADE_MS=0`, Chromatic Signal present, visual library loaded.
 - Load: four synthetic live SRT inputs (two artists, two VJs: the show's worst case) sending for the whole 8 h, the
-  archive recording on; two recorded sets; the show-like command cycle of
+  archive recording on; the speaker feed on with a receiver connected throughout (a feed restart counts against S1); two recorded sets; the show-like command cycle of
   `tools/soak_check.py` every 10 s (takes, preview, cards, graphics, visual cues and skips).
 - Output: the programme streamed to a local RTMP receiver on the same server, recorded in hourly segments (exercises
   the network relay and gives the recording for A/V checks). No public destination.

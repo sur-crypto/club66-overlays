@@ -399,6 +399,7 @@
       <div class="sec-head"><span class="label">Destinations</span></div>
       <div class="sec-body stack">
         <div id="dest-list"></div>
+        <div class="dest" id="spk-row" hidden><div class="hd"><span class="nm">Speaker feed</span><span class="st" id="spk-st" role="status"></span></div></div>
         <p class="hint">Each destination connects and reconnects on its own. Switching one off (two presses) leaves the others on air and stays off after a restart. Stop all output stops every one.</p>
       </div>
     </section>
@@ -681,7 +682,17 @@ function destState(o, stopped) {
   return ['Connecting', ''];
 }
 function renderDests(outs, stopped) {
-  $('dests').hidden = !outs.length;
+  const sp = S.speaker;
+  $('dests').hidden = !outs.length && !sp;
+  $('spk-row').hidden = !sp;
+  if (sp) {
+    const st = $('spk-st');
+    st.textContent = !sp.running ? 'Not running' + (sp.last_error ? ': ' + sp.last_error : '')
+      : sp.muted ? 'Muted (output stopped)'
+      : sp.listeners ? `${sp.listeners} receiver${sp.listeners > 1 ? 's' : ''} · Opus ${sp.kbps} kb/s` : 'Waiting for the room to connect';
+    st.className = 'st ' + (!sp.running ? 'bad' : sp.listeners && !sp.muted ? 'ok' : '');
+    st.title = 'Private programme audio for CLUB66\'s own speakers, ahead of the broadcast delay';
+  }
   const list = $('dest-list');
   if (list.dataset.ids !== outs.map(o => o.id).join()) {
     list.dataset.ids = outs.map(o => o.id).join();

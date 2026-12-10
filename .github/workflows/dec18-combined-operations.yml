@@ -98,6 +98,8 @@ jobs:
       - name: Existing linked programme timeline check (synthetic local rehearsal)
         run: |
           sudo env PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/c66-browsers" /usr/bin/python3 platform/tools/timeline_check.py "$RUNNER_TEMP/timeline" --pilot-rehearsal
+      - name: Speaker feed end to end (private programme audio for CLUB66's own speakers)
+        run: sudo /usr/bin/python3 platform/engine/tools/speaker_check.py "$RUNNER_TEMP/speaker"
       - name: Verify locally encoded recorded programme
         if: always()
         run: |
