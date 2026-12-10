@@ -14,7 +14,8 @@ Approval rests on: the soak runs on the show-size engine server at the release c
   (the soak runs its own engine instance on the same server).
 - Show settings: preset `veryfast`, video 4500 / audio 256 kbps, safety delay 15 s, SRT latency 1500 ms,
   `CLUB66_FADE_MS=0`, Chromatic Signal present, visual library loaded.
-- Load: one synthetic live SRT input sending for the whole 8 h; two recorded sets; the show-like command cycle of
+- Load: four synthetic live SRT inputs (two artists, two VJs: the show's worst case) sending for the whole 8 h, the
+  archive recording on; two recorded sets; the show-like command cycle of
   `tools/soak_check.py` every 10 s (takes, preview, cards, graphics, visual cues and skips).
 - Output: the programme streamed to a local RTMP receiver on the same server, recorded in hourly segments (exercises
   the network relay and gives the recording for A/V checks). No public destination.
@@ -28,7 +29,7 @@ Approval rests on: the soak runs on the show-size engine server at the release c
 | S1 | Process continuity | 0 crashes, restarts, fatal errors; engine alive at 8 h |
 | S2 | Safety and commands | 0 safety-control violations; 0 command refusals other than expected ones (as in soak_check) |
 | S3 | Frame rate | ≥ 29.0 fps in ≥ 99 % of samples; never below 25 fps for more than 2 consecutive samples (20 s) |
-| S4 | Host CPU | p95 ≤ 70 % of the server's capacity |
+| S4 | Engine CPU | engine process p95 ≤ 70 % of the server's vCPUs (the soak's own senders and receiver are excluded: they do not exist on show day; host total is reported alongside) |
 | S5 | Host memory | peak used ≤ 80 % of RAM |
 | S6 | Engine memory trend | after 30 min warm-up: linear trend ≤ 250 MB/h, and RSS projected to 12 h ≤ 50 % of RAM |
 | S7 | Leaks other than memory | open files and threads grow by ≤ 8 over the run |

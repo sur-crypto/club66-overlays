@@ -252,9 +252,14 @@ good = sum(1 for f in fps if f >= 29.0) / len(fps) if fps else None
 verdict("S3", ">= 29 fps in >= 99 % of samples; < 25 fps never more than 2 samples running",
         {"share_29": round(good, 4), "min": min(fps), "longest_below_25": low_runs} if fps else None,
         bool(fps) and good >= 0.99 and low_runs <= 2)
-cpus = sorted(s["host_cpu_pct"] for s in samples[1:])
-p95 = cpus[int(0.95 * (len(cpus) - 1))] if cpus else None
-verdict("S4", "host CPU p95 <= 70 %", p95, p95 is not None and p95 <= 70)
+# S4 measures the engine: the soak's own SRT senders and receiver run on this host but do not exist on show day.
+ncpu = os.cpu_count() or 1
+eng_pct = sorted(100 * s["engine_cpu"] / ncpu for s in samples[1:] if s["engine_cpu"] is not None)
+host = sorted(s["host_cpu_pct"] for s in samples[1:])
+p95 = eng_pct[int(0.95 * (len(eng_pct) - 1))] if eng_pct else None
+verdict("S4", "engine CPU p95 <= 70 % of the server's vCPUs (host total reported)",
+        {"engine_p95_pct": round(p95, 1), "vcpus": ncpu, "host_p95_pct": host[int(0.95 * (len(host) - 1))]} if eng_pct else None,
+        p95 is not None and p95 <= 70)
 mem_peak = max((s["host_mem_pct"] for s in samples), default=None)
 verdict("S5", "host memory peak <= 80 %", mem_peak, mem_peak is not None and mem_peak <= 80)
 if warm and len(warm) > 10:
@@ -299,9 +304,10 @@ verdict("S11", ">= 20 % storage free and room for an 8-hour archive (~17 GB)",
 cfg_ok = (configs and final_config and len(configs) == 1 and configs[0] == final_config and final_config.get("fade_ms") == 0
           and final_config.get("revision"))
 verdict("S12", "effective fade 0 and the same revision and settings at start and end",
-        {"start": configs[0] if configs else None, "end": final_config}, bool(cfg_ok))
+        {"start": configs[0], "end": final_config} if configs and final_config else None, bool(cfg_ok))
 
-lines = [f"SOAK {MINUTES:g} min, preset {PRESET}, {step} commands, {len(samples)} samples, {len(segments)} segments"]
+minutes = round(samples[-1]["t"] / 60) if samples else 0
+lines = [f"SOAK {minutes} min{' (analysed from saved data)' if ANALYSE_ONLY else ''}, preset {PRESET}, {step} commands, {len(samples)} samples, {len(segments)} segments"]
 lines += [f"{v:<7} {sid:<4} {name}  [{json.dumps(val, default=str)[:400]}]" for sid, v, name, val in results]
 overall = "ALL PASS" if all(v == "PASS" for _, v, _, _ in results) else "NOT ACCEPTED"
 lines.append(overall)

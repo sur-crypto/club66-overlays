@@ -56,8 +56,14 @@ why the worst case is close for 8 vCPU. E2 machines can run on varying CPU platf
 management, while N2 gives consistent per-core performance, which matters more for real-time encoding than the
 price difference.
 
+Full-load functional check (four live inputs, archive on, 3 minutes, same container): every measure produced; the
+engine received only about 2.7 cores because the four test senders took about 0.6 core each, and frame rate collapsed
+(29+ fps in 6 % of samples). The engine's unconstrained full-load demand cannot be measured on a 4-vCPU machine.
+
 ## 4. Recommendation
 
+0. **Sizing runs first:** 30 minutes at full load (`tools/soak_check.py <dir> 30`) on n2-standard-8, and on
+   n2-standard-16 if S3 or S4 fails or engine CPU p95 is above 60 %. Each costs well under $1.
 1. **n2-standard-8 (8 vCPU / 32 GB) as the show configuration**, provided the 8-hour soak passes S1–S12 with the
    full show load (two live inputs, two VJ inputs, archive on). If S3 or S4 fails, or CPU p95 is above 60 % (keeping
    a margin for real artists' higher-motion video), move to **n2-standard-16** and re-run the soak.
