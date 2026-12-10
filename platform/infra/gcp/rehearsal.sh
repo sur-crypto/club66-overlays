@@ -138,6 +138,7 @@ step_preflight() {
   fi
   out=$(onsh $SYNC <<'EOF'
 set -euo pipefail
+exec 2>&1; trap 'echo "  failed on the server: $BASH_COMMAND (line $LINENO)"' ERR
 systemctl start club66-sync-backup
 f=$(ls -t /var/backups/club66-*.sql.gz | head -1)
 age=$(( $(date +%s) - $(date -r "$f" +%s) )); [ $age -lt 900 ] || { echo "  backup: newest file is ${age}s old, not fresh"; exit 1; }
@@ -145,8 +146,8 @@ echo "  backup: $f $(stat -c %s "$f") bytes $(date -u -r "$f" +%FT%TZ)"
 gzip -t "$f"; echo "  backup gzip integrity: ok"
 zcat "$f" | tail -5 | grep -q "PostgreSQL database dump complete" || { echo "  backup: dump-complete marker MISSING"; exit 1; }
 echo "  backup dump-complete marker: ok; sha256 $(sha256sum "$f" | cut -c1-64)"
-. /etc/club66/sync.env
-if [ -n "${SYNC_BACKUP_BUCKET:-}" ]; then
+SYNC_BACKUP_BUCKET=$(sed -n 's/^SYNC_BACKUP_BUCKET=//p' /etc/club66/sync.env | tail -1 | tr -d "\"' ")
+if [ -n "$SYNC_BACKUP_BUCKET" ]; then
   gcloud storage ls "gs://$SYNC_BACKUP_BUCKET/$(basename "$f")" >/dev/null && echo "  backup off-server copy: ok (gs://$SYNC_BACKUP_BUCKET)" \
     || { echo "  backup off-server copy: MISSING"; exit 1; }
 else echo "  backup off-server copy: no bucket configured"; fi
@@ -197,6 +198,7 @@ step_settings() {
   local out
   out=$(onsh $ENGINE "DELAY_S=$DELAY_S" <<'EOF'
 set -euo pipefail
+exec 2>&1; trap 'echo "  failed on the server: $BASH_COMMAND (line $LINENO)"' ERR
 f=/etc/club66/engine.env
 [ -f $f.pre-rehearsal ] || cp -p $f $f.pre-rehearsal
 setv() { if grep -q "^$1=" $f; then sed -i "s|^$1=.*|$1=$2|" $f; else echo "$1=$2" >> $f; fi; }
@@ -251,6 +253,7 @@ job_state() { on $ENGINE "if systemctl is-active -q c66-$1; then echo running; e
 start_job() {   # name kind minutes warmup
   onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA NAME=$1 KIND=$2 MINS=${3:-0} WARM=${4:-0}" <<'EOF'
 set -euo pipefail
+exec 2>&1; trap 'echo "  failed on the server: $BASH_COMMAND (line $LINENO)"' ERR
 if [ "$(git -C /var/tmp/c66-tools rev-parse HEAD 2>/dev/null)" != "$TOOLS" ]; then
   git -C /opt/club66 fetch -q origin "$TOOLS"
   rm -rf /var/tmp/c66-tools; git -C /opt/club66 worktree prune
