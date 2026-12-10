@@ -232,3 +232,27 @@ Budget note: the projection for n2-standard-16 through the show (28 more engine 
 egress) is about $32 on top of what has been spent (about $2 so far, estimated): close to the $35 limit. The script
 stops before escalating if the reconciled projection exceeds the budget or credit. Parking the engine server whenever it
 is idle keeps the margin; it has been streaming the bandwidth test since 18:31.
+
+## 12. Independent review status, PR #16 at 4ee9651 — Sophia Weiss, 10 December (Director-supplied)
+
+Disposition: **HOLD**, pending the verbatim diff and exact-head CI evidence in Drive (the reviewer cannot read GitHub).
+Supplied the same evening: Drive file "CLUB66 — PR 16 — 4ee9651 verbatim diff and exact-head CI evidence
+(Engineering)", `137vq4c9vqSxMWxRxcIXxn87NG-EQfL1f`, 54,671 bytes, SHA-256
+`09e7ff21b6f494ab8afd653bc41221d0bc489a80434463993d2e0b0e65b9e53c`. It contains the CI run
+48656857660 (workflow_dispatch at 4ee9651: control-tests 137 passed, portal-regression 76 passed,
+recorded-programme-rehearsal ALL PASS ×3), the exact test commands and output, the scope check (0 deployed files differ
+from e4073fe), and the full unified diff f82a9f9..4ee9651.
+
+Rulings:
+- **Off-server archival: UNBLOCKED.** Per-file upload with GCS MD5 verification or a single tar with SHA-256 are both
+  accepted, provided every file of `/var/tmp/n2-standard-8-baseline-20261210T205649Z` and its `SHA256SUMS`
+  (`fa3a92ae…addd90`) are uploaded intact, no unredacted settings or secrets are included, verification passes, and
+  the gs:// URI, byte count and manifest digest are logged in CLUB66-ENG-PR16-2026-V1. `rehearsal.sh archive`
+  meets these: screening first, per-file size and MD5 verification, `SHA256SUMS` uploaded with the folder.
+  Object versioning on the bucket recommended, non-blocking.
+- **Budget scope: Director to confirm.** December 1–10 project gross is $11.76 ($0 net after credits). The question is
+  whether the $35 cap covers spend since the 10 December authorization (engineering's reconciliation: about $2 so far,
+  about $34 projected through the show on n2-standard-16) or total December gross ($11.76 + the remaining plan
+  would exceed $35). Either way the engine server is parked after sizing and after the soak.
+- **Gates:** PR #16 acceptance HOLD until review of the Drive evidence; n2-standard-16 resize HOLD pending archival
+  confirmation, 4ee9651 clearance and the budget-scope decision; 8-hour soak and production release HOLD, unchanged.
