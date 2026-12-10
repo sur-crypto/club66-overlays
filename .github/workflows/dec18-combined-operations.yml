@@ -1,7 +1,8 @@
 name: December 18 combined operations candidate
 on:
+  workflow_dispatch:
   push:
-    branches: [feature/dec18-combined-operations-candidate]
+    branches: [feature/dec18-combined-operations-candidate, claude/club66-broadcast-platform-npwhhj]
   pull_request:
     branches: [test/ops-standby-output-evidence]
 permissions:

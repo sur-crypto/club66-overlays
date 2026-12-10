@@ -57,9 +57,36 @@ def engine_proc(log):
                             stdout=open(WORK / f"{log}.log", "w"), stderr=subprocess.STDOUT)
 
 
+LATE_S = 1.0     # a checkpoint reached later than this tests a different moment of the schedule: that is a failure
+
+
 def at(t0, s):
-    """Sleep until t0 + s."""
-    time.sleep(max(0, t0 + s - time.time()))
+    """Sleep until t0 + s. If the harness is already past that time (a slow step before it), say so as a FAIL:
+    the checks that follow would otherwise test a later slot than the one they name."""
+    late = time.time() - (t0 + s)
+    if late > LATE_S:
+        check(f"harness on time at t0+{s}s", False, f"ran {late:.1f} s late (harness): the following checks see a later slot")
+    time.sleep(max(0, -late))
+
+
+def clock_probe(*args):
+    """Master Control's programme clock as an operator sees it (Chromium via Node). An empty result prints why."""
+    started = time.time()
+    r = subprocess.run(["node", str(ROOT / "tools" / "console_clock.cjs"), *args], capture_output=True, text=True, timeout=60)
+    if not r.stdout.strip():
+        print(f"  clock probe produced no result after {time.time() - started:.1f} s (exit {r.returncode}): "
+              f"{r.stderr.strip()[-600:] or 'no error output'}", flush=True)
+        return {}
+    return json.loads(r.stdout)
+
+
+def warm_browser():
+    """Start Chromium once before the timed schedule: its first launch on a cold runner can take 30 s."""
+    started = time.time()
+    r = subprocess.run(["node", "-e", "require('playwright').chromium.launch().then(b => b.close())"],
+                       cwd=ROOT / "tools", capture_output=True, text=True, timeout=180)
+    print(f"  browser warm-up {time.time() - started:.1f} s (exit {r.returncode})"
+          + (f": {r.stderr.strip()[-300:]}" if r.returncode else ""), flush=True)
 
 
 media("a", "0x20a040", 440)
@@ -98,6 +125,7 @@ try:
         except Exception:
             pass
         time.sleep(0.5)
+    warm_browser()
     t0 = time.time() + 2
     with psycopg.connect(DSN, autocommit=True) as c:
         ev = c.execute("SELECT id FROM event LIMIT 1").fetchone()[0]
@@ -123,8 +151,7 @@ try:
           == ("file:a", "visual:player", "curated", "calm"), (e["audio_bus"], e["video_bus"], e["visual_mode"]))
     check("the card credits the booked VJ while their visuals are on air", get(E + "/state")["visual_credit"] == "Lumen",
           get(E + "/state")["visual_credit"])
-    clock = json.loads(subprocess.run(["node", str(ROOT / "tools" / "console_clock.cjs"), E + "/", str(WORK / "clock.png")],
-                                      capture_output=True, text=True, timeout=60).stdout or "{}")
+    clock = clock_probe(E + "/", str(WORK / "clock.png"))
     check("Master Control clock: both lanes, current and next, from the engine's schedule",
           clock.get("blocks") == 4 and clock.get("current_blocks") == 2 and clock.get("playhead") and not clock.get("errors")
           and clock["music"].startswith("Artist A") and clock["visual"].startswith("VJ Calm") and "Artist B" in clock["music_next"], clock)
@@ -140,8 +167,7 @@ try:
     cmd("set_mode", "manual")
     at(t0, 33)
     e = st()
-    clock = json.loads(subprocess.run(["node", str(ROOT / "tools" / "console_clock.cjs"), E + "/"], capture_output=True,
-                                      text=True, timeout=60).stdout or "{}")
+    clock = clock_probe(E + "/")
     check("Master Control clock says the visual lane is held, in words", "HELD: engine in Manual" in clock.get("visual", ""), clock.get("visual"))
     check("manual lock: the visual boundary is not applied", e["video_bus"] == "file:b" and
           get(E + "/state")["timeline"]["visual"]["held"] == "engine in Manual", e["video_bus"])
