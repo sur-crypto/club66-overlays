@@ -384,7 +384,7 @@ auth, rates, prev, status_now, plan_type, budget, remain, egress, logfile, credi
 r = json.loads(rates); hourly, pd = r["hourly"], r["pd"]
 t = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
 now = datetime.now(timezone.utc); t0 = t(auth)
-ev = {}
+ev, types = {}, {}
 for e in json.load(open(logfile)):
     pp = e.get("protoPayload", {}); m = pp.get("methodName", "").rsplit(".", 1)[-1]
     op = (e.get("operation") or {}).get("id") or e.get("insertId")
@@ -392,13 +392,15 @@ for e in json.load(open(logfile)):
         continue
     when = t(e["timestamp"])
     key = (m, op)
+    if (pp.get("request") or {}).get("machineType"):        # only on the operation's first log entry
+        types[key] = pp["request"]["machineType"].rsplit("/", 1)[-1]
     if key not in ev or ((e.get("operation") or {}).get("last") and when > ev[key][0]):
-        ev[key] = (when, m, pp)
+        ev[key] = (when, m, key)
 events = sorted(ev.values(), key=lambda x: x[0])
 mtype, running, since, hours, egress_h = prev or "e2-standard-4", False, None, {}, 0.0
-for when, m, pp in events:
+for when, m, key in events:
     if m == "setMachineType":
-        mtype = (pp.get("request") or {}).get("machineType", "").rsplit("/", 1)[-1] or mtype
+        mtype = types.get(key, mtype)
         print(f"  {when:%m-%d %H:%M}Z machine type -> {mtype}")
     elif m == "start" and not running:
         running, since = True, when; print(f"  {when:%m-%d %H:%M}Z started ({mtype})")
