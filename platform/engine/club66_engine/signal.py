@@ -95,8 +95,10 @@ def signal_description(sinks: str) -> str:
 class Driver:
     """Pushes frames into the source's appsrc at 30 fps from its own thread (never the main loop)."""
 
-    def __init__(self, source, level=lambda: None):
-        self.source, self.level = source, level
+    IDLE_FPS = 2          # not on air, on preview or fading in: just enough for its thumbnail
+
+    def __init__(self, source, level=lambda: None, active=lambda: True):
+        self.source, self.level, self.active = source, level, active
         self.field = Field()
         self.env = Envelope()
         self._stop = threading.Event()
@@ -116,9 +118,12 @@ class Driver:
     def _run(self):
         from gi.repository import Gst
         t0 = last = time.monotonic()
-        period = 1.0 / FPS
         while not self._stop.is_set():
             now = time.monotonic()
+            try:
+                period = 1.0 / (FPS if self.active() else self.IDLE_FPS)
+            except Exception:
+                period = 1.0 / FPS
             env = self.env.update(self.level(), now - last)
             last = now
             a = time.perf_counter()
