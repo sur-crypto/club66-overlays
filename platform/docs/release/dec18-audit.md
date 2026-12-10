@@ -256,3 +256,9 @@ Rulings:
   would exceed $35). Either way the engine server is parked after sizing and after the soak.
 - **Gates:** PR #16 acceptance HOLD until review of the Drive evidence; n2-standard-16 resize HOLD pending archival
   confirmation, 4ee9651 clearance and the budget-scope decision; 8-hour soak and production release HOLD, unchanged.
+
+**Director decision, 10 December (budget scope):** the infrastructure budget is **$50 per show**, counted from that
+show's authorization (for 18 December: from 2026-12-10T18:18Z) through the show. Engineering's reconciliation for this
+show: about $2 spent, about $34 projected through the show on n2-standard-16, so within the limit. `rehearsal.sh` keeps its
+stricter $35 stop at 4ee9651 (unchanged under review); if a projection falls between $35 and $50, the operator gets a
+one-line override rather than a change to the reviewed script. The engine server is still parked when idle.
