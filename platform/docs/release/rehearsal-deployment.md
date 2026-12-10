@@ -38,9 +38,12 @@ is the deployment record.
 2. Engine (start the server first if stopped):
    `gcloud compute ssh club66-engine --zone=us-west1-b --command="sudo bash /opt/club66/platform/infra/gcp/install.sh SHA && sudo systemctl daemon-reload && sudo systemctl restart club66-engine"`
    Expect: `Installed <first 7 of SHA> on SHA`.
-3. Verify the effective configuration, not the defaults: `c66 state` shows output `on`, about 30 fps,
-   `killed_sources: []`, destination `Twitch · bandwidth test`; `c66 dests` shows Twitch only (Mixcloud off);
-   `systemctl show club66-engine -p Environment` and `/etc/club66/engine.env` show `CLUB66_FADE_MS=0`.
+3. Verify the effective configuration, not the defaults. `c66 state` must show:
+   - `config.revision` equal to the full `SHA`, `config.fade_ms` 0, `config.bandwidth_test` true, `config.delay_s` as
+     approved, `config.video_kbps` 4500, `config.audio_kbps` 256, `config.srt_latency_ms` 1500;
+   - output `on`, about 30 fps, `killed_sources: []`, destination `Twitch · bandwidth test`.
+   `c66 dests` shows Twitch only (Mixcloud off). The portal's revision: `git -C /opt/club66 rev-parse HEAD` on
+   `club66-sync` equals `SHA`.
 4. Rehearsal event: in Event Studio, an event titled `REHEARSAL — not public`, never approved or published,
    registration unpublished; synthetic media only. Withdraw it after the rehearsal (the record stays for evidence).
 
