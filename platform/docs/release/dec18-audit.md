@@ -214,3 +214,21 @@ delay_check pass.
    a clean checkout of e4073fe, 10 December: `live_check` exit 0, `timeline_check --pilot-rehearsal` exit 0 (ALL PASS),
    `ux_console_check` exit 0 (ALL PASS). The other five (gate1, delay, output, multi-output, speaker) run on the
    rehearsal server itself in `rehearsal.sh go`, each with its exit code in the evidence summary.
+
+## 11. C66-Q-002-REHEARSAL status — 10 December, evening
+
+| Item | Owner | Status |
+|---|---|---|
+| Rollback revisions recorded (portal `42f67495…`; engine read before deploy), portal backup fresh and complete, restore test, off-server copy checked from Cloud Shell | Eron (ran) / Adrian | done |
+| Engine server n2-standard-8, 100 GB disk; e4073fe deployed and verified (portal and engine; bandwidth test; fades off) | Eron (ran) / Adrian | done |
+| Precursor checks on n2-standard-8 (gate1, delay, output, multi-output, speaker) | Eron (ran) | 5/5 exit 0 |
+| n2-standard-8 sizing | — | 10/12: S3 genuine CPU shortfall; S10 verifier artefact (Marcus isolated it) |
+| Original sizing evidence preserved and SHA-256 verified (`/var/tmp/n2-standard-8-baseline-20261210T205649Z`, 2.3 GB, screening NO_MATCHES) | Marcus | done; off-server upload outstanding |
+| PR #16 S10 correction: max PTS/DTS gaps within and across segments, 1 s limit, strict ms decode, invalid timestamps never pass; 19 regression tests; rehearsal.sh evidence handling and 12/12 gate | Adrian | commit 4ee9651 on f82a9f9; awaiting push approval, then Sophia |
+| F-11 (duplicate DTS under load) | Adrian | **closed**: the 30-minute dry run reanalysed with the corrected verifier gives S10 PASS (0.17 s max gap, 0.064 s boundary steps, strict decode clean). It was the same rounding artefact. |
+| Reanalyse original sizing on a copy; archive evidence off-server; reconcile spend; escalate to n2-standard-16; repeat checks and sizing (12/12); soak | Eron runs `rehearsal.sh`; Adrian reviews | after Sophia's review of PR #16 |
+
+Budget note: the projection for n2-standard-16 through the show (28 more engine hours, disk to 31 December, rehearsal
+egress) is about $32 on top of what has been spent (about $2 so far, estimated): close to the $35 limit. The script
+stops before escalating if the reconciled projection exceeds the budget or credit. Parking the engine server whenever it
+is idle keeps the margin; it has been streaming the bandwidth test since 18:31.
