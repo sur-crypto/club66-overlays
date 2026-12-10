@@ -210,3 +210,7 @@ delay_check pass.
 2. **The deployment procedure named an E2 server.** `rehearsal-deployment.md` P5 now specifies n2-standard-8 with the
    100 GB disk, the stop/resize/start steps, the escalation rule to n2-standard-16 and rollback, matching
    `show-server-sizing.md` and Eron's approved direction. Documentation only; the candidate is unchanged.
+3. **Precursor checks that the show server cannot run** (they need a database or a browser) were run by engineering on
+   a clean checkout of e4073fe, 10 December: `live_check` exit 0, `timeline_check --pilot-rehearsal` exit 0 (ALL PASS),
+   `ux_console_check` exit 0 (ALL PASS). The other five (gate1, delay, output, multi-output, speaker) run on the
+   rehearsal server itself in `rehearsal.sh go`, each with its exit code in the evidence summary.
