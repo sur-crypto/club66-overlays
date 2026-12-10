@@ -51,6 +51,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - name: Confirm current operations base and candidate head
+        if: github.event_name == 'pull_request'
         env:
           EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -78,6 +79,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - name: Verify exact combined revision
+        if: github.event_name == 'pull_request'
         env:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
