@@ -139,3 +139,29 @@ Director decisions (A-11): D-01 standby semantics; D-02 candidate approval after
 pinned-SHA deployment (`rehearsal-deployment.md` §5); D-04 runbook wording; D-05 current deployed revisions (P1);
 D-06 written rehearsal authorization naming the SHA, including deploying it to the live portal; D-07 show-size engine
 server (cost); D-08 Mixcloud in or out for 18 December; D-09 the S6 soak criterion.
+
+## 7. Release candidate for independent review — 10 December
+
+**Candidate: `9fb75e8dfca82b588c2056ce756075dee86bfa7e`** (branch `claude/club66-broadcast-platform-npwhhj`; contains PR #14 at ac3eb94 in full).
+
+Changes since the accepted code 9db8b8e: engine reports its running commit and effective settings in `/state`
+(`config`, with `revision.py` and tests); `timeline_check.py` harness fix (A-8, F-10); soak instrument
+(`soak_check.py`, A-9); one CI workflow running every job on push and manual runs (the four per-stack workflows it
+supersedes removed); release documents. No change to playout, switching, safety controls, portal or database.
+
+| Evidence on `9fb75e8dfca82b588c2056ce756075dee86bfa7e` | Result |
+|---|---|
+| CI, three consecutive full runs | 48513538094, 48513572084, 48513576002: control 118 tests, portal 76 tests, recorded + timeline rehearsal ALL PASS |
+| gate1, delay_check, ux_console_check, output_check (development environment) | all pass |
+| A-8 guard | 20 s injected before the first clock check fails with "ran 16.4 s late (harness)" |
+| Soak instrument | 30-min dry run and 4-input functional run: all S1–S12 measures produced (results in `show-server-sizing.md`) |
+
+Corrections to earlier evidence: earlier "green" push and manual runs on this branch had skipped the portal and
+rehearsal jobs (pull-request-only conditions); fixed in 853fd6f/36227ac and re-proven above.
+
+New findings: **F-11** duplicate video timestamps in the encoded output under CPU saturation (none with headroom),
+guarded on the show server by S4 and caught by S10. **F-12** engine disk 30 GB cannot hold an 8-hour archive (≈17 GB);
+resize to 100 GB (`show-server-sizing.md`).
+
+Not yet evidenced (blocking go-live, not this review): show-server sizing runs and the 8-hour soak; rehearsal R01–R12
+on the deployed candidate; current deployed revisions (D-05).
