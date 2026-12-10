@@ -588,6 +588,7 @@ class Programme:
             # programme video stays in time with audio whatever else is loaded.
             # It is 16x16: only its clock matters, so it costs next to nothing to blend.
             f"videotestsrc is-live=true pattern=black ! video/x-raw,format=AYUV,width=16,height=16,framerate={FPS}/1 ! comp.sink_0 "
+
             f"compositor name=comp background=black ! videoconvert ! {VIDEO_CAPS},format=I420 ! tee name=pt "
             f"pt. ! queue ! identity name=ftap ! "
             f"x264enc name=enc bitrate={video_kbps} speed-preset={preset} tune=zerolatency key-int-max={FPS * 2} "
@@ -612,6 +613,18 @@ class Programme:
         # Explicit stacking: base 0, programme 1, graphics 2.. (default order follows pad creation).
         for z in range(2 + len(graphics)):
             comp.get_static_pad(f"sink_{z}").set_property("zorder", z)
+        # Picture fades: the programme layer's opacity, animated by GStreamer itself (no per-frame Python).
+        gi.require_version("GstController", "1.0")
+        from gi.repository import GstController
+        self.ppad = comp.get_static_pad("sink_1")
+        self._acs = GstController.InterpolationControlSource()
+        self._acs.set_property("mode", GstController.InterpolationMode.LINEAR)
+        self.ppad.add_control_binding(GstController.DirectControlBinding.new(self.ppad, "alpha", self._acs))
+        self._acs.set(0, 1.0)
+        self._fading_to = None
+        self.fade_ms = self.FADE_MS          # picture crossfade on ordinary changes; 0 = always cut
+        self._vcur = None
+        self._fade_id = None
         for k, g in enumerate(graphics):
             g.pad = comp.get_static_pad(f"sink_{2 + k}")
             g.pad.set_property("xpos", g.x)
@@ -712,11 +725,52 @@ class Programme:
         GLib.timeout_add(10, down)
 
     next_ready = False               # set by the worker when a "Next set" card is drawn
+    FADE_MS = 0                      # picture fades OFF by default: see docs/release/dec18-audit.md (F-06)
     clean = False                    # "Clean picture": no overlay at all (logo, cards, credits), set by the operator
+
+    def _running_time(self) -> int:
+        clock = self.pipeline.get_clock()
+        return (clock.get_time() - self.pipeline.get_base_time()) if clock else 0
+
+    def _switch_video(self, state) -> None:
+        """Cut, or fade through black over fade_ms (half out, switch, half in). Emergency and protective changes
+        always cut: the safe slate, a stopped output, an emergency state, the first picture. A change during a fade
+        finishes it at once."""
+        target = state.video_bus
+        if target == self._vcur:
+            return
+        if self._fade_id is not None:
+            GLib.source_remove(self._fade_id)
+            self._fade_id = None
+        instant = (not self.fade_ms or self._vcur is None or target == SAFE_VIDEO or state.output is not Output.ON
+                   or getattr(state, "emergency", False))
+        self._vcur = target
+        now = self._running_time()
+        self._acs.unset_all()
+        if instant:
+            self._acs.set(now, 1.0)
+            self.vsel.set_property("active-pad", self.vpads[target])
+            self._fading_to = None
+            return
+        half = self.fade_ms * Gst.MSECOND // 2
+        self._fading_to = target
+        self._acs.set(now, 1.0)
+        self._acs.set(now + half, 0.0)                     # out...
+
+        def switch():
+            self.vsel.set_property("active-pad", self.vpads[target])
+            t = self._running_time()
+            self._acs.unset_all()
+            self._acs.set(t, 0.0)
+            self._acs.set(t + half, 1.0)                   # ...and in on the new picture
+            self._fade_id = None
+            self._fading_to = None
+            return False
+        self._fade_id = GLib.timeout_add(max(1, self.fade_ms // 2), switch)
 
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
-        self.vsel.set_property("active-pad", self.vpads[state.video_bus])
+        self._switch_video(state)
         self._switch_audio(state.audio_bus, immediate=state.output is not Output.ON)
         # Graphics never sit on the safe slate or on full-screen station screens.
         over_programme = (state.output is Output.ON and state.video_bus != SAFE_VIDEO
@@ -1067,7 +1121,9 @@ class Worker:
             def level():
                 lv = self.programme.level_db
                 return max(lv) if lv else None
-            self.signal = Driver(self.sources[SIGNAL], level)
+            sig_src = self.sources[SIGNAL]
+            self.signal = Driver(sig_src, level, active=lambda: (self.engine.state.video_bus == SIGNAL or sig_src.on_preview
+                                                                 or getattr(self.programme, "_fading_to", None) == SIGNAL))
             try:
                 saved = json.loads((state_dir / "signal.json").read_text()) if state_dir else {}
                 if saved.get("custom"):
@@ -1466,8 +1522,9 @@ class Worker:
                                 "audio": s.audio_bus, "video": s.video_bus, "artist": s.artist(s.audio_bus),
                                 "video_artist": s.artist(s.video_bus), "visual": s.visual_current,
                                 "stopped": s.output is Output.STOPPED_LATCHED})
-        log.info("cmd %s %s by %s/%s -> %s %s", cmd.op.value, cmd.source or cmd.value or "",
-                 cmd.origin.value, cmd.actor, "OK" if ack.accepted else "REJECTED", ack.reason)
+        log.info("cmd %s %s by %s/%s -> %s %s%s", cmd.op.value, cmd.source or cmd.value or "",
+                 cmd.origin.value, cmd.actor, "OK" if ack.accepted else "REJECTED", ack.reason,
+                 f" (why: {cmd.reason})" if getattr(cmd, "reason", None) and cmd.origin is Origin.SUPERVISOR else "")
 
     # -- commands (called from any thread; applied on the GLib main loop)
     def submit(self, cmd: Command):
@@ -2215,7 +2272,7 @@ class Worker:
                 r.state = "stopped"            # latched stop survives restarts: no connection until RESUME / on
             else:
                 GLib.idle_add(r.start)
-        if self.signal is not None:
+        if self.signal is not None and os.environ.get("CLUB66_SIGNAL_DRIVER", "1") != "0":
             self.signal.start()
         if self.state_dir and (self.state_dir / "clean-picture").exists():
             self.programme.clean = True
@@ -2636,6 +2693,8 @@ def main(argv=None):
                    help="near-silence on the programme this long raises an alert (no automatic switch)")
     p.add_argument("--state-dir", default=os.environ.get("CLUB66_STATE_DIR", "/var/lib/club66"),
                    help="where artist names are kept between restarts ('' = nowhere)")
+    p.add_argument("--fade-ms", type=int, default=int(os.environ.get("CLUB66_FADE_MS", "0")),
+                   help="picture fade through black on ordinary source changes, ms (0 = cut, the default until the fade defect F-06 is fixed); emergencies always cut")
     p.add_argument("--extra-output-label", action="append", default=[], metavar="LABEL",
                    help="label for CLUB66_OUTPUT_2, _3 (default from the address, e.g. Mixcloud)")
     args = p.parse_args(argv)
@@ -2665,10 +2724,11 @@ def main(argv=None):
         sources.append(srt_source(f"live/{name}", int(port), latency_ms=args.srt_latency_ms, passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE"),
                                   picture_only=True))
     # The station's own visualizer (North Star addendum 05): a picture-only input in the visual lane.
-    from .signal import signal_description
-    sig = Source(SIGNAL, signal_description(_sinks(SIGNAL)[0]), "signal", "Chromatic Signal")
-    sig.has_audio = False
-    sources.append(sig)
+    if os.environ.get("CLUB66_SIGNAL", "1") != "0":
+        from .signal import signal_description
+        sig = Source(SIGNAL, signal_description(_sinks(SIGNAL)[0]), "signal", "Chromatic Signal")
+        sig.has_audio = False
+        sources.append(sig)
     for spec in args.file:
         name, path = spec.split("=", 1)
         sources.append(RecordedSource(f"file:{name}", path, f"Recorded \u00b7 {name}"))
@@ -2679,6 +2739,7 @@ def main(argv=None):
     state_dir = Path(args.state_dir) if args.state_dir and os.access(args.state_dir, os.W_OK) else None
     visuals = Path(args.visuals) if args.visuals else (assets / "visuals" / "library.json" if assets else None)
     Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
+    Programme.FADE_MS = max(0, min(3000, args.fade_ms))
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),
