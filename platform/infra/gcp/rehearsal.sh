@@ -41,6 +41,7 @@ val()  { cat "$ST/$1" 2>/dev/null || true; }
 on()   { local vm="$1"; shift; gcloud compute ssh "$vm" --zone="$ZONE" --quiet --command="$*"; }
 onsh() { local vm="$1"; shift; gcloud compute ssh "$vm" --zone="$ZONE" --quiet --command="sudo env $* bash -s"; }
 vmstatus() { gcloud compute instances describe "$1" --zone="$ZONE" --format='value(status)'; }
+rev() { on "$1" 'sudo git -C /opt/club66 rev-parse HEAD' 2>&1 | tail -1; }   # the checkout belongs to root
 fetchable() { git -C "$repo" fetch -q origin "$1" 2>/dev/null; }      # a rollback target must be installable again
 
 # Guard: the tools checkout must not differ from the candidate in anything that is deployed.
@@ -106,6 +107,7 @@ step_credit() {
   read -r -p "  Remaining credit in USD (number only): " c </dev/tty
   read -r -p "  Credit expiry date (YYYY-MM-DD): " e </dev/tty
   read -r -p "  Does it apply to Compute Engine (VMs and Persistent Disk)? yes/no: " y </dev/tty
+  c=${c//[\$, ]/}; e=${e//\//-}; y=$(tr '[:upper:]' '[:lower:]' <<<"${y// /}")
   note "  credit (from the Billing page, entered by operator): ${c} USD, expires ${e}, applies to Compute Engine: ${y}; account ${acct#billingAccounts/}"
   python3 -c "import sys; sys.exit(0 if float('${c:-0}') >= float('$(val total8)') else 1)" 2>/dev/null \
     || die "credit ${c} USD does not cover the n2-standard-8 plan ($(val total8) USD)"
@@ -116,7 +118,7 @@ step_credit() {
 
 # ---------------------------------------------------------------- 3. rollback revisions, backup, restore test
 read_engine_p1() {
-  local r; r=$(on $ENGINE 'git -C /opt/club66 rev-parse HEAD') || die "cannot read the engine revision"
+  local r; r=$(rev $ENGINE); [[ "$r" =~ ^[0-9a-f]{40}$ ]] || die "cannot read the engine revision: $r"
   fetchable "$r" || die "engine rollback target $r cannot be fetched from GitHub (not installable again)"
   put p1_engine "$r"; note "  P1 engine rollback target: $r (fetchable)"
 }
@@ -124,7 +126,7 @@ step_preflight() {
   say "3. P1 rollback revisions, P2 backup integrity, P3 restore test"
   gcloud compute instances list --filter="name~^club66" --format="table(name,status,machineType.basename())"
   local r out
-  r=$(on $SYNC 'git -C /opt/club66 rev-parse HEAD') || die "cannot read the portal revision"
+  r=$(rev $SYNC); [[ "$r" =~ ^[0-9a-f]{40}$ ]] || die "cannot read the portal revision: $r"
   fetchable "$r" || die "portal rollback target $r cannot be fetched from GitHub (not installable again)"
   put p1_sync "$r"; note "  P1 portal rollback target: $r (fetchable)"
   if [ "$(vmstatus $ENGINE)" = RUNNING ]; then
@@ -235,7 +237,7 @@ step_deploy() {
   say "6. Deploy $SHA (portal, then engine) and verify"
   on $SYNC "sudo bash /opt/club66/platform/infra/gcp/sync/install-sync.sh $SHA" || { rollback; die "portal install failed; rolled back"; }
   on $SYNC "curl -sf http://127.0.0.1:8080/healthz >/dev/null" || { rollback; die "portal health check failed after install; rolled back"; }
-  local p; p=$(on $SYNC 'git -C /opt/club66 rev-parse HEAD')
+  local p; p=$(rev $SYNC)
   [ "$p" = "$SHA" ] || { rollback; die "portal revision $p is not $SHA; rolled back"; }
   note "  portal running revision: $p, health ok"
   on $ENGINE "sudo bash /opt/club66/platform/infra/gcp/install.sh $SHA && sudo systemctl daemon-reload && sudo systemctl restart club66-engine" \
