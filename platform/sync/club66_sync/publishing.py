@@ -463,5 +463,6 @@ def add_publishing_routes(app, h) -> None:
         keep, pub = archive == "1", publish == "1" and archive == "1"
         with h.db() as c:
             c.execute("UPDATE event_registration SET live_archive_ok = %s, live_publish_ok = %s, live_permissions_at = now() "
-                      "WHERE id = %s AND lower(email) = lower(%s)", (keep, pub, rid, v["email"]))
+                      "WHERE id = %s AND lower(email) = lower(%s) AND (NOT staff_coordinated OR verified_at IS NOT NULL)",
+                      (keep, pub, rid, v["email"]))
         return _redirect(f"/me/registrations/{rid}/live?saved=permissions")
