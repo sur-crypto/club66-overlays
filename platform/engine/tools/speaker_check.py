@@ -103,12 +103,28 @@ for name, hz in (("a", 440), ("b", 880)):
 for f in (WORK / "state").glob("*"):
     f.unlink()
 
-eng = subprocess.Popen(["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(WORK / "broadcast.flv"),
+def start_engine(out):
+    return subprocess.Popen(["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(WORK / out),
                         "--port", str(PORT), "--preset", "ultrafast", "--state-dir", str(WORK / "state"),
                         "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}", "--delay-seconds", "15",
                         "--speaker-port", str(SPK)], cwd=ENGINE,
                        env={**os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_SPEAKER_PASSPHRASE": PASS},
-                       stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
+                       stdout=open(WORK / "engine.log", "a"), stderr=subprocess.STDOUT)
+
+
+def wait_up():
+    for _ in range(80):
+        try:
+            if state()["programme"]["fps"]:
+                return True
+        except Exception:
+            pass
+        time.sleep(0.5)
+    return False
+
+
+(WORK / "engine.log").write_text("")
+eng = start_engine("broadcast.flv")
 fps, rx, bad = [], None, None
 try:
     for _ in range(80):
@@ -155,6 +171,17 @@ try:
     d = first_time(rx, t, lambda f, lv: abs(f - 880) < 15 and lv > -40)
     check("a reconnected receiver hears the programme again", d is not None and d <= 2, d)
     check("programme kept 29+ fps throughout", all(x and x >= 29 for x in fps), fps)
+
+    # Stop, then the engine is killed and restarted: the latch survives and the room stays silent.
+    cmd("take_source", "file:a"); time.sleep(2); cmd("stop_all_output"); time.sleep(2)
+    rx.stop(); eng.send_signal(signal.SIGKILL); eng.wait(10)
+    eng = start_engine("broadcast2.flv"); wait_up()
+    rx = Receiver(PASS); time.sleep(5)
+    f, lv = tone(rx.window(time.time() - 3, time.time()))
+    sp = state()["speaker"] or {}
+    check("after a restart while stopped: still stopped, feed muted, room silent",
+          state()["engine"]["output"] == "stopped_latched" and sp.get("muted") is True and lv < -60,
+          (state()["engine"]["output"], sp.get("muted"), round(lv, 1)))
 finally:
     for r_ in (rx, bad):
         if r_ is not None:
