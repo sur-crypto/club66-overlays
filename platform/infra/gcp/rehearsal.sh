@@ -147,10 +147,9 @@ gzip -t "$f"; echo "  backup gzip integrity: ok"
 zcat "$f" | tail -5 | grep -q "PostgreSQL database dump complete" || { echo "  backup: dump-complete marker MISSING"; exit 1; }
 echo "  backup dump-complete marker: ok; sha256 $(sha256sum "$f" | cut -c1-64)"
 SYNC_BACKUP_BUCKET=$(sed -n 's/^SYNC_BACKUP_BUCKET=//p' /etc/club66/sync.env | tail -1 | tr -d "\"' ")
-if [ -n "$SYNC_BACKUP_BUCKET" ]; then
-  gcloud storage ls "gs://$SYNC_BACKUP_BUCKET/$(basename "$f")" >/dev/null && echo "  backup off-server copy: ok (gs://$SYNC_BACKUP_BUCKET)" \
-    || { echo "  backup off-server copy: MISSING"; exit 1; }
-else echo "  backup off-server copy: no bucket configured"; fi
+# the portal's account may only write to the bucket (it cannot read backups back): Cloud Shell checks the copy
+[ -n "$SYNC_BACKUP_BUCKET" ] && echo "OFFSITE gs://$SYNC_BACKUP_BUCKET/$(basename "$f") $(stat -c %s "$f")" \
+  || echo "  backup off-server copy: no bucket configured"
 sudo -u postgres dropdb --if-exists club66_restore_test
 sudo -u postgres createdb club66_restore_test
 trap 'sudo -u postgres dropdb --if-exists club66_restore_test' EXIT
@@ -165,7 +164,15 @@ done
 [ $bad = 0 ] || { echo "  P3 restore test: FAIL"; exit 1; }
 echo "  P3 restore test: PASS ($n tables restored into a scratch database, counts match the live portal; scratch dropped)"
 EOF
-) && { echo "$out" | tee -a "$SUM"; } || { echo "$out" | tee -a "$SUM"; die "backup or restore test failed"; }
+) || { echo "$out" | grep -v '^OFFSITE' | tee -a "$SUM"; die "backup or restore test failed"; }
+  echo "$out" | grep -v '^OFFSITE' | tee -a "$SUM"
+  local o obj size osize; o=$(grep '^OFFSITE' <<<"$out" || true)
+  if [ -n "$o" ]; then
+    read -r _ obj size <<<"$o"
+    osize=$(gcloud storage objects describe "$obj" --format='value(size)' 2>&1 | tail -1)
+    [ "$osize" = "$size" ] || die "off-server backup copy $obj: size '$osize', expected $size bytes"
+    note "  backup off-server copy: $obj, $osize bytes, matches (checked from Cloud Shell)"
+  fi
 }
 
 # ---------------------------------------------------------------- 4. server size
