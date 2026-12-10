@@ -262,3 +262,32 @@ show's authorization (for 18 December: from 2026-12-10T18:18Z) through the show.
 show: about $2 spent, about $34 projected through the show on n2-standard-16, so within the limit. `rehearsal.sh` keeps its
 stricter $35 stop at 4ee9651 (unchanged under review); if a projection falls between $35 and $50, the operator gets a
 one-line override rather than a change to the reviewed script. The engine server is still parked when idle.
+
+## 13. PR #15 staff-coordinated artist intake — engineering review and live portal deployment, 10 December
+
+Director instruction: review for best practice and deploy so staff can enter and manage artists who have no email.
+
+**Review (Adrian Laurent).** Sound design; accepted.
+- Identity: no invented email or verification. A blank email makes the entry staff-coordinated (Programming or
+  Director role required); staff vouch for the booking, not for the artist's identity.
+- Access: the artist's own pages, withdrawal, uploads and live settings exclude a staff-coordinated entry until the
+  artist verifies a real email; a person typing that email into the public form only receives a verification link.
+- Consent: archive and publication permission stay with the artist (off until they verify and grant it); no rights
+  override; staff-attested imagery clearance is logged as before.
+- Mail: nothing is sent without a recipient; an unverified staff-coordinated contact receives only a verification email.
+- Audit: every staff action is written to staff_activity. Verifying later keeps a confirmed booking confirmed.
+- Engine: staff-coordinated artists' stream codes are served to the engine like any registration; the staff-only
+  connection settings page (Director/Programming/Broadcast roles, not cached) is how staff pass settings on.
+- Defect fixed: `migrate.sh` had lost its executable flag (no functional effect; the installer calls it with bash).
+- Recommendations (after the show): a one-time, expiring link for sharing connection settings instead of copying them;
+  a short required note of how rights and consent were obtained off-portal.
+
+**Verification.** Candidate `c422f45ed6b5cfe0c6e5563336464c99726c5bf8` = e4073fe + PR #15 + the flag fix; engine code
+unchanged. Portal tests 80 passed locally; exact-head CI run 48671903940: all three jobs passed. Migration 023 on a
+restore of the live database (fresh backup 23:26 UTC): applied, counts unchanged, re-apply safe, rollback passes with no
+staff-coordinated entries and is blocked once one exists; scratch database dropped.
+
+**Deployed 23:28 UTC** to club66-sync with the pinned procedure: revision c422f45, migration 023 applied, health 200,
+public signup page 200, staff area requires sign-in, registrations unchanged (2). Rollback target e4073fe, possible only
+while no staff-coordinated entry exists (see `platform/docs/staff-coordinated-intake.md`); restore point
+`club66-20261210T2326Z.sql.gz`. The engine stays on e4073fe; portal and engine revisions now differ by design.
