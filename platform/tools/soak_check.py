@@ -1,15 +1,21 @@
-"""Soak test (Artist Sync spec 07: "eight-hour soak"): the engine under show-like work for a long stretch.
+"""Eight-hour soak against the acceptance thresholds S1-S12 (docs/release/soak-acceptance.md).
 
     python3 platform/tools/soak_check.py <work dir> [minutes=480] [preset=veryfast]
 
-Runs the real engine with the safety delay and the visual library, writing the programme to /dev/null, and works it
-like a show: takes between inputs, preview changes, artist names and cards, graphics on and off, visual cues and
-skips, all through the authenticated command API. Every 10 s it samples the engine's own frame rate, its memory (RSS),
-open file descriptors and threads. Pass: frames at 29+ fps in at least 99 % of samples, memory growth under 60 MB an
-hour after warm-up, no growth in file descriptors or threads, no command refused for an unexpected reason, engine alive.
-Writes soak.json (every sample) and prints a summary. On the show server run it for 480 minutes with the show preset.
+Show-equivalent: the real engine with the 15 s safety delay, 1500 ms SRT latency, video 4500 / audio 256 kbps, fades
+off, the visual library and the station visualizer; one synthetic live SRT artist sending for the whole run; two
+recorded sets carrying sync markers (a one-frame white flash with a 1 kHz beep every 10 s); the programme streamed over
+RTMP to a local receiver that records it in segments (SOAK_SEGMENT_S, default 3600). The show-like command cycle runs
+every 10 s. Every 10 s it samples the engine (fps, CPU, RSS, threads, files, relay rate/backlog/overruns/reconnects,
+alerts) and the host (CPU, memory, free storage). Afterwards it measures A/V offset from the markers in each segment,
+checks the recording is continuous and decodes, and prints S1-S12 as PASS / FAIL / BLOCKED (a missing measurement is
+BLOCKED, never PASS). Writes soak.json (every sample) and soak-report.txt.
+
+Run it on the show-size engine server with the engine service stopped, never next to a live engine.
+Options (environment): SOAK_SEGMENT_S, SOAK_AV_WINDOW_S (seconds of each segment analysed for A/V, default 600),
+SOAK_PORT (default 8751), SOAK_WARMUP_S (default 1800), SOAK_IDLE=1 (no commands: baseline), SOAK_ONLY=visuals|recorded|graphics (bisecting).
 """
-import json, os, statistics, subprocess, sys, time, urllib.request, uuid
+import json, os, re, shutil, signal, statistics, subprocess, sys, time, urllib.request, uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,15 +23,27 @@ WORK = Path(sys.argv[1]).resolve(); WORK.mkdir(parents=True, exist_ok=True)
 MINUTES = float(sys.argv[2]) if len(sys.argv) > 2 else 480
 PRESET = sys.argv[3] if len(sys.argv) > 3 else "veryfast"
 PORT = int(os.environ.get("SOAK_PORT", "8751")); E = f"http://127.0.0.1:{PORT}"; TOKEN = "soak"
-SRT = PORT + 600       # two soaks can run side by side
+SRT, RTMP_PORT = PORT + 600, PORT + 1100           # two soaks can run side by side
+SEGMENT_S = int(os.environ.get("SOAK_SEGMENT_S", "3600"))
+AV_WINDOW_S = int(os.environ.get("SOAK_AV_WINDOW_S", "600"))
+WARMUP_S = int(os.environ.get("SOAK_WARMUP_S", "1800"))      # memory trend is taken after this (30 min; shorter for dry runs)
+VIDEO_KBPS, AUDIO_KBPS, DELAY_S = 4500, 256, 15
+ARCHIVE_GB_8H = 8 * 3600 * (VIDEO_KBPS + AUDIO_KBPS) * 1000 / 8 / 1e9     # ~17 GB: an 8-hour show archive
 
-for name, hz in (("a", 440), ("b", 550)):
+# -- media with sync markers: a one-frame white flash and a 1 kHz beep of the same length, every 10 s
+for name, colour in (("a", "0x20a040"), ("b", "0x2060c0")):
     if not (WORK / f"{name}.mp4").exists():
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=600", "-f", "lavfi",
-                        "-i", f"sine=frequency={hz}:sample_rate=48000:duration=600", "-c:v", "libx264", "-preset", "ultrafast",
-                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(WORK / f"{name}.mp4")], check=True)
+        subprocess.run(["ffmpeg", "-y", "-v", "error",
+                        "-f", "lavfi", "-i", f"color=c={colour}:s=1280x720:r=30:d=600,"
+                                             "drawbox=w=iw:h=ih:color=white:t=fill:enable='lt(mod(t\\,10)\\,0.0334)'",
+                        "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=600,"
+                                             "volume=volume=0:enable='gte(mod(t\\,10)\\,0.0334)'",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                        str(WORK / f"{name}.mp4")], check=True)
 (WORK / "state").mkdir(exist_ok=True)
 for f in (WORK / "state").glob("*"):
+    f.unlink()
+for f in WORK.glob("seg*.flv"):
     f.unlink()
 
 
@@ -43,18 +61,49 @@ def proc(pid):
     st = Path(f"/proc/{pid}/status").read_text()
     rss = int(next(l for l in st.splitlines() if l.startswith("VmRSS")).split()[1]) / 1024
     threads = int(next(l for l in st.splitlines() if l.startswith("Threads")).split()[1])
-    fds = len(os.listdir(f"/proc/{pid}/fd"))
-    return rss, threads, fds
+    return rss, threads, len(os.listdir(f"/proc/{pid}/fd"))
 
 
+def host_cpu_times():
+    v = [int(x) for x in Path("/proc/stat").read_text().splitlines()[0].split()[1:]]
+    return sum(v), v[3] + v[4]                       # total, idle + iowait
+
+
+def host_mem_used_pct():
+    m = {l.split(":")[0]: int(l.split()[1]) for l in Path("/proc/meminfo").read_text().splitlines()}
+    return 100 * (m["MemTotal"] - m["MemAvailable"]) / m["MemTotal"], m["MemTotal"] / 1024
+
+
+def sender():
+    """A synthetic live artist over SRT (moving picture, tone), like OBS."""
+    return subprocess.Popen([
+        "gst-launch-1.0", "-q", "videotestsrc", "is-live=true", "pattern=ball", "!",
+        "video/x-raw,width=1280,height=720,framerate=30/1", "!", "x264enc", "tune=zerolatency", "speed-preset=ultrafast",
+        "bitrate=2500", "key-int-max=60", "!", "h264parse", "config-interval=-1", "!", "queue", "!", "mux.",
+        "audiotestsrc", "is-live=true", "wave=sine", "freq=330", "volume=0.3", "!", "audioconvert", "!", "avenc_aac", "!",
+        "aacparse", "!", "queue", "!", "mux.", "mpegtsmux", "name=mux", "alignment=7", "!",
+        "srtsink", f"uri=srt://127.0.0.1:{SRT}?mode=caller", "latency=1500"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def receiver():
+    """The destination: a local RTMP server recording the programme in segments with continuous timestamps."""
+    return subprocess.Popen(["ffmpeg", "-v", "error", "-listen", "1", "-f", "flv", "-i", f"rtmp://127.0.0.1:{RTMP_PORT}/live/soak",
+                             "-c", "copy", "-f", "segment", "-segment_time", str(SEGMENT_S), "-segment_format", "flv",
+                             "-reset_timestamps", "0", str(WORK / "seg%03d.flv")],
+                            stdout=subprocess.DEVNULL, stderr=open(WORK / "receiver.log", "w"))
+
+
+rx = receiver(); time.sleep(1)
 eng = subprocess.Popen(
-    ["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", "/dev/null", "--port", str(PORT), "--preset", PRESET,
-     "--state-dir", str(WORK / "state"), "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}",
-     "--srt", f"artist-a={SRT}", "--srt-vj", f"vj-a={SRT + 2}", "--delay-seconds", "15",
-     "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json")],
-    cwd=ROOT / "engine", env={"MALLOC_ARENA_MAX": "2", **os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN},   # arenas as the service sets them
+    ["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", f"rtmp://127.0.0.1:{RTMP_PORT}/live/soak",
+     "--destination-id", "twitch", "--port", str(PORT), "--preset", PRESET, "--state-dir", str(WORK / "state"),
+     "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}", "--srt", f"artist-a={SRT}", "--srt-vj", f"vj-a={SRT + 2}",
+     "--delay-seconds", str(DELAY_S), "--video-kbps", str(VIDEO_KBPS), "--audio-kbps", str(AUDIO_KBPS),
+     "--srt-latency-ms", "1500", "--fade-ms", "0", "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json")],
+    cwd=ROOT / "engine", env={"MALLOC_ARENA_MAX": "2", **os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_FADE_MS": "0"},
     stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
-samples, refusals, ok = [], [], True
+tx = None
+samples, refusals, events, configs = [], [], [], []
 try:
     for _ in range(120):
         try:
@@ -63,54 +112,181 @@ try:
         except Exception:
             pass
         time.sleep(0.5)
+    tx = sender()
     start = time.time(); end = start + MINUTES * 60; step = 0
     script = [("set_mode", None, "manual"), ("take_source", "station:loop", None), ("preview_source", "file:a", None),
               ("take_preview", None, None), ("set_artist", "file:a", "Soak Artist A"), ("graphic_on", None, "card:file:a"),
-              ("graphic_off", None, "card:file:a"), ("visual_collection", None, "calm"), ("visual_mode", None, "curated"), ("select_video", "visual:player", None),
-              ("visual_skip", None, None), ("preview_source", "file:b", None), ("take_preview", None, None),
-              ("select_audio", "file:a", None), ("select_video", "visual:player", None), ("take_source", "station:loop", None)]
+              ("graphic_off", None, "card:file:a"), ("visual_collection", None, "calm"), ("visual_mode", None, "curated"),
+              ("select_video", "visual:player", None), ("visual_skip", None, None), ("preview_source", "file:b", None),
+              ("take_preview", None, None), ("take_source", "live/artist-a", None), ("select_audio", "file:a", None),
+              ("select_video", "visual:player", None), ("take_source", "file:a", None), ("take_source", "station:loop", None)]
     groups = {"visuals": {"visual_collection", "visual_mode", "select_video", "visual_skip", "set_mode", "take_source"},
               "recorded": {"preview_source", "take_preview", "select_audio", "take_source", "set_mode"},
               "graphics": {"set_artist", "graphic_on", "graphic_off", "set_mode"}}
-    if os.environ.get("SOAK_ONLY") in groups:          # bisecting: repeat one area of the show only
+    if os.environ.get("SOAK_ONLY") in groups:
         script = [x for x in script if x[0] in groups[os.environ["SOAK_ONLY"]]]
+    cpu_prev = host_cpu_times()
     while time.time() < end and eng.poll() is None:
         st = json.loads(urllib.request.urlopen(E + "/state", timeout=5).read())
         rss, threads, fds = proc(eng.pid)
-        samples.append({"t": round(time.time() - start), "fps": st["programme"]["fps"], "cpu": st["programme"]["cpu_cores"],
-                        "rss_mb": round(rss, 1), "threads": threads, "fds": fds, "alerts": [a["key"] for a in st.get("alerts") or []]})
-        if os.environ.get("SOAK_IDLE"):        # baseline: the engine running with no commands at all
-            time.sleep(10); (WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals})); continue
-        op, source, value = script[step % len(script)]; step += 1
-        r = cmd(op, source, value)
-        if not r.get("accepted") and r.get("reason") not in ("output stopped: explicit authorized RESUME required",):
-            refusals.append({"t": samples[-1]["t"], "op": op, "reason": r.get("reason") or r.get("error")})
-        (WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals}))
-        time.sleep(10)
+        cpu_now = host_cpu_times()
+        host_cpu = 100 * (1 - (cpu_now[1] - cpu_prev[1]) / max(1, cpu_now[0] - cpu_prev[0])); cpu_prev = cpu_now
+        mem_pct, mem_total_mb = host_mem_used_pct()
+        du = shutil.disk_usage(WORK)
+        out = st["programme"].get("output") or {}
+        if not configs or configs[-1] != st.get("config"):
+            configs.append(st.get("config"))
+        if tx.poll() is not None:                     # the synthetic artist must send for the whole run
+            events.append({"t": round(time.time() - start), "event": "SRT sender exited; restarted"}); tx = sender()
+        samples.append({"t": round(time.time() - start), "fps": st["programme"]["fps"], "engine_cpu": st["programme"]["cpu_cores"],
+                        "rss_mb": round(rss, 1), "threads": threads, "fds": fds, "host_cpu_pct": round(host_cpu, 1),
+                        "host_mem_pct": round(mem_pct, 1), "host_mem_total_mb": round(mem_total_mb),
+                        "disk_free_pct": round(100 * du.free / du.total, 1), "disk_free_gb": round(du.free / 1e9, 1),
+                        "out_state": out.get("state"), "sent_kbps": out.get("sent_kbps"), "backlog_s": out.get("backlog_s"),
+                        "overruns": out.get("overruns"), "reconnects": out.get("reconnects"),
+                        "alerts": [a["key"] for a in st.get("alerts") or []]})
+        if not os.environ.get("SOAK_IDLE"):
+            op, source, value = script[step % len(script)]; step += 1
+            r = cmd(op, source, value)
+            if not r.get("accepted") and r.get("reason") not in ("output stopped: explicit authorized RESUME required",):
+                refusals.append({"t": samples[-1]["t"], "op": op, "reason": r.get("reason") or r.get("error")})
+        (WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals, "events": events, "configs": configs}))
+        time.sleep(max(0, 10 - (time.time() - start - samples[-1]["t"])))
     alive = eng.poll() is None
+    final_config = json.loads(urllib.request.urlopen(E + "/state", timeout=5).read()).get("config") if alive else None
 finally:
-    if eng.poll() is None:
-        eng.terminate(); eng.wait(15)
+    for p in (eng, tx):
+        if p is not None and p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(15)
+            except subprocess.TimeoutExpired:
+                p.kill()
+    time.sleep(2)
+    if rx.poll() is None:
+        rx.send_signal(signal.SIGINT)
+        try:
+            rx.wait(20)
+        except subprocess.TimeoutExpired:
+            rx.kill()
+
+# ---------------------------------------------------------------- analysis of the recording
+segments = sorted(WORK.glob("seg*.flv"))
+
+
+def av_offsets(path):
+    """Beep onset minus flash time, for each marker pair in the first AV_WINDOW_S of a segment (seconds)."""
+    v = subprocess.run(["ffmpeg", "-v", "error", "-t", str(AV_WINDOW_S), "-i", str(path), "-an", "-vf",
+                        "signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-f", "null", "-"],
+                       capture_output=True, text=True).stdout
+    flashes, t = [], None
+    for line in v.splitlines():
+        m = re.search(r"pts_time:([\d.]+)", line)
+        if m:
+            t = float(m.group(1))
+        m = re.search(r"YAVG=([\d.]+)", line)
+        if m and t is not None and float(m.group(1)) > 200 and (not flashes or t - flashes[-1] > 1):
+            flashes.append(t)
+    a = subprocess.run(["ffmpeg", "-v", "info", "-t", str(AV_WINDOW_S), "-i", str(path), "-vn", "-af",
+                        "highpass=f=800,silencedetect=n=-35dB:d=0.02", "-f", "null", "-"], capture_output=True, text=True).stderr
+    onsets = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", a)]
+    pairs = []
+    for f in flashes:
+        near = [o for o in onsets if abs(o - f) <= 0.5]
+        if near:
+            pairs.append(min(near, key=lambda o: abs(o - f)) - f)
+    return pairs
+
+
+def continuity(path):
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+                        str(path)], capture_output=True, text=True).stdout.split()
+    ts = sorted(float(x) for x in p if x not in ("", "N/A"))
+    gap = max((b - a for a, b in zip(ts, ts[1:])), default=None)
+    dec = subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(path), "-f", "null", "-"], capture_output=True, text=True)
+    return (ts[0] if ts else None, ts[-1] if ts else None, gap, dec.returncode == 0 and not dec.stderr.strip())
+
+
+av = {p.name: av_offsets(p) for p in segments}
+cont = {p.name: continuity(p) for p in segments}
+across = [(cont[a.name][1], cont[b.name][0]) for a, b in zip(segments, segments[1:])]
+
+# ---------------------------------------------------------------- S1-S12
+results = []
+
+
+def verdict(sid, name, value, ok):
+    results.append((sid, "BLOCKED" if value is None else ("PASS" if ok else "FAIL"), name, value))
+
 
 fps = [s["fps"] for s in samples if s["fps"] is not None]
-warm = [s for s in samples if s["t"] >= 300] or samples                    # after five minutes
-hours = max((warm[-1]["t"] - warm[0]["t"]) / 3600, 1e-6)
-xs = [s_["t"] / 3600 for s_ in warm]; ys = [s_["rss_mb"] for s_ in warm]
-mx, my = statistics.mean(xs), statistics.mean(ys)
-growth = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / max(sum((x - mx) ** 2 for x in xs), 1e-9)   # trend, MB/hour
-good = sum(1 for f in fps if f >= 29) / max(len(fps), 1)
-fd_growth = warm[-1]["fds"] - warm[0]["fds"]; th_growth = warm[-1]["threads"] - warm[0]["threads"]
-checks = [
-    ("engine alive for the whole run", alive),
-    (f"29+ fps in {good:.1%} of {len(fps)} samples (need 99 %); min {min(fps):.1f}, mean {statistics.mean(fps):.1f}", good >= 0.99),
-    (f"memory {warm[0]['rss_mb']:.0f} -> {warm[-1]['rss_mb']:.0f} MB after warm-up; trend {growth:+.0f} MB/hour (limit 60)", growth < 60),
-    (f"file descriptors {warm[0]['fds']} -> {warm[-1]['fds']} (no steady growth)", fd_growth <= 8),
-    (f"threads {warm[0]['threads']} -> {warm[-1]['threads']} (no steady growth)", th_growth <= 8),
-    (f"{len(refusals)} unexpected command refusals" + (f": {refusals[:3]}" if refusals else ""), not refusals),
-]
-print(f"SOAK {MINUTES:g} min, preset {PRESET}, {step} commands")
-for name, cond in checks:
-    print(("PASS " if cond else "FAIL ") + name)
-    ok &= bool(cond)
-print("ALL PASS" if ok else "SOME FAILED")
-sys.exit(0 if ok else 1)
+warm = [s for s in samples if s["t"] >= WARMUP_S] or None
+verdict("S1", "engine alive, no crash or restart", {"alive": alive, "events": events}, alive and not events)
+verdict("S2", "no unexpected command refusals", refusals[:5], not refusals)
+low_runs, run = 0, 0
+for f in fps:
+    run = run + 1 if f < 25 else 0
+    low_runs = max(low_runs, run)
+good = sum(1 for f in fps if f >= 29.0) / len(fps) if fps else None
+verdict("S3", ">= 29 fps in >= 99 % of samples; < 25 fps never more than 2 samples running",
+        {"share_29": round(good, 4), "min": min(fps), "longest_below_25": low_runs} if fps else None,
+        bool(fps) and good >= 0.99 and low_runs <= 2)
+cpus = sorted(s["host_cpu_pct"] for s in samples[1:])
+p95 = cpus[int(0.95 * (len(cpus) - 1))] if cpus else None
+verdict("S4", "host CPU p95 <= 70 %", p95, p95 is not None and p95 <= 70)
+mem_peak = max((s["host_mem_pct"] for s in samples), default=None)
+verdict("S5", "host memory peak <= 80 %", mem_peak, mem_peak is not None and mem_peak <= 80)
+if warm and len(warm) > 10:
+    xs = [s["t"] / 3600 for s in warm]; ys = [s["rss_mb"] for s in warm]
+    mx, my = statistics.mean(xs), statistics.mean(ys)
+    trend = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / max(sum((x - mx) ** 2 for x in xs), 1e-9)
+    at12 = ys[-1] + trend * max(0, 12 - xs[-1])
+    total = samples[0]["host_mem_total_mb"]
+    verdict("S6", "RSS trend <= 250 MB/h and projected to 12 h <= 50 % of RAM",
+            {"trend_mb_h": round(trend), "rss_end_mb": ys[-1], "projected_12h_mb": round(at12), "ram_mb": total},
+            trend <= 250 and at12 <= 0.5 * total)
+else:
+    verdict("S6", "RSS trend <= 250 MB/h and projected to 12 h <= 50 % of RAM", None, False)
+w0, w1 = (warm or samples)[0], samples[-1]
+verdict("S7", "open files and threads grow by <= 8", {"fds": [w0["fds"], w1["fds"]], "threads": [w0["threads"], w1["threads"]]},
+        w1["fds"] - w0["fds"] <= 8 and w1["threads"] - w0["threads"] <= 8)
+hours = {}
+for s in samples:
+    if s["sent_kbps"]:
+        hours.setdefault(s["t"] // 3600, []).append(s["sent_kbps"])
+hourly = {h: round(statistics.median(v)) for h, v in hours.items()}
+backlogs = [s["backlog_s"] for s in samples if s["backlog_s"] is not None]
+ov = max((s["overruns"] or 0 for s in samples), default=None); rc = max((s["reconnects"] or 0 for s in samples), default=None)
+s8 = {"hourly_median_kbps": hourly, "backlog_lt1_share": backlogs and round(sum(b < 1 for b in backlogs) / len(backlogs), 4),
+      "backlog_max": backlogs and max(backlogs), "overruns": ov, "reconnects": rc}
+verdict("S8", "sent 4.2-5.3 Mb/s per hour; backlog < 1 s in 99 %, max < 2 s; 0 overruns; 0 reconnects",
+        s8 if hourly and backlogs else None,
+        bool(hourly) and all(4200 <= v <= 5300 for v in hourly.values()) and s8["backlog_lt1_share"] >= 0.99
+        and s8["backlog_max"] < 2 and ov == 0 and rc == 0)
+offsets = {k: round(statistics.median(v) * 1000) for k, v in av.items() if v}
+verdict("S9", "A/V offset <= 80 ms in every segment; change first -> last <= 33 ms",
+        {"median_ms_by_segment": offsets, "pairs": {k: len(v) for k, v in av.items()}} if offsets and len(offsets) == len(segments) else None,
+        bool(offsets) and all(abs(v) <= 80 for v in offsets.values()) and abs(list(offsets.values())[-1] - list(offsets.values())[0]) <= 33)
+gaps = [c[2] for c in cont.values() if c[2] is not None] + [b - a for a, b in across if a is not None and b is not None]
+verdict("S10", "no gap > 1 s in the recording; every segment decodes",
+        {"segments": len(segments), "max_gap_s": gaps and round(max(gaps), 3), "decode_ok": all(c[3] for c in cont.values())}
+        if segments else None, bool(segments) and gaps and max(gaps) <= 1 and all(c[3] for c in cont.values()))
+end_s = samples[-1] if samples else None
+verdict("S11", ">= 20 % storage free and room for an 8-hour archive (~17 GB)",
+        {"free_pct": end_s["disk_free_pct"], "free_gb": end_s["disk_free_gb"], "archive_gb": round(ARCHIVE_GB_8H, 1)} if end_s else None,
+        bool(end_s) and end_s["disk_free_pct"] >= 20 and end_s["disk_free_gb"] >= ARCHIVE_GB_8H)
+cfg_ok = (configs and final_config and len(configs) == 1 and configs[0] == final_config and final_config.get("fade_ms") == 0
+          and final_config.get("revision"))
+verdict("S12", "effective fade 0 and the same revision and settings at start and end",
+        {"start": configs[0] if configs else None, "end": final_config}, bool(cfg_ok))
+
+lines = [f"SOAK {MINUTES:g} min, preset {PRESET}, {step} commands, {len(samples)} samples, {len(segments)} segments"]
+lines += [f"{v:<7} {sid:<4} {name}  [{json.dumps(val, default=str)[:400]}]" for sid, v, name, val in results]
+overall = "ALL PASS" if all(v == "PASS" for _, v, _, _ in results) else "NOT ACCEPTED"
+lines.append(overall)
+(WORK / "soak-report.txt").write_text("\n".join(lines) + "\n")
+(WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals, "events": events, "configs": configs,
+                                            "final_config": final_config, "av_offsets_s": av, "continuity": cont,
+                                            "results": [dict(zip(("id", "verdict", "name", "value"), r)) for r in results]}, default=str))
+print("\n".join(lines))
+sys.exit(0 if overall == "ALL PASS" else 1)

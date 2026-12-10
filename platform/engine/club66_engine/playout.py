@@ -1070,6 +1070,7 @@ class Worker:
     # Absence of media data, not silence: quiet music still produces buffers.
     # Level-based silence detection (with a longer, configurable threshold) is Gate II.
     STALE_VIDEO_S = 2.0
+    CONFIG: dict = {}
     FROZEN_S = 20.0          # a live picture unchanged this long while on air is treated as frozen
     DEAD_AIR_S = 30.0        # programme sound below DEAD_AIR_DB this long raises an alert (no automatic action)
     DEAD_AIR_DB = -55.0
@@ -2124,6 +2125,7 @@ class Worker:
         fps, cpu = self._rate(list(self._fps)), self._rate(list(self._cpu))
         return {
             "engine": st,
+            "config": self.CONFIG,
             "programme": {
                 "uptime_s": round(now - self.programme.started, 1),
                 "frames": self.programme.frames,
@@ -2756,6 +2758,12 @@ def main(argv=None):
     visuals = Path(args.visuals) if args.visuals else (assets / "visuals" / "library.json" if assets else None)
     Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
     Programme.FADE_MS = max(0, min(3000, args.fade_ms))
+    # Effective settings and the running commit, reported in /state so rehearsals and soaks verify them, not defaults.
+    from .revision import running_revision
+    rev = running_revision()
+    Worker.CONFIG = {"revision": rev, "fade_ms": Programme.FADE_MS, "delay_s": max(0.0, args.delay_seconds),
+                     "video_kbps": args.video_kbps, "audio_kbps": args.audio_kbps, "srt_latency_ms": args.srt_latency_ms,
+                     "preset": args.preset, "bandwidth_test": os.environ.get("TWITCH_BANDWIDTH_TEST", "1") != "0"}
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),
