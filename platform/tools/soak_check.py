@@ -229,12 +229,37 @@ def av_offsets(path):
 
 
 def continuity(path):
-    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0",
-                        str(path)], capture_output=True, text=True).stdout.split()
-    ts = sorted(float(x) for x in p if x not in ("", "N/A"))
+    # FLV packet timestamps use millisecond precision. The default null-output
+    # encoder time base (1/fps) can round distinct timestamps onto the same tick.
+    # Keep the strict decode and independently reject invalid original packets.
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+         "packet=pts,dts,pts_time", "-of", "json", str(path)],
+        capture_output=True, text=True)
+    try:
+        if probe.returncode or probe.stderr.strip():
+            raise ValueError(probe.stderr.strip() or "ffprobe failed")
+        packets = json.loads(probe.stdout)["packets"]
+        pts = [int(p["pts"]) for p in packets]
+        dts = [int(p["dts"]) for p in packets]
+        ts = sorted(float(p["pts_time"]) for p in packets)
+        if not ts:
+            raise ValueError("no video packets")
+        timestamps_ok = len(set(pts)) == len(pts) and all(b > a for a, b in zip(dts, dts[1:]))
+    except (ValueError, TypeError, KeyError) as exc:
+        print(f"S10 {path.name}: invalid or missing packet timestamp evidence: {exc}", file=sys.stderr)
+        return (None, None, None, False)
     gap = max((b - a for a, b in zip(ts, ts[1:])), default=None)
-    dec = subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(path), "-f", "null", "-"], capture_output=True, text=True)
-    return (ts[0] if ts else None, ts[-1] if ts else None, gap, dec.returncode == 0 and not dec.stderr.strip())
+    dec = subprocess.run(
+        ["ffmpeg", "-v", "error", "-xerror", "-i", str(path),
+         "-fps_mode:v", "passthrough", "-enc_time_base:v", "1:1000", "-f", "null", "-"],
+        capture_output=True, text=True)
+    decode_ok = dec.returncode == 0 and not dec.stderr.strip()
+    if not timestamps_ok:
+        print(f"S10 {path.name}: duplicate original PTS or non-increasing original DTS", file=sys.stderr)
+    if not decode_ok:
+        print(f"S10 {path.name}: strict decode failed (exit {dec.returncode}): {dec.stderr.strip()}", file=sys.stderr)
+    return (ts[0], ts[-1], gap, timestamps_ok and decode_ok)
 
 
 av = {p.name: av_offsets(p) for p in segments}
