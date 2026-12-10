@@ -1,0 +1,107 @@
+# CLUB66 — December 18 release candidate — Engineering audit
+
+CLUB66-ENG-AUDIT-2026-12-10 · Draft for independent review · CLUB66 independent project (not SSG)
+
+Owner: Eron Surdam · Drafted by: Adrian Laurent · Reviewed by: Pending (Sophia Weiss, comment-only) ·
+Evidence verified by: Adrian Laurent (development environment only; not production, not a rehearsal) ·
+Approved by: Pending · Approval date: Pending · Effective date: Pending
+
+Approval rests on: the commits named in §1 are the exact code under review, and the production servers are
+updated only from an approved, named revision.
+
+Status: Tier A (launch-critical). This document authorizes nothing: no merge, deployment, external send or
+spend. Production release requires Sophia Weiss's review and Eron Surdam's written authorization, recorded in
+the CLUB66 Independent Project Assignment Queue.
+
+## 1. What was examined
+
+| Item | Revision |
+|---|---|
+| Development baseline (the deployment branch) | `claude/club66-broadcast-platform-npwhhj` @ 6309a15 |
+| PR #14 consolidated operations candidate (Marcus Adler) | `feature/dec18-combined-operations-candidate` @ 5061a48 (57 commits, 31 files, +2013/−99 over 6309a15; includes PR #2, #4, #10, #12, #13, policy from #5, preflight from #11) |
+| Engine corrections from this audit | 8ac66db, 00b209d on the deployment branch |
+| Proposed release candidate (trial merge) | 5061a48 + 00b209d, merged without conflict |
+
+Excluded by design, as in PR #14: PR #1 Smart VJ, PR #9 visual evaluation, PR #3 audience (and website #13).
+
+## 2. Evidence (development environment, 10 December 2026)
+
+| Check | PR #14 alone | Release candidate (trial merge) |
+|---|---|---|
+| Unit and control tests | 115 pass | 115 pass |
+| Portal tests (real PostgreSQL) | 76 pass | 76 pass |
+| GitHub Actions on 5061a48 | runs 48430446899, 48430404514: success | not yet run (needs the merged branch) |
+| gate1 (two live SRT inputs, routing, loss fallback, kill, stop latch, 30 fps) | fails every run (F-01) | pass (and 3/3 on the deployment branch) |
+| delay_check (safety delay, dump on kill) | — | pass |
+| timeline_check (recorded programme rehearsal) | — | pass |
+| Master Control UX (ux_console_check, 30+ checks incl. multiview) | — | pass |
+
+None of this is production evidence. The deployed revisions on the engine and portal servers have not been
+verified for this audit (last reported: portal 42f6749 on 6 December; engine unknown) — see D-05.
+
+## 3. Findings
+
+**F-01 (fixed, broadcast reliability) — false cutaway right after an artist connects.** SRT delivers the first
+frames on connect, then holds delivery for its receive latency (1.5 s since 4 Dec) while the buffer fills. The
+stale watchdog allowed 2.0 s, so an artist taken soon after connecting (or reconnecting mid-set) could be cut
+to the station loop on a healthy link. Probe: first frames at 2.0 s, then none until 4.0 s. gate1 failed on
+every run, including on commits from before this week. Fix 8ac66db: live inputs get their SRT latency as
+watchdog grace. gate1 3/3 pass; fallback on a real loss measured 5.2–5.6 s (unchanged). Runbook wording
+"within about 3 s" should read "within about 5 s" (D-04).
+
+**F-02 (verified, no change) — scheduler and operator commands.** PR #14 asks how timeline ticks and operator
+commands synchronize. Both go through `Worker.submit` under one lock, and the state machine refuses scheduler
+on-air commands in Manual inside that lock (state.py: `ON_AIR` + `Origin.SCHEDULER` + `Mode.MANUAL`). A tick that
+read Auto just before an operator chose Manual is therefore refused, never applied. PR #14's
+generation counter (fresh idempotency keys after each Manual→Auto) is correct and removes a missed-transition
+case of the old per-tick check.
+
+**F-03 (decision recommended) — standby playback semantics.** PR #13 measured that a recorded primary keeps
+playing off air while standby is on (3.1 → 7.1 → 10.1 s). Recommendation: keep this. The running order is
+wall-clock; a returning primary resumes where the schedule is, so later slots keep their times. If an artist's
+set must be heard from where it left off, the operator re-cues it (existing Cue), which also moves the slots
+after it. Director decision D-01.
+
+**F-04 (accepted for the pilot) — continuity policy is advisory.** `control/continuity.py` validates manual
+standby eligibility and fails closed, but is not wired to playout. For 18 December standby is operator-taken
+only (addendum §05), so nothing needs wiring before the show. Do not wire it before the 18th.
+
+**F-05 (fixed, CPU) — visualizer cost.** 6309a15 rendered Chromatic Signal at 30 fps permanently. 00b209d renders
+at full rate only while on air, on preview or fading in (2 fps otherwise).
+
+**F-06 (open, held back) — picture fades.** Fade-through-black is implemented but OFF by default
+(`CLUB66_FADE_MS=0`). With fades on, delay_check shows about 0.3 s of the previous source after the switch.
+Not for 18 December unless fixed and re-tested. Owner: Adrian Laurent.
+
+**F-07 (note) — migration numbering.** PR #14 adds 021, 022; 020 belongs to PR #3 (audience). Migrations are
+tracked by name, so applying 020 later is safe. Back up the portal database before the first deploy of 021/022
+(addendum §06 order: backup, migrate, deploy, smoke test).
+
+**F-08 (process risk) — the deployment branch is the development branch.** Both install scripts deploy the head
+of `claude/club66-broadcast-platform-npwhhj`. Running an update today deploys whatever is at its head. Proposed
+control: after approval, the head of that branch is set to the exact approved commit (fast-forward), the
+install output's "installed <sha>" is recorded against the approval, and no other push happens until the show
+is over. Until approval: do not run the engine or portal update commands except for rehearsal.
+
+**F-09 (simplification) — PR stack.** PR #2 → #4 → (#5, #10, #11) → #12 → #13 → #14 is seven reviews deep for
+one release. Once the release candidate is approved, PR #14 (with the audit commits) is the single unit merged;
+#2, #4, #10, #12, #13 close as included; #5 and #11 close as partially included (policy and preflight only), with
+their remaining parts re-proposed after the show if still wanted.
+
+## 4. Assignments (proposed; Nicolas Moreau to coordinate)
+
+| ID | Owner | Action | Evidence expected |
+|---|---|---|---|
+| A-1 | Marcus Adler | Merge `claude/club66-broadcast-platform-npwhhj` @ 00b209d into PR #14; re-run the combined CI | run ID, green, exact SHA |
+| A-2 | Marcus Adler | Rehearsal script for the production-equivalent server: manual standby take and return, artist no-show, dropped video / dropped audio, kill + dump, stop latch through restart, portal unavailable | recorded results with times |
+| A-3 | Adrian Laurent | Fix F-06 (fades) off the release path; 8-hour soak on the show server size once deployed for rehearsal | soak.json, report |
+| A-4 | Sophia Weiss | Independent comment-only review of this audit and the release candidate SHA | READY FOR APPROVAL / REVISE / HOLD |
+| A-5 | Marcus Adler (parallel, off release) | Smart VJ (PR #1) and visual evaluation (PR #9) continue isolated; no merge to the release branch before 19 December | — |
+
+## 5. Decisions for the Director
+
+- **D-01** Standby semantics (F-03): primary keeps running off air (recommended), or pauses.
+- **D-02** Release candidate: approve PR #14 + 00b209d as the 18 December candidate after Sophia's review.
+- **D-03** Deployment freeze (F-08): approve the "exact SHA, then freeze" control.
+- **D-04** Runbook: loss fallback "about 5 s"; picture fades off for the show.
+- **D-05** Verify what is deployed now: run `gcloud compute ssh club66-sync --zone=us-west1-b --command="git -C /opt/club66 log -1 --format=%h"` and the same for `club66-engine`, and record the two revisions.
