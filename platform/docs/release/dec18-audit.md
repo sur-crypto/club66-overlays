@@ -166,11 +166,14 @@ resize to 100 GB (`show-server-sizing.md`).
 Not yet evidenced (blocking go-live, not this review): show-server sizing runs and the 8-hour soak; rehearsal R01–R12
 on the deployed candidate; current deployed revisions (D-05).
 
-## 8. Postponed until after 18 December (Director, 10 December)
+## 8. Director scope changes, 10 December
 
-**P-01 Dedicated high-fidelity programme audio for CLUB66's own speakers.** Private feed, not public and not an
-archive master (archive master dropped by the Director). The programme sound after levelling and before the AAC
-encode, sent as a private authenticated high-quality stream (lossless or near-lossless) to a receiver at the speakers.
-Taken before the safety delay so the room hears the show in near-real time; Kill, Silence and Stop act on it at once;
-the public broadcast is unchanged. Room playback to an audience falls under venue licensing (Venue addendum §08).
-Not part of release candidate 9fb75e8.
+**In for 18 December — speaker feed (F-13):** a dedicated high-fidelity programme audio output for CLUB66's own
+speakers, independent of the public broadcast. Private (not public, not an archive). The programme sound after levelling,
+before the broadcast AAC encode, served as a private passphrase-protected SRT stream to a receiver at the speakers.
+Taken before the safety delay so the room hears the show in near-real time; Silence, Kill and Stop act on it at once.
+Built in its own pipeline so a speaker-side network problem cannot affect the programme. Off unless configured. Room
+playback to an audience falls under venue licensing (Venue addendum §08).
+
+**Postponed until after 18 December — P-01 lossless programme record:** a lossless (FLAC) recording of the programme
+sound beside the archive.
