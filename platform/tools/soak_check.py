@@ -20,7 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(sys.argv[1]).resolve(); WORK.mkdir(parents=True, exist_ok=True)
-MINUTES = float(sys.argv[2]) if len(sys.argv) > 2 else 480
+ANALYSE_ONLY = len(sys.argv) > 2 and sys.argv[2] == "analyse"     # re-run the analysis on a finished run's saved data
+MINUTES = float(sys.argv[2]) if len(sys.argv) > 2 and not ANALYSE_ONLY else 480
 PRESET = sys.argv[3] if len(sys.argv) > 3 else "veryfast"
 PORT = int(os.environ.get("SOAK_PORT", "8751")); E = f"http://127.0.0.1:{PORT}"; TOKEN = "soak"
 SRT, RTMP_PORT = PORT + 600, PORT + 1100           # two soaks can run side by side
@@ -30,145 +31,156 @@ WARMUP_S = int(os.environ.get("SOAK_WARMUP_S", "1800"))      # memory trend is t
 VIDEO_KBPS, AUDIO_KBPS, DELAY_S = 4500, 256, 15
 ARCHIVE_GB_8H = 8 * 3600 * (VIDEO_KBPS + AUDIO_KBPS) * 1000 / 8 / 1e9     # ~17 GB: an 8-hour show archive
 
+if ANALYSE_ONLY:
+    saved = json.loads((WORK / "soak.json").read_text())
+    samples, refusals, events, configs = saved["samples"], saved["refusals"], saved["events"], saved["configs"]
+    final_config = saved.get("final_config")
+    alive = saved.get("alive")            # unknown if the run was interrupted before its end: S1 and S12 then BLOCKED
+    step = sum(1 for _ in samples)
+
 # -- media with sync markers: a one-frame white flash and a 1 kHz beep of the same length, every 10 s
-for name, colour in (("a", "0x20a040"), ("b", "0x2060c0")):
-    if not (WORK / f"{name}.mp4").exists():
-        subprocess.run(["ffmpeg", "-y", "-v", "error",
-                        "-f", "lavfi", "-i", f"color=c={colour}:s=1280x720:r=30:d=600,"
-                                             "drawbox=w=iw:h=ih:color=white:t=fill:enable='lt(mod(t\\,10)\\,0.0334)'",
-                        "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=600,"
-                                             "volume=volume=0:enable='gte(mod(t\\,10)\\,0.0334)'",
-                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
-                        str(WORK / f"{name}.mp4")], check=True)
-(WORK / "state").mkdir(exist_ok=True)
-for f in (WORK / "state").glob("*"):
-    f.unlink()
-for f in WORK.glob("seg*.flv"):
-    f.unlink()
+if not ANALYSE_ONLY:
+    for name, colour in (("a", "0x20a040"), ("b", "0x2060c0")):
+        if not (WORK / f"{name}.mp4").exists():
+            subprocess.run(["ffmpeg", "-y", "-v", "error",
+                            "-f", "lavfi", "-i", f"color=c={colour}:s=1280x720:r=30:d=600,"
+                                                 "drawbox=w=iw:h=ih:color=white:t=fill:enable='lt(mod(t\\,10)\\,0.0334)'",
+                            "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=600,"
+                                                 "volume=volume=0:enable='gte(mod(t\\,10)\\,0.0334)'",
+                            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                            str(WORK / f"{name}.mp4")], check=True)
+    (WORK / "state").mkdir(exist_ok=True)
+    for f in (WORK / "state").glob("*"):
+        f.unlink()
+    for f in WORK.glob("seg*.flv"):
+        f.unlink()
 
 
-def cmd(op, source=None, value=None):
-    body = json.dumps({"op": op, "source": source, "value": value, "actor": "soak", "idempotency_key": str(uuid.uuid4())}).encode()
-    req = urllib.request.Request(E + "/command", data=body, method="POST",
-                                 headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+    def cmd(op, source=None, value=None):
+        body = json.dumps({"op": op, "source": source, "value": value, "actor": "soak", "idempotency_key": str(uuid.uuid4())}).encode()
+        req = urllib.request.Request(E + "/command", data=body, method="POST",
+                                     headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+        try:
+            return json.loads(urllib.request.urlopen(req, timeout=10).read())
+        except urllib.error.HTTPError as e:
+            return json.loads(e.read())
+
+
+    def proc(pid):
+        st = Path(f"/proc/{pid}/status").read_text()
+        rss = int(next(l for l in st.splitlines() if l.startswith("VmRSS")).split()[1]) / 1024
+        threads = int(next(l for l in st.splitlines() if l.startswith("Threads")).split()[1])
+        return rss, threads, len(os.listdir(f"/proc/{pid}/fd"))
+
+
+    def host_cpu_times():
+        v = [int(x) for x in Path("/proc/stat").read_text().splitlines()[0].split()[1:]]
+        return sum(v), v[3] + v[4]                       # total, idle + iowait
+
+
+    def host_mem_used_pct():
+        m = {l.split(":")[0]: int(l.split()[1]) for l in Path("/proc/meminfo").read_text().splitlines()}
+        return 100 * (m["MemTotal"] - m["MemAvailable"]) / m["MemTotal"], m["MemTotal"] / 1024
+
+
+    def sender():
+        """A synthetic live artist over SRT (moving picture, tone), like OBS."""
+        return subprocess.Popen([
+            "gst-launch-1.0", "-q", "videotestsrc", "is-live=true", "pattern=ball", "!",
+            "video/x-raw,width=1280,height=720,framerate=30/1", "!", "x264enc", "tune=zerolatency", "speed-preset=ultrafast",
+            "bitrate=2500", "key-int-max=60", "!", "h264parse", "config-interval=-1", "!", "queue", "!", "mux.",
+            "audiotestsrc", "is-live=true", "wave=sine", "freq=330", "volume=0.3", "!", "audioconvert", "!", "avenc_aac", "!",
+            "aacparse", "!", "queue", "!", "mux.", "mpegtsmux", "name=mux", "alignment=7", "!",
+            "srtsink", f"uri=srt://127.0.0.1:{SRT}?mode=caller", "latency=1500"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+    def receiver():
+        """The destination: a local RTMP server recording the programme in segments with continuous timestamps."""
+        return subprocess.Popen(["ffmpeg", "-v", "error", "-listen", "1", "-f", "flv", "-i", f"rtmp://127.0.0.1:{RTMP_PORT}/live/soak",
+                                 "-c", "copy", "-f", "segment", "-segment_time", str(SEGMENT_S), "-segment_format", "flv",
+                                 "-reset_timestamps", "0", str(WORK / "seg%03d.flv")],
+                                stdout=subprocess.DEVNULL, stderr=open(WORK / "receiver.log", "w"))
+
+
+    rx = receiver(); time.sleep(1)
+    eng = subprocess.Popen(
+        ["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", f"rtmp://127.0.0.1:{RTMP_PORT}/live/soak",
+         "--destination-id", "twitch", "--port", str(PORT), "--preset", PRESET, "--state-dir", str(WORK / "state"),
+         "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}", "--srt", f"artist-a={SRT}", "--srt-vj", f"vj-a={SRT + 2}",
+         "--delay-seconds", str(DELAY_S), "--video-kbps", str(VIDEO_KBPS), "--audio-kbps", str(AUDIO_KBPS),
+         "--srt-latency-ms", "1500", "--fade-ms", "0", "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json")],
+        cwd=ROOT / "engine", env={"MALLOC_ARENA_MAX": "2", **os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_FADE_MS": "0"},
+        stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
+    tx = None
+    samples, refusals, events, configs = [], [], [], []
     try:
-        return json.loads(urllib.request.urlopen(req, timeout=10).read())
-    except urllib.error.HTTPError as e:
-        return json.loads(e.read())
-
-
-def proc(pid):
-    st = Path(f"/proc/{pid}/status").read_text()
-    rss = int(next(l for l in st.splitlines() if l.startswith("VmRSS")).split()[1]) / 1024
-    threads = int(next(l for l in st.splitlines() if l.startswith("Threads")).split()[1])
-    return rss, threads, len(os.listdir(f"/proc/{pid}/fd"))
-
-
-def host_cpu_times():
-    v = [int(x) for x in Path("/proc/stat").read_text().splitlines()[0].split()[1:]]
-    return sum(v), v[3] + v[4]                       # total, idle + iowait
-
-
-def host_mem_used_pct():
-    m = {l.split(":")[0]: int(l.split()[1]) for l in Path("/proc/meminfo").read_text().splitlines()}
-    return 100 * (m["MemTotal"] - m["MemAvailable"]) / m["MemTotal"], m["MemTotal"] / 1024
-
-
-def sender():
-    """A synthetic live artist over SRT (moving picture, tone), like OBS."""
-    return subprocess.Popen([
-        "gst-launch-1.0", "-q", "videotestsrc", "is-live=true", "pattern=ball", "!",
-        "video/x-raw,width=1280,height=720,framerate=30/1", "!", "x264enc", "tune=zerolatency", "speed-preset=ultrafast",
-        "bitrate=2500", "key-int-max=60", "!", "h264parse", "config-interval=-1", "!", "queue", "!", "mux.",
-        "audiotestsrc", "is-live=true", "wave=sine", "freq=330", "volume=0.3", "!", "audioconvert", "!", "avenc_aac", "!",
-        "aacparse", "!", "queue", "!", "mux.", "mpegtsmux", "name=mux", "alignment=7", "!",
-        "srtsink", f"uri=srt://127.0.0.1:{SRT}?mode=caller", "latency=1500"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def receiver():
-    """The destination: a local RTMP server recording the programme in segments with continuous timestamps."""
-    return subprocess.Popen(["ffmpeg", "-v", "error", "-listen", "1", "-f", "flv", "-i", f"rtmp://127.0.0.1:{RTMP_PORT}/live/soak",
-                             "-c", "copy", "-f", "segment", "-segment_time", str(SEGMENT_S), "-segment_format", "flv",
-                             "-reset_timestamps", "0", str(WORK / "seg%03d.flv")],
-                            stdout=subprocess.DEVNULL, stderr=open(WORK / "receiver.log", "w"))
-
-
-rx = receiver(); time.sleep(1)
-eng = subprocess.Popen(
-    ["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", f"rtmp://127.0.0.1:{RTMP_PORT}/live/soak",
-     "--destination-id", "twitch", "--port", str(PORT), "--preset", PRESET, "--state-dir", str(WORK / "state"),
-     "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}", "--srt", f"artist-a={SRT}", "--srt-vj", f"vj-a={SRT + 2}",
-     "--delay-seconds", str(DELAY_S), "--video-kbps", str(VIDEO_KBPS), "--audio-kbps", str(AUDIO_KBPS),
-     "--srt-latency-ms", "1500", "--fade-ms", "0", "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json")],
-    cwd=ROOT / "engine", env={"MALLOC_ARENA_MAX": "2", **os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_FADE_MS": "0"},
-    stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
-tx = None
-samples, refusals, events, configs = [], [], [], []
-try:
-    for _ in range(120):
-        try:
-            if json.loads(urllib.request.urlopen(E + "/state", timeout=2).read())["programme"]["fps"]:
-                break
-        except Exception:
-            pass
-        time.sleep(0.5)
-    tx = sender()
-    start = time.time(); end = start + MINUTES * 60; step = 0
-    script = [("set_mode", None, "manual"), ("take_source", "station:loop", None), ("preview_source", "file:a", None),
-              ("take_preview", None, None), ("set_artist", "file:a", "Soak Artist A"), ("graphic_on", None, "card:file:a"),
-              ("graphic_off", None, "card:file:a"), ("visual_collection", None, "calm"), ("visual_mode", None, "curated"),
-              ("select_video", "visual:player", None), ("visual_skip", None, None), ("preview_source", "file:b", None),
-              ("take_preview", None, None), ("take_source", "live/artist-a", None), ("select_audio", "file:a", None),
-              ("select_video", "visual:player", None), ("take_source", "file:a", None), ("take_source", "station:loop", None)]
-    groups = {"visuals": {"visual_collection", "visual_mode", "select_video", "visual_skip", "set_mode", "take_source"},
-              "recorded": {"preview_source", "take_preview", "select_audio", "take_source", "set_mode"},
-              "graphics": {"set_artist", "graphic_on", "graphic_off", "set_mode"}}
-    if os.environ.get("SOAK_ONLY") in groups:
-        script = [x for x in script if x[0] in groups[os.environ["SOAK_ONLY"]]]
-    cpu_prev = host_cpu_times()
-    while time.time() < end and eng.poll() is None:
-        st = json.loads(urllib.request.urlopen(E + "/state", timeout=5).read())
-        rss, threads, fds = proc(eng.pid)
-        cpu_now = host_cpu_times()
-        host_cpu = 100 * (1 - (cpu_now[1] - cpu_prev[1]) / max(1, cpu_now[0] - cpu_prev[0])); cpu_prev = cpu_now
-        mem_pct, mem_total_mb = host_mem_used_pct()
-        du = shutil.disk_usage(WORK)
-        out = st["programme"].get("output") or {}
-        if not configs or configs[-1] != st.get("config"):
-            configs.append(st.get("config"))
-        if tx.poll() is not None:                     # the synthetic artist must send for the whole run
-            events.append({"t": round(time.time() - start), "event": "SRT sender exited; restarted"}); tx = sender()
-        samples.append({"t": round(time.time() - start), "fps": st["programme"]["fps"], "engine_cpu": st["programme"]["cpu_cores"],
-                        "rss_mb": round(rss, 1), "threads": threads, "fds": fds, "host_cpu_pct": round(host_cpu, 1),
-                        "host_mem_pct": round(mem_pct, 1), "host_mem_total_mb": round(mem_total_mb),
-                        "disk_free_pct": round(100 * du.free / du.total, 1), "disk_free_gb": round(du.free / 1e9, 1),
-                        "out_state": out.get("state"), "sent_kbps": out.get("sent_kbps"), "backlog_s": out.get("backlog_s"),
-                        "overruns": out.get("overruns"), "reconnects": out.get("reconnects"),
-                        "alerts": [a["key"] for a in st.get("alerts") or []]})
-        if not os.environ.get("SOAK_IDLE"):
-            op, source, value = script[step % len(script)]; step += 1
-            r = cmd(op, source, value)
-            if not r.get("accepted") and r.get("reason") not in ("output stopped: explicit authorized RESUME required",):
-                refusals.append({"t": samples[-1]["t"], "op": op, "reason": r.get("reason") or r.get("error")})
-        (WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals, "events": events, "configs": configs}))
-        time.sleep(max(0, 10 - (time.time() - start - samples[-1]["t"])))
-    alive = eng.poll() is None
-    final_config = json.loads(urllib.request.urlopen(E + "/state", timeout=5).read()).get("config") if alive else None
-finally:
-    for p in (eng, tx):
-        if p is not None and p.poll() is None:
-            p.terminate()
+        for _ in range(120):
             try:
-                p.wait(15)
+                if json.loads(urllib.request.urlopen(E + "/state", timeout=2).read())["programme"]["fps"]:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.5)
+        tx = sender()
+        start = time.time(); end = start + MINUTES * 60; step = 0
+        script = [("set_mode", None, "manual"), ("take_source", "station:loop", None), ("preview_source", "file:a", None),
+                  ("take_preview", None, None), ("set_artist", "file:a", "Soak Artist A"), ("graphic_on", None, "card:file:a"),
+                  ("graphic_off", None, "card:file:a"), ("visual_collection", None, "calm"), ("visual_mode", None, "curated"),
+                  ("select_video", "visual:player", None), ("visual_skip", None, None), ("preview_source", "file:b", None),
+                  ("take_preview", None, None), ("take_source", "live/artist-a", None), ("select_audio", "file:a", None),
+                  ("select_video", "visual:player", None), ("take_source", "file:a", None), ("take_source", "station:loop", None)]
+        groups = {"visuals": {"visual_collection", "visual_mode", "select_video", "visual_skip", "set_mode", "take_source"},
+                  "recorded": {"preview_source", "take_preview", "select_audio", "take_source", "set_mode"},
+                  "graphics": {"set_artist", "graphic_on", "graphic_off", "set_mode"}}
+        if os.environ.get("SOAK_ONLY") in groups:
+            script = [x for x in script if x[0] in groups[os.environ["SOAK_ONLY"]]]
+        cpu_prev = host_cpu_times()
+        while time.time() < end and eng.poll() is None:
+            st = json.loads(urllib.request.urlopen(E + "/state", timeout=5).read())
+            rss, threads, fds = proc(eng.pid)
+            cpu_now = host_cpu_times()
+            host_cpu = 100 * (1 - (cpu_now[1] - cpu_prev[1]) / max(1, cpu_now[0] - cpu_prev[0])); cpu_prev = cpu_now
+            mem_pct, mem_total_mb = host_mem_used_pct()
+            du = shutil.disk_usage(WORK)
+            out = st["programme"].get("output") or {}
+            if not configs or configs[-1] != st.get("config"):
+                configs.append(st.get("config"))
+            if tx.poll() is not None:                     # the synthetic artist must send for the whole run
+                events.append({"t": round(time.time() - start), "event": "SRT sender exited; restarted"}); tx = sender()
+            samples.append({"t": round(time.time() - start), "fps": st["programme"]["fps"], "engine_cpu": st["programme"]["cpu_cores"],
+                            "rss_mb": round(rss, 1), "threads": threads, "fds": fds, "host_cpu_pct": round(host_cpu, 1),
+                            "host_mem_pct": round(mem_pct, 1), "host_mem_total_mb": round(mem_total_mb),
+                            "disk_free_pct": round(100 * du.free / du.total, 1), "disk_free_gb": round(du.free / 1e9, 1),
+                            "out_state": out.get("state"), "sent_kbps": out.get("sent_kbps"), "backlog_s": out.get("backlog_s"),
+                            "overruns": out.get("overruns"), "reconnects": out.get("reconnects"),
+                            "alerts": [a["key"] for a in st.get("alerts") or []]})
+            if not os.environ.get("SOAK_IDLE"):
+                op, source, value = script[step % len(script)]; step += 1
+                r = cmd(op, source, value)
+                if not r.get("accepted") and r.get("reason") not in ("output stopped: explicit authorized RESUME required",):
+                    refusals.append({"t": samples[-1]["t"], "op": op, "reason": r.get("reason") or r.get("error")})
+            (WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals, "events": events, "configs": configs}))
+            time.sleep(max(0, 10 - (time.time() - start - samples[-1]["t"])))
+        alive = eng.poll() is None
+        final_config = json.loads(urllib.request.urlopen(E + "/state", timeout=5).read()).get("config") if alive else None
+        (WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals, "events": events,
+                                                    "configs": configs, "alive": alive, "final_config": final_config}))
+    finally:
+        for p in (eng, tx):
+            if p is not None and p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(15)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+        time.sleep(2)
+        if rx.poll() is None:
+            rx.send_signal(signal.SIGINT)
+            try:
+                rx.wait(20)
             except subprocess.TimeoutExpired:
-                p.kill()
-    time.sleep(2)
-    if rx.poll() is None:
-        rx.send_signal(signal.SIGINT)
-        try:
-            rx.wait(20)
-        except subprocess.TimeoutExpired:
-            rx.kill()
+                rx.kill()
+
 
 # ---------------------------------------------------------------- analysis of the recording
 segments = sorted(WORK.glob("seg*.flv"))
@@ -221,7 +233,8 @@ def verdict(sid, name, value, ok):
 
 fps = [s["fps"] for s in samples if s["fps"] is not None]
 warm = [s for s in samples if s["t"] >= WARMUP_S] or None
-verdict("S1", "engine alive, no crash or restart", {"alive": alive, "events": events}, alive and not events)
+verdict("S1", "engine alive, no crash or restart", {"alive": alive, "events": events} if alive is not None else None,
+        bool(alive) and not events)
 verdict("S2", "no unexpected command refusals", refusals[:5], not refusals)
 low_runs, run = 0, 0
 for f in fps:
@@ -286,7 +299,7 @@ overall = "ALL PASS" if all(v == "PASS" for _, v, _, _ in results) else "NOT ACC
 lines.append(overall)
 (WORK / "soak-report.txt").write_text("\n".join(lines) + "\n")
 (WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals, "events": events, "configs": configs,
-                                            "final_config": final_config, "av_offsets_s": av, "continuity": cont,
+                                            "alive": alive, "final_config": final_config, "av_offsets_s": av, "continuity": cont,
                                             "results": [dict(zip(("id", "verdict", "name", "value"), r)) for r in results]}, default=str))
 print("\n".join(lines))
 sys.exit(0 if overall == "ALL PASS" else 1)
