@@ -43,7 +43,6 @@ jobs:
           python -c 'from PIL import Image; print(Image.__version__)'
           python -m pytest -q
   portal-regression:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -71,7 +70,6 @@ jobs:
           sudo /usr/bin/python3 -m pytest -q platform/sync/tests/test_sync.py platform/sync/tests/test_checks.py
 
   recorded-programme-rehearsal:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
