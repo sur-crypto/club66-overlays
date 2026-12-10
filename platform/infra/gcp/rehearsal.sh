@@ -4,7 +4,7 @@
 #
 #   bash platform/infra/gcp/rehearsal.sh go       prices -> credit -> rollback revisions + backup/restore -> resize ->
 #                                                 settings -> deploy + verify -> precursor checks -> 30-min sizing run
-#                                                 (escalates once to n2-standard-16 if the sizing rule says so) -> starts
+#                                                 (escalates once to $ESCALATE_TO if the sizing rule says so) -> starts
 #                                                 the 8-hour soak on the server. About 75 minutes.
 #   bash platform/infra/gcp/rehearsal.sh finish   after the soak (about 8 h 40 min later): verdicts, evidence bundle,
 #                                                 server parked.
@@ -15,7 +15,7 @@
 # portal and engine back to the recorded previous revisions before stopping.
 #
 # Sizing acceptance is 12/12. Only a pure CPU shortfall (S3/S4, or engine CPU p95 > 60 %) escalates, once, to
-# n2-standard-16, and only if the spend reconciled from the audit log plus the remaining plan stays within the budget
+# $ESCALATE_TO (default n2-custom-10-40960: the project's 12-vCPU quota excludes n2-standard-16), and only if the spend reconciled from the audit log plus the remaining plan stays within the budget
 # and credit; the precursor checks and the sizing run are then repeated on the larger server before the soak starts.
 #
 # Evidence is never deleted here. finish screens it for credentials, copies a private bundle (settings redacted) to
@@ -33,11 +33,14 @@ set -euo pipefail
 SHA=e4073fe21567756a3a3b32401c9360fa418b8069           # the authorized release candidate (full SHA, never a branch)
 PROJECT="${PROJECT:-club66-broadcast-28540}"; ZONE="${ZONE:-us-west1-b}"; REGION="${ZONE%-*}"
 ENGINE=club66-engine; SYNC=club66-sync
-BUDGET_USD=35; SHOW_DATE=2026-12-18
+BUDGET_USD=50; SHOW_DATE=2026-12-18     # Director: $50 per show, from that show's authorization
+# Escalation target after a pure CPU shortfall on n2-standard-8. n2-standard-16 does not fit the project's 12-vCPU
+# global quota (raise refused 10 Dec); a 10-vCPU custom N2 does (Director, 10 Dec). Override with ESCALATE_TO=.
+ESCALATE_TO="${ESCALATE_TO:-n2-custom-10-40960}"
 DELAY_S="${DELAY_S:-15}"                               # rehearsal safety delay (Director decision; 15 s as tested)
 AUTH_TS=2026-12-10T18:18:00Z    # Director's rehearsal authorization: spend is reconciled from here
 ARCHIVE_BUCKET="${ARCHIVE_BUCKET:-club66-broadcast-28540-archive}"   # off-server evidence (private)
-REMAIN_HOURS_16=28   # after escalation: sizing 1, checks 0.5, soak 8.7, rehearsals 8, show 10
+REMAIN_HOURS=28      # after escalation: sizing 1, checks 0.5, soak 8.7, rehearsals 8, show 10
 EGRESS_USD_GB=0.12   # internet egress list price used for the estimate only; the Billing console is authoritative
 PLAN_HOURS=32     # engine hours to the show, parked between uses: sizing 1, checks 1, soak 8.5, rehearsals 8, show 10, margin
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../.." && pwd)"
@@ -58,6 +61,8 @@ on()   { local vm="$1"; shift; gcloud compute ssh "$vm" --zone="$ZONE" --quiet -
 onsh() { local vm="$1"; shift; gcloud compute ssh "$vm" --zone="$ZONE" --quiet --command="sudo env $* bash -s"; }
 vmstatus() { gcloud compute instances describe "$1" --zone="$ZONE" --format='value(status)'; }
 rev() { on "$1" 'sudo git -C /opt/club66 rev-parse HEAD' 2>&1 | tail -1; }   # the checkout belongs to root
+vcpus_of() { case "$1" in n2-standard-*) echo "${1##*-}";; n2-custom-*) local x="${1#n2-custom-}"; echo "${x%%-*}";; *) echo 0;; esac; }
+ram_gb_of() { case "$1" in n2-standard-*) echo $(( ${1##*-} * 4 ));; n2-custom-*) echo $(( ${1##*-} / 1024 ));; *) echo 0;; esac; }
 fetchable() { git -C "$repo" fetch -q origin "$1" 2>/dev/null; }      # a rollback target must be installable again
 
 # Guard: the tools checkout must not differ from the candidate in anything that is deployed.
@@ -70,10 +75,13 @@ git -C "$repo" diff --quiet "$SHA" "$TOOLS" -- platform/engine/club66_engine pla
 step_prices() {
   say "1. List prices ($REGION, Cloud Billing catalogue, USD on-demand) and plan cost against \$$BUDGET_USD"
   local out
-  out=$(python3 - "$(gcloud auth print-access-token)" "$REGION" "$PLAN_HOURS" <<'PY'
+  out=$(python3 - "$(gcloud auth print-access-token)" "$REGION" "$PLAN_HOURS" "$ESCALATE_TO" <<'PY'
 import json, sys, urllib.request, urllib.parse
 tok, region, hours = sys.argv[1], sys.argv[2], float(sys.argv[3])
-want = {"core": "N2 Instance Core running in Americas", "ram": "N2 Instance Ram running in Americas", "pd": "Balanced PD Capacity"}
+want = {"core": "N2 Instance Core running in Americas", "ram": "N2 Instance Ram running in Americas", "pd": "Balanced PD Capacity",
+        "ccore": "N2 Custom Instance Core running in Americas", "cram": "N2 Custom Instance Ram running in Americas",
+        "ecore": "E2 Instance Core running in Americas", "eram": "E2 Instance Ram running in Americas"}
+required = ("core", "ram", "pd")
 found, page = {}, ""
 while True:
     q = urllib.parse.urlencode({"currencyCode": "USD", "pageSize": 5000, **({"pageToken": page} if page else {})})
@@ -90,24 +98,30 @@ while True:
     page = d.get("nextPageToken")
     if not page:
         break
-missing = [want[k] for k in want if k not in found]
+missing = [want[k] for k in required if k not in found]
 if missing:
     print("PRICE_MISSING", "; ".join(missing)); sys.exit(0)
 for k in want:
-    p, unit, desc, sku = found[k]; print(f"  price: {desc} = {p:.6f} USD per {unit} (SKU {sku})")
+    if k in found:
+        p, unit, desc, sku = found[k]; print(f"  price: {desc} = {p:.6f} USD per {unit} (SKU {sku})")
 core, ram, pd = found["core"][0], found["ram"][0], found["pd"][0]
 h8, h16, disk = 8 * core + 32 * ram, 16 * core + 64 * ram, 100 * pd * 21 / 30      # disk: 100 GB to 31 Dec
 t8, t16 = hours * h8 + disk, hours * h16 + disk
 print(f"  n2-standard-8 {h8:.4f} USD/h; n2-standard-16 {h16:.4f} USD/h; 100 GB disk {100*pd:.2f} USD/month ({disk:.2f} to 31 Dec)")
 print(f"  plan {hours:.0f} h: n2-standard-8 {t8:.2f} USD, n2-standard-16 {t16:.2f} USD (excl. egress to Twitch in rehearsals, ~2.2 GB/h)")
 print(f"PLAN {t8:.2f} {t16:.2f}")
-print(f"RATES {h8:.6f} {h16:.6f} {pd:.6f}")
+rate = lambda k, fb: found[k][0] if k in found else fb
+esc = sys.argv[4]; n, mb = (int(x) for x in esc.split("-")[2:4]) if esc.startswith("n2-custom-") else (16, 65536)
+hourly = {"n2-standard-8": h8, "n2-standard-16": h16, "e2-standard-8": 8 * rate("ecore", core) + 32 * rate("eram", ram),
+          esc: n * rate("ccore", core * 1.05) + mb / 1024 * rate("cram", ram * 1.05)}
+print(f"  {esc} {hourly[esc]:.4f} USD/h: plan {hours * hourly[esc] + disk:.2f} USD")
+print("RATESJSON " + json.dumps({"hourly": hourly, "pd": pd}))
 PY
 ) || die "price lookup failed (billing catalogue not reachable)"
-  echo "$out" | grep -v '^PLAN\|^RATES' | tee -a "$SUM"
+  echo "$out" | grep -v '^PLAN\|^RATESJSON' | tee -a "$SUM"
   grep -q '^PRICE_MISSING' <<<"$out" && die "price not found in the catalogue: $(grep '^PRICE_MISSING' <<<"$out")"
   read -r _ t8 t16 < <(grep '^PLAN' <<<"$out")
-  put total8 "$t8"; put total16 "$t16"; put rates "$(grep '^RATES' <<<"$out" | cut -d' ' -f2-)"
+  put total8 "$t8"; put total16 "$t16"; put rates.json "$(grep '^RATESJSON' <<<"$out" | cut -d' ' -f2-)"
   python3 -c "import sys; sys.exit(0 if float('$t8') <= $BUDGET_USD else 1)" \
     || die "plan on n2-standard-8 costs $t8 USD, over the approved \$$BUDGET_USD"
   note "  budget: n2-standard-8 plan $t8 USD within \$$BUDGET_USD; n2-standard-16 plan $t16 USD $(python3 -c "print('within' if float('$t16') <= $BUDGET_USD else 'OVER')") budget"
@@ -209,8 +223,9 @@ step_resize() {
   local hw; hw=$(on $ENGINE 'echo "$(nproc) $(free -g | awk "/Mem/{print \$2}") $(df -BG --output=size / | tail -1 | tr -dc 0-9)"') \
     || die "engine server not reachable after start"
   read -r cpus ram disk <<<"$hw"
-  local want=8; [ "$type" = n2-standard-16 ] && want=16
-  [ "$cpus" = "$want" ] && [ "$ram" -ge $((want * 4 - 3)) ] && [ "$disk" -ge 95 ] \
+  local want wram; want=$(vcpus_of "$type"); wram=$(ram_gb_of "$type")
+  [ "$want" -gt 0 ] || die "unsupported machine type $type"
+  [ "$cpus" = "$want" ] && [ "$ram" -ge $((wram - 3)) ] && [ "$disk" -ge 95 ] \
     || die "engine server is $cpus vCPU / ${ram} GB / ${disk} GB disk, expected $type with 100 GB"
   note "  engine server: $type, $cpus vCPU, ${ram} GB RAM, ${disk} GB disk (was $(val prev_type); rollback: set-machine-type $(val prev_type); disk cannot shrink)"
   have p1_engine || read_engine_p1
@@ -319,7 +334,7 @@ wait_job() {
 }
 run_job() { case "$(job_state "$1")" in none) start_job "$@" || die "could not start $1";; esac; wait_job "$1"; }
 
-step_checks() {   # checks | checks16 (repeated on the escalated server)
+step_checks() {   # checks | checks-<vCPUs> (repeated on the escalated server)
   say "7. Precursor checks on $(val type) (gate1, delay, output, multi-output, speaker; about 15 min)"
   run_job "$1" checks
   local out; out=$(on $ENGINE "cat /var/tmp/c66-$1/exit-codes.txt")
@@ -355,17 +370,18 @@ PY
 }
 
 # ---------------------------------------------------------------- spend reconciliation
-step_spend() {   # prints spend since authorization and the projection; exit 1 when the projection exceeds the budget
+step_spend() {   # [target type]: spend since authorization and the projection on that type; exit 1 if over budget or credit
   say "Spend reconciliation (since $AUTH_TS)"
-  have rates || step_prices
+  have rates.json || step_prices
+  local target="${1:-$(val type)}"
   local logs out
   logs=$(gcloud logging read "resource.type=\"gce_instance\" AND protoPayload.resourceName:\"instances/$ENGINE\" AND (protoPayload.methodName:\"instances.start\" OR protoPayload.methodName:\"instances.stop\" OR protoPayload.methodName:\"instances.setMachineType\") AND timestamp>=\"$AUTH_TS\"" \
          --project="$PROJECT" --format=json --order=asc --limit=500) || die "cannot read the Compute Engine audit log"
-  out=$(python3 - "$AUTH_TS" "$(val rates)" "$(val prev_type)" "$(vmstatus $ENGINE)" "$(val type)" "$BUDGET_USD" "$REMAIN_HOURS_16" "$EGRESS_USD_GB" <(printf '%s' "$logs") "$(val credit)" <<'PY'
+  out=$(python3 - "$AUTH_TS" "$(val rates.json)" "$(val prev_type)" "$(vmstatus $ENGINE)" "$target" "$BUDGET_USD" "$REMAIN_HOURS" "$EGRESS_USD_GB" <(printf '%s' "$logs") "$(val credit)" <<'PY'
 import json, sys
 from datetime import datetime, timezone
-auth, rates, prev, status_now, plan_type, budget, remain16, egress, logfile, credit = sys.argv[1:11]
-h8, h16, pd = map(float, rates.split()); hourly = {"n2-standard-8": h8, "n2-standard-16": h16}
+auth, rates, prev, status_now, plan_type, budget, remain, egress, logfile, credit = sys.argv[1:11]
+r = json.loads(rates); hourly, pd = r["hourly"], r["pd"]
 t = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
 now = datetime.now(timezone.utc); t0 = t(auth)
 ev = {}
@@ -382,9 +398,7 @@ events = sorted(ev.values(), key=lambda x: x[0])
 mtype, running, since, hours, egress_h = prev or "e2-standard-4", False, None, {}, 0.0
 for when, m, pp in events:
     if m == "setMachineType":
-        req = json.dumps(pp.get("request", {}))
-        for k in hourly:
-            if k in req: mtype = k
+        mtype = (pp.get("request") or {}).get("machineType", "").rsplit("/", 1)[-1] or mtype
         print(f"  {when:%m-%d %H:%M}Z machine type -> {mtype}")
     elif m == "start" and not running:
         running, since = True, when; print(f"  {when:%m-%d %H:%M}Z started ({mtype})")
@@ -393,21 +407,22 @@ for when, m, pp in events:
         print(f"  {when:%m-%d %H:%M}Z stopped")
 if running or status_now == "RUNNING":
     hours[mtype] = hours.get(mtype, 0) + (now - (since or t0)).total_seconds() / 3600
-compute = sum(h * hourly.get(k, 0) for k, h in hours.items())
+compute = sum(h * hourly.get(k, hourly["n2-standard-16"]) for k, h in hours.items())
 disk_days = (now - t0).total_seconds() / 86400
 disk = 100 * pd * disk_days / 30
 egress_gb = sum(hours.values()) * 2.2              # upper bound: bandwidth-test stream while the engine idles
 egress_usd = egress_gb * float(egress)
 spent = compute + disk + egress_usd
 for k, h in hours.items():
-    print(f"  running {h:.2f} h on {k} = {h * hourly.get(k, 0):.2f} USD")
+    note = "" if k in hourly else " (NO RATE for this type: counted at the n2-standard-16 rate)"
+    print(f"  running {h:.2f} h on {k} = {h * hourly.get(k, hourly['n2-standard-16']):.2f} USD{note}")
 print(f"  disk 100 GB for {disk_days:.2f} days = {disk:.2f} USD; egress estimate (upper bound) {egress_gb:.1f} GB = {egress_usd:.2f} USD")
 print(f"  spent since authorization (estimate from the audit log and list prices): {spent:.2f} USD")
 end = datetime(2026, 12, 31, tzinfo=timezone.utc)
 rest_disk = 100 * pd * max(0, (end - now).total_seconds() / 86400) / 30
-rest = float(remain16) * h16 + rest_disk + float(remain16) * 0.5 * 2.2 * float(egress)
+rest = float(remain) * hourly[plan_type] + rest_disk + float(remain) * 0.5 * 2.2 * float(egress)
 total = spent + rest
-print(f"  remaining plan on n2-standard-16 ({remain16} h, disk to 31 Dec, rehearsal egress): {rest:.2f} USD")
+print(f"  remaining plan on {plan_type} ({remain} h, disk to 31 Dec, rehearsal egress): {rest:.2f} USD")
 print(f"  projected total: {total:.2f} USD against the {float(budget):.0f} USD budget: {'within' if total <= float(budget) else 'OVER'}; "
       f"credit {float(credit):.2f} USD: {'covers it' if total <= float(credit) else 'DOES NOT cover it'}")
 print(f"SPEND {spent:.2f} {total:.2f}")
@@ -423,10 +438,13 @@ PY
 # ---------------------------------------------------------------- 8. sizing (12/12 or nothing)
 step_sizing() {
   local type name dir out dec
-  type=$(val type); name=sizing; [ "$type" = n2-standard-16 ] && name=sizing16
-  if [ "$name" = sizing16 ] && ! have checks16; then        # rehearsal checks are repeated on the larger server
-    local v; v=$(verify_engine 2>&1) && { echo "$v" | tee -a "$SUM"; } || { echo "$v"; die "engine verification failed after resize"; }
-    step_checks checks16
+  type=$(val type); name=sizing
+  if [ "$type" != n2-standard-8 ]; then                     # the escalated server: rehearsal checks repeated first
+    name=sizing-$(vcpus_of "$type")
+    if ! have "checks-$(vcpus_of "$type")"; then
+      local v; v=$(verify_engine 2>&1) && { echo "$v" | tee -a "$SUM"; } || { echo "$v"; die "engine verification failed after resize"; }
+      step_checks "checks-$(vcpus_of "$type")"
+    fi
   fi
   say "8. 30-minute show-equivalent sizing run on $type (about 40 min with analysis); acceptance is 12/12"
   dir=/var/tmp/c66-$name
@@ -440,10 +458,10 @@ step_sizing() {
   case "$dec" in
     OK) note "  sizing on $type: 12/12 accepted";;
     ESCALATE)
-      [ "$type" = n2-standard-16 ] && die "sizing fails on n2-standard-16 as well: a material failure for Eron"
-      step_spend || die "escalation to n2-standard-16 would exceed the \$$BUDGET_USD budget or the credit (projection above)"
-      note "  CPU shortfall on n2-standard-8 and nothing else failing: escalating once to n2-standard-16 (approved direction)"
-      put type n2-standard-16; step_resize n2-standard-16
+      [ "$type" = n2-standard-8 ] || die "sizing fails on $type as well: a material failure for Eron"
+      step_spend "$ESCALATE_TO" || die "escalation to $ESCALATE_TO would exceed the \$$BUDGET_USD budget or the credit (projection above)"
+      note "  CPU shortfall on n2-standard-8 and nothing else failing: escalating once to $ESCALATE_TO (Director-approved)"
+      put type "$ESCALATE_TO"; step_resize "$ESCALATE_TO"
       step_sizing;;
     *) die "sizing on $type is not 12/12 and the failures are not a CPU shortfall alone (verdicts above)";;
   esac
@@ -475,7 +493,7 @@ evidence() {     # small results and logs to Cloud Shell; private on the server,
   out=$({ echo "$SCREEN"; cat; } <<'EOF' | onsh $ENGINE "B=$b"
 umask 077; d=$(mktemp -d /var/tmp/c66-bundle.XXXXXX)
 cd /var/tmp
-find c66-checks c66-checks16 c66-sizing c66-sizing16 c66-sizing-reanalysed c66-soak -type f -size -50M 2>/dev/null > "$d/list" || true
+find c66-checks* c66-sizing* c66-soak -type f -size -50M 2>/dev/null > "$d/list" || true
 # settings without secrets: values of secret-like keys, URL credentials and stream paths removed; comments dropped
 awk '/^[[:space:]]*#/ || !/=/ {next} { i=index($0,"="); k=substr($0,1,i-1); v=substr($0,i+1); u=toupper(k)
   if (u ~ /(KEY|TOKEN|SECRET|PASS|PASSWORD|PASSPHRASE|CREDENTIAL|AUTH|PRIVATE)/) v="<redacted>"
@@ -563,8 +581,8 @@ step_finish() {
   say "10. 8-hour soak verdicts"
   local out d; out=$(soak_eval /var/tmp/c66-soak soak); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
   evidence
-  for d in c66-checks c66-checks16 c66-sizing c66-sizing-reanalysed c66-sizing16 c66-soak; do
-    on $ENGINE "test -d /var/tmp/$d && ! test -f /var/tmp/c66-archived/$d" 2>/dev/null && archive "/var/tmp/$d"
+  for d in $(on $ENGINE 'cd /var/tmp && ls -d c66-checks* c66-sizing* c66-soak 2>/dev/null'); do
+    on $ENGINE "! test -f /var/tmp/c66-archived/$d" 2>/dev/null && archive "/var/tmp/$d"
   done
   gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet && note "  engine server parked (compute billing stopped; raw evidence kept on its disk)"
   step_spend || note "  WARNING: projected spend above the budget or credit (above)"
@@ -590,7 +608,7 @@ finish)    note "---- finish $(date -u +%FT%TZ)"; step_finish; paste_summary;;
 reanalyse) note "---- reanalyse $(date -u +%FT%TZ)  tools $TOOLS"; reanalyse "${2:-}"; paste_summary;;
 archive)   [ -n "${2:-}" ] || die "usage: rehearsal.sh archive <directory on the engine server>"
            note "---- archive $(date -u +%FT%TZ)"; archive "$2"; paste_summary;;
-spend)     note "---- spend $(date -u +%FT%TZ)"; step_spend || note "  projected spend is OVER the budget or credit"; paste_summary;;
+spend)     note "---- spend $(date -u +%FT%TZ)"; step_spend "${2:-}" || note "  projected spend is OVER the budget or credit"; paste_summary;;
 status) on $ENGINE 'systemctl list-units "c66-*" --all --no-legend; echo "engine service: $(systemctl is-active club66-engine)"; for d in /var/tmp/c66-*/; do echo "-- $d"; tail -2 $d/soak.log $d/exit-codes.txt 2>/dev/null; done; ls /var/tmp/c66-archived 2>/dev/null | sed "s/^/archived: /"';;
 park)   on $ENGINE "$BUSY" && gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet;;
 rollback) rollback; note "  rollback done; verify with 'status'"; paste_summary;;
