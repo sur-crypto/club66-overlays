@@ -177,3 +177,23 @@ playback to an audience falls under venue licensing (Venue addendum §08).
 
 **Postponed until after 18 December — P-01 lossless programme record:** a lossless (FLAC) recording of the programme
 sound beside the archive.
+
+## 9. Release candidate replaced — 10 December (Director scope: speaker feed)
+
+**Candidate: `e4073fe21567756a3a3b32401c9360fa418b8069`**, replacing 9fb75e8. Independent review restarts on this commit.
+
+Changes since 9fb75e8: the speaker feed (F-13, ca85264; `speaker.py`, programme tap, Master Control line, server
+setup `speaker-feed.sh`, `speaker_check.py` in CI, feed included in the soak); the clock probe waits for the clock to
+show the schedule rather than the page 'load' event (e4073fe; CI run 48597301020 timed out on 'load' on a saturated
+runner); soak tool analysis mode and full-load inputs. Playout, switching, safety delay, portal and database
+unchanged apart from the speaker tap, which exists only when the feed is configured.
+
+Defect found and fixed during F-13 testing: the hand-off to the speaker pipeline synchronised to the clock and could
+stall the programme at start-up (1 of 4 delay_check runs: 8 s stall, watchdog restart). Fixed (non-blocking
+hand-off); after the fix with the feed on, delay_check 5/5, gate1 2/2, speaker_check pass; with it off, gate1 and
+delay_check pass.
+
+| Evidence on `e4073fe` | Result |
+|---|---|
+| CI, three consecutive full runs | 48600696847, 48600704599, 48600707689: unit 118, portal 76, recorded + timeline rehearsal, speaker feed (15 checks): all pass |
+| Engine checks (same engine code at ca85264) | gate1, delay_check, speaker_check, ux_console_check: pass |
