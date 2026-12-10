@@ -152,6 +152,7 @@ class Source:
         self.on_preview = False
         self.after_start = None          # callable(pipeline): e.g. connect SRT access control
         self.level_db: list[float] | None = None
+        self.stale_grace = 0.0           # extra seconds before "stale" (live inputs: their SRT receive latency)
         self.picture_changed = 0.0       # last time the picture visibly changed (live inputs)
         self._sig_prev = None
 
@@ -338,6 +339,9 @@ def srt_source(sid: str, port: int, latency_ms: int = 200, passphrase: str | Non
     if picture_only:
         name = name.replace("Vj ", "VJ ")
     src = Source(sid, desc, "live", f"{name} (port {port}{', picture only' if picture_only else ''})", element_props=props)
+    # SRT holds back delivery for its receive latency: on (re)connect the first frames arrive, then nothing for about
+    # that long while the buffer fills. The stale watchdog allows for it so a healthy artist is never cut away.
+    src.stale_grace = latency_ms / 1000
     src.has_audio = not picture_only
     return src
 
@@ -1865,11 +1869,11 @@ class Worker:
         s = self.engine.state
         if s.output is Output.ON:
             v = self.by_channel.get(s.video_bus)
-            if v and s.video_bus != SAFE_VIDEO and (not v.last_video or now - v.last_video > self.STALE_VIDEO_S):
+            if v and s.video_bus != SAFE_VIDEO and (not v.last_video or now - v.last_video > self.STALE_VIDEO_S + v.stale_grace):
                 self.submit(self._sup(Op.SELECT_VIDEO, STATION_LOOP if STATION_LOOP in self.by_channel else SAFE_VIDEO,
                                       f"video stale on {s.video_bus}"))
             a = self.by_channel.get(s.audio_bus)
-            if a and s.audio_bus != SAFE_AUDIO and (not a.last_audio or now - a.last_audio > self.STALE_AUDIO_S):
+            if a and s.audio_bus != SAFE_AUDIO and (not a.last_audio or now - a.last_audio > self.STALE_AUDIO_S + a.stale_grace):
                 self.submit(self._sup(Op.SELECT_AUDIO, self.audio_fallback, f"audio stale on {s.audio_bus}"))
         self._check_signal(now)
         self._timeline_tick()
