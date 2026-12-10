@@ -1922,7 +1922,7 @@ def test_staff_coordinated_live_settings_private_and_no_automatic_archive(lenv):
     settings=f"/staff/registrations/{rid}/connection-settings"
     assert client.get(settings,follow_redirects=False).status_code==303
     assert "srt://" not in s.get(settings).text
-    s.post(f"/staff/registrations/{rid}/live",data={"csrf":tok,"action":"input:live/a"})
+    s.post(f"/staff/registrations/{rid}/live",data={"csrf":tok,"action":"input:live/artist-a"})
     assigned=rows(pg,"SELECT ingest_input FROM event_registration")[0]["ingest_input"]
     assert assigned
     page=s.get(settings)

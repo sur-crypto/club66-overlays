@@ -1185,8 +1185,13 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             if minutes!=reg["requested_minutes"]:
                 changed.append("requested_minutes")
             if changed:
-                c.execute("UPDATE event_registration SET stage_name=%s,city=%s,availability=%s,staff_note=%s,requested_minutes=%s,updated_at=now() WHERE id=%s",
-                          (values["stage_name"],values["city"] or None,values["availability"] or None,values["staff_note"] or None,minutes,rid))
+                try:
+                    with c.transaction():
+                        c.execute("UPDATE event_registration SET stage_name=%s,city=%s,availability=%s,staff_note=%s,requested_minutes=%s,updated_at=now() WHERE id=%s",
+                                  (values["stage_name"],values["city"] or None,values["availability"] or None,values["staff_note"] or None,minutes,rid))
+                except psycopg.errors.UniqueViolation:
+                    return render(request,"staff_edit_artist.html",422,reg={**reg,**values},durations=DURATIONS,
+                                  errors=["That name already has an entry without email. Reconcile the two entries first."])
                 c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
                           (v["email"],f"registration:{rid}","staff edited: "+", ".join(changed)))
         return staff_registration_back(reg,"Artist details saved.")

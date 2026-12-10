@@ -250,7 +250,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
     @app.get("/staff/registrations/{rid}/connection-settings")
     def staff_connection_settings(request: Request, rid: str):
         v = h.staff_viewer(request)
-        if not v or not UUID_RE.fullmatch(rid) or not (
+        if not v or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", rid) or not (
                 set(app.state.staff_nav(v["email"])["roles"]) & {"director","programming","broadcast"}):
             return RedirectResponse("/staff", status_code=303)
         with h.db() as c:
