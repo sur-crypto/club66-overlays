@@ -1,0 +1,112 @@
+name: Manual standby rehearsal
+on:
+  push:
+    branches: [feature/ops-manual-standby-rehearsal]
+  pull_request:
+    branches: [feature/ops-programme-history-evidence]
+permissions:
+  contents: read
+jobs:
+  control-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact PR merge parents (PR evidence only)
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          actual_base=$(git rev-parse HEAD^1)
+          actual_head=$(git rev-parse HEAD^2)
+          printf 'BASE=%s\nHEAD=%s\nMERGE=%s\n' "$actual_base" "$actual_head" "$(git rev-parse HEAD)"
+          if [ "$actual_base" != "$EXPECTED_BASE" ]; then echo "Event base metadata stale: $EXPECTED_BASE; using verified merge parent $actual_base"; fi
+          test "$actual_head" = "$EXPECTED_HEAD"
+          test "$actual_base" = c2cf50608e99af8a4299aa825bfb7ed9c5e344dd
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
+      - name: Install pytest
+        run: python -m pip install pytest
+      - name: Verify control and engine state unit tests (history branch; PR5 policy excluded)
+        working-directory: platform
+        run: |
+          git rev-parse HEAD
+          python -m pytest -q
+  portal-regression:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm current operations base and candidate head
+        env:
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          if [ "$(git rev-parse HEAD^1)" != "$EXPECTED_BASE" ]; then echo "Event base metadata stale: $EXPECTED_BASE"; fi
+          test "$(git rev-parse HEAD^2)" = "$EXPECTED_HEAD"
+          test "$(git rev-parse HEAD^1)" = c2cf50608e99af8a4299aa825bfb7ed9c5e344dd
+          git rev-list --parents -n 1 HEAD
+      - name: Install portal test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-16 python3-fastapi python3-uvicorn python3-psycopg python3-jinja2 python3-multipart python3-pytest python3-httpx python3-pil python3-requests ffmpeg
+      - name: Portal regression on combined draft
+        run: |
+          /usr/bin/python3 -m compileall -q platform/sync/club66_sync
+          sudo /usr/bin/python3 -m pytest -q platform/sync/tests/test_sync.py
+
+  recorded-programme-rehearsal:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact combined revision
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD^1)" = c2cf50608e99af8a4299aa825bfb7ed9c5e344dd
+          test "$(git rev-parse HEAD^2)" = "$EXPECTED_HEAD"
+          git rev-list --parents -n 1 HEAD
+      - name: Install existing engine and portal test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-gi python3-gst-1.0 python3-numpy python3-pil python3-requests python3-pytest ffmpeg gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x fonts-inter fonts-jetbrains-mono postgresql-16 python3-fastapi python3-uvicorn python3-psycopg python3-jinja2 python3-multipart
+          npm install --no-save --prefix platform playwright@1.51.1
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/c66-browsers" platform/node_modules/.bin/playwright install --with-deps chromium
+      - name: Existing recorded source check (synthetic media and local output)
+        run: |
+          sudo /usr/bin/python3 platform/engine/tools/recorded_check.py "$RUNNER_TEMP/recorded"
+      - name: Existing linked programme timeline check (synthetic local rehearsal)
+        run: |
+          sudo env PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/c66-browsers" /usr/bin/python3 platform/tools/timeline_check.py "$RUNNER_TEMP/timeline" --pilot-rehearsal
+      - name: Verify locally encoded recorded programme
+        if: always()
+        run: |
+          ffprobe -v error -show_streams -of json "$RUNNER_TEMP/recorded/out.flv"
+          ffmpeg -v error -xerror -i "$RUNNER_TEMP/recorded/out.flv" -f null -
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recorded-programme-rehearsal-logs
+          path: |
+            ${{ runner.temp }}/recorded/*.log
+            ${{ runner.temp }}/timeline/*.log
+            ${{ runner.temp }}/timeline/clock.png
+          retention-days: 14

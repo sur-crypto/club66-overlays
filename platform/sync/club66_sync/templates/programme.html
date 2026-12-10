@@ -30,7 +30,7 @@
 {% macro slot_form(s, lane) %}
 <form method="post" action="/staff/programme/slots" class="sf">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}">
-  <input type="hidden" name="lane" value="{{ lane }}"><input type="hidden" name="slot_id" value="{{ s.id if s else '' }}">
+  <input type="hidden" name="lane" value="{{ lane }}"><input type="hidden" name="slot_id" value="{{ s.id if s else '' }}"><input type="hidden" name="expected_revision" value="{{ s.revision if s else '' }}">
   <label>Start (Pacific)<input type="datetime-local" name="start" step="300" required value="{{ s.starts_at | pt_input if s else ev.starts_at | pt_input }}"></label>
   <label>End (Pacific)<input type="datetime-local" name="end" step="300" required value="{{ s.ends_at | pt_input if s else '' }}"></label>
   <label>Source
@@ -65,7 +65,7 @@
 {% if ev %}
 <h1>{{ ev.title }}</h1>
 <p>{{ ev.starts_at | pt }} · music and visuals are planned independently on one clock ·
-  <a href="/staff?event={{ ev.slug }}">signups</a> · <a href="/staff/events/{{ ev.slug }}">event details &amp; graphics</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a></p>
+  <a href="/staff?event={{ ev.slug }}">signups</a> · <a href="/staff/add-artist?event={{ ev.slug }}">+ Add artist</a> · <a href="/staff/events/{{ ev.slug }}">event details &amp; graphics</a> · <a href="/staff/emergency" style="color:var(--red)">emergency</a></p>
 {% if error %}<div class="notice" style="border-color:var(--red)">{{ error }}</div>{% endif %}
 
 {% set t0 = span[0].timestamp() %}{% set t1 = span[1].timestamp() %}{% set w = (t1 - t0) or 1 %}
@@ -96,10 +96,25 @@
   {% if timeline and timeline[lane] %}
   <p class="small">Engine: {{ 'carrying ' ~ (timeline[lane].current.name or timeline[lane].current.source) if timeline[lane].current else 'nothing scheduled now' }}{% if timeline[lane].held %} · <b style="color:var(--amber)">held: {{ timeline[lane].held }}</b>{% endif %}</p>
   {% endif %}
+  {% if slots | selectattr('lane','equalto',lane) | list %}
+  <details class="card">
+    <summary>Edit running order</summary>
+    <form method="post" action="/staff/programme/running-order" class="sf">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}"><input type="hidden" name="lane" value="{{ lane }}">
+      <label>Slot<select name="selected" required>{% for r in slots if r.lane == lane and not r.actual_start and not r.actual_end and r.starts_at > now %}<option value="{{ r.id }}">{{ r.starts_at | pt_time }} · {{ r.title or r.stage_name or r.source }}</option>{% endfor %}</select></label>
+      <label>Change<select name="operation"><option value="up">Move earlier</option><option value="down">Move later</option><option value="resize">Change duration</option></select></label>
+      <label>Duration (for resize)<input name="minutes" type="number" min="5" max="360" value="60"></label>
+      <label>Resize timing<select name="timing"><option value="keep">Keep following times</option><option value="ripple">Shift following slots</option></select></label>
+      <label>Reason<input name="why" required maxlength="200"></label>
+      <div class="row"><button class="btn sm" name="action" value="preview">Preview revision</button></div>
+      <p class="small">Started and imminent slots stay locked. The other lane is unchanged. No change is saved until confirmed.</p>
+    </form>
+  </details>
+  {% endif %}
   {% for s in slots if s.lane == lane %}
   <details class="card slot" id="slot-{{ s.id }}">
     <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }} <span class="small">{{ s.source }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
-    {{ slot_form(s, lane) }}
+    {% if s.actual_start or s.actual_end or s.starts_at <= now %}<p class="small">Started / completed slot: locked for routine editing.</p>{% else %}{{ slot_form(s, lane) }}{% endif %}
   </details>
   {% else %}<p class="small">No {{ 'music' if lane == 'music' else 'visual' }} slots yet.{% if lane == 'visual' %} Gaps use the music artist's camera, or CLUB66's automatic visuals.{% endif %}</p>{% endfor %}
   <details class="card"><summary>Add a {{ 'music' if lane == 'music' else 'visual' }} slot</summary>{{ slot_form(None, lane) }}</details>

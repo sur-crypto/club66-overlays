@@ -1255,7 +1255,8 @@ class Worker:
         self.alerts: dict[str, dict] = {}        # active alerts: key -> {kind, level, message, since}
         self._emergency_acks: dict[str, dict] = {}
         self.timeline = Timeline(state_dir)
-        self._last_mode = self.engine.state.mode
+        # Each explicit return to Auto starts a distinct scheduling activation.
+        self._timeline_generation = 0
         self._sound_at = time.monotonic()
         self._video_on_since: tuple[str, float] = ("", 0.0)
         self._last_frames, self._last_progress = 0, time.monotonic()
@@ -1541,7 +1542,13 @@ class Worker:
                 self._log_selection(now, "skip")
             if cmd.op is Op.TAKE_PREVIEW and cmd.idempotency_key not in self.engine._seen:
                 cmd = replace(cmd, source=self.engine.state.preview, value=self._take_how(self.engine.state.preview))
+            prior_mode = self.engine.state.mode
             ack = self.engine.apply(cmd)
+            if (cmd.op is Op.SET_MODE and ack.accepted and not ack.duplicate
+                    and prior_mode is Mode.MANUAL and self.engine.state.mode is Mode.AUTO):
+                self._timeline_generation += 1
+                self.timeline.applied = {"music": None, "visual": None}
+                self.timeline.confirmed = {"music": None, "visual": None}
             if cmd.op in (Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE) and ack.accepted and not ack.duplicate and self.state_dir:
                 try:
                     tmp = self.state_dir / "killed.json.tmp"
@@ -1969,14 +1976,11 @@ class Worker:
 
     # -- programme timeline (VJ scheduling addendum 05)
     def _sched(self, op, source=None, value=None, key=""):
-        return self.submit(Command(op=op, origin=Origin.SCHEDULER, actor="timeline", idempotency_key=f"tl:{key}:{op.value}",
+        return self.submit(Command(op=op, origin=Origin.SCHEDULER, actor="timeline", idempotency_key=f"tl:{self._timeline_generation}:{key}:{op.value}",
                                    source=source, value=value, reason="programme timeline"))
 
     def _timeline_tick(self):
         s = self.engine.state
-        if self._last_mode is Mode.MANUAL and s.mode is Mode.AUTO:
-            self.timeline.applied = {"music": None, "visual": None}     # back to AUTO: follow the schedule again
-        self._last_mode = s.mode
         if not self.timeline.slots or s.output is Output.STOPPED_LATCHED:
             return
         if s.mode is Mode.MANUAL:
@@ -1987,6 +1991,7 @@ class Worker:
         music, visual = tl.current("music"), tl.current("visual")
         mkey = f"{music['id']}:{music['rev']}" if music else "none"
         if mkey != tl.applied["music"]:
+            tl.confirmed["music"] = None
             if music:
                 src = music["source"]
                 if src not in self.achannels:
@@ -1995,6 +2000,8 @@ class Worker:
                     if music.get("name") and src in self.card_sources and s.artist(src) != music["name"]:
                         self.submit(self._sup(Op.SET_ARTIST, src, "programme timeline", value=music["name"]))
                     ack = self._sched(Op.SELECT_AUDIO, src, key=mkey)
+                    if ack.accepted and not ack.duplicate and self.engine.state.audio_bus == src:
+                        tl.confirmed["music"] = mkey
                     if not ack.accepted:
                         tl.held["music"] = ack.reason
                     elif music.get("name") and f"card:{src}" in self.graphics and self.auto_card_s > 0:
@@ -2012,6 +2019,7 @@ class Worker:
         if s.visual_mode is VisualMode.MANUAL and (not visual or visual["source"].startswith("visual:")):
             tl.held["visual"] = "visuals held in Manual by the operator"
             return
+        tl.confirmed["visual"] = None
         src = visual["source"] if visual else (msrc if msrc in self.vchannels else "visual:auto")
         if src == "visual:auto" or src.startswith("visual:collection:"):
             if src == "visual:auto":
@@ -2025,6 +2033,14 @@ class Worker:
         else:
             ack = None
             tl.held["visual"] = f"unknown picture source {src}"
+        if visual and ack is not None and ack.accepted and not ack.duplicate:
+            current = self.engine.state
+            expected = VISUAL_PLAYER if src == "visual:auto" or src.startswith("visual:collection:") else src
+            mode_matches = (src != "visual:auto" or current.visual_mode is VisualMode.AUTO)
+            if src.startswith("visual:collection:"):
+                mode_matches = current.visual_mode is VisualMode.CURATED and current.visual_collection == src.split(":", 2)[2]
+            if current.video_bus == expected and mode_matches:
+                tl.confirmed["visual"] = vkey
         if ack is not None and not ack.accepted:
             tl.held["visual"] = ack.reason            # e.g. a killed input: never restored automatically
         tl.applied["visual"] = vkey

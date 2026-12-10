@@ -29,6 +29,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, available_timezones
+from urllib.parse import urlencode
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -648,6 +649,20 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                          "JOIN event e ON e.id = r.event_id WHERE r.id = %s AND lower(r.email) = lower(%s)",
                          (rid, v["email"])).fetchone()
 
+    def staff_file_viewer(request):
+        v = staff_viewer(request)
+        if not v:
+            return None
+        return v if set(app.state.staff_nav(v["email"])["roles"]) & {"director", "programming"} else None
+
+    def submission_registration(c, request, rid):
+        if request.url.path.startswith("/staff/"):
+            if not staff_file_viewer(request) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", rid):
+                return None
+            return c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
+                             "JOIN event e ON e.id=r.event_id WHERE r.id=%s", (rid,)).fetchone()
+        return own_registration(c, request, rid)
+
     def latest_submissions(c, rid) -> dict:
         rows = c.execute("SELECT DISTINCT ON (kind) * FROM upload WHERE registration_id = %s "
                          "AND status = 'received' ORDER BY kind, version DESC", (rid,)).fetchall()
@@ -656,18 +671,23 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     def json_csrf_ok(request: Request) -> bool:
         return csrf_ok(request, request.headers.get("x-csrf", ""))
 
+    @app.get("/staff/registrations/{rid}/submit")
     @app.get("/me/registrations/{rid}/submit")
     def submit_page(request: Request, rid: str, saved: str = ""):
+        assisted = request.url.path.startswith("/staff/")
         with db() as c:
-            reg = own_registration(c, request, rid)
+            reg = submission_registration(c, request, rid)
             if not reg:
                 return RedirectResponse("/login", status_code=303)
             subs = latest_submissions(c, rid)
         return render(request, "submit.html", reg=reg, subs=subs, formats=FORMATS, saved=saved,
                       storage_ready=storage is not None, chunk=CHUNK,
                       types={k: sorted(allowed_types(k, reg["format"])) for k in ("recording", "artwork")},
-                      max_bytes=MAX_BYTES, open_for_files=reg["status"] in SUBMIT_STATUSES)
+                      max_bytes=MAX_BYTES, open_for_files=reg["status"] in SUBMIT_STATUSES,
+                      assisted=assisted, upload_prefix="/staff" if assisted else "/me",
+                      upload_session_scope=_hash(staff_file_viewer(request)["email"]).hex()[:16] if assisted else "artist")
 
+    @app.post("/staff/registrations/{rid}/uploads")
     @app.post("/me/registrations/{rid}/uploads")
     async def start_upload(request: Request, rid: str):
         if not json_csrf_ok(request):
@@ -679,13 +699,16 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             kind, filename, size = body["kind"], str(body["filename"])[:200], int(body["size"])
         except (ValueError, KeyError, TypeError):
             return JSONResponse({"error": "Bad request."}, 400)
-        with db() as c:
-            reg = own_registration(c, request, rid)
-            if not reg:
+        assisted = request.url.path.startswith("/staff/")
+        actor = staff_file_viewer(request) if assisted else None
+        with db() as c, c.transaction():
+            reg = submission_registration(c, request, rid)
+            if not reg or (assisted and not actor):
                 return JSONResponse({"error": "Sign in again."}, 403)
-            if reg["status"] not in SUBMIT_STATUSES:
+            locked = c.execute("SELECT status FROM event_registration WHERE id=%s FOR UPDATE",(rid,)).fetchone()
+            if not locked or locked["status"] not in SUBMIT_STATUSES:
                 return JSONResponse({"error": "This signup is not open for files."}, 409)
-            if kind not in MAX_BYTES:
+            if not isinstance(kind,str) or kind not in MAX_BYTES or not filename:
                 return JSONResponse({"error": "Bad request."}, 400)
             types = allowed_types(kind, reg["format"])
             ext = Path(filename).suffix.lower()
@@ -693,7 +716,15 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 return JSONResponse({"error": "Use " + ", ".join(sorted(t.lstrip('.').upper() for t in types)) + "."}, 422)
             if not 0 < size <= MAX_BYTES[kind]:
                 return JSONResponse({"error": f"Files up to {fmt_bytes(MAX_BYTES[kind])}."}, 422)
-            rights = {k: bool(body.get(k)) for k in ("rights_live", "rights_archive", "rights_publish")}
+            rights = {k: body.get(k) is True for k in ("rights_live", "rights_archive", "rights_publish")}
+            evidence = provenance = destinations = None
+            if assisted:
+                evidence = str(body.get("permission_evidence") or "").strip()
+                provenance = str(body.get("asset_provenance") or "").strip()
+                destinations = str(body.get("destination_scope") or "").strip()
+                if not (8 <= len(evidence) <= 2000 and 3 <= len(provenance) <= 500 and 2 <= len(destinations) <= 500
+                        and body.get("staff_attestation") is True and rights["rights_live"]):
+                    return JSONResponse({"error": "Record actual contributor permission, provenance and permitted destinations before uploading."}, 422)
             if kind == "recording" and not rights["rights_live"]:
                 return JSONResponse({"error": "Please confirm you have the rights to share this recording."}, 422)
             if not limiter.allow(f"upload:{rid}", 20, 3600):
@@ -709,27 +740,45 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 return JSONResponse({"error": "Storage is not reachable right now; try again shortly.",
                                      "detail": str(e)[:200]}, 502)
             c.execute("INSERT INTO upload (id, registration_id, kind, version, object_name, filename, content_type, "
-                      "size_bytes, rights_live, rights_archive, rights_publish, rights_declared_at) "
-                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, CASE WHEN %s THEN now() END)",
+                      "size_bytes, rights_live, rights_archive, rights_publish, rights_declared_at, "
+                      "staff_uploaded_by, permission_evidence, asset_provenance, destination_scope) "
+                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, CASE WHEN %s THEN now() END,%s,%s,%s,%s)",
                       (sid, rid, kind, version, name, filename, types[ext], size, rights["rights_live"],
-                       rights["rights_archive"], rights["rights_publish"], kind == "recording"))
+                       rights["rights_archive"], rights["rights_publish"], kind == "recording" and not assisted,
+                       actor["email"] if actor else None, evidence, provenance, destinations))
+            if assisted:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (actor["email"], f"registration:{rid}", f"staff began {kind} upload v{version}; permission recorded"))
         return JSONResponse({"id": str(sid), "url": url, "chunk": CHUNK})
 
+    @app.post("/staff/uploads/{sid}/complete")
     @app.post("/me/uploads/{sid}/complete")
     def complete_upload(request: Request, sid: str):
         if not json_csrf_ok(request):
             return JSONResponse({"error": "Your session expired. Reload the page."}, 403)
-        v = _viewer(request)
-        if not v or v["kind"] != "artist" or not re.fullmatch(r"[0-9a-f-]{36}", sid):
+        assisted = request.url.path.startswith("/staff/")
+        v = staff_file_viewer(request) if assisted else _viewer(request)
+        if not v or (not assisted and v["kind"] != "artist") or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", sid):
             return JSONResponse({"error": "Sign in again."}, 403)
-        with db() as c:
+        if storage is None:
+            return JSONResponse({"error": "Uploads are not available yet."}, 503)
+        with db() as c, c.transaction():
+            owner = c.execute("SELECT r.id,r.status FROM event_registration r JOIN upload u ON u.registration_id=r.id "
+                              "WHERE u.id=%s AND " + ("u.staff_uploaded_by=%s" if assisted else "lower(r.email)=lower(%s) AND u.staff_uploaded_by IS NULL") +
+                              " FOR UPDATE OF r", (sid,v["email"])).fetchone()
+            if not owner:
+                return JSONResponse({"error": "Not found."}, 404)
             sub = c.execute("SELECT s.*, r.stage_name, r.email, r.id AS rid, e.title FROM upload s "
                             "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = r.event_id "
-                            "WHERE s.id = %s AND lower(r.email) = lower(%s)", (sid, v["email"])).fetchone()
-            if not sub:
-                return JSONResponse({"error": "Not found."}, 404)
+                            "WHERE s.id=%s FOR UPDATE OF s", (sid,)).fetchone()
             if sub["status"] == "received":
                 return JSONResponse({"ok": True})
+            if sub["status"] != "uploading" or owner["status"] not in SUBMIT_STATUSES:
+                return JSONResponse({"error": "This upload is no longer open."},409)
+            if c.execute("SELECT 1 FROM upload WHERE registration_id=%s AND kind=%s AND version>%s AND status='received'",
+                         (sub["rid"],sub["kind"],sub["version"])).fetchone():
+                c.execute("UPDATE upload SET status='failed' WHERE id=%s",(sid,))
+                return JSONResponse({"error": "A newer version has arrived."},409)
             try:
                 st = storage.stat(sub["object_name"])
             except (StorageError, OSError):
@@ -744,6 +793,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             c.execute("UPDATE upload SET status = 'received', md5 = %s, crc32c = %s, completed_at = now() "
                       "WHERE id = %s", (st.get("md5"), st.get("crc32c"), sid))
             what = "recording" if sub["kind"] == "recording" else "artwork"
+            if assisted:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (v["email"], f"registration:{sub['rid']}", f"staff completed {what} upload v{sub['version']}"))
+        with db() as c:
             notify(c, f"received:{sid}", "submission_receipt", sub["email"], f"We've got your {what}",
                    f"Your {what} arrived",
                    [f"Thanks, {sub['stage_name']}. We've received {sub['filename']} ({fmt_bytes(sub['size_bytes'])}) "
@@ -754,26 +807,49 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             for s_ in sorted(staff):
                 notify(c, f"staff-received:{sid}:{s_}", "staff_submission", s_,
                        f"New {what}: {sub['stage_name']} (v{sub['version']})", f"New {what} to review",
-                       [f"{sub['stage_name']} sent {sub['filename']} ({fmt_bytes(sub['size_bytes'])}), version "
+                       [f"{'Staff uploaded for ' if assisted else ''}{sub['stage_name']}{': ' if assisted else ' sent '}{sub['filename']} ({fmt_bytes(sub['size_bytes'])}), version "
                         f"{sub['version']}, for {sub['title']}.",
                         "It needs technical and rights approval before it can air."],
                        ("Review", f"{base_url}/staff"), sub["rid"])
         return JSONResponse({"ok": True})
 
+    @app.post("/staff/registrations/{rid}/tracklist")
     @app.post("/me/registrations/{rid}/tracklist")
     def save_tracklist(request: Request, rid: str, csrf: str = Form(""), tracklist: str = Form("")):
+        assisted = request.url.path.startswith("/staff/")
+        prefix = "/staff" if assisted else "/me"
+        actor = staff_file_viewer(request) if assisted else None
         if not csrf_ok(request, csrf):
-            return RedirectResponse(f"/me/registrations/{rid}/submit", status_code=303)
+            return RedirectResponse(f"{prefix}/registrations/{rid}/submit", status_code=303)
         text = tracklist.strip()[:20000]
         rows, bad = parse_tracklist(text)
-        with db() as c:
-            reg = own_registration(c, request, rid)
+        with db() as c, c.transaction():
+            reg = submission_registration(c, request, rid)
             if not reg:
                 return RedirectResponse("/login", status_code=303)
+            if assisted and (not actor or reg["status"] not in SUBMIT_STATUSES):
+                return RedirectResponse(f"{prefix}/registrations/{rid}/submit",status_code=303)
             c.execute("UPDATE event_registration SET tracklist_text = %s, tracklist = %s, tracklist_updated_at = now() "
                       "WHERE id = %s", (text or None, Jsonb(rows) if text else None, rid))
-        return RedirectResponse(f"/me/registrations/{rid}/submit?saved=tracklist" + ("-partial" if bad else ""),
+            if assisted:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (actor["email"], f"registration:{rid}", "staff updated tracklist"))
+        return RedirectResponse(f"{prefix}/registrations/{rid}/submit?saved=tracklist" + ("-partial" if bad else ""),
                                 status_code=303)
+
+    @app.post("/staff/uploads/{sid}/cancel")
+    def staff_cancel_upload(request: Request, sid: str):
+        v = staff_file_viewer(request)
+        if not v or not json_csrf_ok(request) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",sid):
+            return JSONResponse({"error":"Sign in again."},403)
+        with db() as c,c.transaction():
+            sub=c.execute("UPDATE upload SET status='failed' WHERE id=%s AND status='uploading' AND staff_uploaded_by=%s "
+                          "RETURNING registration_id",(sid,v["email"])).fetchone()
+            if not sub:
+                return JSONResponse({"error":"Upload is not open."},409)
+            c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                      (v["email"],f"registration:{sub['registration_id']}","staff cancelled incomplete upload"))
+        return JSONResponse({"ok":True})
 
     # ------------------------------------------------------------------ automatic checks (brief 05)
     def run_pending_checks(limit: int = 5) -> int:
@@ -1013,6 +1089,174 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                       error=request.query_params.get("error"),
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
 
+
+    def staff_registration_back(reg, done: str):
+        return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": str(reg["id"]), "done": done}), status_code=303)
+
+    def staff_send_verification(c, reg, actor: str) -> str:
+        if reg["status"] != "pending_verification":
+            return "Email is already confirmed or registration is no longer pending."
+        if not limiter.allow(f"staff-verify:{reg['id']}", 1, 300):
+            return "A verification invitation was recently attempted. Try again in five minutes."
+        tok = new_token(c, "verify", reg["email"], reg["id"])
+        sent = notify(c, f"staff-verify:{reg['id']}:{tok[:16]}", "verify", reg["email"],
+                      f"Confirm your {reg['title']} signup", "Confirm your email",
+                      [f"CLUB66 staff added your registration for {reg['title']}, {fmt_pt(reg['starts_at'])}.",
+                       "Confirm your email to complete your signup. This is not a booking yet.",
+                       "The link works once and expires in 48 hours."],
+                      ("Confirm my email", f"{base_url}/verify/{tok}"), reg["id"])
+        c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
+                  (actor, f"registration:{reg['id']}", "verification invitation sent" if sent else "verification invitation failed"))
+        return "Verification invitation sent." if sent else "Verification invitation failed; check email status."
+
+
+    @app.get("/staff/registrations/{rid}/edit")
+    def staff_edit_artist_page(request: Request,rid: str):
+        if not staff_file_viewer(request) or not UUID_RE.fullmatch(rid):
+            return RedirectResponse("/staff",status_code=303)
+        with db() as c:
+            reg=submission_registration(c,request,rid)
+            if not reg:
+                return RedirectResponse("/staff",status_code=303)
+        return render(request,"staff_edit_artist.html",reg=reg,durations=DURATIONS,errors=[])
+
+    @app.post("/staff/registrations/{rid}/edit")
+    def staff_edit_artist(request: Request,rid: str,csrf: str=Form(""),expected: str=Form(""),
+                          stage_name: str=Form(""),city: str=Form(""),availability: str=Form(""),
+                          staff_note: str=Form(""),requested_minutes: str=Form("60")):
+        v=staff_file_viewer(request)
+        if not v or not csrf_ok(request,csrf) or not UUID_RE.fullmatch(rid):
+            return RedirectResponse("/login?staff_login=true",status_code=303)
+        values={"stage_name":stage_name.strip(),"city":city.strip(),"availability":availability.strip(),"staff_note":staff_note.strip()}
+        with db() as c,c.transaction():
+            reg=c.execute("SELECT r.*,e.slug,e.title FROM event_registration r JOIN event e ON e.id=r.event_id "
+                          "WHERE r.id=%s FOR UPDATE OF r",(rid,)).fetchone()
+            if not reg:
+                return RedirectResponse("/staff",status_code=303)
+            if reg["updated_at"].isoformat()!=expected:
+                return staff_registration_back(reg,"Registration changed. Reopen edit form.")
+            if reg["status"] in ("declined","withdrawn"):
+                return staff_registration_back(reg,"Registration is closed. Return it to review before editing.")
+            errors=[]
+            if not 1<=len(values["stage_name"])<=80 or len(values["city"])>80 or len(values["availability"])>300 or len(values["staff_note"])>500:
+                errors.append("Check name, city, availability and note limits.")
+            try:
+                minutes=int(requested_minutes)
+            except ValueError:
+                minutes=0
+            if minutes!=reg["requested_minutes"] and (minutes not in DURATIONS or reg["status"]=="confirmed" or
+                 c.execute("SELECT 1 FROM programme_slot WHERE registration_id=%s AND status='planned'",(rid,)).fetchone()):
+                errors.append("Booked or scheduled contributions must be resized in Programme; otherwise choose an offered duration.")
+            if values["stage_name"]!=reg["stage_name"] and c.execute("SELECT 1 FROM programme_slot WHERE registration_id=%s AND actual_start IS NOT NULL AND actual_end IS NULL",(rid,)).fetchone():
+                errors.append("Do not rename an on-air contributor.")
+            if errors:
+                return render(request,"staff_edit_artist.html",422,reg={**reg,**values},durations=DURATIONS,errors=errors)
+            changed=[k for k,value in values.items() if (reg[k] or "")!=value]
+            if minutes!=reg["requested_minutes"]:
+                changed.append("requested_minutes")
+            if changed:
+                c.execute("UPDATE event_registration SET stage_name=%s,city=%s,availability=%s,staff_note=%s,requested_minutes=%s,updated_at=now() WHERE id=%s",
+                          (values["stage_name"],values["city"] or None,values["availability"] or None,values["staff_note"] or None,minutes,rid))
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (v["email"],f"registration:{rid}","staff edited: "+", ".join(changed)))
+        return staff_registration_back(reg,"Artist details saved.")
+
+    @app.get("/staff/add-artist")
+    def staff_add_artist_page(request: Request, event: str):
+        if not staff_viewer(request):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        with db() as c:
+            ev = event_by_slug(c, event)
+        if not ev:
+            return RedirectResponse("/staff", status_code=303)
+        return render(request, "staff_add_artist.html", ev=ev, formats=offered_formats(ev),
+                      durations=DURATIONS, form={"requested_minutes": str(ev["default_set_minutes"])}, errors=[])
+
+    @app.post("/staff/add-artist")
+    def staff_add_artist(request: Request, csrf: str = Form(""), event: str = Form(""),
+                         stage_name: str = Form(""), email: str = Form(""), format: str = Form(""),
+                         requested_minutes: str = Form("60"), city: str = Form(""),
+                         availability: str = Form(""), staff_note: str = Form(""),
+                         rights_ok: str = Form(""), invite: str = Form("")):
+        sv = staff_viewer(request)
+        if not sv or not csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        form = dict(stage_name=stage_name.strip(), email=email.strip().lower(), format=format,
+                    requested_minutes=requested_minutes, city=city.strip(), availability=availability.strip(),
+                    staff_note=staff_note.strip(), rights_ok=rights_ok == "1", invite=invite == "1")
+        with db() as c:
+            ev = event_by_slug(c, event)
+            if not ev:
+                return RedirectResponse("/staff", status_code=303)
+            formats = offered_formats(ev)
+            errors = []
+            if not 1 <= len(form["stage_name"]) <= 80:
+                errors.append("Enter a stage name of up to 80 characters.")
+            if not EMAIL_RE.fullmatch(form["email"]) or len(form["email"]) > 254:
+                errors.append("Enter the artist's actual email address.")
+            if format not in formats:
+                errors.append("Choose a contribution format offered for this event.")
+            try:
+                minutes = int(requested_minutes)
+            except ValueError:
+                minutes = 0
+            if minutes not in DURATIONS:
+                errors.append("Choose a set length.")
+            if len(form["city"]) > 80 or len(form["availability"]) > 300 or len(form["staff_note"]) > 500:
+                errors.append("Keep city, availability and staff notes within the indicated limits.")
+            if format in VJ_FORMATS and not form["rights_ok"]:
+                errors.append("For a VJ, record the artist's own imagery clearance before adding the registration.")
+            if errors:
+                return render(request, "staff_add_artist.html", 422, ev=ev, formats=formats,
+                              durations=DURATIONS, form=form, errors=errors)
+            # Staff may register someone after public signups close. Do not impersonate the artist
+            # or overwrite an existing registration, and do not invent email verification.
+            with c.transaction():
+                prior = c.execute("SELECT a.id, max(r.verified_at) AS verified_at FROM artist a "
+                                  "JOIN event_registration r ON r.artist_id = a.id "
+                                  "WHERE lower(a.email) = %s AND lower(r.email) = %s AND r.verified_at IS NOT NULL "
+                                  "GROUP BY a.id", (form["email"], form["email"])).fetchone()
+                status = "registered" if prior else "pending_verification"
+                reg = c.execute(
+                    "INSERT INTO event_registration (event_id, artist_id, email, stage_name, city, format, requested_minutes, "
+                    "availability, staff_note, owner_email, status, verified_at, visual_rights_ok_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END) "
+                    "ON CONFLICT (event_id, lower(email)) DO NOTHING RETURNING *",
+                    (ev["id"], prior["id"] if prior else None, form["email"], form["stage_name"], form["city"] or None,
+                     format, minutes, form["availability"] or None, form["staff_note"] or None,
+                     sv["email"].lower(), status, prior["verified_at"] if prior else None,
+                     format in VJ_FORMATS and form["rights_ok"])).fetchone()
+                if not reg:
+                    existing = c.execute("SELECT id FROM event_registration WHERE event_id = %s AND lower(email) = %s",
+                                         (ev["id"], form["email"])).fetchone()
+                    return staff_registration_back({**existing, "slug": ev["slug"]},
+                                                   "Already registered for this event. Existing details were not changed.")
+                c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
+                          (sv["email"], f"registration:{reg['id']}",
+                           "staff-added registration; " + ("previously verified email" if prior else "email verification pending")
+                           + ("; artist imagery clearance documented by staff" if format in VJ_FORMATS else "")))
+            reg = {**reg, "slug": ev["slug"], "title": ev["title"], "starts_at": ev["starts_at"]}
+            done = "Artist added. Ready for staff review." if prior else "Artist added. Email verification pending."
+            if not prior and form["invite"]:
+                done += " " + staff_send_verification(c, reg, sv["email"])
+            return staff_registration_back(reg, done)
+
+    @app.post("/staff/registrations/{rid}/send-verification")
+    def staff_invite_artist(request: Request, rid: str, csrf: str = Form("")):
+        sv = staff_viewer(request)
+        if not sv or not csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        if not UUID_RE.fullmatch(rid):
+            return RedirectResponse("/staff", status_code=303)
+        with db() as c:
+            reg = c.execute("SELECT r.*, e.slug, e.title, e.starts_at FROM event_registration r "
+                            "JOIN event e ON e.id = r.event_id WHERE r.id = %s", (rid,)).fetchone()
+            if not reg:
+                return RedirectResponse("/staff", status_code=303)
+            if reg["format"] in VJ_FORMATS and not reg["visual_rights_ok_at"]:
+                return staff_registration_back(reg, "Artist imagery clearance is required first.")
+            return staff_registration_back(reg, staff_send_verification(c, reg, sv["email"]))
+
     @app.post("/staff/registrations/{rid}/invite-vj")
     def staff_invite_vj(request: Request, rid: str, csrf: str = Form("")):
         """Invite the VJ a musician nominated (addendum 06). The invitation is to sign up, nothing more:
@@ -1048,6 +1292,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 or not re.fullmatch(r"[0-9a-f-]{36}", sid):
             return RedirectResponse("/staff", status_code=303)
         with db() as c:
+            if field=="rights" and verdict=="approved":
+                origin=c.execute("SELECT staff_uploaded_by,permission_evidence,asset_provenance,destination_scope FROM upload WHERE id=%s",(sid,)).fetchone()
+                if origin and origin["staff_uploaded_by"] and (origin["staff_uploaded_by"]==v["email"] or not all(origin[k] for k in ("permission_evidence","asset_provenance","destination_scope"))):
+                    return RedirectResponse("/staff?done=Staff-assisted+rights+approval+requires+another+reviewer+and+recorded+permission",status_code=303)
             sub = c.execute(f"UPDATE upload SET {field}_status = %s, review_note = coalesce(nullif(%s, ''), review_note), "
                             "reviewed_by = %s, reviewed_at = now() WHERE id = %s AND status = 'received' "
                             "RETURNING registration_id", (verdict, note.strip()[:500], v["email"], sid)).fetchone()
@@ -1075,7 +1323,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     slot_at = datetime.fromisoformat(slot).replace(tzinfo=PT)   # staff enter Pacific time
                 except ValueError:
                     return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&error=slot", status_code=303)
-                c.execute("UPDATE event_registration SET status='confirmed', slot_starts_at=%s, staff_note=%s, updated_at=now() "
+                c.execute("UPDATE event_registration SET status='confirmed', slot_starts_at=%s, staff_note=coalesce(%s, staff_note), updated_at=now() "
                           "WHERE id=%s", (slot_at, note, rid))
                 c.execute("UPDATE artist SET stage = 'confirmed' WHERE id = %s AND stage IN ('discovered','contacted','interested')",
                           (reg["artist_id"],))
@@ -1093,7 +1341,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             elif action in ("waitlist", "decline", "registered"):
                 status = {"waitlist": "waitlist", "decline": "declined", "registered": "registered"}[action]
                 c.execute("UPDATE event_registration SET status=%s, slot_starts_at = CASE WHEN %s = 'registered' "
-                          "THEN NULL ELSE slot_starts_at END, staff_note=%s, updated_at=now() WHERE id=%s",
+                          "THEN NULL ELSE slot_starts_at END, staff_note=coalesce(%s, staff_note), updated_at=now() WHERE id=%s",
                           (status, status, note, rid))
             what = {"confirm": f"confirmed for {fmt_pt(slot_at)}" if action == "confirm" else "", "waitlist": "waitlisted",
                     "decline": "declined", "registered": "back to review"}.get(action)

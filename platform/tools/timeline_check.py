@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(sys.argv[1]).resolve()
 WORK.mkdir(parents=True, exist_ok=True)
+PILOT = '--pilot-rehearsal' in sys.argv[2:]
 PG = "/usr/lib/postgresql/16/bin"
 LINK = "timeline-link-secret"
 PORTAL, ENGINE = 8096, 8721
@@ -50,6 +51,7 @@ def engine_proc(log):
     return subprocess.Popen(["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(WORK / f"{log}.flv"),
                              "--port", str(ENGINE), "--preset", "ultrafast", "--state-dir", str(WORK / "state"),
                              "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}",
+                             *(["--file", f"c={WORK / 'c.mp4'}"] if PILOT else []),
                              "--portal-url", f"http://127.0.0.1:{PORTAL}"],
                             cwd=ROOT / "engine", env={**os.environ, "CLUB66_OPERATOR_TOKEN": "t", "CLUB66_LINK_TOKEN": LINK},
                             stdout=open(WORK / f"{log}.log", "w"), stderr=subprocess.STDOUT)
@@ -62,6 +64,8 @@ def at(t0, s):
 
 media("a", "0x20a040", 440)
 media("b", "0x2060c0", 660)
+if PILOT:
+    media("c", "0x403060", 880)
 (WORK / "state").mkdir(exist_ok=True)
 for f in (WORK / "state").glob("*"):
     f.unlink()
@@ -104,9 +108,9 @@ try:
             c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by, registration_id) "
                       "VALUES (%s,%s, to_timestamp(%s), to_timestamp(%s), %s, %s, 'check', %s)", (ev, lane, t0 + a, t0 + b, src, title, reg))
         add("music", 0, 14, "file:a", "Artist A")
-        add("music", 14, 70, "file:b", "Artist B")
+        add("music", 14, 180 if PILOT else 70, "file:b", "Artist B")
         add("visual", 7, 20, "visual:collection:calm", "VJ Calm", vj)
-        add("visual", 30, 70, "visual:auto", "CLUB66 Auto")
+        add("visual", 30, 180 if PILOT else 70, "visual:auto", "CLUB66 Auto")
     st = lambda: get(E + "/state")["engine"]
     at(t0, 4)
     e = st()
@@ -172,6 +176,91 @@ try:
         acts = c.execute("SELECT title, actual_start IS NOT NULL AS started FROM programme_slot ORDER BY starts_at, lane").fetchall()
     check("actual starts recorded from the engine", all(a[1] for a in acts), acts)
     check("engine never fatal", eng.poll() is None)
+    if PILOT:
+        observations = []
+        def observe(label):
+            snapshot = get(E + "/state")
+            data = {"label": label, "monotonic_s": time.monotonic(),
+                    "selected_audio": snapshot["engine"]["audio_bus"],
+                    "sources": {sid: {k: snapshot["sources"][sid].get(k)
+                                       for k in ("phase", "position_s", "duration_s")}
+                                for sid in ("file:b", "file:c")}}
+            observations.append(data)
+            print("POSITION " + json.dumps(data), flush=True)
+        # Isolated synthetic rehearsal. All controls are the existing local operator interface.
+        check("standby is cued and not selected", st()["audio_bus"] == "file:b" and
+              get(E + "/state")["sources"]["file:c"]["phase"] == "cued")
+        check("operator explicitly holds schedule", cmd("set_mode", "manual").get("accepted"))
+        check("operator previews standby", cmd("preview_source", source="file:c").get("accepted"))
+        check("preview does not change programme", st()["audio_bus"] == "file:b")
+        observe("before_standby")
+        check("operator explicitly takes standby", cmd("take_preview").get("accepted"))
+        time.sleep(4)
+        check("standby selected under manual hold", st()["audio_bus"] == "file:c", st()["audio_bus"])
+        observe("during_standby")
+        check("operator explicitly returns to Auto", cmd("set_mode", "auto").get("accepted"))
+        time.sleep(3)
+        check("return to current scheduled recording", st()["audio_bus"] == "file:b", st()["audio_bus"])
+        observe("after_return")
+        (WORK / "standby-positions.json").write_text(json.dumps(observations, indent=2))
+        # Preserve independent evidence of the existing emergency controls.
+        check("operator enters Manual for next exercise", cmd("set_mode", "manual").get("accepted"))
+        check("operator takes primary explicitly", cmd("select_audio", source="file:b").get("accepted"))
+        time.sleep(3)
+        check("primary selected before Kill", st()["audio_bus"] == "file:b")
+        check("operator kills selected primary", cmd("kill_source", source="file:b").get("accepted"))
+        time.sleep(2)
+        check("killed primary leaves audio bus", st()["audio_bus"] == "safe:silence", st()["audio_bus"])
+        check("killed source cannot be selected", not cmd("select_audio", source="file:b").get("accepted"))
+        check("operator returns to Auto after Kill", cmd("set_mode", "auto").get("accepted"))
+        time.sleep(3)
+        check("schedule does not restore killed source", st()["audio_bus"] != "file:b", st()["audio_bus"])
+        check("operator stops all output", cmd("stop_all_output").get("accepted"))
+        check("Stop is latched", st()["output"] == "stopped_latched")
+        check("standby selection refused while stopped", not cmd("select_audio", source="file:c").get("accepted"))
+        check("Auto may not override Stop", cmd("set_mode", "auto").get("accepted"))
+        time.sleep(3)
+        check("Stop persists in Auto", st()["output"] == "stopped_latched" and st()["audio_bus"] == "safe:silence")
+        urllib.request.urlopen(urllib.request.Request(E + "/shutdown", method="POST", data=b"{}",
+                                                       headers={"Authorization": "Bearer t"}), timeout=3)
+        eng.wait(30)
+        # Decode the actual extended rehearsal output, not the separate recorded_check fixture.
+        out = WORK / "engine2.flv"
+        subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(out),
+                        "-f", "null", "-"], check=True)
+        import numpy as np
+        audio = np.frombuffer(subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(out),
+                              "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"]), dtype="<f4")
+        runs = []
+        for i in range(0, len(audio) - 8000 + 1, 8000):
+            block = audio[i:i+8000]
+            rms = float(np.sqrt(np.mean(block**2)))
+            peak = int(np.argmax(np.abs(np.fft.rfft(block * np.hanning(len(block))))) * 2)
+            label = ("primary" if abs(peak - 660) <= 4 else "standby" if abs(peak - 880) <= 4 else "other") if rms > .001 else "silence"
+            if runs and runs[-1]["label"] == label:
+                runs[-1]["end_s"] = (i+8000)/16000
+            else:
+                runs.append({"label": label, "start_s": i/16000, "end_s": (i+8000)/16000})
+        # Require a sustained tone, allowing transition windows and startup silence.
+        sequence = [r["label"] for r in runs if r["label"] in ("primary", "standby") and r["end_s"]-r["start_s"] >= 1.0]
+        first = next((i for i, label in enumerate(sequence) if label == "primary"), -1)
+        second = next((i for i, label in enumerate(sequence) if i > first and label == "standby"), -1)
+        third = next((i for i, label in enumerate(sequence) if i > second and label == "primary"), -1)
+        (WORK / "standby-audio-evidence.json").write_text(json.dumps({"tone_runs": runs, "sequence": sequence,
+            "limitations": "Synthetic dominant-tone classification; not a gapless-delivery or external-destination test."}, indent=2))
+        check("encoded audio contains primary, standby, primary in order", first >= 0 and second > first and third > second, sequence)
+        eng = engine_proc("engine3")
+        procs.append(eng)
+        for _ in range(40):
+            try:
+                if st()["output"] == "stopped_latched":
+                    break
+            except OSError:
+                pass
+            time.sleep(.5)
+        check("Stop persists after restart", st()["output"] == "stopped_latched")
+        time.sleep(3)
+        check("restart does not restore programme", st()["output"] == "stopped_latched" and st()["audio_bus"] == "safe:silence")
 finally:
     for p in procs:
         if p.poll() is None:

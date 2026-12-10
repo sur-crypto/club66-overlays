@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -54,13 +54,13 @@ def env(pg, tmp_path):
         c.execute("TRUNCATE notification, email_token, web_session, event_registration RESTART IDENTITY CASCADE")
         c.execute("DELETE FROM artist")
         c.execute("DELETE FROM event WHERE slug <> '2026-12-18'")
-        c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true, "
+        c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true, registration_state = 'open', registration_formats = NULL, "
                   "starts_at = '2026-12-19 03:00:00+00', ends_at = NULL, title = 'TWO YEARS', subtitle = NULL, series = NULL, "
                   "edition = NULL, description = NULL, public_slug = slug, publish_state = 'draft', approved_at = NULL, "
                   "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL")
         c.execute("DELETE FROM graphics_revision"); c.execute("DELETE FROM graphics_package")
         c.execute("TRUNCATE subscriber_delivery, subscriber, subscriber_import")
-        c.execute("TRUNCATE staff_task, staff_activity, staff_member")
+        c.execute("TRUNCATE event_continuity, event_standby, staff_task, staff_activity, staff_member")
     outbox = tmp_path / "outbox"
     app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
                      secure_cookies=False, signup_limit=(5, 3600))
@@ -790,10 +790,10 @@ def test_configured_per_artist_limit_blocks(penv):
 
 
 # ------------------------------------------------------------------ programme timelines (VJ addendum 02)
-def slot(s, ev_id, lane, start, end, source, reg="", slot_id="", action="save"):
+def slot(s, ev_id, lane, start, end, source, reg="", slot_id="", action="save", expected_revision=""):
     return s.post("/staff/programme/slots", data={"csrf": csrf(s, "/staff/programme"), "event_id": ev_id, "slot_id": slot_id,
                                                   "lane": lane, "start": start, "end": end, "source": source,
-                                                  "registration_id": reg, "action": action}, follow_redirects=False)
+                                                  "registration_id": reg, "action": action, "expected_revision": expected_revision}, follow_redirects=False)
 
 
 def test_all_recorded_evening_is_ordinary_programming(lenv):
@@ -836,7 +836,7 @@ def test_two_independent_lanes(lenv):
     # VJ-03: change the visual lane; music revisions stay as they were.
     vslot = rows(pg, "SELECT id FROM programme_slot WHERE lane = 'visual'")[0]["id"]
     before = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
-    slot(s, ev, "visual", D + "19:00", D + "20:30", "visual:collection:calm", reg=vj, slot_id=str(vslot))
+    slot(s, ev, "visual", D + "19:00", D + "20:30", "visual:collection:calm", reg=vj, slot_id=str(vslot), expected_revision="1")
     after = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
     assert before == after
     assert len(mails(outbox, "vj@example.com", "moved")) == 1
@@ -851,11 +851,35 @@ def test_two_independent_lanes(lenv):
     assert m[0]["name"] == "Kerri Chandler" and m[0]["source"] == "live/artist-a"
     # The engine reports what it carried out: actual start is recorded.
     cur = next(x for x in sched if x["lane"] == "visual" and x["start"] <= time.time() < x["end"])
-    telemetry(client, {"timeline": {"visual": {"current": {"id": cur["id"]}, "applied": f"{cur['id']}:2"}}})
-    assert rows(pg, "SELECT actual_start FROM programme_slot WHERE id = %s", cur["id"])[0]["actual_start"]
-    # Cancel tells the contributor.
-    slot(s, ev, "visual", "", "", "", slot_id=cur["id"], action="cancel")
-    assert rows(pg, "SELECT status FROM programme_slot WHERE id = %s", cur["id"])[0]["status"] == "cancelled"
+    key = f"{cur['id']}:{cur['rev']}"
+    current = {"id": cur["id"], "source": cur["source"], "rev": cur["rev"]}
+    observed = {"current": current, "applied": key, "confirmed": key}
+    actual = lambda: rows(pg, "SELECT actual_start FROM programme_slot WHERE id = %s", cur["id"])[0]["actual_start"]
+    # A scheduled or attempted selection is not proof that it aired.
+    for state, on_air in (
+        ({"current": current, "applied": key}, {"video": "visual:player", "stopped": False}),
+        ({**observed, "confirmed": None}, {"video": "visual:player", "stopped": False}),
+        ({**observed, "held": "selection refused"}, {"video": "visual:player", "stopped": False}),
+        ({**observed, "held": "engine in Manual"}, {"video": "visual:player", "stopped": False}),
+        (observed, {"video": "visual:player", "stopped": True}),
+        (observed, {"video": "safe:slate", "stopped": False}),
+        (observed, None),
+        ({**observed, "current": {**current, "source": "visual:auto"}}, {"video": "visual:player", "stopped": False}),
+        ({**observed, "current": {**current, "rev": 1}, "applied": f"{cur['id']}:1", "confirmed": f"{cur['id']}:1"},
+         {"video": "visual:player", "stopped": False}),
+        ({**observed, "confirmed": key + "0"}, {"video": "visual:player", "stopped": False}),
+    ):
+        telemetry(client, {"timeline": {"visual": state}, "on_air": on_air})
+        assert actual() is None
+    telemetry(client, {"timeline": {"visual": observed}, "on_air": {"video": "visual:player", "stopped": False}})
+    first_observed = actual()
+    assert first_observed
+    telemetry(client, {"timeline": {"visual": observed}, "on_air": {"video": "visual:player", "stopped": False}})
+    assert actual() == first_observed
+    # Routine cancellation cannot modify an on-air slot.
+    rejected=slot(s, ev, "visual", "", "", "", slot_id=cur["id"], action="cancel", expected_revision="2")
+    assert "locked" in rejected.headers["location"]
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id = %s", cur["id"])[0]["status"] == "planned"
     resp = s.get("/staff/programme", follow_redirects=False)
     page = resp.text
     assert resp.status_code == 200, (resp.status_code, resp.headers.get("location"))
@@ -1627,3 +1651,212 @@ def test_discovered_visuals_are_never_playable_and_shortlisting_asks_the_creator
     # An item the engine never reported cannot be decided.
     s.post("/staff/visuals/discovery", data={"csrf": tok, "key": "youtube:notreported1", "decision": "shortlisted"})
     assert len(rows(pg, "SELECT key FROM visual_discovery_decision")) == 1
+
+
+def test_staff_add_artist_is_private_duplicate_safe_and_requires_verification(env):
+    client, outbox, pg = env
+    path = "/staff/add-artist"
+    event = "2026-12-18"
+    assert client.get(path, params={"event": event}, follow_redirects=False).status_code == 303
+    s = staff_client(client, outbox)
+    assert "+ Add artist" in s.get("/staff").text
+    assert "+ Add artist" in s.get("/staff/programme").text
+    tok = csrf(s, path + "?event=" + event)
+    data = dict(csrf=tok, event=event, stage_name="Manual Artist", email="manual@example.com",
+                format="live_audio_set", requested_minutes="60", staff_note="Private outreach note")
+    assert client.post(path, data=data, follow_redirects=False).status_code == 303
+    assert s.post(path, data={**data, "csrf": "bad"}, follow_redirects=False).status_code == 303
+    assert not rows(pg, "SELECT id FROM event_registration")
+    rows(pg, "UPDATE event SET registration_open=false WHERE slug=%s RETURNING id", event)
+    r = s.post(path, data=data, follow_redirects=False)
+    assert r.status_code == 303
+    reg = rows(pg, "SELECT * FROM event_registration")[0]
+    rid = reg["id"]
+    assert reg["status"] == "pending_verification" and reg["verified_at"] is None and reg["artist_id"] is None
+    assert reg["owner_email"] == STAFF and reg["staff_note"] == "Private outreach note"
+    assert not mails(outbox, "manual@example.com")
+    assert "staff-added registration" in s.get(r.headers["location"]).text
+    duplicate = s.post(path, data={**data, "email": "MANUAL@example.com", "stage_name": "Overwrite"}, follow_redirects=False)
+    assert duplicate.status_code == 303
+    assert rows(pg, "SELECT stage_name FROM event_registration") == [{"stage_name": "Manual Artist"}]
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T19:00"})
+    assert rows(pg, "SELECT status FROM event_registration")[0]["status"] == "pending_verification"
+    for _ in range(2):
+        s.post(f"/staff/registrations/{rid}/send-verification", data={"csrf": tok})
+    invites = mails(outbox, "manual@example.com")
+    assert len(invites) == 1
+    client.get(link(invites[0], "verify"))
+    assert rows(pg, "SELECT status FROM event_registration")[0]["status"] == "registered"
+    assert "Private outreach note" not in client.get("/me").text
+    assert "Manual Artist" in s.get("/staff/programme").text
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T19:00"})
+    assert rows(pg, "SELECT status, staff_note FROM event_registration")[0] == {"status": "confirmed", "staff_note": "Private outreach note"}
+
+
+def test_staff_add_previously_verified_artist_and_validate_vj_rights(env):
+    client, outbox, pg = env
+    signup(client)
+    client.get(link(mails(outbox, "kerri@example.com")[0], "verify"))
+    rows(pg, "INSERT INTO event (slug,title,starts_at,reply_by) VALUES ('manual-test','Manual test',now()+interval '10 days',now()+interval '3 days') RETURNING id")
+    s = staff_client(client, outbox)
+    path = "/staff/add-artist"
+    tok = csrf(s, path + "?event=manual-test")
+    data = dict(csrf=tok, event="manual-test", stage_name="Kerri", email="KERRI@example.com",
+                format="live_audio_set", requested_minutes="60", invite="1")
+    before = len(mails(outbox, "kerri@example.com"))
+    assert s.post(path, data=data, follow_redirects=False).status_code == 303
+    reg = rows(pg, "SELECT r.* FROM event_registration r JOIN event e ON e.id=r.event_id WHERE e.slug='manual-test'")[0]
+    assert reg["status"] == "registered" and reg["verified_at"] and reg["artist_id"]
+    assert len(mails(outbox, "kerri@example.com")) == before
+    vj = {**data, "stage_name": "Manual VJ", "email": "manualvj@example.com", "format": "vj_live"}
+    assert s.post(path, data=vj).status_code == 422
+    assert not rows(pg, "SELECT id FROM event_registration WHERE email='manualvj@example.com'")
+    assert s.post(path, data={**vj, "rights_ok": "1"}, follow_redirects=False).status_code == 303
+    assert len(mails(outbox, "manualvj@example.com")) == 1
+    assert rows(pg, "SELECT visual_rights_ok_at FROM event_registration WHERE email='manualvj@example.com'")[0]["visual_rights_ok_at"]
+
+
+def test_running_order_preview_atomic_swap_and_stale_rejection(lenv):
+    client,outbox,pg=lenv
+    s=staff_of(client,outbox)
+    ev=str(rows(pg,"SELECT id FROM event")[0]["id"])
+    D="2026-12-18T"
+    slot(s,ev,"music",D+"19:00",D+"19:45","file:a")
+    slot(s,ev,"music",D+"20:00",D+"21:00","file:b")
+    slot(s,ev,"visual",D+"19:00",D+"21:00","visual:auto")
+    original=rows(pg,"SELECT id,lane,source,starts_at,ends_at,revision FROM programme_slot ORDER BY lane,starts_at")
+    sel=str(original[0]["id"])
+    form={"csrf":csrf(s,"/staff/programme"),"event_id":ev,"lane":"music","selected":sel,
+          "operation":"down","minutes":"60","timing":"keep","why":"Artist availability"}
+    url="/staff/programme/running-order"
+    preview=s.post(url,data={**form,"action":"preview"})
+    assert preview.status_code==200,preview.text
+    assert "Confirm revision" in preview.text
+    expected=re.search(r'name="expected" value="([a-f0-9]{64})"',preview.text).group(1)
+    assert rows(pg,"SELECT id,lane,source,starts_at,ends_at,revision FROM programme_slot ORDER BY lane,starts_at")==original
+    result=s.post(url,data={**form,"action":"apply","expected":expected},follow_redirects=False)
+    assert result.status_code==303 and "error" not in result.headers["location"],result.headers["location"]
+    after=rows(pg,"SELECT id,lane,source,starts_at,ends_at,revision FROM programme_slot ORDER BY lane,starts_at")
+    assert [x["source"] for x in after[:2]]==["file:b","file:a"]
+    assert after[2]==original[2]
+    assert all(x["revision"]==2 for x in after[:2])
+    stale=s.post(url,data={**form,"action":"apply","expected":expected},follow_redirects=False)
+    assert "changed" in urllib.parse.unquote(stale.headers["location"])
+    assert rows(pg,"SELECT id,lane,source,starts_at,ends_at,revision FROM programme_slot ORDER BY lane,starts_at")==after
+
+
+def test_staff_assisted_submission_requires_evidence_and_remains_pending(senv):
+    client,outbox,pg,store=senv
+    client.app.state.pg=pg
+    rid=verified(client,outbox)
+    s=staff_of(client,outbox)
+    path=f"/staff/registrations/{rid}/submit"
+    assert "Staff-assisted files" in s.get(path).text
+    tok=csrf(s,path)
+    body={"kind":"recording","filename":"staff.wav","size":1024,"rights_live":True}
+    endpoint=f"/staff/registrations/{rid}/uploads"
+    assert s.post(endpoint,json=body,headers={"x-csrf":tok}).status_code==422
+    body.update(permission_evidence="Artist written permission email",asset_provenance="Direct from contributor",
+                destination_scope="Twitch DJ Program",staff_attestation=True)
+    assert client.post(endpoint,json=body,headers={"x-csrf":csrf(client,"/me")}).status_code==403
+    r=s.post(endpoint,json=body,headers={"x-csrf":tok})
+    assert r.status_code==200,r.text
+    up=r.json()
+    upload_chunks(s,up["url"],b"a"*1024,256)
+    assert s.post(f"/staff/uploads/{up['id']}/complete",headers={"x-csrf":tok}).json()["ok"]
+    sub,=rows(pg,"SELECT * FROM upload")
+    assert sub["staff_uploaded_by"]==STAFF and sub["rights_declared_at"] is None
+    assert sub["technical_status"]=="pending" and sub["rights_status"]=="pending"
+    assert sub["destination_scope"]=="Twitch DJ Program" and sub["md5"]
+    s.post(f"/staff/submissions/{up['id']}",data={"csrf":tok,"action":"rights:approved"})
+    assert rows(pg,"SELECT rights_status FROM upload")[0]["rights_status"]=="pending"
+    s.post(f"/staff/registrations/{rid}/tracklist",data={"csrf":tok,"tracklist":"00:00 Artist - Track"})
+    assert rows(pg,"SELECT tracklist_text FROM event_registration")[0]["tracklist_text"]=="00:00 Artist - Track"
+
+
+def test_manual_continuity_plan_no_automatic_standby_and_stale_revision(lenv):
+    client,outbox,pg=lenv
+    s=staff_of(client,outbox)
+    path="/staff/events/2026-12-18/continuity"
+    assert "Continuity &amp; Fallback" in s.get(path).text
+    tok=csrf(s,path)
+    body={"csrf":tok,"action":"notes","expected_revision":"0","station_notes":"Station slate and approved intermission"}
+    assert s.post(path,data={**body,"mode":"auto"}).status_code==422
+    assert not rows(pg,"SELECT * FROM event_continuity")
+    r=s.post(path,data=body,follow_redirects=False)
+    assert r.status_code==303
+    row,=rows(pg,"SELECT * FROM event_continuity")
+    assert row["mode"]=="manual" and row["revision"]==1
+    assert "changed" in urllib.parse.unquote(s.post(path,data=body,follow_redirects=False).headers["location"])
+    assert rows(pg,"SELECT revision FROM event_continuity")[0]["revision"]==1
+    assert not rows(pg,"SELECT * FROM event_standby")
+
+
+
+def test_standby_replacement_is_atomic_and_planning_only(lenv, monkeypatch):
+    client,outbox,pg=lenv
+    # Separate confirmed artists with valid slots and one current recording each.
+    def recording(n):
+        artist=TestClient(client.app)
+        rid=verified(artist,outbox,email=f"standby{n}@example.com")
+        rows(pg,"UPDATE event_registration SET status='confirmed',slot_starts_at=now()+%s*interval '1 hour' WHERE id=%s RETURNING id",n,rid)
+        return str(rows(pg,"INSERT INTO upload(registration_id,kind,version,object_name,filename,content_type,size_bytes,"
+                           "status,technical_status,rights_status,rights_live,completed_at) "
+                           "VALUES (%s,'recording',1,%s,%s,'audio/wav',1024,'received','approved','approved',true,now()) RETURNING id",
+                           rid,f"standby-{n}",f"standby-{n}.wav")[0]["id"])
+    old,new,other=recording(1),recording(2),recording(3)
+    monkeypatch.setattr(client.app.state,"fresh_telemetry",lambda: {"sources": {
+        "file:a":{"audio":True,"label":"A"},"file:b":{"audio":True,"label":"B"},"file:c":{"audio":True,"label":"C"}}})
+    s=staff_of(client,outbox)
+    path="/staff/events/2026-12-18/continuity"
+    tok=csrf(s,path)
+    base={"csrf":tok,"mode":"manual","destination_scope":"Twitch"}
+    def save(**kw):
+        return s.post(path,data={**base,**kw},follow_redirects=False)
+    assert save(action="add",expected_revision=0,upload_id=old,source_id="file:a",priority=1).status_code==303
+    assert save(action="add",expected_revision=1,upload_id=other,source_id="file:c",priority=2).status_code==303
+    roster=rows(pg,"SELECT * FROM event_standby ORDER BY priority")
+    assert len(roster)==2
+    entry=str(roster[0]["id"])
+    body={"action":"replace","expected_revision":2,"standby_id":entry,"upload_id":new,"source_id":"file:b","priority":1}
+    # A collision or an unknown source must preserve both entries and the revision.
+    for change in ({"priority":2},{"source_id":"file:unreported"},{"expected_revision":1},{"standby_id":"00000000-0000-0000-0000-000000000000"}):
+        assert save(**{**body,**change}).status_code==303
+        assert rows(pg,"SELECT * FROM event_standby ORDER BY priority")==roster
+        assert rows(pg,"SELECT revision FROM event_continuity")[0]["revision"]==2
+    assert save(**body).status_code==303
+    after=rows(pg,"SELECT * FROM event_standby ORDER BY priority")
+    assert str(after[0]["id"])==entry and str(after[0]["upload_id"])==new and after[0]["source_id"]=="file:b"
+    assert after[1]==roster[1]
+    assert rows(pg,"SELECT revision FROM event_continuity")[0]["revision"]==3
+    assert "revision 3: replace" in rows(pg,"SELECT what FROM staff_activity ORDER BY id DESC LIMIT 1")[0]["what"]
+
+
+def test_staff_edit_artist_details_preserves_identity_and_rejects_stale(env):
+    client,outbox,pg=env
+    signup(client)
+    client.get(link(mails(outbox,"kerri@example.com")[0],"verify"))
+    reg,=rows(pg,"SELECT * FROM event_registration")
+    s=staff_client(client,outbox)
+    path=f"/staff/registrations/{reg['id']}/edit"
+    form={"csrf":csrf(s,path),"expected":reg["updated_at"].isoformat(),"stage_name":"Updated name","city":"Los Angeles",
+          "availability":"After 8 PM","staff_note":"Private","requested_minutes":str(reg["requested_minutes"])}
+    assert client.post(path,data=form,follow_redirects=False).status_code==303
+    assert s.post(path,data=form,follow_redirects=False).status_code==303
+    updated,=rows(pg,"SELECT * FROM event_registration")
+    assert updated["stage_name"]=="Updated name" and updated["email"]==reg["email"] and updated["verified_at"]==reg["verified_at"]
+    assert updated["staff_note"]=="Private"
+    stale=s.post(path,data={**form,"stage_name":"Stale"},follow_redirects=False)
+    assert "changed" in stale.headers["location"]
+    assert rows(pg,"SELECT stage_name FROM event_registration")[0]["stage_name"]=="Updated name"
+
+
+def test_today_readiness_does_not_treat_artwork_as_recording_or_missing_live_input_as_passed(lenv):
+    client,outbox,pg=lenv
+    rid=verified(client,outbox,fmt="live_audio_set")
+    s=staff_of(client,outbox)
+    rows(pg,"UPDATE event_registration SET status='confirmed',slot_starts_at=now()+interval '2 days' WHERE id=%s RETURNING id",rid)
+    page=s.get("/staff/today")
+    assert page.status_code==200
+    assert "Transmission readiness" in page.text and "Not configured" in page.text
+    assert rows(pg,"SELECT status FROM staff_task WHERE milestone='tests'")[0]["status"]!="done"

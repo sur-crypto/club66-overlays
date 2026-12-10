@@ -137,12 +137,12 @@ def add_staff_ops_routes(app, h) -> None:
         rec = [r for r in confirmed if r["format"] in RECORDED]
         good = {u["registration_id"] for u in c.execute(
             "SELECT DISTINCT registration_id FROM upload WHERE registration_id = ANY(%s) AND status = 'received' "
-            "AND technical_status = 'approved' AND rights_status = 'approved'", ([r["id"] for r in rec],)).fetchall()} if rec else set()
+            "AND kind='recording' AND rights_live AND technical_status = 'approved' AND rights_status = 'approved'", ([r["id"] for r in rec],)).fetchall()} if rec else set()
         out["files"] = (f"{len(rec)} recorded {'set' if len(rec) == 1 else 'sets'} approved" if rec else "no recorded sets") \
             if all(r["id"] in good for r in rec) else None
-        live = [r for r in confirmed if r["format"] in LIVE_FORMATS and r["ingest_input"]]
+        live = [r for r in confirmed if r["format"] in LIVE_FORMATS]
         out["tests"] = (f"{len(live)} soundcheck{'s' if len(live) != 1 else ''} passed" if live else "no live inputs booked") \
-            if all(r["soundcheck"] == "passed" for r in live) else None
+            if all(r["ingest_input"] and r["soundcheck"] == "passed" for r in live) else None
         if not out["lineup"]:            # "nothing to check" only counts once the line-up is settled
             out["files"] = out["tests"] = None
         return out
@@ -180,6 +180,7 @@ def add_staff_ops_routes(app, h) -> None:
             unowned = c.execute("SELECT count(*) AS n FROM staff_task WHERE owner_email IS NULL AND status <> 'done' "
                                 "AND role = ANY(%s)", (list(roles),)).fetchone()["n"]
             q = {}
+            readiness = None
             if ev:
                 regs = c.execute("SELECT status, format, owner_email, soundcheck, ingest_input FROM event_registration WHERE event_id = %s",
                                  (ev["id"],)).fetchall()
@@ -192,6 +193,17 @@ def add_staff_ops_routes(app, h) -> None:
                                        "WHERE r.event_id = %s AND u.status = 'received' AND (u.technical_status = 'pending' "
                                        "OR u.rights_status = 'pending')", (ev["id"],)).fetchone()["n"]
                 q["event_state"] = ev["publish_state"]
+                checks=auto_state(c,ev)
+                policy=c.execute("SELECT revision FROM event_continuity WHERE event_id=%s",(ev["id"],)).fetchone()
+                roster=c.execute("SELECT count(*) AS total,count(*) FILTER(WHERE u.status='received' AND u.technical_status='approved' "
+                                 "AND u.rights_status='approved' AND u.rights_live AND r.status='confirmed') AS current "
+                                 "FROM event_standby b JOIN upload u ON u.id=b.upload_id JOIN event_registration r ON r.id=u.registration_id WHERE b.event_id=%s",
+                                 (ev["id"],)).fetchone()
+                planned=c.execute("SELECT count(*) AS n FROM programme_slot WHERE event_id=%s AND status='planned' AND lane='music'",(ev["id"],)).fetchone()["n"]
+                readiness={"checks":checks,"policy_revision":policy["revision"] if policy else None,
+                           "standby_total":roster["total"],"standby_current":roster["current"],"planned":planned,
+                           "rehearsal_done":any(m["milestone"]=="gonogo" and m["status"]=="done" for m in milestones)}
+
             q["graphics_pending"] = c.execute("SELECT count(*) AS n FROM graphics_revision WHERE approved_at IS NULL").fetchone()["n"]
             q["campaigns_pending"] = c.execute("SELECT count(*) AS n FROM campaign WHERE lifecycle = 'pending'").fetchone()["n"]
             q["placements_unverified"] = c.execute("SELECT count(*) AS n FROM placement WHERE verified_by IS NULL").fetchone()["n"]
@@ -202,7 +214,7 @@ def add_staff_ops_routes(app, h) -> None:
         q["engine"] = bool(t)
         return h.render(request, "today.html", roles=roles, role_names=ROLE_NAMES,
                         role_labels=[label for k, label in ROLES if k in roles], ev=ev, mine=mine, milestones=milestones,
-                        q=q, unowned=unowned, now=now, statuses=dict(STATUSES))
+                        q=q, unowned=unowned, now=now, statuses=dict(STATUSES), readiness=readiness)
 
     # ------------------------------------------------------------------ tracker
     @app.get("/staff/tasks")

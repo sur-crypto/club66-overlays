@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Preview running order · CLUB66{% endblock %}
+{% block body %}
+<span class="label">Staff · programme</span>
+<h1>Review {{ fields.lane }} revision</h1>
+<p>{{ ev.title }} · Pacific Time. No changes saved yet. Only the listed slots will move.</p>
+{% for c in changes %}
+<div class="card"><h3>{{ c.name }}</h3><p>Before: {{ c.old_start | pt }} – {{ c.old_end | pt_time }}</p><p>After: {{ c.start | pt }} – {{ c.end | pt_time }}</p></div>
+{% endfor %}
+<form method="post" action="/staff/programme/running-order">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected" value="{{ expected }}">
+  {% for k,v in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <p>Reason: {{ fields.why }}</p><p class="small">The engine's actual on-air state is separate; this revision does not take a source or resume output.</p>
+  <button class="btn" name="action" value="apply" type="submit">Confirm revision</button>
+  <a class="btn ghost" href="{{ back }}">Cancel</a>
+</form>
+{% endblock %}
