@@ -26,6 +26,7 @@ PRESET = sys.argv[3] if len(sys.argv) > 3 else "veryfast"
 PORT = int(os.environ.get("SOAK_PORT", "8751")); E = f"http://127.0.0.1:{PORT}"; TOKEN = "soak"
 SRT, RTMP_PORT = PORT + 600, PORT + 1100           # two soaks can run side by side
 SEGMENT_S = int(os.environ.get("SOAK_SEGMENT_S", "3600"))
+LIVE = int(os.environ.get("SOAK_LIVE_INPUTS", "4"))     # synthetic SRT senders: artist-a, vj-a, artist-b, vj-b (the show's worst case)
 AV_WINDOW_S = int(os.environ.get("SOAK_AV_WINDOW_S", "600"))
 WARMUP_S = int(os.environ.get("SOAK_WARMUP_S", "1800"))      # memory trend is taken after this (30 min; shorter for dry runs)
 VIDEO_KBPS, AUDIO_KBPS, DELAY_S = 4500, 256, 15
@@ -83,15 +84,15 @@ if not ANALYSE_ONLY:
         return 100 * (m["MemTotal"] - m["MemAvailable"]) / m["MemTotal"], m["MemTotal"] / 1024
 
 
-    def sender():
-        """A synthetic live artist over SRT (moving picture, tone), like OBS."""
+    def sender(port):
+        """A synthetic live artist or VJ over SRT (moving picture, tone), like OBS."""
         return subprocess.Popen([
             "gst-launch-1.0", "-q", "videotestsrc", "is-live=true", "pattern=ball", "!",
             "video/x-raw,width=1280,height=720,framerate=30/1", "!", "x264enc", "tune=zerolatency", "speed-preset=ultrafast",
             "bitrate=2500", "key-int-max=60", "!", "h264parse", "config-interval=-1", "!", "queue", "!", "mux.",
             "audiotestsrc", "is-live=true", "wave=sine", "freq=330", "volume=0.3", "!", "audioconvert", "!", "avenc_aac", "!",
             "aacparse", "!", "queue", "!", "mux.", "mpegtsmux", "name=mux", "alignment=7", "!",
-            "srtsink", f"uri=srt://127.0.0.1:{SRT}?mode=caller", "latency=1500"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            "srtsink", f"uri=srt://127.0.0.1:{port}?mode=caller", "latency=1500"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
     def receiver():
@@ -107,11 +108,12 @@ if not ANALYSE_ONLY:
         ["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", f"rtmp://127.0.0.1:{RTMP_PORT}/live/soak",
          "--destination-id", "twitch", "--port", str(PORT), "--preset", PRESET, "--state-dir", str(WORK / "state"),
          "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}", "--srt", f"artist-a={SRT}", "--srt-vj", f"vj-a={SRT + 2}",
+         "--srt", f"artist-b={SRT + 1}", "--srt-vj", f"vj-b={SRT + 3}", "--archive-dir", str(WORK / "archive"),
          "--delay-seconds", str(DELAY_S), "--video-kbps", str(VIDEO_KBPS), "--audio-kbps", str(AUDIO_KBPS),
          "--srt-latency-ms", "1500", "--fade-ms", "0", "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json")],
         cwd=ROOT / "engine", env={"MALLOC_ARENA_MAX": "2", **os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_FADE_MS": "0"},
         stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
-    tx = None
+    txs = {}
     samples, refusals, events, configs = [], [], [], []
     try:
         for _ in range(120):
@@ -121,7 +123,11 @@ if not ANALYSE_ONLY:
             except Exception:
                 pass
             time.sleep(0.5)
-        tx = sender()
+        # The show records its archive: on for the whole soak.
+        urllib.request.urlopen(urllib.request.Request(E + "/archive/start", data=b"{}", method="POST",
+                               headers={"Authorization": "Bearer " + TOKEN}), timeout=10)
+        ports = [SRT, SRT + 2, SRT + 1, SRT + 3][:LIVE]
+        txs = {p_: sender(p_) for p_ in ports}
         start = time.time(); end = start + MINUTES * 60; step = 0
         script = [("set_mode", None, "manual"), ("take_source", "station:loop", None), ("preview_source", "file:a", None),
                   ("take_preview", None, None), ("set_artist", "file:a", "Soak Artist A"), ("graphic_on", None, "card:file:a"),
@@ -145,8 +151,10 @@ if not ANALYSE_ONLY:
             out = st["programme"].get("output") or {}
             if not configs or configs[-1] != st.get("config"):
                 configs.append(st.get("config"))
-            if tx.poll() is not None:                     # the synthetic artist must send for the whole run
-                events.append({"t": round(time.time() - start), "event": "SRT sender exited; restarted"}); tx = sender()
+            for p_, t_ in list(txs.items()):              # every synthetic sender must send for the whole run
+                if t_.poll() is not None:
+                    events.append({"t": round(time.time() - start), "event": f"SRT sender {p_} exited; restarted"})
+                    txs[p_] = sender(p_)
             samples.append({"t": round(time.time() - start), "fps": st["programme"]["fps"], "engine_cpu": st["programme"]["cpu_cores"],
                             "rss_mb": round(rss, 1), "threads": threads, "fds": fds, "host_cpu_pct": round(host_cpu, 1),
                             "host_mem_pct": round(mem_pct, 1), "host_mem_total_mb": round(mem_total_mb),
@@ -166,7 +174,7 @@ if not ANALYSE_ONLY:
         (WORK / "soak.json").write_text(json.dumps({"samples": samples, "refusals": refusals, "events": events,
                                                     "configs": configs, "alive": alive, "final_config": final_config}))
     finally:
-        for p in (eng, tx):
+        for p in (eng, *txs.values()):
             if p is not None and p.poll() is None:
                 p.terminate()
                 try:
@@ -189,7 +197,7 @@ segments = sorted(WORK.glob("seg*.flv"))
 def av_offsets(path):
     """Beep onset minus flash time, for each marker pair in the first AV_WINDOW_S of a segment (seconds)."""
     v = subprocess.run(["ffmpeg", "-v", "error", "-t", str(AV_WINDOW_S), "-i", str(path), "-an", "-vf",
-                        "signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-f", "null", "-"],
+                        "scale=160:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-f", "null", "-"],
                        capture_output=True, text=True).stdout
     flashes, t = [], None
     for line in v.splitlines():
