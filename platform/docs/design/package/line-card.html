@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: "InterD"; src: url("file:///usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf"); }
+@font-face { font-family: "Inter"; src: url("file:///usr/share/fonts/opentype/inter/Inter-Regular.otf"); }
+@font-face { font-family: "Mono"; src: url("file:///usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf"); }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+body.preview { background: url(bg.png) center/cover; }
+.bug { position: absolute; left: 64px; top: 56px; width: 52px; opacity: .85; }
+
+/* CLUB66 now-playing locator. In: 0–0.9 s, hold, out: 0.5 s. Timings mirror broadcast practice (staggered,
+   eased, nothing pops on). Everything is CSS, so the same page can drive the engine's pre-rendered cards. */
+:root { --ease: cubic-bezier(.2,.8,.2,1); --ink: #fff; --red: #e53935; }
+.scrim { position: absolute; left: -300px; bottom: -300px; width: 1100px; height: 720px;
+  background: radial-gradient(closest-side, rgba(0,0,0,.58), rgba(0,0,0,0)); opacity: 0;
+  animation: fade .9s var(--ease) 0s forwards, fadeout .5s ease-in 7.2s forwards; }
+.card { position: absolute; left: 96px; bottom: 96px; padding-left: 20px; color: var(--ink);
+  text-shadow: 0 0 14px rgba(0,0,0,.45); }
+.rule { position: absolute; left: 0; top: 2px; bottom: 2px; width: 1px; background: rgba(255,255,255,.6);
+  transform-origin: bottom; transform: scaleY(0);
+  animation: grow .55s var(--ease) .1s forwards, fadeout .4s ease-in 7.1s forwards; }
+.row { overflow: hidden; }                       /* text slides up from behind a mask */
+.row > span { display: inline-block; transform: translateY(110%); }
+.label span { font: 12px/1 Mono; letter-spacing: 2.6px; opacity: .8;
+  animation: rise .5s var(--ease) .25s forwards, sink .35s ease-in 7.0s forwards; }
+.label i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--red);
+  margin-right: 9px; vertical-align: 1px; animation: pulse 1.6s ease-in-out .8s infinite; }
+.name { margin-top: 12px; }
+.name span { font: 54px/1.02 InterD; letter-spacing: -.4px;
+  animation: rise .65s var(--ease) .35s forwards, sink .4s ease-in 6.95s forwards; }
+.sub { margin-top: 10px; }
+.sub span { font: 16px/1 Inter; letter-spacing: 2.4px; opacity: .88;
+  animation: rise .55s var(--ease) .5s forwards, sink .35s ease-in 6.9s forwards; }
+.meta { margin-top: 14px; }
+.meta span { font: 12px/1 Mono; letter-spacing: 1.8px; opacity: .6;
+  animation: rise .5s var(--ease) .62s forwards, sink .3s ease-in 6.85s forwards; }
+@keyframes rise { to { transform: translateY(0); } }
+@keyframes sink { from { transform: translateY(0); } to { transform: translateY(110%); } }
+@keyframes grow { to { transform: scaleY(1); } }
+@keyframes fade { to { opacity: 1; } }
+@keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+</style></head>
+<body class="preview">
+<img class="bug" src="bug.png">
+<div class="scrim"></div>
+<div class="card">
+  <div class="rule"></div>
+  <div class="row label"><span><i></i>NOW PLAYING</span></div>
+  <div class="row name"><span id="name">DJ Dan</span></div>
+  <div class="row sub"><span id="sub">LIVE FROM LOS ANGELES</span></div>
+  <div class="row meta"><span id="meta">18.12.26 · LIVE · CLUB66.TV</span></div>
+</div>
+</body></html>

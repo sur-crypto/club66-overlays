@@ -1,0 +1,80 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: "InterD"; src: url("file:///usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf"); }
+@font-face { font-family: "InterDB"; src: url("file:///usr/share/fonts/opentype/inter/InterDisplay-Bold.otf"); }
+@font-face { font-family: "Inter"; src: url("file:///usr/share/fonts/opentype/inter/Inter-Regular.otf"); }
+@font-face { font-family: "Mono"; src: url("file:///usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf"); }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+:root { --e: cubic-bezier(.16,1,.3,1); --ein: cubic-bezier(.7,0,.84,0); --red: #e53935; --ink: #f4f1ea; }
+
+/* ---------- 1. STINGER (0.0 – 1.6 s): the change between sets ----------
+   Three dark panels sweep across on a slight angle, a red rule draws through, the CLUB66 mark lands,
+   then everything leaves the same way. Never a white full frame (photosafe: one gentle change, no flash). */
+.st { position: absolute; inset: -20% -30%; transform: skewX(-14deg) translateX(-120%); }
+.st.a { background: #0b0b0c; animation: sweep 1.6s var(--e) 0s both; }
+.st.b { background: #161618; animation: sweep 1.6s var(--e) .07s both; }
+.st.c { background: #050505; animation: sweep 1.6s var(--e) .14s both; }
+@keyframes sweep { 0% { transform: skewX(-14deg) translateX(-120%); } 42%, 58% { transform: skewX(-14deg) translateX(0); }
+                   100% { transform: skewX(-14deg) translateX(120%); } }
+.st-rule { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: var(--red); transform-origin: left;
+  transform: scaleX(0); animation: rule 1.6s var(--e) .18s both; }
+@keyframes rule { 0% { transform: scaleX(0); opacity: 1; } 40% { transform: scaleX(1); opacity: 1; } 62% { opacity: 1; }
+                  80%, 100% { transform: scaleX(1); opacity: 0; } }
+.st-mark { position: absolute; left: 50%; top: 50%; width: 120px; transform: translate(-50%, -50%) scale(.86); opacity: 0;
+  animation: mark 1.6s var(--e) .2s both; }
+@keyframes mark { 0% { opacity: 0; transform: translate(-50%, -64%) scale(.86); } 30%, 55% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+                  75%, 100% { opacity: 0; transform: translate(-50%, -40%) scale(1.04); } }
+
+/* ---------- 2. NOW PLAYING (1.4 – 10 s) ---------- */
+.scrim { position: absolute; left: -320px; bottom: -320px; width: 1150px; height: 760px; opacity: 0;
+  background: radial-gradient(closest-side, rgba(0,0,0,.6), rgba(0,0,0,0)); animation: fadein .9s var(--e) 1.4s both, fadeout .5s ease-in 9.4s forwards; }
+.np { position: absolute; left: 96px; bottom: 96px; padding-left: 22px; color: var(--ink); text-shadow: 0 0 16px rgba(0,0,0,.45); }
+.np .bar { position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; background: var(--red); transform-origin: bottom; transform: scaleY(0);
+  animation: grow .5s var(--e) 1.45s both, shrink .35s var(--ein) 9.45s forwards; }
+.row { overflow: hidden; }
+.row > span { display: inline-block; transform: translateY(115%); }
+.np .l span { font: 13px/1 Mono; letter-spacing: 3px; opacity: .85; animation: rise .55s var(--e) 1.55s both, sink .3s var(--ein) 9.3s forwards; }
+.np .l i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--red); margin-right: 10px; vertical-align: 1px;
+  animation: pulse 1.8s ease-in-out 2.2s infinite; }
+.np .n { margin-top: 12px; }
+.np .n span { font: 64px/1.02 InterDB; letter-spacing: -1px; animation: rise .7s var(--e) 1.65s both, sink .38s var(--ein) 9.25s forwards; }
+.np .s { margin-top: 12px; }
+.np .s span { font: 16px/1 Inter; letter-spacing: 2.6px; opacity: .9; animation: rise .55s var(--e) 1.85s both, sink .3s var(--ein) 9.2s forwards; }
+
+/* ---------- 3. UP NEXT (12 – 19 s), bottom right ---------- */
+.un { position: absolute; right: 96px; bottom: 96px; padding-right: 22px; text-align: right; color: var(--ink); text-shadow: 0 0 16px rgba(0,0,0,.45); }
+.un .bar { position: absolute; right: 0; top: 2px; bottom: 2px; width: 2px; background: rgba(244,241,234,.7); transform-origin: top; transform: scaleY(0);
+  animation: grow .5s var(--e) 12s both, shrink .35s var(--ein) 18.5s forwards; }
+.un .l span { font: 13px/1 Mono; letter-spacing: 3px; opacity: .8; animation: rise .5s var(--e) 12.1s both, sink .3s var(--ein) 18.35s forwards; }
+.un .n { margin-top: 10px; }
+.un .n span { font: 34px/1.04 InterD; letter-spacing: -.4px; animation: rise .6s var(--e) 12.2s both, sink .35s var(--ein) 18.3s forwards; }
+.un .s { margin-top: 10px; }
+.un .s span { font: 15px/1 Inter; letter-spacing: 2.2px; opacity: .88; animation: rise .5s var(--e) 12.35s both, sink .3s var(--ein) 18.25s forwards; }
+
+@keyframes rise { to { transform: translateY(0); } }
+@keyframes sink { from { transform: translateY(0); } to { transform: translateY(115%); } }
+@keyframes grow { to { transform: scaleY(1); } }
+@keyframes shrink { from { transform: scaleY(1); } to { transform: scaleY(0); } }
+@keyframes fadein { to { opacity: 1; } }
+@keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+</style></head>
+<body>
+<div class="st a"></div><div class="st b"></div><div class="st c"></div>
+<div class="st-rule"></div>
+<img class="st-mark" src="logo.png">
+
+<div class="scrim"></div>
+<div class="np"><div class="bar"></div>
+  <div class="row l"><span><i></i>NOW PLAYING</span></div>
+  <div class="row n"><span>DJ Dan</span></div>
+  <div class="row s"><span>CLUB66 · FRIDAY SESSIONS</span></div>
+</div>
+
+<div class="un"><div class="bar"></div>
+  <div class="row l"><span>UP NEXT</span></div>
+  <div class="row n"><span>Hurricane Richard</span></div>
+  <div class="row s"><span>21:30 PT · IN 12 MIN</span></div>
+</div>
+</body></html>
