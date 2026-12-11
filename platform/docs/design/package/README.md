@@ -16,3 +16,10 @@ The engine path is: render each artist's in/out animation from these pages as tr
 are built), and have the engine play them on the card schedule. That is a new engine layer: post-freeze, with Director
 approval, Sophia's review and a new candidate's gates. The Director can supply his own animations (After Effects,
 1920x1080 with alpha, ProRes 4444 or PNG sequence) for stingers and idents.
+
+## Bumpers (8 s idents)
+
+`bumper.html.tpl` (replace `@@LINE@@`): the mark lands, a red rule draws, one tracked line, out; over a cleared loop.
+Made 11 December: "FRIDAY SESSIONS" over ISF mirror (photosafe 1.0), "MUSIC · MOVING IMAGE" over Chromatic Signal
+(0.12), "CLUB66.TV" over frei0r vertigo (0.75). Original CLUB66 material built only from admitted clips (audit §22);
+in Drive (CLUB66 folder) as club66-bumper-1/2/3; loaded like any loop through load-loops.sh.
