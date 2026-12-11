@@ -639,3 +639,56 @@ this placement yet.
 
 **Operator note:** if the server's `/etc/club66/engine.env` sets `CLUB66_CARD_SUB`, it overrides the new default. The
 settings step will show it; it must not say FRIDAY SESSIONS.
+
+## 26. Sophia Weiss review of E-1 and the candidate plan — 11 December (before 13:00 PST)
+
+Reviewed engineering's E-1 message (§24). Her review predates the follow-up describing 157fbc2.
+
+**E-1 rulings:**
+- **Root cause:** accepted.
+- **Fix (`skip-to-first=true`):** accepted, with one verification point. e66ae4c's F-06 fade code (fade 600) worked
+  around videorate's duplicates, so clean transitions (no hitch, double fade or frame drop) must be verified in the
+  30-minute sizing run and in live operator switching at 13:00.
+- **Evidence:** sufficient for candidate promotion, not for show-server acceptance. The 8-minute development-host
+  soak is development verification only.
+- **gate1_check at fade 600:** a non-blocking, pre-existing tooling limitation. Leave it untouched through the
+  18 December freeze and keep it documented here.
+- **S13 and `programme.picture_lag_s`:** accepted.
+- **Added on her request:** a preflight in `rehearsal.sh` before checks, sizing and soak. It stops if any engine,
+  probe, check, soak, gst-launch or SRT ffmpeg process remains after the engine service stops. Tested both ways.
+
+**Candidate and rehearsal:**
+- **Scope:** fix-only recommended (e66ae4c + E-1 fix + gauge + S13 + test), with zero design changes.
+  - Engineering's candidate 157fbc2 also carries the TWO YEARS station screens and the neutral card line, built at
+    the Director's instruction "fix everything before today's rehearsal".
+  - The fix-only commit is 125aee2.
+  - **Director's choice pending.**
+- **Do not rehearse on unpatched e66ae4c** unless the merge is blocked.
+- **Sequence:**
+  1. Deploy.
+  2. Verify a clean process table.
+  3. 30-minute sizing (13/13) before the 12:30 PST smoke checks.
+  4. Keep the smoke-check and post-fault posture.
+  5. 13:00 rehearsal on the same commit.
+  6. 8-hour soak (13/13) tonight on the same commit.
+- **Budget:** before tonight's soak, confirm sizing + rehearsal + 8-hour soak stay within 50 USD; if not, flag the
+  delta to the Director first.
+- **Rehearsal credit: provisional, on three conditions:**
+  1. Written Director authorization recorded before merge and deploy.
+  2. Tonight's soak passes 13/13 on the exact same commit.
+  3. No S9 or S13 regressions in the rehearsal, including live switching at fade 600.
+
+  If the soak fails or needs a code change, operational items (intake, cues, Master Control workflows) keep credit;
+  stability and switching sign-off move to the next commit.
+
+**Director authorization, as recorded:** "fix everything before today's rehearsal" (11 December, written, in the
+engineering session). Engineering acted on it: candidate 157fbc2 built, merged into the branch, and `go` started on
+the rehearsal server at 16:11Z (bandwidth test; second destination off). Explicit confirmation of the candidate scope
+is requested of the Director (see above).
+
+**Design rulings (post-freeze; nothing in the candidate):**
+- **Glass:** NOT APPROVED under DD §05 and the shadowless, borderless brand grammar. Hold or drop unless the Director
+  grants a written exception.
+- **Line without halo:** aligned for post-freeze review.
+- **Line scrim 180:** rejected as a default (8/28 below 4.5:1, DD §08).
+- **Card motion:** held for post-freeze review. The cuts in protective states and `--card-motion-ms 0` satisfy DD §08.

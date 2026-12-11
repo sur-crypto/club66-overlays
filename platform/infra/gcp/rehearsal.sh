@@ -303,6 +303,10 @@ job_state() { on $ENGINE "if systemctl is-active -q c66-$1; then echo running; e
 start_job() {   # name kind minutes warmup
   { echo "$TOOLS_SETUP"; cat; } <<'EOF' | onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA NAME=$1 KIND=$2 MINS=${3:-0} WARM=${4:-0}"
 systemctl stop club66-engine          # tests and the soak never run next to a live engine
+# Clean process table (Sophia, 11 Dec, after E-1): a leftover engine, probe, check or soak skews CPU, fps and S13.
+sleep 2; stale=$(pgrep -af 'club66_engine\.playout|soak_check\.py|_check\.py|gst-launch-1\.0|ffmpeg .*srt://' || true)
+[ -z "$stale" ] || { echo "  STALE processes on the engine server (stop them first; nothing started):"; echo "$stale" | sed 's/^/    /'; exit 1; }
+echo "  process table clean: no engine, probe, check or soak processes"
 T=/var/tmp/c66-tools/platform; W=/var/tmp/c66-$NAME; rm -rf "$W"; mkdir -p "$W"
 if [ "$KIND" = checks ]; then
   cat > "$W/run.sh" <<RUN
