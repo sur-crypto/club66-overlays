@@ -78,8 +78,9 @@ sizing run did (27 pairs, −45 ms).
 ## Decisions needed from the Director
 
 1. TWO YEARS end time. The event has none, so the site shows 23:00. About 03:00 for an 8-hour show?
-2. Which clip sources may be combined and modified live: own c66 clips; Neb Motion (licensed to 2027-06); Fosfora.
-   This sets the VJ console's composite rights check.
+2. ~~Which clip sources may be combined and modified live.~~ **Decided 11 Dec: all of them** (CLUB66, Fosfora,
+   Neb Motion; `platform/visuals/booth-rights-decisions.json` on `feature/smart-vj-booth`). Neb Motion's licence
+   conditions stay in force.
 3. The running order for the eight artists (order and set lengths), on Tue 15 at the latest.
 
 ## Fast-track tracks (challenger build; each behind a default-off switch or as separate content)
