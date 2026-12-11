@@ -23,15 +23,19 @@ Owner: Eron Surdam · Drafted by: Adrian Laurent · For: Eron, Nicolas Moreau, S
 | Production-equivalent rehearsal R01–R12 (script V0.4) on the rehearsal server, with the named operators at Master Control; private speaker feed checks in R01/R06/R07/R11 | Broadcast Operator, with Adrian on call |
 | Speaker feed: passphrase-only, port open during show hours; device chosen and tested in rehearsal R01 | Adrian (setup), Eron (device) |
 | Merge path: PR #16 (tooling) into the release branch; PR #14 brought to the candidate or replaced | Eron |
-| Show loops into the visual library: admitted list in `platform/visuals/show-library-admissions.md` (audit §22), loaded with `load-loops.sh` | Adrian |
+| Show loops into the visual library: six Fosfora loops loaded 11 Dec (audit §33); the seven `club-continues-*` loops still to load (Drive for desktop timed out; load from a browser download) | Adrian |
 | Design changes after the freeze (refined cards, card repeat, up next, partner credit): Director picks Line or Glass; Sophia reviews the package; a new candidate passes its gates before air | Eron / Sophia / Adrian |
 | Show-day go/no-go and going public on Twitch (TWITCH_BANDWIDTH_TEST=0): rights and safety sign-off | Eron |
 | TWO YEARS event record: end time says 23:00 PT (4 h) but the show is about 8 h; correct it in Event Studio (club66.tv shows it) | Eron |
 | TWO YEARS graphics package in Event Studio: approve one (sub line e.g. 'TWO YEARS · club66.tv') so the cards do not fall back to the station default | Eron |
-| On-air station screens in e66ae4c carry 'FRIDAY SESSIONS' in their footer: keep for the 18th, or rebuild from the event record (asset change: new candidate) | Eron |
+| ~~On-air station screens in e66ae4c carry 'FRIDAY SESSIONS'~~ Done: candidate 157fbc2 carries the TWO YEARS screens (audit §25–§27) | — |
 | Twitch DJ Program: confirm the CLUB66 channel's enrolment and terms (music licensing for DJ streams) before going public | Eron |
+| TWO YEARS running order is empty (0 music, 0 visual slots on 11 Dec). Fill it so the engine takes each artist on time; visuals rotate automatically across the approved pool (every 30 s, no repeats of recent clips) | Eron |
+| California palms / coast / mountains (Drive 'California Atmospheres — REVIEW ONLY', batches 009–011): CC BY 2.0, credit required; admission review (rights, credits vs §22 no-on-screen-credit ruling, photosafe) before any air use | Adrian / Sophia |
 
 ## After the show
+- Visuals per artist (Director, 11 Dec): never one fixed look per artist. Let the Director pre-choose several looks per artist (a set of collections or clips, varied across the set), tag the clips so automatic mode can match an artist's portal tags, and keep manual override in Master Control at any time. Today the running order's visual lane takes one source per slot and automatic mode rotates the whole approved pool.
+- Staff edit of a registration's format (live / recorded): the staff edit page cannot change it today (11 Dec mistake kept for the test).
 - Visual synthesis (C66-Q-003, Lab 003, media-library pivot): deferred by the Director; offline open-source loops cleared instead (audit §22).
 - Animated graphics layer: the engine plays pre-rendered transparent animations (stinger, animated cards, Director's own After Effects stingers and idents); trial in `platform/docs/design/package/`.
 - Instagram: vertical clips (Reels) from the archive first; an Instagram Live trial (one hour, vertical layout) later. Limits: per-session stream key, a time limit of about 1 to 4 h, 9:16 framing, professional account, and Meta's music rules for recorded music (a set may be muted or ended).
