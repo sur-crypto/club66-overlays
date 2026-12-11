@@ -1927,11 +1927,19 @@ class Worker:
         slots = [x for x in getattr(self.timeline, "slots", []) if x.get("lane") == "music"]
         cur = next((x for x in slots if x["start"] <= now < x["end"]), None)
         if cur and cur.get("source") != s.audio_bus and cur.get("name"):
-            return {"name": cur["name"], "at": None}
+            return {"name": cur["name"], "at": None, "kind": self._slot_kind(cur)}
         nxt = next((x for x in sorted(slots, key=lambda x: x["start"]) if x["start"] > now and x.get("name")), None)
         if nxt and nxt["start"] - now < 3600:
-            return {"name": nxt["name"], "at": nxt["start"]}
+            return {"name": nxt["name"], "at": nxt["start"], "kind": self._slot_kind(nxt)}
         return None
+
+    def _slot_kind(self, slot: dict) -> str:
+        """TYPE on a card for a running-order slot: its contribution format, else what its source is."""
+        fmt = slot.get("format")
+        if fmt in ("local_live", "remote_live", "exclusive_recorded", "archive_recorded"):
+            return {"local_live": "live", "remote_live": "live", "exclusive_recorded": "recorded", "archive_recorded": "archive"}[fmt]
+        src = self.sources.get(slot.get("source") or "")
+        return "recorded" if src is not None and src.kind == "file" else "live"
 
     def _next_tick(self):
         """Draw the "Next set" card when what it says changes; the pipeline shows it over station screens. With a
@@ -1952,7 +1960,8 @@ class Worker:
             if secs > 0 and on_screen:
                 left = f"in {secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}" if secs >= 3600 else f"in {secs // 60}:{secs % 60:02d}"
         line = " \u00b7 ".join(x for x in (when, left) if x) or "Up next"
-        key = (self.card_style, self.card_sub, info and info.get("name"), line)
+        kind = (info or {}).get("kind") or "live"     # the operator's own entry carries no format
+        key = (self.card_style, self.card_sub, info and info.get("name"), line, kind)
         if key == self._next_drawn:
             return
         ready = bool(info)
@@ -1965,7 +1974,7 @@ class Worker:
                 try:
                     from .cards import render_card
                     img = render_card(name, (line + " \u00a0\u00b7\u00a0 " + sub) if style == "classic" else line, logo,
-                                      label="Next set", style=style, kind="live", date=date)
+                                      label="Next set", style=style, kind=kind, date=date)
                     self.programme.set_card(self.graphics["next"], img.tobytes())
                 finally:
                     self._next_busy = False
