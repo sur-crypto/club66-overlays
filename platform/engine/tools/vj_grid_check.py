@@ -136,6 +136,79 @@ class BoothFollowsGrid(unittest.TestCase):
         self.assertIsNone(self.booth.pending)
 
 
+class SmartMode(unittest.TestCase):
+    """Smart VJ: automatic looks on phrase boundaries of the analysed grid, paced by the music's energy."""
+
+    def booth(self, energy):
+        from club66_engine.vj_bridge import EngineBooth
+        self.t = {"now": 1000.0, "pos": 10.2, "at": 1000.0}
+        d = steady()
+        d["bar_energy"] = [energy] * len(d["bars"])
+        b = EngineBooth(now=lambda: self.t["now"])
+        b.set_grid(GridClock(Grid.from_dict(d), lambda: (self.t["pos"], self.t["at"])))
+        return b
+
+    def test_loud_music_cuts_every_8_bars(self):
+        b = self.booth(0.9)
+        st = b.command({"op": "smart", "on": True})
+        self.assertAlmostEqual(b.pending[0], 1005.8, places=6)     # file 10.2 -> bar 8 at 16.0 s
+        self.assertEqual(b.pending[2], 0)                          # a cut
+        self.assertTrue(st["smart"]["on"])
+        self.assertIn("8-bar", st["smart"]["why"])
+
+    def test_quiet_music_dissolves_on_32_bar_phrases_cut_short_by_sections(self):
+        b = self.booth(0.1)
+        b.command({"op": "smart", "on": True})
+        self.assertAlmostEqual(b.pending[0], 1021.8, places=6)     # the section at bar 16 (32.0 s) comes first
+        self.assertEqual(b.pending[2], 8.0)                        # four bars (8 s at 120 BPM), capped at 8 s
+
+    def test_looks_change_and_rotate(self):
+        b = self.booth(0.9)
+        b.command({"op": "smart", "on": True})
+        seen = []
+        for _ in range(4):
+            at, scene, _ = b.pending
+            self.assertNotEqual(scene, b.programme)
+            seen.append(b.smart_info["next"])
+            self.t["now"] = at + 0.01
+            self.t["pos"] += at + 0.01 - self.t["at"]; self.t["at"] = self.t["now"]
+            b.tick()                                               # applies the take and plans the next one
+        self.assertEqual(len(set(seen)), 4)
+
+    def test_saved_scenes_are_the_looks_when_there_are_two(self):
+        b = self.booth(0.9)
+        for name, src in (("dusk", "rings"), ("lines", "grid")):
+            layers = b.status()["preview"]
+            layers[0]["source"] = src
+            b.command({"op": "edit", "layers": layers})
+            b.command({"op": "save", "name": name})
+        b.command({"op": "smart", "on": True})
+        self.assertIn(b.smart_info["next"], ("dusk", "lines"))
+
+    def test_manual_take_and_black_stop_smart(self):
+        b = self.booth(0.9)
+        b.command({"op": "smart", "on": True})
+        b.command({"op": "take", "beats": 0})
+        self.assertFalse(b.smart)
+        b.command({"op": "smart", "on": True})
+        b.invalidate("Output flash gate", black=True)
+        self.assertFalse(b.smart)
+        self.assertIsNone(b.pending)
+        with self.assertRaises(ValueError):
+            b.command({"op": "smart", "on": True})                # black: reset first
+
+    def test_nothing_planned_when_the_set_is_not_playing(self):
+        b = self.booth(0.9)
+        self.t["pos"] = None
+        b.command({"op": "smart", "on": True})
+        self.assertIsNone(b.pending)
+
+    def test_energy_must_match_bars(self):
+        d = steady(); d["bar_energy"] = [0.5]
+        with self.assertRaises(ValueError):
+            Grid.from_dict(d)
+
+
 @unittest.skipUnless(os.environ.get("C66_LIBROSA_TEST") == "1", "optional: needs librosa in its own environment")
 class RealAnalysis(unittest.TestCase):
     def test_click_track(self):

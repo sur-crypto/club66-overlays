@@ -10,6 +10,7 @@ import json
 import uuid
 from collections import OrderedDict
 import queue
+import random
 import threading
 import time
 import numpy as np
@@ -31,6 +32,17 @@ def tap_description():
             "appsink name=vj_pcm max-buffers=2 drop=true emit-signals=true sync=true async=false "
             "vj_audio. ! queue max-size-buffers=32 max-size-bytes=0 max-size-time=0 ! ")
 
+# Smart VJ: automatic looks use a restrained palette (no automatic invert/pixelate, no harsh blends).
+SMART_MODES=("normal","screen","add","lighten","overlay","multiply")
+SMART_EFFECTS=("none","none","none","mirror","monochrome")
+
+def smart_phrase(energy):
+    """Energy of the music -> (phrase in beats, transition in bars). Loud: an 8-bar phrase, cut on the downbeat.
+    Middle: 16 bars, a one-bar dissolve. Quiet: 32 bars, a four-bar dissolve (capped at 8 s)."""
+    if energy>=.6: return 32,0
+    if energy>=.3: return 64,1
+    return 128,4
+
 class EngineBooth(Booth):
     def __init__(self, now=time.monotonic, clips=None):
         super().__init__(now,clips=clips)
@@ -40,6 +52,10 @@ class EngineBooth(Booth):
         self.clock_warning=None
         self.grid=None          # GridClock of the set on air, when its mix has an analysed beat grid
         self.pending_grid=None
+        self.smart=False        # Smart VJ: automatic looks on phrase boundaries (explicit on; a manual take pauses it)
+        self.smart_info=None
+        self.smart_recent=[]
+        self.smart_count=0
 
     def set_grid(self,clock):
         with self.lock:
@@ -57,10 +73,61 @@ class EngineBooth(Booth):
             self.clock_warning="Queued take cancelled: the set stopped playing"
         super().tick()
         if not self.pending: self.pending_auto=False;self.pending_grid=None
+        if self.smart and not self.black and self.pending is None and self.fade is None:
+            self._smart_plan()
+
+    def _looks(self):
+        """Saved scenes when there are at least two; otherwise variations generated from the programme."""
+        if len(self.scenes)>=2:
+            return [(n,copy.deepcopy(sc)) for n,sc in sorted(self.scenes.items())]
+        rng=random.Random(66+self.smart_count)
+        src=list(self.sources)
+        out=[]
+        for k in range(6):
+            base=copy.deepcopy(self.programme)
+            a,b=rng.sample(src,2) if len(src)>1 else (src[0],src[0])
+            base[0].update(source=a,mode="normal",opacity=1.0,enabled=True,key="none",effect=rng.choice(SMART_EFFECTS))
+            base[1].update(source=b,mode=rng.choice(SMART_MODES[1:]),opacity=round(rng.uniform(.3,.6),2),enabled=True,
+                           key="none",effect="none")
+            base[2].update(enabled=False)
+            out.append((f"generated {k+1}",base))
+        return out
+
+    def _smart_plan(self):
+        now=self.now()
+        if self.grid is not None:
+            energy=self.grid.energy(now)
+            if energy is None: return                        # the set is not playing: nothing is planned
+            q,fade_bars=smart_phrase(energy)
+            at=self.grid.boundary(now,q)
+            if at is None: return                            # the set ends first
+            bpm=self.grid.status(now).get("bpm") or 120
+            fade=min(8.0,fade_bars*4*60/bpm)
+            why=f"{q//4}-bar phrase, energy {energy:.2f}"
+        else:
+            at,fade,why=now+32,4.0,"no beat grid: every 32 s, 4 s dissolve"
+        current=json.dumps(self.programme,sort_keys=True)
+        looks=[(n,sc) for n,sc in self._looks() if json.dumps(sc,sort_keys=True)!=current]
+        fresh=[x for x in looks if x[0] not in self.smart_recent] or looks
+        if not fresh: return
+        name,scene=fresh[self.smart_count%len(fresh)]
+        self.smart_count+=1
+        self.smart_recent=(self.smart_recent+[name])[-3:]
+        self.pending=(at,scene,fade);self.pending_grid=self.grid;self.pending_auto=False
+        self.smart_info={"next":name,"in_s":round(at-now,2),"why":why,"fade_s":round(fade,2)}
 
     def command(self,d):
         with self.lock:
             op=d.get("op")
+            if op=="smart":
+                if type(d.get("on")) is not bool: raise ValueError("smart requires boolean on")
+                if d["on"] and self.black: raise ValueError("reset black first")
+                self.smart=d["on"]
+                if not self.smart and self.smart_info is not None:
+                    self.pending=None;self.pending_grid=None
+                self.smart_info=None
+                self.tick()
+                return self.status()
             if op=="auto_tempo":
                 if self.pending: raise ValueError("cancel queued take before changing timing")
                 if type(d.get("on")) is not bool: raise ValueError("auto_tempo requires boolean on")
@@ -73,6 +140,9 @@ class EngineBooth(Booth):
                 result=super().command(d)
                 self.auto=False
                 return self.status()
+            if op=="take" and self.smart:
+                # A manual take takes over from Smart VJ; returning to automatic looks is explicit.
+                self.smart=False;self.smart_info=None;self.pending=None;self.pending_grid=None
             if op=="take":
                 # Validate everything before touching a previous pending take or its clock.
                 q=d.get("beats",0)
@@ -124,6 +194,7 @@ class EngineBooth(Booth):
             else:
                 st["preview_credits"]=[];st["programme_credits"]=[];st["clip_credits"]={}
             st["grid"]=self.grid is not None
+            st["smart"]={"on":self.smart,**(self.smart_info or {})}
             if self.grid is not None:
                 st["clock"]=self.grid.status(self.now())
             elif self.auto:
@@ -134,6 +205,8 @@ class EngineBooth(Booth):
     def invalidate(self,reason,black=False):
         with self.lock:
             self.pending=None;self.pending_auto=False;self.pending_grid=None;self.clock_warning=reason
+            self.smart_info=None
+            if black: self.smart=False        # after a kill, stop, fault or flash trip, automatic looks stay off
             self.tracker.reset()
             if black:
                 self.fade=None;self.black=True

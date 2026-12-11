@@ -55,6 +55,7 @@ class Grid:
     duration: float
     tempo: float
     name: str
+    energy: tuple[float, ...] = ()     # per bar, 0 (quietest tenth of the mix) .. 1 (loudest tenth)
 
     @classmethod
     def from_dict(cls, d: dict) -> "Grid":
@@ -75,7 +76,18 @@ class Grid:
         if any(round(b, 4) not in beat_set for b in bars):
             raise ValueError("every bar must start on a beat")
         sections = tuple(sorted({int(j) for j in d.get("section_bars", []) if 0 <= int(j) < len(bars)} | {0}))
-        return cls(beats, bars, sections, duration, float(d.get("tempo_bpm") or 0.0), str(d.get("source", {}).get("name", "")))
+        energy = tuple(min(1.0, max(0.0, float(e))) for e in d.get("bar_energy", []))
+        if energy and len(energy) != len(bars):
+            raise ValueError("bar energy does not match the bars")
+        return cls(beats, bars, sections, duration, float(d.get("tempo_bpm") or 0.0), str(d.get("source", {}).get("name", "")),
+                   energy)
+
+    def energy_at(self, pos: float) -> float:
+        """Loudness of the bar playing at pos, 0..1; 0.5 when the grid carries none."""
+        if not self.energy:
+            return 0.5
+        j = max(0, min(len(self.energy) - 1, bisect.bisect_right(self.bars, pos) - 1))
+        return self.energy[j]
 
     def local_bpm(self, pos: float) -> float:
         i = min(max(bisect.bisect_right(self.beats, pos), 1), len(self.beats) - 1)
@@ -149,6 +161,10 @@ class GridClock:
             return {"source": "analysed grid", "locked": False, "bpm": None, "beat": None, "bar": None, "phase": None,
                     "set": self.grid.name}
         return {"source": "analysed grid", "locked": True, "set": self.grid.name, **self.grid.at(p)}
+
+    def energy(self, now: float) -> float | None:
+        p = self._now_pos(now)
+        return None if p is None else self.grid.energy_at(p)
 
     def boundary(self, now: float, quantum: int) -> float | None:
         """Monotonic time at which the programme reaches the next boundary; None if the set ends first or is not
