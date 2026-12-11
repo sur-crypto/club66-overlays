@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+/* Station screens as an extension of the event's own flyer (TWO YEARS): CLUB66 set in bold type top-left, the event
+   title huge, heavy and left-aligned, one data line. Black, white, nothing else. Bottom-left kept clear for "Next set". */
+@font-face { font-family: "G"; font-weight: 800; src: local("Helvetica Neue Bold"), url("file:///usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"); }
+@font-face { font-family: "G"; font-weight: 700; src: local("Helvetica Neue Bold"), url("file:///usr/share/fonts/opentype/inter/Inter-Bold.otf"); }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; color: #fff; }
+.brand { position: absolute; left: 96px; top: 84px; font: 800 64px/1 G; letter-spacing: -0.035em; }
+.title { position: absolute; left: 90px; top: 250px; font: 800 300px/.86 G; letter-spacing: -0.045em; text-transform: uppercase; }
+.line { position: absolute; left: 96px; top: 560px; font: 700 52px/1.1 G; letter-spacing: -0.02em; text-transform: uppercase; }
+.line .dim { opacity: .55; }
+</style></head><body>
+<div class="brand">CLUB66</div>
+<div class="title" id="t">TWO YEARS</div>
+<div class="line" id="l">18.12.2026 — 19:00 PT</div>
+<style>body.stack .title { top: 210px; font-size: 330px; line-height: .84; } body.stack .line { top: auto; bottom: 120px; }</style>
+<script>window.setScreen=({title,line,stack})=>{const t=document.getElementById('t');if(stack){t.innerHTML=title.split(' ').join('<br>');}else{t.textContent=title;}document.getElementById('l').innerHTML=line;document.body.classList.toggle('stack',!!stack);};</script>
+</body></html>
