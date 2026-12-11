@@ -131,7 +131,7 @@ FADE_S = int(os.environ.get("CLUB66_FADE_MS", "0")) / 1000
 dip = (FADE_S + 0.5) if FADE_S else 0.0
 nominal = 2.0 - dip
 check("killed material never reached the output; normal material did",
-      len(runs) == 1 and nominal - 0.6 <= runs[0][1] <= 2.6,
+      len(runs) == 1 and nominal - 0.6 <= runs[0][1] <= nominal + 0.6,
       f"red runs (start s, length s): {runs}; expected one run of {nominal:.1f} s (-0.6/+0.6)")
 pts = [float(x.strip(",")) for x in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time",
                                          "-of", "csv=p=0", str(out)], capture_output=True, text=True).stdout.split()]

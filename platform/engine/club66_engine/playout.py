@@ -759,22 +759,26 @@ class Programme:
                    or getattr(state, "emergency", False))
         self._vcur = target
         now = self._running_time()
-        with self._fade_lock:
-            self._fade_in = None                           # a newer change supersedes a pending fade-in
+        half = self.fade_ms * Gst.MSECOND // 2
+        out_end = now + half
         # The opacity curve is always defined at every timestamp: the compositor applies it at the timestamp of the
         # frame it is drawing, which can be earlier than "now", and an undefined span keeps a stale value.
-        self._acs.unset_all()
+        # Every curve change happens under _fade_lock, so a fade-in started from a streaming thread can never be
+        # appended to a cut made at the same moment (an emergency slate must not dip to black).
+        with self._fade_lock:
+            self._fade_in = None                           # a newer change supersedes a pending fade-in
+            self._acs.unset_all()
+            if instant:
+                self._acs.set(0, 1.0)                      # opaque at every time
+                self._fading_to = None
+            else:
+                self._fading_to = target
+                self._acs.set(0, 1.0)                      # opaque up to now (old source still being drawn)
+                self._acs.set(now, 1.0)
+                self._acs.set(out_end, 0.0)                # out..., then held at 0 (the last point holds)
         if instant:
-            self._acs.set(0, 1.0)                          # opaque at every time
             self.vsel.set_property("active-pad", self.vpads[target])
-            self._fading_to = None
             return
-        half = self.fade_ms * Gst.MSECOND // 2
-        self._fading_to = target
-        out_end = now + half
-        self._acs.set(0, 1.0)                              # opaque up to now (old source still being drawn)
-        self._acs.set(now, 1.0)
-        self._acs.set(out_end, 0.0)                        # out..., then held at 0 (the last point holds)
 
         def switch():
             # Hold the layer transparent, switch, and start the fade-in at the timestamp of the new source's first
@@ -802,16 +806,17 @@ class Programme:
                 return                                     # already started, or superseded by a newer switch
             half, out_end = self._fade_in[1], self._fade_in[2]
             self._fade_in = None
-        rt = max(rt + self.FADE_SETTLE_MS * Gst.MSECOND, out_end)   # past videorate's repeats; never before fade-out ends
-        self._acs.set(rt, 0.0)                             # added, not replacing: 0 from the fade-out's end to here
-        self._acs.set(rt + half, 1.0)                      # ...and in on the new picture
-        self._fading_to = None
+            rt = max(rt + self.FADE_SETTLE_MS * Gst.MSECOND, out_end)   # past videorate's repeats; never before fade-out
+            self._acs.set(rt, 0.0)                         # added, not replacing: 0 from the fade-out's end to here
+            self._acs.set(rt + half, 1.0)                  # ...and in on the new picture
+            self._fading_to = None
 
     def _vsel_first_frame(self, pad, info):
         """One-shot probe on the new source's selector input: its first buffer after a fade's switch starts the
         fade-in at that buffer's running time; then the probe removes itself."""
         pending = self._fade_in
-        if pending is not None:
+        own = self.vpads.get(pending[0]) if pending is not None else None
+        if own is not None and pad.get_name() == own.get_name():   # not an orphan probe of a superseded fade
             buf = info.get_buffer()
             ev = pad.get_sticky_event(Gst.EventType.SEGMENT, 0)
             rt = ev.parse_segment().to_running_time(Gst.Format.TIME, buf.pts) if ev and buf.pts != Gst.CLOCK_TIME_NONE else -1
