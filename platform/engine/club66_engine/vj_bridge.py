@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image
 from .vj_lab import Booth
 from .vj_beat import LiveBeat
+from .vj_flash import FlashGate
 
 BOOTH_ID="visual:booth"
 RATE=16000
@@ -141,6 +142,7 @@ class Bridge:
     def __init__(self,source,programme,clips=None,grid_for=None):
         self.source=source;self.programme=programme
         self.grid_for=grid_for      # bus -> GridClock or None (analysed grid of a prerecorded set)
+        self.flash=FlashGate(fps=FPS)   # every composite frame is checked before it is sent; no override
         self.booth=EngineBooth(clips=clips)
         self.pcm=queue.Queue(maxsize=8)
         self.stop_event=threading.Event()
@@ -243,6 +245,7 @@ class Bridge:
                     self.error=None
                     self._fault_generation+=1
                     self._last_render=None
+                self.flash.reset()
                 return result
         if d.get("op")=="black":
             self.invalidate("Operator black")
@@ -269,6 +272,9 @@ class Bridge:
                 pipe=self.source.pipeline
                 if pipe is None or self.source.stopped: return
             frame=self.booth.frame("programme")
+            unsafe=self.flash.check(frame)
+            if unsafe:
+                raise RuntimeError("Flash gate: "+unsafe)
             with self.source.pipeline_lock:
                 with self._fault_lock:
                     if (self.error or self.stop_event.is_set() or generation!=self._fault_generation
@@ -360,6 +366,7 @@ class Bridge:
         with self.booth.lock,self._fault_lock:
             st=self.booth.status()
             st["render_ms"]=round(self.render_ms,2);st["render_error"]=self.error
+            st["flash_gate"]=self.flash.status()
             st["black"]=bool(st["black"] or self.error)
             st["session"]=self._session;st["revision"]=self._revision
             st["ready"]=self.ready(time.monotonic()) if hasattr(self.source,"last_video") else False
