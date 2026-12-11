@@ -26,6 +26,9 @@ Owner: Eron Surdam · Drafted by: Adrian Laurent · For: Eron, Nicolas Moreau, S
 | Show loops into the visual library: admitted list in `platform/visuals/show-library-admissions.md` (audit §22), loaded with `load-loops.sh` | Adrian |
 | Design changes after the freeze (refined cards, card repeat, up next, partner credit): Director picks Line or Glass; Sophia reviews the package; a new candidate passes its gates before air | Eron / Sophia / Adrian |
 | Show-day go/no-go and going public on Twitch (TWITCH_BANDWIDTH_TEST=0): rights and safety sign-off | Eron |
+| TWO YEARS event record: end time says 23:00 PT (4 h) but the show is about 8 h; correct it in Event Studio (club66.tv shows it) | Eron |
+| TWO YEARS graphics package in Event Studio: approve one (sub line e.g. 'TWO YEARS · club66.tv') so the cards do not fall back to the station default | Eron |
+| On-air station screens in e66ae4c carry 'FRIDAY SESSIONS' in their footer: keep for the 18th, or rebuild from the event record (asset change: new candidate) | Eron |
 | Twitch DJ Program: confirm the CLUB66 channel's enrolment and terms (music licensing for DJ streams) before going public | Eron |
 
 ## After the show
