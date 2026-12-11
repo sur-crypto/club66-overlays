@@ -483,3 +483,31 @@ alternative allocator) is post-show.
 | ISF Bad TV and Broken LCD | HOLD (unchanged) | |
 
 **Credits.** No on-screen credits; the licence notices live in the `platform/visuals/*_offline/` READMEs. An optional description or archive colophon is the Director's call, for example: "Visual tooling: Fosfora, textmode.js, VIDVOX ISF, frei0r".
+
+## 23. Sophia Weiss: §22 application confirmed; show-night action rule v2 CLEARED WITH CONDITIONS — 11 December
+
+**§22 application.** CONFIRMED (dcd9335, a5852d8), covering:
+- the rehearsal controls and R09 clean-up;
+- the UrsaFont (CC0) confirmation;
+- the show-library admissions.
+
+**Action rule.** The Director redirected it (v2): a content emergency means Kill + Dump at once; technical trouble means keeping the programme running, never Stop. Waits: none for Reconnect or service start; 30 s for the standby loop or safe sound.
+
+Sophia cleared the three Section B departures from "no autonomous Resume or Take":
+- Reconnect;
+- the standby loop;
+- safe sound.
+
+Resume and any take of an artist stay Director-only. Her three conditions are folded into v3 (`autonomous-stop-rule.md`):
+1. No frame or screenshot is ever saved, stored or sent for a content emergency. The record is text only.
+2. Section B never acts in Stop state, or against an intentional Director Kill, Stop or End screen.
+3. One attempt only, then alert and stop.
+
+Her non-blocking notes are also folded in:
+- the detection-window caveat;
+- the tidy-up;
+- the sign-off line.
+
+Open for the Director: whether to add a live-artist strobe hazard (> 3 flashes/s) as a Section A trigger.
+
+**Status.** Not in force until the Director signs. Until then: alert only, and act only on the Director's word.
