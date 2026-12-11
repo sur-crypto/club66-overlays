@@ -865,3 +865,45 @@ All three checkpoints (§31) logged and accepted.
   1. Next set card placement over Starting soon once a next set is in the running order.
   2. Live operator switching at fade 600 with no S9/S13 regressions.
 - **Report back after the rehearsal** with the two live checks and any anomalies, **before launching tonight's soak**.
+
+## 33. Show loops loaded; palms review status; VJ inputs; staff entry note — 11 December, before the rehearsal
+
+**Six Fosfora loops loaded** into the live visual library, under the Director's approval ("I ok everything", then
+"yes" to loading now):
+- **Checks before loading:** all six matched their admission SHA-256 (show-library-admissions.md). The loader was
+  `load-loops.sh` from d6878909a3047ca1465bb91f45fe82d2efdcc516 (checksum verified), fetched into Cloud Shell
+  without changing the tools checkout (still 157fbc2).
+- **Backup:** `/var/lib/club66/visuals/library.json.pre-loops-20261211T180454Z`. Restoring that file undoes the load;
+  the engine reloads it within seconds.
+- **Server-side photosafe:** all under 3 flashes/s (max 1.97). Drift and Lumen show a visible jump at the loop point.
+- **Result:** collection `show-loops` holds 6 loops. The engine reloaded the library by itself, with no restart or
+  redeploy.
+- **After the load:** revision 157fbc2, 30.0 fps, `picture_lag_s` 0.036 s. Automatic mode is already rotating the
+  Fosfora loops (30 s dwell).
+- **Not loaded:** the seven admitted `club-continues-*` loops. Drive for desktop on the Mac timed out on every file.
+  To load later from a browser download.
+- **Procedure note:** a remote script that calls `gcloud compute ssh` must give it `< /dev/null`. Without it, ssh
+  swallows the rest of the script (it happened once here, harmlessly: only the backup step had run).
+
+**California palms, coast and mountains** (Drive "Visual Library — California Atmospheres — REVIEW ONLY", zips
+009–011; branch `ops/visual-california-atmospheres`):
+- Wikimedia Commons clips under CC BY 2.0, marked `approved_source` with **credit required**.
+- Each still needs the depiction/territory and destination review the manifest itself calls for.
+- They are not in the admitted show library. Sophia's §22 rulings also say no on-screen credits, which CC BY
+  attribution would have to reconcile.
+- **Not loaded.** Route to the 18th: admission review (rights, credits, photosafe), then `load-loops.sh`.
+
+**Visuals per artist (engine 157fbc2):**
+- In automatic mode the engine ranks clips per artist by the artist's preferences and genre tags from the portal. Low
+  confidence falls back to the default collection.
+- The library's clips carry no genre or descriptor tags yet, so per-artist changes happen by hand: the operator picks
+  the collection (Calm, Geometry, Show loops) in Master Control when the artist changes.
+- Effects are baked into the loops (Fosfora, ISF, frei0r); the engine applies no live effects.
+
+**VJ inputs:** the show engine has two guest-VJ SRT inputs (vj-a :9003, vj-b :9004), secured by the SRT passphrase. The
+Director can act as a VJ from the Mac (OBS → SRT, the VJ settings from the portal) and put the VJ picture on air
+under any artist's sound in Master Control.
+
+**Staff entry:** the Director registered an artist as "live" by mistake. Staff edit (157fbc2) cannot change the
+format, and declining and re-adding is blocked by the name. Director: keep it for the test. A one-row audited
+correction can be made after the rehearsal if the entry is real.
