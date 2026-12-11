@@ -462,6 +462,14 @@ class RecordedSource(Source):
         ok, pos = self.pipeline.query_position(Gst.Format.TIME)
         return round(pos / Gst.SECOND, 1) if ok and pos >= 0 else None
 
+    def position_reading(self) -> tuple[float | None, float]:
+        """Unrounded play position (s) and the monotonic time it was read. Only the Smart VJ beat grid uses it."""
+        pipe = self.pipeline
+        if pipe is None or self.phase != "playing":
+            return None, time.monotonic()
+        ok, pos = pipe.query_position(Gst.Format.TIME)
+        return (pos / Gst.SECOND if ok and pos >= 0 else None), time.monotonic()
+
     def _on_message(self, bus, msg):
         if msg.type == Gst.MessageType.EOS:
             log.info("recorded set %s ended", self.sid)
@@ -1344,8 +1352,10 @@ class Worker:
                                    safe_stream=delay_s > 0, video_kbps=video_kbps, audio_kbps=audio_kbps, smart_vj=smart_vj)
         if smart_vj:
             from .vj_bridge import Bridge
-            self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips)
+            self._vj_grids = {}
+            self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid)
             self.programme.on_audio_transition = self.vj.reset_audio
+            threading.Thread(target=self._load_vj_grids, name="vj-grids", daemon=True).start()
         # File inputs (recorded sets, station clips) are measured once (EBU R128) so taking one sets its level at once.
         from .loudness import measure_in_background
         self._loudness: dict[str, tuple[float, float]] = {}
@@ -1712,6 +1722,32 @@ class Worker:
             self.fatal = reason
             log.critical("%s; exiting so the engine is restarted on the safe slate", reason)
             GLib.idle_add(self._loop.quit)
+
+    # -- Smart VJ beat grids (staging only)
+    VJ_GRID_OFFSET_S = 0.0     # programme lag behind a set's own reported position; set from --smart-vj-grid-offset-ms
+
+    def _load_vj_grids(self) -> None:
+        """Each recorded set's analysed beat grid (<mix>.beatgrid.json), if one was made from exactly that file."""
+        from .vj_grid import load_grid
+        for s in list(self.sources.values()):
+            if not isinstance(s, RecordedSource) or not s.has_audio:
+                continue
+            try:
+                g = load_grid(s.file_path)
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                log.warning("Smart VJ: beat grid for %s refused: %s", s.sid, e)
+                continue
+            if g is not None:
+                self._vj_grids[s.audio_channel] = (g, s)
+                log.info("Smart VJ: beat grid for %s, %d beats, %d bars", s.sid, len(g.beats), len(g.bars))
+        bus = self.programme._abus                    # a set already on air when its grid finished loading
+        if bus in self._vj_grids and self.vj is not None:
+            self.vj.booth.set_grid(self._vj_grid(bus))
+
+    def _vj_grid(self, bus: str):
+        from .vj_grid import GridClock
+        hit = self._vj_grids.get(bus)
+        return GridClock(hit[0], hit[1].position_reading, offset_s=self.VJ_GRID_OFFSET_S) if hit else None
 
     # -- engine hooks
     def _purge(self, sid: str) -> None:
@@ -3048,6 +3084,8 @@ def main(argv=None):
     p.add_argument("--smart-vj", action="store_true", help="experimental Visual Booth, private local recording only")
     p.add_argument("--smart-vj-library", help="dedicated approved local compositing manifest, private staging only")
     p.add_argument("--smart-vj-clip", action="append", default=[], help="explicit eligible asset ID, up to three")
+    p.add_argument("--smart-vj-grid-offset-ms", type=float, default=0.0,
+                   help="Smart VJ: how much later the programme carries a set than its own position reports (calibrated)")
     p.add_argument("--preset", default="veryfast", help="x264 speed preset")
     p.add_argument("--video-kbps", type=int, default=int(os.environ.get("CLUB66_VIDEO_KBPS", "4500")),
                    help="programme video bitrate, CBR (Twitch allows up to 6000)")
@@ -3162,6 +3200,10 @@ def main(argv=None):
         except (ValueError,RuntimeError,OSError,KeyError,TypeError) as e:
             p.error("Smart VJ staging clips refused: "+str(e))
     Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
+    if args.smart_vj:
+        if not -500 <= args.smart_vj_grid_offset_ms <= 500:
+            p.error("--smart-vj-grid-offset-ms must be within ±500")
+        Worker.VJ_GRID_OFFSET_S = args.smart_vj_grid_offset_ms / 1000
     Programme.FADE_MS = max(0, min(3000, args.fade_ms))
     Programme.CARD_MOTION_MS = max(0, min(1500, args.card_motion_ms))
     speaker = None

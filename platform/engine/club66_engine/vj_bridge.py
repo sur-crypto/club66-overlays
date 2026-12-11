@@ -37,13 +37,25 @@ class EngineBooth(Booth):
         self.auto=False
         self.pending_auto=False
         self.clock_warning=None
+        self.grid=None          # GridClock of the set on air, when its mix has an analysed beat grid
+        self.pending_grid=None
+
+    def set_grid(self,clock):
+        with self.lock:
+            if self.pending and self.pending_grid is not None and self.pending_grid is not clock:
+                self.pending=None
+                self.clock_warning="Queued take cancelled: the music changed"
+            self.grid=clock;self.pending_grid=None if self.pending is None else self.pending_grid
 
     def tick(self):
         if self.pending and self.pending_auto and not self.tracker.status(self.now())["locked"]:
             self.pending=None
             self.clock_warning="Queued auto take cancelled: beat lock lost"
+        if self.pending and self.pending_grid is not None and not self.pending_grid.status(self.now())["locked"]:
+            self.pending=None
+            self.clock_warning="Queued take cancelled: the set stopped playing"
         super().tick()
-        if not self.pending: self.pending_auto=False
+        if not self.pending: self.pending_auto=False;self.pending_grid=None
 
     def command(self,d):
         with self.lock:
@@ -54,6 +66,8 @@ class EngineBooth(Booth):
                 self.auto=d["on"];self.clock_warning=None
                 return self.status()
             if op in ("tempo","tap","downbeat","nudge"):
+                if self.grid is not None:
+                    raise ValueError("Following the set's analysed beat grid; manual tempo is for music without one")
                 if self.pending: raise ValueError("cancel queued take before changing timing")
                 result=super().command(d)
                 self.auto=False
@@ -70,8 +84,12 @@ class EngineBooth(Booth):
                 now=self.now()
                 if self.fade and now<self.fade[0]+self.fade[1]:
                     raise ValueError("transition in progress")
-                auto=bool(self.auto and q)
-                if auto:
+                grid=self.grid if q else None
+                auto=bool(self.auto and q) and grid is None
+                if grid is not None:
+                    at=grid.boundary(now,q)
+                    if at is None: raise ValueError("The set on air ends before that boundary, or is not playing")
+                elif auto:
                     if q!=1: raise ValueError("Auto estimates beat phase only; mark a manual downbeat for bars")
                     st=self.tracker.status(now)
                     if not st["locked"]: raise ValueError("No reliable live beat; choose instant or manual tempo")
@@ -82,6 +100,7 @@ class EngineBooth(Booth):
                 snapshot=copy.deepcopy(self.preview)
                 self.pending=(at,snapshot,duration)
                 self.pending_auto=auto
+                self.pending_grid=grid
                 self.clock_warning=None
                 self.tick()
                 return self.status()
@@ -103,21 +122,25 @@ class EngineBooth(Booth):
                 st["clip_credits"]=dict(self.clips.credits)
             else:
                 st["preview_credits"]=[];st["programme_credits"]=[];st["clip_credits"]={}
-            if self.auto:
+            st["grid"]=self.grid is not None
+            if self.grid is not None:
+                st["clock"]=self.grid.status(self.now())
+            elif self.auto:
                 st["clock"]={"bpm":live["bpm"],"source":"live estimate" if live["locked"] else "unlocked",
                              "phase":live["phase"],"beat":None,"bar":None}
             return st
 
     def invalidate(self,reason,black=False):
         with self.lock:
-            self.pending=None;self.pending_auto=False;self.clock_warning=reason
+            self.pending=None;self.pending_auto=False;self.pending_grid=None;self.clock_warning=reason
             self.tracker.reset()
             if black:
                 self.fade=None;self.black=True
 
 class Bridge:
-    def __init__(self,source,programme,clips=None):
+    def __init__(self,source,programme,clips=None,grid_for=None):
         self.source=source;self.programme=programme
+        self.grid_for=grid_for      # bus -> GridClock or None (analysed grid of a prerecorded set)
         self.booth=EngineBooth(clips=clips)
         self.pcm=queue.Queue(maxsize=8)
         self.stop_event=threading.Event()
@@ -150,6 +173,7 @@ class Bridge:
                 self._accept_after=(float("inf") if phase=="starting"
                                     else time.monotonic()+.25)
                 self.booth.invalidate("Music source changed: reacquiring beat")
+            self.booth.set_grid(self.grid_for(bus) if self.grid_for and phase=="switched" else None)
             with self._fault_lock: self._revision+=1
 
     def capture_generation(self,stamp):

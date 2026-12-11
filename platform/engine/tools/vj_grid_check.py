@@ -91,6 +91,51 @@ class GridTests(unittest.TestCase):
         self.assertFalse(clock.status(1000.3)["locked"])
 
 
+class BoothFollowsGrid(unittest.TestCase):
+    """The booth's takes land on the analysed grid of the set on air (vj_bridge.EngineBooth)."""
+
+    def setUp(self):
+        from club66_engine.vj_bridge import EngineBooth
+        self.t = {"now": 1000.0, "pos": 10.2, "at": 1000.0}
+        self.booth = EngineBooth(now=lambda: self.t["now"])
+        self.clock = GridClock(Grid.from_dict(steady()), lambda: (self.t["pos"], self.t["at"]))
+        self.booth.set_grid(self.clock)
+
+    def test_take_on_next_bar_and_phrase(self):
+        st = self.booth.command({"op": "take", "beats": 4, "fade": 1})
+        self.assertAlmostEqual(self.booth.pending[0], 1001.8, places=6)       # file 10.2 -> bar at 12.0
+        self.assertEqual(st["clock"]["source"], "analysed grid")
+        self.booth.command({"op": "cancel"})
+        self.booth.command({"op": "take", "beats": 32, "fade": 0})            # 8-bar phrase from bar 0 -> 16.0
+        self.assertAlmostEqual(self.booth.pending[0], 1005.8, places=6)
+
+    def test_manual_tempo_refused_while_following_a_grid(self):
+        with self.assertRaises(ValueError):
+            self.booth.command({"op": "tempo", "bpm": 128})
+
+    def test_pending_take_cancelled_when_the_set_stops(self):
+        self.booth.command({"op": "take", "beats": 4, "fade": 0})
+        self.t["pos"] = None
+        self.booth.tick()
+        self.assertIsNone(self.booth.pending)
+        self.assertIn("stopped playing", self.booth.clock_warning)
+
+    def test_pending_take_cancelled_when_the_music_changes(self):
+        self.booth.command({"op": "take", "beats": 4, "fade": 0})
+        self.booth.set_grid(None)
+        self.assertIsNone(self.booth.pending)
+
+    def test_boundary_after_the_end_is_refused(self):
+        self.t["pos"] = self.clock.grid.bars[-1] + 0.5
+        with self.assertRaises(ValueError):
+            self.booth.command({"op": "take", "beats": 128, "fade": 0})
+
+    def test_instant_take_needs_no_grid(self):
+        self.t["pos"] = None
+        self.booth.command({"op": "take", "beats": 0, "fade": 0})
+        self.assertIsNone(self.booth.pending)
+
+
 @unittest.skipUnless(os.environ.get("C66_LIBROSA_TEST") == "1", "optional: needs librosa in its own environment")
 class RealAnalysis(unittest.TestCase):
     def test_click_track(self):
