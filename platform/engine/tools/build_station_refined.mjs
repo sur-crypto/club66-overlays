@@ -86,7 +86,8 @@ const DASH = (...xs) => xs.filter(Boolean).join(' \u2014 ');   // Director: the 
 await screen({ title: T, line: DASH('Back shortly', '<span class=dim>Stay tuned</span>'), stack: false });
 await page.screenshot({ path: join(out, 'slate.png') });
 console.log('slate.png');
-await still('starting', { title: T, line: DASH(date, time), stack: true });
+// Bottom right: the engine draws "Next set" bottom left over Starting soon (found on the rehearsal candidate, 11 Dec).
+await still('starting', { title: T, line: DASH(date, time), stack: true, right: true });
 // Intermission in motion (Director, 11 Dec): the title as one huge band running off both edges, one repeat per 14 s.
 await screen({ title: T, line: 'Back shortly', stack: false });
 await page.evaluate(() => window.setMotion(330));

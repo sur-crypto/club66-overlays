@@ -12,8 +12,8 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
 <div class="brand">CLUB66</div>
 <div class="title" id="t">TWO YEARS</div>
 <div class="line" id="l"></div>
-<style>body.stack .title { top: 210px; font-size: 330px; line-height: .84; } body.stack .line { top: auto; bottom: 120px; }</style>
-<script>window.setScreen=({title,line,stack})=>{const t=document.getElementById('t');if(stack){t.innerHTML=title.split(' ').join('<br>');}else{t.textContent=title;}document.getElementById('l').innerHTML=line;document.body.classList.toggle('stack',!!stack);};</script>
+<style>body.stack .title { top: 210px; font-size: 330px; line-height: .84; } body.stack .line { top: auto; bottom: 120px; } body.right .line { left: auto; right: 96px; text-align: right; }</style>
+<script>window.setScreen=({title,line,stack,right})=>{document.body.classList.toggle('right',!!right);const t=document.getElementById('t');if(stack){t.innerHTML=title.split(' ').join('<br>');}else{t.textContent=title;}document.getElementById('l').innerHTML=line;document.body.classList.toggle('stack',!!stack);};</script>
 <style>
 /* Motion (Director, 11 Dec: "I like motion"): each title line runs as a continuous band, one exact repeat per 14 s, so
    every loop is seamless. Stacked: alternate directions. Slow enough to read on a phone; no flashing. */
