@@ -847,3 +847,21 @@ E-10 replay (§30); it ran alone and was evaluated by `go`, resumed detached in 
 - 24.40 USD for the remaining plan of 28 h (rehearsal, tonight's soak, the show), disk to 31 December, and rehearsal
   egress.
 - **Projected 36.45 USD against the 50 USD ceiling: within.** Credit 288.64 USD covers it.
+
+## 32. Sophia Weiss: cleared for the 12:30 smoke checks and the 13:00 rehearsal on 157fbc2 — 11 December
+
+All three checkpoints (§31) logged and accepted.
+- **Sizing 13/13:** accepted. Clears the pre-rehearsal gate.
+- **Incident E-10 (§30):** logged. **The mitigation is mandatory from now on**:
+  - `new-candidate` and `go` are never chained in one remote command;
+  - `go` runs detached inside Cloud Shell.
+  A dropped gcloud session must not be able to replay a portal re-install or cause another 502 on show night.
+- **Fade 600:** cleared. 7/7 single fades through black, lag 0.038–0.069 s. The F-06 interaction risk is closed.
+- **Framing:** cleared (Starting soon date line inside title-safe, Intermission band, `club66.tv` card line).
+- **Budget:** cleared (12.06 USD spent, 36.45 USD projected, against 50).
+- **Tonight's soak:** approved, detached on tools f85a0c0, 13/13 required. Passing converts today's provisional
+  rehearsal credit to final.
+- **Open for 13:00 PST:**
+  1. Next set card placement over Starting soon once a next set is in the running order.
+  2. Live operator switching at fade 600 with no S9/S13 regressions.
+- **Report back after the rehearsal** with the two live checks and any anomalies, **before launching tonight's soak**.
