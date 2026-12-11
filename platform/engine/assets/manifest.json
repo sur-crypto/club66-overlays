@@ -36,5 +36,11 @@
         "station:end": "end-red.mp4"
       }
     }
+  },
+  "voice": {
+    "source": "engine/station/voice: each 14 s screen x12 (168 s, picture stream-copied) with a seamless bed (make_bed.py) and one station-voice line per cycle at 8 s; build_voice_screens.sh",
+    "voice": "Piper en_GB-cori-high (dataset public domain), synthetic, imitates no real person",
+    "level": "true peak -1.5 dBTP; on air the voice is about -12 to -15 LUFS and the bed about -32 LUFS",
+    "approved": "lines and voice: Director, 11 Dec; Sophia's review before air"
   }
 }
