@@ -32,12 +32,17 @@ def test_red_cards_are_poster_red_on_the_fixed_canvas():
     pytest.importorskip("PIL")
     from club66_engine.cards import CANVAS_H, CANVAS_W, RED as CARD_RED, STYLES, render_card, render_credit_refined, render_upnext
     assert "red" in STYLES and CARD_RED == RED
-    for img in (render_card("Hurricane Richard", "Two Years · Live from Los Angeles", ASSETS / "logo.png", style="red", visual="Lumen"),
-                render_card("Jackie C", "21:40 PT", ASSETS / "logo.png", label="Next set", style="red"),
-                render_upnext("Jackie C", "21:40 PT · in 12 min", "red"),
-                render_credit_refined("In partnership with", "+s", "surdam.us", "red")):
+    cards = (render_card("Hurricane Richard", "Two Years · Live from Los Angeles", ASSETS / "logo.png", style="red", visual="Lumen"),
+             render_card("Jackie C", "21:40 PT", ASSETS / "logo.png", label="Next set", style="red"))
+    for img in cards:          # the name in the poster red; the small lines in white (Director, 11 Dec: legibility)
+        white = [p for p in img.getdata() if p[3] > 240 and min(p[:3]) > 230]
+        assert white, "the small lines are not white"
+        assert _red_share(img) > 0.5, "the name is not red"
+    for img in cards + (render_upnext("Jackie C", "21:40 PT · in 12 min", "red"),
+                        render_credit_refined("In partnership with", "+s", "surdam.us", "red")):
         assert img.size == (CANVAS_W, CANVAS_H) and img.mode == "RGBA"
-        assert _red_share(img) > 0.95, "the type is not red"
+        if img not in cards:
+            assert _red_share(img) > 0.95, "the type is not red"
         top = Counter(p[:3] for p in img.getdata() if p[3] == 255 and p[0] > 150).most_common(1)[0][0]
         assert all(abs(c - r) <= 2 for c, r in zip(top, RED)), top                           # the poster's own red
         a = img.getchannel("A")

@@ -487,14 +487,16 @@ def render_red(name: str, sub: str, label: str = "Now playing", visual: str | No
     if w > 1150:                                     # very long names are scaled down to fit
         name_px *= 1150 / w
         nf, tr_name = _display("ExtraBold", name_px), -0.035 * name_px
-    rows = [(label, _font("Bold", 24), 24, -0.4, 12)]                  # (text, font, size, tracking, gap after)
-    rows.append((name, nf, name_px, tr_name, 10))
+    # The name in the poster red; the small lines in white (Director, 11 Dec): red at 24-30 px fell below WCAG 4.5:1
+    # over bright footage (3.3-4.0:1, 1.6:1 over white), white measures 13-20:1 over the same clips and 6.3:1 over white.
+    rows = [(label, _font("Bold", 24), 24, -0.4, 12, WHITE)]           # (text, font, size, tracking, gap after, ink)
+    rows.append((name, nf, name_px, tr_name, 10, RED))
     if visual:
-        rows.append((f"VISUALS {visual.strip().upper()}", _font("Bold", 26), 26, -0.4, 8))
+        rows.append((f"VISUALS {visual.strip().upper()}", _font("Bold", 26), 26, -0.4, 8, WHITE))
     if sub:
-        rows.append((sub, _font("Bold", 30), 30, -0.6, 0))
-    text_w = max(_tight_width(t, f, tr) / S for t, f, _, tr, _ in rows)
-    text_h = sum(sz + g for _, _, sz, _, g in rows)
+        rows.append((sub, _font("Bold", 30), 30, -0.6, 0, WHITE))
+    text_w = max(_tight_width(t, f, tr) / S for t, f, _, tr, _, _ in rows)
+    text_h = sum(sz + g for _, _, sz, _, g, _ in rows)
     x0, y0 = SAFE_L, CANVAS_H - SAFE_B - text_h
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if label != "NEXT SET":       # "Next set" is shown only over the station screens (black): a scrim there only darkens the title
@@ -502,8 +504,8 @@ def render_red(name: str, sub: str, label: str = "Now playing", visual: str | No
     text = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(text)
     y = y0 * S
-    for t, f, sz, tr, g in rows:
-        _tight_text(d, x0 * S, y, t, f, sz, tr, (*RED, 255))
+    for t, f, sz, tr, g, ink in rows:
+        _tight_text(d, x0 * S, y, t, f, sz, tr, (*ink, 255))
         y += (sz + g) * S
     canvas.alpha_composite(_shadowed(text, 1.5, 0.45))
     return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
