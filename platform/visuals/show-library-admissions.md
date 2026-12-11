@@ -15,7 +15,7 @@ Offline clips only. Each is loaded with `platform/infra/gcp/load-loops.sh`, whic
 | fosfora-aurora / drift / cymatics / murmur / genesis / lumen | Fosfora 2.9.1 (crossfade loops) | 0.0–1.97 | Director's Mac `~/c66-visuals/fosfora/library` | ADMIT |
 | fosfora-accretion / symbiosis | Fosfora 2.9.1 | accretion rendered black; symbiosis render corrupt | removed | NOT USED |
 | Fosfora Astrolabe, Bezel, Fenestra, Reticle, Tessera (HUD) | Fosfora 2.9.1 | 0.12–0.50 | Director's Mac | HELD (Director may override) |
-| club66-bumper-1-friday-sessions / -2-music-moving-image / -3-club66tv | original idents (package style) over admitted loops | 1.0 / 0.12 / 0.75 | Drive CLUB66 | ADMIT (built only from admitted clips; Sophia to note) |
+| club66-bumper-1-friday-sessions / -2-music-moving-image / -3-club66tv | original idents (club66.tv type) over admitted loops: ISF mirror / ISF slide / frei0r vertigo | 1.0 / 1.06 / 0.75 | Drive CLUB66 | ADMIT (built only from admitted clips; Sophia to note) |
 | projectM presets (10) | libprojectM 2.1 | 0.0–1.47 | engineering machine only | HOLD — DO NOT LOAD |
 | ISF Bad TV, Broken LCD | — | — | — | HOLD — do not render or load |
 | Chromatic Signal (engine input, not a clip) | engine | ≤ 0.03 | engine | needs an on-air load spell before use on 18 Dec |
