@@ -21,3 +21,30 @@ def test_long_names_stay_on_the_canvas(style):
     img = render_card("A" * 60, "x", LOGO, style=style)
     box = img.getbbox()
     assert box[2] < CANVAS_W - 20                         # never runs off the right edge
+
+
+# ---- refined on-air looks (design pass, 11 December)
+def test_refined_styles_are_registered():
+    from club66_engine.cards import STYLES, REFINED
+    for k in ("line", "glass", "type"):
+        assert k in REFINED and k in STYLES
+
+
+def test_refined_cards_keep_the_fixed_canvas_and_fade_at_its_edges():
+    from club66_engine.cards import render_card, CANVAS_W, CANVAS_H
+    logo = Path(__file__).resolve().parents[1] / "engine" / "assets" / "logo.png"
+    for st in ("line", "glass", "type"):
+        im = render_card("DJ Dan", "Live from Los Angeles", logo, style=st, kind="live", date="18.12.26")
+        assert im.size == (CANVAS_W, CANVAS_H)
+        a = im.getchannel("A")
+        top = max(a.getpixel((x, 0)) for x in range(0, CANVAS_W, 7))
+        right = max(a.getpixel((CANVAS_W - 1, y)) for y in range(0, CANVAS_H, 7))
+        assert top <= 3 and right <= 3, (st, top, right)      # no straight cut where the compositor places it
+
+
+def test_refined_long_names_stay_inside_the_canvas():
+    from club66_engine.cards import render_card, CANVAS_W
+    logo = Path(__file__).resolve().parents[1] / "engine" / "assets" / "logo.png"
+    im = render_card("The Extraordinarily Long Collective Name Featuring Everyone", "Live", logo, style="type")
+    bbox = im.getchannel("A").point(lambda v: 255 if v > 200 else 0).getbbox()
+    assert bbox and bbox[2] < CANVAS_W - 20

@@ -245,3 +245,121 @@ def render_credit(disclosure: str, name: str) -> Image.Image:
     canvas = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
     canvas.alpha_composite(panel, (CANVAS_W - panel.width, 0))
     return canvas
+
+
+# ---------------------------------------------------------------- refined on-air cards (design pass, 11 December)
+# Three refined looks for the Director to choose from. Principles:
+# - the CLUB66 mark is already on air as the corner bug, so the card does not repeat it;
+# - title-safe placement (96 px from the left and bottom edges), clear of Twitch's player controls;
+# - legible over any picture without a heavy box.
+# Type: Inter Display for the name, Inter for the sub-line, JetBrains Mono for the station meta line,
+# as club66.tv uses mono for dates. One restrained accent: the live dot in station red.
+REFINED = {"line": "Refined · Line", "glass": "Refined · Glass", "type": "Refined · Type"}
+STYLES.update(REFINED)
+SAFE_L, SAFE_B = 96, 96
+LIVE_RED = (229, 57, 53)
+WHITE = (255, 255, 255)
+
+
+def _display(weight: str, size_px: float) -> ImageFont.FreeTypeFont:
+    for d in FONT_DIRS:
+        p = d / f"InterDisplay-{weight}.otf"
+        if p.exists():
+            return ImageFont.truetype(str(p), max(1, round(size_px * S)))
+    return _font(weight, size_px)
+
+
+def _shadowed(layer: Image.Image, radius: float, opacity: float) -> Image.Image:
+    """A soft dark halo under the layer's opaque pixels, so the text reads on bright or busy pictures."""
+    from PIL import ImageFilter
+    a = layer.getchannel("A").filter(ImageFilter.GaussianBlur(radius * S)).point(lambda v: round(v * opacity))
+    sh = Image.new("RGBA", layer.size, (0, 0, 0, 0))
+    sh.putalpha(a)
+    out = Image.new("RGBA", layer.size, (0, 0, 0, 0))
+    out.alpha_composite(sh)
+    out.alpha_composite(layer)
+    return out
+
+
+def render_refined(name: str, sub: str, label: str = "Now playing", variant: str = "line",
+                   kind: str = "live", date: str = "") -> Image.Image:
+    name = name.strip()
+    label = (label or "Now playing").strip().upper()
+    sub = (sub or "").strip().upper()
+    meta = " · ".join(x for x in (date, "LIVE" if kind == "live" else "RECORDED", "CLUB66.TV") if x)
+    W, H = CANVAS_W * S, CANVAS_H * S
+    name_px = {"line": 46, "glass": 38, "type": 58}[variant]
+    nf = _display("SemiBold", name_px)
+    tr_name = -0.01 * name_px
+    w = _tracked_width(name, nf, tr_name) / S
+    if w > 1000:                          # very long names are scaled down to fit
+        name_px *= 1000 / w
+        nf = _display("SemiBold", name_px)
+    lf, sf, mf = _mono(12), _font("Regular", 16), _mono(12)
+    rows = []                             # (text, font, size, tracking, fill, gap after)
+    if variant != "type":
+        rows.append((label, lf, 12, 2.2, (*WHITE, 200), 12))
+    rows.append((name, nf, name_px, tr_name, (*WHITE, 255), 10))
+    if sub:
+        rows.append((sub, sf, 16, 2.0, (*WHITE, 215), 14))
+    if variant != "type":
+        rows.append((meta, mf, 12, 1.6, (*WHITE, 150), 0))
+    text_w = max(_tracked_width(t, f, tr) / S for t, f, _, tr, _, _ in rows)
+    text_h = sum(sz + g for _, _, sz, _, _, g in rows)
+    dot = 8 if variant != "type" else 0
+    pad = {"line": (0, 0), "glass": (22, 26), "type": (0, 0)}[variant]          # (vertical, horizontal)
+    rule = 20 if variant == "line" else 0                                     # hairline + gap before the text
+    block_w = rule + text_w + pad[1] * 2
+    block_h = text_h + pad[0] * 2
+    x0, y0 = SAFE_L, CANVAS_H - SAFE_B - block_h                            # canvas px
+
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    if variant == "line":
+        # Soft local scrim: a wide radial darkening anchored at the bottom left, no edges anywhere.
+        from PIL import ImageFilter
+        sc = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(sc).ellipse([(-260) * S, (y0 - 120) * S, (x0 + block_w + 260) * S, (CANVAS_H + 260) * S], fill=150)
+        sc = sc.filter(ImageFilter.GaussianBlur(110 * S))
+        # Fade to nothing before the canvas edges (top and right), so the compositor never shows a straight cut.
+        import numpy as np
+        a = np.asarray(sc, dtype=np.float32)
+        yy = np.linspace(0, 1, H)[:, None]; xx = np.linspace(0, 1, W)[None, :]
+        a *= np.clip(yy / 0.45, 0, 1) ** 1.5 * np.clip((1 - xx) / 0.35, 0, 1)
+        sc = Image.fromarray(a.astype(np.uint8), "L")
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        layer.putalpha(sc)
+        canvas.alpha_composite(layer)
+    if variant == "glass":
+        # Compact translucent panel with a hairline edge; no radius, as the station style.
+        d = ImageDraw.Draw(canvas)
+        d.rectangle([x0 * S, y0 * S, (x0 + block_w) * S, (y0 + block_h) * S], fill=(8, 8, 10, 150))
+        d.rectangle([x0 * S, y0 * S, (x0 + block_w) * S, (y0 + block_h) * S], outline=(255, 255, 255, 40), width=S)
+        d.rectangle([x0 * S, y0 * S, (x0 + 3) * S, (y0 + block_h) * S], fill=(*LIVE_RED, 255))   # accent edge
+    text = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(text)
+    if variant == "line":
+        d.rectangle([x0 * S, (y0 + 2) * S, (x0 + 1) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 150))
+    x = (x0 + rule + pad[1]) * S
+    y = (y0 + pad[0]) * S
+    for i, (t, f, sz, tr, fill, g) in enumerate(rows):
+        tx = x
+        if i == 0 and dot:                                                    # live dot before the label
+            cy = y + sz * S / 2
+            d.ellipse([tx, cy - dot / 2 * S / 1.6, tx + dot * S / 1.6, cy + dot / 2 * S / 1.6],
+                      fill=(*LIVE_RED, 255) if kind == "live" else (*WHITE, 150))
+            tx += (dot / 1.6 + 8) * S
+        _text(d, tx, y, t, f, sz, tr, fill)
+        y += (sz + g) * S
+    text = _shadowed(text, {"line": 6, "glass": 3, "type": 10}[variant], {"line": 0.55, "glass": 0.35, "type": 0.7}[variant])
+    canvas.alpha_composite(text)
+    return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
+
+
+_render_card_base = render_card
+
+
+def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now playing", style: str = "classic",  # noqa: F811
+                visual: str | None = None, kind: str = "live", date: str = "") -> Image.Image:
+    if style in REFINED:
+        return render_refined(name, sub, label, style, kind, date)
+    return _render_card_base(name, sub, logo_path, label, style, visual, kind, date)
