@@ -19,7 +19,7 @@ approval, Sophia's review and a new candidate's gates. The Director can supply h
 
 ## Bumpers (8 s idents)
 
-`bumper.html.tpl` (replace `@@LINE@@`): the mark lands, one tracked line (44 px, phone-legible), out; no red line (Director); over a cleared loop.
+`bumper.html.tpl` (replace `@@LINE@@`): the mark lands, one tracked line in the CLUB66 identity type (Helvetica Neue, Inter on the server; caps, 0.42em; 40 px, phone-legible), out; no red line (Director); over a cleared loop.
 Made 11 December: "FRIDAY SESSIONS" over ISF mirror (photosafe 1.0), "MUSIC · MOVING IMAGE" over Chromatic Signal
 (0.12), "CLUB66.TV" over frei0r vertigo (0.75). Original CLUB66 material built only from admitted clips (audit §22);
 in Drive (CLUB66 folder) as club66-bumper-1/2/3; loaded like any loop through load-loops.sh.

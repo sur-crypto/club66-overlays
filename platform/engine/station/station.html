@@ -4,10 +4,12 @@
 <style>
 /* Refined station screens (design pass, 11 December): phone-legible type (a phone shows the 1920 frame at about a fifth),
    no red lines, the CLUB66 mark, one headline, one line. A calm colour field drifts behind on a 14 s cycle so every
-   loop length used (14 s, 7 s, 3.5 s) closes seamlessly. Fonts: Inter Display / Inter / JetBrains Mono (installed). */
-@font-face { font-family: "InterD"; src: local("Inter Display SemiBold"), local("InterDisplay-SemiBold"),
-  url("file:///usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf"); }
-@font-face { font-family: "Mono"; src: local("JetBrains Mono"), url("file:///usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf"); }
+   loop length used (14 s, 7 s, 3.5 s) closes seamlessly. Type: the original CLUB66 identity treatment, as club66.tv. */
+/* club66.tv / original overlays: 'Helvetica Neue' (Inter where it is not installed, as on the server), caps. */
+@font-face { font-family: "C66"; font-weight: 300; src: local("Helvetica Neue Light"), local("HelveticaNeue-Light"),
+  url("file:///usr/share/fonts/opentype/inter/Inter-Light.otf"); }
+@font-face { font-family: "C66"; font-weight: 400; src: local("Helvetica Neue"), local("HelveticaNeue"),
+  url("file:///usr/share/fonts/opentype/inter/Inter-Regular.otf"); }
 html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #07070a; }
 .field { position: absolute; inset: -20%; filter: blur(120px); opacity: .55; }
 .blob { position: absolute; width: 900px; height: 900px; border-radius: 50%; }
@@ -20,8 +22,8 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
 .vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(0,0,0,.65) 100%); }
 .stack { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; color: #f4f1ea; }
 .mark { width: 190px; display: block; margin: 0 auto 56px; opacity: .95; }
-.head { font: 108px/1.02 InterD; letter-spacing: 2px; text-transform: uppercase; }   /* all caps (Director, 11 Dec) */
-.sub { margin-top: 34px; font: 34px/1.2 Mono; letter-spacing: 6px; text-transform: uppercase; opacity: .78; }
+.head { font: 300 96px/1.05 C66; letter-spacing: .14em; text-transform: uppercase; }   /* as the original overlays */
+.sub { margin-top: 40px; font: 400 30px/1.2 C66; letter-spacing: .42em; text-transform: uppercase; opacity: .8; }
 .dots span { display: inline-block; opacity: .2; animation: dot 1.75s ease-in-out infinite; }
 .dots span:nth-child(2) { animation-delay: .29s; } .dots span:nth-child(3) { animation-delay: .58s; }
 @keyframes dot { 0%, 100% { opacity: .2; } 35% { opacity: 1; } }
