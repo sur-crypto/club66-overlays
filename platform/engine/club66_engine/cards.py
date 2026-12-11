@@ -363,3 +363,32 @@ def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now pl
     if style in REFINED:
         return render_refined(name, sub, label, style, kind, date)
     return _render_card_base(name, sub, logo_path, label, style, visual, kind, date)
+
+
+def render_upnext(name: str, when: str) -> Image.Image:
+    """'Up next' bug, bottom-right corner (the four corners: mark top-left, partner credit top-right, now playing
+    bottom-left, up next bottom-right). Right-aligned, same type and halo as the refined cards, no box.
+    Returns a CANVAS_W x CANVAS_H RGBA image for the canvas placed at (1920 - CANVAS_W, CANVAS_Y)."""
+    W, H = CANVAS_W * S, CANVAS_H * S
+    name = name.strip()
+    name_px = 30
+    nf = _display("SemiBold", name_px)
+    if _tracked_width(name, nf, -0.3) / S > 700:
+        name_px *= 700 / (_tracked_width(name, nf, -0.3) / S)
+        nf = _display("SemiBold", name_px)
+    rows = [("UP NEXT", _mono(12), 12, 2.2, (*WHITE, 210), 10), (name, nf, name_px, -0.3, (*WHITE, 255), 9)]
+    if when:
+        rows.append((when.upper(), _font("Regular", 15), 15, 1.8, (*WHITE, 215), 0))
+    text_h = sum(sz + g for _, _, sz, _, _, g in rows)
+    right, y0 = CANVAS_W - SAFE_L, CANVAS_H - SAFE_B - text_h
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    d.rectangle([(right + 19) * S, (y0 + 2) * S, (right + 20) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 150))
+    y = y0 * S
+    for t, f, sz, tr, fill, g in rows:
+        w = _tracked_width(t, f, tr)
+        _text(d, right * S - w, y, t, f, sz, tr, fill)
+        y += (sz + g) * S
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.alpha_composite(_shadowed(layer, 7, 0.6))
+    return out.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)

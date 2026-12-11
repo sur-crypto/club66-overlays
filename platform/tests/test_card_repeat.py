@@ -63,3 +63,66 @@ def test_never_repeats_when_it_must_not(clock, why):
     for _ in range(5):
         w._card_repeat_tick(); clock[0] += 61
     assert w.shown == []
+
+
+# ---- "Up next" bug (bottom-right), near the end of a set
+class FakeNext(Fake):
+    _upnext_tick = playout.Worker._upnext_tick
+
+    def __init__(self, window=900, every=240, at_in=600, **st):
+        super().__init__(every=0, video_bus="live/a", **st)
+        self.graphics["upnext"] = object()
+        self.upnext_window_s, self.upnext_every_s = window, every
+        self._upnext_last, self._upnext_busy = 0.0, False
+        self._info = {"name": "DJ B", "at": playout.time.time() + at_in} if at_in is not None else None
+        self.drawn = []
+        self.programme = types.SimpleNamespace(set_card=lambda g, b: self.drawn.append(len(b)))
+
+    def _next_info(self):
+        return self._info
+
+
+@pytest.fixture
+def sync(monkeypatch, clock):
+    class T:
+        def __init__(self, target, **k): self.t = target
+        def start(self): self.t()
+    monkeypatch.setattr(playout.threading, "Thread", T)
+    monkeypatch.setattr(playout.GLib, "idle_add", lambda f, *a: f(*a))
+    return clock
+
+
+def test_upnext_shows_inside_the_window_then_waits(sync):
+    w = FakeNext(window=900, every=240, at_in=600)
+    w._upnext_tick()
+    assert w.shown == [(Op.GRAPHIC_ON, "upnext", "up next near the end of the set")] and w.drawn
+    sync[0] += 100; w._upnext_tick()
+    assert len(w.shown) == 1                         # not again before upnext_every_s
+    sync[0] += 141; w._upnext_tick()
+    assert len(w.shown) == 2
+
+
+@pytest.mark.parametrize("why", ["off", "too early", "no next", "station screen", "stopped", "card up"])
+def test_upnext_never_when_it_must_not(sync, why):
+    st = {}
+    if why == "station screen":
+        st["video_bus"] = "station:loop"
+    if why == "stopped":
+        st["output"] = Output.STOPPED_LATCHED
+    if why == "card up":
+        st["graphics"] = frozenset({"card:live/a"})
+    w = FakeNext(window=0 if why == "off" else 900, at_in=None if why == "no next" else (5000 if why == "too early" else 600))
+    if st:
+        vb = st.pop("video_bus", "live/a")
+        w.engine.state = EngineState(audio_bus="live/a", video_bus=vb, artists=(("live/a", "DJ A"),),
+                                     **{"output": Output.ON, **st})
+    w._upnext_tick()
+    assert w.shown == []
+
+
+def test_upnext_bug_canvas_is_right_aligned():
+    from club66_engine.cards import CANVAS_W, CANVAS_H, render_upnext
+    im = render_upnext("DJ B", "21:30 PT · in 10 min")
+    assert im.size == (CANVAS_W, CANVAS_H)
+    bbox = im.getchannel("A").point(lambda v: 255 if v > 200 else 0).getbbox()
+    assert bbox and bbox[0] > CANVAS_W // 2 and bbox[2] <= CANVAS_W - 70

@@ -60,7 +60,8 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,60}$")
 ACCENTS = {"ink": "#e9e4da", "red": "#e5484d", "amber": "#e6a23c", "green": "#4cc38a", "blue": "#6aa7ff"}
 DEFAULT_SPEC = {"card_label": "Now playing", "sub_line": "Club66 · {series} · club66.tv", "accent": "ink",
-                "auto_card_s": 20, "auto_card_every_s": 0, "intermission": "Next set loading"}
+                "auto_card_s": 20, "auto_card_every_s": 0, "upnext_window_s": 0,
+                "upnext_every_s": 240, "intermission": "Next set loading"}
 VARS = re.compile(r"\{(title|series|edition|date)\}")
 EVENT_WINDOW = timedelta(hours=4)          # when an event has no end time
 
@@ -88,6 +89,12 @@ def clean_spec(form: dict) -> tuple[dict, list[str]]:
     except (TypeError, ValueError):
         errs.append("card repeat: minutes, 0 to 30 (0 = only when the set starts)")
         out["auto_card_every_s"] = 0
+    try:   # "Up next" bug: in the last N minutes of a set (0 = off), every M minutes
+        out["upnext_window_s"] = round(max(0.0, min(60.0, float(form.get("upnext_window_min", 0) or 0))) * 60)
+        out["upnext_every_s"] = round(max(0.5, min(30.0, float(form.get("upnext_every_min", 4) or 4))) * 60)
+    except (TypeError, ValueError):
+        errs.append("up next: minutes (shown in the last 0 to 60 min, every 0.5 to 30 min)")
+        out["upnext_window_s"], out["upnext_every_s"] = 0, 240
     return out, errs
 
 
@@ -116,6 +123,7 @@ def engine_package(c) -> dict | None:
     return {"id": f"{ev['graphics_package_id']}:{ev['rev']}:{ev['revision']}", "event": ev["public_slug"],
             "card_label": spec["card_label"], "card_sub": fill(spec["sub_line"], ev), "accent": spec["accent"],
             "auto_card_s": spec["auto_card_s"], "auto_card_every_s": spec["auto_card_every_s"],
+            "upnext_window_s": spec["upnext_window_s"], "upnext_every_s": spec["upnext_every_s"],
             "intermission": fill(spec["intermission"], ev)}
 
 
@@ -376,7 +384,8 @@ def add_studio_routes(app, h) -> None:
     def package_save(request: Request, csrf: str = Form(""), package_id: str = Form(""), name: str = Form(""),
                      kind: str = Form("bespoke"), card_label: str = Form(""), sub_line: str = Form(""),
                      intermission: str = Form(""), accent: str = Form("ink"), auto_card_s: str = Form("20"),
-                     auto_card_every_min: str = Form("0"),
+                     auto_card_every_min: str = Form("0"), upnext_window_min: str = Form("0"),
+                     upnext_every_min: str = Form("4"),
                      action: str = Form("save"), revision: str = Form(""), event: str = Form("")):
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
@@ -400,7 +409,8 @@ def add_studio_routes(app, h) -> None:
                 return ret(f"Graphics revision {revision} approved.")
             spec, errs = clean_spec(dict(card_label=card_label, sub_line=sub_line, intermission=intermission,
                                          accent=accent, auto_card_s=auto_card_s,
-                                         auto_card_every_min=auto_card_every_min))
+                                         auto_card_every_min=auto_card_every_min,
+                                         upnext_window_min=upnext_window_min, upnext_every_min=upnext_every_min))
             if errs:
                 return ret("Graphics not saved: " + "; ".join(errs))
             if not UUID.fullmatch(package_id or ""):

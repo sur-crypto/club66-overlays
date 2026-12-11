@@ -1138,7 +1138,8 @@ class Worker:
     def __init__(self, sources: list[Source], output: str, graphics: list[Graphic],
                  operator_token: str, preset: str = "veryfast", audio_fallback: str = SAFE_AUDIO,
                  assets: Path | None = None, destination: str = "", card_sub: str = DEFAULT_CARD_SUB,
-                 auto_card_s: int = 20, auto_card_every_s: int = 0, state_dir: Path | None = None, visuals: Path | None = None,
+                 auto_card_s: int = 20, auto_card_every_s: int = 0, upnext_window_s: int = 0, upnext_every_s: int = 240,
+                 state_dir: Path | None = None, visuals: Path | None = None,
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
                  portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
                  archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256,
@@ -1163,6 +1164,10 @@ class Worker:
             graphics = graphics + [Graphic("sponsor", None, 1920 - 80 - 1400, 48, label="Partner credit", kind="card")]
             # "Next set": who is up next, over the intermission and starting-soon screens only (drawn by the engine).
             graphics = graphics + [Graphic("next", None, CANVAS_X, CANVAS_Y, label="Next set", kind="card")]
+            # "Up next" bug over the programme, bottom-right (the artist card is bottom-left), now and then near the
+            # end of a set: off unless an event sets it (upnext_window_s).
+            from .cards import CANVAS_W
+            graphics = graphics + [Graphic("upnext", None, 1920 - CANVAS_W, CANVAS_Y, label="Up next", kind="card")]
         self.graphics = {g.gid: g for g in graphics}
         self.card_sub = self.default_card_sub = card_sub
         self.card_label = "Now playing"
@@ -1202,6 +1207,11 @@ class Worker:
         # for that artist until their next take or slot.
         self.auto_card_every_s = self.default_auto_card_every_s = max(0, int(auto_card_every_s))
         self._card_last: dict[str, float] = {}
+        # "Up next" bug: shown every upnext_every_s while the next set starts within upnext_window_s (0 = off).
+        self.upnext_window_s = self.default_upnext_window_s = max(0, int(upnext_window_s))
+        self.upnext_every_s = self.default_upnext_every_s = max(30, int(upnext_every_s))
+        self._upnext_last = 0.0
+        self._upnext_busy = False
         self._card_muted: str | None = None
         self.package: dict | None = None
         self.graphics_log = collections.deque(maxlen=20)      # recent graphics changes, for Master Control
@@ -1476,7 +1486,9 @@ class Worker:
                 clean.update(id=str(pkg["id"])[:120], event=str(pkg.get("event", ""))[:64],
                              auto_card_s=max(0, min(60, int(pkg.get("auto_card_s", self.default_auto_card_s)))),
                              auto_card_every_s=max(0, min(1800, int(pkg.get("auto_card_every_s",
-                                                                         self.default_auto_card_every_s)))))
+                                                                         self.default_auto_card_every_s)))),
+                             upnext_window_s=max(0, min(3600, int(pkg.get("upnext_window_s", self.default_upnext_window_s)))),
+                             upnext_every_s=max(30, min(1800, int(pkg.get("upnext_every_s", self.default_upnext_every_s)))))
             except (KeyError, TypeError, ValueError) as e:
                 log.warning("graphics package refused (%s); keeping the station default", e)
                 clean = None
@@ -1487,6 +1499,8 @@ class Worker:
         self.card_label = clean["card_label"] if clean else "Now playing"
         self.auto_card_s = clean["auto_card_s"] if clean else self.default_auto_card_s
         self.auto_card_every_s = clean["auto_card_every_s"] if clean else self.default_auto_card_every_s
+        self.upnext_window_s = clean["upnext_window_s"] if clean else self.default_upnext_window_s
+        self.upnext_every_s = clean["upnext_every_s"] if clean else self.default_upnext_every_s
         log.info("graphics package %s (%s)", clean["id"] if clean else "station default", source)
         self.graphics_log.appendleft({"at": time.time(), "what": f"package {clean['id']}" if clean else "station default",
                                       "by": source})
@@ -1696,7 +1710,7 @@ class Worker:
         src = s.audio_bus
         gid = f"card:{src}"
         if (not src or gid not in self.graphics or not s.artist(src) or src in s.killed_sources
-                or gid == self._card_muted or any(g.startswith("card:") for g in s.graphics)):
+                or gid == self._card_muted or any(g.startswith("card:") or g == "upnext" for g in s.graphics)):
             return
         now = time.monotonic()
         last = self._card_last.setdefault(gid, now)      # first sight: count from now, the take showed it already
@@ -1706,6 +1720,53 @@ class Worker:
         self.submit(self._sup(Op.GRAPHIC_ON, None, f"artist card repeat (every {every} s)", value=gid))
         self._auto_card = (gid, now)
         GLib.timeout_add_seconds(self.auto_card_s, self._auto_hide, gid, now)
+
+    def _upnext_tick(self):
+        """Now and then near the end of a set: 'Up next' with the next artist and time, bottom-right, for
+        auto_card_s seconds. Never while stopped, over station screens or the slate, or while an artist card is up."""
+        win, s = self.upnext_window_s, self.engine.state
+        if (win <= 0 or self.auto_card_s <= 0 or "upnext" not in self.graphics or self._upnext_busy
+                or s.output is not Output.ON or s.emergency or s.video_bus == SAFE_VIDEO or s.video_bus.startswith("station:")
+                or any(g.startswith("card:") or g == "upnext" for g in s.graphics)):
+            return
+        info = self._next_info()
+        now, mono = time.time(), time.monotonic()
+        if not info or not info.get("at") or not info.get("name") or not 0 < info["at"] - now <= win:
+            return
+        if self._upnext_last and mono - self._upnext_last < self.upnext_every_s:
+            return
+        self._upnext_last = mono
+        try:
+            from zoneinfo import ZoneInfo
+            at = datetime.fromtimestamp(info["at"], ZoneInfo("America/Los_Angeles")).strftime("%H:%M") + " PT"
+        except Exception:
+            at = time.strftime("%H:%M", time.localtime(info["at"]))
+        mins = max(1, round((info["at"] - now) / 60))
+        when = f"{at}  \u00b7  in {mins} min"
+        name = info["name"]
+        self._upnext_busy = True
+
+        def draw():
+            try:
+                from .cards import render_upnext
+                img = render_upnext(name, when)
+                self.programme.set_card(self.graphics["upnext"], img.tobytes())
+                GLib.idle_add(show)
+            except Exception:
+                self._upnext_busy = False
+                log.exception("up next bug not drawn")
+
+        def show():
+            self._upnext_busy = False
+            self.submit(self._sup(Op.GRAPHIC_ON, None, "up next near the end of the set", value="upnext"))
+            GLib.timeout_add_seconds(self.auto_card_s, hide)
+            return False
+
+        def hide():
+            if "upnext" in self.engine.state.graphics:
+                self.submit(self._sup(Op.GRAPHIC_OFF, None, "up next time up", value="upnext"))
+            return False
+        threading.Thread(target=draw, daemon=True, name="upnext").start()
 
     def _auto_hide(self, gid, shown):
         if self._auto_card == (gid, shown) and gid in self.engine.state.graphics:
@@ -2035,6 +2096,7 @@ class Worker:
                 self.submit(self._sup(Op.SELECT_AUDIO, self.audio_fallback, f"audio stale on {s.audio_bus}"))
         self._check_signal(now)
         self._card_repeat_tick()
+        self._upnext_tick()
         self._timeline_tick()
         self._update_credit()
         self._sponsor_tick()
@@ -2246,6 +2308,7 @@ class Worker:
                          for g in self.graphics.values() if g.kind != "card" or self.engine.state.artist(g.source)],
             "auto_card_s": self.auto_card_s if self.cards_ok else 0,
             "auto_card_every_s": self.auto_card_every_s if self.cards_ok else 0,
+            "upnext": {"window_s": self.upnext_window_s, "every_s": self.upnext_every_s} if self.cards_ok else None,
             "visuals": self._visual_status(),
             "archive": self.archive.status() if self.archive else None,
             "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
@@ -2794,6 +2857,10 @@ def main(argv=None):
     p.add_argument("--auto-card-every-seconds", type=int,
                    default=int(os.environ.get("CLUB66_AUTO_CARD_EVERY_SECONDS", "0")),
                    help="show the on-air artist's card again every N seconds while they stay on air (0 = off)")
+    p.add_argument("--upnext-window-seconds", type=int, default=int(os.environ.get("CLUB66_UPNEXT_WINDOW_SECONDS", "0")),
+                   help="show an 'Up next' bug when the next set starts within this many seconds (0 = off)")
+    p.add_argument("--upnext-every-seconds", type=int, default=int(os.environ.get("CLUB66_UPNEXT_EVERY_SECONDS", "240")),
+                   help="how often the 'Up next' bug comes back inside that window")
     p.add_argument("--visuals", default=os.environ.get("CLUB66_VISUALS"),
                    help="visual library manifest (default: <assets>/visuals/library.json)")
     p.add_argument("--destination-id", default=os.environ.get("CLUB66_DESTINATION_ID"),
@@ -2886,7 +2953,8 @@ def main(argv=None):
                      "speaker_port": args.speaker_port or None}
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds,
-           auto_card_every_s=args.auto_card_every_seconds, state_dir=state_dir,
+           auto_card_every_s=args.auto_card_every_seconds, upnext_window_s=args.upnext_window_seconds,
+           upnext_every_s=args.upnext_every_seconds, state_dir=state_dir,
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
            link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds),
