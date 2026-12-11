@@ -433,6 +433,14 @@
           <div class="seg" role="group" aria-label="On-air look: 2.0">
             <button class="btn" data-style="line">Line</button><button class="btn" data-style="glass">Glass</button><button class="btn" data-style="type">Type</button>
           </div>
+          <div class="hint">Red · cards and station screens</div>
+          <div class="seg" role="group" aria-label="On-air look: red">
+            <button class="btn" data-style="red" title="Red type on black, as the event's poster set. Station screens turn red once each is off air.">Red</button>
+          </div>
+          <div class="hint" id="peak-hint">Red for the last sets</div>
+          <div class="seg" role="group" aria-label="Turn red for the last sets of the night" id="peak">
+            <button class="btn" data-peak="0">Off</button><button class="btn" data-peak="2">Last 2</button><button class="btn" data-peak="3">Last 3</button><button class="btn" data-peak="4">Last 4</button>
+          </div>
         </div>
         <div class="label">Next set <span class="hint" id="next-src"></span></div>
         <form id="next-form" class="next-row" autocomplete="off">
@@ -1096,6 +1104,7 @@ function renderPartner() {
   renderClean();
   const g = S.event_graphics || {}, sp = S.sponsor || {};
   document.querySelectorAll('#looks [data-style]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.style === S.card_style)));
+  renderPeak();
   const nx = S.next_set || {};
   $('next-src').textContent = nx.name ? '· ' + (nx.manual ? 'set here: ' : 'running order: ') + nx.name : '· nothing due';
   if (document.activeElement !== $('next-name')) $('next-name').value = nx.manual ? nx.name : '';
@@ -1239,11 +1248,24 @@ $('btn-reconnect').onclick = async () => {
         toast(b.ok ? 'Reconnecting' : 'Refused: ' + (b.error || 'output is stopped'), !b.ok); refresh(); } catch (e) { toast('Engine not responding', true); }
 };
 $('btn-mute').onclick = () => send('mute_audio');
+// Red for the last N sets: the look turns red once, when the first of them starts (the operator can switch back).
+function renderPeak() {
+  const lk = S.look || {}, pk = lk.peak || {}, n = pk.last_sets || 0;
+  document.querySelectorAll('#peak [data-peak]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.peak) === n)));
+  const at = pk.from ? new Date(pk.from * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Los_Angeles' }) + ' PT' : '';
+  let hint = !n ? 'Red for the last sets: off' : !pk.from ? `Red for the last ${n} sets · no running order yet`
+    : pk.applied ? `Red for the last ${n} sets · turned red at ${at}` : `Red for the last ${n} sets · from ${pk.name || 'that set'}, ${at}`;
+  if ((lk.pending || []).length) hint += ' · station screens change when off air: ' + lk.pending.map(label).join(', ');
+  $('peak-hint').textContent = hint;
+}
+
 async function gfxPost(path, body, okMsg) {
   try { const r = await fetch(path, { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const b = await r.json(); toast(b.ok ? okMsg : 'Refused: ' + (b.error || ''), !b.ok); refresh(); } catch (e) { toast('Engine not responding', true); }
 }
 document.querySelectorAll('#looks [data-style]').forEach(b => b.onclick = () => gfxPost('/graphics/style', { style: b.dataset.style }, 'Look: ' + b.textContent));
+document.querySelectorAll('#peak [data-peak]').forEach(b => b.onclick = () => gfxPost('/graphics/peak', { last_sets: Number(b.dataset.peak) },
+  Number(b.dataset.peak) ? `Red for the last ${b.dataset.peak} sets` : 'Red for the last sets: off'));
 $('next-form').onsubmit = ev => { ev.preventDefault(); const v = $('next-name').value.trim(); $('next-name').blur();
   gfxPost('/graphics/next', { name: v }, v ? 'Next set: ' + v : 'Next set follows the running order'); };
 $('mode-auto').onclick = () => send('set_mode', null, 'auto');

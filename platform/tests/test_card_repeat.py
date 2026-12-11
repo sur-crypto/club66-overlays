@@ -68,6 +68,7 @@ def test_never_repeats_when_it_must_not(clock, why):
 # ---- "Up next" bug (bottom-right), near the end of a set
 class FakeNext(Fake):
     _upnext_tick = playout.Worker._upnext_tick
+    card_style = "line"                       # the bug is drawn in the on-air look
 
     def __init__(self, window=900, every=240, at_in=600, **st):
         super().__init__(every=0, video_bus="live/a", **st)
