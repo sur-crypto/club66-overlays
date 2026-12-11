@@ -362,3 +362,11 @@ locked to one IP, and its port is open only during show hours (opened about 2 ho
 player that speaks SRT works (VLC on a computer or phone). The device is chosen and tested in rehearsal step R01.
 `speaker-feed.sh` needs an option for this (firewall source 0.0.0.0/0, plus open/close commands); built before the
 rehearsal.
+
+**Visuals for 18 December (Director, 11 December).** Visual synthesis (C66-Q-003: SIGNAL/GLYPH Stage A/B, Lab 003,
+and the media-library-first pivot with textmode.js / ossia score) is **deferred until after the show**: its gates
+(dedicated GPU workstation, licence and package clearance, 1080p performance, encoded flash analysis, Stage C) cannot
+close in time, and the addendum's own fallback applies. For the show the Director provides a few original ~15-second
+loops (MP4 H.264, 1920×1080, 30 fps, seamless). Engineering ingests each into the existing visual library: checksum,
+the automatic photosensitivity measurement (a failing clip is never played), credit and rights block, a show
+collection, and the engine's library on the server. Content, not code: outside the D-03 freeze; shown in the rehearsal.
