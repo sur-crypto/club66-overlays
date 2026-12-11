@@ -99,3 +99,13 @@ gcloud compute ssh club66-engine --zone=us-west1-b --command="sudo systemctl sto
 Results are in `/var/lib/club66/soak/soak-report.txt` (S1–S12) with the raw series in `soak.json`. If the analysis is
 interrupted, re-run it on the saved data with `tools/soak_check.py /var/lib/club66/soak analyse`. Restart the engine
 service afterwards: `sudo systemctl start club66-engine`.
+
+## 7. Outcome (11 December)
+
+- n2-standard-8: 11/12 after the S10 verifier correction; S3 96.7 % (target 99 %).
+- n2-standard-16: unavailable. The project's global vCPU quota is 12; Google's automated review refused 24.
+- **n2-custom-10-40960 (10 vCPU, 40 GB), Director-approved:** with the corrected harness (artist streams encoded before
+  the run, as on show day) sizing is **12/12**: S3 100 % (min 29.6 fps), engine CPU p95 48 %, host p95 50 %. With the
+  old harness, which encoded four artist streams on the engine server, it was 11/12 (S3 98.3 %, host p95 95 %).
+- About $0.51 an hour list price; plan through the show about $27 including spend so far, within the $50 per-show limit.
+- 8-hour soak on this type started 11 December 00:13:47 UTC; its S1–S12 verdicts decide show readiness.
