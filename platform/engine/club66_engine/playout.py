@@ -1632,14 +1632,17 @@ class Worker:
                 src.stop()
                 src.start()            # listening again, for allowed codes only
 
+    def _received(self, src: Source, now: float) -> dict:
+        """Whether the engine counts a live input's picture and sound as received, by the stale watchdog's own limits
+        (_watchdog cuts away past them). Right after connecting an SRT input's ages pass 2 s although it is healthy (see
+        srt_source): a screen judging the bare age says "lost" for an input the engine keeps on air."""
+        return {"video_live": bool(src.last_video) and now - src.last_video <= self.STALE_VIDEO_S + src.stale_grace,
+                "audio_live": bool(src.last_audio) and now - src.last_audio <= self.STALE_AUDIO_S + src.stale_grace}
+
     def _green_room(self, src: Source, now: float) -> dict:
-        """A live input for its artist's green room: its health, plus whether the engine counts its picture and sound
-        as received, by the stale watchdog's own limits. Right after connecting an SRT input's ages pass 2 s although
-        it is healthy (see srt_source); a portal judging the bare age said "not receiving" while it was on air."""
-        h = src.health(now)
-        h["video_live"] = bool(src.last_video) and now - src.last_video <= self.STALE_VIDEO_S + src.stale_grace
-        h["audio_live"] = bool(src.last_audio) and now - src.last_audio <= self.STALE_AUDIO_S + src.stale_grace
-        return h
+        """A live input for its artist's green room: its health, plus the engine's verdict on its picture and sound.
+        A portal judging the bare age said "not receiving" while the input was on air."""
+        return {**src.health(now), **self._received(src, now)}
 
     def telemetry(self) -> dict:
         """What the engine receives and puts on air, for the artists' green rooms."""
@@ -2391,7 +2394,10 @@ class Worker:
                 "delay": ({"seconds": self.delay.delay_s, "held_s": self.delay.held_s(), "dumps": self.delay.dumps,
                            "last_dump": self.delay.last_dump} if self.delay else {"seconds": 0}),
             },
-            "sources": {sid: {**s.health(now), "artist": self.engine.state.artist(sid), "has_video": s.has_video,
+            # Live inputs also carry the engine's verdict (video_live, audio_live), so the console's "Signal lost"
+            # agrees with the watchdog rather than a bare age (which passes 2 s for a moment after an SRT connect).
+            "sources": {sid: {**s.health(now), **(self._received(s, now) if s.kind == "live" else {}),
+                              "artist": self.engine.state.artist(sid), "has_video": s.has_video,
                               "has_audio": s.has_audio, "can_name": sid in self.card_sources} for sid, s in self.sources.items()},
             # Cards are listed only for inputs that have an artist name.
             "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on, "kind": g.kind, "source": g.source}
