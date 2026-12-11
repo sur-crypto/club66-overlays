@@ -484,6 +484,7 @@
           <button class="btn" id="vis-artist" title="Picture back to the camera of the artist you can hear">Artist camera</button>
           <button class="btn" id="vis-slate" title="Picture to the safe slate">Cut to slate</button>
         </div>
+        <div id="smart-vj-link" class="sig" hidden><a href="/visual-booth" class="btn" style="display:inline-block">VISUAL BOOTH</a><div class="hint" id="smart-vj-clock">Local recording staging only</div></div>
         <div class="sig" id="sig">
           <div class="label">Chromatic Signal</div>
           <div class="hint sig-st" id="sig-state">&nbsp;</div>
@@ -980,6 +981,8 @@ $('sig-pv').onclick = () => send('preview_source', 'visual:signal');
 
 function renderVisuals(e, stopped) {
   renderSignal();
+  $("smart-vj-link").hidden = !S.smart_vj;
+  if (S.smart_vj) { const b = S.smart_vj.live_beat; $("smart-vj-clock").textContent = b.locked ? `${b.bpm} BPM · live estimate` : "Live beat unlocked · local recording only"; }
   const v = S.visuals, killed = v.killed, onair = e.video_bus === 'visual:player';
   $('vis-dest').textContent = v.library_error ? v.library_error : `Cleared for ${v.destination_id} only`;
   $('vis-screen').classList.toggle('onair', onair && !stopped);

@@ -1,0 +1,90 @@
+name: Smart VJ staging checks
+on:
+  push:
+    branches: [feature/smart-vj-booth]
+  pull_request:
+    branches: [claude/club66-broadcast-platform-npwhhj]
+permissions:
+  contents: read
+jobs:
+  compositor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install existing engine dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-numpy python3-pil ffmpeg python3-venv
+      - name: Pure compositor and lab checks
+        working-directory: platform/engine
+        env:
+          PYTHONPATH: .
+        run: |
+          /usr/bin/python3 -m py_compile club66_engine/vj_compositor.py club66_engine/vj_lab.py
+          /usr/bin/python3 tools/vj_compositor_check.py
+          /usr/bin/python3 tools/vj_live_check.py
+          /usr/bin/python3 tools/vj_media_check.py
+      - name: Check booth script syntax
+        run: |
+          python3 -c 'from pathlib import Path; s=Path("platform/engine/club66_engine/vj_booth.html").read_text(); Path("/tmp/vj-booth.js").write_text(s.split("<script>")[1].split("</script>")[0])'
+          node --check /tmp/vj-booth.js
+      - name: Optional offline beat-map integration
+        working-directory: platform/engine
+        env:
+          PYTHONPATH: .
+          C66_LIBROSA_TEST: '1'
+        run: |
+          python3 -m venv /tmp/c66-beats
+          /tmp/c66-beats/bin/pip install 'librosa==0.11.0' Pillow
+          /tmp/c66-beats/bin/python tools/vj_media_check.py
+  engine-staging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install engine runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-gi python3-gst-1.0 python3-numpy python3-pil python3-requests ffmpeg gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x
+      - name: Install Chromium for real operator UI checks
+        run: |
+          npm install --no-save --prefix platform playwright@1.51.1
+          platform/node_modules/.bin/playwright install --with-deps chromium
+      - name: Compile and run actual private recording
+        working-directory: platform/engine
+        env:
+          PYTHONPATH: .
+          C66_VJ_BROWSER_TEST: "1"
+        run: |
+          /usr/bin/python3 -m py_compile club66_engine/playout.py club66_engine/vj_bridge.py club66_engine/vj_beat.py
+          /usr/bin/python3 tools/vj_live_check.py --engine
+      - name: Check engine booth script
+        run: |
+          python3 -c 'from pathlib import Path; s=Path("platform/engine/club66_engine/vj_engine.html").read_text(); Path("/tmp/vj-engine.js").write_text(s.split("<script>")[1].split("</script>")[0])'
+          node --check /tmp/vj-engine.js
+  remote-vj-default-off:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        repetition: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install existing engine and portal runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-gi python3-gst-1.0 python3-numpy python3-pil python3-requests python3-pytest ffmpeg gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x fonts-inter fonts-jetbrains-mono
+          sudo apt-get install -y -qq postgresql-16 python3-fastapi python3-uvicorn python3-psycopg python3-jinja2 python3-multipart
+      - name: Compile and run default-off live-emergency regression
+        run: |
+          git rev-parse HEAD
+          /usr/bin/python3 -m py_compile platform/tools/live_check.py
+          sudo /usr/bin/python3 platform/tools/live_check.py "$RUNNER_TEMP/live"
