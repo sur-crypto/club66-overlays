@@ -383,3 +383,15 @@ collection, and the engine's library on the server. Content, not code: outside t
   already enforce MP3 ≥ 256 kb/s. Live SRT inputs remain available for any live artist.
 - **Overnight:** the engine server powers itself off after the soak's `finished` marker (systemd-run unit
   c66-park-after-soak); results stay on its disk; `finish` runs in the morning (server started first).
+
+## 18. F-06 picture fades fixed; review package to Sophia — 11 December, 03:05 UTC
+
+Root cause found in four stages (in-flight frames; old buffer at the selector output; undefined opacity-curve spans;
+videorate repeating the old frame). Final engine change (e7e5a98 + test 72ef007): fade-in from the new source's
+first frame on its own selector input, curve always defined, 0.5 s settle; each change is a ~1.1 s dip to black.
+delay_check with fades on: 10/10 PASS (one red run each, 1.0–1.1 s), fades off PASS. The delay_check length bound
+now allows for the dip when fades are on; the strict one-run rule is unchanged. Fades stay OFF by default.
+Review package (diffs, full test history including failures, assets): Drive "CLUB66 — Review package for Sophia:
+picture fades (F-06), fallback slate, rotating standby loop", `1Cfhz5AHeLds7PSZKNWhEZZrFB-4OR4uC`. Show-night run
+sheet (draft): Drive `1PySqsTTLG3QycfhVePXSPcQwS89t2HaDL-HbF87-1rc`, repo `show-night-run-sheet.md`.
+Next on the exact candidate SHA: engine precursor checks and a 30-minute sizing run on the server (morning of 11 Dec).
