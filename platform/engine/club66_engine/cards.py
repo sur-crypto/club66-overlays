@@ -254,6 +254,7 @@ def render_credit(disclosure: str, name: str) -> Image.Image:
 # - legible over any picture without a heavy box.
 # Type: Inter Display for the name, Inter for the sub-line, JetBrains Mono for the station meta line,
 # as club66.tv uses mono for dates. One restrained accent: the live dot in station red.
+# "Glass" kept by the Director (11 Dec); its fit with Design Direction 05 ("no gratuitous glass effects") is put to Sophia.
 REFINED = {"line": "Refined · Line", "glass": "Refined · Glass", "type": "Refined · Type"}
 STYLES.update(REFINED)
 SAFE_L, SAFE_B = 96, 96
@@ -282,7 +283,7 @@ def _shadowed(layer: Image.Image, radius: float, opacity: float) -> Image.Image:
 
 
 def render_refined(name: str, sub: str, label: str = "Now playing", variant: str = "line",
-                   kind: str = "live", date: str = "") -> Image.Image:
+                   kind: str = "live", date: str = "", visual: str | None = None) -> Image.Image:
     name = name.strip().upper()                      # all caps, as the original overlays (Director, 11 Dec)
     label = (label or "Now playing").strip().upper()
     sub = (sub or "").strip().upper()
@@ -300,6 +301,8 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
     if variant != "type":
         rows.append((label, lf, 20, 5.0, (*WHITE, 200), 16))
     rows.append((name, nf, name_px, tr_name, (*WHITE, 255), 14))
+    if visual:   # the visual contributor's credit (Design Direction 07: music AND visual contributor credits)
+        rows.append((f"VISUALS  {visual.strip().upper()}", mf, 22, 2.2, (*WHITE, 235), 12))
     if sub:
         rows.append((sub, sf, 26, 1.2, (*WHITE, 215), 0))
     # No date / live-or-recorded line (Director, 11 December): the card is label, name and the event's line only.
@@ -360,7 +363,7 @@ _render_card_base = render_card
 def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now playing", style: str = "classic",  # noqa: F811
                 visual: str | None = None, kind: str = "live", date: str = "") -> Image.Image:
     if style in REFINED:
-        return render_refined(name, sub, label, style, kind, date)
+        return render_refined(name, sub, label, style, kind, date, visual)
     return _render_card_base(name, sub, logo_path, label, style, visual, kind, date)
 
 

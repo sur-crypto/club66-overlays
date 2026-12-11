@@ -64,9 +64,19 @@ def test_partner_credit_follows_the_look(monkeypatch):
     from club66_engine import playout
     drawn = []
     w = types.SimpleNamespace(sponsor_auth={"id": "p1", "disclosure": "In partnership with", "name": "+s", "display_url": ""},
-                              graphics={"sponsor": object()}, cards_ok=True, card_style="glass",
+                              graphics={"sponsor": object()}, cards_ok=True, card_style="line",
                               programme=types.SimpleNamespace(set_card=lambda g, b: drawn.append(b)))
     playout.Worker._draw_credit(w)
     w.card_style = "dark"
     playout.Worker._draw_credit(w)
     assert len(drawn) == 2 and drawn[0] != drawn[1]
+
+
+@pytest.mark.parametrize("style", ["line", "glass", "type"])
+def test_refined_cards_keep_the_visual_contributor_credit(style):
+    """Design Direction 07: music and visual contributor credits. A credited VJ's name must reach the card."""
+    without = render_card("DJ Dan", "TWO YEARS · club66.tv", LOGO, style=style, visual=None)
+    with_vj = render_card("DJ Dan", "TWO YEARS · club66.tv", LOGO, style=style, visual="Lumen")
+    assert with_vj.tobytes() != without.tobytes()
+    a0, a1 = without.getchannel("A").getbbox(), with_vj.getchannel("A").getbbox()
+    assert a1[1] < a0[1] or a1[3] > a0[3] or a1[2] != a0[2]      # an extra line, not a silent no-op
