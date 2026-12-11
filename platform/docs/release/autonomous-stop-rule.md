@@ -36,8 +36,9 @@ entirely the Director's call. **Stop** is used only if Kill and Dump fail to con
 Some content may not be seen before it airs.
 
 **Evidence: none.** For a content emergency, engineering never saves, stores or sends a frame or screenshot: not in
-show-watch, the chat, Drive, or the show report. If show-watch happened to capture one automatically, engineering
-deletes it at once and does not open, copy or forward it. Only the text record in C is kept.
+show-watch, the chat, Drive, or the show report. show-watch saves what viewers see (after the delay) every 30 s. After any content emergency, engineering runs
+`show-watch.sh purge` at once: every saved frame is deleted unopened, in case the content reached air before it was
+caught. Engineering does not open, copy or forward any frame from that window. Only the text record in C is kept.
 
 ## B. Technical trouble: keep the programme running
 

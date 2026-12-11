@@ -6,7 +6,14 @@
 # Alerts: output not on (stopped or failing), programme below 27 fps, a destination that is on but not connected,
 # an engine alert (frozen picture, dead air, input loss ...), the viewers' picture black or unchanged for 3 checks.
 # Each viewer frame is saved under ~/c66-watch/ (last 40 kept) so a person, or engineering, can look at it.
+#   bash platform/infra/gcp/show-watch.sh purge    delete every saved frame now, unopened (show-night rule, Section A:
+#                                                  after a content emergency no frame of it may be kept)
 set -uo pipefail
+if [ "${1:-}" = purge ]; then
+  n=$(find "$HOME/c66-watch" -maxdepth 1 -name '*.jpg' 2>/dev/null | wc -l)
+  find "$HOME/c66-watch" -maxdepth 1 -name '*.jpg' -delete 2>/dev/null
+  echo "$(date -u +%H:%M:%SZ) purged $n saved frame(s) from ~/c66-watch (not opened)"; exit 0
+fi
 PROJECT="${PROJECT:-club66-broadcast-28540}"; ZONE="${ZONE:-us-west1-b}"
 MINUTES="${1:-9}"; IV="${2:-30}"; PORT="${WATCH_PORT:-8700}"   # WATCH_PORT=8751 watches a running soak
 OUT="$HOME/c66-watch"; mkdir -p "$OUT"
