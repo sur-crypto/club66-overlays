@@ -632,6 +632,9 @@ class Programme:
         self.fade_ms = self.FADE_MS          # picture crossfade on ordinary changes; 0 = always cut
         self._vcur = None
         self._fade_id = None
+        self._fade_lock = threading.Lock()
+        self._fade_in = None                 # (target, half) while waiting for the new source's first frame
+        self.vsel.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._vsel_first_frame)
         for k, g in enumerate(graphics):
             g.pad = comp.get_static_pad(f"sink_{2 + k}")
             g.pad.set_property("xpos", g.x)
@@ -754,6 +757,8 @@ class Programme:
                    or getattr(state, "emergency", False))
         self._vcur = target
         now = self._running_time()
+        with self._fade_lock:
+            self._fade_in = None                           # a newer change supersedes a pending fade-in
         self._acs.unset_all()
         if instant:
             self._acs.set(now, 1.0)
@@ -766,15 +771,44 @@ class Programme:
         self._acs.set(now + half, 0.0)                     # out...
 
         def switch():
-            self.vsel.set_property("active-pad", self.vpads[target])
+            # Hold the layer transparent, switch, and start the fade-in at the timestamp of the new source's first
+            # frame (seen leaving the selector), not at the switch: frames of the old source still on their way to
+            # the compositor, and videorate's repeats of its last frame, are older and so are drawn at alpha 0.
             t = self._running_time()
             self._acs.unset_all()
             self._acs.set(t, 0.0)
-            self._acs.set(t + half, 1.0)                   # ...and in on the new picture
+            with self._fade_lock:
+                self._fade_in = (target, half)
+            self.vsel.set_property("active-pad", self.vpads[target])
+            self._fade_id = GLib.timeout_add(1000, fade_in_anyway)
+            return False
+
+        def fade_in_anyway():                              # the new source sent nothing for 1 s: never stay black
+            self._start_fade_in(self._running_time(), target)
             self._fade_id = None
-            self._fading_to = None
             return False
         self._fade_id = GLib.timeout_add(max(1, self.fade_ms // 2), switch)
+
+    def _start_fade_in(self, rt: int, target) -> None:
+        with self._fade_lock:
+            if self._fade_in is None or self._fade_in[0] != target:
+                return                                     # already started, or superseded by a newer switch
+            half = self._fade_in[1]
+            self._fade_in = None
+        self._acs.unset_all()
+        self._acs.set(rt, 0.0)
+        self._acs.set(rt + half, 1.0)                      # ...and in on the new picture
+        self._fading_to = None
+
+    def _vsel_first_frame(self, pad, info):
+        """Selector output probe: the first buffer after a fade's switch is the new source's; start its fade-in."""
+        pending = self._fade_in
+        if pending is not None:
+            buf = info.get_buffer()
+            ev = pad.get_sticky_event(Gst.EventType.SEGMENT, 0)
+            rt = ev.parse_segment().to_running_time(Gst.Format.TIME, buf.pts) if ev and buf.pts != Gst.CLOCK_TIME_NONE else -1
+            self._start_fade_in(rt if rt >= 0 else self._running_time(), pending[0])
+        return Gst.PadProbeReturn.OK
 
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
