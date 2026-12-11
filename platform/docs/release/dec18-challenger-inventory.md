@@ -1,5 +1,7 @@
 # Challenger build for Wed 16 December: what is specified, built and missing (11 December)
 
+**Director, 11 Dec: KICK and venue mode are deferred past the 18th.** Wednesday's challenger covers Visuals (beat-synced renders), Operations (drag-and-drop schedule, staff format edit) and Audience (device QA).
+
 Engineering: Adrian Laurent. This inventory was read from Drive specifications, the repository branches and CI, and
 the deployed baseline 157fbc2. It works alongside `dec18-plan.md`. Size: S = hours, M = a day or two, L = more.
 
