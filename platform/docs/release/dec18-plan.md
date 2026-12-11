@@ -41,7 +41,7 @@ registration as "live" was entered by mistake.
 | Distribution | KICK as a destination; per-destination controls and monitoring | Destination adapter behind the existing multi-output path; checks like `multi_output_check` |
 | Venue mode | Physical DJ contribution (venue input) and a private speaker return | Reuse the live-input and speaker-feed paths; venue-side test kit |
 | Audience | Website playback and broadcast experience on club66.tv | Player and status from the public API; no change to the broadcast path |
-| Operations | Staff portal, intake and scheduling: staff format edit, running-order and visual-lane UI, artist intake | Portal changes with tests; Event Studio and running order for TWO YEARS filled |
+| Operations | Staff portal, intake and scheduling: **drag-and-drop schedule on the staff artist page** (Director, 11 Dec: drag the artists into order in the left rows; times flow back to back from the show start using each set length, with optional gaps and an intermission; preview, then save through the Programme page's checked path with revisions and history); staff format edit; visual-lane UI; artist intake | Portal changes with tests; Event Studio and running order for TWO YEARS filled |
 
 ## Rules
 
