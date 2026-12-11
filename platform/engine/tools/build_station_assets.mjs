@@ -3,7 +3,7 @@
 //   node platform/engine/tools/build_station_assets.mjs [outDir]
 //
 // Produces in outDir (default platform/engine/assets):
-//   slate.png                 safe slate: logo on the brand background, no text, no motion
+//   slate.png                 safe slate: intermission card, "We'll be right back", no motion
 //   starting.mp4  loop.mp4  end.mp4   seamless 1080p30 loops of the starting-soon,
 //                             intermission and end screens (silent AAC track)
 //   gfx-bug.png               corner logo bug (cropped)
@@ -105,9 +105,16 @@ async function graphic(id, file, edits, label) {
 }
 
 
-// Safe slate: end screen without its headline, settled, grain at a fixed frame.
-await open('club66-end-screen.html', { background: '#060606',
-  edits: () => document.querySelectorAll('.headline').forEach(e => e.remove()) });
+// Safe slate (Director-approved 11 Dec 2026): the intermission card with fallback wording, settled, a single still.
+// Shown after Kill, Dump or a failure, so it never moves and promises nothing specific.
+await open('club66-intermission.html', {
+  edits: () => {
+    document.querySelectorAll('.headline').forEach(e => { e.textContent = 'We\u2019ll be right back'; });
+    document.querySelectorAll('.sub').forEach(e => { e.innerHTML = 'Stay tuned &nbsp;\u00b7&nbsp; Back shortly'; });
+    const meta = document.querySelector('.meta');
+    if (meta) meta.innerHTML = '<span class="meta-item">Friday Sessions</span><div class="meta-sep"></div>'
+      + '<span class="meta-item">club66.tv</span>';
+  } });
 await seek(5000);
 await page.screenshot({ path: join(out, 'slate.png') });
 console.log('slate.png');
