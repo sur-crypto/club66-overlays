@@ -87,6 +87,9 @@ await screen({ title: T, line: DASH('Back shortly', '<span class=dim>Stay tuned<
 await page.screenshot({ path: join(out, 'slate.png') });
 console.log('slate.png');
 await still('starting', { title: T, line: DASH(date, time), stack: true });
-await still('loop', { title: T, line: 'Back shortly', stack: false });
+// Intermission in motion (Director, 11 Dec): the title as one huge band running off both edges, one repeat per 14 s.
+await screen({ title: T, line: 'Back shortly', stack: false });
+await page.evaluate(() => window.setMotion(330));
+console.log('loop.mp4', await frames(join(out, '.f-loop'), 14)); encode(join(out, '.f-loop'), 'loop');
 await still('end', { title: T, line: LINE('Thank you', `<span class=dim>${SINCE}</span>`), stack: true });
 await browser.close();
