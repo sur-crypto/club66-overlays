@@ -634,7 +634,6 @@ class Programme:
         self._fade_id = None
         self._fade_lock = threading.Lock()
         self._fade_in = None                 # (target, half) while waiting for the new source's first frame
-        self.vsel.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._vsel_first_frame)
         for k, g in enumerate(graphics):
             g.pad = comp.get_static_pad(f"sink_{2 + k}")
             g.pad.set_property("xpos", g.x)
@@ -779,6 +778,9 @@ class Programme:
             self._acs.set(t, 0.0)
             with self._fade_lock:
                 self._fade_in = (target, half)
+            # One-shot probe, only while a fade waits for its first frame: no Python runs in the streaming thread
+            # otherwise (start-up, cuts, steady state).
+            self.vsel.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._vsel_first_frame)
             self.vsel.set_property("active-pad", self.vpads[target])
             self._fade_id = GLib.timeout_add(1000, fade_in_anyway)
             return False
@@ -801,14 +803,15 @@ class Programme:
         self._fading_to = None
 
     def _vsel_first_frame(self, pad, info):
-        """Selector output probe: the first buffer after a fade's switch is the new source's; start its fade-in."""
+        """One-shot selector output probe: the first buffer after a fade's switch is the new source's; start its
+        fade-in from that buffer's running time, then remove the probe."""
         pending = self._fade_in
         if pending is not None:
             buf = info.get_buffer()
             ev = pad.get_sticky_event(Gst.EventType.SEGMENT, 0)
             rt = ev.parse_segment().to_running_time(Gst.Format.TIME, buf.pts) if ev and buf.pts != Gst.CLOCK_TIME_NONE else -1
             self._start_fade_in(rt if rt >= 0 else self._running_time(), pending[0])
-        return Gst.PadProbeReturn.OK
+        return Gst.PadProbeReturn.REMOVE
 
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
