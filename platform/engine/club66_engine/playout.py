@@ -2430,6 +2430,22 @@ class Worker:
         elif not on and key in self.alerts:
             log.info("alert cleared: %s", self.alerts.pop(key)["message"])
 
+    def _check_dead_air(self, now: float, live: bool) -> None:
+        """Sustained silence on the programme. Quiet music is still sound; only near-silence counts, and it is never
+        acted on automatically: it may be intentional. The station screens (Starting soon, the intermission loop, End)
+        are silent by design: no alert while one carries the programme sound, and the count starts again when it
+        leaves air, so a silent set after it still raises the alert (Director, 11 Dec, after the dry run)."""
+        s = self.engine.state
+        lv = self.programme.level_db
+        on_station = s.audio_bus.startswith("station:")
+        if on_station or (lv and max(lv) > self.DEAD_AIR_DB):
+            self._sound_at = now
+        silent_for = now - self._sound_at
+        self._alert("dead_air", live and not on_station and s.audio_bus != SAFE_AUDIO and silent_for > self.DEAD_AIR_S,
+                    "dead_air", "warning",
+                    f"No sound on the programme for {silent_for:.0f} s from {label_of(self.sources.get(s.audio_bus), s)}. "
+                    f"If this is not intentional, take another source.")
+
     def _check_signal(self, now: float):
         s = self.engine.state
         live = s.output is Output.ON
@@ -2451,15 +2467,7 @@ class Worker:
             other = self.sources.get(sid)
             if other is None or (other.picture_changed and now - other.picture_changed < 2):
                 self._alert(key, False)                  # moving again: cleared (the operator decides whether to retake)
-        # Sustained silence on the programme. Quiet music is still sound; only near-silence counts, and
-        # it is never acted on automatically: it may be intentional.
-        lv = self.programme.level_db
-        if lv and max(lv) > self.DEAD_AIR_DB:
-            self._sound_at = now
-        silent_for = now - self._sound_at
-        self._alert("dead_air", live and s.audio_bus != SAFE_AUDIO and silent_for > self.DEAD_AIR_S, "dead_air", "warning",
-                    f"No sound on the programme for {silent_for:.0f} s from {label_of(self.sources.get(s.audio_bus), s)}. "
-                    f"If this is not intentional, take another source.")
+        self._check_dead_air(now, live)
         for oid, r in self.relays.items():
             main = r is self.relay
             name = "the destination" if main and len(self.relays) == 1 else self.output_info[oid]["label"]

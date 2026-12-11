@@ -83,6 +83,12 @@ sizing run did (27 pairs, −45 ms).
 - The Next set card's TYPE now follows the running order: it read LIVE for prerecorded sets (dry-run finding,
   d825605).
 
+- **Dead-air alerts off on the silent station screens** (Starting soon, intermission loop, End), as Sophia
+  recommended; a silent set still raises the alert after 30 s. Development line (this commit), for the final
+  candidate after Wednesday's rehearsal and soak; tonight's soak stays on 231c666 as Sophia approved.
+- Tonight's 8-hour soak runs on candidate 231c666 (157fbc2 + the two card fixes), Sophia's conditions: exact-head CI
+  green, visual spot-check, 13/13, launched detached.
+
 ## Decisions needed from the Director
 
 1. TWO YEARS end time. The event has none, so the site shows 23:00. About 03:00 for an 8-hour show?
