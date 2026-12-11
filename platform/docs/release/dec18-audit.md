@@ -805,3 +805,45 @@ so the Director's decision is required.
 
 **Lesson (for tonight's soak):** never chain `new-candidate` and `go` in one remote command. Run `go` detached inside
 Cloud Shell (`nohup … &`), so a dropped connection cannot replay a state-changing step.
+
+## 31. Checkpoints for Sophia: sizing 13/13, fade-600 evidence, framing, spend — 11 December, 17:21–17:35Z
+
+**Sizing on the show server**: candidate 157fbc2, n2-custom-10-40960. The fresh run started 16:45:17Z, after the
+E-10 replay (§30); it ran alone and was evaluated by `go`, resumed detached in Cloud Shell. **13/13 ACCEPTED:**
+
+| Check | Result |
+|---|---|
+| S1 engine alive | PASS |
+| S2 refusals | PASS (none) |
+| S3 fps | PASS, min 29.9, 100 % ≥ 29 |
+| S4 CPU | PASS, engine p95 47.7 % of 10 vCPU (host 49.3 %) |
+| S5 memory | PASS, peak 6.2 % |
+| S6 RSS trend | PASS, 202 MB/h, projected 12 h 3,833 MB |
+| S7 files/threads | PASS, 221 → 221, 348 → 348 |
+| S8 output | PASS, 4.78 Mb/s, 0 overruns, 0 reconnects |
+| S9 A/V offset | PASS, 27 pairs, −45 ms |
+| S10 timestamps | PASS, max gap 0.034 s, strict decode clean |
+| S11 storage | PASS, 46.8 % free |
+| S12 settings | PASS, 157fbc2, fade 0 |
+| **S13 picture follows takes** | **PASS, max `picture_lag_s` 0.068 s, 180 samples** |
+
+`go` completed. It started no soak (the old marker, §28 item 3), so the server is free for the rehearsal.
+
+**Fade-600 evidence on the running show engine** (`fade-evidence.py`, 157fbc2, fade 600 ms, bandwidth test):
+- 7/7 takes accepted, covering starting, loop and visuals in both directions.
+- Exactly **one** fade through black per take; time at black 0.33–0.58 s. No double fade, no hold.
+- `picture_lag_s` 0.038–0.069 s; fps 30.0–30.1.
+- **PASS.** Evidence is in `/var/tmp/c66-fade600-157fbc2` on the server.
+
+**Framing on air** (server output stills):
+- **Starting soon:** TWO YEARS stacked; date line "18.12.2026 — 19:00 PT" bottom right, inside title-safe. Nothing in
+  any corner: the corner logo is hidden on station screens.
+- **Intermission:** TWO YEARS band running, "BACK SHORTLY".
+- Card line `club66.tv`: in force (no `CLUB66_CARD_SUB` override on the server).
+- **To confirm at 13:00:** the Next set card over Starting soon, once a next set is in the running order.
+
+**Spend** (`rehearsal.sh spend`, list prices; the Billing console is authoritative):
+- 12.06 USD spent since authorization.
+- 24.40 USD for the remaining plan of 28 h (rehearsal, tonight's soak, the show), disk to 31 December, and rehearsal
+  egress.
+- **Projected 36.45 USD against the 50 USD ceiling: within.** Credit 288.64 USD covers it.
