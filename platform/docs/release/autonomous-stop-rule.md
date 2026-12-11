@@ -1,6 +1,6 @@
 # Engineering action on show night without the Director's word — v3 (SIGNED by the Director)
 
-Status: **SIGNED** by the Director in the engineering chat, 2026-12-11T06:59Z (11 December, PST evening). In force for the
+Status: **SIGNED** by the Director in the engineering chat, 2026-12-11T06:59Z (22:59 PST, 10 December). In force for the
 18 December show only. At the 11 December rehearsal engineering still alerts only and acts only on Eron's word.
 
 Show: 18 December 2026, 19:00 PST, about 8 h, 15 s safety delay. One operator (Eron), engineering backup (Adrian).
