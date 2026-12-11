@@ -440,3 +440,11 @@ retention/fragmentation under GStreamer buffer churn, not a Python leak; to be c
 At the current rate the engine would hold about 4 GB after 12 h of 40 GB RAM (S6's 50 % limit is 20 GB).
 If the final S6 trend exceeds the limit or keeps rising: test MALLOC_ARENA_MAX=2 / malloc trim in start-engine
 (post-soak, separate review), and restart the engine before doors on show day as an operational mitigation.
+
+**Correction to §21 (same night):** the allocator setting suggested there is already in place. Commit a8a7d96
+runs the engine with `MALLOC_ARENA_MAX=2` (in club66-engine.service, and in the soak harness so the soak is
+show-equivalent): that cut growth from about +1.3 GB/h to the remaining activity-linked native growth of about
+190 MB/h recorded in c773730 as low risk for one show, to be confirmed by the 8-hour soak. Tonight's 110–214 MB/h is
+that known residual. If the 8-hour S6 trend still exceeds the 100 MB/h trigger: the show-day mitigation is a planned
+engine restart about an hour before doors (resets memory, ~20 s); further allocator work (malloc trim threshold or an
+alternative allocator) is post-show.
