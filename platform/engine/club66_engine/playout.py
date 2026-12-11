@@ -639,6 +639,18 @@ class Programme:
             g.pad.set_property("xpos", g.x)
             g.pad.set_property("ypos", g.y)
             g.pad.set_property("alpha", 0.0)
+            g.shown = False
+            g.motion = None
+            if g.gid.startswith("card:") or g.gid in ("next", "upnext"):
+                # Card motion: opacity and a short slide, run by GStreamer's controller (no per-frame Python).
+                ca, cx = GstController.InterpolationControlSource(), GstController.InterpolationControlSource()
+                ca.set_property("mode", GstController.InterpolationMode.CUBIC_MONOTONIC)
+                cx.set_property("mode", GstController.InterpolationMode.CUBIC_MONOTONIC)
+                g.pad.add_control_binding(GstController.DirectControlBinding.new_absolute(g.pad, "alpha", ca))
+                g.pad.add_control_binding(GstController.DirectControlBinding.new_absolute(g.pad, "xpos", cx))
+                ca.set(0, 0.0)
+                cx.set(0, float(g.x))
+                g.motion = (ca, cx)
             if g.kind == "card":
                 g.appsrc = self.pipeline.get_by_name(f"gfx{k}")
                 # Queue a blank frame before the pipeline starts, so the layer negotiates with the
@@ -823,6 +835,32 @@ class Programme:
             self._start_fade_in(rt if rt >= 0 else self._running_time(), pending[0])
         return Gst.PadProbeReturn.REMOVE
 
+    CARD_MOTION_MS = 450             # card entrance: fade + 40 px slide in; exit: fade (0 = cut, as before)
+
+    def _show_layer(self, g: Graphic, show: bool, instant: bool = False) -> None:
+        """Show or hide a graphic layer; artist cards and Up next move in and fade out when card motion is on."""
+        if g.motion is None:
+            g.pad.set_property("alpha", 1.0 if show else 0.0)
+            return
+        if show == g.shown:
+            return
+        g.shown = show
+        ca, cx = g.motion
+        now = self._running_time()
+        ms = 0 if instant else self.CARD_MOTION_MS        # protective changes always cut
+        ca.unset_all(); cx.unset_all()
+        cx.set(now, float(g.x))
+        if not ms:
+            ca.set(now, 1.0 if show else 0.0)
+            return
+        d = ms * Gst.MSECOND
+        if show:
+            off = 40 if g.gid == "upnext" else -40          # in from the nearest edge
+            ca.set(now, 0.0); ca.set(now + d, 1.0)
+            cx.set(now, float(g.x + off)); cx.set(now + d, float(g.x))
+        else:
+            ca.set(now, 1.0); ca.set(now + d * 2 // 3, 0.0)
+
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
         self._switch_video(state)
@@ -839,7 +877,8 @@ class Programme:
                         and state.video_bus in ("station:loop", "station:starting"))
             if self.clean:
                 show = False             # natural picture: nothing overlaid (a partner credit stays off too: fail closed)
-            g.pad.set_property("alpha", 1.0 if show else 0.0)
+            self._show_layer(g, show, instant=(state.output is not Output.ON or getattr(state, "emergency", False)
+                                               or self.clean or state.video_bus == SAFE_VIDEO))
         # A latched stop drops all data at the output. Gate II replaces this
         # with tearing down the destination connection and blocking reconnect.
         self.gate.set_property("drop", state.output is Output.STOPPED_LATCHED)
@@ -2870,6 +2909,8 @@ def main(argv=None):
     p.add_argument("--auto-card-every-seconds", type=int,
                    default=int(os.environ.get("CLUB66_AUTO_CARD_EVERY_SECONDS", "0")),
                    help="show the on-air artist's card again every N seconds while they stay on air (0 = off)")
+    p.add_argument("--card-motion-ms", type=int, default=int(os.environ.get("CLUB66_CARD_MOTION_MS", "450")),
+                   help="artist card / Up next entrance (fade + short slide) in ms; 0 = cut as before")
     p.add_argument("--upnext-window-seconds", type=int, default=int(os.environ.get("CLUB66_UPNEXT_WINDOW_SECONDS", "0")),
                    help="show an 'Up next' bug when the next set starts within this many seconds (0 = off)")
     p.add_argument("--upnext-every-seconds", type=int, default=int(os.environ.get("CLUB66_UPNEXT_EVERY_SECONDS", "240")),
@@ -2947,6 +2988,7 @@ def main(argv=None):
     visuals = Path(args.visuals) if args.visuals else (assets / "visuals" / "library.json" if assets else None)
     Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
     Programme.FADE_MS = max(0, min(3000, args.fade_ms))
+    Programme.CARD_MOTION_MS = max(0, min(1500, args.card_motion_ms))
     speaker = None
     if args.speaker_port:
         from .speaker import SpeakerFeed

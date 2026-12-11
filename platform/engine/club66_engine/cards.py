@@ -31,7 +31,7 @@ MAX_NAME_W = 1100                         # longer names are scaled down to fit
 # direction's cell (bottom-left, 480 x 360); the card directions sit LEFT / BOTTOM inside it, as before.
 CANVAS_W, CANVAS_H = 1400, 420
 CANVAS_X, CANVAS_Y = 0, 1080 - CANVAS_H
-STYLES = {"classic": "Interim card", "dark": "1 · Dark card", "light": "2 · Light card", "grid": "3 · Grid"}
+STYLES = {"classic": "Original · Interim card", "dark": "Original · 1 Dark card", "light": "Original · 2 Light card", "grid": "Original · 3 Grid"}
 MONO_DIRS = [Path("/usr/share/fonts/truetype/jetbrains-mono"), Path(__file__).resolve().parent / "fonts"]
 
 
@@ -255,9 +255,13 @@ def render_credit(disclosure: str, name: str) -> Image.Image:
 # Type: Inter Display for the name, Inter for the sub-line, JetBrains Mono for the station meta line,
 # as club66.tv uses mono for dates. One restrained accent: the live dot in station red.
 # "Glass" kept by the Director (11 Dec); its fit with Design Direction 05 ("no gratuitous glass effects") is put to Sophia.
-REFINED = {"line": "Refined · Line", "glass": "Refined · Glass", "type": "Refined · Type"}
+REFINED = {"line": "2.0 · Line", "glass": "2.0 · Glass", "type": "2.0 · Type"}
 STYLES.update(REFINED)
 SAFE_L, SAFE_B = 96, 96
+# Text halo per look: (blur radius px, opacity) passes. club66.tv uses no text shadow at all, so 2.0 keeps only a
+# tight edge; legibility over footage comes from the scrim (Line) or the panel (Glass). Type keeps a soft halo.
+HALO = {"line": [(1.5, 0.35)], "glass": [(1.5, 0.3)], "type": [(3, 1.0), (22, 1.0)]}   # measured: the big halos added ~0.1:1
+SCRIM = (235, 110)                  # Line: peak darkness (0-255) and blur radius (px)
 LIVE_RED = (229, 57, 53)
 WHITE = (255, 255, 255)
 
@@ -299,7 +303,7 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
     lf, sf, mf = _mono(20), _font("Regular", 26), _mono(22)     # site: mono kickers, Helvetica body, mono dates
     rows = []                             # (text, font, size, tracking, fill, gap after)
     if variant != "type":
-        rows.append((label, lf, 20, 5.0, (*WHITE, 200), 16))
+        rows.append((label, lf, 20, 3.0, (*WHITE, 200), 16))   # site kicker: mono, 3 px tracking
     rows.append((name, nf, name_px, tr_name, (*WHITE, 255), 14))
     if visual:   # the visual contributor's credit (Design Direction 07: music AND visual contributor credits)
         rows.append((f"VISUALS  {visual.strip().upper()}", mf, 22, 2.2, (*WHITE, 235), 12))
@@ -321,8 +325,8 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
         # Soft local scrim: a wide radial darkening anchored at the bottom left, no edges anywhere.
         from PIL import ImageFilter
         sc = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(sc).ellipse([(-260) * S, (y0 - 120) * S, (x0 + block_w + 260) * S, (CANVAS_H + 260) * S], fill=235)   # contrast over bright footage (measured)
-        sc = sc.filter(ImageFilter.GaussianBlur(110 * S))
+        ImageDraw.Draw(sc).ellipse([(-260) * S, (y0 - 120) * S, (x0 + block_w + 260) * S, (CANVAS_H + 260) * S], fill=SCRIM[0])   # contrast over bright footage (measured)
+        sc = sc.filter(ImageFilter.GaussianBlur(SCRIM[1] * S))
         # Fade to nothing before the canvas edges (top and right), so the compositor never shows a straight cut.
         import numpy as np
         a = np.asarray(sc, dtype=np.float32)
@@ -352,8 +356,8 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
             tx += (dot / 1.6 + 12) * S
         _text(d, tx, y, t, f, sz, tr, fill)
         y += (sz + g) * S
-    text = _shadowed(_shadowed(text, 3, {"line": 0.75, "glass": 0.45, "type": 1.0}[variant]),
-                      {"line": 12, "glass": 5, "type": 22}[variant], {"line": 0.8, "glass": 0.45, "type": 1.0}[variant])
+    for radius, opacity in HALO[variant]:
+        text = _shadowed(text, radius, opacity)
     canvas.alpha_composite(text)
     return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
 

@@ -41,3 +41,29 @@ e66ae4c is unchanged and still carries the original graphics.
 4. b2b and multi-artist card layout (engineering, after the show unless the running order needs it on the 18th).
 5. Safe-zone and timing sheet (engineering).
 6. Social and Mixcloud templates; Master Control and portal restyle to the chosen direction (after the show).
+
+## Design error log (Director feedback, 10–11 December)
+
+What went wrong in the design pass, and what changed because of it. Engineering: Adrian Laurent.
+
+| # | Error | Director's note | Correction |
+|---|---|---|---|
+| G-1 | Big boxed cards | "I don't like such a big box" | Line / Glass / Type looks; compact panel only on Glass |
+| G-2 | Red rule and red accents | "not in love with that red line" | Red only for the live dot |
+| G-3 | Small type for phones | "bigger text because of phone watching" | Names 64–92 px |
+| G-4 | Live/recorded meta line | "doesn't need that line" | Removed |
+| G-5 | Hand-built 3D spin ident | "horrid" | Withdrawn; animated marks only from a proper tool or from the Director |
+| G-6 | Code-generated bumper library | "bad and cheap" | Stopped; open-source tools admitted per tool (§22) |
+| G-7 | Gradient behind station screens | "ugly", "too apple" | No gradients on CLUB66 surfaces (fine for artist visuals) |
+| G-8 | Wide tracking and light weight, unlike the site | "match the current site" | Site type: Helvetica Neue (Inter fallback) 400 caps, untracked; mono kickers |
+| G-9 | "FRIDAY SESSIONS" baked into screens | "it's called TWO YEARS" | Event data from the portal record |
+| G-10 | "MUSIC · MOVING IMAGE" line | "no" | Dropped |
+| G-11 | "Reverse it" read as colour inversion | meant hierarchy | Small mark, large type |
+| G-12 | Working without a standards check | "are you half assing" | This checklist; every piece checked before it is shown |
+| G-13 | Glass withdrawn on DD §05 without asking | "I kind of like the glass card, keep" | Restored; DD §05 fit put to Sophia |
+| G-14 | Double dash in "THANK YOU — 2024—" | "looks weird" | Middle dot there only |
+| G-15 | Visual credit dropped from 2.0 cards | (found by this audit) | Restored with a test |
+| G-16 | Drop shadow showed as a box behind the small mark | (found in review) | Removed |
+| G-17 | Heavy double halo behind card text | "way too strong", "align with our site" | Measured: the halos added ~0.1:1. The site has no text shadow. 2.0 now has no halo on Line and an edge only on Glass; both still pass 4.5:1 on all 28 samples. Lighter Line patch (180) offered: worst 4.2:1 |
+| G-18 | 2.0 looks had no Master Control buttons; originals at risk of being replaced | "keep all the originals then a 2.0" | Master Control: "Original" row (1 Dark, 2 Light, 3 Grid) and "2.0" row (Line, Glass, Type); all kept |
+| G-19 | Cards cut on and off | "animate them too" | Card motion for every look: 450 ms fade and 40 px slide in, fade out; cuts in stop, kill, slate, emergency and clean picture; `--card-motion-ms 0` restores cuts |

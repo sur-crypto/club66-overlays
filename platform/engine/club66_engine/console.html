@@ -424,8 +424,15 @@
         <p class="hint" id="gfx-hint" style="min-height:5.4em">Artist cards are made from the names on each input.</p>
         <button class="btn block" id="clean-btn" aria-pressed="false" title="Natural picture: no logo, cards or credits">Clean picture: off</button>
         <div class="label">On-air look</div>
-        <div class="seg" id="looks" role="group" aria-label="On-air look">
-          <button class="btn" data-style="dark">1 Dark</button><button class="btn" data-style="light">2 Light</button><button class="btn" data-style="grid">3 Grid</button>
+        <div id="looks">
+          <div class="hint">Original</div>
+          <div class="seg" role="group" aria-label="On-air look: originals">
+            <button class="btn" data-style="dark">1 Dark</button><button class="btn" data-style="light">2 Light</button><button class="btn" data-style="grid">3 Grid</button>
+          </div>
+          <div class="hint">2.0</div>
+          <div class="seg" role="group" aria-label="On-air look: 2.0">
+            <button class="btn" data-style="line">Line</button><button class="btn" data-style="glass">Glass</button><button class="btn" data-style="type">Type</button>
+          </div>
         </div>
         <div class="label">Next set <span class="hint" id="next-src"></span></div>
         <form id="next-form" class="next-row" autocomplete="off">

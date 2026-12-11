@@ -513,3 +513,64 @@ Director, same night: a live-artist strobe hazard is NOT added as a Section A tr
 **Status.** Not in force until the Director signs. Until then: alert only, and act only on the Director's word.
 
 **Signed.** The Director signed the action rule v3 in the engineering chat ("signed, go ahead") at 2026-12-11T06:59Z. It is in force for the 18 December show only. The rehearsal posture is unchanged: alert only, and act on his word.
+
+## 24. 8-hour soak result: NOT ACCEPTED (11/12), S9 BLOCKED, programme picture found frozen — 11 December
+
+Engineering: Adrian Laurent. Source: `finish` 2026-12-11T08:44:18Z (tools af0d497, application e4073fe,
+n2-custom-10-40960); evidence `gs://club66-broadcast-28540-archive/rehearsal-evidence/c66-soak` (23/23 files, size
+and MD5 verified, credential screening NO_MATCHES); server parked 08:53Z.
+
+| Criterion | Result | Value |
+|---|---|---|
+| S1 alive, no restart | PASS | no events |
+| S2 refusals | PASS | none |
+| S3 fps | PASS | 100 % ≥ 29 fps, min 29.6 |
+| S4 CPU | PASS | engine p95 45.8 % of 10 vCPUs |
+| S5 memory | PASS | peak 10.9 % |
+| S6 RSS trend | PASS | 218 MB/h, 3,277 MB at end, projected 12 h 4,151 MB of 40,103 |
+| S7 files/threads | PASS | 226→225, 349→348 |
+| S8 output | PASS | 4.78 Mb/s every hour, backlog 0, 0 overruns, 0 reconnects |
+| **S9 A/V offset** | **BLOCKED** | no flash/beep pairs in 6 of 8 segments |
+| S10 timestamps/decode | PASS | 8 segments, max gap 0.051 s, across 0.033 s, strict decode clean |
+| S11 storage | PASS | 50.9 % free |
+| S12 settings unchanged | PASS | same revision and settings at start and end |
+
+Spend (estimate from the audit log and list prices): 10.89 USD since authorization; projected 35.40 USD against the
+50 USD budget; credit 288.64 USD covers it. The Billing console is authoritative and lags up to a day.
+
+**Finding E-1 (open, potentially show-critical): the programme picture stops following takes.**
+- Per segment, S9 pairs found in the first 600 s: seg000 17, seg002 2, every other segment 0.
+- A full-hour re-measurement (same detection code, `SOAK_AV_WINDOW_S=3600`, streamed from the archive) found:
+  - **seg000:** 30 pairs, median −23 ms, range −35 to +59 ms. Sync was within the limit while the picture moved. The
+    last flash was at 31 min.
+  - **seg004:** 0 flashes and 302 beeps in the whole hour.
+- The recording shows the picture stuck while the log records the takes:
+  - **Hour 4:** the intermission slate for at least 200 s, with "NOW PLAYING" cards composited over it. `apply()`
+    never shows cards on `station:` buses, so the engine's state was not the slate.
+  - **Hour 5:** the recorded test set's green frame (a frozen frame: no flashes) for the whole hour.
+  - The station loop, visuals and live artist were taken every 3 min and never appeared. Cards and sound kept
+    following the commands.
+- Why S3/S8/S10 passed: they measure output frames and timing. The compositor kept producing 30 fps from the last
+  frame of the stalled layer, so a frozen picture is invisible to every current criterion.
+- Not yet known: cause, and whether the rehearsal candidate e66ae4c behaves the same (its `playout.py` differs from
+  e4073fe by 59/12 lines). Under investigation by local reproduction of the soak's command cycle on e4073fe, with the
+  commanded bus compared to the real programme picture every 5 s.
+- Required before any public use:
+  1. cause found and fixed;
+  2. a new soak criterion that the programme picture follows the commanded source (and keeps moving), so this cannot
+     pass unseen again;
+  3. Sophia's review.
+- No change to the show server until then.
+
+**Errors met on the way to this soak (all logged in `~/c66-rehearsal.log`, recorded here in full):**
+
+| # | When (UTC) | Error | Cause | Resolution |
+|---|---|---|---|---|
+| E-2 | 10 Dec 18:22 | `go` STOP: credit 288.64 USD "does not cover" 19.43 USD | credit entered as "applies to Compute Engine: no" | re-entered from the Billing page (applies: yes) |
+| E-3 | 10 Dec 18:22 | `go` STOP: cannot read the portal revision | rehearsal.sh read server revisions without root | fixed in 21f216f (reads as root, shows the error) |
+| E-4 | 10 Dec 18:24 | `go` STOP: backup or restore test failed | rehearsal.sh sourced sync.env to read the backup bucket | fixed in 4f5c9b8 |
+| E-5 | 10 Dec 18:28 | backup off-server copy MISSING: HTTP 403, `club66-sync` service account lacks `storage.objects.get` on the backups bucket | the portal account is write-only on the bucket (by design) | check moved to Cloud Shell (78d7065); copy verified |
+| E-6 | 10 Dec 19:19 | n2-standard-8 sizing 10/12: S3 CPU shortfall, S10 decode false | CPU; S10 a verifier artefact (§13) | reanalysis; escalation (§13–14) |
+| E-7 | 10 Dec 23:19 | n2-custom-10-40960 sizing 11/12, S3 0.9833 | the harness encoded four live senders on the server | prepared senders (af0d497); 12/12 (§14) |
+| E-8 | 11 Dec 08:18 | `finish` run before the soak ended | operator timing (engineering) | "still running"; the server parked itself at the end; `finish` repeated 08:44 |
+| E-9 | 11 Dec 08:44 | S9 BLOCKED | see E-1 | open |
