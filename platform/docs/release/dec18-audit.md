@@ -753,3 +753,27 @@ instruction "fix everything before today's rehearsal".
 - About 38 USD through the show (show 10 h, 4 h margin, disk to 31 December).
 - Both against the 50 USD ceiling. `rehearsal.sh spend` is to be run before the soak; the Billing console is
   authoritative.
+
+## 29. Exact-head CI for candidate 157fbc2 and tools f85a0c0 — 11 December
+
+**Director's approval (written):** "Approved. Push the necessary Git refs for exact-head CI verification of 157fbc2 and
+f85a0c0. Preserve the approved application revision, existing rehearsal schedule and all production release gates."
+
+**Refs pushed (CI only; no PR, no merge, nothing deployed):**
+- `rc/157fbc2` → 157fbc294138c7235412292fbcfce5d56bfcdbab
+- `rc/157fbc2-tools-f85a0c0` → f85a0c0312deb4f37bf40c7bb5b55791920f4228
+
+**Results.** The workflow `dec18-combined-operations` was dispatched by hand: its push trigger covers only the working
+branch.
+
+| Commit | Run | portal-regression | recorded-programme-rehearsal | control-tests |
+|---|---|---|---|---|
+| f85a0c0 (157fbc2 engine code, fixed CI) | 48826064140 | success | success | **success**: GStreamer 1.24.2, 138 passed |
+| 157fbc2 (the candidate as pinned) | 48826148214 | success | success | **failure**: `Namespace Gst not available` while collecting `tests/test_picture_follows_take.py`. The runner had no GStreamer (§28 item 5); no test failed |
+
+**Reading:**
+- 157fbc2's own workflow cannot run its new pipeline test. f85a0c0 has the identical engine code and the fixed
+  workflow, and passes every job.
+- Exact-head evidence for the deployed application code: f85a0c0 green, plus 157fbc2's portal and recorded-programme
+  jobs green.
+- The application revision stays 157fbc2. The rehearsal schedule and every release gate are unchanged.
