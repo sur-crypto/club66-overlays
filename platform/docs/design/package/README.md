@@ -29,3 +29,13 @@ in Drive (CLUB66 folder) as club66-bumper-1/2/3; loaded like any loop through lo
 
 The hand-built CSS version was not good enough (Director, 11 December). A spinning or orbiting mark comes from a
 proper tool or from the Director's own animation, then goes through the usual flash check and loads like a loop.
+
+## Brand rules from the Director (11 December)
+
+- Typography: match club66.tv's current stylesheet (Helvetica Neue 400 caps, titles untracked, body ~0.045em, mono
+  kickers and dates); Inter only where Helvetica Neue is not installed. All caps. Sized for phones.
+- CLUB66's own surfaces (station screens, bumpers, cards): no soft colour gradients ("too Apple for our branding").
+  Plain #050505, static, footage, texture or other graphic treatments are fine.
+- Artists' visuals: gradients welcome (Chromatic Signal and similar are for the programme, not the station identity).
+- No red lines; the small live dot is the only red.
+- No hand-built 3D: animated marks come from a proper tool or from the Director.
