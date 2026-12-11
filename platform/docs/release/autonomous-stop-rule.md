@@ -30,10 +30,12 @@ T3. **Unrecoverable broadcast hazard.** A technical fault that sends harmful out
 
 ## 3. Reaching the Director first
 
-1. Alert Eron at once on every channel: Master Control alert, phone call, text.
+1. Alert Eron at once on the channels engineering actually has: the engineering chat (Eron's primary channel on
+   show night) and the Master Control alert banner. Engineering cannot place phone calls or texts; Eron keeps his
+   phone with him, and his number is held privately, never written in these documents.
 2. Wait for his answer up to the grace window:
    - **T1 / T2 with the material less than 15 s from air:** no wait. Use step A (Dump), or B (Safe) if Dump cannot
-     contain it, at once, then keep calling.
+     contain it, at once, then keep alerting.
    - **T3, and T1/T2 not yet near the delay boundary:** wait up to **2 minutes**. If he has not answered, take the
      smallest step that contains the hazard.
 3. Step C (Stop) only if A and B have not contained the hazard and Eron still has not answered.
@@ -46,10 +48,10 @@ Every autonomous action is written to the engine audit (`c66 audit`) with:
 - the alert times;
 - the action taken and its time.
 
-The same entry goes to Eron by text at once, and into the show report.
+The same entry goes to Eron in the engineering chat at once, and into the show report.
 
 ## 5. Questions for the Director
 
 - Include T2 at all? You said "never for content". T2 covers only material already killed or withdrawn, not judgement.
 - Is the 2-minute window right?
-- Phone number and channel order for alerts, given privately and not written here.
+- Alert channels: settled 11 Dec. Engineering chat first, then the Master Control alert banner.
