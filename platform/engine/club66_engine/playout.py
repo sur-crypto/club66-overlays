@@ -736,6 +736,9 @@ class Programme:
     next_ready = False               # set by the worker when a "Next set" card is drawn
     SPEAKER = False                  # speaker feed configured (set from --speaker-port before the programme is built)
     FADE_MS = 0                      # picture fades OFF by default: see docs/release/dec18-audit.md (F-06)
+    # Black held after the new source's first frame before fading in: after a switch videorate may keep repeating the
+    # old source's last frame (new timestamps) until the new source's frames overtake it, measured up to ~0.3 s.
+    FADE_SETTLE_MS = 500
     clean = False                    # "Clean picture": no overlay at all (logo, cards, credits), set by the operator
 
     def _running_time(self) -> int:
@@ -799,7 +802,7 @@ class Programme:
                 return                                     # already started, or superseded by a newer switch
             half, out_end = self._fade_in[1], self._fade_in[2]
             self._fade_in = None
-        rt = max(rt, out_end)                              # never before the fade-out has finished
+        rt = max(rt + self.FADE_SETTLE_MS * Gst.MSECOND, out_end)   # past videorate's repeats; never before fade-out ends
         self._acs.set(rt, 0.0)                             # added, not replacing: 0 from the fade-out's end to here
         self._acs.set(rt + half, 1.0)                      # ...and in on the new picture
         self._fading_to = None
