@@ -19,7 +19,7 @@ Owner: Eron Surdam · Drafted by: Adrian Laurent · For: Eron, Nicolas Moreau, S
 | Item | Owner |
 |---|---|
 | Director decisions D-01–D-09, including the confirmed window (19:00 PST), authorized destinations, safety delay, standby return, Mixcloud scope | Eron via Nicolas |
-| Named roles: Programming Lead, Broadcast Operator, Visuals Lead, Independent Emergency Backup | Eron via Nicolas |
+| Roles: Eron runs the show; Adrian technical backup (autonomous-Stop rule pending Sophia) | done / Sophia |
 | Production-equivalent rehearsal R01–R12 (script V0.4) on the rehearsal server, with the named operators at Master Control; private speaker feed checks in R01/R06/R07/R11 | Broadcast Operator, with Adrian on call |
 | Speaker feed for the room: run `platform/infra/gcp/speaker-feed.sh <speakers' public IP>` and set SPEAKER_FEED_PORT on the engine | Eron (the speakers' IP) |
 | Merge path: PR #16 (tooling) into the release branch; PR #14 brought to the candidate or replaced | Eron |

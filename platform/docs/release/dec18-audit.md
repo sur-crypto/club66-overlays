@@ -343,3 +343,15 @@ Show parameters: start 19:00 PST 18 December (03:00 UTC 19 December), about 8 ho
 started about 2 hours before doors and parked after the show.
 Still needed: the four named roles (Programming Lead, Broadcast Operator, Visuals Lead, Independent Emergency Backup);
 the speakers' public IP for the private speaker feed; Mixcloud's stream address (stored by Eron).
+
+**Show roles (Director, 11 December).** One person runs the show: **Eron Surdam** holds Programming Lead, Broadcast
+Operator and Visuals Lead, with Master Control also open on a phone so Stop is always within reach.
+**Technical backup: Adrian Laurent (engineering)**, through this engineering session with the Director's Mac linked:
+continuous engine monitoring (output, frame rate, dead air, input loss, destination disconnects, server load), a
+periodic output-frame check, immediate alerts to the Director, and Stop / Kill / Dump / standby / reconnect **on the
+Director's instruction**. Limits stated to the Director: response in about a minute, not seconds; no audio or real-time
+content judgement; blind if the Mac or session drops.
+**Pending review (Sophia Weiss):** a proposed rule that engineering may press Stop without instruction for a clear
+technical emergency (black or frozen output, or the wrong source stuck on air) when the Director has not answered
+for 2 minutes; never for content. Until approved, engineering takes no broadcast action without the Director.
+The show-night monitoring script is built and practised in the rehearsal.
