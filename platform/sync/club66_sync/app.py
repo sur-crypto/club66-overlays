@@ -956,7 +956,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.globals.update(live_formats=LIVE_FORMATS, inputs=INPUT_LABEL, cues=CUES, inputs_for=inputs_for)
 
     # ------------------------------------------------------------------ programme timelines (VJ addendum 02)
-    from .programme import add_programme_routes
+    from .programme import add_programme_routes, order_panel
     add_programme_routes(app, SimpleNamespace(db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r),
                                               notify=notify, base_url=base_url, telemetry=lambda: app.state.fresh_telemetry()))
 
@@ -1107,12 +1107,14 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 activity.sort(key=lambda a: a["at"], reverse=True)
             names = {r["email"]: r["name"] for r in c.execute("SELECT email, name FROM staff_member").fetchall()}
             people = [{"email": e, "name": names.get(e) or e.split("@")[0]} for e in sorted(staff)]
+            # Running order panel: the show's music artists in order, to drag and preview (programme.order_plan).
+            ro = order_panel(c, ev, request.query_params, app.state.staff_nav(me)["roles"]) if ev else None
         keep = {"event": ev["slug"] if ev else "", "view": view, "q": q.strip(), "kind": kind, "owner": owner}
         return render(request, "staff.html", ev=ev, evs=evs, regs=shown, formats=FORMATS, counts=counts, subs=subs, live=live,
                       queues=QUEUES, qcount=qcount, view=view, q=q.strip(), kind=kind, owner=owner, keep=keep,
                       detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me,
                       filtered=len(filtered) != len(regs), done=request.query_params.get("done"),
-                      error=request.query_params.get("error"),
+                      error=request.query_params.get("error"), ro=ro,
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
 
 

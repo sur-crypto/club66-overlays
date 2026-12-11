@@ -81,6 +81,37 @@
   .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--red); }
   .act-log { list-style:none; margin:0; padding:0; } .act-log li { padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; color:var(--ink-2); }
   .notice.bad { border-color:var(--red); }
+  /* Running order: drag the show's artists into order (rows left, settings right); Move up/down for keys and touch. */
+  .ro { border:1px solid var(--line-2); background:var(--panel); margin:6px 0 18px; }
+  .ro > summary { cursor:pointer; min-height:48px; display:flex; align-items:center; gap:12px; padding:0 16px; list-style:none; }
+  .ro > summary::-webkit-details-marker { display:none; }
+  .ro > summary::before { content:"+"; font-family:var(--font-mono); color:var(--ink-2); width:1em; }
+  .ro[open] > summary::before { content:"\2013"; }
+  .ro > summary .label { font-size:var(--t-xs); color:var(--ink); }
+  .ro-body { display:grid; grid-template-columns:minmax(0, 1fr) minmax(240px, 320px); gap:28px; padding:2px 16px 18px; }
+  .ro-body .notice { grid-column:1 / -1; margin:6px 0 0; }
+  .ro-list { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
+  .ro-row { display:grid; grid-template-columns:12px 2em minmax(0, 1fr) auto auto; gap:10px; align-items:center; padding:6px 0;
+            border-bottom:1px solid var(--line); background:var(--panel); cursor:grab; -webkit-user-select:none; user-select:none;
+            -webkit-user-drag:element; -webkit-touch-callout:none; }
+  .ro-row.dragging { opacity:.4; } .ro-row.off .nm { color:var(--ink-3); }
+  .ro-row .grip { width:10px; height:20px; background-image:radial-gradient(var(--ink-3) 1px, transparent 1.6px); background-size:5px 5px; }
+  .ro-row .pos { font-family:var(--font-mono); letter-spacing:1px; color:var(--ink-3); text-align:right; }
+  .ro-row .who { display:flex; gap:10px; align-items:flex-start; min-width:0; cursor:pointer; }
+  .ro-row .who > span { min-width:0; }
+  .ro-row .nm { display:block; color:var(--ink); font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ro-row .tm { font-family:var(--font-mono); letter-spacing:1px; font-size:12px; color:var(--ink-2); white-space:nowrap; text-align:right; }
+  .ro-row .mv { display:flex; gap:4px; } .ro-row .mv .btn { min-width:44px; min-height:44px; padding:0 8px; }
+  .ro-set .field { margin-bottom:14px; } .ro-set fieldset { border:0; padding:0; margin:0 0 14px; }
+  .ro-set legend { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); margin-bottom:6px; }
+  .ro-set .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .ro-set .choice { margin-bottom:14px; padding:10px 12px; min-height:48px; font-size:14px; }
+  .ro-set .btn { margin-top:4px; }
+  @media (max-width:900px) { .ro-body { grid-template-columns:1fr; } }
+  @media (max-width:640px) {
+    .ro-row { grid-template-columns:2em minmax(0, 1fr) auto; } .ro-row .grip { display:none; }
+    .ro-row .tm { grid-column:2; text-align:left; } .ro-row .mv { grid-column:3; grid-row:1 / span 2; }
+  }
   /* Phones and narrow windows: the list, or one signup (with a way back), never both squeezed. */
   @media (max-width:900px) {
     .split { grid-template-columns:1fr; border-top:0; } .listcol { border-right:0; }
@@ -105,6 +136,56 @@
     <noscript><button class="btn sm ghost">Open</button></noscript></form>{% endif %}
 </div>
 <p class="evacts links"><a href="/staff/add-artist?event={{ ev.slug }}"><strong>+ Add artist</strong></a><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a><a href="/staff/export.csv?event={{ ev.slug }}" download>Signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
+
+{% if ro %}
+<details class="ro" id="running-order"{{ ' open' if ro.open }}>
+  <summary><span class="label">Running order</span><span class="small">{{ ro.rows | length }} {{ 'artist' if ro.rows | length == 1 else 'artists' }} · music lane · drag into order, then preview</span></summary>
+  <form class="ro-body" method="post" action="/staff/programme/order/preview" id="ro-form">
+    {% if ro.error %}<div class="notice bad" role="alert">{{ ro.error }}</div>{% endif %}
+    {% if ro.done %}<div class="notice" role="status">{{ ro.done }}</div>{% endif %}
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}">
+    <div class="ro-rows">
+      <p class="small" id="ro-help">Drag the rows into order, or use Up and Down. Untick anyone who should not have a set. Times are estimates until you preview.</p>
+      {% if ro.rows %}
+      <ol class="ro-list" id="ro-list" aria-describedby="ro-help">
+        {% for r in ro.rows %}
+        <li class="ro-row{{ ' off' if not r.included }}" draggable="true" data-min="{{ r.minutes }}" data-name="{{ r.stage_name }}">
+          <input type="hidden" name="reg" value="{{ r.id }}">
+          <span class="grip" aria-hidden="true"></span><span class="pos" aria-hidden="true">{{ loop.index }}</span>
+          <label class="who"><input class="r" type="checkbox" name="include" value="{{ r.id }}"{{ ' checked' if r.included }}>
+            <span><span class="nm">{{ r.stage_name }}</span>
+              <span class="small">{{ r.minutes }} min{% if r.status == 'registered' %} · to review{% endif %}{% if r.slot_id %} · now {{ r.starts_at | pt_time }}{% endif %}{% if r.locked %} · locked{% endif %}</span></span></label>
+          <span class="tm"></span>
+          <span class="mv"><button class="btn sm ghost" type="button" data-move="-1" aria-label="Move {{ r.stage_name }} up">Up</button><button class="btn sm ghost" type="button" data-move="1" aria-label="Move {{ r.stage_name }} down">Down</button></span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="small">No registered or confirmed artists yet.</p>{% endif %}
+      {% if ro.others %}<p class="small" style="margin-top:10px">Also planned on the music lane: {% for o in ro.others %}{{ o.name }} ({{ o.starts_at | pt_time }}){{ ', ' if not loop.last }}{% endfor %}. They are not in this list, so saving needs “Cancel slots not in the order”, or move them on the <a href="/staff/programme?event={{ ev.slug }}">Programme</a> page.</p>{% endif %}
+      <p class="sr" id="ro-say" aria-live="polite"></p>
+    </div>
+    <div class="ro-set">
+      <div class="field"><label class="l" for="ro-start">Start (Pacific)</label>
+        <input type="datetime-local" id="ro-start" name="start" step="60" value="{{ ro.start }}" required></div>
+      <div class="field"><label class="l" for="ro-gap">Gap between sets (minutes)</label>
+        <input type="number" id="ro-gap" name="gap" min="0" max="30" step="1" inputmode="numeric" value="{{ ro.gap }}"></div>
+      <fieldset><legend class="l">Intermission (optional)</legend>
+        <div class="pair"><div><label class="small" for="ro-after">After set number</label>
+          <input type="number" id="ro-after" name="break_after" min="1" step="1" inputmode="numeric" value="{{ ro.break_after }}"></div>
+          <div><label class="small" for="ro-break">Length (minutes)</label>
+          <input type="number" id="ro-break" name="break_minutes" min="1" max="180" step="1" inputmode="numeric" value="{{ ro.break_minutes }}"></div></div>
+      </fieldset>
+      <label class="choice"><input type="checkbox" name="cancel_missing" value="1"{{ ' checked' if ro.cancel_missing }}><span>Cancel slots not in the order</span></label>
+      <div class="field"><label class="l" for="ro-why">Reason (kept in each slot’s history)</label>
+        <input type="text" id="ro-why" name="why" maxlength="200" value="{{ ro.why }}" required></div>
+      <p class="small" id="ro-end" aria-live="off"></p>
+      {% if ro.can %}<button class="btn" type="submit"{{ ' disabled' if not ro.rows }}>Preview times</button>
+      <p class="small" style="margin-top:8px">Nothing is saved until you confirm the preview. The visual lane is not changed.</p>
+      {% else %}<p class="small">Only the Director, Programming and Broadcast roles can change the running order.</p>{% endif %}
+    </div>
+  </form>
+</details>
+{% endif %}
 
 <nav class="queues" aria-label="Task queues">
   {% for key, label in queues %}<a href="{{ qs(keep, view=key) }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
@@ -334,6 +415,69 @@
 {% endif %}
 
 <script>
+  // Running order: HTML5 drag and drop (Safari and Chrome), Up/Down buttons for keyboard and touch. The hidden
+  // "reg" inputs move with their rows, so the form posts the order as shown. Times here are an estimate in
+  // Pacific wall-clock time; the server's preview is the real plan.
+  (function () {
+    var form = document.getElementById('ro-form'), list = document.getElementById('ro-list');
+    if (!form || !list) return;
+    if (location.hash === '#running-order') form.parentNode.open = true;
+    var say = document.getElementById('ro-say'), end = document.getElementById('ro-end'), dragged = null;
+    function rows() { return [].slice.call(list.querySelectorAll('.ro-row')); }
+    function num(id) { var v = parseInt(document.getElementById(id).value, 10); return isNaN(v) ? null : v; }
+    function clock(m) { m = ((m % 1440) + 1440) % 1440; var h = Math.floor(m / 60), mm = m % 60;
+      return ((h + 11) % 12 + 1) + ':' + (mm < 10 ? '0' : '') + mm + ' ' + (h < 12 ? 'AM' : 'PM'); }
+    function update() {
+      var m = /T(\d{2}):(\d{2})/.exec(document.getElementById('ro-start').value);
+      var t = m ? +m[1] * 60 + +m[2] : null, gap = Math.max(0, Math.min(30, num('ro-gap') || 0));
+      var after = num('ro-after'), pause = num('ro-break'), n = 0, last = null;
+      rows().forEach(function (li) {
+        var on = li.querySelector('input[name=include]').checked, tm = li.querySelector('.tm');
+        li.classList.toggle('off', !on);
+        li.querySelector('.pos').textContent = on ? String(++n) : '\u2013';
+        if (!on) { tm.textContent = 'not in the order'; return; }
+        if (t === null) { tm.textContent = ''; return; }
+        var len = +li.dataset.min, brk = after === n && pause > 0;
+        tm.textContent = clock(t) + ' \u2013 ' + clock(t + len) + (brk ? ' \u00b7 then ' + pause + ' min break' : '');
+        last = t + len; t = last + (brk ? pause : gap);
+      });
+      end.textContent = last === null ? '' : n + (n === 1 ? ' set' : ' sets') + ', ending about ' + clock(last) + ' PT.';
+    }
+    function announce(li) {
+      var all = rows(); say.textContent = li.dataset.name + ', position ' + (all.indexOf(li) + 1) + ' of ' + all.length + '.';
+    }
+    list.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-move]'); if (!b) return;
+      var li = b.closest('.ro-row'), up = b.dataset.move === '-1';
+      var other = up ? li.previousElementSibling : li.nextElementSibling;
+      if (!other) { say.textContent = li.dataset.name + ' is already ' + (up ? 'first.' : 'last.'); return; }
+      list.insertBefore(up ? li : other, up ? other : li);
+      b.focus(); update(); announce(li);
+    });
+    list.addEventListener('dragstart', function (e) {
+      dragged = e.target.closest && e.target.closest('.ro-row'); if (!dragged) return;
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', dragged.dataset.name); } catch (err) {}
+      setTimeout(function () { if (dragged) dragged.classList.add('dragging'); }, 0);
+    });
+    function over(e) {
+      if (!dragged) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      var li = e.target.closest && e.target.closest('.ro-row');
+      if (!li || li === dragged) return;
+      var r = li.getBoundingClientRect(), below = e.clientY > r.top + r.height / 2;
+      list.insertBefore(dragged, below ? li.nextElementSibling : li);
+    }
+    list.addEventListener('dragenter', over);
+    list.addEventListener('dragover', over);
+    list.addEventListener('drop', function (e) { if (dragged) e.preventDefault(); });
+    list.addEventListener('dragend', function () {
+      if (!dragged) return; var li = dragged; dragged = null;
+      li.classList.remove('dragging'); update(); announce(li);
+    });
+    form.addEventListener('input', update); form.addEventListener('change', update);
+    update();
+  })();
   document.querySelectorAll('select.autosub').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
   // j / k move through the list, Enter opens (never while typing).
   document.addEventListener('keydown', function (e) {
