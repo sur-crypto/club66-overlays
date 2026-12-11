@@ -4,7 +4,7 @@ Director's brief: "Super Bowl level but club": broadcast-grade, animated, MTV-lo
 and then regularly, not permanently), four corners (mark top-left, partner credit top-right, now playing
 bottom-left, up next bottom-right).
 
-- `package.html`: one 20 s timeline with the stinger (0–1.6 s: dark angled panels, a red rule, the CLUB66 mark;
+- `package.html`: one 20 s timeline with the stinger (0–1.6 s: dark angled panels and the CLUB66 mark;
   never a white full frame), the animated now-playing card (1.4–10 s) and the animated up next (12–19 s).
 - `line-card.html`: the Line card on its own.
 - `shoot.cjs`: deterministic capture (every CSS animation paused at t, transparent background) laid over a programme clip:
@@ -19,7 +19,7 @@ approval, Sophia's review and a new candidate's gates. The Director can supply h
 
 ## Bumpers (8 s idents)
 
-`bumper.html.tpl` (replace `@@LINE@@`): the mark lands, a red rule draws, one tracked line, out; over a cleared loop.
+`bumper.html.tpl` (replace `@@LINE@@`): the mark lands, one tracked line (44 px, phone-legible), out; no red line (Director); over a cleared loop.
 Made 11 December: "FRIDAY SESSIONS" over ISF mirror (photosafe 1.0), "MUSIC · MOVING IMAGE" over Chromatic Signal
 (0.12), "CLUB66.TV" over frei0r vertigo (0.75). Original CLUB66 material built only from admitted clips (audit §22);
 in Drive (CLUB66 folder) as club66-bumper-1/2/3; loaded like any loop through load-loops.sh.
