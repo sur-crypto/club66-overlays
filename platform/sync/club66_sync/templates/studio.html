@@ -111,6 +111,7 @@
     <div class="two">
       <div class="field"><label class="l" for="accent">Accent</label><select id="accent" name="accent">{% for k in accents %}<option value="{{ k }}" {{ 'selected' if sp.accent == k }}>{{ k }}</option>{% endfor %}</select></div>
       <div class="field"><label class="l" for="auto_card_s">Card shows for (s)</label><input id="auto_card_s" name="auto_card_s" type="text" inputmode="numeric" value="{{ sp.auto_card_s }}"></div>
+      <div class="field"><label class="l" for="auto_card_every_min">Card repeats every (min, 0 = only at set start)</label><input id="auto_card_every_min" name="auto_card_every_min" type="text" inputmode="decimal" value="{{ ((sp.auto_card_every_s or 0) / 60) | round(1) | string | replace('.0','') }}"></div>
     </div>
     <button class="btn" type="submit">Save as new revision</button>
   </form>

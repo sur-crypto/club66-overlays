@@ -1138,7 +1138,7 @@ class Worker:
     def __init__(self, sources: list[Source], output: str, graphics: list[Graphic],
                  operator_token: str, preset: str = "veryfast", audio_fallback: str = SAFE_AUDIO,
                  assets: Path | None = None, destination: str = "", card_sub: str = DEFAULT_CARD_SUB,
-                 auto_card_s: int = 20, state_dir: Path | None = None, visuals: Path | None = None,
+                 auto_card_s: int = 20, auto_card_every_s: int = 0, state_dir: Path | None = None, visuals: Path | None = None,
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
                  portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
                  archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256,
@@ -1197,6 +1197,12 @@ class Worker:
         self.next_override: dict | None = None      # operator's own "next" (name, optional time), else the running order
         self._next_drawn = None
         self.auto_card_s = self.default_auto_card_s = auto_card_s
+        # Repeat the on-air artist's card every N s while they stay on air (0 = off, the default): an MTV-style
+        # locator, so a short clip of the stream still carries the artist's name. A hand-hidden card stays hidden
+        # for that artist until their next take or slot.
+        self.auto_card_every_s = self.default_auto_card_every_s = max(0, int(auto_card_every_s))
+        self._card_last: dict[str, float] = {}
+        self._card_muted: str | None = None
         self.package: dict | None = None
         self.graphics_log = collections.deque(maxlen=20)      # recent graphics changes, for Master Control
         self.sponsor_auth: dict | None = None                 # partner credit authorised by the portal now
@@ -1468,7 +1474,9 @@ class Worker:
                 if any(not v or len(v) > self.PACKAGE_LIMITS[k] or re.search(r"[<>]", v) for k, v in clean.items()):
                     raise ValueError("invalid text")
                 clean.update(id=str(pkg["id"])[:120], event=str(pkg.get("event", ""))[:64],
-                             auto_card_s=max(0, min(60, int(pkg.get("auto_card_s", self.default_auto_card_s)))))
+                             auto_card_s=max(0, min(60, int(pkg.get("auto_card_s", self.default_auto_card_s)))),
+                             auto_card_every_s=max(0, min(1800, int(pkg.get("auto_card_every_s",
+                                                                         self.default_auto_card_every_s)))))
             except (KeyError, TypeError, ValueError) as e:
                 log.warning("graphics package refused (%s); keeping the station default", e)
                 clean = None
@@ -1478,6 +1486,7 @@ class Worker:
         self.card_sub = clean["card_sub"] if clean else self.default_card_sub
         self.card_label = clean["card_label"] if clean else "Now playing"
         self.auto_card_s = clean["auto_card_s"] if clean else self.default_auto_card_s
+        self.auto_card_every_s = clean["auto_card_every_s"] if clean else self.default_auto_card_every_s
         log.info("graphics package %s (%s)", clean["id"] if clean else "station default", source)
         self.graphics_log.appendleft({"at": time.time(), "what": f"package {clean['id']}" if clean else "station default",
                                       "by": source})
@@ -1658,20 +1667,45 @@ class Worker:
             self._draw_card(cmd.source)
             self._save_artists()
         elif cmd.op is Op.GRAPHIC_ON and cmd.value.startswith("card:"):
+            self._card_last[cmd.value] = time.monotonic()
             for other in s.graphics:            # one artist card at a time
                 if other.startswith("card:") and other != cmd.value:
                     self.submit(self._sup(Op.GRAPHIC_OFF, None, "one card at a time", value=other))
             if cmd.origin is not Origin.SUPERVISOR:
                 self._auto_card = None          # shown by hand: stays until hidden by hand
+                self._card_muted = None
+        elif cmd.op is Op.GRAPHIC_OFF and (cmd.value or "").startswith("card:") and cmd.origin is not Origin.SUPERVISOR:
+            self._card_muted = cmd.value        # hidden by hand: no repeats for this artist until their next take
         elif (cmd.op in (Op.TAKE_SOURCE, Op.SELECT_VIDEO, Op.TAKE_PREVIEW) and cmd.origin is not Origin.SUPERVISOR
               and (cmd.op is not Op.TAKE_PREVIEW or cmd.value in ("av", "picture"))
               and self.auto_card_s > 0 and s.artist(cmd.source) and f"card:{cmd.source}" in self.graphics):
             gid = f"card:{cmd.source}"
+            self._card_muted = None
             self.submit(self._sup(Op.GRAPHIC_ON, None, "auto card on take", value=gid))
             shown = time.monotonic()
             self._auto_card = (gid, shown)
             GLib.timeout_add_seconds(self.auto_card_s, self._auto_hide, gid, shown)
         return False
+
+    def _card_repeat_tick(self):
+        """Show the on-air artist's card again every auto_card_every_s seconds (off at 0). Never while the output
+        is stopped, for a killed source, while any card is up, or after the operator hid it by hand."""
+        every, s = self.auto_card_every_s, self.engine.state
+        if every <= 0 or self.auto_card_s <= 0 or s.output is not Output.ON:
+            return
+        src = s.audio_bus
+        gid = f"card:{src}"
+        if (not src or gid not in self.graphics or not s.artist(src) or src in s.killed_sources
+                or gid == self._card_muted or any(g.startswith("card:") for g in s.graphics)):
+            return
+        now = time.monotonic()
+        last = self._card_last.setdefault(gid, now)      # first sight: count from now, the take showed it already
+        if now - last < every:
+            return
+        self._card_last[gid] = now
+        self.submit(self._sup(Op.GRAPHIC_ON, None, f"artist card repeat (every {every} s)", value=gid))
+        self._auto_card = (gid, now)
+        GLib.timeout_add_seconds(self.auto_card_s, self._auto_hide, gid, now)
 
     def _auto_hide(self, gid, shown):
         if self._auto_card == (gid, shown) and gid in self.engine.state.graphics:
@@ -2000,6 +2034,7 @@ class Worker:
             if a and s.audio_bus != SAFE_AUDIO and (not a.last_audio or now - a.last_audio > self.STALE_AUDIO_S + a.stale_grace):
                 self.submit(self._sup(Op.SELECT_AUDIO, self.audio_fallback, f"audio stale on {s.audio_bus}"))
         self._check_signal(now)
+        self._card_repeat_tick()
         self._timeline_tick()
         self._update_credit()
         self._sponsor_tick()
@@ -2066,6 +2101,7 @@ class Worker:
                         tl.held["music"] = ack.reason
                     elif music.get("name") and f"card:{src}" in self.graphics and self.auto_card_s > 0:
                         gid = f"card:{src}"
+                        self._card_muted = None
                         self.submit(self._sup(Op.GRAPHIC_ON, None, "artist card at the start of their slot", value=gid))
                         shown = time.monotonic()
                         self._auto_card = (gid, shown)
@@ -2209,6 +2245,7 @@ class Worker:
             "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on, "kind": g.kind, "source": g.source}
                          for g in self.graphics.values() if g.kind != "card" or self.engine.state.artist(g.source)],
             "auto_card_s": self.auto_card_s if self.cards_ok else 0,
+            "auto_card_every_s": self.auto_card_every_s if self.cards_ok else 0,
             "visuals": self._visual_status(),
             "archive": self.archive.status() if self.archive else None,
             "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
@@ -2221,7 +2258,8 @@ class Worker:
             "clean_picture": self.programme.clean,
             "next_set": {**(self._next_info() or {}), "manual": bool(self.next_override), "ready": self.programme.next_ready},
             "event_graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
-                         "auto_card_s": self.auto_card_s, "recent": list(self.graphics_log)[:8]},
+                         "auto_card_s": self.auto_card_s,
+                         "auto_card_every_s": self.auto_card_every_s, "recent": list(self.graphics_log)[:8]},
             "access": {"mode": "per-artist codes" if self.gate else "shared passphrase",
                        "portal": self.link.status() if self.link else None,
                        "connected": {k: v[:6] for k, v in self.gate.connected.items()} if self.gate else {},
@@ -2753,6 +2791,9 @@ def main(argv=None):
                    help="small line under the artist name on Now Playing cards")
     p.add_argument("--auto-card-seconds", type=int, default=int(os.environ.get("CLUB66_AUTO_CARD_SECONDS", "20")),
                    help="show the artist's card for this long when they are taken (0 = off)")
+    p.add_argument("--auto-card-every-seconds", type=int,
+                   default=int(os.environ.get("CLUB66_AUTO_CARD_EVERY_SECONDS", "0")),
+                   help="show the on-air artist's card again every N seconds while they stay on air (0 = off)")
     p.add_argument("--visuals", default=os.environ.get("CLUB66_VISUALS"),
                    help="visual library manifest (default: <assets>/visuals/library.json)")
     p.add_argument("--destination-id", default=os.environ.get("CLUB66_DESTINATION_ID"),
@@ -2844,7 +2885,8 @@ def main(argv=None):
                      "preset": args.preset, "bandwidth_test": os.environ.get("TWITCH_BANDWIDTH_TEST", "1") != "0",
                      "speaker_port": args.speaker_port or None}
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
-           card_sub=args.card_sub, auto_card_s=args.auto_card_seconds, state_dir=state_dir,
+           card_sub=args.card_sub, auto_card_s=args.auto_card_seconds,
+           auto_card_every_s=args.auto_card_every_seconds, state_dir=state_dir,
            visuals=visuals, destination_id=args.destination_id or destination_id(args.output),
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
            link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds),

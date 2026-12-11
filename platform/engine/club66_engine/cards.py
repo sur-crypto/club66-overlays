@@ -301,9 +301,9 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
         rows.append((label, lf, 12, 2.2, (*WHITE, 200), 12))
     rows.append((name, nf, name_px, tr_name, (*WHITE, 255), 10))
     if sub:
-        rows.append((sub, sf, 16, 2.0, (*WHITE, 215), 14))
-    if variant != "type":
-        rows.append((meta, mf, 12, 1.6, (*WHITE, 150), 0))
+        rows.append((sub, sf, 16, 2.0, (*WHITE, 215), 0))
+    # No date / live-or-recorded line (Director, 11 December): the card is label, name and the event's line only.
+    # The live dot stays only for live sets, so a recorded set never looks live.
     text_w = max(_tracked_width(t, f, tr) / S for t, f, _, tr, _, _ in rows)
     text_h = sum(sz + g for _, _, sz, _, _, g in rows)
     dot = 8 if variant != "type" else 0
