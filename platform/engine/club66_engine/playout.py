@@ -758,26 +758,27 @@ class Programme:
         now = self._running_time()
         with self._fade_lock:
             self._fade_in = None                           # a newer change supersedes a pending fade-in
+        # The opacity curve is always defined at every timestamp: the compositor applies it at the timestamp of the
+        # frame it is drawing, which can be earlier than "now", and an undefined span keeps a stale value.
         self._acs.unset_all()
         if instant:
-            self._acs.set(now, 1.0)
+            self._acs.set(0, 1.0)                          # opaque at every time
             self.vsel.set_property("active-pad", self.vpads[target])
             self._fading_to = None
             return
         half = self.fade_ms * Gst.MSECOND // 2
         self._fading_to = target
+        out_end = now + half
+        self._acs.set(0, 1.0)                              # opaque up to now (old source still being drawn)
         self._acs.set(now, 1.0)
-        self._acs.set(now + half, 0.0)                     # out...
+        self._acs.set(out_end, 0.0)                        # out..., then held at 0 (the last point holds)
 
         def switch():
             # Hold the layer transparent, switch, and start the fade-in at the timestamp of the new source's first
             # frame (seen leaving the selector), not at the switch: frames of the old source still on their way to
             # the compositor, and videorate's repeats of its last frame, are older and so are drawn at alpha 0.
-            t = self._running_time()
-            self._acs.unset_all()
-            self._acs.set(t, 0.0)
             with self._fade_lock:
-                self._fade_in = (target, half)
+                self._fade_in = (target, half, out_end)
             self.vsel.set_property("active-pad", self.vpads[target])
             # One-shot probe on the NEW source's own selector input, added after the switch: every buffer there now
             # is the new source's (a probe on the selector output could still catch the old source's last buffer).
@@ -796,10 +797,10 @@ class Programme:
         with self._fade_lock:
             if self._fade_in is None or self._fade_in[0] != target:
                 return                                     # already started, or superseded by a newer switch
-            half = self._fade_in[1]
+            half, out_end = self._fade_in[1], self._fade_in[2]
             self._fade_in = None
-        self._acs.unset_all()
-        self._acs.set(rt, 0.0)
+        rt = max(rt, out_end)                              # never before the fade-out has finished
+        self._acs.set(rt, 0.0)                             # added, not replacing: 0 from the fade-out's end to here
         self._acs.set(rt + half, 1.0)                      # ...and in on the new picture
         self._fading_to = None
 
