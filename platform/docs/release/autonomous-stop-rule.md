@@ -17,9 +17,8 @@ exposing themselves. For technical trouble, engineering's job is to keep the sho
 
 These are never triggers: taste, language, quality, editorial judgement.
 
-[DIRECTOR TO DECIDE: add a fourth trigger, a live artist's camera producing a severe flashing or strobe hazard of more
-than 3 flashes per second? Stop is not used for technical trouble, so without it this case would be handled only as a
-fault.]
+A live artist's camera flashing or strobing is not a trigger (Director, 11 December): engineering alerts the
+Director, and the Director decides.
 
 **Action, at once, without waiting for an answer.** The 15 s delay means the content has not reached viewers yet.
 1. **Kill** that artist's source. Their picture and sound go to the standby loop. The kill holds until the Director lifts it.

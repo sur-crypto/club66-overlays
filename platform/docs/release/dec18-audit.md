@@ -508,6 +508,6 @@ Her non-blocking notes are also folded in:
 - the tidy-up;
 - the sign-off line.
 
-Open for the Director: whether to add a live-artist strobe hazard (> 3 flashes/s) as a Section A trigger.
+Director, same night: a live-artist strobe hazard is NOT added as a Section A trigger; engineering alerts and the Director decides. The rule is complete and awaits his signature.
 
 **Status.** Not in force until the Director signs. Until then: alert only, and act only on the Director's word.
