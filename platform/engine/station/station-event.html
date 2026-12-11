@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+/* Station screens as an extension of the event's own flyer (TWO YEARS): CLUB66 set in bold type top-left, the event
+   title huge, heavy and left-aligned, one data line. Black, white, nothing else. Bottom-left kept clear for "Next set". */
+@font-face { font-family: "G"; font-weight: 800; src: local("Helvetica Neue Bold"), url("file:///usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"); }
+@font-face { font-family: "G"; font-weight: 700; src: local("Helvetica Neue Bold"), url("file:///usr/share/fonts/opentype/inter/Inter-Bold.otf"); }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; color: #fff; }
+.brand { position: absolute; left: 96px; top: 84px; font: 800 64px/1 G; letter-spacing: -0.035em; }
+.title { position: absolute; left: 90px; top: 250px; font: 800 300px/.86 G; letter-spacing: -0.045em; text-transform: uppercase; }
+.line { position: absolute; left: 96px; top: 560px; font: 700 52px/1.1 G; letter-spacing: -0.02em; text-transform: uppercase; }
+.line .dim { opacity: .55; }
+</style></head><body>
+<div class="brand">CLUB66</div>
+<div class="title" id="t">TWO YEARS</div>
+<div class="line" id="l"></div>
+<style>body.stack .title { top: 210px; font-size: 330px; line-height: .84; } body.stack .line { top: auto; bottom: 120px; } body.right .line { left: auto; right: 96px; text-align: right; }</style>
+<script>window.setScreen=({title,line,stack,right})=>{document.body.classList.toggle('right',!!right);const t=document.getElementById('t');if(stack){t.innerHTML=title.split(' ').join('<br>');}else{t.textContent=title;}document.getElementById('l').innerHTML=line;document.body.classList.toggle('stack',!!stack);};</script>
+<style>
+/* Motion (Director, 11 Dec: "I like motion"): each title line runs as a continuous band, one exact repeat per 14 s, so
+   every loop is seamless. Stacked: alternate directions. Slow enough to read on a phone; no flashing. */
+.band { position: absolute; left: 0; white-space: nowrap; will-change: transform; }
+.band span { display: inline-block; padding-right: .35em; }
+@keyframes runL { from { transform: translateX(0); } to { transform: translateX(var(--unit)); } }
+@keyframes runR { from { transform: translateX(var(--unit)); } to { transform: translateX(0); } }
+</style>
+<script>
+window.setMotion = (size) => {
+  if (size) { const t0 = document.getElementById('t'); t0.style.fontSize = size + 'px'; }
+  const t = document.getElementById('t');
+  const lines = t.innerHTML.split('<br>');
+  const top0 = t.offsetTop, lh = parseFloat(getComputedStyle(t).fontSize) * parseFloat(getComputedStyle(t).lineHeight) / parseFloat(getComputedStyle(t).fontSize);
+  const fs = parseFloat(getComputedStyle(t).fontSize);
+  const lineH = fs * (parseFloat(getComputedStyle(t).lineHeight) / fs || .86);
+  t.innerHTML = '';
+  lines.forEach((txt, i) => {
+    const b = document.createElement('div'); b.className = 'band';
+    b.style.top = (i * lineH) + 'px';
+    const one = document.createElement('span'); one.textContent = txt + ' \u2014'; b.appendChild(one);
+    t.appendChild(b);
+    const unit = one.getBoundingClientRect().width;
+    for (let k = 0; k < Math.ceil(2200 / unit) + 1; k++) b.appendChild(one.cloneNode(true));
+    b.style.setProperty('--unit', (-unit) + 'px');
+    b.style.left = '-' + (t.offsetLeft) + 'px';
+    b.style.animation = `${i % 2 ? 'runR' : 'runL'} 14s linear infinite`;
+  });
+  t.style.left = '0'; t.style.width = '100%'; t.style.height = (lines.length * lineH) + 'px';
+};
+</script>
+</body></html>
