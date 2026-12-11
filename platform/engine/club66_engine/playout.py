@@ -66,6 +66,7 @@ BUS_AUDIO = "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
 STATION_LOOP = "station:loop"
 SIGNAL = "visual:signal"
 SPEAKER_CHANNEL = "c66-speaker-feed"
+SMART_VJ = "visual:booth"
 DEFAULT_ASSETS = Path(__file__).resolve().parent.parent / "assets"
 CONSOLE_HTML = Path(__file__).resolve().parent / "console.html"
 # Checked at startup so a missing package fails with a clear message, not mid-pipeline.
@@ -363,6 +364,36 @@ def file_source(sid: str, path: str, kind: str = "file", label: str | None = Non
     return src
 
 
+class BoothSource(Source):
+    """Only the experimental booth shares a pipeline lifecycle lock with its renderer."""
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.pipeline_lock=threading.RLock()
+
+    def start(self,target=None):
+        with self.pipeline_lock:
+            self.last_video=0.0
+            super().start(target)
+            # Bound the nonblocking appsrc's internal queue, as well as the downstream queue.
+            src=self.pipeline.get_by_name("src")
+            src.set_property("max-buffers",2)
+            src.set_property("leaky-type",2)  # downstream: drop oldest
+
+    def stop(self):
+        with self.pipeline_lock:
+            super().stop()
+
+    def _restart(self):
+        with self.pipeline_lock:
+            return super()._restart()
+
+    def _on_message(self,bus,msg):
+        # Stale bus callbacks after stop/restart must not restart killed content.
+        with self.pipeline_lock:
+            if self.stopped or self.pipeline is None or bus!=self.pipeline.get_bus(): return
+            return super()._on_message(bus,msg)
+
+
 class RecordedSource(Source):
     """A recorded set: cued at its first frame, played once from the top when taken.
 
@@ -433,6 +464,14 @@ class RecordedSource(Source):
             return None
         ok, pos = self.pipeline.query_position(Gst.Format.TIME)
         return round(pos / Gst.SECOND, 1) if ok and pos >= 0 else None
+
+    def position_reading(self) -> tuple[float | None, float]:
+        """Unrounded play position (s) and the monotonic time it was read. Only the Smart VJ beat grid uses it."""
+        pipe = self.pipeline
+        if pipe is None or self.phase != "playing":
+            return None, time.monotonic()
+        ok, pos = pipe.query_position(Gst.Format.TIME)
+        return (pos / Gst.SECOND if ok and pos >= 0 else None), time.monotonic()
 
     def _on_message(self, bus, msg):
         if msg.type == Gst.MessageType.EOS:
@@ -534,12 +573,13 @@ class Programme:
 
     def __init__(self, vchannels: list[str], achannels: list[str], output: str,
                  graphics: list[Graphic], preset: str, safe_stream: bool = False,
-                 video_kbps: int = 4500, audio_kbps: int = 160):
+                 video_kbps: int = 4500, audio_kbps: int = 160, smart_vj: bool = False):
         from .loudness import Leveller
         self.leveller = Leveller()
         self.loudness_of = lambda channel: None     # set by the worker: measured (LUFS, peak) of a file input
         self._abus = None                           # audio bus the pipeline is set to (after any fade)
         self._fade_to = None
+        self.on_audio_transition = None       # opt-in staging analysis only
         self.frames = 0
         self.level_db: list[float] = []
         self.peak_db: list[float] = []
@@ -590,6 +630,16 @@ class Programme:
                 f"audiotestsrc is-live=true wave=silence ! {AUDIO_CAPS} ! audioconvert ! avenc_aac bitrate=96000 ! aacparse ! queue ! smux. "
                 f"flvmux name=smux streamable=true ! appsink name=safetap emit-signals=true sync=false max-buffers=0 drop=false "
                 ) if safe_stream else ""
+        vj_tap = ""
+        flash_branch = ""
+        if smart_vj:
+            from .vj_bridge import tap_description
+            vj_tap = tap_description()
+            # Output flash monitor (Smart VJ staging): the finished programme picture, graphics included, before the
+            # encoder and the safety delay; small, leaky, never holds the programme back.
+            flash_branch = ("pt. ! queue leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-time=0 ! videoscale ! "
+                            "videoconvert ! video/x-raw,format=RGB,width=96,height=52 ! "
+                            "appsink name=flashmon emit-signals=true sync=false max-buffers=2 drop=true ")
         desc = (
             f"input-selector name=vsel sync-streams=false cache-buffers=false ! "
             # skip-to-first: on each switch the selector passes on a new segment; without it videorate fills the gap from
@@ -605,11 +655,11 @@ class Programme:
             f"x264enc name=enc bitrate={video_kbps} speed-preset={preset} tune=zerolatency key-int-max={FPS * 2} "
             f"option-string=\"nal-hrd=cbr:vbv-maxrate={video_kbps}:vbv-bufsize={video_kbps}:scenecut=0\" ! "
             f"video/x-h264,profile=main ! h264parse ! queue ! mux. "
-            f"pt. ! {_jpeg_branch('pview', 5, 960, 540, 80)} "
+            f"pt. ! {_jpeg_branch('pview', 5, 960, 540, 80)} {flash_branch}"
             # Loudness: measured before the gain (prelevel), levelled by gain only (pgain), switches faded (pfade).
             f"input-selector name=asel sync-streams=false cache-buffers=false ! audioconvert ! audioresample ! "
             f"{AUDIO_CAPS} ! level name=prelevel interval=100000000 ! volume name=pgain ! volume name=pfade ! "
-            f"level name=meter interval=100000000 ! {speaker_tap}audioconvert ! avenc_aac bitrate={audio_kbps * 1000} ! "
+            f"level name=meter interval=100000000 ! {speaker_tap}{vj_tap}audioconvert ! avenc_aac bitrate={audio_kbps * 1000} ! "
             f"aacparse ! queue ! mux. "
             f"{speaker_branch}"
             f"flvmux name=mux streamable=true ! valve name=gate drop=false ! {sink} "
@@ -745,11 +795,15 @@ class Programme:
         in the silent moment. A stop or an emergency switch is immediate."""
         if bus == self._abus or bus == self._fade_to:
             return
+        if self.on_audio_transition:
+            self.on_audio_transition(bus,"starting")
         def switch():
             self.asel.set_property("active-pad", self.apads[bus])
             self._abus, self._fade_to = bus, None
             src_off = bus == SAFE_AUDIO
             self._set_gain(self.leveller.switch(bus, self.loudness_of(bus), off=src_off))
+            if self.on_audio_transition:
+                self.on_audio_transition(bus,"switched")
         if immediate or self._abus is None:
             self.pfade.set_property("volume", 1.0)
             return switch()
@@ -1210,7 +1264,13 @@ class Worker:
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
                  portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
                  archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256,
-                 extra_outputs: list[tuple[str, str, str]] = ()):
+                 extra_outputs: list[tuple[str, str, str]] = (), vj_clips=None):
+        self.vj = None
+        smart_vj = any(s.sid == SMART_VJ for s in sources)
+        if vj_clips is not None and (not smart_vj or archive_dir):
+            raise ValueError("clip composition requires private Smart VJ recording without separate archive")
+        if smart_vj and ("://" in output or extra_outputs or destination_id != "recording" or portal_url):
+            raise ValueError("Smart VJ staging supports local recording only, without portal or network outputs")
         self.player = VisualPlayer()
         sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
@@ -1298,7 +1358,19 @@ class Worker:
         self.engine = Engine(purge_buffer=self._purge, audit=self._audit)
         self.programme = Programme([s.video_channel for s in sources if s.has_video],
                                    [s.audio_channel for s in sources if s.has_audio], output, graphics, preset,
-                                   safe_stream=delay_s > 0, video_kbps=video_kbps, audio_kbps=audio_kbps)
+                                   safe_stream=delay_s > 0, video_kbps=video_kbps, audio_kbps=audio_kbps, smart_vj=smart_vj)
+        if smart_vj:
+            from .vj_bridge import Bridge
+            self._vj_grids = {}
+            self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid)
+            self.programme.on_audio_transition = self.vj.reset_audio
+            threading.Thread(target=self._load_vj_grids, name="vj-grids", daemon=True).start()
+            from .vj_flash import FlashGate
+            self._out_flash = FlashGate(fps=FPS)
+            self._out_flash_trips: list[dict] = []
+            self._out_flash_armed = True
+            self.vj.on_reset = lambda: self._alert("output_flash", False)
+            self.programme.pipeline.get_by_name("flashmon").connect("new-sample", self._on_output_frame)
         # File inputs (recorded sets, station clips) are measured once (EBU R128) so taking one sets its level at once.
         from .loudness import measure_in_background
         self._loudness: dict[str, tuple[float, float]] = {}
@@ -1675,9 +1747,85 @@ class Worker:
             log.critical("%s; exiting so the engine is restarted on the safe slate", reason)
             GLib.idle_add(self._loop.quit)
 
+    # -- Smart VJ beat grids (staging only)
+    # Shift of beat-grid takes (negative = earlier). The booth's picture reaches the programme about 118 ms after the
+    # sound of the same moment (NumPy renderer, 30 fps; measured in the encoded recording by
+    # tools/vj_grid_engine_check.py, 11 Dec: uncorrected 117.6-121.2 ms late; corrected median 14.4 ms, p95 21.9 ms).
+    # Re-measure on the show-size host and after any renderer change: --smart-vj-grid-offset-ms.
+    VJ_GRID_OFFSET_S = -0.118
+
+    def _load_vj_grids(self) -> None:
+        """Each recorded set's analysed beat grid (<mix>.beatgrid.json), if one was made from exactly that file."""
+        from .vj_grid import load_grid
+        for s in list(self.sources.values()):
+            if not isinstance(s, RecordedSource) or not s.has_audio:
+                continue
+            try:
+                g = load_grid(s.file_path)
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                log.warning("Smart VJ: beat grid for %s refused: %s", s.sid, e)
+                continue
+            if g is not None:
+                self._vj_grids[s.audio_channel] = (g, s)
+                log.info("Smart VJ: beat grid for %s, %d beats, %d bars", s.sid, len(g.beats), len(g.bars))
+        bus = self.programme._abus                    # a set already on air when its grid finished loading
+        if bus in self._vj_grids and self.vj is not None:
+            self.vj.booth.set_grid(self._vj_grid(bus))
+
+    # -- Smart VJ output flash monitor (staging only)
+    def _on_output_frame(self, sink):
+        import numpy as np
+        sample = sink.emit("pull-sample")
+        if sample is None:
+            return Gst.FlowReturn.OK
+        buf, caps = sample.get_buffer(), sample.get_caps().get_structure(0)
+        w, h = caps.get_value("width"), caps.get_value("height")
+        ok, info = buf.map(Gst.MapFlags.READ)
+        if not ok:
+            return Gst.FlowReturn.OK
+        try:
+            stride = len(info.data) // h
+            frame = np.frombuffer(info.data, np.uint8).reshape(h, stride)[:, :w * 3].reshape(h, w, 3)
+            reason = self._out_flash.check(frame, buf.pts / Gst.SECOND if buf.pts != Gst.CLOCK_TIME_NONE else None)
+        finally:
+            buf.unmap(info)
+        if reason and self._out_flash_armed:
+            self._out_flash_armed = False
+            GLib.idle_add(self._output_flash_trip, reason)
+        return Gst.FlowReturn.OK
+
+    def _output_flash_trip(self, reason: str):
+        """The finished programme broke the flash limit. Within the engine's own (non-privileged) powers: picture to
+        the station loop, the booth latched black until an operator resets it, what viewers have not yet seen
+        (the safety delay) replaced by the slate, and a critical alert. Music selection is not changed."""
+        msg = f"Output flash gate: {reason}"
+        self._out_flash_trips.append({"at": time.time(), "reason": reason, "video": self.engine.state.video_bus})
+        del self._out_flash_trips[:-20]
+        self._alert("output_flash", True, "output_flash", "critical", msg + "; picture to safe, held programme replaced")
+        if self.vj is not None:
+            self.vj.latch_fault(msg)
+            self.vj.booth.invalidate("Output flash gate", black=True)
+        s = self.engine.state
+        if s.video_bus not in (SAFE_VIDEO, STATION_LOOP):
+            self.submit(self._sup(Op.SELECT_VIDEO, STATION_LOOP if STATION_LOOP in self.by_channel else SAFE_VIDEO,
+                                  "output flash gate"))
+        if self.delay is not None:
+            r = self.delay.dump()
+            log.warning("output flash gate: replaced %.1f s of held programme", r["replaced_s"])
+        self._out_flash.reset()
+        self._out_flash_armed = True
+        return False
+
+    def _vj_grid(self, bus: str):
+        from .vj_grid import GridClock
+        hit = self._vj_grids.get(bus)
+        return GridClock(hit[0], hit[1].position_reading, offset_s=self.VJ_GRID_OFFSET_S) if hit else None
+
     # -- engine hooks
     def _purge(self, sid: str) -> None:
         src = self.by_channel.get(sid)
+        if self.vj is not None and sid == SMART_VJ:
+            self.vj.invalidate("Booth source killed")
         if src is not None and src.kind in ("live", "visual", "file"):
             src.stop()      # drops its pipeline, and with it any picture still buffered
 
@@ -1720,6 +1868,8 @@ class Worker:
                 self._timeline_generation += 1
                 self.timeline.applied = {"music": None, "visual": None}
                 self.timeline.confirmed = {"music": None, "visual": None}
+            if self.vj is not None and ack.accepted and not ack.duplicate and cmd.op is Op.STOP_ALL_OUTPUT:
+                self.vj.invalidate("Output stopped")
             if cmd.op in (Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE) and ack.accepted and not ack.duplicate and self.state_dir:
                 try:
                     tmp = self.state_dir / "killed.json.tmp"
@@ -2008,6 +2158,12 @@ class Worker:
 
     def _precheck(self, cmd: Command) -> str | None:
         """Refusals that depend on what this engine has loaded (sources, buses, graphics)."""
+        target = self.engine.state.preview if cmd.op is Op.TAKE_PREVIEW else cmd.source
+        if target == SMART_VJ and cmd.op in (Op.PREVIEW_SOURCE, Op.TAKE_PREVIEW, Op.SELECT_VIDEO):
+            if self.vj is None or not cmd.authorized or cmd.origin is not Origin.OPERATOR:
+                return "Smart VJ requires an authenticated staging operator"
+            if cmd.op is not Op.PREVIEW_SOURCE and (self.vj.booth.black or not self.vj.ready(time.monotonic())):
+                return "Smart VJ is black or not ready"
         if cmd.op is Op.PREVIEW_SOURCE:
             if cmd.source and (cmd.source not in self.sources or self.sources[cmd.source] is self.player):
                 return f"unknown source {cmd.source}"
@@ -2177,7 +2333,10 @@ class Worker:
         s = self.engine.state
         if s.output is Output.ON:
             v = self.by_channel.get(s.video_bus)
-            if v and s.video_bus != SAFE_VIDEO and (not v.last_video or now - v.last_video > self.STALE_VIDEO_S + v.stale_grace):
+            booth_fault = bool(self.vj and s.video_bus == SMART_VJ and self.vj.unhealthy(now))
+            if booth_fault:
+                self.vj.latch_fault("Renderer heartbeat or flow failure")
+            if v and s.video_bus != SAFE_VIDEO and (booth_fault or not v.last_video or now - v.last_video > self.STALE_VIDEO_S + v.stale_grace):
                 self.submit(self._sup(Op.SELECT_VIDEO, STATION_LOOP if STATION_LOOP in self.by_channel else SAFE_VIDEO,
                                       f"video stale on {s.video_bus}"))
             a = self.by_channel.get(s.audio_bus)
@@ -2408,6 +2567,8 @@ class Worker:
                         "suppressed": self.sponsor_suppressed},
             "card_style": self.card_style,
             "signal": self.signal_status(),
+            "smart_vj": ({**self.vj.status(), "output_flash": {**self._out_flash.status(), "trips_recent": self._out_flash_trips[-5:]}}
+                         if self.vj else None),
             "clean_picture": self.programme.clean,
             "next_set": {**(self._next_info() or {}), "manual": bool(self.next_override), "ready": self.programme.next_ready},
             "event_graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
@@ -2534,6 +2695,8 @@ class Worker:
 
     def run(self, port: int):
         for s in self.sources.values():
+            if s.sid == SMART_VJ and s.sid in self.engine.state.killed_sources:
+                continue
             s.start()
         self.programme.start()
         self._sync()
@@ -2546,6 +2709,10 @@ class Worker:
             self.SPEAKER.start()
         if self.signal is not None and os.environ.get("CLUB66_SIGNAL_DRIVER", "1") != "0":
             self.signal.start()
+        if self.vj is not None:
+            if self.engine.state.output is Output.STOPPED_LATCHED or SMART_VJ in self.engine.state.killed_sources:
+                self.vj.booth.invalidate("Engine safety latch", black=True)
+            self.vj.start()
         if self.state_dir and (self.state_dir / "clean-picture").exists():
             self.programme.clean = True
             self.programme.apply(self.engine.state)
@@ -2566,6 +2733,8 @@ class Worker:
             loop.run()
         finally:
             server.shutdown()
+            if self.vj is not None:
+                self.vj.stop()
             self.programme.stop()
             if isinstance(self.out, FileOutput):
                 self.out.close()
@@ -2636,6 +2805,14 @@ def _handler(worker: Worker):
                 boot = json.dumps({"token": worker.operator_token})
                 html = CONSOLE_HTML.read_text().replace("__C66_BOOT__", boot)
                 return self._raw(200, html.encode(), "text/html; charset=utf-8")
+            if path == "/visual-booth" and worker.vj is not None:
+                # Same private loopback / authenticated SSH trust boundary as Master Control.
+                boot = json.dumps({"token": worker.operator_token}).replace("<", "\\u003c")
+                html = (Path(__file__).resolve().parent / "vj_engine.html").read_text().replace("__C66_BOOT__", boot)
+                return self._raw(200, html.encode(), "text/html; charset=utf-8")
+            if path in ("/vj/preview.jpg", "/vj/composite.jpg") and worker.vj is not None:
+                jpg = worker.vj.jpeg("preview" if "preview" in path else "programme")
+                return self._raw(200, jpg, "image/jpeg") if jpg is not None else self._send(503, {"error":"preview busy"})
             if path == "/multiview":
                 # Second screen: view only (no controls, no token), same confirmed state and pictures as the console.
                 return self._raw(200, (Path(__file__).resolve().parent / "multiview.html").read_bytes(), "text/html; charset=utf-8")
@@ -2694,6 +2871,50 @@ def _handler(worker: Worker):
             self._send(404, {"error": "not found"})
 
         def do_POST(self):
+            if self.path == "/vj/command":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                if worker.vj is None:
+                    return self._send(404, {"error": "Smart VJ not enabled"})
+                body = {}
+                try:
+                    n = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < n <= 12000:
+                        raise ValueError("invalid body size")
+                    parsed = json.loads(self.rfile.read(n))
+                    if not isinstance(parsed, dict):
+                        raise ValueError("object required")
+                    body = parsed
+                    malformed = None
+                except (ValueError, TypeError, OverflowError) as e:
+                    malformed = str(e)[:180]
+                with worker.lock:
+                    st = worker.engine.state
+                    def allowed(op):
+                        if op in ("take", "reset_black") and (st.output is Output.STOPPED_LATCHED or SMART_VJ in st.killed_sources):
+                            return "engine safety latch: resume or reauthorize first"
+                        return None
+                    if malformed is None:
+                        code, result = worker.vj.execute(body,allowed)
+                    else:
+                        current = worker.vj.status()
+                        code, result = 400, {"accepted":False,"duplicate":False,"error":malformed,
+                                             "state":current,"revision_before":current["revision"],
+                                             "revision_after":current["revision"]}
+                    # Never log tokens or raw request bodies; bounded audit is shared with Master Control.
+                    op = str(body.get("op","invalid"))[:40]
+                    request_id = body.get("request_id")
+                    entry = {"at":time.time(),"op":"smart_vj:"+op,"origin":"operator","actor":"console",
+                             "source":SMART_VJ,"accepted":result["accepted"],"reason":result["error"],
+                             "duplicate":result["duplicate"],"request_id":request_id[:96] if isinstance(request_id,str) else None,
+                             "version_before":st.version,"version_after":worker.engine.state.version,
+                             "booth_revision_before":result["revision_before"],"booth_revision_after":result["revision_after"]}
+                    worker.audit.append(entry)
+                    del worker.audit[:-500]
+                    if result["accepted"] and not result["duplicate"] and worker.archive is not None and worker.archive.on:
+                        worker.archive.event({"event":"smart_vj:"+op,"source":SMART_VJ,
+                                              "booth_revision":result["revision_after"],"audio":st.audio_bus,"video":st.video_bus})
+                return self._send(code,result)
             if self.path == "/shutdown":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
@@ -2933,6 +3154,12 @@ def main(argv=None):
     p.add_argument("--station-loop", help="file to use as station:loop instead of the asset")
     p.add_argument("--overlay", help="transparent 1920x1080 PNG always shown over programme video")
     p.add_argument("--port", type=int, default=8700)
+    p.add_argument("--smart-vj", action="store_true", help="experimental Visual Booth, private local recording only")
+    p.add_argument("--smart-vj-library", help="dedicated approved local compositing manifest, private staging only")
+    p.add_argument("--smart-vj-clip", action="append", default=[], help="explicit eligible asset ID, up to three")
+    p.add_argument("--smart-vj-grid-offset-ms", type=float, default=None,
+                   help="Smart VJ: shift beat-grid takes by this many ms (negative = earlier); default -118, "
+                        "measured with tools/vj_grid_engine_check.py")
     p.add_argument("--preset", default="veryfast", help="x264 speed preset")
     p.add_argument("--video-kbps", type=int, default=int(os.environ.get("CLUB66_VIDEO_KBPS", "4500")),
                    help="programme video bitrate, CBR (Twitch allows up to 6000)")
@@ -2984,7 +3211,13 @@ def main(argv=None):
     p.add_argument("--extra-output-label", action="append", default=[], metavar="LABEL",
                    help="label for CLUB66_OUTPUT_2, _3 (default from the address, e.g. Mixcloud)")
     args = p.parse_args(argv)
+    if args.smart_vj and ("://" in args.output or extra_outputs(args.extra_output_label) or args.portal_url or args.destination_id not in (None, "recording")):
+        p.error("--smart-vj requires local file output, recording rights and no portal or extra output")
 
+    if bool(args.smart_vj_library)!=bool(args.smart_vj_clip) or ((args.smart_vj_library or args.smart_vj_clip) and not args.smart_vj):
+        p.error("--smart-vj-library and --smart-vj-clip require each other and --smart-vj")
+    if args.smart_vj_clip and args.archive_dir:
+        p.error("Smart VJ clip composition requires local recording without a separate archive")
     token = os.environ.get("CLUB66_OPERATOR_TOKEN")
     if not token:
         raise SystemExit("set CLUB66_OPERATOR_TOKEN")
@@ -3015,6 +3248,11 @@ def main(argv=None):
         sig = Source(SIGNAL, signal_description(_sinks(SIGNAL)[0]), "signal", "Chromatic Signal")
         sig.has_audio = False
         sources.append(sig)
+    if args.smart_vj:
+        from .signal import signal_description
+        booth = BoothSource(SMART_VJ, signal_description(_sinks(SMART_VJ)[0]), "visual", "Visual Booth (staging)")
+        booth.has_audio = False
+        sources.append(booth)
     for spec in args.file:
         name, path = spec.split("=", 1)
         sources.append(RecordedSource(f"file:{name}", path, f"Recorded \u00b7 {name}"))
@@ -3024,7 +3262,22 @@ def main(argv=None):
                    "Twitch" if args.output.startswith("rtmp") else "Recording")
     state_dir = Path(args.state_dir) if args.state_dir and os.access(args.state_dir, os.W_OK) else None
     visuals = Path(args.visuals) if args.visuals else (assets / "visuals" / "library.json" if assets else None)
+    vj_clips=None
+    if args.smart_vj_clip:
+        from .vj_media import ClipBank
+        try:
+            vj_clips=ClipBank(args.smart_vj_library,args.smart_vj_clip,"recording",strict=True)
+            # Attribution accompanies the local recording, including all potential layers.
+            sidecar=Path(str(args.output)+".vj-credits.json")
+            with sidecar.open("x") as stream:
+                json.dump({"mode":"private recording only","selected_clips":vj_clips.credit_records},stream,indent=2)
+        except (ValueError,RuntimeError,OSError,KeyError,TypeError) as e:
+            p.error("Smart VJ staging clips refused: "+str(e))
     Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
+    if args.smart_vj and args.smart_vj_grid_offset_ms is not None:
+        if not -500 <= args.smart_vj_grid_offset_ms <= 500:
+            p.error("--smart-vj-grid-offset-ms must be within ±500")
+        Worker.VJ_GRID_OFFSET_S = args.smart_vj_grid_offset_ms / 1000
     Programme.FADE_MS = max(0, min(3000, args.fade_ms))
     Programme.CARD_MOTION_MS = max(0, min(1500, args.card_motion_ms))
     speaker = None
@@ -3052,7 +3305,7 @@ def main(argv=None):
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
            link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds),
            archive_dir=Path(args.archive_dir) if args.archive_dir else None,
-           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps, extra_outputs=extra_outputs(args.extra_output_label)).run(args.port)
+           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps, extra_outputs=extra_outputs(args.extra_output_label), vj_clips=vj_clips).run(args.port)
 
 
 def extra_outputs(labels=()) -> list[tuple[str, str, str]]:

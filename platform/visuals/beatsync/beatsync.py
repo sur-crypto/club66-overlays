@@ -45,7 +45,7 @@ def analyse(audio: str, seconds: float | None = None) -> dict:
     # Beats from the low end (kick and bass), so the grid locks to the kick rather than to off-beat hi-hats.
     onset = librosa.onset.onset_strength(y=y, sr=sr, n_mels=24, fmax=220)
     tempo, beat_frames = librosa.beat.beat_track(onset_envelope=onset, sr=sr, units="frames")
-    raw = librosa.frames_to_time(beat_frames, sr=sr).tolist()
+    raw = refine(librosa.frames_to_time(beat_frames, sr=sr).tolist(), y, sr)
     if len(raw) < BEATS_PER_BAR * 2:
         raise SystemExit(f"{audio}: no usable beat found (tempo {float(np.atleast_1d(tempo)[0]):.1f})")
     beats = fill_grid(raw, duration)
@@ -78,6 +78,42 @@ def analyse(audio: str, seconds: float | None = None) -> dict:
             "beats": [round(b, 4) for b in beats], "beats_detected": len(raw), "downbeat_phase": phase,
             "bars": [round(b, 4) for b in bars], "bar_energy": [round(e, 3) for e in norm],
             "section_bars": section_bars}
+
+
+def refine(raw: list[float], y, sr: int, window: float = 0.06) -> list[float]:
+    """Snap each tracked beat to the kick's actual onset. The tracker works in 23 ms frames and favours one steady
+    period, so on a mix its beats drift by up to a frame or two from the kick. Here: the low end only (below 200 Hz,
+    zero-phase filter, so no delay), its loudness every 2.9 ms, and the steepest rise within 60 ms of each beat. A beat
+    with no clear rise near it (a breakdown, a beatless intro) keeps the tracker's time."""
+    import librosa
+    import numpy as np
+    from scipy.signal import butter, sosfiltfilt
+    low = sosfiltfilt(butter(4, 200, "low", fs=sr, output="sos"), y)
+    hop = 64
+    env = librosa.feature.rms(y=low, frame_length=256, hop_length=hop, center=True)[0]
+    rise = np.maximum(0.0, np.diff(env, prepend=env[0]))
+    t = librosa.frames_to_time(np.arange(len(rise)), sr=sr, hop_length=hop)
+    floor = float(np.median(rise[rise > 0])) if (rise > 0).any() else 0.0
+    out: list[float] = []
+    sure: list[bool] = []
+    for b in raw:
+        hit = False
+        m = np.flatnonzero(np.abs(t - b) <= window)
+        if len(m):
+            k = int(m[np.argmax(rise[m])])
+            if rise[k] > 4 * floor and (not out or t[k] - out[-1] > 0.15):
+                b, hit = float(t[k]), True
+        if not out or b - out[-1] > 0.15:
+            out.append(b)
+            sure.append(hit)
+    # Between two confirmed kicks, unconfirmed beats (a breakdown) are spaced evenly: the tracker's own spacing there
+    # follows its rounded tempo and drifts by several ms a beat.
+    known = [i for i, ok in enumerate(sure) if ok]
+    for a, b in zip(known, known[1:]):
+        if b - a > 1:
+            for i in range(a + 1, b):
+                out[i] = out[a] + (out[b] - out[a]) * (i - a) / (b - a)
+    return out
 
 
 def fill_grid(raw: list[float], duration: float) -> list[float]:
@@ -224,7 +260,28 @@ def render(segments: list[dict], clips: dict, audio: str, out: str, seconds: flo
     return loud
 
 
+def write_grid(audio: str, engine: str) -> dict:
+    """The Smart VJ beat grid for one mix: <mix>.beatgrid.json, made from the whole file (no excerpt)."""
+    sys.path.insert(0, engine)
+    from club66_engine.vj_grid import Grid, make_grid, sidecar_for
+    grid = make_grid(analyse(audio), audio)
+    Grid.from_dict(grid)                           # the engine must accept it
+    sidecar_for(audio).write_text(json.dumps(grid))
+    return grid
+
+
 def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] == "grid":
+        # beatsync.py grid MIX [MIX ...]: beat grids only (for the live VJ console), no render
+        gp = argparse.ArgumentParser(prog="beatsync.py grid")
+        gp.add_argument("cmd"); gp.add_argument("mixes", nargs="+")
+        gp.add_argument("--engine", default=str(Path(__file__).resolve().parents[2] / "engine"))
+        ga = gp.parse_args()
+        for mix in ga.mixes:
+            g = write_grid(mix, ga.engine)
+            print(f"{mix}.beatgrid.json: {g['tempo_bpm']} BPM, {len(g['beats'])} beats, {len(g['bars'])} bars, "
+                  f"sections at bars {g['section_bars']}, sha256 {g['source']['sha256'][:12]}")
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument("audio"); ap.add_argument("out")
     ap.add_argument("--clips", required=True); ap.add_argument("--looks", default="")

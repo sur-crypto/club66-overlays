@@ -158,13 +158,46 @@ try:
     check("a VJ input cannot be taken as sound and picture", not r.get("accepted") and "picture only" in r.get("reason", ""), r)
     r = command("select_audio", "live/vj-a")
     check("nor as the sound", not r.get("accepted"), r.get("reason"))
-    command("select_video", "live/vj-a")
+    take = command("select_video", "live/vj-a")
+    check("VJ picture selection accepted", take.get("accepted") is True, take.get("reason", ""))
     e = wait(lambda: (x := get(E + "/state"))["visual_credit"] == "Lumen" and x, 6)
     check("VJ picture over the artist's sound, and the card credits the VJ",
           e and (e["engine"]["video_bus"], e["engine"]["audio_bus"]) == ("live/vj-a", "live/artist-a"), e and e["engine"]["video_bus"])
     vgr = lambda: get(f"http://127.0.0.1:{PORTAL}/me/registrations/{vj}/live/status", {"Cookie": f"c66_s={vj_session}"})
-    g = wait(lambda: (x := vgr())["on_air"] and x, 8)
-    check("VJ green room shows their picture on air", g and g["receiving"] and not g["audio_ok"], g)
+
+    # Keep the original first-on-air assertion: do not wait past a bad snapshot to make CI green.
+    # On failure, record bounded, credential-free observations from both status surfaces.
+    trace = []
+    trace_start = time.monotonic()
+    def portal_sample():
+        x = vgr()
+        trace.append({"elapsed_s": round(time.monotonic() - trace_start, 3),
+                      **{k: x.get(k) for k in ("connected", "receiving", "on_air", "audio_ok", "video", "srt")}})
+        return x
+    def engine_sample(state):
+        if not state:
+            return None
+        src = state.get("sources", {}).get("live/vj-a", {})
+        eng_state = state.get("engine", {})
+        return {"elapsed_s": round(time.monotonic() - trace_start, 3),
+                "source": {k: src.get(k) for k in ("video_age_s", "audio_age_s", "video", "srt", "running", "restarts")},
+                "video_bus": eng_state.get("video_bus"), "audio_bus": eng_state.get("audio_bus"),
+                "output": eng_state.get("output"), "sender_exit": vjenc.poll()}
+    g = wait(lambda: (x := portal_sample())["on_air"] and x, 8)
+    vj_green_ok = g and g["receiving"] and not g["audio_ok"]
+    check("VJ green room shows their picture on air", vj_green_ok, g)
+    if not vj_green_ok:
+        print("VJ_GREEN_TRACE initial_engine", json.dumps(engine_sample(e)), flush=True)
+        print("VJ_GREEN_TRACE portal_before_failure", json.dumps(trace), flush=True)
+        # Observe recovery or continued loss without changing the failed result.
+        for _ in range(8):
+            try:
+                portal_sample()
+                print("VJ_GREEN_TRACE paired", json.dumps({"portal": trace[-1],
+                      "engine": engine_sample(get(E + "/state"))}), flush=True)
+            except (OSError, ValueError) as exc:
+                print("VJ_GREEN_TRACE observation_error", type(exc).__name__, flush=True)
+            time.sleep(0.5)
     command("select_video", "live/artist-a")
     check("credit cleared when the artist's camera is back", wait(lambda: get(E + "/state")["visual_credit"] is None, 6))
     vjenc.kill(); vjenc.wait()
