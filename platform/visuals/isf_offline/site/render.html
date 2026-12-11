@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; media-src 'self'; img-src 'self' data: blob:; connect-src 'self'">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style></head><body>
+<video id="v" muted playsinline preload="auto" style="display:none"></video>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+// Virtual clock: the renderer reads Date.now(); offline it must advance exactly one frame per draw.
+let VCLOCK=1700000000000; const _now=Date.now; Date.now=()=>VCLOCK;
+</script>
+<script src="isf.js"></script>
+<script>
+// Chain of pinned VIDVOX ISF effects, each in its own WebGL canvas; the last one is #c.
+// query: src=<video>&chain=[["Chromatic Aberration.fs",{"amount":0.03}],["Circular Feedback Mask.fs",{...}]]
+// Optional slow modulation (no audio coupling): mod=[[stepIndex,"param",min,max,periodSeconds]]
+const P=new URLSearchParams(location.search), v=document.getElementById('v'); v.src=P.get('src');
+const chain=JSON.parse(P.get('chain')||'[]'), mods=JSON.parse(P.get('mod')||'[]');
+const W=1280,H=720; let steps=[], t=0;
+window.ready=(async()=>{
+  await new Promise(r=>v.readyState>=2?r():v.addEventListener('loadeddata',r,{once:true}));
+  for(let i=0;i<chain.length;i++){
+    const cv=i===chain.length-1?document.getElementById('c'):Object.assign(document.createElement('canvas'),{width:W,height:H});
+    const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,alpha:false,premultipliedAlpha:false});
+    const r=new interactiveShaderFormat.Renderer(gl);
+    r.loadSource(await (await fetch(encodeURIComponent(chain[i][0]))).text());
+    if(!r.valid) throw new Error('shader invalid: '+chain[i][0]+' '+JSON.stringify(r.errorLine||r.error||''));
+    for(const [k,val] of Object.entries(chain[i][1]||{})) r.setValue(k,val);
+    steps.push({r,cv});
+  }
+  return v.duration;
+})();
+window.frameAt=async s=>{
+  await new Promise(r=>{v.addEventListener('seeked',r,{once:true}); v.currentTime=s;});
+  VCLOCK+=1000/30; t=s;
+  for(const [i,name,lo,hi,per] of mods) steps[i].r.setValue(name, lo+(hi-lo)*(0.5-0.5*Math.cos(2*Math.PI*s/per)));
+  let input=v;
+  for(const st of steps){ st.r.setValue('inputImage',input); st.r.draw(st.cv); input=st.cv; }
+};
+</script></body></html>
