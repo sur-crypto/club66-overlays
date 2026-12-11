@@ -26,16 +26,20 @@ entirely the Director's call. **Stop** is used only if Kill and Dump fail to con
 
 ## B. Technical trouble: keep the programme running
 
-The engine already handles most faults on its own: a frozen or lost picture goes to the standby loop, lost sound goes
-to the safe sound, and Twitch gets bounded reconnects. Engineering alerts Eron for every fault. If he has not answered
-within **2 minutes** and the fault is still there, engineering may do only these routine recovery steps:
+The engine already handles most faults on its own: a frozen or lost picture goes to the standby loop, lost sound
+goes to the safe sound, and Twitch gets bounded reconnects. Engineering alerts Eron for every fault, then, if the fault
+is still there, may do only these routine recovery steps. The wait depends on the fault (Director, 11 December: two
+minutes is too long; viewers leave after about 30 s of dead air):
 
-| Fault | Recovery engineering may do |
-|---|---|
-| Twitch reconnects exhausted (the engine is waiting for an operator) | **Reconnect** |
-| Picture dead or frozen and the engine has not fallen back | Put the **standby loop** on air |
-| Sound dead or silent and the engine has not fallen back | Put the **safe sound** on air |
-| Engine crashed | Confirm systemd restarted it; if not, **start the service**. The engine comes back Stopped, and nothing is resumed. |
+| Fault | Recovery engineering may do | Wait for an answer |
+|---|---|---|
+| Twitch reconnects exhausted (engine waiting for an operator; the stream has already been down about 3 min) | **Reconnect** | none |
+| Engine crashed and systemd did not restart it | **Start the service** (it comes back Stopped; nothing is resumed) | none |
+| Picture dead or frozen and the engine has not fallen back | **Standby loop** on air | 30 s |
+| Sound dead or silent and the engine has not fallen back | **Safe sound** on air | 30 s |
+
+Engineering's own reaction time is about 30–60 s after the fault starts: show-watch checks every 30 s, and each
+action takes a few seconds. The engineering chat is the Director's fastest line to engineering.
 
 Never, without the Director's word:
 - Resume after a Stop;
@@ -65,6 +69,6 @@ privately and never written in these documents.
 
 The same goes to the Director in the chat at once, and into the show report.
 
-## D. Open questions for the Director
+## D. Settled
 
-1. Is the 2-minute wait in B right?
+Waits in B: none for Reconnect and service start; 30 s for the standby loop and safe sound (Director, 11 Dec).
