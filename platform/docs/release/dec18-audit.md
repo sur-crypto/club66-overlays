@@ -692,3 +692,12 @@ is requested of the Director (see above).
 - **Line without halo:** aligned for post-freeze review.
 - **Line scrim 180:** rejected as a default (8/28 below 4.5:1, DD §08).
 - **Card motion:** held for post-freeze review. The cuts in protective states and `--card-motion-ms 0` satisfy DD §08.
+
+**Director authorization (11 December, written, engineering session), verbatim:** "I APPROVE THE PACKAGE. I OK WITH
+DESIGN CHAGES ITS FOR YOUR TWO AND THE TEA TO REVIEW TODAY"
+
+- Recorded as authorization of candidate **157fbc294138c7235412292fbcfce5d56bfcdbab** (E-1 fix and TWO YEARS
+  station screens / neutral card line) for the merge already made, the deploy, the 13:00 rehearsal and tonight's
+  8-hour soak, all on that exact commit.
+- This is the Director's choice over Sophia's fix-only recommendation. The design content (station screens, Starting
+  soon date line bottom right, card line) is reviewed today by engineering and the team (Sophia).
