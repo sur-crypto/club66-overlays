@@ -701,3 +701,32 @@ DESIGN CHAGES ITS FOR YOUR TWO AND THE TEA TO REVIEW TODAY"
   8-hour soak, all on that exact commit.
 - This is the Director's choice over Sophia's fix-only recommendation. The design content (station screens, Starting
   soon date line bottom right, card line) is reviewed today by engineering and the team (Sophia).
+
+## 27. Sophia Weiss: design clearance for candidate 157fbc2 — 11 December
+
+She logged the Director's authorization (§26) and pinned candidate 157fbc294138c7235412292fbcfce5d56bfcdbab.
+
+| Item | Ruling |
+|---|---|
+| TWO YEARS station screens | **Cleared for today's run.** Built from the approved flyer and the event record; photosafe 0.0 / 0.14 / 0.0 |
+| Default card line `club66.tv` | **Cleared.** Removes the stale "Club66 · Friday Sessions" series copy |
+| Starting soon date line, bottom right | **Cleared; verify on air.** Confirm in sizing or at 13:00 that it stays inside 16:9 title-safe and collides with no other corner element |
+| Scope boundary | **Confirmed.** 2.0 cards, card motion, Up next, card repeat and Glass stay out of this candidate |
+
+The preflight process-table check and the manual check of the active run are noted. All earlier conditions (§26) hold
+on 157fbc2.
+
+**Engineering measurement for the date-line check (built asset):**
+- The line spans x 1272–1822, y 911–950. Title-safe (90 %) is x 96–1824, y 54–1026: inside, with 2 px to spare on
+  the right.
+- The CLUB66 corner logo (x 1784–1884, y 945–1052) would graze the line's end, but the engine hides every graphic on
+  `station:` buses (`over_programme`). The candidate's code is unchanged in this respect.
+- To be confirmed on a frame from the server output.
+
+**Server status:** 157fbc2 deployed; portal and engine verified on it (fade 600 ms, delay 15 s, bandwidth test, 30 fps,
+second destination off). Precursor checks started 16:12Z; the 30-minute sizing follows.
+
+**Status owed to Sophia after sizing:**
+1. Sizing result (13/13) and peak `programme.picture_lag_s`.
+2. Visual sign-off on the fade-600 transitions and on the Starting soon / `club66.tv` framing.
+3. Spend projection against the 50 USD ceiling before tonight's 8-hour soak.
