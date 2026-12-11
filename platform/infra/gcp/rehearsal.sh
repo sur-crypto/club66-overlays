@@ -30,7 +30,10 @@
 # Nothing here transmits publicly: checks and the soak stream to local receivers on the server; the deployed engine
 # runs with Twitch in bandwidth-test mode. Logs, state and evidence: ~/c66-rehearsal/.
 set -euo pipefail
-SHA=e4073fe21567756a3a3b32401c9360fa418b8069           # the authorized release candidate (full SHA, never a branch)
+SHA="${CANDIDATE:-e4073fe21567756a3a3b32401c9360fa418b8069}"   # the authorized candidate (full SHA, never a branch)
+[[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "STOP: CANDIDATE must be a full 40-character commit ID"; exit 1; }
+FADE_MS="${FADE_MS:-0}"                                 # picture fades for the rehearsal (D-04: 600 once accepted)
+SECOND_DEST="${SECOND_DEST:-}"                          # mixcloud (D-08); it always starts switched OFF
 PROJECT="${PROJECT:-club66-broadcast-28540}"; ZONE="${ZONE:-us-west1-b}"; REGION="${ZONE%-*}"
 ENGINE=club66-engine; SYNC=club66-sync
 BUDGET_USD=50; SHOW_DATE=2026-12-18     # Director: $50 per show, from that show's authorization
@@ -233,19 +236,19 @@ step_resize() {
 
 # ---------------------------------------------------------------- 5. settings
 step_settings() {
-  say "5. Rehearsal settings (bandwidth test, fades off, Twitch only, delay ${DELAY_S} s)"
+  say "5. Rehearsal settings (bandwidth test, fades ${FADE_MS} ms, second destination ${SECOND_DEST:-none} (off), delay ${DELAY_S} s)"
   local out
-  out=$(onsh $ENGINE "DELAY_S=$DELAY_S" <<'EOF'
+  out=$(onsh $ENGINE "DELAY_S=$DELAY_S FADE_MS=$FADE_MS SECOND_DEST=$SECOND_DEST" <<'EOF'
 set -euo pipefail
 exec 2>&1; trap 'echo "  failed on the server: $BASH_COMMAND (line $LINENO)"' ERR
 f=/etc/club66/engine.env
 [ -f $f.pre-rehearsal ] || cp -p $f $f.pre-rehearsal
 setv() { if grep -q "^$1=" $f; then sed -i "s|^$1=.*|$1=$2|" $f; else echo "$1=$2" >> $f; fi; }
-setv TWITCH_BANDWIDTH_TEST 1; setv SECOND_DESTINATION ""; setv CLUB66_FADE_MS 0; setv CLUB66_DELAY_SECONDS "$DELAY_S"
-for kv in TWITCH_BANDWIDTH_TEST=1 SECOND_DESTINATION= CLUB66_FADE_MS=0 "CLUB66_DELAY_SECONDS=$DELAY_S"; do
+setv TWITCH_BANDWIDTH_TEST 1; setv SECOND_DESTINATION "$SECOND_DEST"; setv CLUB66_FADE_MS "$FADE_MS"; setv CLUB66_DELAY_SECONDS "$DELAY_S"
+for kv in TWITCH_BANDWIDTH_TEST=1 "SECOND_DESTINATION=$SECOND_DEST" "CLUB66_FADE_MS=$FADE_MS" "CLUB66_DELAY_SECONDS=$DELAY_S"; do
   grep -qx "$kv" $f || { echo "  setting $kv NOT applied"; exit 1; }
 done
-echo "  settings: TWITCH_BANDWIDTH_TEST=1 SECOND_DESTINATION=(none) CLUB66_FADE_MS=0 CLUB66_DELAY_SECONDS=$DELAY_S (previous file kept: $f.pre-rehearsal)"
+echo "  settings: TWITCH_BANDWIDTH_TEST=1 SECOND_DESTINATION=${SECOND_DEST:-(none)} (starts OFF) CLUB66_FADE_MS=$FADE_MS CLUB66_DELAY_SECONDS=$DELAY_S (previous file kept: $f.pre-rehearsal)"
 EOF
 ) || { echo "$out"; die "rehearsal settings could not be applied"; }
   echo "$out" | tee -a "$SUM"
@@ -257,14 +260,14 @@ verify_engine() {   # running revision and effective configuration of the engine
   on $ENGINE "c66 state" | python3 -c '
 import json, sys
 sha, delay = sys.argv[1], int(sys.argv[2]); d = json.load(sys.stdin); c = d.get("config") or {}; e, p = d["engine"], d["programme"]
-want = {"revision": sha, "fade_ms": 0, "bandwidth_test": True, "delay_s": delay, "video_kbps": 4500, "audio_kbps": 256, "srt_latency_ms": 1500}
+want = {"revision": sha, "fade_ms": int(sys.argv[3]), "bandwidth_test": True, "delay_s": delay, "video_kbps": 4500, "audio_kbps": 256, "srt_latency_ms": 1500}
 bad = [f"{k}={c.get(k)!r} (want {v!r})" for k, v in want.items() if c.get(k) != v]
 dest = p.get("destination")
 if dest and "bandwidth" not in str(dest).lower():
     bad.append(f"destination {dest!r} is not the bandwidth test")
 rev, fade, dl, bw, out, fps = c.get("revision"), c.get("fade_ms"), c.get("delay_s"), c.get("bandwidth_test"), e.get("output"), p.get("fps")
 print(f"  engine running: revision {rev}, fade {fade} ms, delay {dl} s, bandwidth test {bw}, output {out}, fps {fps}, destination {dest}")
-sys.exit("  engine verification FAIL: " + "; ".join(bad) if bad else 0)' "$SHA" "$DELAY_S"
+sys.exit("  engine verification FAIL: " + "; ".join(bad) if bad else 0)' "$SHA" "$DELAY_S" "$FADE_MS"
 }
 rollback() {
   say "ROLLBACK to the recorded previous revisions"
@@ -606,6 +609,16 @@ go)
   have sizing    || { step_sizing;    put sizing ok; }
   step_soak_start
   note "  go complete: every gate passed"; paste_summary;;
+new-candidate)
+  # Re-run deploy, precursor checks and sizing for a new candidate (CANDIDATE=<full SHA>). Earlier results on the
+  # server are kept under a suffix of the old revision (archived by finish); nothing is deleted.
+  [ -n "${CANDIDATE:-}" ] || die "set CANDIDATE=<full commit ID> (and FADE_MS / SECOND_DEST as approved)"
+  note "---- new-candidate $(date -u +%FT%TZ)  candidate $SHA  fade ${FADE_MS} ms  second destination ${SECOND_DEST:-none}"
+  old=$(on $ENGINE 'sudo git -C /opt/club66 rev-parse --short HEAD' 2>/dev/null | tail -1)
+  on $ENGINE "cd /var/tmp && for d in c66-checks-* c66-sizing-[0-9]*; do [ -d \"\$d\" ] && [[ \"\$d\" != *-at-* ]] && sudo mv -n \"\$d\" \"\$d-at-${old:-previous}\"; done; ls -d c66-checks* c66-sizing* 2>/dev/null" | sed 's/^/  kept: /'
+  rm -f "$ST/settings" "$ST/deploy" "$ST"/checks-* "$ST/sizing"
+  note "  next: CANDIDATE=$SHA FADE_MS=$FADE_MS SECOND_DEST=$SECOND_DEST bash platform/infra/gcp/rehearsal.sh go"
+  paste_summary;;
 finish)    note "---- finish $(date -u +%FT%TZ)"; step_finish; paste_summary;;
 reanalyse) note "---- reanalyse $(date -u +%FT%TZ)  tools $TOOLS"; reanalyse "${2:-}"; paste_summary;;
 archive)   [ -n "${2:-}" ] || die "usage: rehearsal.sh archive <directory on the engine server>"
