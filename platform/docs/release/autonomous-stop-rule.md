@@ -1,7 +1,7 @@
-# Engineering action on show night without the Director's word — v3 (Sophia: cleared with conditions; awaiting Director sign-off)
+# Engineering action on show night without the Director's word — v3 (SIGNED by the Director)
 
-Status: **NOT IN FORCE** until the Director signs below. Until then engineering alerts only and acts only on Eron's
-word, including at the 11 December rehearsal (audit §22, §23).
+Status: **SIGNED** by the Director in the engineering chat, 2026-12-11T06:59Z (11 December, PST evening). In force for the
+18 December show only. At the 11 December rehearsal engineering still alerts only and acts only on Eron's word.
 
 Show: 18 December 2026, 19:00 PST, about 8 h, 15 s safety delay. One operator (Eron), engineering backup (Adrian).
 
@@ -110,4 +110,4 @@ Reviewed: Sophia Weiss, 11 December 2026. CLEARED WITH CONDITIONS; the condition
 
 Effective: on the Director's signature, for the 18 December show only.
 
-Director: ______________________ (Eron Surdam)   Date: __________
+Director: Eron Surdam: signed ("signed, go ahead", engineering chat)   Date: 2026-12-11T06:59Z

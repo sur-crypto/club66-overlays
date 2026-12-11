@@ -511,3 +511,5 @@ Her non-blocking notes are also folded in:
 Director, same night: a live-artist strobe hazard is NOT added as a Section A trigger; engineering alerts and the Director decides. The rule is complete and awaits his signature.
 
 **Status.** Not in force until the Director signs. Until then: alert only, and act only on the Director's word.
+
+**Signed.** The Director signed the action rule v3 in the engineering chat ("signed, go ahead") at 2026-12-11T06:59Z. It is in force for the 18 December show only. The rehearsal posture is unchanged: alert only, and act on his word.
