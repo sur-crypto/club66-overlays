@@ -395,3 +395,17 @@ Review package (diffs, full test history including failures, assets): Drive "CLU
 picture fades (F-06), fallback slate, rotating standby loop", `1Cfhz5AHeLds7PSZKNWhEZZrFB-4OR4uC`. Show-night run
 sheet (draft): Drive `1PySqsTTLG3QycfhVePXSPcQwS89t2HaDL-HbF87-1rc`, repo `show-night-run-sheet.md`.
 Next on the exact candidate SHA: engine precursor checks and a 30-minute sizing run on the server (morning of 11 Dec).
+
+## 19. Sophia Weiss review of the F-06 package — REVISE (minor), corrections made — 11 December
+
+Disposition on 0040354: engine fix REVISE (two concurrency races), delay_check ACCEPT with a one-line tightening,
+assets ACCEPT. Corrections in **ad8636861ba645a17fbc5f95b181f4f7a09790d0**:
+- every opacity-curve change under `_fade_lock` (an emergency cut can no longer receive a concurrent fade-in);
+- the first-frame probe acts only for the source currently being faded to (pad name check);
+- delay_check upper bound `nominal + 0.6`.
+Evidence at ad86368: exact-head CI run 48703234489 success (push); locally, delay_check with fades on 10/10 PASS
+(one red run, 1.0–1.1 s each), fades off PASS (2.4 s); gate1, output_check (14), multi_output_check (21) and
+speaker_check ×2 (16 each) with fades on: PASS.
+Remaining before the rehearsal (Sophia's condition): on the 10-vCPU server with CLUB66_FADE_MS=600 at this exact SHA,
+the precursor checks (delay, gate1, speaker, output, multi-output) and the 30-minute sizing run, 12/12. Otherwise the
+rehearsal runs on e4073fe and the fade candidate follows.
