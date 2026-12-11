@@ -602,3 +602,40 @@ Spend (estimate from the audit log and list prices): 10.89 USD since authorizati
 | E-7 | 10 Dec 23:19 | n2-custom-10-40960 sizing 11/12, S3 0.9833 | the harness encoded four live senders on the server | prepared senders (af0d497); 12/12 (§14) |
 | E-8 | 11 Dec 08:18 | `finish` run before the soak ended | operator timing (engineering) | "still running"; the server parked itself at the end; `finish` repeated 08:44 |
 | E-9 | 11 Dec 08:44 | S9 BLOCKED | E-1: videorate backlog after each switch | fixed on the branch; new candidate, review and soak pending |
+
+## 25. Rehearsal candidate 157fbc2: E-1 fix and TWO YEARS station screens — 11 December
+
+Director (11 December): "fix everything before today's rehearsal." Engineering: Adrian Laurent.
+
+**Candidate 157fbc294138c7235412292fbcfce5d56bfcdbab**: two commits on e66ae4c, merged into the branch so it can be
+fetched. Nothing else from the branch: no 2.0 cards, no card motion, no Up next, no card repeat.
+
+| Commit | What | Why |
+|---|---|---|
+| 125aee2 | `videorate skip-to-first=true` after the programme source switch; `programme.picture_lag_s`; soak S13; `rehearsal.sh` 13/13; `tests/test_picture_follows_take.py` | E-1: picture lag grew with uptime and froze the picture (§24) |
+| 157fbc2 | Station screens rebuilt from event 2026-12-18 (TWO YEARS, 18.12.2026 — 19:00 PT) in the Director-approved flyer design; default card line `club66.tv` | e66ae4c's screens and default card line said "FRIDAY SESSIONS". Separate commit so it can be dropped without touching the fix |
+
+**Change made while checking:** the engine draws "Next set" bottom left over Starting soon, and it covered the date
+line. The Starting soon line now sits bottom right; End and Intermission are unchanged. The Director has not seen
+this placement yet.
+
+**Verification on 157fbc2 (development host, 4 vCPU):**
+- Platform tests: 138 passed.
+- Precursor checks as the server runs them (fade 0): gate1, delay, output, multi_output, speaker all exit 0. Also
+  delay and recorded-set at fade 600: exit 0.
+- Flash safety (photosafe): starting 0.0, loop 0.14, end 0.0 flashes/s (limit < 3). Formats as before (1920×1080,
+  30 fps, H.264 + AAC).
+- 10-minute soak, S1–S13:
+  - S13 PASS (max 0.08 s, 60 samples).
+  - S9 PASS in both segments (14 and 12 pairs, −67 / −62 ms).
+  - S1–S3, S5, S7, S8, S10, S12 PASS.
+  - S4 (77.5 % of 4 vCPU), S6 (warm-up trend) and S11 (container disk) fail on this small host. The show server's
+    sizing run is the measurement: e4073fe used 45–48 % of 10 vCPUs.
+
+**Still needed before the rehearsal counts:**
+1. Sophia's review (E-1 package sent; this candidate to follow).
+2. On the server: `new-candidate` then `go` with this SHA. Precursor checks and 30-minute sizing must reach 13/13.
+3. The 8-hour soak (13/13) tonight, before any public use.
+
+**Operator note:** if the server's `/etc/club66/engine.env` sets `CLUB66_CARD_SUB`, it overrides the new default. The
+settings step will show it; it must not say FRIDAY SESSIONS.

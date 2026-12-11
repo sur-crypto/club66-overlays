@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-05T03:48:17.039Z",
-  "source": "club66-overlays repo root pages",
+  "generated": "2026-12-11T15:45:00Z",
+  "source": "engine/station/station-event.html via tools/build_station_refined.mjs, event 2026-12-18 (TWO YEARS) from the portal's public API",
   "slate": "slate.png",
   "station": {
     "station:starting": {
