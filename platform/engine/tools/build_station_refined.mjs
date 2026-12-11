@@ -34,7 +34,7 @@ const date = ev && ev.starts_at ? new Intl.DateTimeFormat('en-GB', { timeZone: e
 const TITLE = ev ? [ev.title, ev.edition ? `No. ${ev.edition}` : ''].filter(Boolean).join(' ') : '';
 const LINE = (...xs) => xs.filter(Boolean).join(' · ');
 console.log(ev ? `event: ${ev.slug} ${TITLE} ${date}` : 'event: none');
-const PAGE = pathToFileURL(join(here, '../station/station.html')).href;
+const PAGE = pathToFileURL(join(here, '../station/station-event.html')).href;
 const FPS = 30;
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
@@ -64,28 +64,29 @@ function encode(dir, name) {   // silent stereo track, as the original assets
   rmSync(dir, { recursive: true, force: true });
 }
 
-// Slate: settled, no motion (shown after Kill, Dump or a failure).
-await screen({ head: 'We’ll be right back', sub: LINE('Stay tuned', TITLE), dots: false, still: true });
+// Screens (Director-approved 11 Dec): an extension of the event's own flyer. CLUB66 in bold type, the event title huge and
+// left-aligned, one data line: an em dash between parts, except next to the flyer's own "2024—" (a middle dot there). Starting and end stack the title like the flyer;
+// intermission and slate keep it on one line so the "Next set" card has the lower left. Static: no motion needed.
+const SINCE = '2024\u2014';                     // the station's own line on the flyer
+const time = ev && ev.starts_at ? new Intl.DateTimeFormat('en-GB', { timeZone: ev.timezone || 'America/Los_Angeles',
+  hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ev.starts_at)) + ' PT' : '';
+const T = TITLE || 'CLUB66.TV';
+const still = async (name, s) => {             // a held frame as a 14 s loop (same length as the originals)
+  await screen(s);
+  const dir = join(out, `.f-${name}`);
+  rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: join(dir, 'f0000.png') });
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-loop', '1', '-framerate', String(FPS), '-t', '14', '-i', join(dir, 'f0000.png'),
+    '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-tune', 'stillimage',
+    '-g', String(FPS * 2), '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', join(out, `${name}.mp4`)]);
+  rmSync(dir, { recursive: true, force: true });
+  console.log(`${name}.mp4`);
+};
+const DASH = (...xs) => xs.filter(Boolean).join(' \u2014 ');   // Director: the long dash between parts
+await screen({ title: T, line: DASH('Back shortly', '<span class=dim>Stay tuned</span>'), stack: false });
 await page.screenshot({ path: join(out, 'slate.png') });
 console.log('slate.png');
-
-// Starting soon and end: 14 s (one full drift cycle) so the loop closes.
-await screen({ head: 'Starting soon', sub: LINE(TITLE, date, 'club66.tv'), dots: true });
-console.log('starting.mp4', await frames(join(out, '.f-starting'), 14)); encode(join(out, '.f-starting'), 'starting');
-await screen({ head: 'Thank you for tuning in', sub: LINE(TITLE, 'club66.tv'), dots: false });
-console.log('end.mp4', await frames(join(out, '.f-end'), 14)); encode(join(out, '.f-end'), 'end');
-
-// Intermission: two cards over one continuous 14 s drift, crossfaded inside it, so the loop is seamless.
-await screen({ head: 'Next set loading', sub: LINE(TITLE, 'Back shortly'), dots: true });
-await frames(join(out, '.f-a'), 14);
-await screen({ head: 'We’ll be right back', sub: LINE(TITLE, 'Stay tuned'), dots: true });
-await frames(join(out, '.f-b'), 14);
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(out, '.f-a', 'f%04d.png'),
-  '-framerate', String(FPS), '-i', join(out, '.f-b', 'f%04d.png'), '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
-  // card A 0-5.5 s, fade to B by 7 s, B to 12.5 s, fade back to A by 14 s: frame 0 and 14 s are both card A
-  '-filter_complex', "[0][1]blend=all_expr='A*(1-clip((T-5.5)/1.5,0,1)*(1-clip((T-12.5)/1.5,0,1)))+B*clip((T-5.5)/1.5,0,1)*(1-clip((T-12.5)/1.5,0,1))',format=yuv420p[v]",
-  '-map', '[v]', '-map', '2:a', '-shortest', '-c:v', 'libx264', '-crf', '18', '-g', String(FPS * 2), '-c:a', 'aac', '-b:a', '64k',
-  '-movflags', '+faststart', join(out, 'loop.mp4')]);
-rmSync(join(out, '.f-a'), { recursive: true, force: true }); rmSync(join(out, '.f-b'), { recursive: true, force: true });
-console.log('loop.mp4 (two cards, 14 s)');
+await still('starting', { title: T, line: DASH(date, time), stack: true });
+await still('loop', { title: T, line: 'Back shortly', stack: false });
+await still('end', { title: T, line: LINE('Thank you', `<span class=dim>${SINCE}</span>`), stack: true });
 await browser.close();
