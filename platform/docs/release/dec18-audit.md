@@ -355,3 +355,10 @@ content judgement; blind if the Mac or session drops.
 technical emergency (black or frozen output, or the wrong source stuck on air) when the Director has not answered
 for 2 minutes; never for content. Until approved, engineering takes no broadcast action without the Director.
 The show-night monitoring script is built and practised in the rehearsal.
+
+**Speaker feed access (Director, 11 December).** The room's device and its address are not known yet. The feed is
+therefore passphrase-only (AES-128, random passphrase in Secret Manager, given to the Director privately) instead of
+locked to one IP, and its port is open only during show hours (opened about 2 hours before doors, closed after). Any
+player that speaks SRT works (VLC on a computer or phone). The device is chosen and tested in rehearsal step R01.
+`speaker-feed.sh` needs an option for this (firewall source 0.0.0.0/0, plus open/close commands); built before the
+rehearsal.
