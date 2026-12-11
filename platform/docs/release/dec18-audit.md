@@ -291,3 +291,17 @@ staff-coordinated entries and is blocked once one exists; scratch database dropp
 public signup page 200, staff area requires sign-in, registrations unchanged (2). Rollback target e4073fe, possible only
 while no staff-coordinated entry exists (see `platform/docs/staff-coordinated-intake.md`); restore point
 `club66-20261210T2326Z.sql.gz`. The engine stays on e4073fe; portal and engine revisions now differ by design.
+
+## 14. Sizing accepted on n2-custom-10-40960; 8-hour soak started — 11 December, 00:13 UTC
+
+- Quota: Google refused CPUS_ALL_REGIONS 12 -> 24 (automated, 10 Dec 22:33 UTC); n2-standard-16 cannot start in this
+  project. Director approved a 10-vCPU custom N2 (n2-custom-10-40960, 40 GB).
+- n2-custom-10-40960 with the old harness (live-encoding senders): checks 5/5; sizing 11/12, S3 0.9833 (host p95 95.2 %).
+  Preserved as /var/tmp/c66-sizing-10-live-senders.
+- Harness corrected (Director-approved; PR #16 af0d49766088c77cc87c94c4f42198c41c63995f): synthetic artist streams are
+  encoded before the run at a real artist's 2.5 Mb/s and played over SRT without re-encoding. Thresholds unchanged.
+- **Sizing with the corrected harness: 12/12.** S3 1.0 (min 29.6 fps); engine CPU p95 48.0 % of 10 vCPUs, host p95
+  50.0 % (was 95.2 %: the difference was the harness's own encoders); S6 trend 150 MB/h, projected 3.4 GB at 12 h of
+  40 GB; S8 4.78 Mb/s, 0 overruns, 0 reconnects; S9 -36 ms; S10 max gap 0.034 s, strict decode clean.
+- **8-hour soak started 2026-12-11T00:13:47Z** on n2-custom-10-40960 (tools af0d497, application e4073fe); `finish`
+  after 08:53 UTC. Spend about $2.50 so far, about $27 projected through the show against the $50 per-show limit.
