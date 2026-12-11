@@ -75,6 +75,14 @@ sizing run did (27 pairs, −45 ms).
 | Thu 17 | Final pick per feature; freeze | Final candidate; remove mock sets; config freeze | Sophia: final disposition |
 | Fri 18 | Show | Show-night run sheet | — |
 
+## Director's decisions from the dry run (11 Dec)
+
+- **Next set card: not over Starting soon** (option 1). Starting soon stays clean: CLUB66, the show title and its
+  date. The card still shows over the intermission loop between sets. Development line, commit below; for the
+  18th it needs the build change (challenger, or a baseline patch if approved).
+- The Next set card's TYPE now follows the running order: it read LIVE for prerecorded sets (dry-run finding,
+  d825605).
+
 ## Decisions needed from the Director
 
 1. TWO YEARS end time. The event has none, so the site shows 23:00. About 03:00 for an 8-hour show?
