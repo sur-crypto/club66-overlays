@@ -427,3 +427,16 @@ new-candidate then go deployed the candidate, verified fade 600 ms and Mixcloud 
 checks on n2-custom-10-40960 and the 30-minute sizing (12/12 required).
 Morning sequence (Mac-linked engineering session, Cloud Shell): start the engine server; `finish` (soak verdicts,
 archive, spend); then `CANDIDATE=e66ae4c… FADE_MS=600 SECOND_DEST=mixcloud rehearsal.sh new-candidate` and `go`.
+
+## 21. S6 watch item: memory profile during the soak — 11 December, 03:45 UTC
+
+At 3.3 h the soak was clean (fps min 29.6, 100 % ≥ 29; 0 reconnects; 0 refusals; no events) but the RSS trend
+after warm-up had risen to 214 MB/h (87 MB/h at 0.7 h): under S6's 250 MB/h, above the 100 MB/h profiling trigger.
+Read-only profile (engine-memory-profile.sh, 9 min, soak engine): +110 MB/h, of which native heap +65 MB/h and
+anonymous mappings (malloc arenas, GStreamer buffers) +45 MB/h; libraries, stacks and threads (348) flat.
+Code review: every Python-side history is bounded (audit 500, visual log 40, preview ring, delay queues pruned,
+replaced spans 20, loudness deques, visuals history 50); no unbounded growth found. Working assessment: allocator
+retention/fragmentation under GStreamer buffer churn, not a Python leak; to be confirmed by the 8-hour slope.
+At the current rate the engine would hold about 4 GB after 12 h of 40 GB RAM (S6's 50 % limit is 20 GB).
+If the final S6 trend exceeds the limit or keeps rising: test MALLOC_ARENA_MAX=2 / malloc trim in start-engine
+(post-soak, separate review), and restart the engine before doors on show day as an operational mitigation.
