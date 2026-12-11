@@ -30,13 +30,13 @@ if jpg:
     try:
         from PIL import Image, ImageStat
         im = Image.open(io.BytesIO(jpg)).convert("L").resize((64, 36))
-        mean = ImageStat.Stat(im).mean[0]
+        st = ImageStat.Stat(im); mean, sd = st.mean[0], st.stddev[0]
         h = hashlib.sha1(im.tobytes()).hexdigest()
         prev = open("/var/tmp/c66-watch-prev", "r").read().split() if os.path.exists("/var/tmp/c66-watch-prev") else ["", "0"]
         same = int(prev[1]) + 1 if prev[0] == h else 0
         open("/var/tmp/c66-watch-prev", "w").write(f"{h} {same}")
-        pic = "black" if mean < 8 else ("frozen" if same >= 2 else "ok")
-        pic += f" (brightness {mean:.0f})"
+        pic = "black" if mean < 20 and sd < 4 else ("frozen" if same >= 2 else "ok")   # dark AND flat: a dead screen
+        pic += f" (brightness {mean:.0f}, detail {sd:.0f})"
     except Exception as e:
         pic = f"unchecked ({e})"
 e, p = s["engine"], s["programme"]
