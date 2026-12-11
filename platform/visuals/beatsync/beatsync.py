@@ -260,7 +260,28 @@ def render(segments: list[dict], clips: dict, audio: str, out: str, seconds: flo
     return loud
 
 
+def write_grid(audio: str, engine: str) -> dict:
+    """The Smart VJ beat grid for one mix: <mix>.beatgrid.json, made from the whole file (no excerpt)."""
+    sys.path.insert(0, engine)
+    from club66_engine.vj_grid import Grid, make_grid, sidecar_for
+    grid = make_grid(analyse(audio), audio)
+    Grid.from_dict(grid)                           # the engine must accept it
+    sidecar_for(audio).write_text(json.dumps(grid))
+    return grid
+
+
 def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] == "grid":
+        # beatsync.py grid MIX [MIX ...]: beat grids only (for the live VJ console), no render
+        gp = argparse.ArgumentParser(prog="beatsync.py grid")
+        gp.add_argument("cmd"); gp.add_argument("mixes", nargs="+")
+        gp.add_argument("--engine", default=str(Path(__file__).resolve().parents[2] / "engine"))
+        ga = gp.parse_args()
+        for mix in ga.mixes:
+            g = write_grid(mix, ga.engine)
+            print(f"{mix}.beatgrid.json: {g['tempo_bpm']} BPM, {len(g['beats'])} beats, {len(g['bars'])} bars, "
+                  f"sections at bars {g['section_bars']}, sha256 {g['source']['sha256'][:12]}")
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument("audio"); ap.add_argument("out")
     ap.add_argument("--clips", required=True); ap.add_argument("--looks", default="")
