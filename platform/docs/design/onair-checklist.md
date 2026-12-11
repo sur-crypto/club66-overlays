@@ -24,7 +24,7 @@ e66ae4c is unchanged and still carries the original graphics.
 | 9 | Required disclosures; optional partner credit; sponsor-off and emergency versions (DD §07) | PASS | Disclosure always shown with the credit. The engine removes the credit in any emergency state, and the credit follows the operator's suppress latch. |
 | 10 | Tabular figures for clocks, countdowns, timecodes; consistent date/time/timezone formats (DD §05) | PASS | Times in mono (tabular), "21:30 PT". Dates: 18.12.2026 everywhere (Director, 11 Dec): station screens, Event Studio {date}, engine log date. |
 | 11 | Long-name handling, editorial capitalisation (DD §05) | PASS | Names scale down past a width limit; all caps by Director decision. |
-| 12 | Legible over variable footage, at distance; safe areas (DD §05, §07) | PARTIAL | Title-safe 96 px. Viewed on four backgrounds and at phone size. **Measured contrast over footage not yet done** (method: sample the background behind each text line with the halo, aiming for ≥ 4.5:1). |
+| 12 | Legible over variable footage, at distance; safe areas (DD §05, §07) | PASS (Line, Glass) / FAIL (Type on bright footage) | Measured (`tools/card_contrast_check.py`, 7 admitted clips × 4 times, 90th-percentile surround): Line worst 4.7:1, Glass 4.5:1, all 28 samples ≥ 4.5:1 after strengthening scrim, panel and halo; Type worst 2.9:1, so use it over dark footage only. Trade-off: on very bright footage Line's scrim reads as a visible dark patch. |
 | 13 | No flashing or unsafe luminance changes in station motion (DD §08) | PASS | photosafe on every clip: bumpers 1.0 / 0.12, station loops 0.0, package 1.15 (limit < 3). |
 | 14 | Event data, never baked-in wording (Director) | PASS (branch) | Station screens read the portal's event record; card line from the approved Event Studio package; neutral defaults. |
 | 15 | Editable source assets, engine-ready exports, documented timing and safe zones (DD §07) | PARTIAL | HTML sources and builders in the repo; timing in README. No Figma source; safe-zone sheet still to be written. |
@@ -37,7 +37,7 @@ e66ae4c is unchanged and still carries the original graphics.
 
 1. Glass versus DD §05: Sophia's ruling, then the Director's.
 2. ~~One date format~~: 18.12.2026 (Director, 11 Dec).
-3. Measured contrast over representative footage (engineering, next).
+3. ~~Measured contrast~~: done; Type is limited to dark footage.
 4. b2b and multi-artist card layout (engineering, after the show unless the running order needs it on the 18th).
 5. Safe-zone and timing sheet (engineering).
 6. Social and Mixcloud templates; Master Control and portal restyle to the chosen direction (after the show).

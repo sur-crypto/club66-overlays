@@ -321,7 +321,7 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
         # Soft local scrim: a wide radial darkening anchored at the bottom left, no edges anywhere.
         from PIL import ImageFilter
         sc = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(sc).ellipse([(-260) * S, (y0 - 120) * S, (x0 + block_w + 260) * S, (CANVAS_H + 260) * S], fill=150)
+        ImageDraw.Draw(sc).ellipse([(-260) * S, (y0 - 120) * S, (x0 + block_w + 260) * S, (CANVAS_H + 260) * S], fill=235)   # contrast over bright footage (measured)
         sc = sc.filter(ImageFilter.GaussianBlur(110 * S))
         # Fade to nothing before the canvas edges (top and right), so the compositor never shows a straight cut.
         import numpy as np
@@ -335,7 +335,7 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
     if variant == "glass":
         # Compact translucent panel with a hairline edge; no radius, as the station style.
         d = ImageDraw.Draw(canvas)
-        d.rectangle([x0 * S, y0 * S, (x0 + block_w) * S, (y0 + block_h) * S], fill=(8, 8, 10, 150))
+        d.rectangle([x0 * S, y0 * S, (x0 + block_w) * S, (y0 + block_h) * S], fill=(8, 8, 10, 210))   # contrast over bright footage (measured)
         d.rectangle([x0 * S, y0 * S, (x0 + block_w) * S, (y0 + block_h) * S], outline=(255, 255, 255, 40), width=S)
     text = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(text)
@@ -352,7 +352,8 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
             tx += (dot / 1.6 + 12) * S
         _text(d, tx, y, t, f, sz, tr, fill)
         y += (sz + g) * S
-    text = _shadowed(text, {"line": 9, "glass": 4, "type": 14}[variant], {"line": 0.6, "glass": 0.35, "type": 0.75}[variant])
+    text = _shadowed(_shadowed(text, 3, {"line": 0.75, "glass": 0.45, "type": 1.0}[variant]),
+                      {"line": 12, "glass": 5, "type": 22}[variant], {"line": 0.8, "glass": 0.45, "type": 1.0}[variant])
     canvas.alpha_composite(text)
     return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
 
