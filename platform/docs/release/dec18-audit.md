@@ -305,3 +305,22 @@ while no staff-coordinated entry exists (see `platform/docs/staff-coordinated-in
   40 GB; S8 4.78 Mb/s, 0 overruns, 0 reconnects; S9 -36 ms; S10 max gap 0.034 s, strict decode clean.
 - **8-hour soak started 2026-12-11T00:13:47Z** on n2-custom-10-40960 (tools af0d497, application e4073fe); `finish`
   after 08:53 UTC. Spend about $2.50 so far, about $27 projected through the show against the $50 per-show limit.
+
+## 15. Independent review of the handoff and updates 1–2 — Sophia Weiss, 10 December (Director-supplied)
+
+| Track | Revision | Disposition |
+|---|---|---|
+| Live portal, PR #15 | c422f45ed6b5cfe0c6e5563336464c99726c5bf8 (engine e4073fe) | **ACCEPTED** (post-deploy verification) |
+| PR #16 tooling and 10-vCPU sizing | af0d49766088c77cc87c94c4f42198c41c63995f on n2-custom-10-40960 | **Sizing 12/12 and method ACCEPTED**; final tooling clearance pending exact-head CI and diff |
+| 8-hour soak, 18 December go/no-go | running | in progress; public transmission held |
+
+Conditions answered 11 December, 00:55 UTC:
+- Exact-head CI for af0d497: run 48685108178 (workflow_dispatch), all three jobs passed (control-tests 137, portal
+  76, rehearsal ALL PASS ×3). Verbatim diff 4ee9651..af0d497 and CI in Drive: "CLUB66 — PR 16 — af0d497 verbatim diff
+  and exact-head CI evidence (Engineering)", `1Vi-6foBP41PEVt-o_rNdXC87LsjNz9c3`, SHA-256 `9704f0be…ab146`.
+- S6 watch (profiling trigger above 100 MB/h): the soak's RSS rose 1,054 -> 1,657 MB in the 30-minute warm-up; the trend
+  since then is 87 MB/h (11 minutes of data at 00:55 UTC). The 8-hour verdict decides; above 100 MB/h, a heap profile is
+  captured before go/no-go.
+- Off-server archive of c66-sizing-10-live-senders, the 12/12 sizing bundle and the soak bundle: done by `finish`.
+- Open for Marcus: append the 41fcaf59..c422f45 diff to CLUB66-ENG-PR15-2026-V1, noting that an e4073fe smoke test
+  against a rolled-back scratch database was not separately run.
