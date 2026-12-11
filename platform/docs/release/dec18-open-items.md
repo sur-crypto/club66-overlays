@@ -26,11 +26,13 @@ Owner: Eron Surdam · Drafted by: Adrian Laurent · For: Eron, Nicolas Moreau, S
 | Show loops into the visual library: admitted list in `platform/visuals/show-library-admissions.md` (audit §22), loaded with `load-loops.sh` | Adrian |
 | Design changes after the freeze (refined cards, card repeat, up next, partner credit): Director picks Line or Glass; Sophia reviews the package; a new candidate passes its gates before air | Eron / Sophia / Adrian |
 | Show-day go/no-go and going public on Twitch (TWITCH_BANDWIDTH_TEST=0): rights and safety sign-off | Eron |
+| Twitch DJ Program: confirm the CLUB66 channel's enrolment and terms (music licensing for DJ streams) before going public | Eron |
 
 ## After the show
 - Visual synthesis (C66-Q-003, Lab 003, media-library pivot): deferred by the Director; offline open-source loops cleared instead (audit §22).
 - Animated graphics layer: the engine plays pre-rendered transparent animations (stinger, animated cards, Director's own After Effects stingers and idents); trial in `platform/docs/design/package/`.
 - Instagram: vertical clips (Reels) from the archive first; an Instagram Live trial (one hour, vertical layout) later. Limits: per-session stream key, a time limit of about 1 to 4 h, 9:16 framing, professional account, and Meta's music rules for recorded music (a set may be muted or ended).
+- YouTube: no DJ licensing found (Content ID can block a live set); use it for cleared highlights, artists' originals, non-music programmes. Engine already supports it as the second destination (one slot, Mixcloud for now).
 - Per-artist second line on the card (city or genre): a portal field.
 - install.sh names a branch after the commit ID ("refname is ambiguous" warning): deploy detached instead.
 - Staff intake: one-time expiring link for sharing connection settings; a required note of how rights and consent were obtained off-portal.
