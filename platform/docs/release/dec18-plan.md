@@ -1,0 +1,57 @@
+# CLUB66 — TWO YEARS: plan to 18 December (Director, 11 December)
+
+Principle: **establish a verified broadcast baseline first, then fast-track improvements against it.** Wednesday's
+build competes with the verified baseline; it does not automatically replace it. Anything that passes Wednesday's
+rehearsal and independent review can be considered for Friday. Anything that does not stays disabled or deferred.
+
+## Baseline
+
+**Candidate 157fbc294138c7235412292fbcfce5d56bfcdbab**, authorized by the Director (audit §26).
+
+| Gate | State (11 Dec) |
+|---|---|
+| Exact-head CI | Done (§29): f85a0c0, which carries 157fbc2's engine code, green on all jobs |
+| Server sizing | 13/13 (§31) |
+| Fade-600 verification | PASS (§31) |
+| Sophia | Cleared for the dry run (§32) |
+| 8-hour soak (13/13) | Tonight, detached, tools f85a0c0; result Saturday |
+| Rollback baseline | Preserved Saturday once the soak passes |
+
+All eight TWO YEARS artists are **prerecorded mixes** (Director, 11 December). There is no live artist set. MTHD's
+registration as "live" was entered by mistake.
+
+## Schedule
+
+| Date | Objective |
+|---|---|
+| Fri 11 Dec | Dry run of the agreed December 18 build (157fbc2). Soak starts after it |
+| Sat 12 Dec | Soak complete (13/13), independent review, rollback baseline preserved |
+| Sun 13 Dec | Prioritise deferred development; resolve blockers |
+| Mon 14 Dec | Artist intake deadline; controlled development |
+| Tue 15 Dec | Integration, regression testing, independent review |
+| Wed 16 Dec | Second production-equivalent rehearsal (the challenger build) |
+| Thu 17 Dec | Final candidate selection; configuration freeze |
+| Fri 18 Dec | CLUB66 — TWO YEARS |
+
+## Fast-track tracks (challenger build; each behind a default-off switch or as separate content)
+
+| Track | Scope | First engineering step |
+|---|---|---|
+| Visuals | Media-library integration; stable VJ capabilities; **beat-synced picture for the eight prerecorded mixes** (offline beat/phrase analysis, cuts between the artist's looks, admitted effects, muxed with the mix: the engine plays it as a recorded set, so sync is exact with no engine change); per-artist looks; tagged clips; California batches through admission | Offline beat-sync render tool, demo on a rehearsal test mix, then the eight mixes as they arrive (intake deadline Mon 14) |
+| Distribution | KICK as a destination; per-destination controls and monitoring | Destination adapter behind the existing multi-output path; checks like `multi_output_check` |
+| Venue mode | Physical DJ contribution (venue input) and a private speaker return | Reuse the live-input and speaker-feed paths; venue-side test kit |
+| Audience | Website playback and broadcast experience on club66.tv | Player and status from the public API; no change to the broadcast path |
+| Operations | Staff portal, intake and scheduling: staff format edit, running-order and visual-lane UI, artist intake | Portal changes with tests; Event Studio and running order for TWO YEARS filled |
+
+## Rules
+
+1. The baseline is not modified. Challenger work lives on its own commits, and content (beat-synced renders, new
+   loops) goes through admission: rights, photosafe and Sophia.
+2. Every engine or portal change on the challenger passes the same gates as the baseline:
+   - exact-head CI;
+   - precursor checks;
+   - sizing 13/13;
+   - a production-equivalent rehearsal (Wednesday);
+   - independent review.
+3. Thursday picks either the baseline or the challenger, per feature where switches allow. Untested features stay off.
+4. Show-night rules are unchanged: the stop rule v3, E-10 detached launches, and no fault script on show night.
