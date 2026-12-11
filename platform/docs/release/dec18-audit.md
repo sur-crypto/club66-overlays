@@ -777,3 +777,31 @@ branch.
 - Exact-head evidence for the deployed application code: f85a0c0 green, plus 157fbc2's portal and recorded-programme
   jobs green.
 - The application revision stays 157fbc2. The rehearsal schedule and every release gate are unchanged.
+
+## 30. Incident E-10: replayed launch interrupted sizing; portal restart caused the Director's 502 — 11 December
+
+**What happened:**
+- **16:10Z** Engineering launched one command on the Director's Mac:
+  `gcloud cloud-shell ssh --command='… start server; rehearsal.sh new-candidate; rehearsal.sh go'`.
+  - The first run went as planned: new-candidate 16:11:00Z, go 16:11:04Z, checks 5/5, sizing started 16:16:40Z.
+- **16:39:38Z** gcloud opened a new connection to Cloud Shell and **re-executed the whole command**:
+  - new-candidate again at 16:39:49Z, then go again at 16:40:00Z.
+  - Engineering did not intend this; the replay is consistent with gcloud reconnecting.
+- **Effects of the replay:**
+  1. new-candidate renamed the running sizing folder (to `c66-sizing-10-at-157fbc2`) and cleared the step state.
+     The first sizing failed at 16:40:14Z, 23 of 30 minutes in (`statvfs … No such file or directory`).
+  2. The replayed go re-installed the portal on the same revision (157fbc2; reflog 16:40:18Z) and restarted it at
+     16:40:31Z.
+     **The Director's POST `/staff/add-artist` at 16:40:33Z hit that 4-second restart window and got HTTP 502.**
+     The portal was back at 16:40:35Z; no data was changed by the failed request.
+  3. The engine telemetry POSTs in the same window also got 502 (retried automatically).
+- **Unchanged:** the application revision (157fbc2 on portal and engine), settings and gates. The replayed go
+  re-ran the precursor checks (started 16:41:03Z) and started a **new sizing at 16:45:17Z**, running alone: no
+  process from the first run remains.
+
+**Open risk:** the launcher on the Mac is still connected. If it reconnects again it may replay new-candidate and
+interrupt this sizing too. Engineering's attempt to stop its own launcher was blocked by the session's safety check,
+so the Director's decision is required.
+
+**Lesson (for tonight's soak):** never chain `new-candidate` and `go` in one remote command. Run `go` detached inside
+Cloud Shell (`nohup … &`), so a dropped connection cannot replay a state-changing step.
