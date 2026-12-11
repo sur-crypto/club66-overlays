@@ -409,3 +409,9 @@ speaker_check ×2 (16 each) with fades on: PASS.
 Remaining before the rehearsal (Sophia's condition): on the 10-vCPU server with CLUB66_FADE_MS=600 at this exact SHA,
 the precursor checks (delay, gate1, speaker, output, multi-output) and the 30-minute sizing run, 12/12. Otherwise the
 rehearsal runs on e4073fe and the fade candidate follows.
+
+**Sophia Weiss, 11 December (inspected in Drive):** F-06 corrections at ad8636861ba645a17fbc5f95b181f4f7a09790d0
+**ACCEPTED — cleared for server checks and the 13:00 PST rehearsal**, subject to the server precursor checks (delay,
+gate1, speaker, output, multi-output) and the 30-minute 12/12 sizing run on the 10-vCPU server at this SHA with
+CLUB66_FADE_MS=600. Otherwise rehearse on e4073fe and roll ad86368 in afterwards. Production remains held pending the
+8-hour soak sign-off, R01–R12, D-01–D-09 closure and the Director's go/no-go.
