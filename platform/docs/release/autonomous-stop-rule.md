@@ -1,57 +1,70 @@
-# Autonomous engineering action on show night — DRAFT for Sophia's review and the Director's sign-off
+# Engineering action on show night without the Director's word — DRAFT v2 for Sophia's review and the Director's sign-off
 
-Status: DRAFT. Not in force. Until it is signed, engineering only alerts, and acts only on Eron's word (audit §22).
+Status: DRAFT, not in force. Until it is signed, engineering only alerts, and acts only on Eron's word (audit §22).
 Show: 18 December 2026, 19:00 PST, about 8 h, 15 s safety delay. One operator (Eron), engineering backup (Adrian).
 
-## 1. What engineering may do without the Director's word
+**Director's intent (11 December, in chat).** The emergency rule is for an on-camera content emergency, for example an
+artist exposing themselves. For technical trouble, engineering's job is to keep the show running, not to stop it.
+This replaces v1, which made Stop a technical last resort and excluded content.
 
-Only these actions, and only the smallest one that removes the hazard:
+## A. Content emergency: act at once, no waiting
 
-| Step | Action | Effect |
-|---|---|---|
-| A | **Dump** | Replaces the material still inside the 15 s delay with the slate. Programme continues. |
-| B | **Safe** (Emergency page) | Picture and sound go to the station slate and safe sound. Output stays connected. |
-| C | **Stop** | Output stops (latched). Only when A/B cannot contain the hazard. |
+**Trigger.** A live artist's picture shows one of the following:
+- sexual exposure (genitals, or a sexual act);
+- graphic violence or self-harm;
+- other plainly illegal content.
 
-Never, under any circumstances: **Resume**, **Take**, Auto, Reconnect, source or running-order changes, destination
-changes, going public, or any edit to the programme. Engineering never restores output; only the Director resumes.
+It is not about taste, language, quality or editorial judgement. Those are never triggers.
 
-## 2. Triggers (exhaustive and objective — nothing else qualifies)
+**Action, at once, without waiting for an answer.** The 15 s delay means it has not reached viewers yet.
+1. **Kill** that artist's source. Their picture and sound go to the standby loop. The kill holds until the Director lifts it.
+2. **Dump** the delay. The material still inside the 15 s window is replaced with the slate, so the exposure never airs.
+3. Alert Eron in the engineering chat and on the Master Control banner, and log it (see C).
 
-T1. **Flash hazard.** The programme shows flashing that fails the photosafe rule (≥ 3 flashes/s in any grid cell),
-    measured or plainly visible on the pre-delay monitor, and about to clear the 15 s delay.
-T2. **Prohibited material confirmed.** Material the Director or staff have already marked as prohibited (a killed
-    source, a withdrawn clip, a revoked artist) is on the pre-delay programme despite the kill. Not a judgement about
-    taste, quality or editorial suitability: engineering never acts on content judgement.
-T3. **Unrecoverable broadcast hazard.** A technical fault that sends harmful output to viewers and cannot be fixed
-    by waiting: e.g. a sustained full-level noise burst or audio above -3 dBTP for more than 5 s, or a corrupted
-    picture that strobes. Ordinary faults (black, silence, freeze, artist dropout, destination loss) are NOT
-    triggers: the engine's own fallbacks handle them, and engineering alerts only.
+Engineering does not restore that artist, take another artist, or touch the running order. What happens next is
+entirely the Director's call. **Stop** is used only if Kill and Dump fail to contain it.
 
-## 3. Reaching the Director first
+## B. Technical trouble: keep the programme running
 
-1. Alert Eron at once on the channels engineering actually has: the engineering chat (Eron's primary channel on
-   show night) and the Master Control alert banner. Engineering cannot place phone calls or texts; Eron keeps his
-   phone with him, and his number is held privately, never written in these documents.
-2. Wait for his answer up to the grace window:
-   - **T1 / T2 with the material less than 15 s from air:** no wait. Use step A (Dump), or B (Safe) if Dump cannot
-     contain it, at once, then keep alerting.
-   - **T3, and T1/T2 not yet near the delay boundary:** wait up to **2 minutes**. If he has not answered, take the
-     smallest step that contains the hazard.
-3. Step C (Stop) only if A and B have not contained the hazard and Eron still has not answered.
+The engine already handles most faults on its own: a frozen or lost picture goes to the standby loop, lost sound goes
+to the safe sound, and Twitch gets bounded reconnects. Engineering alerts Eron for every fault. If he has not answered
+within **2 minutes** and the fault is still there, engineering may do only these routine recovery steps:
 
-## 4. Audit trail
+| Fault | Recovery engineering may do |
+|---|---|
+| Twitch reconnects exhausted (the engine is waiting for an operator) | **Reconnect** |
+| Picture dead or frozen and the engine has not fallen back | Put the **standby loop** on air |
+| Sound dead or silent and the engine has not fallen back | Put the **safe sound** on air |
+| Engine crashed | Confirm systemd restarted it; if not, **start the service**. The engine comes back Stopped, and nothing is resumed. |
 
-Every autonomous action is written to the engine audit (`c66 audit`) with:
-- the trigger (T1/T2/T3);
-- the evidence: a frame or measurement saved by show-watch;
-- the alert times;
+Never, without the Director's word:
+- Resume after a Stop;
+- take an artist;
+- Auto, running-order or destination changes;
+- Mixcloud on or off;
+- going public;
+- any edit to the programme.
+
+**Stop is never used for technical trouble.**
+
+**Note for review.** Sophia's ruling (audit §22) said "no autonomous Resume or Take". B allows two narrow takes, the
+standby loop and safe sound, and a Reconnect. It never allows Resume, and never allows an artist to be taken.
+This follows the Director's intent and needs her review.
+
+## C. Alerts and audit trail
+
+**Alerts.** The engineering chat first (the Director's primary channel on show night), then the Master Control alert
+banner. Engineering cannot place phone calls or texts. The Director keeps his phone with him; his number is held
+privately and never written in these documents.
+
+**Audit.** Every action without the Director's word is written to the engine audit (`c66 audit`) with:
+- the trigger;
+- the evidence, either a frame or measurement saved by show-watch;
+- the time of the alert;
 - the action taken and its time.
 
-The same entry goes to Eron in the engineering chat at once, and into the show report.
+The same goes to the Director in the chat at once, and into the show report.
 
-## 5. Questions for the Director
+## D. Open questions for the Director
 
-- Include T2 at all? You said "never for content". T2 covers only material already killed or withdrawn, not judgement.
-- Is the 2-minute window right?
-- Alert channels: settled 11 Dec. Engineering chat first, then the Master Control alert banner.
+1. Is the 2-minute wait in B right?
