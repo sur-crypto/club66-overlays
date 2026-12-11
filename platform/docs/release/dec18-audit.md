@@ -955,3 +955,53 @@ point at `file:<artist>`.
 - Two attempts stopped safely: the media folder is readable only through sudo, and one file copy to the server
   failed silently.
 - The working route pipes the script straight into `bash -s` on the server.
+
+## 36. Dry run on 157fbc2 — 11 December 13:00–13:57 PST: results, findings, decisions
+
+Engine 157fbc2, fades 600 ms, 15 s safety delay, Twitch in bandwidth-test mode throughout (nothing public). The
+running order came from a disposable draft event, "REHEARSAL — not public" (`rehearsal-2026-12-11`, Director
+approved). It held four music slots on the mock sets, each with a visual slot. The Director asked Engineering to
+operate the steps; every command ran on the Director's machine with his approval. A read-only monitor sampled
+`/state` every 5 s from 13:05 (1,066 samples, 2 missed during the R07 engine restarts).
+
+| Case | Time (PT) | Result | Evidence |
+|---|---|---|---|
+| Smoke (Sophia) | 13:05 | **PASS** | Before: no rules. `portal-off 15` restored itself. After: no rules, no pending restores; SSH answers; 30 fps, lag 0.035 s. Late because the Cloud Shell tools copy (157fbc2) has no `rehearsal-faults.sh` (added on the development branch, a61917c); the script was supplied from there (sha256 328b13de5545…) |
+| R01 mock, automatic changes | 13:00–13:44 | **PASS** | Changes at 13:11:04, 13:22:04 and 13:33:04 (5 s sampling); 13:00 by state at 13:05 |
+| Sophia check 2: switching at fade 600 | 13:05–13:40 | **PASS (S13)** | Picture lag max 0.039 s, 0 samples over 0.5 s; fps 29.9–30.2. S9 (A/V offset) cannot be measured on the mocks (no sync markers): tonight's soak |
+| Sophia check 1: Next set card over Starting soon (with R02) | 13:23 | **Renders; 2 findings; Director decision** | Manual, then Starting soon on air. The card read "NEXT SET · HURRICANE RICHARD · UP NEXT" (no time: the current slot was off air); no collision with the title or the date line. Picture saved |
+| R02 manual standby | 13:23–13:24 | **PASS** | Auto at 13:24:19 returned to `file:mock-c`, which had kept playing off air (D-01) |
+| R06 Kill and Dump | 13:40:49 | **PASS** | Kill `file:mock-d`: sound to safe, delay dumped automatically (dumps 1); `c66 dump` replaced 14.98 s (dumps 2); re-allowed; station loop |
+| R06 phone Emergency page | — | NOT RUN | Needs the Director at the phone |
+| R07 Stop and restart | 13:41:23 | **PASS** | Stop latched; a take while stopped did not change state; service restarted in 4 s and stayed stopped; Resume restored only the safe slate and silence; loop taken |
+| R08 portal unreachable 180 s | 13:41:59 | **PASS** | Programme continued at 30 fps with the Twitch relay connected; afterwards no rules, no timers |
+| R11 Twitch unreachable 240 s | 13:51:17 | **PARTIAL** | Relay retried (6 attempts), then reconnected within about 60 s to an ingest address outside the tool's block list (9 addresses); programme unaffected; afterwards no rules, no timers; `c66 reconnect` OK. Exhausting the 10 retries and the operator's Reconnect after that were not exercised: the tool blocks by IP and the ingest name rotates. Tool fix needed before relying on R11 |
+| R09 close-out | 13:56:44 | **PASS** | End screen, then Stop (latched) |
+| R03, R04, R05, R10, R12 | — | NOT RUN | No live artists on the 18th (R04, R05, R10); no-show (R03) and staff workflow (R12) not scheduled |
+
+**Findings**
+
+1. **The Next set card said "TYPE: LIVE" for a prerecorded set** (157fbc2 `playout.py`:1809 draws it as live
+   always). Every TWO YEARS set is prerecorded. Fixed: d825605 (development) and c9293c0 (candidate line).
+2. The card's left edge is at 4.2% of the width, just outside the 5% title-safe margin. Design note for Sophia.
+3. Dead-air alerts while silent station screens are on air for more than 30 s (Starting soon, loop). Expected, but
+   noisy for one operator. Decision needed: a sound bed for station screens, or no dead-air alert on them.
+4. **E-10 recurred.** At 13:45:49 the Cloud Shell machine restarted and `gcloud cloud-shell ssh` re-ran the whole
+   fault sequence from the start. R06, R07 and R08 therefore ran twice, with identical results, on the private test
+   engine; every fault block lifts itself. Rule restated: a long sequence runs detached on the target host, never
+   through a live Cloud Shell connection.
+5. Each step from the Director's Mac waits for his approval on that machine; check 1 ran 8 minutes late for that
+   reason. Long or timed steps go detached.
+
+**Director's decisions (11 Dec)**
+
+- No Next set card over Starting soon; it stays over the intermission loop (09f14af development, 231c666 candidate
+  line).
+- TWO YEARS end time 03:00 PT on 19 Dec, set on the event record (revision 5). Without it the event's graphics
+  package would have dropped at 23:00 (`coalesce(ends_at, starts_at + 4 h)`), mid-show. The retry left one
+  duplicate staff-activity line.
+- Card fixes to go into the 18th build if they keep the 18th on track: candidate **231c666** = 157fbc2 + c9293c0 +
+  231c666 (engine file and one test only). 143 tests pass locally. Exact-head CI and Sophia's review are pending;
+  tonight's soak runs on whichever candidate Sophia clears.
+- All library clips may be combined and modified in the VJ console (development).
+- Monday's capacity test server and the drag-and-drop running order on the portal before Tuesday: approved.
