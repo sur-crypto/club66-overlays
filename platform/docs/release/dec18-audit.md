@@ -570,6 +570,12 @@ Spend (estimate from the audit log and list prices): 10.89 USD since authorizati
   - Platform tests: 164 passed.
   - `recorded_check` and `delay_check` (fade 600) PASS; `gate1_check` (fade 0) PASS.
   - `gate1_check` with fade 600 fails on the old code too: it was never built for fades. Noted; not caused by the fix.
+- **Development-host check of the fixed branch (ceb1f0f + fix), 8-minute soak, 4 vCPU container:**
+  - S9 PASS in both segments (11 pairs each, −70 and −43 ms).
+  - S13 PASS (max lag 0.075 s over 48 samples).
+  - S1–S5, S7, S8, S10 and S12 PASS.
+  - S6 and S11 fail as expected on a small container: an 8-minute run's RSS trend is all warm-up, and the container
+    disk is small. Not evidence for the show server.
 - **Detection added:**
   - The engine reports `programme.picture_lag_s`.
   - New soak criterion S13 (lag ≤ 0.5 s in every sample).
