@@ -26,5 +26,15 @@
       "label": "CLUB66 logo"
     }
   },
-  "logo": "logo.png"
+  "logo": "logo.png",
+  "looks": {
+    "red": {
+      "source": "engine/station/station-event.html via tools/build_station_refined.mjs --look red, event 2026-12-18 (TWO YEARS); BT.709, tagged; photosafe max 0.00 flashes/s",
+      "station": {
+        "station:starting": "starting-red.mp4",
+        "station:loop": "loop-red.mp4",
+        "station:end": "end-red.mp4"
+      }
+    }
+  }
 }

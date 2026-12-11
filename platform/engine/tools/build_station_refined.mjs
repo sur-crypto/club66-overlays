@@ -4,6 +4,8 @@
 // The words come from the event record (Director: be smart with the event's data), not a baked-in series name:
 // the portal's public API, the current or next event, or --event <slug>. Without one, a neutral station default.
 //   node platform/engine/tools/build_station_refined.mjs [outdir] [--event 2026-12-18] [--portal https://sync.club66.tv]
+// --look red: the red look's versions (starting-red.mp4, loop-red.mp4, end-red.mp4) beside the others, which are left
+// as they are, and no slate (the safe slate stays the same in every look). The manifest names them under "looks".
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -16,6 +18,9 @@ const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 const out = resolve(argv[0] && !argv[0].startsWith('--') ? argv[0] : join(here, '../assets-refined'));
 const PORTAL = opt('--portal') || process.env.CLUB66_PORTAL_URL || 'https://sync.club66.tv';
+const LOOK = opt('--look');
+if (LOOK && LOOK !== 'red') throw new Error(`unknown look ${LOOK}`);
+const SUFFIX = LOOK ? `-${LOOK}` : '';
 
 // The event: --event <slug>, else the station's current or next event; never invented.
 async function eventRecord() {
@@ -42,7 +47,7 @@ const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, de
 
 async function screen(s) {
   await page.goto(PAGE);
-  await page.evaluate((s) => window.setScreen(s), s);
+  await page.evaluate((s) => window.setScreen(s), { ...s, red: LOOK === 'red' });
   await page.evaluate(() => document.fonts.ready);
 }
 async function seek(t) {
@@ -57,10 +62,14 @@ async function frames(dir, seconds, start = 0) {
   }
   return n;
 }
+// HD colour, converted and tagged: ffmpeg's default (BT.601, untagged) is read as BT.709 by GStreamer for HD, which
+// turned the red look's #FF1717 into #FF2C10 on air. Black, white and grey are the same either way.
+const BT709 = ['-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709',
+  '-color_trc', 'bt709', '-color_range', 'tv'];
 function encode(dir, name) {   // silent stereo track, as the original assets
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, 'f%04d.png'),
-    '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18',
-    '-g', String(FPS * 2), '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', join(out, `${name}.mp4`)]);
+    '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', ...BT709, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18',
+    '-g', String(FPS * 2), '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', join(out, `${name}${SUFFIX}.mp4`)]);
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -77,20 +86,22 @@ const still = async (name, s) => {             // a held frame as a 14 s loop (s
   rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
   await page.screenshot({ path: join(dir, 'f0000.png') });
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-loop', '1', '-framerate', String(FPS), '-t', '14', '-i', join(dir, 'f0000.png'),
-    '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-tune', 'stillimage',
-    '-g', String(FPS * 2), '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', join(out, `${name}.mp4`)]);
+    '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', ...BT709, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-tune', 'stillimage',
+    '-g', String(FPS * 2), '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', join(out, `${name}${SUFFIX}.mp4`)]);
   rmSync(dir, { recursive: true, force: true });
-  console.log(`${name}.mp4`);
+  console.log(`${name}${SUFFIX}.mp4`);
 };
 const DASH = (...xs) => xs.filter(Boolean).join(' \u2014 ');   // Director: the long dash between parts
-await screen({ title: T, line: DASH('Back shortly', '<span class=dim>Stay tuned</span>'), stack: false });
-await page.screenshot({ path: join(out, 'slate.png') });
-console.log('slate.png');
+if (!LOOK) {
+  await screen({ title: T, line: DASH('Back shortly', '<span class=dim>Stay tuned</span>'), stack: false });
+  await page.screenshot({ path: join(out, 'slate.png') });
+  console.log('slate.png');
+}
 // Bottom right: the engine draws "Next set" bottom left over Starting soon (found on the rehearsal candidate, 11 Dec).
 await still('starting', { title: T, line: DASH(date, time), stack: true, right: true });
 // Intermission in motion (Director, 11 Dec): the title as one huge band running off both edges, one repeat per 14 s.
 await screen({ title: T, line: 'Back shortly', stack: false });
 await page.evaluate(() => window.setMotion(330));
-console.log('loop.mp4', await frames(join(out, '.f-loop'), 14)); encode(join(out, '.f-loop'), 'loop');
+console.log(`loop${SUFFIX}.mp4`, await frames(join(out, '.f-loop'), 14)); encode(join(out, '.f-loop'), 'loop');
 await still('end', { title: T, line: LINE('Thank you', `<span class=dim>${SINCE}</span>`), stack: true });
 await browser.close();

@@ -363,6 +363,19 @@ def file_source(sid: str, path: str, kind: str = "file", label: str | None = Non
     return src
 
 
+def repoint_file(src: Source, path: str) -> None:
+    """Play another file in a file source (a station screen in another look): the same pipeline with the new
+    location, restarted at once if it is running. Its last media times are kept, as in a restart after an error, so
+    the stale watchdog never sees a gap. Callers re-point a source only while it is off the programme."""
+    old, new = Path(src.file_path).resolve().as_uri(), Path(path).resolve().as_uri()
+    src.description = src.description.replace(f"uri={old} ", f"uri={new} ", 1)
+    src.file_path = path
+    if src.pipeline is not None and not src.stopped:
+        src.pipeline.get_bus().remove_signal_watch()
+        src.pipeline.set_state(Gst.State.NULL)
+        src.start()
+
+
 class RecordedSource(Source):
     """A recorded set: cued at its first frame, played once from the top when taken.
 
@@ -1210,7 +1223,7 @@ class Worker:
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
                  portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
                  archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256,
-                 extra_outputs: list[tuple[str, str, str]] = ()):
+                 extra_outputs: list[tuple[str, str, str]] = (), peak_red_last: int = 0):
         self.player = VisualPlayer()
         sources = [*sources, self.player]
         self.sources = {s.sid: s for s in sources}
@@ -1416,8 +1429,24 @@ class Worker:
         if killed:
             self.engine.state = replace(self.engine.state, killed_sources=frozenset(killed), mode=Mode.MANUAL)
             log.warning("sources killed before this restart stay killed: %s", ", ".join(sorted(killed)))
+        # Red look (cards.RED_LOOK): the station screens follow the on-air look, and the look can turn red by itself
+        # for the last sets of the night (peak_red_last sets; 0 = off). The operator's setting survives restarts.
+        self._station_seen: dict[str, float] = {}
+        self.station_look_pending: list[str] = []
+        self.peak_red_last = max(0, min(self.PEAK_MAX, int(peak_red_last)))
+        self._peak_applied: str | None = None
+        try:
+            saved = json.loads((state_dir / "peak-look.json").read_text()) if state_dir else {}
+            self.peak_red_last = max(0, min(self.PEAK_MAX, int(saved.get("last_sets", self.peak_red_last))))
+            self._peak_applied = saved.get("applied")
+        except (OSError, ValueError, TypeError):
+            pass
+        self._station_look_tick(time.monotonic())        # before the sources start: they open in the remembered look
 
     STALL_S = 5.0
+    PEAK_MAX = 8             # "red for the last N sets": at most this many
+    PEAK_AFTER_S = 3 * 3600  # ...and only on the show's night: up to this long after the last set ends
+    STATION_HOLD_S = 2.0     # a station screen changes look only after this long off the programme (fades included)
 
     # -- per-artist ingest access
     def _srt_access(self, sid: str):
@@ -1528,9 +1557,9 @@ class Worker:
         ok = self.sponsor_auth
         self._credit_drawn = (ok or {}).get("id")
         if ok and "sponsor" in self.graphics and self.cards_ok:
-            from .cards import REFINED, render_credit, render_credit_refined
-            img = (render_credit_refined(ok["disclosure"], ok["name"], ok.get("display_url", ""))
-                   if self.card_style in REFINED else render_credit(ok["disclosure"], ok["name"]))
+            from .cards import RED_LOOK, REFINED, render_credit, render_credit_refined
+            img = (render_credit_refined(ok["disclosure"], ok["name"], ok.get("display_url", ""), self.card_style)
+                   if self.card_style in REFINED or self.card_style in RED_LOOK else render_credit(ok["disclosure"], ok["name"]))
             self.programme.set_card(self.graphics["sponsor"], img.tobytes())
 
     def _sponsor_tick(self):
@@ -1831,13 +1860,13 @@ class Worker:
             at = time.strftime("%H:%M", time.localtime(info["at"]))
         mins = max(1, round((info["at"] - now) / 60))
         when = f"{at}  \u00b7  in {mins} min"
-        name = info["name"]
+        name, style = info["name"], self.card_style
         self._upnext_busy = True
 
         def draw():
             try:
                 from .cards import render_upnext
-                img = render_upnext(name, when)
+                img = render_upnext(name, when, style)
                 self.programme.set_card(self.graphics["upnext"], img.tobytes())
                 GLib.idle_add(show)
             except Exception:
@@ -1895,8 +1924,9 @@ class Worker:
         except Exception:
             return time.strftime("%d.%m.%Y")
 
-    def set_card_style(self, style: str, actor: str = "console") -> tuple[bool, str]:
-        """Switch the on-air look; every card is redrawn at once. Main loop only. Audited and remembered."""
+    def set_card_style(self, style: str, actor: str = "console", origin: str = "operator") -> tuple[bool, str]:
+        """Switch the on-air look; every card is redrawn at once, and the station screens follow as soon as each is
+        off air (_station_look_tick). Main loop only. Audited and remembered."""
         from .cards import STYLES
         if style not in STYLES:
             return False, "unknown style"
@@ -1912,10 +1942,93 @@ class Worker:
         self._next_drawn = None
         self._next_tick()
         self._draw_credit()                     # the partner credit follows the look too
+        self._station_look_tick(time.monotonic())
         self.graphics_log.appendleft({"at": time.time(), "what": f"look: {STYLES[style]}", "by": actor})
-        self.audit.append({"at": time.time(), "op": "card_style", "origin": "operator", "actor": actor, "source": None,
+        self.audit.append({"at": time.time(), "op": "card_style", "origin": origin, "actor": actor, "source": None,
                            "value": style, "accepted": True, "reason": ""})
         return True, ""
+
+    def _station_look(self) -> str | None:
+        from .cards import RED_LOOK
+        return "red" if self.card_style in RED_LOOK else None
+
+    def _station_look_tick(self, now: float) -> None:
+        """Station screens in the on-air look. A screen is re-pointed to its other version only once it has been off
+        the programme (picture and sound, fades included) for STATION_HOLD_S, so a picture never changes under the
+        viewers; one on air waits for the next tick after it leaves. Main loop."""
+        look = self._station_look()
+        s = self.engine.state
+        fading = getattr(self.programme, "_fading_to", None)
+        pending = []
+        for src in self.sources.values():
+            paths = getattr(src, "look_paths", None)
+            if not paths:
+                continue
+            if src.video_channel in (s.video_bus, fading) or src.audio_channel == s.audio_bus:
+                self._station_seen[src.sid] = now
+            want = paths.get(look) or paths[None]
+            if src.file_path == want:
+                continue
+            if src.pipeline is not None and now - self._station_seen.get(src.sid, -1e9) < self.STATION_HOLD_S:
+                pending.append(src.sid)
+                continue
+            repoint_file(src, want)
+            log.info("%s now plays %s (look: %s)", src.sid, Path(want).name, look or "standard")
+        self.station_look_pending = pending
+
+    def _peak_info(self) -> dict | None:
+        """Where the red look starts by itself: the start of the Nth-from-last music set of the running order."""
+        n = self.peak_red_last
+        slots = sorted((x for x in getattr(self.timeline, "slots", []) if x.get("lane") == "music"), key=lambda x: x["start"])
+        if n <= 0 or not slots:
+            return None
+        first = slots[-min(n, len(slots))]
+        return {"from": first["start"], "until": slots[-1]["end"], "name": first.get("name"),
+                "key": f"{n}:{first['id']}:{int(first['start'])}"}
+
+    def _peak_tick(self, now: float | None = None) -> None:
+        """Turn the look red once, when the first of the last N sets starts (or at once if the show is already
+        inside them). Only once per running order and setting: an operator who then picks another look keeps it."""
+        info = self._peak_info()
+        now = time.time() if now is None else now
+        if not info or info["key"] == self._peak_applied or not info["from"] <= now < info["until"] + self.PEAK_AFTER_S:
+            return
+        self._peak_applied = info["key"]
+        self._save_peak()
+        from .cards import RED_LOOK
+        if self.card_style not in RED_LOOK:
+            self.set_card_style("red", actor=f"automatic: last {self.peak_red_last} sets", origin="supervisor")
+
+    def set_peak(self, last_sets, actor: str = "console") -> tuple[bool, str]:
+        """Red for the last N sets of the night (0 = off). Main loop only. Audited and remembered."""
+        try:
+            n = int(last_sets)
+        except (TypeError, ValueError):
+            return False, "a number of sets"
+        if not 0 <= n <= self.PEAK_MAX:
+            return False, f"0 to {self.PEAK_MAX} sets"
+        self.peak_red_last = n
+        self._save_peak()
+        self.graphics_log.appendleft({"at": time.time(), "what": f"red for the last {n} sets" if n else "red for the last sets: off",
+                                      "by": actor})
+        self.audit.append({"at": time.time(), "op": "peak_look", "origin": "operator", "actor": actor, "source": None,
+                           "value": n, "accepted": True, "reason": ""})
+        self._peak_tick()
+        return True, ""
+
+    def _save_peak(self) -> None:
+        if self.state_dir:
+            try:
+                (self.state_dir / "peak-look.json").write_text(json.dumps({"last_sets": self.peak_red_last,
+                                                                           "applied": self._peak_applied}))
+            except OSError:
+                pass
+
+    def _look_status(self) -> dict:
+        info = self._peak_info()
+        return {"station": self._station_look() or "standard", "pending": self.station_look_pending,
+                "peak": {"last_sets": self.peak_red_last, "from": info and info["from"], "name": info and info["name"],
+                         "applied": bool(info and info["key"] == self._peak_applied)}}
 
     def _next_info(self) -> dict | None:
         """Who is up next: the operator's own entry, else the running order (a music slot due within the hour
@@ -2184,6 +2297,8 @@ class Worker:
             if a and s.audio_bus != SAFE_AUDIO and (not a.last_audio or now - a.last_audio > self.STALE_AUDIO_S + a.stale_grace):
                 self.submit(self._sup(Op.SELECT_AUDIO, self.audio_fallback, f"audio stale on {s.audio_bus}"))
         self._check_signal(now)
+        self._peak_tick()                   # before the running order's take, so a peak set's card is drawn red
+        self._station_look_tick(now)
         self._card_repeat_tick()
         self._upnext_tick()
         self._timeline_tick()
@@ -2407,6 +2522,7 @@ class Worker:
             "sponsor": {"authorised": self.sponsor_auth, "on": self.engine.state.sponsor_campaign,
                         "suppressed": self.sponsor_suppressed},
             "card_style": self.card_style,
+            "look": self._look_status(),
             "signal": self.signal_status(),
             "clean_picture": self.programme.clean,
             "next_set": {**(self._next_info() or {}), "manual": bool(self.next_override), "ready": self.programme.next_ready},
@@ -2779,8 +2895,9 @@ def _handler(worker: Worker):
                 GLib.idle_add(lambda: (worker.set_clean(on), done.set(), False)[2])
                 done.wait(5)
                 return self._send(200, {"ok": True, "clean_picture": worker.programme.clean})
-            if self.path in ("/graphics/style", "/graphics/next"):
-                # On-air look, or the operator's own "Next set" name (empty = follow the running order). Audited.
+            if self.path in ("/graphics/style", "/graphics/next", "/graphics/peak"):
+                # On-air look, red for the last N sets, or the operator's own "Next set" name (empty = follow the
+                # running order). Audited.
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
                 try:
@@ -2792,6 +2909,8 @@ def _handler(worker: Worker):
                     try:
                         if self.path == "/graphics/style":
                             result["ok"], result["error"] = worker.set_card_style(str(body.get("style", "")))
+                        elif self.path == "/graphics/peak":
+                            result["ok"], result["error"] = worker.set_peak(body.get("last_sets"))
                         else:
                             nm = " ".join(str(body.get("name") or "").split())[:60]
                             if re.search(r"[<>]", nm):
@@ -2808,7 +2927,8 @@ def _handler(worker: Worker):
                 GLib.idle_add(go)
                 done.wait(5)
                 return self._send(200 if result.get("ok") else 400, {"ok": bool(result.get("ok")), "error": result.get("error") or None,
-                                                                      "style": worker.card_style, "next_set": worker._next_info()})
+                                                                      "style": worker.card_style, "look": worker._look_status(),
+                                                                      "next_set": worker._next_info()})
             m_ = re.fullmatch(r"/outputs/([a-z0-9-]{1,32})/(on|off|reconnect)", self.path)
             if m_:
                 # One destination on its own: switch on, off (remembered across restarts) or reconnect now.
@@ -2907,9 +3027,15 @@ def load_assets(assets: Path | None, station_loop: str | None):
         manifest = json.loads((assets / "manifest.json").read_text())
     slate = str(assets / manifest["slate"]) if manifest.get("slate") else None
     stations = []
+    looks = {name: look.get("station", {}) for name, look in manifest.get("looks", {}).items()}
     for sid, item in manifest.get("station", {}).items():
         path = station_loop if (sid == STATION_LOOP and station_loop) else str(assets / item["file"])
-        stations.append(file_source(sid, path, "station", item.get("label", sid)))
+        src = file_source(sid, path, "station", item.get("label", sid))
+        if not (sid == STATION_LOOP and station_loop):           # an operator's own loop file stays in every look
+            # This screen in each look that has a version of it (Worker._station_look_tick); None = the standard one.
+            src.look_paths = {None: path, **{name: str(assets / files[sid]) for name, files in looks.items()
+                                             if sid in files and (assets / files[sid]).exists()}}
+        stations.append(src)
     if not any(s.sid == STATION_LOOP for s in stations):
         stations.append(file_source(STATION_LOOP, station_loop, "station", "Station loop") if station_loop
                         else pattern_source(STATION_LOOP, "Test pattern"))
@@ -2949,6 +3075,9 @@ def main(argv=None):
                    help="show the on-air artist's card again every N seconds while they stay on air (0 = off)")
     p.add_argument("--card-motion-ms", type=int, default=int(os.environ.get("CLUB66_CARD_MOTION_MS", "450")),
                    help="artist card / Up next entrance (fade + short slide) in ms; 0 = cut as before")
+    p.add_argument("--red-last-sets", type=int, default=int(os.environ.get("CLUB66_RED_LAST_SETS", "0")),
+                   help="turn the on-air look red when the first of the last N sets of the running order starts "
+                        "(0 = off; Master Control can change it, and the operator can switch back)")
     p.add_argument("--upnext-window-seconds", type=int, default=int(os.environ.get("CLUB66_UPNEXT_WINDOW_SECONDS", "0")),
                    help="show an 'Up next' bug when the next set starts within this many seconds (0 = off)")
     p.add_argument("--upnext-every-seconds", type=int, default=int(os.environ.get("CLUB66_UPNEXT_EVERY_SECONDS", "240")),
@@ -3052,7 +3181,8 @@ def main(argv=None):
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
            link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds),
            archive_dir=Path(args.archive_dir) if args.archive_dir else None,
-           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps, extra_outputs=extra_outputs(args.extra_output_label)).run(args.port)
+           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps, extra_outputs=extra_outputs(args.extra_output_label),
+           peak_red_last=args.red_last_sets).run(args.port)
 
 
 def extra_outputs(labels=()) -> list[tuple[str, str, str]]:

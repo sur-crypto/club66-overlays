@@ -286,6 +286,23 @@ def _shadowed(layer: Image.Image, radius: float, opacity: float) -> Image.Image:
     return out
 
 
+def _scrim(x0: float, y0: float, block_w: float, darkness: int = SCRIM[0]) -> Image.Image:
+    """Soft local scrim: a wide radial darkening anchored at the bottom left, no edges anywhere (supersampled canvas)."""
+    from PIL import ImageFilter
+    W, H = CANVAS_W * S, CANVAS_H * S
+    sc = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(sc).ellipse([(-260) * S, (y0 - 120) * S, (x0 + block_w + 260) * S, (CANVAS_H + 260) * S], fill=darkness)   # contrast over bright footage (measured)
+    sc = sc.filter(ImageFilter.GaussianBlur(SCRIM[1] * S))
+    # Fade to nothing before the canvas edges (top and right), so the compositor never shows a straight cut.
+    import numpy as np
+    a = np.asarray(sc, dtype=np.float32)
+    yy = np.linspace(0, 1, H)[:, None]; xx = np.linspace(0, 1, W)[None, :]
+    a *= np.clip(yy / 0.45, 0, 1) ** 1.5 * np.clip((1 - xx) / 0.35, 0, 1)
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    layer.putalpha(Image.fromarray(a.astype(np.uint8), "L"))
+    return layer
+
+
 def render_refined(name: str, sub: str, label: str = "Now playing", variant: str = "line",
                    kind: str = "live", date: str = "", visual: str | None = None) -> Image.Image:
     name = name.strip().upper()                      # all caps, as the original overlays (Director, 11 Dec)
@@ -322,20 +339,7 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
 
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if variant == "line":
-        # Soft local scrim: a wide radial darkening anchored at the bottom left, no edges anywhere.
-        from PIL import ImageFilter
-        sc = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(sc).ellipse([(-260) * S, (y0 - 120) * S, (x0 + block_w + 260) * S, (CANVAS_H + 260) * S], fill=SCRIM[0])   # contrast over bright footage (measured)
-        sc = sc.filter(ImageFilter.GaussianBlur(SCRIM[1] * S))
-        # Fade to nothing before the canvas edges (top and right), so the compositor never shows a straight cut.
-        import numpy as np
-        a = np.asarray(sc, dtype=np.float32)
-        yy = np.linspace(0, 1, H)[:, None]; xx = np.linspace(0, 1, W)[None, :]
-        a *= np.clip(yy / 0.45, 0, 1) ** 1.5 * np.clip((1 - xx) / 0.35, 0, 1)
-        sc = Image.fromarray(a.astype(np.uint8), "L")
-        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        layer.putalpha(sc)
-        canvas.alpha_composite(layer)
+        canvas.alpha_composite(_scrim(x0, y0, block_w))
     if variant == "glass":
         # Compact translucent panel with a hairline edge; no radius, as the station style.
         d = ImageDraw.Draw(canvas)
@@ -369,56 +373,137 @@ def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now pl
                 visual: str | None = None, kind: str = "live", date: str = "") -> Image.Image:
     if style in REFINED:
         return render_refined(name, sub, label, style, kind, date, visual)
+    if style in RED_LOOK:
+        return render_red(name, sub, label, visual)
     return _render_card_base(name, sub, logo_path, label, style, visual, kind, date)
 
 
-def render_upnext(name: str, when: str) -> Image.Image:
+def render_upnext(name: str, when: str, style: str = "") -> Image.Image:
     """'Up next' bug, bottom-right corner (the four corners: mark top-left, partner credit top-right, now playing
     bottom-left, up next bottom-right). Right-aligned, same type and halo as the refined cards, no box.
     Returns a CANVAS_W x CANVAS_H RGBA image for the canvas placed at (1920 - CANVAS_W, CANVAS_Y)."""
     W, H = CANVAS_W * S, CANVAS_H * S
     name = name.strip().upper()
+    red = style in RED_LOOK
+    ink, weight = (RED, "ExtraBold") if red else (WHITE, "Regular")
     name_px = 52
-    nf = _font("Regular", name_px)
-    if _tracked_width(name, nf, 0) / S > 900:
-        name_px *= 900 / (_tracked_width(name, nf, 0) / S)
-        nf = _font("Regular", name_px)
-    rows = [("UP NEXT", _mono(18), 18, 4.5, (*WHITE, 200), 14), (name, nf, name_px, 0.0, (*WHITE, 255), 12)]
-    if when:
-        rows.append((when.upper(), _mono(24), 24, 2.4, (*WHITE, 215), 0))   # times in mono, as the site
+    nf = _display(weight, name_px) if red else _font(weight, name_px)
+    tr = -0.015 * name_px if red else 0.0
+    if _tracked_width(name, nf, tr) / S > 900:
+        name_px *= 900 / (_tracked_width(name, nf, tr) / S)
+        nf = _display(weight, name_px) if red else _font(weight, name_px)
+        tr = -0.015 * name_px if red else 0.0
+    if red:   # the poster's type throughout: heavy, tight, one colour, no rule
+        rows = [("UP NEXT", _font("Bold", 22), 22, -0.4, (*ink, 255), 10), (name, nf, name_px, tr, (*ink, 255), 10)]
+        if when:
+            rows.append((when.upper(), _font("Bold", 26), 26, -0.4, (*ink, 255), 0))
+    else:
+        rows = [("UP NEXT", _mono(18), 18, 4.5, (*ink, 200), 14), (name, nf, name_px, 0.0, (*ink, 255), 12)]
+        if when:
+            rows.append((when.upper(), _mono(24), 24, 2.4, (*ink, 215), 0))   # times in mono, as the site
     text_h = sum(sz + g for _, _, sz, _, _, g in rows)
     right, y0 = CANVAS_W - SAFE_L, CANVAS_H - SAFE_B - text_h
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    d.rectangle([(right + 24) * S, (y0 + 2) * S, (right + 26) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 160))
+    if not red:
+        d.rectangle([(right + 24) * S, (y0 + 2) * S, (right + 26) * S - 1, (y0 + text_h - 2) * S], fill=(*ink, 160))
     y = y0 * S
     for t, f, sz, tr, fill, g in rows:
         w = _tracked_width(t, f, tr)
         _text(d, right * S - w, y, t, f, sz, tr, fill)
         y += (sz + g) * S
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    out.alpha_composite(_shadowed(layer, 9, 0.6))
+    out.alpha_composite(_red_halo(layer) if red else _shadowed(layer, 9, 0.6))
     return out.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
 
 
-def render_credit_refined(disclosure: str, name: str, url: str = "") -> Image.Image:
+def render_credit_refined(disclosure: str, name: str, url: str = "", style: str = "") -> Image.Image:
     """Partner credit in the refined style, top right (placed at the sponsor layer's position): right-aligned, no box,
     the brand's own lettering kept (no forced capitals: '+s' stays '+s'), the disclosure always with it (Partner
     Marks 02), an optional short web address. Not clickable: the link itself goes in the stream description."""
     W, H = CANVAS_W * S, CANVAS_H * S
-    rows = [((disclosure or "Partner").strip().upper(), _mono(17), 17, 4.2, (*WHITE, 200), 10),
-            (name.strip(), _font("Regular", 46), 46, 1.0, (*WHITE, 255), 8 if url else 0)]   # brand's own lettering
+    red = style in RED_LOOK
+    ink = RED if red else WHITE
+    # Red look: its heavy type for the disclosure and address; the brand's name keeps its own lettering either way.
+    kick, addr = ((_font("Bold", 19), 19, -0.3), (_font("Bold", 21), 21, -0.3)) if red else ((_mono(17), 17, 4.2), (_mono(20), 20, 1.6))
+    rows = [((disclosure or "Partner").strip().upper(), *kick, (*ink, 255 if red else 200), 10),
+            (name.strip(), _font("Regular", 46), 46, 1.0, (*ink, 255), 8 if url else 0)]   # brand's own lettering
     if url:
-        rows.append((url.strip().lower(), _mono(20), 20, 1.6, (*WHITE, 200), 0))
+        rows.append((url.strip().lower(), *addr, (*ink, 255 if red else 200), 0))
     text_h = sum(sz + g for _, _, sz, _, _, g in rows)
     right, y0 = CANVAS_W - 16, 16                       # the layer itself sits 80 px from the right, 48 from the top
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    d.rectangle([(right + 18) * S, (y0 + 2) * S, (right + 20) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 160))
+    if not red:
+        d.rectangle([(right + 18) * S, (y0 + 2) * S, (right + 20) * S - 1, (y0 + text_h - 2) * S], fill=(*ink, 160))
     y = y0 * S
     for t, f, sz, tr, fill, g in rows:
         _text(d, right * S - _tracked_width(t, f, tr), y, t, f, sz, tr, fill)
         y += (sz + g) * S
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    out.alpha_composite(_shadowed(layer, 7, 0.6))
+    out.alpha_composite(_red_halo(layer, 6) if red else _shadowed(layer, 7, 0.6))   # 16 px from the layer's edges
     return out.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
+
+
+# ---------------------------------------------------------------- red look ("Independent Transmission", 11 December)
+# The event's red poster set (#FF1717 on black, heavy grotesque caps, tight) as an on-air look: the same type on air,
+# over the Line look's soft scrim rather than a box (G-1: "I don't like such a big box"). Up next and the partner
+# credit follow it in red; the station screens have red versions (station-event.html, body.red). Selectable from
+# Master Control, and optionally switched on for the last sets of the night (Worker.peak_red_last).
+RED_LOOK = {"red": "Red"}
+STYLES.update(RED_LOOK)
+RED = (255, 23, 23)                   # measured from the poster: #FF1717
+RED_SCRIM = 250                       # darker than Line's (235): red on near-black, as the poster
+
+
+def _red_halo(layer: Image.Image, wide: float = 16) -> Image.Image:
+    """Red text with no scrim under it (up next, partner credit): a tight dark edge and a wide dark glow, so red reads
+    over grey or bright footage (red on mid grey alone is about 1.6:1). The glow must fade out inside the layer."""
+    return _shadowed(_shadowed(layer, 2, 0.85), wide, 0.9)
+
+
+def _tight_width(text: str, font, tracking_px: float) -> float:
+    """Width with the poster's tight tracking between letters; word spaces keep their full width."""
+    return sum(font.getlength(ch) for ch in text) + tracking_px * S * sum(1 for ch in text if ch != " ")
+
+
+def _tight_text(d, x, top, text, font, size, tracking, fill):
+    ascent, descent = font.getmetrics()
+    baseline = top + (size * S - (ascent + descent)) / 2 + ascent
+    for ch in text:
+        d.text((x, baseline), ch, font=font, fill=fill, anchor="ls")
+        x += font.getlength(ch) + (0 if ch == " " else tracking * S)
+
+
+def render_red(name: str, sub: str, label: str = "Now playing", visual: str | None = None) -> Image.Image:
+    name = name.strip().upper()
+    label = (label or "Now playing").strip().upper()
+    sub = (sub or "").strip().upper()
+    W, H = CANVAS_W * S, CANVAS_H * S
+    name_px = 96
+    nf = _display("ExtraBold", name_px)
+    tr_name = -0.035 * name_px                       # tight, as the poster
+    w = _tight_width(name, nf, tr_name) / S
+    if w > 1150:                                     # very long names are scaled down to fit
+        name_px *= 1150 / w
+        nf, tr_name = _display("ExtraBold", name_px), -0.035 * name_px
+    rows = [(label, _font("Bold", 24), 24, -0.4, 12)]                  # (text, font, size, tracking, gap after)
+    rows.append((name, nf, name_px, tr_name, 10))
+    if visual:
+        rows.append((f"VISUALS {visual.strip().upper()}", _font("Bold", 26), 26, -0.4, 8))
+    if sub:
+        rows.append((sub, _font("Bold", 30), 30, -0.6, 0))
+    text_w = max(_tight_width(t, f, tr) / S for t, f, _, tr, _ in rows)
+    text_h = sum(sz + g for _, _, sz, _, g in rows)
+    x0, y0 = SAFE_L, CANVAS_H - SAFE_B - text_h
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    if label != "NEXT SET":       # "Next set" is shown only over the station screens (black): a scrim there only darkens the title
+        canvas.alpha_composite(_scrim(x0, y0, text_w, RED_SCRIM))
+    text = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(text)
+    y = y0 * S
+    for t, f, sz, tr, g in rows:
+        _tight_text(d, x0 * S, y, t, f, sz, tr, (*RED, 255))
+        y += (sz + g) * S
+    canvas.alpha_composite(_shadowed(text, 1.5, 0.45))
+    return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
