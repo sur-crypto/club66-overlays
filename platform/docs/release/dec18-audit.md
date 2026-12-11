@@ -370,3 +370,16 @@ close in time, and the addendum's own fallback applies. For the show the Directo
 loops (MP4 H.264, 1920×1080, 30 fps, seamless). Engineering ingests each into the existing visual library: checksum,
 the automatic photosensitivity measurement (a failing clip is never played), credit and rights block, a show
 collection, and the engine's library on the server. Content, not code: outside the D-03 freeze; shown in the rehearsal.
+
+## 17. Rehearsal scheduled; show input; overnight park — 11 December
+
+- **Production-equivalent rehearsal: Thursday 11 December, 13:00 PST (21:00 UTC)**, Eron at Master Control, Adrian on
+  the technical watch. Engine: the fade/slate/loop candidate if Sophia clears it and it passes the engine checks and a
+  30-minute sizing run in the morning; otherwise e4073fe, with a short follow-up for fades and the new graphics.
+- **Show input (Director):** most or all artists send pre-recorded MP3 sets. Verified on the engine: recorded_check with
+  an MP3 (320 kb/s) in place of the WAV, 13/13 PASS (sound-only set plays with the visuals as the picture, loudness
+  levelled, plays once, kill/cue/retake behave). At a set's end the sound falls back to silence while the picture
+  stays: the running order or the operator takes the next set (dead-air alert after 30 s). Portal upload checks
+  already enforce MP3 ≥ 256 kb/s. Live SRT inputs remain available for any live artist.
+- **Overnight:** the engine server powers itself off after the soak's `finished` marker (systemd-run unit
+  c66-park-after-soak); results stay on its disk; `finish` runs in the morning (server started first).
