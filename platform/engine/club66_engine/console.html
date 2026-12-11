@@ -781,7 +781,11 @@ function health(id, s, e) {
   }
   const v = s.video_age_s, a = s.audio_age_s;
   if (v === null && a === null) return [s.kind === 'live' ? '' : 'warn', s.kind === 'live' ? 'Waiting for artist' : 'Starting'];
-  if ((v !== null && v > 2) || (a !== null && a > 2)) return ['warn', 'Signal lost'];
+  // A live input carries the engine's verdict (video_live, audio_live) by its watchdog's limits, which allow for the
+  // SRT receive latency: right after a sender connects the ages pass 2 s while the input is healthy. The bare age
+  // against 2 s only where the engine sends no verdict (other inputs, an older engine).
+  const lost = (age, live) => age !== null && (live === undefined ? age > 2 : !live);
+  if (lost(v, s.video_live) || lost(a, s.audio_live)) return ['warn', 'Signal lost'];
   if (s.kind === 'live') return ['ok', 'Receiving'];
   return ['ok', 'Ready'];
 }
