@@ -13,8 +13,12 @@ Offline clips only. Each is loaded with `platform/infra/gcp/load-loops.sh`, whic
 | club-continues-frei0r-vertigo-loop.mp4 | frei0r vertigo | 0.79 | Drive CLUB66 | ADMIT |
 | club-continues-frei0r-baltan-loop.mp4 | frei0r baltan | 0.43 | Drive CLUB66 | ADMIT |
 | fosfora-aurora / drift / cymatics / murmur / genesis / lumen | Fosfora 2.9.1 (crossfade loops) | 0.0–1.97 | Director's Mac `~/c66-visuals/fosfora/library` | ADMIT |
-| fosfora-accretion / symbiosis | Fosfora 2.9.1 | pending | Director's Mac | NOT YET REVIEWED |
+| fosfora-accretion / symbiosis | Fosfora 2.9.1 | accretion rendered black; symbiosis render corrupt | removed | NOT USED |
 | Fosfora Astrolabe, Bezel, Fenestra, Reticle, Tessera (HUD) | Fosfora 2.9.1 | 0.12–0.50 | Director's Mac | HELD (Director may override) |
 | projectM presets (10) | libprojectM 2.1 | 0.0–1.47 | engineering machine only | HOLD — DO NOT LOAD |
 | ISF Bad TV, Broken LCD | — | — | — | HOLD — do not render or load |
 | Chromatic Signal (engine input, not a clip) | engine | ≤ 0.03 | engine | needs an on-air load spell before use on 18 Dec |
+
+Fosfora library files (Director's Mac, `~/c66-visuals/fosfora/library`, re-encoded at 4 Mb/s, photosafe re-run), SHA-256:
+aurora 1c00a78c…d356d · cymatics 80243dbb…46b8cf · drift 0b2b0767…241613 · genesis 4eb44844…aafcf86 ·
+lumen f273dad3…e85a33 · murmur 25282dfb…bcfa249
