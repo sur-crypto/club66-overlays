@@ -859,9 +859,10 @@ class Programme:
             show = over_programme and (g.always_on or g.gid in state.graphics)
             if g.gid == "sponsor":       # the sponsor layer: off in any emergency state
                 show = over_programme and bool(state.sponsor_campaign) and not state.emergency
-            if g.gid == "next":          # the reverse: only over the intermission / starting-soon screens
+            if g.gid == "next":          # the reverse: only over the intermission loop between sets. Not over Starting
+                # soon: the Director keeps that screen clean (CLUB66, the show title and its date), 11 Dec.
                 show = (state.output is Output.ON and not state.emergency and self.next_ready
-                        and state.video_bus in ("station:loop", "station:starting"))
+                        and state.video_bus == "station:loop")
             if self.clean:
                 show = False             # natural picture: nothing overlaid (a partner credit stays off too: fail closed)
             g.pad.set_property("alpha", 1.0 if show else 0.0)
