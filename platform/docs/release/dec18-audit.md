@@ -730,3 +730,26 @@ second destination off). Precursor checks started 16:12Z; the 30-minute sizing f
 1. Sizing result (13/13) and peak `programme.picture_lag_s`.
 2. Visual sign-off on the fade-600 transitions and on the Starting soon / `club66.tv` framing.
 3. Spend projection against the 50 USD ceiling before tonight's 8-hour soak.
+
+## 28. Marcus Adler reconciliation (§§24–27) — discrepancies and engineering answers — 11 December
+
+Marcus recorded the disposition in Drive: Engineering Evidence & Review Record §§17–18 and the Independent Project
+Assignment Queue. Public transmission is held.
+
+**His chronology note is accepted as fact:** the Director's explicit authorization of candidate 157fbc2 (§26) is
+recorded after the merge (f7d67a1) and the start of `go` (16:11Z). Engineering acted on the earlier written
+instruction "fix everything before today's rehearsal".
+
+| # | Discrepancy (Marcus) | Answer |
+|---|---|---|
+| 1 | Sizing forces fades off (S12), so fade 600 is not tested by it | **Confirmed.** New `platform/infra/gcp/fade-evidence.py` drives takes on the running engine service at its configured fade (rehearsal only; refuses outside bandwidth-test mode). It records per take the brightness about every 0.1 s (exactly one fade through black), `picture_lag_s` and fps, plus station-screen stills. Local run on 157fbc2's engine at fade 600: 7/7 takes, one dip each (≈ 0.6 s black), lag 0.04–0.07 s, 30 fps. To run on the show server after sizing and before 12:30 PST; Eron's live switching at 13:00 is the second half. |
+| 2 | The preflight is not in 157fbc2's tooling | **Confirmed.** The tools used today are 157fbc2's own (the running `go`, started before the preflight existed); its process table was checked by hand. From tonight the tools revision is **f85a0c0312deb4f37bf40c7bb5b55791920f4228**: 157fbc2 plus tools only, with the engine code verified identical to 157fbc2. The candidate (application) SHA stays 157fbc2. |
+| 3 | A repeat soak could be skipped by the old finished marker | **Confirmed, a real defect.** The e4073fe soak's `finished` marker would have made tonight's `go` report "already finished" and start nothing, and the archive path would have pointed at the old soak's. Fixed in f85a0c0: one soak per candidate (job `soak-<sha7>`, folder `/var/tmp/c66-soak-157fbc2`, archive `rehearsal-evidence/c66-soak-157fbc2`). The original soak (server folder `/var/tmp/c66-soak`, archive `rehearsal-evidence/c66-soak`) is untouched. The archive also uploads with `--no-clobber`. Side effect: today's running `go` (old tools) will not start a soak after sizing, so the server stays free for the rehearsal. |
+| 4 | S13 ignored samples without a measurement | **Confirmed.** Fixed in f85a0c0: S13 counts missing samples and fails on any. Re-scored on the saved 10-minute run: 60 samples, 0 missing, max 0.08 s. |
+| 5 | No exact-head CI for 157fbc2 | **Confirmed, and CI was red.** `control-tests` had failed on every branch head since GStreamer pipeline tests arrived (37121b6 onward): the runner had no GStreamer, so the tests errored at collection. It passed on e66ae4c. Fixed in f85a0c0: GStreamer and the system Python installed in the job. The branch head e66e316 now passes `control-tests` and `portal-regression`. Exact-head CI on 157fbc2 / f85a0c0 needs a git ref at that commit (CI runs on branch pushes). Pushing one needs the Director's permission. |
+
+**Spend projection (engineering estimate, list prices):**
+- About 22 USD by the end of tonight's soak, from 10.89 spent and about 18 more server hours.
+- About 38 USD through the show (show 10 h, 4 h margin, disk to 31 December).
+- Both against the 50 USD ceiling. `rehearsal.sh spend` is to be run before the soak; the Billing console is
+  authoritative.
