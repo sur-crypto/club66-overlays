@@ -57,6 +57,16 @@ PROG = ("(SELECT min(s.starts_at) FROM programme_slot s WHERE s.registration_id 
         "(SELECT max(s.ends_at) FROM programme_slot s WHERE s.registration_id = r.id AND s.status = 'planned') AS prog_end ")
 
 
+def received(inp: dict) -> tuple[bool, bool]:
+    """(picture, sound) received, as the engine judges them: its stale limits include each input's receive-latency
+    allowance, and an SRT input's ages pass 2 s for a moment right after connecting although it is healthy. A bare
+    age against a flat 2 s is only for an engine that does not send its verdict."""
+    va, aa = inp.get("video_age_s"), inp.get("audio_age_s")
+    video = inp["video_live"] if "video_live" in inp else va is not None and va < 2
+    audio = inp["audio_live"] if "audio_live" in inp else aa is not None and aa < 2
+    return bool(video), bool(audio)
+
+
 def stream_code(secret: str, rid, generation: int) -> str:
     mac = hmac.new(secret.encode(), f"ingest:{rid}:{generation}".encode(), hashlib.sha256).hexdigest()
     return "c66-" + mac[:32]
@@ -131,10 +141,10 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             sid = reg["ingest_input"]
             mine = t.get("connected", {}).get(sid) == hashlib.sha256(code_for(reg).encode()).hexdigest()
             inp = t.get("inputs", {}).get(sid, {}) if mine else {}
-            va, aa = inp.get("video_age_s"), inp.get("audio_age_s")
-            out.update(connected=mine, receiving=bool(mine and ((va is not None and va < 2) or (aa is not None and aa < 2))),
-                       video=inp.get("video") if va is not None and va < 2 else None,
-                       audio_ok=aa is not None and aa < 2, level_db=inp.get("level_db"), srt=inp.get("srt"),
+            video_ok, audio_ok = received(inp)
+            out.update(connected=mine, receiving=bool(mine and (video_ok or audio_ok)),
+                       video=inp.get("video") if video_ok else None,
+                       audio_ok=audio_ok, level_db=inp.get("level_db"), srt=inp.get("srt"),
                        on_air=bool(mine and not t["on_air"].get("stopped") and sid in (t["on_air"]["audio"], t["on_air"]["video"])))
         return out
 

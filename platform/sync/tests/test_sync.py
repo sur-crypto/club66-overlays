@@ -581,6 +581,34 @@ def test_live_artist_gets_own_code_windows_and_green_room(lenv):
     assert client.get(f"/me/registrations/{rid}/live/status").json()["connected"] is False
 
 
+def test_green_room_follows_the_engines_verdict_right_after_connecting(lenv):
+    """live_check "green room shows their picture on air", 1 run in 2 or 3: right after an SRT sender connects, the
+    engine's picture age passes 2 s while the input waits out its receive latency (tests/test_green_room_after_connect.py).
+    The engine counts it received (its watchdog allows for that latency); the green room must say the same."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": slot})
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    picture = {"width": 640, "height": 360, "fps": 30}
+
+    def status(inp):
+        telemetry(client, {"connected": {"live/artist-a": h}, "on_air": {"video": "live/artist-a", "audio": "x", "stopped": False},
+                           "inputs": {"live/artist-a": {"video": picture, **inp}}})
+        return client.get(f"/me/registrations/{rid}/live/status").json()
+
+    st = status({"video_age_s": 2.08, "audio_age_s": 2.11, "video_live": True, "audio_live": True})   # waiting out latency
+    assert st["on_air"] and st["receiving"] and st["video"] == picture and st["audio_ok"]
+    st = status({"video_age_s": 3.6, "audio_age_s": 3.6, "video_live": False, "audio_live": False})   # really lost
+    assert st["on_air"] and not st["receiving"] and st["video"] is None and not st["audio_ok"]
+    # An engine that sends no verdict: the bare ages, as before.
+    assert status({"video_age_s": 1.2, "audio_age_s": None})["receiving"]
+    assert not status({"video_age_s": 2.08, "audio_age_s": None})["receiving"]
+
+
 def test_engine_endpoint_needs_the_link_secret(lenv):
     client, outbox, pg = lenv
     assert telemetry(client, {}, token="wrong").status_code == 401
