@@ -48,3 +48,25 @@ def test_refined_long_names_stay_inside_the_canvas():
     im = render_card("The Extraordinarily Long Collective Name Featuring Everyone", "Live", logo, style="type")
     bbox = im.getchannel("A").point(lambda v: 255 if v > 200 else 0).getbbox()
     assert bbox and bbox[2] < CANVAS_W - 20
+
+
+def test_refined_partner_credit_keeps_the_brand_lettering_and_canvas():
+    from club66_engine.cards import render_credit_refined
+    img = render_credit_refined("In partnership with", "+s", "surdam.us")
+    assert img.size == (CANVAS_W, CANVAS_H)
+    bbox = img.getchannel("A").point(lambda v: 255 if v > 200 else 0).getbbox()
+    assert bbox and bbox[0] > CANVAS_W // 2                 # right-aligned in the top-right layer
+
+
+def test_partner_credit_follows_the_look(monkeypatch):
+    pytest.importorskip("gi")
+    import types
+    from club66_engine import playout
+    drawn = []
+    w = types.SimpleNamespace(sponsor_auth={"id": "p1", "disclosure": "In partnership with", "name": "+s", "display_url": ""},
+                              graphics={"sponsor": object()}, cards_ok=True, card_style="glass",
+                              programme=types.SimpleNamespace(set_card=lambda g, b: drawn.append(b)))
+    playout.Worker._draw_credit(w)
+    w.card_style = "dark"
+    playout.Worker._draw_credit(w)
+    assert len(drawn) == 2 and drawn[0] != drawn[1]

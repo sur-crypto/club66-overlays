@@ -183,8 +183,11 @@ def add_partner_routes(app, h) -> None:
             return None
         r = rows[0]
         ends = [x for x in (r["ends_at"],) if x]
+        # The landing page's short domain for the on-air credit ("surdam.us"); the link itself stays off screen.
+        from urllib.parse import urlparse
+        host = (urlparse(r.get("url") or "").hostname or "").removeprefix("www.")
         return {"id": str(r["id"]), "name": r["sponsor_name"], "disclosure": r["disclosure_text"] or r["disclosure_copy"],
-                "destinations": r["destinations"], "until": min(ends).timestamp() if ends else 0}
+                "destinations": r["destinations"], "until": min(ends).timestamp() if ends else 0, "display_url": host}
 
     def record_layer(c, t: dict):
         """Delivery log from the engine's own reports: the credit was on air from on_at to off_at."""

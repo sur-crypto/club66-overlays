@@ -392,3 +392,26 @@ def render_upnext(name: str, when: str) -> Image.Image:
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     out.alpha_composite(_shadowed(layer, 7, 0.6))
     return out.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
+
+
+def render_credit_refined(disclosure: str, name: str, url: str = "") -> Image.Image:
+    """Partner credit in the refined style, top right (placed at the sponsor layer's position): right-aligned, no box,
+    the brand's own lettering kept (no forced capitals: '+s' stays '+s'), the disclosure always with it (Partner
+    Marks 02), an optional short web address. Not clickable: the link itself goes in the stream description."""
+    W, H = CANVAS_W * S, CANVAS_H * S
+    rows = [((disclosure or "Partner").strip().upper(), _mono(11), 11, 2.4, (*WHITE, 200), 8),
+            (name.strip(), _display("SemiBold", 30), 30, -0.2, (*WHITE, 255), 6 if url else 0)]
+    if url:
+        rows.append((url.strip().lower(), _mono(12), 12, 1.2, (*WHITE, 190), 0))
+    text_h = sum(sz + g for _, _, sz, _, _, g in rows)
+    right, y0 = CANVAS_W - 16, 16                       # the layer itself sits 80 px from the right, 48 from the top
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    d.rectangle([(right + 14) * S, (y0 + 2) * S, (right + 15) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 150))
+    y = y0 * S
+    for t, f, sz, tr, fill, g in rows:
+        _text(d, right * S - _tracked_width(t, f, tr), y, t, f, sz, tr, fill)
+        y += (sz + g) * S
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.alpha_composite(_shadowed(layer, 7, 0.6))
+    return out.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)

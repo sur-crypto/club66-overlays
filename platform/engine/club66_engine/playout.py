@@ -1445,14 +1445,26 @@ class Worker:
         if isinstance(sp, dict) and sp.get("id") and all(d in (sp.get("destinations") or []) for d in self.destination_id.split("+")):
             d, n = " ".join(str(sp.get("disclosure", "")).split()), " ".join(str(sp.get("name", "")).split())
             if 0 < len(d) <= 80 and 0 < len(n) <= 60 and not re.search(r"[<>]", d + n):
-                ok = {"id": str(sp["id"])[:64], "disclosure": d, "name": n, "until": float(sp.get("until") or 0)}
+                u = " ".join(str(sp.get("display_url") or "").split())
+                ok = {"id": str(sp["id"])[:64], "disclosure": d, "name": n, "until": float(sp.get("until") or 0),
+                      "display_url": u if re.fullmatch(r"[a-z0-9.-]{3,40}(/[a-z0-9._-]{0,30})?", u.lower()) else ""}
         if (ok or {}).get("id") != (self.sponsor_auth or {}).get("id"):
             self.graphics_log.appendleft({"at": time.time(), "what": f"partner credit authorised: {ok['name']}" if ok
                                           else "partner credit not authorised", "by": "portal"})
-            if ok and "sponsor" in self.graphics and self.cards_ok:
-                from .cards import render_credit
-                self.programme.set_card(self.graphics["sponsor"], render_credit(ok["disclosure"], ok["name"]).tobytes())
         self.sponsor_auth = ok
+        if (ok or {}).get("id") != getattr(self, "_credit_drawn", None):
+            self._draw_credit()
+
+    def _draw_credit(self):
+        """The partner credit in the current look: the refined, boxless credit with a refined card style, else the
+        original panel."""
+        ok = self.sponsor_auth
+        self._credit_drawn = (ok or {}).get("id")
+        if ok and "sponsor" in self.graphics and self.cards_ok:
+            from .cards import REFINED, render_credit, render_credit_refined
+            img = (render_credit_refined(ok["disclosure"], ok["name"], ok.get("display_url", ""))
+                   if self.card_style in REFINED else render_credit(ok["disclosure"], ok["name"]))
+            self.programme.set_card(self.graphics["sponsor"], img.tobytes())
 
     def _sponsor_tick(self):
         """Keep the sponsor layer to what is authorised now. Unauthorised, expired or a destination it is not
@@ -1823,6 +1835,7 @@ class Worker:
                 self._draw_card(sid)
         self._next_drawn = None
         self._next_tick()
+        self._draw_credit()                     # the partner credit follows the look too
         self.graphics_log.appendleft({"at": time.time(), "what": f"look: {STYLES[style]}", "by": actor})
         self.audit.append({"at": time.time(), "op": "card_style", "origin": "operator", "actor": actor, "source": None,
                            "value": style, "accepted": True, "reason": ""})
