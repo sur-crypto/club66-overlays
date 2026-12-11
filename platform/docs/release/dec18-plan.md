@@ -69,8 +69,8 @@ sizing run did (27 pairs, −45 ms).
 | Fri 11 | Dry run; fault cases | Smoke, monitor, evidence; soak tonight. Challenger: VJ compositor prototype, green-room telemetry fix | Marcus records; Sophia reviews the dry-run report before the soak |
 | Sat 12 | Read soak result | Soak analysis 13/13; rollback baseline preserved; VJ: beat-grid clock + booth on the GL compositor | Sophia: soak review; Smart VJ delta review starts |
 | Sun 13 | Prioritise (decision list below) | VJ: flash gate on the output, kill/purge, Smart mode; drag-and-drop schedule | Marcus: queue update |
-| Mon 14 | Intake deadline; artists confirmed | VJ capacity test on a sizing VM (not the show engine); staff format edit; challenger exact-head CI | Sophia: interim review |
-| Tue 15 | Mixes due | Load the eight sets; fill the TWO YEARS running order; beat-grid each mix; beat-synced renders overnight | Admission of renders (rights, photosafe) |
+| Mon 14 | Intake deadline; artists confirmed | VJ capacity test on a sizing VM (not the show engine), **including the picture-offset calibration** (`tools/vj_grid_engine_check.py --offset-ms 0`; the offset is host-specific: −118 ms measured here, about −84 ms on CI hardware); staff format edit; challenger exact-head CI | Sophia: interim review |
+| Tue 15 | Mixes due | Load the eight sets; fill the TWO YEARS running order; `beatsync.py grid` on each mix (sidecar beside the file on the engine); beat-synced renders overnight | Admission of renders (rights, photosafe) |
 | Wed 16 | Second rehearsal: challenger vs baseline | Challenger deployed for the rehearsal only; VJ console in recording-only/bandwidth-test; then challenger 8-hour soak overnight | Sophia observes the evidence |
 | Thu 17 | Final pick per feature; freeze | Final candidate; remove mock sets; config freeze | Sophia: final disposition |
 | Fri 18 | Show | Show-night run sheet | — |
@@ -100,6 +100,13 @@ recording-only until approved.
   - kill, latch and purge.
 - Gates: Sophia's review (development merge on HOLD, production BLOCK), the Wednesday rehearsal, an 8-hour soak and
   the Director's approval.
+- Built 11 Dec on `feature/smart-vj-booth`:
+  - analysed beat grid with booth integration: beats snapped to the kick, median 1.3 ms; cuts in the encoded
+    recording within a frame of the downbeat after calibration;
+  - live flash gate on every booth frame;
+  - output flash monitor with safety-delay purge (trips in about 0.85 s);
+  - Smart mode on phrase boundaries, paced by the mix's energy;
+  - `beatsync.py grid` to write each mix's grid.
 - Fallback: the pre-rendered beat-synced picture, or the baseline's rotating visuals.
 - After the 18th: guest VJs with private audio monitoring (VJA), MIDI/OSC, a persistent scene library, Safari
   operator rehearsal.
