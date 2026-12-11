@@ -415,3 +415,15 @@ rehearsal runs on e4073fe and the fade candidate follows.
 gate1, speaker, output, multi-output) and the 30-minute 12/12 sizing run on the 10-vCPU server at this SHA with
 CLUB66_FADE_MS=600. Otherwise rehearse on e4073fe and roll ad86368 in afterwards. Production remains held pending the
 8-hour soak sign-off, R01–R12, D-01–D-09 closure and the Director's go/no-go.
+
+## 20. PR #16 merged; rehearsal candidate e66ae4c — 11 December, 03:30 UTC
+
+Director approved merging PR #16 (rehearsal tooling) into the development branch: merge fd0c602. Candidate for the
+rehearsal: **e66ae4c6ccf9703d7c465f5da30a4f0c0b109669** = engine, portal, database and control code identical to
+ad86368 (Sophia-accepted F-06 corrections; portal as deployed at c422f45) + PR #16 tooling (Sophia-reviewed) +
+rehearsal.sh CANDIDATE / FADE_MS / SECOND_DEST variables and a `new-candidate` command (earlier results kept under a
+suffix; nothing deleted). Verified: 0 deployed-path files differ from ad86368. Simulated run (mock gcloud):
+new-candidate then go deployed the candidate, verified fade 600 ms and Mixcloud set (off), repeated the 5 precursor
+checks on n2-custom-10-40960 and the 30-minute sizing (12/12 required).
+Morning sequence (Mac-linked engineering session, Cloud Shell): start the engine server; `finish` (soak verdicts,
+archive, spend); then `CANDIDATE=e66ae4c… FADE_MS=600 SECOND_DEST=mixcloud rehearsal.sh new-candidate` and `go`.
