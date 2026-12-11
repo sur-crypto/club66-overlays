@@ -77,7 +77,7 @@ REQUIRED_ELEMENTS = [
     "tee", "jpegenc", "appsink", "appsrc",
 ]
 FREEZE_DIFF = 0.6        # mean grey-level change between pictures half a second apart that counts as movement
-DEFAULT_CARD_SUB = "Club66 \u00a0\u00b7\u00a0 Friday Sessions \u00a0\u00b7\u00a0 club66.tv"
+DEFAULT_CARD_SUB = "club66.tv"   # neutral station default; the event's own line comes from its Event Studio package
 
 
 def _jpeg_branch(name: str, fps: int, width: int, height: int, quality: int, gated: bool = False) -> str:

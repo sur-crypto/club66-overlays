@@ -59,7 +59,7 @@ PT = ZoneInfo("America/Los_Angeles")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,60}$")
 ACCENTS = {"ink": "#e9e4da", "red": "#e5484d", "amber": "#e6a23c", "green": "#4cc38a", "blue": "#6aa7ff"}
-DEFAULT_SPEC = {"card_label": "Now playing", "sub_line": "Club66 · {series} · club66.tv", "accent": "ink",
+DEFAULT_SPEC = {"card_label": "Now playing", "sub_line": "{title} · club66.tv", "accent": "ink",
                 "auto_card_s": 20, "auto_card_every_s": 0, "upnext_window_s": 0,
                 "upnext_every_s": 240, "intermission": "Next set loading"}
 VARS = re.compile(r"\{(title|series|edition|date)\}")
