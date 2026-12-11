@@ -12,11 +12,18 @@ checks the recording is continuous and decodes, and prints S1-S12 as PASS / FAIL
 BLOCKED, never PASS). Writes soak.json (every sample) and soak-report.txt.
 
 Run it on the show-size engine server with the engine service stopped, never next to a live engine.
+Synthetic artists (SOAK_SENDERS): "prepared" (default) encodes the artist stream once before the run, with the same
+encoder and settings as an artist's OBS, and each sender plays it in real time over SRT without re-encoding. On show
+day the artists encode on their own machines; encoding four live streams on the engine server would load it with
+about 2.5 cores the show does not have. "live" encodes each sender on this server as before.
 Options (environment): SOAK_SEGMENT_S, SOAK_AV_WINDOW_S (seconds of each segment analysed for A/V, default 600),
 SOAK_PORT (default 8751), SOAK_WARMUP_S (default 1800), SOAK_IDLE=1 (no commands: baseline), SOAK_ONLY=visuals|recorded|graphics (bisecting).
 """
 import json, os, re, shutil, signal, statistics, subprocess, sys, time, urllib.request, uuid
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from soak_timestamps import evaluate, probe_segment  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(sys.argv[1]).resolve(); WORK.mkdir(parents=True, exist_ok=True)
@@ -85,8 +92,25 @@ if not ANALYSE_ONLY:
         return 100 * (m["MemTotal"] - m["MemAvailable"]) / m["MemTotal"], m["MemTotal"] / 1024
 
 
+    SENDERS = os.environ.get("SOAK_SENDERS", "prepared")
+    PREPARED = WORK / "sender.ts"
+    if SENDERS == "prepared" and not PREPARED.exists():
+        # Five minutes of an artist stream at a real artist's rate, encoded once (not live) and looped while sending:
+        # moving picture with grain at a constant 2.5 Mb/s (x264 ultrafast/zerolatency, keyframe every 2 s), AAC tone.
+        # Real camera content costs the engine more to decode than a flat test pattern, so this is the stricter load.
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y",
+                        "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=300,noise=alls=12:allf=t",
+                        "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=300",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-pix_fmt", "yuv420p",
+                        "-b:v", "2500k", "-maxrate", "2500k", "-bufsize", "2500k", "-x264-params", "nal-hrd=cbr", "-g", "60",
+                        "-c:a", "aac", "-b:a", "128k", "-f", "mpegts", str(PREPARED)], check=True)
+
     def sender(port):
-        """A synthetic live artist or VJ over SRT (moving picture, tone), like OBS."""
+        """A synthetic live artist or VJ over SRT (moving picture, tone), like OBS; encoded beforehand unless SOAK_SENDERS=live."""
+        if SENDERS == "prepared":
+            return subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-re", "-stream_loop", "-1", "-i", str(PREPARED),
+                                     "-c", "copy", "-f", "mpegts", f"srt://127.0.0.1:{port}?mode=caller&latency=1500000"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return subprocess.Popen([
             "gst-launch-1.0", "-q", "videotestsrc", "is-live=true", "pattern=ball", "!",
             "video/x-raw,width=1280,height=720,framerate=30/1", "!", "x264enc", "tune=zerolatency", "speed-preset=ultrafast",
@@ -228,18 +252,8 @@ def av_offsets(path):
     return pairs
 
 
-def continuity(path):
-    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0",
-                        str(path)], capture_output=True, text=True).stdout.split()
-    ts = sorted(float(x) for x in p if x not in ("", "N/A"))
-    gap = max((b - a for a, b in zip(ts, ts[1:])), default=None)
-    dec = subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(path), "-f", "null", "-"], capture_output=True, text=True)
-    return (ts[0] if ts else None, ts[-1] if ts else None, gap, dec.returncode == 0 and not dec.stderr.strip())
-
-
 av = {p.name: av_offsets(p) for p in segments}
-cont = {p.name: continuity(p) for p in segments}
-across = [(cont[a.name][1], cont[b.name][0]) for a, b in zip(segments, segments[1:])]
+cont = [probe_segment(p) for p in segments]          # S10: PTS/DTS gaps within and across segments, strict decode
 
 # ---------------------------------------------------------------- S1-S12
 results = []
@@ -306,10 +320,9 @@ offsets = {k: round(statistics.median(v) * 1000) for k, v in av.items() if v}
 verdict("S9", "A/V offset <= 80 ms in every segment; change first -> last <= 33 ms",
         {"median_ms_by_segment": offsets, "pairs": {k: len(v) for k, v in av.items()}} if offsets and len(offsets) == len(segments) else None,
         bool(offsets) and all(abs(v) <= 80 for v in offsets.values()) and abs(list(offsets.values())[-1] - list(offsets.values())[0]) <= 33)
-gaps = [c[2] for c in cont.values() if c[2] is not None] + [b - a for a, b in across if a is not None and b is not None]
-verdict("S10", "no gap > 1 s in the recording; every segment decodes",
-        {"segments": len(segments), "max_gap_s": gaps and round(max(gaps), 3), "decode_ok": all(c[3] for c in cont.values())}
-        if segments else None, bool(segments) and gaps and max(gaps) <= 1 and all(c[3] for c in cont.values()))
+s10_ok, s10 = evaluate(cont)
+verdict("S10", "no PTS or DTS gap > 1 s within or across segments; timestamps valid; every segment decodes strictly",
+        s10, bool(s10_ok))
 end_s = samples[-1] if samples else None
 verdict("S11", ">= 20 % storage free and room for an 8-hour archive (~17 GB)",
         {"free_pct": end_s["disk_free_pct"], "free_gb": end_s["disk_free_gb"], "archive_gb": round(ARCHIVE_GB_8H, 1)} if end_s else None,

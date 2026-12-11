@@ -4,7 +4,7 @@
 #
 #   bash platform/infra/gcp/rehearsal.sh go       prices -> credit -> rollback revisions + backup/restore -> resize ->
 #                                                 settings -> deploy + verify -> precursor checks -> 30-min sizing run
-#                                                 (escalates once to n2-standard-16 if the sizing rule says so) -> starts
+#                                                 (escalates once to $ESCALATE_TO if the sizing rule says so) -> starts
 #                                                 the 8-hour soak on the server. About 75 minutes.
 #   bash platform/infra/gcp/rehearsal.sh finish   after the soak (about 8 h 40 min later): verdicts, evidence bundle,
 #                                                 server parked.
@@ -13,7 +13,19 @@
 # jobs are waited for (they run on the server, not in Cloud Shell). Every check is automatic; any failure prints
 # STOP with the reason and the summary to paste, and changes nothing further. A failed deployment check rolls the
 # portal and engine back to the recorded previous revisions before stopping.
-# Also: status (what is running), park (stop the engine server), rollback (redeploy the recorded previous revisions).
+#
+# Sizing acceptance is 12/12. Only a pure CPU shortfall (S3/S4, or engine CPU p95 > 60 %) escalates, once, to
+# $ESCALATE_TO (default n2-custom-10-40960: the project's 12-vCPU quota excludes n2-standard-16), and only if the spend reconciled from the audit log plus the remaining plan stays within the budget
+# and credit; the precursor checks and the sizing run are then repeated on the larger server before the soak starts.
+#
+# Evidence is never deleted here. finish screens it for credentials, copies a private bundle (settings redacted) to
+# Cloud Shell, uploads the raw evidence to the archive bucket and verifies every file by size and MD5.
+# Also:
+#   reanalyse [dir]   the corrected verifier on a COPY of the original sizing (default /var/tmp/c66-sizing); the
+#                     original is hashed before and after and never written to; go then uses the reanalysis
+#   archive <dir>     screen, upload and verify one evidence directory on the engine server
+#   spend             spend since authorization (audit log x list prices) and the projection against the budget
+#   status, park (stop the engine server), rollback (redeploy the recorded previous revisions)
 #
 # Nothing here transmits publicly: checks and the soak stream to local receivers on the server; the deployed engine
 # runs with Twitch in bandwidth-test mode. Logs, state and evidence: ~/c66-rehearsal/.
@@ -21,8 +33,15 @@ set -euo pipefail
 SHA=e4073fe21567756a3a3b32401c9360fa418b8069           # the authorized release candidate (full SHA, never a branch)
 PROJECT="${PROJECT:-club66-broadcast-28540}"; ZONE="${ZONE:-us-west1-b}"; REGION="${ZONE%-*}"
 ENGINE=club66-engine; SYNC=club66-sync
-BUDGET_USD=35; SHOW_DATE=2026-12-18
+BUDGET_USD=50; SHOW_DATE=2026-12-18     # Director: $50 per show, from that show's authorization
+# Escalation target after a pure CPU shortfall on n2-standard-8. n2-standard-16 does not fit the project's 12-vCPU
+# global quota (raise refused 10 Dec); a 10-vCPU custom N2 does (Director, 10 Dec). Override with ESCALATE_TO=.
+ESCALATE_TO="${ESCALATE_TO:-n2-custom-10-40960}"
 DELAY_S="${DELAY_S:-15}"                               # rehearsal safety delay (Director decision; 15 s as tested)
+AUTH_TS=2026-12-10T18:18:00Z    # Director's rehearsal authorization: spend is reconciled from here
+ARCHIVE_BUCKET="${ARCHIVE_BUCKET:-club66-broadcast-28540-archive}"   # off-server evidence (private)
+REMAIN_HOURS=28      # after escalation: sizing 1, checks 0.5, soak 8.7, rehearsals 8, show 10
+EGRESS_USD_GB=0.12   # internet egress list price used for the estimate only; the Billing console is authoritative
 PLAN_HOURS=32     # engine hours to the show, parked between uses: sizing 1, checks 1, soak 8.5, rehearsals 8, show 10, margin
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../.." && pwd)"
 TOOLS="$(git -C "$repo" rev-parse HEAD)"               # this checkout: the test tools (deployed code identical to $SHA)
@@ -42,6 +61,8 @@ on()   { local vm="$1"; shift; gcloud compute ssh "$vm" --zone="$ZONE" --quiet -
 onsh() { local vm="$1"; shift; gcloud compute ssh "$vm" --zone="$ZONE" --quiet --command="sudo env $* bash -s"; }
 vmstatus() { gcloud compute instances describe "$1" --zone="$ZONE" --format='value(status)'; }
 rev() { on "$1" 'sudo git -C /opt/club66 rev-parse HEAD' 2>&1 | tail -1; }   # the checkout belongs to root
+vcpus_of() { case "$1" in n2-standard-*) echo "${1##*-}";; n2-custom-*) local x="${1#n2-custom-}"; echo "${x%%-*}";; *) echo 0;; esac; }
+ram_gb_of() { case "$1" in n2-standard-*) echo $(( ${1##*-} * 4 ));; n2-custom-*) echo $(( ${1##*-} / 1024 ));; *) echo 0;; esac; }
 fetchable() { git -C "$repo" fetch -q origin "$1" 2>/dev/null; }      # a rollback target must be installable again
 
 # Guard: the tools checkout must not differ from the candidate in anything that is deployed.
@@ -54,10 +75,13 @@ git -C "$repo" diff --quiet "$SHA" "$TOOLS" -- platform/engine/club66_engine pla
 step_prices() {
   say "1. List prices ($REGION, Cloud Billing catalogue, USD on-demand) and plan cost against \$$BUDGET_USD"
   local out
-  out=$(python3 - "$(gcloud auth print-access-token)" "$REGION" "$PLAN_HOURS" <<'PY'
+  out=$(python3 - "$(gcloud auth print-access-token)" "$REGION" "$PLAN_HOURS" "$ESCALATE_TO" <<'PY'
 import json, sys, urllib.request, urllib.parse
 tok, region, hours = sys.argv[1], sys.argv[2], float(sys.argv[3])
-want = {"core": "N2 Instance Core running in Americas", "ram": "N2 Instance Ram running in Americas", "pd": "Balanced PD Capacity"}
+want = {"core": "N2 Instance Core running in Americas", "ram": "N2 Instance Ram running in Americas", "pd": "Balanced PD Capacity",
+        "ccore": "N2 Custom Instance Core running in Americas", "cram": "N2 Custom Instance Ram running in Americas",
+        "ecore": "E2 Instance Core running in Americas", "eram": "E2 Instance Ram running in Americas"}
+required = ("core", "ram", "pd")
 found, page = {}, ""
 while True:
     q = urllib.parse.urlencode({"currencyCode": "USD", "pageSize": 5000, **({"pageToken": page} if page else {})})
@@ -74,23 +98,30 @@ while True:
     page = d.get("nextPageToken")
     if not page:
         break
-missing = [want[k] for k in want if k not in found]
+missing = [want[k] for k in required if k not in found]
 if missing:
     print("PRICE_MISSING", "; ".join(missing)); sys.exit(0)
 for k in want:
-    p, unit, desc, sku = found[k]; print(f"  price: {desc} = {p:.6f} USD per {unit} (SKU {sku})")
+    if k in found:
+        p, unit, desc, sku = found[k]; print(f"  price: {desc} = {p:.6f} USD per {unit} (SKU {sku})")
 core, ram, pd = found["core"][0], found["ram"][0], found["pd"][0]
 h8, h16, disk = 8 * core + 32 * ram, 16 * core + 64 * ram, 100 * pd * 21 / 30      # disk: 100 GB to 31 Dec
 t8, t16 = hours * h8 + disk, hours * h16 + disk
 print(f"  n2-standard-8 {h8:.4f} USD/h; n2-standard-16 {h16:.4f} USD/h; 100 GB disk {100*pd:.2f} USD/month ({disk:.2f} to 31 Dec)")
 print(f"  plan {hours:.0f} h: n2-standard-8 {t8:.2f} USD, n2-standard-16 {t16:.2f} USD (excl. egress to Twitch in rehearsals, ~2.2 GB/h)")
 print(f"PLAN {t8:.2f} {t16:.2f}")
+rate = lambda k, fb: found[k][0] if k in found else fb
+esc = sys.argv[4]; n, mb = (int(x) for x in esc.split("-")[2:4]) if esc.startswith("n2-custom-") else (16, 65536)
+hourly = {"n2-standard-8": h8, "n2-standard-16": h16, "e2-standard-8": 8 * rate("ecore", core) + 32 * rate("eram", ram),
+          esc: n * rate("ccore", core * 1.05) + mb / 1024 * rate("cram", ram * 1.05)}
+print(f"  {esc} {hourly[esc]:.4f} USD/h: plan {hours * hourly[esc] + disk:.2f} USD")
+print("RATESJSON " + json.dumps({"hourly": hourly, "pd": pd}))
 PY
 ) || die "price lookup failed (billing catalogue not reachable)"
-  echo "$out" | grep -v '^PLAN' | tee -a "$SUM"
+  echo "$out" | grep -v '^PLAN\|^RATESJSON' | tee -a "$SUM"
   grep -q '^PRICE_MISSING' <<<"$out" && die "price not found in the catalogue: $(grep '^PRICE_MISSING' <<<"$out")"
   read -r _ t8 t16 < <(grep '^PLAN' <<<"$out")
-  put total8 "$t8"; put total16 "$t16"
+  put total8 "$t8"; put total16 "$t16"; put rates.json "$(grep '^RATESJSON' <<<"$out" | cut -d' ' -f2-)"
   python3 -c "import sys; sys.exit(0 if float('$t8') <= $BUDGET_USD else 1)" \
     || die "plan on n2-standard-8 costs $t8 USD, over the approved \$$BUDGET_USD"
   note "  budget: n2-standard-8 plan $t8 USD within \$$BUDGET_USD; n2-standard-16 plan $t16 USD $(python3 -c "print('within' if float('$t16') <= $BUDGET_USD else 'OVER')") budget"
@@ -192,8 +223,9 @@ step_resize() {
   local hw; hw=$(on $ENGINE 'echo "$(nproc) $(free -g | awk "/Mem/{print \$2}") $(df -BG --output=size / | tail -1 | tr -dc 0-9)"') \
     || die "engine server not reachable after start"
   read -r cpus ram disk <<<"$hw"
-  local want=8; [ "$type" = n2-standard-16 ] && want=16
-  [ "$cpus" = "$want" ] && [ "$ram" -ge $((want * 4 - 3)) ] && [ "$disk" -ge 95 ] \
+  local want wram; want=$(vcpus_of "$type"); wram=$(ram_gb_of "$type")
+  [ "$want" -gt 0 ] || die "unsupported machine type $type"
+  [ "$cpus" = "$want" ] && [ "$ram" -ge $((wram - 3)) ] && [ "$disk" -ge 95 ] \
     || die "engine server is $cpus vCPU / ${ram} GB / ${disk} GB disk, expected $type with 100 GB"
   note "  engine server: $type, $cpus vCPU, ${ram} GB RAM, ${disk} GB disk (was $(val prev_type); rollback: set-machine-type $(val prev_type); disk cannot shrink)"
   have p1_engine || read_engine_p1
@@ -256,17 +288,17 @@ step_deploy() {
 }
 
 # ---------------------------------------------------------------- 7-9. jobs on the engine server
-job_state() { on $ENGINE "if systemctl is-active -q c66-$1; then echo running; elif [ -f /var/tmp/c66-$1/finished ]; then echo done; else echo none; fi"; }
-start_job() {   # name kind minutes warmup
-  onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA NAME=$1 KIND=$2 MINS=${3:-0} WARM=${4:-0}" <<'EOF'
-set -euo pipefail
-exec 2>&1; trap 'echo "  failed on the server: $BASH_COMMAND (line $LINENO)"' ERR
-if [ "$(git -C /var/tmp/c66-tools rev-parse HEAD 2>/dev/null)" != "$TOOLS" ]; then
+TOOLS_SETUP='if [ "$(git -C /var/tmp/c66-tools rev-parse HEAD 2>/dev/null)" != "$TOOLS" ]; then
   git -C /opt/club66 fetch -q origin "$TOOLS"
   rm -rf /var/tmp/c66-tools; git -C /opt/club66 worktree prune
   git -C /opt/club66 worktree add -q --detach /var/tmp/c66-tools "$TOOLS"
 fi
-git -C /var/tmp/c66-tools diff --quiet "$SHA" -- platform/engine/club66_engine || { echo "engine code differs from $SHA"; exit 1; }
+git -C /var/tmp/c66-tools diff --quiet "$SHA" -- platform/engine/club66_engine || { echo "engine code differs from $SHA"; exit 1; }'
+BUSY='systemctl list-units "c66-*" --state=active --no-legend | grep -q . && { echo "  another rehearsal job is running on the engine server:"; systemctl list-units "c66-*" --state=active --no-legend; exit 1; }; true'
+
+job_state() { on $ENGINE "if systemctl is-active -q c66-$1; then echo running; elif [ -f /var/tmp/c66-$1/finished ]; then echo done; else echo none; fi"; }
+start_job() {   # name kind minutes warmup
+  { echo "$TOOLS_SETUP"; cat; } <<'EOF' | onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA NAME=$1 KIND=$2 MINS=${3:-0} WARM=${4:-0}"
 systemctl stop club66-engine          # tests and the soak never run next to a live engine
 T=/var/tmp/c66-tools/platform; W=/var/tmp/c66-$NAME; rm -rf "$W"; mkdir -p "$W"
 if [ "$KIND" = checks ]; then
@@ -302,19 +334,20 @@ wait_job() {
 }
 run_job() { case "$(job_state "$1")" in none) start_job "$@" || die "could not start $1";; esac; wait_job "$1"; }
 
-step_checks() {
-  say "7. Precursor checks on the engine server (gate1, delay, output, multi-output, speaker; about 15 min)"
-  run_job checks checks
-  local out; out=$(on $ENGINE "cat /var/tmp/c66-checks/exit-codes.txt")
+step_checks() {   # checks | checks-<vCPUs> (repeated on the escalated server)
+  say "7. Precursor checks on $(val type) (gate1, delay, output, multi-output, speaker; about 15 min)"
+  run_job "$1" checks
+  local out; out=$(on $ENGINE "cat /var/tmp/c66-$1/exit-codes.txt")
   echo "$out" | sed 's/^/  check /' | tee -a "$SUM"
   [ "$(grep -c ' exit=0 ' <<<"$out")" = 5 ] || {
-    on $ENGINE 'for f in /var/tmp/c66-checks/*.log; do echo "-- $f"; tail -15 "$f"; done' | tee -a "$SUM"
-    die "a precursor check failed (exit codes above)"; }
-  note "  precursor checks on the server: 5/5 exit 0 (live, timeline and console checks need a database or a browser, which the show server does not carry: run by engineering on $SHA)"
+    on $ENGINE "for f in /var/tmp/c66-$1/*.log; do echo \"-- \$f\"; tail -15 \"\$f\"; done" | tee -a "$SUM"
+    die "a precursor check failed on $(val type) (exit codes above)"; }
+  note "  precursor checks on $(val type): 5/5 exit 0 (live, timeline and console checks need a database or a browser, which the show server does not carry: run by engineering on $SHA)"
+  put "$1" ok
 }
 
-soak_eval() {   # name mode -> prints verdicts; last line DECISION=OK|ESCALATE|STOP
-  on $ENGINE "python3 - /var/tmp/c66-$1/soak.json $2" <<'PY'
+soak_eval() {   # results dir, mode (sizing|soak) -> verdicts; last line DECISION=OK|ESCALATE|STOP
+  on $ENGINE "python3 - $1/soak.json $2" <<'PY'
 import json, sys
 try:
     d = json.load(open(sys.argv[1])); res = {r["id"]: r for r in d["results"]}
@@ -324,32 +357,115 @@ mode = sys.argv[2]
 for r in d["results"]:
     print(f"  {r['verdict']:<7} {r['id']:<4} {r['name']}  {json.dumps(r['value'], default=str)[:300]}")
 bad = {k for k, r in res.items() if r["verdict"] != "PASS"}
-if mode == "soak":
-    print("DECISION=" + ("OK" if not bad else "STOP")); sys.exit()
+passed = sum(1 for r in res.values() if r["verdict"] == "PASS")
+print(f"  accepted criteria: {passed}/12 (acceptance requires 12/12)")
+if len(res) != 12 or mode == "soak":
+    print("DECISION=" + ("OK" if not bad and len(res) == 12 else "STOP")); sys.exit()
 s4 = res.get("S4", {}).get("value"); p95 = s4.get("engine_p95_pct") if isinstance(s4, dict) else None
 print(f"  sizing: engine CPU p95 {p95} % of vCPUs (escalation above 60 %)")
-size_bad = bool(bad & {"S3", "S4"}) or (p95 is not None and p95 > 60)
-other = bad - {"S3", "S4", "S6"}        # S6 needs the 30-minute warm-up of the full soak
-print("DECISION=" + ("STOP" if other else "ESCALATE" if size_bad else "OK"))
+cpu_bound = bool(bad & {"S3", "S4"}) or (p95 is not None and p95 > 60)
+# 12/12 or nothing: only a pure CPU shortfall (S3/S4 or p95 > 60 %) is fixed by a larger server
+print("DECISION=" + ("OK" if not bad and not cpu_bound else "ESCALATE" if cpu_bound and bad <= {"S3", "S4"} else "STOP"))
 PY
 }
+
+# ---------------------------------------------------------------- spend reconciliation
+step_spend() {   # [target type]: spend since authorization and the projection on that type; exit 1 if over budget or credit
+  say "Spend reconciliation (since $AUTH_TS)"
+  have rates.json || step_prices
+  local target="${1:-$(val type)}"
+  local logs out
+  logs=$(gcloud logging read "resource.type=\"gce_instance\" AND protoPayload.resourceName:\"instances/$ENGINE\" AND (protoPayload.methodName:\"instances.start\" OR protoPayload.methodName:\"instances.stop\" OR protoPayload.methodName:\"instances.setMachineType\") AND timestamp>=\"$AUTH_TS\"" \
+         --project="$PROJECT" --format=json --order=asc --limit=500) || die "cannot read the Compute Engine audit log"
+  out=$(python3 - "$AUTH_TS" "$(val rates.json)" "$(val prev_type)" "$(vmstatus $ENGINE)" "$target" "$BUDGET_USD" "$REMAIN_HOURS" "$EGRESS_USD_GB" <(printf '%s' "$logs") "$(val credit)" <<'PY'
+import json, sys
+from datetime import datetime, timezone
+auth, rates, prev, status_now, plan_type, budget, remain, egress, logfile, credit = sys.argv[1:11]
+r = json.loads(rates); hourly, pd = r["hourly"], r["pd"]
+t = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
+now = datetime.now(timezone.utc); t0 = t(auth)
+ev, types = {}, {}
+for e in json.load(open(logfile)):
+    pp = e.get("protoPayload", {}); m = pp.get("methodName", "").rsplit(".", 1)[-1]
+    op = (e.get("operation") or {}).get("id") or e.get("insertId")
+    if e.get("severity") == "ERROR" or (pp.get("status") or {}).get("code"):
+        continue
+    when = t(e["timestamp"])
+    key = (m, op)
+    if (pp.get("request") or {}).get("machineType"):        # only on the operation's first log entry
+        types[key] = pp["request"]["machineType"].rsplit("/", 1)[-1]
+    if key not in ev or ((e.get("operation") or {}).get("last") and when > ev[key][0]):
+        ev[key] = (when, m, key)
+events = sorted(ev.values(), key=lambda x: x[0])
+mtype, running, since, hours, egress_h = prev or "e2-standard-4", False, None, {}, 0.0
+for when, m, key in events:
+    if m == "setMachineType":
+        mtype = types.get(key, mtype)
+        print(f"  {when:%m-%d %H:%M}Z machine type -> {mtype}")
+    elif m == "start" and not running:
+        running, since = True, when; print(f"  {when:%m-%d %H:%M}Z started ({mtype})")
+    elif m == "stop" and running:
+        hours[mtype] = hours.get(mtype, 0) + (when - since).total_seconds() / 3600; running = False
+        print(f"  {when:%m-%d %H:%M}Z stopped")
+if running or status_now == "RUNNING":
+    hours[mtype] = hours.get(mtype, 0) + (now - (since or t0)).total_seconds() / 3600
+compute = sum(h * hourly.get(k, hourly["n2-standard-16"]) for k, h in hours.items())
+disk_days = (now - t0).total_seconds() / 86400
+disk = 100 * pd * disk_days / 30
+egress_gb = sum(hours.values()) * 2.2              # upper bound: bandwidth-test stream while the engine idles
+egress_usd = egress_gb * float(egress)
+spent = compute + disk + egress_usd
+for k, h in hours.items():
+    note = "" if k in hourly else " (NO RATE for this type: counted at the n2-standard-16 rate)"
+    print(f"  running {h:.2f} h on {k} = {h * hourly.get(k, hourly['n2-standard-16']):.2f} USD{note}")
+print(f"  disk 100 GB for {disk_days:.2f} days = {disk:.2f} USD; egress estimate (upper bound) {egress_gb:.1f} GB = {egress_usd:.2f} USD")
+print(f"  spent since authorization (estimate from the audit log and list prices): {spent:.2f} USD")
+end = datetime(2026, 12, 31, tzinfo=timezone.utc)
+rest_disk = 100 * pd * max(0, (end - now).total_seconds() / 86400) / 30
+rest = float(remain) * hourly[plan_type] + rest_disk + float(remain) * 0.5 * 2.2 * float(egress)
+total = spent + rest
+print(f"  remaining plan on {plan_type} ({remain} h, disk to 31 Dec, rehearsal egress): {rest:.2f} USD")
+print(f"  projected total: {total:.2f} USD against the {float(budget):.0f} USD budget: {'within' if total <= float(budget) else 'OVER'}; "
+      f"credit {float(credit):.2f} USD: {'covers it' if total <= float(credit) else 'DOES NOT cover it'}")
+print(f"SPEND {spent:.2f} {total:.2f}")
+PY
+) || die "spend reconciliation failed"
+  echo "$out" | grep -v '^SPEND' | tee -a "$SUM"
+  local spent total; read -r _ spent total < <(grep '^SPEND' <<<"$out")
+  put spent "$spent"
+  note "  Billing console is authoritative and lags by up to a day: compare with Billing > Reports, project $PROJECT"
+  python3 -c "import sys; sys.exit(0 if float('$total') <= $BUDGET_USD and float('$total') <= float('$(val credit)') else 1)"
+}
+
+# ---------------------------------------------------------------- 8. sizing (12/12 or nothing)
 step_sizing() {
-  local name=sizing; [ "$(val type)" = n2-standard-16 ] && name=sizing16
-  say "8. 30-minute show-equivalent sizing run on $(val type) (about 40 min with analysis)"
-  run_job $name soak 30 300
-  local out dec; out=$(soak_eval $name sizing); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
+  local type name dir out dec
+  type=$(val type); name=sizing
+  if [ "$type" != n2-standard-8 ]; then                     # the escalated server: rehearsal checks repeated first
+    name=sizing-$(vcpus_of "$type")
+    if ! have "checks-$(vcpus_of "$type")"; then
+      local v; v=$(verify_engine 2>&1) && { echo "$v" | tee -a "$SUM"; } || { echo "$v"; die "engine verification failed after resize"; }
+      step_checks "checks-$(vcpus_of "$type")"
+    fi
+  fi
+  say "8. 30-minute show-equivalent sizing run on $type (about 40 min with analysis); acceptance is 12/12"
+  dir=/var/tmp/c66-$name
+  if [ "$name" = sizing ] && on $ENGINE "test -f /var/tmp/c66-sizing-reanalysed/soak.json" 2>/dev/null; then
+    dir=/var/tmp/c66-sizing-reanalysed; note "  using the reanalysis of the original n2-standard-8 sizing (original evidence unchanged)"
+  else
+    run_job $name soak 30 300
+  fi
+  out=$(soak_eval "$dir" sizing); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
   dec=$(grep '^DECISION=' <<<"$out" | cut -d= -f2)
   case "$dec" in
-    OK) note "  sizing on $(val type): accepted";;
+    OK) note "  sizing on $type: 12/12 accepted";;
     ESCALATE)
-      [ "$(val type)" = n2-standard-16 ] && die "sizing fails on n2-standard-16 as well: a material failure for Eron"
-      python3 -c "import sys; sys.exit(0 if float('$(val total16)') <= $BUDGET_USD and float('$(val credit)') >= float('$(val total16)') else 1)" \
-        || die "sizing requires n2-standard-16, whose plan ($(val total16) USD) exceeds the budget or credit"
-      note "  sizing rule met on n2-standard-8: escalating once to n2-standard-16 (approved direction)"
-      put type n2-standard-16; step_resize n2-standard-16
-      local v; v=$(verify_engine 2>&1) && { echo "$v" | tee -a "$SUM"; } || { echo "$v"; die "engine verification failed after resize"; }
+      [ "$type" = n2-standard-8 ] || die "sizing fails on $type as well: a material failure for Eron"
+      step_spend "$ESCALATE_TO" || die "escalation to $ESCALATE_TO would exceed the \$$BUDGET_USD budget or the credit (projection above)"
+      note "  CPU shortfall on n2-standard-8 and nothing else failing: escalating once to $ESCALATE_TO (Director-approved)"
+      put type "$ESCALATE_TO"; step_resize "$ESCALATE_TO"
       step_sizing;;
-    *) die "sizing run failed a criterion that more CPU does not fix (verdicts above)";;
+    *) die "sizing on $type is not 12/12 and the failures are not a CPU shortfall alone (verdicts above)";;
   esac
 }
 
@@ -363,28 +479,117 @@ step_soak_start() {
   esac
 }
 
-# ---------------------------------------------------------------- finish
-evidence() {
+# ---------------------------------------------------------------- evidence: screened, private, preserved
+# Credential screening: patterns only, never values. Text files of the given paths; exit 1 on any match.
+SCREEN='screen() {
+  local hits; hits=$(find "$@" -type f -size -50M -print0 2>/dev/null | xargs -0 -r grep -HIcP \
+    "live_[0-9]{6,}_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\"private_key_id\"|AIza[0-9A-Za-z_-]{35}|ya29\\.[0-9A-Za-z_-]{20,}|\\bre_[A-Za-z0-9]{8,}_[A-Za-z0-9]{16,}|(passphrase|PASSPHRASE)=(?!soak-speaker-passphrase|<redacted>)[^&\\s]{6,}" \
+    2>/dev/null | grep -v ":0$" || true)
+  if [ -n "$hits" ]; then echo "  credential screening: MATCHES (file: count; values not shown)"; echo "$hits" | sed "s/^/    /"; return 1; fi
+  echo "  credential screening: NO_MATCHES"
+}'
+
+evidence() {     # small results and logs to Cloud Shell; private on the server, redacted settings, screened
   say "Evidence bundle"
-  local b; b="c66-evidence-$(date -u +%Y%m%dT%H%MZ)"
-on $ENGINE "cd /var/tmp; sudo find c66-checks c66-sizing c66-sizing16 c66-soak -type f -size -50M 2>/dev/null > /tmp/$b.list; sudo tar czf /tmp/$b-server.tgz -T /tmp/$b.list; sudo cp /etc/club66/engine.env /tmp/$b-engine.env; sudo chmod a+r /tmp/$b-*" \
-    || die "could not bundle the server evidence"
-  gcloud compute scp --zone="$ZONE" --quiet "$ENGINE:/tmp/$b-server.tgz" "$ENGINE:/tmp/$b-engine.env" "$LOGDIR/"
-  tar czf "$HOME/$b.tgz" -C "$HOME" c66-rehearsal
-  on $ENGINE "sudo find /var/tmp/c66-sizing /var/tmp/c66-sizing16 /var/tmp/c66-soak -type f -size +50M -delete 2>/dev/null; sudo rm -f /tmp/$b*; true"
-  note "  evidence: $HOME/$b.tgz (logs, summary, results; media deleted from the server). Download: Cloud Shell menu -> Download -> $b.tgz"
+  local b d out; b="c66-evidence-$(date -u +%Y%m%dT%H%MZ)"
+  out=$({ echo "$SCREEN"; cat; } <<'EOF' | onsh $ENGINE "B=$b"
+umask 077; d=$(mktemp -d /var/tmp/c66-bundle.XXXXXX)
+cd /var/tmp
+find c66-checks* c66-sizing* c66-soak -type f -size -50M 2>/dev/null > "$d/list" || true
+# settings without secrets: values of secret-like keys, URL credentials and stream paths removed; comments dropped
+awk '/^[[:space:]]*#/ || !/=/ {next} { i=index($0,"="); k=substr($0,1,i-1); v=substr($0,i+1); u=toupper(k)
+  if (u ~ /(KEY|TOKEN|SECRET|PASS|PASSWORD|PASSPHRASE|CREDENTIAL|AUTH|PRIVATE)/) v="<redacted>"
+  else { gsub(/:\/\/[^\/@]*@/, "://<redacted>@", v); if (v ~ /^rtmps?:\/\//) sub(/\/[^\/]*$/, "/<redacted>", v) }
+  print k "=" v }' /etc/club66/engine.env > "$d/engine.env.redacted"
+screen "$d/engine.env.redacted" $(cat "$d/list") || { rm -rf "$d"; exit 1; }
+tar czf "$d/server.tgz" -T "$d/list"
+chown -R "$SUDO_USER" "$d"; chmod 700 "$d"; chmod 600 "$d"/*
+echo "BUNDLE $d"
+EOF
+) || { echo "$out" | tee -a "$SUM"; die "evidence bundle refused (credential screening or server error)"; }
+  echo "$out" | grep -v '^BUNDLE' | tee -a "$SUM"
+  d=$(grep '^BUNDLE' <<<"$out" | cut -d' ' -f2)
+  (umask 077; mkdir -p "$LOGDIR/$b")
+  gcloud compute scp --zone="$ZONE" --quiet "$ENGINE:$d/server.tgz" "$ENGINE:$d/engine.env.redacted" "$LOGDIR/$b/" \
+    || die "could not copy the evidence bundle"
+  on $ENGINE "sudo rm -rf $d"                        # the temporary bundle only; raw evidence is untouched
+  (umask 077; tar czf "$HOME/$b.tgz" -C "$HOME" c66-rehearsal)
+  note "  evidence bundle: $HOME/$b.tgz (private; settings redacted). Download: Cloud Shell menu -> Download -> $b.tgz"
 }
+
+archive() {      # <server dir>: screened, uploaded to the archive bucket, verified file by file from Cloud Shell
+  local src="$1" base out obj listing
+  base=$(basename "$src"); obj="gs://$ARCHIVE_BUCKET/rehearsal-evidence/$base"
+  say "Off-server archive: $src -> $obj"
+  out=$({ echo "$SCREEN"; cat; } <<'EOF' | onsh $ENGINE "SRC=$src OBJ=$obj"
+[ -d "$SRC" ] || { echo "  $SRC does not exist on the engine server"; exit 1; }
+screen "$SRC" || exit 1
+cd "$SRC"; find . -type f -printf '%P\n' | sort | while read -r f; do echo "M $(md5sum "$f" | cut -c1-32) $(stat -c %s "$f") $f"; done
+du -sh "$SRC" | sed 's/^/  size: /'
+CLOUDSDK_STORAGE_PARALLEL_COMPOSITE_UPLOAD_ENABLED=False gcloud storage cp -r --no-clobber "$SRC" "$(dirname "$OBJ")/" >/dev/null
+echo "  uploaded"
+EOF
+) || { echo "$out" | grep -v '^M ' | tee -a "$SUM"; die "archive of $src refused or failed (above; a 403 means the engine server's account cannot write to gs://$ARCHIVE_BUCKET)"; }
+  echo "$out" | grep -v '^M ' | tee -a "$SUM"
+  listing=$(gcloud storage objects list "$obj/**" --format=json) || die "cannot list $obj"
+  python3 - "$obj" <(grep '^M ' <<<"$out") <(printf '%s' "$listing") <<'PY' | tee -a "$SUM" || die "off-server copy of $src does not match the server (above)"
+import base64, json, sys
+obj, manifest = sys.argv[1], open(sys.argv[2]).read().splitlines()
+listing = json.load(open(sys.argv[3]))
+have = {}
+for o in listing:
+    name = o.get("name") or o.get("storage_url", "")
+    md5 = o.get("md5_hash") or o.get("md5Hash")
+    have[name.split(obj.split("/", 3)[3] + "/", 1)[-1]] = (int(o.get("size", -1)), base64.b64decode(md5).hex() if md5 else None)
+bad = []
+for line in manifest:
+    _, md5, size, path = line.split(" ", 3)
+    if have.get(path) != (int(size), md5):
+        bad.append(f"{path}: server {size} B {md5}, bucket {have.get(path)}")
+print(f"  verified: {len(manifest) - len(bad)}/{len(manifest)} files match by size and MD5 at {obj}")
+for b in bad[:10]:
+    print("   MISMATCH " + b)
+sys.exit(1 if bad or not manifest else 0)
+PY
+  on $ENGINE "sudo mkdir -p /var/tmp/c66-archived && echo '$obj $(date -u +%FT%TZ)' | sudo tee /var/tmp/c66-archived/$base >/dev/null"
+  note "  $src preserved on the server; verified copy at $obj (deletion only by a separate, authorized step)"
+}
+
+reanalyse() {    # <original dir>: the corrected verifier on a copy; the original is never written to
+  local src="${1:-/var/tmp/c66-sizing}" out
+  say "Reanalysis of $src with tools $TOOLS (on a copy)"
+  out=$({ echo "$TOOLS_SETUP"; echo "$BUSY"; cat; } <<'EOF' | onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA SRC=$src"
+[ -f "$SRC/soak.json" ] || { echo "  $SRC/soak.json not found"; exit 1; }
+DST=/var/tmp/c66-sizing-reanalysed
+before=$(cd "$SRC" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64)
+rm -rf "$DST"; cp -a "$SRC" "$DST"
+cd /var/tmp/c66-tools && SOAK_WARMUP_S=300 /usr/bin/python3 platform/tools/soak_check.py "$DST" analyse > "$DST/reanalysis.log" 2>&1 || true
+after=$(cd "$SRC" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64)
+[ "$before" = "$after" ] || { echo "  ORIGINAL EVIDENCE CHANGED during reanalysis"; exit 1; }
+echo "  original $SRC unchanged (tree sha256 $before); reanalysis in $DST"
+grep -E "^(PASS|FAIL|BLOCKED)" "$DST/soak-report.txt" | sed 's/^/  /' | cut -c1-200
+EOF
+) || { echo "$out" | tee -a "$SUM"; die "reanalysis failed"; }
+  echo "$out" | tee -a "$SUM"
+  out=$(soak_eval /var/tmp/c66-sizing-reanalysed sizing)
+  note "  reanalysis decision: $(grep '^DECISION=' <<<"$out" | cut -d= -f2) ($(grep 'accepted criteria' <<<"$out" | xargs))"
+}
+
 step_finish() {
   case "$(job_state soak)" in
     running) on $ENGINE "tail -1 /var/tmp/c66-soak/soak.log" || true; echo "  the soak is still running; run 'finish' again later"; exit 0;;
     none) die "no soak has run on the engine server";;
   esac
   say "10. 8-hour soak verdicts"
-  local out; out=$(soak_eval soak soak); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
+  local out d; out=$(soak_eval /var/tmp/c66-soak soak); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
   evidence
-  gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet && note "  engine server parked (compute billing stopped)"
+  for d in $(on $ENGINE 'cd /var/tmp && ls -d c66-checks* c66-sizing* c66-soak 2>/dev/null'); do
+    on $ENGINE "! test -f /var/tmp/c66-archived/$d" 2>/dev/null && archive "/var/tmp/$d"
+  done
+  gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet && note "  engine server parked (compute billing stopped; raw evidence kept on its disk)"
+  step_spend || note "  WARNING: projected spend above the budget or credit (above)"
   grep -q '^DECISION=OK' <<<"$out" || die "8-hour soak NOT ACCEPTED (verdicts above)"
-  note "  8-hour soak: ALL PASS on $(val type) at $SHA"
+  note "  8-hour soak: 12/12 on $(val type) at $SHA"
 }
 
 case "$cmd" in
@@ -397,14 +602,17 @@ go)
   step_resize "$(val type)"          # idempotent: changes only what differs, always verifies vCPU, RAM and disk
   have settings  || { step_settings;  put settings ok; }
   have deploy    || { step_deploy;    put deploy ok; }
-  have checks    || { step_checks;    put checks ok; }
+  have checks    || step_checks checks
   have sizing    || { step_sizing;    put sizing ok; }
   step_soak_start
   note "  go complete: every gate passed"; paste_summary;;
-finish) note "---- finish $(date -u +%FT%TZ)"; step_finish; paste_summary;;
-status) on $ENGINE 'systemctl list-units "c66-*" --all --no-legend; echo "engine service: $(systemctl is-active club66-engine)"; for d in /var/tmp/c66-*/; do echo "-- $d"; tail -2 $d/soak.log $d/exit-codes.txt 2>/dev/null; done';;
-park)   on $ENGINE 'systemctl is-active -q c66-soak c66-sizing c66-sizing16 c66-checks && { echo "a run is in progress"; exit 1; } || true' \
-          && gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet;;
+finish)    note "---- finish $(date -u +%FT%TZ)"; step_finish; paste_summary;;
+reanalyse) note "---- reanalyse $(date -u +%FT%TZ)  tools $TOOLS"; reanalyse "${2:-}"; paste_summary;;
+archive)   [ -n "${2:-}" ] || die "usage: rehearsal.sh archive <directory on the engine server>"
+           note "---- archive $(date -u +%FT%TZ)"; archive "$2"; paste_summary;;
+spend)     note "---- spend $(date -u +%FT%TZ)"; step_spend "${2:-}" || note "  projected spend is OVER the budget or credit"; paste_summary;;
+status) on $ENGINE 'systemctl list-units "c66-*" --all --no-legend; echo "engine service: $(systemctl is-active club66-engine)"; for d in /var/tmp/c66-*/; do echo "-- $d"; tail -2 $d/soak.log $d/exit-codes.txt 2>/dev/null; done; ls /var/tmp/c66-archived 2>/dev/null | sed "s/^/archived: /"';;
+park)   on $ENGINE "$BUSY" && gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet;;
 rollback) rollback; note "  rollback done; verify with 'status'"; paste_summary;;
-*) sed -n '2,20p' "$0"; exit 2;;
+*) sed -n '2,35p' "$0"; exit 2;;
 esac
