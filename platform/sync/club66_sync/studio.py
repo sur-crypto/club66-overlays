@@ -102,7 +102,7 @@ def fill(text: str, ev) -> str:
     """Template variables from the event record; missing values leave no stray separators."""
     vals = {"title": ev["title"] or "", "series": ev.get("series") or "Sessions",
             "edition": f"No. {ev['edition']}" if ev.get("edition") else "",
-            "date": ev["starts_at"].astimezone(PT).strftime("%-d %B %Y")}
+            "date": ev["starts_at"].astimezone(PT).strftime("%d.%m.%Y")}   # 18.12.2026, the on-air date format (Director)
     s = VARS.sub(lambda m: vals[m.group(1)], text)
     return re.sub(r"(\s*·\s*){2,}", " · ", s).strip(" ·")
 

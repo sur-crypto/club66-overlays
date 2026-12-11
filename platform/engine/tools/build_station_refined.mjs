@@ -28,8 +28,9 @@ async function eventRecord() {
   } catch (e) { console.log(`no event record (${e.message}): station default wording`); return null; }
 }
 const ev = await eventRecord();
+// One date format on air: 18.12.2026 (Director, 11 Dec), in the event's own time zone.
 const date = ev && ev.starts_at ? new Intl.DateTimeFormat('en-GB', { timeZone: ev.timezone || 'America/Los_Angeles',
-  day: '2-digit', month: '2-digit' }).format(new Date(ev.starts_at)).replace('/', '.') : '';
+  day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(ev.starts_at)).replaceAll('/', '.') : '';
 const TITLE = ev ? [ev.title, ev.edition ? `No. ${ev.edition}` : ''].filter(Boolean).join(' ') : '';
 const LINE = (...xs) => xs.filter(Boolean).join(' · ');
 console.log(ev ? `event: ${ev.slug} ${TITLE} ${date}` : 'event: none');

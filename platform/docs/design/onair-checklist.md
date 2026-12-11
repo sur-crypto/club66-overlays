@@ -22,7 +22,7 @@ e66ae4c is unchanged and still carries the original graphics.
 | 7 | Current and next credits (DD §07) | PASS | Now playing (bottom left); up next (bottom right, near the end of a set); "Next set" over station screens. |
 | 8 | Starting soon, intermission, safe slate, closing (DD §07) | PASS (branch) | Refined station screens built from the event record (TWO YEARS · 18.12); the slate stays still. |
 | 9 | Required disclosures; optional partner credit; sponsor-off and emergency versions (DD §07) | PASS | Disclosure always shown with the credit. The engine removes the credit in any emergency state, and the credit follows the operator's suppress latch. |
-| 10 | Tabular figures for clocks, countdowns, timecodes; consistent date/time/timezone formats (DD §05) | PARTIAL | Times in mono (tabular), "21:30 PT". Dates are inconsistent: "18.12" on the station screens, none on the cards. One format is still to be fixed with the Director. |
+| 10 | Tabular figures for clocks, countdowns, timecodes; consistent date/time/timezone formats (DD §05) | PASS | Times in mono (tabular), "21:30 PT". Dates: 18.12.2026 everywhere (Director, 11 Dec): station screens, Event Studio {date}, engine log date. |
 | 11 | Long-name handling, editorial capitalisation (DD §05) | PASS | Names scale down past a width limit; all caps by Director decision. |
 | 12 | Legible over variable footage, at distance; safe areas (DD §05, §07) | PARTIAL | Title-safe 96 px. Viewed on four backgrounds and at phone size. **Measured contrast over footage not yet done** (method: sample the background behind each text line with the halo, aiming for ≥ 4.5:1). |
 | 13 | No flashing or unsafe luminance changes in station motion (DD §08) | PASS | photosafe on every clip: bumpers 1.0 / 0.12, station loops 0.0, package 1.15 (limit < 3). |
@@ -36,7 +36,7 @@ e66ae4c is unchanged and still carries the original graphics.
 ## Open items from this audit
 
 1. Glass versus DD §05: Sophia's ruling, then the Director's.
-2. One date format for all on-air graphics (Director).
+2. ~~One date format~~: 18.12.2026 (Director, 11 Dec).
 3. Measured contrast over representative footage (engineering, next).
 4. b2b and multi-artist card layout (engineering, after the show unless the running order needs it on the 18th).
 5. Safe-zone and timing sheet (engineering).
