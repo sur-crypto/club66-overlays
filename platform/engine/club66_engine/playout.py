@@ -341,8 +341,11 @@ def srt_source(sid: str, port: int, latency_ms: int = 200, passphrase: str | Non
     if picture_only:
         name = name.replace("Vj ", "VJ ")
     src = Source(sid, desc, "live", f"{name} (port {port}{', picture only' if picture_only else ''})", element_props=props)
-    # SRT holds back delivery for its receive latency: on (re)connect the first frames arrive, then nothing for about
-    # that long while the buffer fills. The stale watchdog allows for it so a healthy artist is never cut away.
+    # On (re)connect the first frames pass vtap, then nothing for about the receive latency: the sinks hold each picture
+    # until the clock reaches its time plus the pipeline latency (this SRT latency + ~0.7 s demuxer), and the queue in
+    # front of the inter sink has room for only a few raw frames, so this streaming thread waits that long, while SRT
+    # keeps receiving. Measured 2.1 s at the engine's default 1500 ms. The stale watchdog allows for it so a healthy
+    # artist is never cut away, and the green room is told the same verdict (Worker._green_room), never a bare age.
     src.stale_grace = latency_ms / 1000
     src.has_audio = not picture_only
     return src
@@ -1701,12 +1704,21 @@ class Worker:
                 src.stop()
                 src.start()            # listening again, for allowed codes only
 
+    def _green_room(self, src: Source, now: float) -> dict:
+        """A live input for its artist's green room: its health, plus whether the engine counts its picture and sound
+        as received, by the stale watchdog's own limits. Right after connecting an SRT input's ages pass 2 s although
+        it is healthy (see srt_source); a portal judging the bare age said "not receiving" while it was on air."""
+        h = src.health(now)
+        h["video_live"] = bool(src.last_video) and now - src.last_video <= self.STALE_VIDEO_S + src.stale_grace
+        h["audio_live"] = bool(src.last_audio) and now - src.last_audio <= self.STALE_AUDIO_S + src.stale_grace
+        return h
+
     def telemetry(self) -> dict:
         """What the engine receives and puts on air, for the artists' green rooms."""
         now = time.monotonic()
         s = self.engine.state
         return {"at": time.time(),
-                "inputs": {sid: src.health(now) for sid, src in self.sources.items() if src.kind == "live"},
+                "inputs": {sid: self._green_room(src, now) for sid, src in self.sources.items() if src.kind == "live"},
                 "connected": dict(self.gate.connected) if self.gate else {},
                 "on_air": {"video": s.video_bus, "audio": s.audio_bus,
                            "stopped": s.output is Output.STOPPED_LATCHED},

@@ -33,7 +33,83 @@ registration as "live" was entered by mistake.
 | Thu 17 Dec | Final candidate selection; configuration freeze |
 | Fri 18 Dec | CLUB66 — TWO YEARS |
 
+## Today, Fri 11 Dec (times PT)
+
+The dry run uses a disposable draft event, **REHEARSAL — not public** (`rehearsal-2026-12-11`), created 11:35 with the
+Director's approval. It is never published and is invisible to club66.tv. Registrations are closed and no slot has a
+contributor, so no email goes out. The engine reads its running order like any other: confirmed at 11:37 (Auto; next
+music pxclb 13:00; next visual geometry).
+
+| Time | Music (stand-in set) | Visuals |
+|---|---|---|
+| 13:00–13:11 | pxclb (`file:mock-a`, 118 BPM) | collection geometry |
+| 13:11–13:22 | if u moustache (`file:mock-b`, 124 BPM) | auto |
+| 13:22–13:33 | hurricane richard (`file:mock-c`, 128 BPM) | collection show-loops |
+| 13:33–13:44 | smpl. + elmasan (`file:mock-d`, 132 BPM) | collection calm |
+
+Slots are 11 minutes and the mock files 12, so every change happens before a file ends.
+
+| Time | Who | Step | Evidence / PASS |
+|---|---|---|---|
+| 12:30 | Adrian | Smoke check: `rehearsal-faults.sh status`, `portal-off 15`, automatic restore, `status` again, SSH answers | No rules, no pending restores afterwards; engine 30 fps, lag < 0.5 s |
+| 12:35 | Adrian | Read-only monitor starts on the engine host (`/var/tmp/c66-dryrun-20261211/samples.jsonl`, every 5 s, 150 min) | Sampler running; sends no commands |
+| 12:50 | Eron | Master Control open (Mac and phone); Auto; Starting soon on air | **Sophia check 1:** the Next set card reads "pxclb · 13:00 PT" and counts down over Starting soon; date line bottom right, inside title-safe |
+| 13:00–13:44 | Eron watches, engine runs | Four automatic changes, the artist card at each, a visual change at each | **Sophia check 2:** each change dips to black (fade 600); no frozen picture; monitor lag ≤ 0.5 s in every sample, fps ≈ 30 |
+| 13:45–14:30 | Eron + Adrian | Fault cases from the one-operator sheet: R02 manual standby, R06 Kill + Dump, R07 Stop + restart, R08 portal-off 180, R11 Twitch-off 240, R09 close-out | Per `rehearsal-one-operator.md`. R04, R05 and R10 (live artist) are NOT RUN: no live artist on the 18th |
+| 14:30 | Adrian | Evidence bundle; report to Sophia before the soak; Drive log | Every case PASS/FAIL/BLOCKED/NOT RUN; nothing unrun marked PASS |
+| Evening | Adrian | `rehearsal.sh spend`; tools to f85a0c0; 8-hour soak launched detached (E-10) | Soak running; result Saturday morning |
+
+A/V offset (S9) cannot be measured on the mocks: they carry no sync markers. Tonight's soak measures it, as the
+sizing run did (27 pairs, −45 ms).
+
+## Day by day to the show
+
+| Day | Eron | Adrian (engineering) | Marcus / Sophia |
+|---|---|---|---|
+| Fri 11 | Dry run; fault cases | Smoke, monitor, evidence; soak tonight. Challenger: VJ compositor prototype, green-room telemetry fix | Marcus records; Sophia reviews the dry-run report before the soak |
+| Sat 12 | Read soak result | Soak analysis 13/13; rollback baseline preserved; VJ: beat-grid clock + booth on the GL compositor | Sophia: soak review; Smart VJ delta review starts |
+| Sun 13 | Prioritise (decision list below) | VJ: flash gate on the output, kill/purge, Smart mode; drag-and-drop schedule | Marcus: queue update |
+| Mon 14 | Intake deadline; artists confirmed | VJ capacity test on a sizing VM (not the show engine), **including the picture-offset calibration** (`tools/vj_grid_engine_check.py --offset-ms 0`; the offset is host-specific: −118 ms measured here, about −84 ms on CI hardware); staff format edit; challenger exact-head CI | Sophia: interim review |
+| Tue 15 | Mixes due | Load the eight sets; fill the TWO YEARS running order; `beatsync.py grid` on each mix (sidecar beside the file on the engine); beat-synced renders overnight | Admission of renders (rights, photosafe) |
+| Wed 16 | Second rehearsal: challenger vs baseline | Challenger deployed for the rehearsal only; VJ console in recording-only/bandwidth-test; then challenger 8-hour soak overnight | Sophia observes the evidence |
+| Thu 17 | Final pick per feature; freeze | Final candidate; remove mock sets; config freeze | Sophia: final disposition |
+| Fri 18 | Show | Show-night run sheet | — |
+
+## Decisions needed from the Director
+
+1. TWO YEARS end time. The event has none, so the site shows 23:00. About 03:00 for an 8-hour show?
+2. Which clip sources may be combined and modified live: own c66 clips; Neb Motion (licensed to 2027-06); Fosfora.
+   This sets the VJ console's composite rights check.
+3. The running order for the eight artists (order and set lengths), on Tue 15 at the latest.
+
 ## Fast-track tracks (challenger build; each behind a default-off switch or as separate content)
+
+**Live VJ console (Smart VJ), fast-tracked by the Director, 11 Dec 11:17.** Built on `feature/smart-vj-booth`, which
+now carries the baseline (2feb830, 38bc565). The console stays off unless switched on (`--smart-vj`) and is
+recording-only until approved.
+
+- Scope for Wednesday:
+  - a software-GL compositor at 720p or 1080p, chosen by measurement (NumPy at 1080p measured 154.5 ms against a
+    33.3 ms budget);
+  - a beat clock taken from each prerecorded mix's analysed beat grid and the file's play position, so it is exact
+    with no live guessing; the live tracker is the fallback;
+  - booth controls: two decks, overlay blend and opacity, effects, beat- and bar-quantised cuts;
+  - Smart mode on phrase boundaries;
+  - a flash gate on the combined output;
+  - a composite rights check;
+  - kill, latch and purge.
+- Gates: Sophia's review (development merge on HOLD, production BLOCK), the Wednesday rehearsal, an 8-hour soak and
+  the Director's approval.
+- Built 11 Dec on `feature/smart-vj-booth`:
+  - analysed beat grid with booth integration: beats snapped to the kick, median 1.3 ms; cuts in the encoded
+    recording within a frame of the downbeat after calibration;
+  - live flash gate on every booth frame;
+  - output flash monitor with safety-delay purge (trips in about 0.85 s);
+  - Smart mode on phrase boundaries, paced by the mix's energy;
+  - `beatsync.py grid` to write each mix's grid.
+- Fallback: the pre-rendered beat-synced picture, or the baseline's rotating visuals.
+- After the 18th: guest VJs with private audio monitoring (VJA), MIDI/OSC, a persistent scene library, Safari
+  operator rehearsal.
 
 | Track | Scope | First engineering step |
 |---|---|---|

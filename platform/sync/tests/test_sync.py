@@ -581,6 +581,34 @@ def test_live_artist_gets_own_code_windows_and_green_room(lenv):
     assert client.get(f"/me/registrations/{rid}/live/status").json()["connected"] is False
 
 
+def test_green_room_follows_the_engines_verdict_right_after_connecting(lenv):
+    """live_check "green room shows their picture on air", 1 run in 2 or 3: right after an SRT sender connects, the
+    engine's picture age passes 2 s while the input waits out its receive latency (tests/test_green_room_after_connect.py).
+    The engine counts it received (its watchdog allows for that latency); the green room must say the same."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": slot})
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    picture = {"width": 640, "height": 360, "fps": 30}
+
+    def status(inp):
+        telemetry(client, {"connected": {"live/artist-a": h}, "on_air": {"video": "live/artist-a", "audio": "x", "stopped": False},
+                           "inputs": {"live/artist-a": {"video": picture, **inp}}})
+        return client.get(f"/me/registrations/{rid}/live/status").json()
+
+    st = status({"video_age_s": 2.08, "audio_age_s": 2.11, "video_live": True, "audio_live": True})   # waiting out latency
+    assert st["on_air"] and st["receiving"] and st["video"] == picture and st["audio_ok"]
+    st = status({"video_age_s": 3.6, "audio_age_s": 3.6, "video_live": False, "audio_live": False})   # really lost
+    assert st["on_air"] and not st["receiving"] and st["video"] is None and not st["audio_ok"]
+    # An engine that sends no verdict: the bare ages, as before.
+    assert status({"video_age_s": 1.2, "audio_age_s": None})["receiving"]
+    assert not status({"video_age_s": 2.08, "audio_age_s": None})["receiving"]
+
+
 def test_engine_endpoint_needs_the_link_secret(lenv):
     client, outbox, pg = lenv
     assert telemetry(client, {}, token="wrong").status_code == 401
@@ -2018,3 +2046,96 @@ def test_staff_coordinated_email_attach_collision_and_role_scope(env):
     assert s.post(endpoint,data={"csrf":tok,"email":"other@example.com"},follow_redirects=False).status_code==303
     assert len(rows(pg,"SELECT id FROM event_registration"))==2
     assert rows(pg,"SELECT email FROM event_registration WHERE id=%s",rid)[0]["email"] is None
+
+
+def _artist(client, outbox, email, name, minutes="60"):
+    c = TestClient(client.app)
+    signup(c, email=email, name=name, minutes=minutes)
+    c.get(link(mails(outbox, email)[0], "verify"))
+    return str(rows(client.app.state.pg, "SELECT id FROM event_registration WHERE email = %s", email)[0]["id"])
+
+
+def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(lenv):
+    client, outbox, pg = lenv
+    show = (datetime.now(PT_ZONE) + timedelta(days=5)).replace(hour=19, minute=0, second=0, microsecond=0)
+    rows(pg, "UPDATE event SET starts_at = %s RETURNING 1", show)
+    ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
+    a = _artist(client, outbox, "a@example.com", "Kerri Chandler", "60")
+    b = _artist(client, outbox, "b@example.com", "Honey Dijon", "45")
+    c3 = _artist(client, outbox, "c@example.com", "Ben UFO", "30")                     # stays "to review"
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    pt = lambda d: d.strftime("%Y-%m-%dT%H:%M")
+    for rid in (a, b):
+        s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": pt(show)})
+    slot(s, ev, "music", pt(show + timedelta(hours=2)), pt(show + timedelta(hours=3)), "live/artist-a", reg=a)
+    slot(s, ev, "music", pt(show + timedelta(hours=3)), pt(show + timedelta(hours=4)), "file:guest")
+    slot(s, ev, "visual", pt(show), pt(show + timedelta(hours=4)), "visual:auto")
+    snap = lambda: rows(pg, "SELECT id, lane, status, source, starts_at, ends_at, revision, registration_id "
+                            "FROM programme_slot ORDER BY lane, starts_at, id")
+    before, visual = snap(), rows(pg, "SELECT * FROM programme_slot WHERE lane = 'visual'")
+    a_slot = next(x for x in before if x["registration_id"] and str(x["registration_id"]) == a)
+
+    # The panel lists the show's artists as draggable rows with Up/Down; an unscheduled signup to review starts unticked.
+    page = s.get("/staff?event=2026-12-18").text
+    assert 'id="running-order"' in page and page.count('draggable="true"') == 3 and "Move Honey Dijon up" in page
+    assert f'name="include" value="{a}" checked' in page and f'name="include" value="{c3}">' in page
+    assert f'value="{pt(show)}"' in page and "file:guest" in page
+
+    form = {"csrf": tok, "event_id": ev, "reg": [b, a, c3], "include": [b, a], "start": pt(show), "gap": "15",
+            "break_after": "", "break_minutes": "", "why": "Director's order"}
+    url = "/staff/programme/order"
+    # A planned slot that is not in the order is refused unless staff tick the cancellation box.
+    r = s.post(url + "/preview", data=form)
+    assert r.status_code == 200 and "cannot be saved" in r.text and "not in the order" in r.text
+    assert "Save running order" not in r.text
+    form["cancel_missing"] = "1"
+    r = s.post(url + "/preview", data=form)
+    assert r.status_code == 200 and "Save running order" in r.text, r.text
+    assert "file:honey-dijon" in r.text and "live/artist-a" in r.text and "Cancelled" in r.text
+    assert "7 PM – 7:45 PM" in r.text and "8 PM – 9 PM" in r.text                   # back to back with a 15 min gap
+    assert 'name="notify" value="1">' in r.text                                     # notify box present, unticked
+    expected = re.search(r'name="expected" value="([a-f0-9]{64})"', r.text).group(1)
+    assert snap() == before                                                         # preview writes nothing
+
+    sent = len(mails(outbox))
+    r = s.post(url + "/apply", data={**form, "expected": expected}, follow_redirects=False)
+    loc = urllib.parse.unquote_plus(r.headers["location"])
+    assert r.status_code == 303 and "ro_error" not in loc and "Running order saved: 1 new, 1 moved, 1 cancelled" in loc, loc
+    music = rows(pg, "SELECT * FROM programme_slot WHERE lane = 'music' AND status = 'planned' ORDER BY starts_at")
+    assert [(str(x["registration_id"]), x["source"]) for x in music] == [(b, "file:honey-dijon"), (a, "live/artist-a")]
+    new, moved = music
+    assert new["starts_at"] == show and new["ends_at"] == show + timedelta(minutes=45)
+    assert new["contribution"] == "exclusive_recorded" and new["history"][-1]["what"] == "created"
+    assert moved["id"] == a_slot["id"] and moved["revision"] == 2 and moved["starts_at"] == show + timedelta(hours=1)
+    assert moved["history"][-1]["via"] == "staff_running_order" and moved["history"][-1]["why"] == "Director's order"
+    guest, = rows(pg, "SELECT * FROM programme_slot WHERE source = 'file:guest'")
+    assert guest["status"] == "cancelled" and guest["revision"] == 2 and guest["history"][-1]["what"] == "cancelled"
+    assert rows(pg, "SELECT * FROM programme_slot WHERE lane = 'visual'") == visual   # the visual lane is untouched
+    act, = rows(pg, "SELECT * FROM staff_activity WHERE subject = %s AND what LIKE '%%running order%%'", f"event:{ev}")
+    assert act["actor"] == STAFF and "1 new, 1 moved, 1 cancelled" in act["what"]
+    assert len(mails(outbox)) == sent                                               # box unticked: nobody emailed
+    assert "No artist was emailed" in s.get(r.headers["location"]).text
+
+    # The same preview again is stale: refused, nothing written.
+    after = snap()
+    r = s.post(url + "/apply", data={**form, "expected": expected}, follow_redirects=False)
+    assert "changed since the preview" in urllib.parse.unquote_plus(r.headers["location"])
+    assert f"reg={b}" in r.headers["location"]                                      # the order comes back to the panel
+    assert snap() == after
+
+    # Swap them and ask for emails: only the confirmed artists whose sets moved are told, once each.
+    form = {**form, "reg": [a, b, c3], "include": [a, b]}
+    r = s.post(url + "/preview", data=form)
+    assert "Emails Kerri Chandler, Honey Dijon" in r.text
+    expected = re.search(r'name="expected" value="([a-f0-9]{64})"', r.text).group(1)
+    r = s.post(url + "/apply", data={**form, "expected": expected, "notify": "1"}, follow_redirects=False)
+    assert "ro_error" not in r.headers["location"]
+    for who in ("a@example.com", "b@example.com"):
+        m, = mails(outbox, who, "Your set for TWO YEARS: moved")
+        assert " PT." in m["text"]
+    assert not mails(outbox, "c@example.com", "Your set")
+
+    # Roles: a staff member without a programme role cannot preview or save.
+    rows(pg, "INSERT INTO staff_member (email, roles) VALUES (%s, ARRAY['partnerships']) RETURNING email", STAFF)
+    assert s.post(url + "/preview", data=form).status_code == 403

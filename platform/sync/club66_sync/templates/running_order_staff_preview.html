@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Preview running order · CLUB66 staff{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block head %}
+<style>
+  .ro-plan { list-style:none; margin:18px 0 8px; padding:0; border-top:1px solid var(--line-2); }
+  .ro-plan li { display:grid; grid-template-columns:2.2em minmax(0, 1fr) auto; gap:4px 14px; padding:12px 0; border-bottom:1px solid var(--line); align-items:baseline; }
+  .ro-plan .n { font-family:var(--font-mono); color:var(--ink-3); }
+  .ro-plan .nm { color:var(--ink); font-size:15px; }
+  .ro-plan .tm { font-family:var(--font-mono); letter-spacing:1px; color:var(--ink); text-align:right; white-space:nowrap; }
+  .ro-plan .meta { grid-column:2 / -1; }
+  .ro-plan .ch { font-family:var(--font-mono); font-size:var(--t-xs); letter-spacing:1px; text-transform:uppercase; }
+  .ro-plan .ch-new { color:var(--green); } .ro-plan .ch-moved { color:var(--amber); }
+  .ro-plan li.brk .nm, .ro-plan li.gone .nm { color:var(--ink-2); }
+  .ro-plan li.gone .nm { text-decoration:line-through; }
+  .notice.bad { border-color:var(--red); } .notice.warn { border-color:var(--amber); }
+  .notice ul { margin:6px 0 0 18px; padding:0; } .notice li { margin:2px 0; }
+  .ro-save { display:grid; gap:14px; max-width:560px; margin-top:22px; }
+  .ro-save .acts { display:flex; gap:10px; flex-wrap:wrap; } .ro-save .acts .btn { width:auto; }
+  @media (max-width:640px) { .ro-plan li { grid-template-columns:2em minmax(0, 1fr); } .ro-plan .tm { grid-column:2; text-align:left; } }
+</style>
+{% endblock %}
+{% block body %}
+<span class="label">Staff · running order</span>
+<h1>Preview running order</h1>
+<p>{{ ev.title }} · music lane · Pacific Time. Nothing is saved yet. The visual lane is not changed.</p>
+
+{% if refusals %}
+<div class="notice bad" role="alert"><b>This order cannot be saved</b>
+  <ul>{% for m in refusals %}<li>{{ m }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% if warnings %}
+<div class="notice warn"><b>Check before saving</b>
+  <ul>{% for m in warnings %}<li>{{ m }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% if plan.rows %}
+<ol class="ro-plan" aria-label="Planned sets">
+  {% for r in plan.rows %}
+  <li><span class="n">{{ r.position }}</span>
+    <span class="nm">{{ r.name }}</span>
+    <span class="tm">{{ r.start | pt_time }} – {{ r.end | pt_time }}</span>
+    <span class="meta small">{{ r.minutes }} min · {{ r.source }} ·
+      {% if r.change == 'new' %}<span class="ch ch-new">New slot</span>
+      {% elif r.change == 'moved' %}<span class="ch ch-moved">Moved</span> from {{ r.old_start | pt_time }} – {{ r.old_end | pt_time }}
+      {% else %}<span class="ch">Unchanged</span>{% endif %}
+      {% if r.status == 'registered' %} · not confirmed yet{% endif %}</span></li>
+    {% if plan.intermission and plan.intermission.after == r.position %}
+  <li class="brk"><span class="n"></span><span class="nm">Intermission</span>
+    <span class="tm">{{ plan.intermission.start | pt_time }} – {{ plan.intermission.end | pt_time }}</span></li>
+    {% endif %}
+  {% endfor %}
+  {% for x in plan.cancelled %}
+  <li class="gone"><span class="n">×</span><span class="nm">{{ x.name }}</span>
+    <span class="tm">{{ x.start | pt_time }} – {{ x.end | pt_time }}</span>
+    <span class="meta small"><span class="ch">Cancelled</span> · not in the order · {{ x.source }}</span></li>
+  {% endfor %}
+</ol>
+<p class="small">Starts {{ plan.start | pt }} · ends {{ plan.end | pt_time }}.</p>
+{% endif %}
+
+<div class="ro-save">
+  {% if not refusals %}
+  <form method="post" action="/staff/programme/order/apply" class="ro-save">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected" value="{{ expected }}">
+    <input type="hidden" name="event_id" value="{{ event_id }}">
+    {% for k, v in state %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <p>Reason: {{ why }}</p>
+    <label class="choice"><input type="checkbox" name="notify" value="1"><span>Notify artists of their times
+      <span class="small" style="display:block">{% if told %}Emails {{ told | join(', ') }}. Only confirmed artists whose set is new, moved or cancelled are emailed.{% else %}No confirmed artist's set changes, so nobody would be emailed.{% endif %} Left unticked, nobody is emailed.</span></span></label>
+    <p class="small">The engine's on-air state is separate: saving changes the plan, it does not take a source or resume output.</p>
+    <div class="acts"><button class="btn" type="submit">Save running order</button>
+      <a class="btn ghost" href="{{ back }}">Change the order</a></div>
+  </form>
+  {% else %}
+  <div class="acts"><a class="btn" href="{{ back }}">Change the order</a></div>
+  {% endif %}
+</div>
+{% endblock %}
