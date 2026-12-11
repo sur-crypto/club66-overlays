@@ -1,4 +1,4 @@
-"""Eight-hour soak against the acceptance thresholds S1-S12 (docs/release/soak-acceptance.md).
+"""Eight-hour soak against the acceptance thresholds S1-S13 (docs/release/soak-acceptance.md).
 
     python3 platform/tools/soak_check.py <work dir> [minutes=480] [preset=veryfast]
 
@@ -8,7 +8,7 @@ recorded sets carrying sync markers (a one-frame white flash with a 1 kHz beep e
 RTMP to a local receiver that records it in segments (SOAK_SEGMENT_S, default 3600). The show-like command cycle runs
 every 10 s. Every 10 s it samples the engine (fps, CPU, RSS, threads, files, relay rate/backlog/overruns/reconnects,
 alerts) and the host (CPU, memory, free storage). Afterwards it measures A/V offset from the markers in each segment,
-checks the recording is continuous and decodes, and prints S1-S12 as PASS / FAIL / BLOCKED (a missing measurement is
+checks the recording is continuous and decodes, and prints S1-S13 as PASS / FAIL / BLOCKED (a missing measurement is
 BLOCKED, never PASS). Writes soak.json (every sample) and soak-report.txt.
 
 Run it on the show-size engine server with the engine service stopped, never next to a live engine.
@@ -187,7 +187,7 @@ if not ANALYSE_ONLY:
                 if t_.poll() is not None:
                     events.append({"t": round(time.time() - start), "event": f"SRT sender {p_} exited; restarted"})
                     txs[p_] = spk_rx() if p_ == "speaker-receiver" else sender(p_)
-            samples.append({"t": round(time.time() - start), "fps": st["programme"]["fps"], "engine_cpu": st["programme"]["cpu_cores"],
+            samples.append({"t": round(time.time() - start), "fps": st["programme"]["fps"], "picture_lag_s": st["programme"].get("picture_lag_s"), "engine_cpu": st["programme"]["cpu_cores"],
                             "rss_mb": round(rss, 1), "threads": threads, "fds": fds, "host_cpu_pct": round(host_cpu, 1),
                             "host_mem_pct": round(mem_pct, 1), "host_mem_total_mb": round(mem_total_mb),
                             "disk_free_pct": round(100 * du.free / du.total, 1), "disk_free_gb": round(du.free / 1e9, 1),
@@ -255,7 +255,7 @@ def av_offsets(path):
 av = {p.name: av_offsets(p) for p in segments}
 cont = [probe_segment(p) for p in segments]          # S10: PTS/DTS gaps within and across segments, strict decode
 
-# ---------------------------------------------------------------- S1-S12
+# ---------------------------------------------------------------- S1-S13
 results = []
 
 
@@ -331,6 +331,10 @@ cfg_ok = (configs and final_config and len(configs) == 1 and configs[0] == final
           and final_config.get("revision"))
 verdict("S12", "effective fade 0 and the same revision and settings at start and end",
         {"start": configs[0], "end": final_config} if configs and final_config else None, bool(cfg_ok))
+lags = [x["picture_lag_s"] for x in samples if x.get("picture_lag_s") is not None]
+verdict("S13", "programme picture follows takes: lag behind the clock <= 0.5 s in every sample (E-1)",
+        {"max_s": max(lags), "p99_s": sorted(lags)[int(0.99 * (len(lags) - 1))], "samples": len(lags)} if lags else None,
+        bool(lags) and max(lags) <= 0.5)
 
 minutes = round(samples[-1]["t"] / 60) if samples else 0
 lines = [f"SOAK {minutes} min{' (analysed from saved data)' if ANALYSE_ONLY else ''}, preset {PRESET}, {step} commands, {len(samples)} samples, {len(segments)} segments"]

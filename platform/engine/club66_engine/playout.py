@@ -589,7 +589,9 @@ class Programme:
                 ) if safe_stream else ""
         desc = (
             f"input-selector name=vsel sync-streams=false cache-buffers=false ! "
-            f"videoconvert ! videoscale ! videorate ! {VIDEO_CAPS},format=AYUV ! comp.sink_1 "
+            # skip-to-first: on each switch the selector passes on a new segment; without it videorate fills the gap from
+            # the segment start with duplicates, a backlog that grows with uptime and froze the picture in the soak (E-1).
+            f"videoconvert ! videoscale ! videorate skip-to-first=true ! {VIDEO_CAPS},format=AYUV ! comp.sink_1 "
             # Live black base layer (sink_0): keeps the compositor on the pipeline clock, so
             # programme video stays in time with audio whatever else is loaded.
             # It is 16x16: only its clock matters, so it costs next to nothing to blend.
@@ -649,6 +651,10 @@ class Programme:
         self.vpads = {c: peer(f"vq{i}") for i, c in enumerate(vchannels)}
         self.apads = {c: peer(f"aq{i}") for i, c in enumerate(achannels)}
         self.pipeline.get_by_name("ftap").get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._count)
+        # Picture lag (E-1): how far behind the clock the programme picture reaching the compositor is. Healthy is a
+        # frame or two; a growing value means takes no longer show on air although fps, sound and cards look fine.
+        self._lag = [0.0, 0.0, 0]            # max in the current 10 s window, max in the previous one, window index
+        comp.get_static_pad("sink_1").add_probe(Gst.PadProbeType.BUFFER, self._measure_lag)
         _latest_jpeg(self.pipeline.get_by_name("pview"), self, "preview")
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
@@ -670,6 +676,25 @@ class Programme:
     def _count(self, pad, info):
         self.frames += 1
         return Gst.PadProbeReturn.OK
+
+    def _measure_lag(self, pad, info):
+        buf = info.get_buffer()
+        seg = pad.get_sticky_event(Gst.EventType.SEGMENT, 0)
+        if seg is None or buf.pts == Gst.CLOCK_TIME_NONE:
+            return Gst.PadProbeReturn.OK
+        rt = seg.parse_segment().to_running_time(Gst.Format.TIME, buf.pts)
+        lag = max(0.0, (self._running_time() - rt) / Gst.SECOND)
+        w = int(time.monotonic() // 10)
+        if w != self._lag[2]:
+            self._lag = [0.0, self._lag[0] if w == self._lag[2] + 1 else 0.0, w]
+        self._lag[0] = max(self._lag[0], lag)
+        return Gst.PadProbeReturn.OK
+
+    def picture_lag(self) -> float:
+        """Largest picture lag (s) in the last 10-20 s."""
+        if int(time.monotonic() // 10) > self._lag[2] + 1:
+            return 0.0 if self.frames else None
+        return round(max(self._lag[0], self._lag[1]), 3)
 
     def _on_message(self, bus, msg):
         if msg.type == Gst.MessageType.ELEMENT and msg.get_structure().get_name() == "level" \
@@ -2191,6 +2216,7 @@ class Worker:
                 "uptime_s": round(now - self.programme.started, 1),
                 "frames": self.programme.frames,
                 "fps": round(fps, 1) if fps is not None else None,
+                "picture_lag_s": self.programme.picture_lag(),
                 "cpu_cores": round(cpu, 2) if cpu is not None else None,
                 "cpu_count": os.cpu_count(),
                 "audio_rms_db": self.programme.level_db,
