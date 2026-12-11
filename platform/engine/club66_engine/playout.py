@@ -778,10 +778,11 @@ class Programme:
             self._acs.set(t, 0.0)
             with self._fade_lock:
                 self._fade_in = (target, half)
-            # One-shot probe, only while a fade waits for its first frame: no Python runs in the streaming thread
-            # otherwise (start-up, cuts, steady state).
-            self.vsel.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._vsel_first_frame)
             self.vsel.set_property("active-pad", self.vpads[target])
+            # One-shot probe on the NEW source's own selector input, added after the switch: every buffer there now
+            # is the new source's (a probe on the selector output could still catch the old source's last buffer).
+            # No Python runs in a streaming thread otherwise (start-up, cuts, steady state).
+            self.vpads[target].add_probe(Gst.PadProbeType.BUFFER, self._vsel_first_frame)
             self._fade_id = GLib.timeout_add(1000, fade_in_anyway)
             return False
 
@@ -803,8 +804,8 @@ class Programme:
         self._fading_to = None
 
     def _vsel_first_frame(self, pad, info):
-        """One-shot selector output probe: the first buffer after a fade's switch is the new source's; start its
-        fade-in from that buffer's running time, then remove the probe."""
+        """One-shot probe on the new source's selector input: its first buffer after a fade's switch starts the
+        fade-in at that buffer's running time; then the probe removes itself."""
         pending = self._fade_in
         if pending is not None:
             buf = info.get_buffer()
