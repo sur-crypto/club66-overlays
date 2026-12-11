@@ -195,7 +195,7 @@ def render(segments: list[dict], clips: dict, audio: str, out: str, seconds: flo
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-stream_loop", "-1", "-ss", str(start), "-i",
                         clips[s["clip"]]["file"], "-an",
                         "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},setsar=1",
-                        "-frames:v", str(s["frames"]), "-c:v", "libx264", "-preset", preset, "-crf", "20",
+                        "-frames:v", str(s["frames"]), "-c:v", "libx264", "-preset", preset, "-crf", "22", "-maxrate", "10M", "-bufsize", "20M",
                         "-pix_fmt", "yuv420p", "-g", str(FPS * 2), "-f", "mpegts", str(p)], check=True)
         parts.append(p)
     lst = tmp / "list.txt"
