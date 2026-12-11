@@ -130,8 +130,9 @@ def load_grid(mix: str | Path, verify: bool = True) -> Grid | None:
 
 class GridClock:
     """Beat clock following a playing set. position() returns (file position s or None, monotonic time of that
-    reading); offset_s is how much later the programme carries a moment than the set's own pipeline reports it
-    (measured once per engine build; the safety delay applies equally to picture and sound and is not included)."""
+    reading). offset_s shifts every boundary later (positive) or earlier (negative): it corrects the difference
+    between how long the booth's picture and the set's sound take to reach the programme (measured in the encoded
+    recording; the safety delay applies equally to both and is not part of it)."""
 
     def __init__(self, grid: Grid, position, offset_s: float = 0.0):
         self.grid, self.position, self.offset_s = grid, position, float(offset_s)

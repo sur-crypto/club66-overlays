@@ -65,6 +65,7 @@ jobs:
         run: |
           /usr/bin/python3 -m py_compile club66_engine/playout.py club66_engine/vj_bridge.py club66_engine/vj_beat.py
           /usr/bin/python3 tools/vj_live_check.py --engine
+          /usr/bin/python3 tools/vj_grid_engine_check.py
       - name: Check engine booth script
         run: |
           python3 -c 'from pathlib import Path; s=Path("platform/engine/club66_engine/vj_engine.html").read_text(); Path("/tmp/vj-engine.js").write_text(s.split("<script>")[1].split("</script>")[0])'

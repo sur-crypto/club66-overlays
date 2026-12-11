@@ -1724,7 +1724,11 @@ class Worker:
             GLib.idle_add(self._loop.quit)
 
     # -- Smart VJ beat grids (staging only)
-    VJ_GRID_OFFSET_S = 0.0     # programme lag behind a set's own reported position; set from --smart-vj-grid-offset-ms
+    # Shift of beat-grid takes (negative = earlier). The booth's picture reaches the programme about 118 ms after the
+    # sound of the same moment (NumPy renderer, 30 fps; measured in the encoded recording by
+    # tools/vj_grid_engine_check.py, 11 Dec: uncorrected 117.6-121.2 ms late; corrected median 14.4 ms, p95 21.9 ms).
+    # Re-measure on the show-size host and after any renderer change: --smart-vj-grid-offset-ms.
+    VJ_GRID_OFFSET_S = -0.118
 
     def _load_vj_grids(self) -> None:
         """Each recorded set's analysed beat grid (<mix>.beatgrid.json), if one was made from exactly that file."""
@@ -3084,8 +3088,9 @@ def main(argv=None):
     p.add_argument("--smart-vj", action="store_true", help="experimental Visual Booth, private local recording only")
     p.add_argument("--smart-vj-library", help="dedicated approved local compositing manifest, private staging only")
     p.add_argument("--smart-vj-clip", action="append", default=[], help="explicit eligible asset ID, up to three")
-    p.add_argument("--smart-vj-grid-offset-ms", type=float, default=0.0,
-                   help="Smart VJ: how much later the programme carries a set than its own position reports (calibrated)")
+    p.add_argument("--smart-vj-grid-offset-ms", type=float, default=None,
+                   help="Smart VJ: shift beat-grid takes by this many ms (negative = earlier); default -118, "
+                        "measured with tools/vj_grid_engine_check.py")
     p.add_argument("--preset", default="veryfast", help="x264 speed preset")
     p.add_argument("--video-kbps", type=int, default=int(os.environ.get("CLUB66_VIDEO_KBPS", "4500")),
                    help="programme video bitrate, CBR (Twitch allows up to 6000)")
@@ -3200,7 +3205,7 @@ def main(argv=None):
         except (ValueError,RuntimeError,OSError,KeyError,TypeError) as e:
             p.error("Smart VJ staging clips refused: "+str(e))
     Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
-    if args.smart_vj:
+    if args.smart_vj and args.smart_vj_grid_offset_ms is not None:
         if not -500 <= args.smart_vj_grid_offset_ms <= 500:
             p.error("--smart-vj-grid-offset-ms must be within ±500")
         Worker.VJ_GRID_OFFSET_S = args.smart_vj_grid_offset_ms / 1000
