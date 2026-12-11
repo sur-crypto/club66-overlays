@@ -288,27 +288,27 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
     sub = (sub or "").strip().upper()
     meta = " · ".join(x for x in (date, "LIVE" if kind == "live" else "RECORDED", "CLUB66.TV") if x)
     W, H = CANVAS_W * S, CANVAS_H * S
-    name_px = {"line": 46, "glass": 38, "type": 58}[variant]
+    name_px = {"line": 80, "glass": 68, "type": 96}[variant]          # phone-legible (Director, 11 Dec)
     nf = _display("SemiBold", name_px)
     tr_name = -0.01 * name_px
     w = _tracked_width(name, nf, tr_name) / S
-    if w > 1000:                          # very long names are scaled down to fit
-        name_px *= 1000 / w
+    if w > 1150:                          # very long names are scaled down to fit
+        name_px *= 1150 / w
         nf = _display("SemiBold", name_px)
-    lf, sf, mf = _mono(12), _font("Regular", 16), _mono(12)
+    lf, sf, mf = _mono(22), _font("Regular", 28), _mono(22)
     rows = []                             # (text, font, size, tracking, fill, gap after)
     if variant != "type":
-        rows.append((label, lf, 12, 2.2, (*WHITE, 200), 12))
-    rows.append((name, nf, name_px, tr_name, (*WHITE, 255), 10))
+        rows.append((label, lf, 22, 3.4, (*WHITE, 215), 16))
+    rows.append((name, nf, name_px, tr_name, (*WHITE, 255), 14))
     if sub:
-        rows.append((sub, sf, 16, 2.0, (*WHITE, 215), 0))
+        rows.append((sub, sf, 28, 2.6, (*WHITE, 225), 0))
     # No date / live-or-recorded line (Director, 11 December): the card is label, name and the event's line only.
     # The live dot stays only for live sets, so a recorded set never looks live.
     text_w = max(_tracked_width(t, f, tr) / S for t, f, _, tr, _, _ in rows)
     text_h = sum(sz + g for _, _, sz, _, _, g in rows)
-    dot = 8 if variant != "type" else 0
-    pad = {"line": (0, 0), "glass": (22, 26), "type": (0, 0)}[variant]          # (vertical, horizontal)
-    rule = 20 if variant == "line" else 0                                     # hairline + gap before the text
+    dot = 15 if variant != "type" else 0
+    pad = {"line": (0, 0), "glass": (30, 36), "type": (0, 0)}[variant]          # (vertical, horizontal)
+    rule = 26 if variant == "line" else 0                                     # hairline + gap before the text
     block_w = rule + text_w + pad[1] * 2
     block_h = text_h + pad[0] * 2
     x0, y0 = SAFE_L, CANVAS_H - SAFE_B - block_h                            # canvas px
@@ -334,11 +334,10 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
         d = ImageDraw.Draw(canvas)
         d.rectangle([x0 * S, y0 * S, (x0 + block_w) * S, (y0 + block_h) * S], fill=(8, 8, 10, 150))
         d.rectangle([x0 * S, y0 * S, (x0 + block_w) * S, (y0 + block_h) * S], outline=(255, 255, 255, 40), width=S)
-        d.rectangle([x0 * S, y0 * S, (x0 + 3) * S, (y0 + block_h) * S], fill=(*LIVE_RED, 255))   # accent edge
     text = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(text)
     if variant == "line":
-        d.rectangle([x0 * S, (y0 + 2) * S, (x0 + 1) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 150))
+        d.rectangle([x0 * S, (y0 + 2) * S, (x0 + 2) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 160))
     x = (x0 + rule + pad[1]) * S
     y = (y0 + pad[0]) * S
     for i, (t, f, sz, tr, fill, g) in enumerate(rows):
@@ -347,10 +346,10 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
             cy = y + sz * S / 2
             d.ellipse([tx, cy - dot / 2 * S / 1.6, tx + dot * S / 1.6, cy + dot / 2 * S / 1.6],
                       fill=(*LIVE_RED, 255) if kind == "live" else (*WHITE, 150))
-            tx += (dot / 1.6 + 8) * S
+            tx += (dot / 1.6 + 12) * S
         _text(d, tx, y, t, f, sz, tr, fill)
         y += (sz + g) * S
-    text = _shadowed(text, {"line": 6, "glass": 3, "type": 10}[variant], {"line": 0.55, "glass": 0.35, "type": 0.7}[variant])
+    text = _shadowed(text, {"line": 9, "glass": 4, "type": 14}[variant], {"line": 0.6, "glass": 0.35, "type": 0.75}[variant])
     canvas.alpha_composite(text)
     return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
 
@@ -371,26 +370,26 @@ def render_upnext(name: str, when: str) -> Image.Image:
     Returns a CANVAS_W x CANVAS_H RGBA image for the canvas placed at (1920 - CANVAS_W, CANVAS_Y)."""
     W, H = CANVAS_W * S, CANVAS_H * S
     name = name.strip()
-    name_px = 30
+    name_px = 56
     nf = _display("SemiBold", name_px)
-    if _tracked_width(name, nf, -0.3) / S > 700:
-        name_px *= 700 / (_tracked_width(name, nf, -0.3) / S)
+    if _tracked_width(name, nf, -0.3) / S > 900:
+        name_px *= 900 / (_tracked_width(name, nf, -0.3) / S)
         nf = _display("SemiBold", name_px)
-    rows = [("UP NEXT", _mono(12), 12, 2.2, (*WHITE, 210), 10), (name, nf, name_px, -0.3, (*WHITE, 255), 9)]
+    rows = [("UP NEXT", _mono(20), 20, 3.2, (*WHITE, 215), 14), (name, nf, name_px, -0.5, (*WHITE, 255), 12)]
     if when:
-        rows.append((when.upper(), _font("Regular", 15), 15, 1.8, (*WHITE, 215), 0))
+        rows.append((when.upper(), _font("Regular", 26), 26, 2.2, (*WHITE, 225), 0))
     text_h = sum(sz + g for _, _, sz, _, _, g in rows)
     right, y0 = CANVAS_W - SAFE_L, CANVAS_H - SAFE_B - text_h
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    d.rectangle([(right + 19) * S, (y0 + 2) * S, (right + 20) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 150))
+    d.rectangle([(right + 24) * S, (y0 + 2) * S, (right + 26) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 160))
     y = y0 * S
     for t, f, sz, tr, fill, g in rows:
         w = _tracked_width(t, f, tr)
         _text(d, right * S - w, y, t, f, sz, tr, fill)
         y += (sz + g) * S
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    out.alpha_composite(_shadowed(layer, 7, 0.6))
+    out.alpha_composite(_shadowed(layer, 9, 0.6))
     return out.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
 
 
@@ -399,15 +398,15 @@ def render_credit_refined(disclosure: str, name: str, url: str = "") -> Image.Im
     the brand's own lettering kept (no forced capitals: '+s' stays '+s'), the disclosure always with it (Partner
     Marks 02), an optional short web address. Not clickable: the link itself goes in the stream description."""
     W, H = CANVAS_W * S, CANVAS_H * S
-    rows = [((disclosure or "Partner").strip().upper(), _mono(11), 11, 2.4, (*WHITE, 200), 8),
-            (name.strip(), _display("SemiBold", 30), 30, -0.2, (*WHITE, 255), 6 if url else 0)]
+    rows = [((disclosure or "Partner").strip().upper(), _mono(18), 18, 3.0, (*WHITE, 210), 10),
+            (name.strip(), _display("SemiBold", 48), 48, -0.3, (*WHITE, 255), 8 if url else 0)]
     if url:
-        rows.append((url.strip().lower(), _mono(12), 12, 1.2, (*WHITE, 190), 0))
+        rows.append((url.strip().lower(), _mono(20), 20, 1.6, (*WHITE, 200), 0))
     text_h = sum(sz + g for _, _, sz, _, _, g in rows)
     right, y0 = CANVAS_W - 16, 16                       # the layer itself sits 80 px from the right, 48 from the top
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    d.rectangle([(right + 14) * S, (y0 + 2) * S, (right + 15) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 150))
+    d.rectangle([(right + 18) * S, (y0 + 2) * S, (right + 20) * S - 1, (y0 + text_h - 2) * S], fill=(*WHITE, 160))
     y = y0 * S
     for t, f, sz, tr, fill, g in rows:
         _text(d, right * S - _tracked_width(t, f, tr), y, t, f, sz, tr, fill)
