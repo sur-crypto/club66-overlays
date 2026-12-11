@@ -332,9 +332,11 @@ cfg_ok = (configs and final_config and len(configs) == 1 and configs[0] == final
 verdict("S12", "effective fade 0 and the same revision and settings at start and end",
         {"start": configs[0], "end": final_config} if configs and final_config else None, bool(cfg_ok))
 lags = [x["picture_lag_s"] for x in samples if x.get("picture_lag_s") is not None]
-verdict("S13", "programme picture follows takes: lag behind the clock <= 0.5 s in every sample (E-1)",
-        {"max_s": max(lags), "p99_s": sorted(lags)[int(0.99 * (len(lags) - 1))], "samples": len(lags)} if lags else None,
-        bool(lags) and max(lags) <= 0.5)
+missing = len(samples) - len(lags)          # every sample must carry a measurement (Marcus, 11 Dec): a gap is not a pass
+verdict("S13", "programme picture follows takes: lag behind the clock <= 0.5 s in every sample, none missing (E-1)",
+        {"max_s": max(lags), "p99_s": sorted(lags)[int(0.99 * (len(lags) - 1))], "samples": len(samples), "missing": missing}
+        if lags and not missing else None,
+        bool(lags) and not missing and max(lags) <= 0.5)
 
 minutes = round(samples[-1]["t"] / 60) if samples else 0
 lines = [f"SOAK {minutes} min{' (analysed from saved data)' if ANALYSE_ONLY else ''}, preset {PRESET}, {step} commands, {len(samples)} samples, {len(segments)} segments"]

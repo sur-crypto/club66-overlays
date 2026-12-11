@@ -31,6 +31,7 @@
 # runs with Twitch in bandwidth-test mode. Logs, state and evidence: ~/c66-rehearsal/.
 set -euo pipefail
 SHA="${CANDIDATE:-e4073fe21567756a3a3b32401c9360fa418b8069}"   # the authorized candidate (full SHA, never a branch)
+SOAKJ="soak-${SHA:0:7}"   # one soak per candidate: its own job, server folder and archive path; earlier soaks are never reused or overwritten
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "STOP: CANDIDATE must be a full 40-character commit ID"; exit 1; }
 FADE_MS="${FADE_MS:-0}"                                 # picture fades for the rehearsal (D-04: 600 once accepted)
 SECOND_DEST="${SECOND_DEST:-}"                          # mixcloud (D-08); it always starts switched OFF
@@ -303,6 +304,10 @@ job_state() { on $ENGINE "if systemctl is-active -q c66-$1; then echo running; e
 start_job() {   # name kind minutes warmup
   { echo "$TOOLS_SETUP"; cat; } <<'EOF' | onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA NAME=$1 KIND=$2 MINS=${3:-0} WARM=${4:-0}"
 systemctl stop club66-engine          # tests and the soak never run next to a live engine
+# Clean process table (Sophia, 11 Dec, after E-1): a leftover engine, probe, check or soak skews CPU, fps and S13.
+sleep 2; stale=$(pgrep -af 'club66_engine\.playout|soak_check\.py|_check\.py|gst-launch-1\.0|ffmpeg .*srt://' || true)
+[ -z "$stale" ] || { echo "  STALE processes on the engine server (stop them first; nothing started):"; echo "$stale" | sed 's/^/    /'; exit 1; }
+echo "  process table clean: no engine, probe, check or soak processes"
 T=/var/tmp/c66-tools/platform; W=/var/tmp/c66-$NAME; rm -rf "$W"; mkdir -p "$W"
 if [ "$KIND" = checks ]; then
   cat > "$W/run.sh" <<RUN
@@ -474,9 +479,9 @@ step_sizing() {
 }
 
 step_soak_start() {
-  say "9. Starting the 8-hour soak on $(val type)"
-  case "$(job_state soak)" in
-    none) start_job soak soak 480 1800 || die "could not start the soak"
+  say "9. Starting the 8-hour soak on $(val type) (job $SOAKJ, /var/tmp/c66-$SOAKJ)"
+  case "$(job_state $SOAKJ)" in
+    none) start_job $SOAKJ soak 480 1800 || die "could not start the soak"
           note "  8-hour soak started $(date -u +%FT%TZ) on $(val type); run 'rehearsal.sh finish' after $(date -u -d '+8 hours 40 minutes' +%FT%H:%MZ)";;
     running) note "  8-hour soak already running; run 'rehearsal.sh finish' when it has ended";;
     *) note "  8-hour soak already finished; run 'rehearsal.sh finish'";;
@@ -499,7 +504,7 @@ evidence() {     # small results and logs to Cloud Shell; private on the server,
   out=$({ echo "$SCREEN"; cat; } <<'EOF' | onsh $ENGINE "B=$b"
 umask 077; d=$(mktemp -d /var/tmp/c66-bundle.XXXXXX)
 cd /var/tmp
-find c66-checks* c66-sizing* c66-soak -type f -size -50M 2>/dev/null > "$d/list" || true
+find c66-checks* c66-sizing* c66-soak* -type f -size -50M 2>/dev/null > "$d/list" || true
 # settings without secrets: values of secret-like keys, URL credentials and stream paths removed; comments dropped
 awk '/^[[:space:]]*#/ || !/=/ {next} { i=index($0,"="); k=substr($0,1,i-1); v=substr($0,i+1); u=toupper(k)
   if (u ~ /(KEY|TOKEN|SECRET|PASS|PASSWORD|PASSPHRASE|CREDENTIAL|AUTH|PRIVATE)/) v="<redacted>"
@@ -580,14 +585,14 @@ EOF
 }
 
 step_finish() {
-  case "$(job_state soak)" in
-    running) on $ENGINE "tail -1 /var/tmp/c66-soak/soak.log" || true; echo "  the soak is still running; run 'finish' again later"; exit 0;;
+  case "$(job_state $SOAKJ)" in
+    running) on $ENGINE "tail -1 /var/tmp/c66-$SOAKJ/soak.log" || true; echo "  the soak is still running; run 'finish' again later"; exit 0;;
     none) die "no soak has run on the engine server";;
   esac
   say "10. 8-hour soak verdicts"
-  local out d; out=$(soak_eval /var/tmp/c66-soak soak); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
+  local out d; out=$(soak_eval /var/tmp/c66-$SOAKJ soak); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
   evidence
-  for d in $(on $ENGINE 'cd /var/tmp && ls -d c66-checks* c66-sizing* c66-soak 2>/dev/null'); do
+  for d in $(on $ENGINE 'cd /var/tmp && ls -d c66-checks* c66-sizing* c66-soak* 2>/dev/null'); do
     on $ENGINE "! test -f /var/tmp/c66-archived/$d" 2>/dev/null && archive "/var/tmp/$d"
   done
   gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet && note "  engine server parked (compute billing stopped; raw evidence kept on its disk)"

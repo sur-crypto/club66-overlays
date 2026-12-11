@@ -29,19 +29,21 @@ jobs:
           if [ "$actual_base" != "$EXPECTED_BASE" ]; then echo "Event base metadata stale: $EXPECTED_BASE; using verified merge parent $actual_base"; fi
           test "$actual_head" = "$EXPECTED_HEAD"
           test "$actual_base" = fe8ddffb1f479abbfc2d45387361f5eb2433ddcd
-      - name: Install FFmpeg
+      - name: Install FFmpeg, GStreamer and the system Python test stack
+        # The engine tests run the real programme pipeline (E-1 regression test), so they need GStreamer and its
+        # Python bindings, which exist only for the system Python.
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg python3-pil fonts-inter fonts-jetbrains-mono
+          sudo apt-get install -y ffmpeg python3-pil python3-numpy python3-pytest python3-gi python3-gst-1.0 \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly gstreamer1.0-libav fonts-inter fonts-jetbrains-mono
           ffmpeg -version
-      - name: Install pytest
-        run: python -m pip install pytest Pillow
       - name: Verify combined control, continuity policy, preflight and engine unit tests
         working-directory: platform
         run: |
           git rev-parse HEAD
-          python -c 'from PIL import Image; print(Image.__version__)'
-          python -m pytest -q
+          /usr/bin/python3 -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst; Gst.init(None); print(Gst.version_string())'
+          /usr/bin/python3 -m pytest -q
   portal-regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
