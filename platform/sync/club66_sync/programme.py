@@ -9,6 +9,7 @@ carried out on each lane, which becomes the slot's actual start and end.
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import json
 import re
@@ -34,6 +35,12 @@ def infer_contribution(source: str) -> str:
 
 
 SOURCE = re.compile(r"^[a-z]+[:/][A-Za-z0-9_.:/-]{1,100}$")
+
+
+def valid_source(lane: str, src: str) -> bool:
+    if lane == "visual" and VISUAL_SPECIAL.match(src):
+        return True
+    return bool(SOURCE.match(src)) and not src.startswith("visual:") and not src.startswith("safe")
 
 
 def second_to_last_friday(year: int, month: int) -> int:
@@ -124,6 +131,222 @@ def running_order_revision(event, rows, lane):
                 [[str(r.get(k)) for k in fields] for r in rows]]
     return hashlib.sha256(json.dumps(snapshot,separators=(",",":")).encode()).hexdigest()
 
+
+# ---------------------------------------------------------------- running order from the staff page
+# Staff drag the show's artists into order; times flow back to back from a start, with an optional gap
+# between sets and an optional intermission. Only the music lane is planned here; the visual lane is never read
+# or written. Saving goes through the same discipline as running_order(): preview, then apply with the preview's
+# key, inside one transaction, with history on every slot and a staff_activity row.
+
+LOCK_AHEAD = timedelta(minutes=1)            # a slot starting this soon (or already started) never moves
+UNBOUNDED_SHOW = timedelta(hours=8)          # without an event end, warn past this long from the start
+GAP_MAX, BREAK_MAX = 30, 180
+ORDER_ROLES = {"director", "programming", "broadcast"}
+VJ_FORMATS = ("vj_live", "vj_recorded", "vj_collection")      # picture-only contributors: never on the music lane
+LIVE_SIGNUPS = ("live_av_set", "live_audio_set")
+_SLUG_RUN = re.compile(r"[^a-z0-9]+")
+
+
+def set_slug(stage_name: str) -> str:
+    """The name an artist's recorded set is loaded under in the engine, as `file:<slug>`.
+
+    Deterministic, from the stage name alone: lowercase it (Python str.lower()), turn every run of one or more
+    characters outside a-z and 0-9 into a single "-", then trim "-" from both ends. Accented and non-Latin
+    letters are outside a-z, so "DJ Kóse & Friends!" gives "dj-k-se-friends". A name with no a-z or 0-9 gives
+    "", which is not a usable source: the planner refuses it and staff set that artist's source on the
+    Programme page instead. Changing this rule renames every future recorded set, so keep it in step with the
+    engine's loader.
+    """
+    return _SLUG_RUN.sub("-", stage_name.lower()).strip("-")
+
+
+def slot_locked(slot, now) -> bool:
+    """Started, completed and imminent slots are locked."""
+    return (slot.get("actual_start") is not None or slot.get("actual_end") is not None
+            or slot["starts_at"] <= now + LOCK_AHEAD)
+
+
+def _pt(d) -> str:
+    return d.astimezone(PT).strftime("%a %-d %b, %-I:%M %p")
+
+
+def _slot_name(s) -> str:
+    return s.get("title") or s.get("stage_name") or s["source"]
+
+
+def order_plan(event, regs, slots, start, gap, intermission, now, cancel_missing=False) -> dict:
+    """Pure plan of the music lane from an ordered list of artists. No database, no clock: `now` is given.
+
+    event: id, starts_at, ends_at (or None). regs: the artists in their new order (id, stage_name,
+    requested_minutes; status and format when known). slots: this event's planned music-lane slots (id,
+    starts_at, ends_at, source, registration_id, revision, actual_start, actual_end; title and stage_name for
+    names). start: aware datetime of the first set. gap: minutes between sets (0-30). intermission: None or
+    (after_position, minutes), position counted from 1; the intermission replaces the gap at that boundary.
+
+    An artist who already has a planned music slot keeps that slot (its id, source and length); a new slot
+    plays `file:<set_slug(stage name)>` for the artist's requested minutes. Returns rows (one per artist:
+    position, start, end, source, change new|moved|unchanged), cancelled slots, warnings and refusals. Any
+    refusal means nothing may be saved.
+    """
+    warnings: list[str] = []
+    refusals: list[str] = []
+    out = {"rows": [], "cancelled": [], "warnings": warnings, "refusals": refusals, "start": start, "end": None,
+           "intermission": None}
+    ids = [str(r["id"]) for r in regs]
+    if not regs:
+        refusals.append("Put at least one artist in the order.")
+    if len(set(ids)) != len(ids):
+        refusals.append("An artist appears twice in the order.")
+    if not 0 <= gap <= GAP_MAX:
+        refusals.append(f"The gap between sets must be 0 to {GAP_MAX} minutes.")
+    if intermission:
+        after, pause = intermission
+        if not 1 <= after < len(regs):
+            refusals.append(f"An intermission goes between two sets: after set 1 to {max(len(regs) - 1, 1)}.")
+        if not 1 <= pause <= BREAK_MAX:
+            refusals.append(f"An intermission lasts 1 to {BREAK_MAX} minutes.")
+    start = start.astimezone(timezone.utc)              # absolute arithmetic: sets keep their length across DST
+    out["start"] = start
+    if start < event["starts_at"]:
+        refusals.append(f"The order starts at {_pt(start)}, before the show starts ({_pt(event['starts_at'])}). "
+                        "Change the show's start in Event Studio first.")
+    if refusals:
+        return out
+
+    planned = sorted(slots, key=lambda s: (s["starts_at"], str(s["id"])))
+    own: dict[str, dict] = {}
+    for s in planned:                                   # an artist keeps their earliest planned music slot
+        if s.get("registration_id") is not None:
+            own.setdefault(str(s["registration_id"]), s)
+    kept = set()
+    t = start
+    for n, reg in enumerate(regs, 1):
+        name = reg["stage_name"]
+        if reg.get("status") not in (None, "registered", "confirmed"):
+            refusals.append(f"{name} is not registered or confirmed for this show.")
+        elif reg.get("status") == "registered":
+            warnings.append(f"{name} is not confirmed yet.")
+        slot = own.get(str(reg["id"]))
+        if slot:
+            length = slot["ends_at"] - slot["starts_at"]
+            source = slot["source"]
+            kept.add(str(slot["id"]))
+            change = "unchanged" if (slot["starts_at"], slot["ends_at"]) == (t, t + length) else "moved"
+            if int(length.total_seconds() // 60) != reg["requested_minutes"]:
+                warnings.append(f"{name}'s slot is {int(length.total_seconds() // 60)} min (requested "
+                                f"{reg['requested_minutes']}); the slot's length is kept. Resize it on the Programme page.")
+            if change == "moved" and slot_locked(slot, now):
+                refusals.append(f"{name}'s slot has started, finished or is about to start, so it cannot move "
+                                f"({_pt(slot['starts_at'])} to {_pt(t)}).")
+        else:
+            length = timedelta(minutes=reg["requested_minutes"])
+            source = f"file:{set_slug(name)}"
+            change = "new"
+            if not valid_source("music", source):
+                refusals.append(f"No source name can be made from “{name}”. Add their slot with its source on the "
+                                "Programme page first; it is kept from then on.")
+            elif reg.get("format") in LIVE_SIGNUPS:
+                warnings.append(f"{name} signed up to play live; the new slot plays the recorded set {source}. "
+                                "Change its source on the Programme page if they play live.")
+        if change != "unchanged" and t <= now + LOCK_AHEAD:
+            refusals.append(f"{name} would start at {_pt(t)}, which has passed or is less than a minute away.")
+        out["rows"].append({"position": n, "registration_id": str(reg["id"]), "name": name, "status": reg.get("status"),
+                            "minutes": int(length.total_seconds() // 60), "start": t, "end": t + length,
+                            "source": source, "change": change, "slot_id": str(slot["id"]) if slot else None,
+                            "revision": slot["revision"] if slot else None,
+                            "old_start": slot["starts_at"] if slot else None, "old_end": slot["ends_at"] if slot else None})
+        t = t + length
+        if intermission and n == intermission[0]:
+            out["intermission"] = {"after": n, "start": t, "end": t + timedelta(minutes=intermission[1])}
+            t += timedelta(minutes=intermission[1])
+        else:
+            t += timedelta(minutes=gap)
+
+    by_source: dict[str, list[dict]] = {}
+    for r in out["rows"]:
+        by_source.setdefault(r["source"], []).append(r)
+    for source, same in by_source.items():
+        if len(same) > 1 and any(r["change"] == "new" for r in same):
+            refusals.append(f"{' and '.join(r['name'] for r in same)} would all play {source}. Each recorded set "
+                            "needs its own name: set one source on the Programme page first.")
+
+    missing = [s for s in planned if str(s["id"]) not in kept]
+    if missing and not cancel_missing:
+        refusals.append("These planned music slots are not in the order: " +
+                        "; ".join(f"{_slot_name(s)} ({_pt(s['starts_at'])})" for s in missing) +
+                        ". Add them to the order, or tick “Cancel slots not in the order”.")
+    elif missing:
+        for s in missing:
+            if slot_locked(s, now):
+                refusals.append(f"{_slot_name(s)} has started, finished or is about to start, so it cannot be cancelled.")
+            out["cancelled"].append({"slot_id": str(s["id"]), "name": _slot_name(s), "start": s["starts_at"],
+                                     "end": s["ends_at"], "source": s["source"], "revision": s["revision"],
+                                     "registration_id": str(s["registration_id"]) if s.get("registration_id") else None})
+
+    end = out["rows"][-1]["end"]
+    out["end"] = end
+    if event.get("ends_at"):
+        if end > event["ends_at"]:
+            refusals.append(f"The order runs until {_pt(end)}, past the show's end ({_pt(event['ends_at'])}). "
+                            "Shorten it, or extend the show in Event Studio first.")
+    elif end > start + UNBOUNDED_SHOW:
+        hours = (end - start).total_seconds() / 3600
+        warnings.append(f"The order runs {hours:.1f} hours, until {_pt(end)}. The show has no end time set.")
+    if not refusals and not out["cancelled"] and all(r["change"] == "unchanged" for r in out["rows"]):
+        refusals.append("Nothing to save: every set is already at these times.")
+    return out
+
+
+def order_fields(event_id, order, start, gap, intermission, cancel_missing, why) -> dict:
+    """The proposed change, as hashed into the preview key."""
+    return {"event_id": str(event_id), "lane": "music", "order": [str(i) for i in order],
+            "start": start.astimezone(timezone.utc).isoformat() if start else None, "gap": gap,
+            "intermission": list(intermission) if intermission else None, "cancel_missing": bool(cancel_missing),
+            "why": why}
+
+
+def order_key(revision: str, regs, fields: dict) -> str:
+    """Hash of the music lane's current revision, the artists' details the plan reads, and the proposed change."""
+    people = [[str(r["id"]), r["stage_name"], r["requested_minutes"], str(r.get("status")), str(r.get("format")),
+               str(r.get("event_id"))] for r in regs]
+    return hashlib.sha256(json.dumps([revision, people, fields], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def order_panel(c, ev, params, roles) -> dict:
+    """What the staff page's Running order panel shows: the show's registered and confirmed music artists,
+    in their current order (scheduled first, by slot), with any values sent back from a preview."""
+    now = datetime.now(timezone.utc)
+    regs = c.execute(
+        "SELECT r.id, r.stage_name, r.requested_minutes, r.status, r.format, s.id AS slot_id, s.starts_at, s.ends_at, "
+        "s.source, s.actual_start, s.actual_end FROM event_registration r LEFT JOIN LATERAL ("
+        "  SELECT * FROM programme_slot p WHERE p.registration_id = r.id AND p.event_id = r.event_id AND p.lane = 'music' "
+        "  AND p.status = 'planned' ORDER BY p.starts_at, p.id LIMIT 1) s ON true "
+        "WHERE r.event_id = %s AND r.status IN ('registered', 'confirmed') AND r.format::text <> ALL(%s) "
+        "ORDER BY s.starts_at NULLS LAST, r.slot_starts_at NULLS LAST, r.created_at", (ev["id"], list(VJ_FORMATS))).fetchall()
+    listed = {r["id"] for r in regs}
+    others = c.execute("SELECT s.starts_at, coalesce(s.title, r.stage_name, s.source) AS name FROM programme_slot s "
+                       "LEFT JOIN event_registration r ON r.id = s.registration_id WHERE s.event_id = %s AND s.lane = 'music' "
+                       "AND s.status = 'planned' AND (s.registration_id IS NULL OR NOT s.registration_id = ANY(%s::uuid[])) "
+                       "ORDER BY s.starts_at", (ev["id"], list(listed))).fetchall()
+    sent = [i for i in params.getlist("reg") if UUID.fullmatch(i)]
+    if sent:                                              # back from a preview: keep the order staff made
+        rank = {i: n for n, i in enumerate(sent)}
+        regs.sort(key=lambda r: rank.get(str(r["id"]), len(rank)))
+        include = set(params.getlist("include"))
+    else:
+        include = {str(r["id"]) for r in regs if r["status"] == "confirmed" or r["slot_id"]}
+    rows = [{**r, "id": str(r["id"]), "minutes": int((r["ends_at"] - r["starts_at"]).total_seconds() // 60) if r["slot_id"]
+             else r["requested_minutes"], "included": str(r["id"]) in include,
+             "locked": bool(r["slot_id"]) and slot_locked(r, now)} for r in regs]
+    q = params.get
+    return {"rows": rows, "others": others, "can": bool(set(roles) & ORDER_ROLES),
+            "start": q("start") or ev["starts_at"].astimezone(PT).strftime("%Y-%m-%dT%H:%M"),
+            "gap": q("gap") or "0", "break_after": q("break_after") or "", "break_minutes": q("break_minutes") or "",
+            "cancel_missing": q("cancel_missing") == "1", "why": (q("why") or "")[:200],
+            "error": q("ro_error"), "done": q("ro_done"),
+            "open": bool(sent or q("ro_error") or q("ro_done"))}
+
+
 def add_programme_routes(app, h) -> None:
     """h: db, render, csrf_ok, staff_viewer, notify, base_url, telemetry()."""
 
@@ -185,11 +408,6 @@ def add_programme_routes(app, h) -> None:
         except ValueError:
             return None
 
-    def valid_source(lane: str, src: str) -> bool:
-        if lane == "visual" and VISUAL_SPECIAL.match(src):
-            return True
-        return bool(SOURCE.match(src)) and not src.startswith("visual:") and not src.startswith("safe")
-
     def tell(c, slot_id, what: str, expected_revision=None):
         r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title FROM programme_slot s "
                       "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = s.event_id "
@@ -203,7 +421,8 @@ def add_programme_routes(app, h) -> None:
                 [f"{r['stage_name']}, your {lane} for {r['event_title']} is now {start} to {end}.",
                  "Your page shows it in your own time zone."])
         h.notify(c, f"slot:{slot_id}:{r['revision']}", "slot_changed", r["email"],
-                 f"Your {lane} for {r['event_title']}: {what}", f"Your {lane} has {'been cancelled' if what == 'cancelled' else 'moved'}",
+                 f"Your {lane} for {r['event_title']}: {what}",
+                 f"Your {lane} has {'been cancelled' if what == 'cancelled' else 'been scheduled' if what == 'scheduled' else 'moved'}",
                  body, ("Your CLUB66 page", f"{h.base_url}/login"), r["registration_id"])
 
     @app.get("/staff/programme")
@@ -287,6 +506,154 @@ def add_programme_routes(app, h) -> None:
             for sid, revision in moved:
                 tell(c,sid,"moved",revision)
         return _redirect(back)
+
+    def staff_order(request: Request, action: str, csrf: str, event_id: str, reg: list[str], include: list[str],
+                    start: str, gap: str, break_after: str, break_minutes: str, cancel_missing: str, why: str,
+                    expected: str, notify: str):
+        """Running order from the staff page (music lane only). Preview renders the plan and its key; apply
+        re-plans under lock and saves only if the key still matches, so a stale preview is refused."""
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return _redirect("/login?staff_login=true")
+        roles = set(app.state.staff_nav(v["email"])["roles"]) if hasattr(app.state, "staff_nav") else set()
+        if not roles & ORDER_ROLES:
+            return JSONResponse({"error": "Programme editing requires an authorized staff role."}, 403)
+        if not UUID.fullmatch(event_id):
+            return JSONResponse({"error": "Choose an event."}, 422)
+        problems = []
+        if any(not UUID.fullmatch(i) for i in reg + include):
+            problems.append("The order holds an unknown artist. Reload the staff page.")
+        chosen = set(include)
+        order = [i for i in reg if i in chosen and UUID.fullmatch(i)]
+
+        def whole(value: str, default):
+            value = (value or "").strip()
+            if not value:
+                return default
+            try:
+                return int(value)
+            except ValueError:
+                return -1                                  # out of every range: the planner refuses it
+        g = whole(gap, 0)
+        after, pause = whole(break_after, None), whole(break_minutes, None)
+        intermission = None
+        if after is not None or pause is not None:
+            if after is None or pause is None:
+                problems.append("For an intermission give both the set it follows and its length.")
+            else:
+                intermission = (after, pause)
+        s = parse_pt(start.strip())
+        if s is None:
+            problems.append("Choose a start time.")
+        cancel = cancel_missing == "1"
+        why = why.strip()[:200]
+        state = [("reg", i) for i in reg] + [("include", i) for i in include] + [
+            ("start", start), ("gap", gap), ("break_after", break_after), ("break_minutes", break_minutes),
+            ("cancel_missing", "1" if cancel else ""), ("why", why)]
+        sent = []
+        with h.db() as c:
+            ev = None
+            try:
+                with c.transaction():
+                    ev = c.execute("SELECT * FROM event WHERE id=%s FOR UPDATE", (event_id,)).fetchone()
+                    if not ev:
+                        return JSONResponse({"error": "Event not found."}, 404)
+                    slots = c.execute("SELECT s.*, r.stage_name, r.status AS registration_status, r.event_id AS registration_event "
+                                      "FROM programme_slot s LEFT JOIN event_registration r ON r.id=s.registration_id "
+                                      "WHERE s.event_id=%s AND s.lane='music' AND s.status='planned' ORDER BY s.starts_at, s.id "
+                                      "FOR UPDATE OF s", (event_id,)).fetchall()
+                    people = {str(r["id"]): r for r in c.execute(
+                        "SELECT id, stage_name, requested_minutes, status, format, event_id FROM event_registration "
+                        "WHERE id = ANY(%s::uuid[]) FOR SHARE", (order,)).fetchall()}
+                    regs = [people[i] for i in order if i in people and people[i]["event_id"] == ev["id"]
+                            and people[i]["format"] not in VJ_FORMATS]
+                    if len(regs) != len(order):
+                        problems.append("An artist in the order is not on this show's music lane. Reload the staff page.")
+                    fields = order_fields(ev["id"], [r["id"] for r in regs], s, g, intermission, cancel, why)
+                    rev = running_order_revision(ev, slots, "music")
+                    key = order_key(rev, regs, fields)
+                    if action == "apply" and expected != key:
+                        raise ValueError("The running order or the artists changed since the preview. Preview again before saving.")
+                    now = datetime.now(timezone.utc)
+                    plan = order_plan(ev, regs, slots, s, g, intermission, now, cancel) if s else \
+                        {"rows": [], "cancelled": [], "warnings": [], "refusals": [], "start": None, "end": None, "intermission": None}
+                    refusals = problems + plan["refusals"]
+                    if not why:
+                        refusals.append("Enter a reason; it is kept in each slot's history.")
+                    by_slot = {str(x["id"]): x for x in slots}
+                    status_of = {x["slot_id"]: by_slot[x["slot_id"]]["registration_status"] for x in plan["cancelled"]}
+                    if action == "preview":
+                        told = [r["name"] for r in plan["rows"] if r["change"] != "unchanged" and r["status"] == "confirmed"] + \
+                               [x["name"] for x in plan["cancelled"] if status_of[x["slot_id"]] == "confirmed"]
+                        return h.render(request, "running_order_staff_preview.html", ev=ev, plan=plan, refusals=refusals,
+                                        warnings=plan["warnings"], expected=key, event_id=event_id, state=state, told=told, why=why,
+                                        back="/staff?" + urlencode([("event", ev["slug"])] + state) + "#running-order")
+                    if refusals:
+                        raise ValueError(refusals[0])
+                    moved = [r for r in plan["rows"] if r["change"] == "moved"]
+                    new = [r for r in plan["rows"] if r["change"] == "new"]
+                    gone = plan["cancelled"]
+                    # As in running_order(): the immediate exclusion constraint refuses swaps made by ordinary
+                    # UPDATEs, so withdraw the affected rows INSIDE this transaction (no reader sees a gap) and
+                    # restore each one at its new time; every restored or inserted row must pass the constraint.
+                    withdrawn = [r["slot_id"] for r in moved] + [x["slot_id"] for x in gone]
+                    if withdrawn:
+                        c.execute("UPDATE programme_slot SET status='cancelled' WHERE id=ANY(%s::uuid[]) AND event_id=%s "
+                                  "AND lane='music'", (withdrawn, event_id))
+                    entry = {"at": now.isoformat(), "by": v["email"], "why": why, "via": "staff_running_order", "revision": rev}
+                    for r in moved:
+                        c.execute("UPDATE programme_slot SET status='planned', starts_at=%s, ends_at=%s, revision=revision+1, "
+                                  "updated_by=%s, updated_at=now(), history=history||%s::jsonb WHERE id=%s",
+                                  (r["start"], r["end"], v["email"], json.dumps([{**entry, "what": "running_order_revision",
+                                   "position": r["position"], "from": [r["old_start"].isoformat(), r["old_end"].isoformat()]}]),
+                                   r["slot_id"]))
+                        sent.append((r["slot_id"], r["revision"] + 1, "moved", r["status"]))
+                    for x in gone:
+                        c.execute("UPDATE programme_slot SET revision=revision+1, updated_by=%s, updated_at=now(), "
+                                  "history=history||%s::jsonb WHERE id=%s",
+                                  (v["email"], json.dumps([{**entry, "what": "cancelled", "reason": "not in the running order",
+                                   "from": [x["start"].isoformat(), x["end"].isoformat()]}]), x["slot_id"]))
+                        sent.append((x["slot_id"], x["revision"] + 1, "cancelled", status_of[x["slot_id"]]))
+                    for r in new:
+                        row = c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, "
+                                        "contribution, updated_by, history) VALUES (%s,'music',%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+                                        (event_id, r["start"], r["end"], r["source"], r["registration_id"],
+                                         infer_contribution(r["source"]), v["email"],
+                                         json.dumps([{**entry, "what": "created", "position": r["position"]}]))).fetchone()
+                        sent.append((str(row["id"]), 1, "scheduled", r["status"]))
+                    c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                              (v["email"], f"event:{event_id}", f"music running order set on the staff page: {len(new)} new, "
+                               f"{len(moved)} moved, {len(gone)} cancelled · {why}"[:300]))
+            except (ValueError, psycopg.errors.ExclusionViolation) as exc:
+                msg = str(exc) if isinstance(exc, ValueError) else "Overlap detected; no changes saved."
+                return _redirect("/staff?" + urlencode([("event", ev["slug"] if ev else "")] + state + [("ro_error", msg)])
+                                 + "#running-order")
+            # Emails to artists are an external send: only when staff ticked the box, only after commit, only to
+            # confirmed artists, deduplicated per slot revision.
+            if notify == "1":
+                for sid, revision, what, status in sent:
+                    if status == "confirmed":
+                        tell(c, sid, what, revision)
+        counts = collections.Counter(what for _, _, what, _ in sent)
+        done = (f"Running order saved: {counts['scheduled']} new, {counts['moved']} moved, {counts['cancelled']} cancelled. "
+                + ("Confirmed artists were emailed their times." if notify == "1" else "No artist was emailed."))
+        return _redirect("/staff?" + urlencode({"event": ev["slug"], "ro_done": done}) + "#running-order")
+
+    @app.post("/staff/programme/order/preview")
+    def staff_order_preview(request: Request, csrf: str = Form(""), event_id: str = Form(""), reg: list[str] = Form([]),
+                            include: list[str] = Form([]), start: str = Form(""), gap: str = Form("0"),
+                            break_after: str = Form(""), break_minutes: str = Form(""), cancel_missing: str = Form(""),
+                            why: str = Form("")):
+        return staff_order(request, "preview", csrf, event_id, reg, include, start, gap, break_after, break_minutes,
+                           cancel_missing, why, "", "")
+
+    @app.post("/staff/programme/order/apply")
+    def staff_order_apply(request: Request, csrf: str = Form(""), event_id: str = Form(""), reg: list[str] = Form([]),
+                          include: list[str] = Form([]), start: str = Form(""), gap: str = Form("0"),
+                          break_after: str = Form(""), break_minutes: str = Form(""), cancel_missing: str = Form(""),
+                          why: str = Form(""), expected: str = Form(""), notify: str = Form("")):
+        return staff_order(request, "apply", csrf, event_id, reg, include, start, gap, break_after, break_minutes,
+                           cancel_missing, why, expected, notify)
 
     @app.post("/staff/programme/slots")
     def slot_save(request: Request, csrf: str = Form(""), event_id: str = Form(""), slot_id: str = Form(""),
