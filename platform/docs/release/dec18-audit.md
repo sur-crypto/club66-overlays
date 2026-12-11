@@ -924,3 +924,34 @@ correction can be made after the rehearsal if the entry is real.
 - Recorded in `staff_activity`: actor "engineering (Director-approved, 11 Dec)", subject `registration:d8303b19-…`.
 - No other rows touched; no programme slots exist yet.
 - The staff edit page still cannot change a format; that is on the challenger list (plan, Operations).
+
+## 35. Mock sets for today's dry run; finding: no path from uploaded mixes to the engine — 11 December, 11:00 PST
+
+**Finding:**
+- The show engine had **no recorded sets**: `CLUB66_ENGINE_ARGS` was empty and `/var/lib/club66/media` was empty.
+- Recorded sets load only through `--file NAME=PATH` in the engine settings, followed by an engine restart.
+- Nothing moves an artist's uploaded mix from the portal to the engine.
+- No TWO YEARS uploads exist yet (0 rows).
+
+With all eight artists prerecorded, **this is a must-have for the 18th**, not a challenger option. A tools-only step is
+needed after Monday's intake: approved mixes, or their beat-synced renders, copied to the server with checksums;
+`--file` entries named after each artist; an engine restart before doors; sources verified. Running-order slots then
+point at `file:<artist>`.
+
+**Done for today's mock (Director: "use 4 different clicks … one blip sequence per artist"):**
+- Four 12-minute stand-in sets generated on the engine server:
+  - `mock-a`: 118 BPM, low thud.
+  - `mock-b`: 124 BPM, bright blip.
+  - `mock-c`: 128 BPM, two-tone.
+  - `mock-d`: 132 BPM, blip with off-beat tick.
+- Loudness −21.7, −21.3, −13.8 and −19.7 LUFS: deliberately uneven, so the engine's −14 LUFS levelling can be heard
+  on each take.
+- Engine settings backed up (`/etc/club66/engine.env.pre-mocksets-*`); four `--file` entries added; engine restarted.
+- Verified: sources `file:mock-a`…`file:mock-d` present; revision 157fbc2; fade 600 ms; bandwidth test on; 30.0 fps;
+  `picture_lag_s` 0.035.
+- **Remove these before the show:** restore the settings and load the real sets.
+
+**Procedure notes (E-10 family):**
+- Two attempts stopped safely: the media folder is readable only through sudo, and one file copy to the server
+  failed silently.
+- The working route pipes the script straight into `bash -s` on the server.

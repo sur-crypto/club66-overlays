@@ -30,6 +30,7 @@ Owner: Eron Surdam · Drafted by: Adrian Laurent · For: Eron, Nicolas Moreau, S
 | TWO YEARS graphics package in Event Studio: approve one (sub line e.g. 'TWO YEARS · club66.tv') so the cards do not fall back to the station default | Eron |
 | ~~On-air station screens in e66ae4c carry 'FRIDAY SESSIONS'~~ Done: candidate 157fbc2 carries the TWO YEARS screens (audit §25–§27) | — |
 | Twitch DJ Program: confirm the CLUB66 channel's enrolment and terms (music licensing for DJ streams) before going public | Eron |
+| **MUST for the 18th: load the eight prerecorded sets onto the engine.** No portal-to-engine path exists. After Monday's intake: copy approved mixes (or beat-synced renders) to `/var/lib/club66/media` with checksums, add `--file <artist>=…` to the engine settings, restart before doors, verify the sources, point running-order slots at `file:<artist>`. Remove today's mock sets (audit §35) | Adrian |
 | TWO YEARS running order is empty (0 music, 0 visual slots on 11 Dec). Fill it so the engine takes each artist on time; visuals rotate automatically across the approved pool (every 30 s, no repeats of recent clips) | Eron |
 | California palms / coast / mountains (Drive 'California Atmospheres — REVIEW ONLY', batches 009–011): CC BY 2.0, credit required; admission review (rights, credits vs §22 no-on-screen-credit ruling, photosafe) before any air use | Adrian / Sophia |
 
