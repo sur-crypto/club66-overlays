@@ -907,3 +907,20 @@ under any artist's sound in Master Control.
 **Staff entry:** the Director registered an artist as "live" by mistake. Staff edit (157fbc2) cannot change the
 format, and declining and re-adding is blocked by the name. Director: keep it for the test. A one-row audited
 correction can be made after the rehearsal if the entry is real.
+
+## 34. Plan of record; MTHD registration corrected — 11 December, 10:45–11:30 PST
+
+**Plan of record:** `dec18-plan.md` (Director, 11 December).
+- A verified baseline (157fbc2) first, then fast-track improvements against it.
+- Wednesday's challenger build competes with the baseline and does not replace it automatically.
+- **Director: the dry run stays at 13:00 today; the soak follows tonight.**
+- All eight TWO YEARS artists are prerecorded mixes.
+
+**MTHD correction (Director-approved: "fix mthd"):**
+- One guarded transaction on the portal database. It would have refused unless exactly one TWO YEARS registration
+  named MTHD with format `live_audio_set` existed.
+- Registration d8303b19-b8a3-4d55-ba19-30b9dd9b8801: format `live_audio_set` → `prerecorded_mix`, updated_at
+  18:27:01Z. Status unchanged (confirmed).
+- Recorded in `staff_activity`: actor "engineering (Director-approved, 11 Dec)", subject `registration:d8303b19-…`.
+- No other rows touched; no programme slots exist yet.
+- The staff edit page still cannot change a format; that is on the challenger list (plan, Operations).
