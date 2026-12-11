@@ -27,8 +27,8 @@ registration as "live" was entered by mistake.
 | Fri 11 Dec | Dry run of the agreed December 18 build (157fbc2). Soak starts after it |
 | Sat 12 Dec | Soak complete (13/13), independent review, rollback baseline preserved |
 | Sun 13 Dec | Prioritise deferred development; resolve blockers |
-| Mon 14 Dec | Artist intake deadline; controlled development |
-| Tue 15 Dec | Integration, regression testing, independent review |
+| Mon 14 Dec | Controlled development (artist intake deadline for registrations) |
+| Tue 15 Dec | **Mixes due (Director, 11 Dec).** Load sets onto the engine; beat-synced renders overnight; integration, regression testing, independent review |
 | Wed 16 Dec | Second production-equivalent rehearsal (the challenger build) |
 | Thu 17 Dec | Final candidate selection; configuration freeze |
 | Fri 18 Dec | CLUB66 — TWO YEARS |
@@ -37,7 +37,7 @@ registration as "live" was entered by mistake.
 
 | Track | Scope | First engineering step |
 |---|---|---|
-| Visuals | Media-library integration; stable VJ capabilities; **beat-synced picture for the eight prerecorded mixes** (offline beat/phrase analysis, cuts between the artist's looks, admitted effects, muxed with the mix: the engine plays it as a recorded set, so sync is exact with no engine change); per-artist looks; tagged clips; California batches through admission | Offline beat-sync render tool, demo on a rehearsal test mix, then the eight mixes as they arrive (intake deadline Mon 14) |
+| Visuals | Media-library integration; stable VJ capabilities; **beat-synced picture for the eight prerecorded mixes** (offline beat/phrase analysis, cuts between the artist's looks, admitted effects, muxed with the mix: the engine plays it as a recorded set, so sync is exact with no engine change); per-artist looks; tagged clips; California batches through admission | Offline beat-sync render tool (done, demo 11 Dec). Mixes arrive Tue 15: render each on arrival (about 0.6× real time on 4 cores; a larger machine in parallel overnight), photosafe + admission Wed morning. **Fallback for any late mix: the audio-only set under the rotating visuals (baseline behaviour)** |
 | Distribution | **Deferred past the 18th (Director, 11 Dec).** KICK as a destination; per-destination controls and monitoring. Before any build: a KICK specification, KICK's terms for prerecorded DJ mixes, its own rights label (its ingest shares `live-video.net` with Twitch), and KICK added to clip rights | — |
 | Venue mode | **Deferred past the 18th (Director, 11 Dec).** Physical DJ contribution and a private speaker return, per the Venue addendum (clean feed or mix-minus, the safety delay never bypassed, the room's PA independent of the cloud) | — |
 | Audience | Website playback and broadcast experience on club66.tv | Player and status from the public API; no change to the broadcast path |
