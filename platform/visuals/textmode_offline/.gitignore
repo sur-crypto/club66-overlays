@@ -1,0 +1,7 @@
+site/*.js
+site/*.mp4
+site/*.webm
+LICENSE-*.txt
+out/
+node_modules/
+package*.json

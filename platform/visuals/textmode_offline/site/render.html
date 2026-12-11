@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; media-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob:">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style></head><body>
+<video id="v" muted playsinline preload="auto" style="display:none"></video>
+<canvas id="c" width="1280" height="720"></canvas>
+<script src="textmode.umd.js"></script><script src="textmode.filters.umd.js"></script>
+<script>
+const P=new URLSearchParams(location.search), v=document.getElementById("v"); v.src=P.get("src")||"fixture.webm";
+const look=P.get('look')||'mono', size=+(P.get('size')||10), amt=+(P.get('amount')||0.3);
+const ramps={fine:" .:-=+*#%@",block:" .:oO#@"};
+let tex=null;
+window.ready=new Promise(res=>{
+  const t=textmode.create({canvas:document.getElementById('c'),width:1280,height:720,fontSize:size,pixelDensity:1,frameRate:30,plugins:[textmodeFilters.FiltersPlugin]});
+  window.t=t;
+  t.setup(async()=>{ t.noLoop(); await new Promise(r=>v.readyState>=2?r():v.addEventListener('loadeddata',r,{once:true}));
+    tex=t.createTexture(v); tex.characters(ramps[P.get('ramp')||'fine']);
+    tex.cellColorMode('fixed'); tex.cellColor(0,0,0);
+    if(look==='mono'){tex.charColorMode('fixed');tex.charColor(230,230,230);} else tex.charColorMode('sampled');
+    res(v.duration);});
+  t.draw(()=>{ t.background(0); if(!tex)return; t.image(tex);
+    const f=P.get('fx')||'';
+    if(f.includes('split')) t.filter('chromaticAberration',{amount:amt*8,direction:[1,0]});
+    if(f.includes('scan')) t.filter('scanlines',{count:240,lineWidth:.3,intensity:amt*.35,speed:0,time:0});
+    if(f.includes('bloom')) t.filter('bloom');
+    if(f.includes('vig')) t.filter('vignette');
+    if(f.includes('crt')) t.filter('crtMattias');
+  });
+});
+window.frameAt=async s=>{ await new Promise(r=>{v.addEventListener('seeked',r,{once:true}); v.currentTime=s;});
+  t.redraw(); await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))); };
+</script></body></html>
