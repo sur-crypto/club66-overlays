@@ -39,3 +39,9 @@ proper tool or from the Director's own animation, then goes through the usual fl
 - Artists' visuals: gradients welcome (Chromatic Signal and similar are for the programme, not the station identity).
 - No red lines; the small live dot is the only red.
 - No hand-built 3D: animated marks come from a proper tool or from the Director.
+
+## Bumper set (11 December, after the Director's notes)
+
+- FRIDAY SESSIONS over the ISF mirror loop (photosafe 1.0).
+- CLUB66.TV minimal and reversed: club66.tv's light theme, black mark and type on #F4F4F4, no footage (`bumper-club66tv-minimal.html`, photosafe 0.12).
+- MUSIC · MOVING IMAGE dropped (Director).
