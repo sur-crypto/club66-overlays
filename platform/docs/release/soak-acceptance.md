@@ -38,6 +38,7 @@ Approval rests on: the soak runs on the show-size engine server at the release c
 | S10 | Continuity of output | no gap > 1 s in the recorded segments' timestamps; every segment decodes with `ffmpeg -xerror` |
 | S11 | Storage | ≥ 20 % free at the end, and the projected show archive (8 h at 4.8 Mb/s ≈ 17 GB) fits |
 | S12 | Configuration | effective fade 0 and the candidate SHA at start and end (fingerprint recorded) |
+| S13 | Picture follows takes | `picture_lag_s` (how far behind the clock the programme picture reaching the compositor is, max over 10–20 s) ≤ 0.5 s in every sample. Added 11 December after E-1 (`dec18-audit.md` §24): the picture froze while fps, sound and cards stayed healthy |
 
 Instrument resolution: 10 s for host and engine series; one frame (33 ms) for picture markers and about 1 ms for the
 audio onset, so S9 is measurable to about one frame.

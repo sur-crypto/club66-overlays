@@ -14,7 +14,7 @@
 # STOP with the reason and the summary to paste, and changes nothing further. A failed deployment check rolls the
 # portal and engine back to the recorded previous revisions before stopping.
 #
-# Sizing acceptance is 12/12. Only a pure CPU shortfall (S3/S4, or engine CPU p95 > 60 %) escalates, once, to
+# Sizing acceptance is 13/13. Only a pure CPU shortfall (S3/S4, or engine CPU p95 > 60 %) escalates, once, to
 # $ESCALATE_TO (default n2-custom-10-40960: the project's 12-vCPU quota excludes n2-standard-16), and only if the spend reconciled from the audit log plus the remaining plan stays within the budget
 # and credit; the precursor checks and the sizing run are then repeated on the larger server before the soak starts.
 #
@@ -361,13 +361,14 @@ for r in d["results"]:
     print(f"  {r['verdict']:<7} {r['id']:<4} {r['name']}  {json.dumps(r['value'], default=str)[:300]}")
 bad = {k for k, r in res.items() if r["verdict"] != "PASS"}
 passed = sum(1 for r in res.values() if r["verdict"] == "PASS")
-print(f"  accepted criteria: {passed}/12 (acceptance requires 12/12)")
-if len(res) != 12 or mode == "soak":
-    print("DECISION=" + ("OK" if not bad and len(res) == 12 else "STOP")); sys.exit()
+N = 13                                  # S1-S13 (S13 picture follows takes, added after E-1)
+print(f"  accepted criteria: {passed}/{N} (acceptance requires {N}/{N})")
+if len(res) != N or mode == "soak":
+    print("DECISION=" + ("OK" if not bad and len(res) == N else "STOP")); sys.exit()
 s4 = res.get("S4", {}).get("value"); p95 = s4.get("engine_p95_pct") if isinstance(s4, dict) else None
 print(f"  sizing: engine CPU p95 {p95} % of vCPUs (escalation above 60 %)")
 cpu_bound = bool(bad & {"S3", "S4"}) or (p95 is not None and p95 > 60)
-# 12/12 or nothing: only a pure CPU shortfall (S3/S4 or p95 > 60 %) is fixed by a larger server
+# all or nothing: only a pure CPU shortfall (S3/S4 or p95 > 60 %) is fixed by a larger server
 print("DECISION=" + ("OK" if not bad and not cpu_bound else "ESCALATE" if cpu_bound and bad <= {"S3", "S4"} else "STOP"))
 PY
 }
@@ -440,7 +441,7 @@ PY
   python3 -c "import sys; sys.exit(0 if float('$total') <= $BUDGET_USD and float('$total') <= float('$(val credit)') else 1)"
 }
 
-# ---------------------------------------------------------------- 8. sizing (12/12 or nothing)
+# ---------------------------------------------------------------- 8. sizing (13/13 or nothing)
 step_sizing() {
   local type name dir out dec
   type=$(val type); name=sizing
@@ -451,7 +452,7 @@ step_sizing() {
       step_checks "checks-$(vcpus_of "$type")"
     fi
   fi
-  say "8. 30-minute show-equivalent sizing run on $type (about 40 min with analysis); acceptance is 12/12"
+  say "8. 30-minute show-equivalent sizing run on $type (about 40 min with analysis); acceptance is 13/13"
   dir=/var/tmp/c66-$name
   if [ "$name" = sizing ] && on $ENGINE "test -f /var/tmp/c66-sizing-reanalysed/soak.json" 2>/dev/null; then
     dir=/var/tmp/c66-sizing-reanalysed; note "  using the reanalysis of the original n2-standard-8 sizing (original evidence unchanged)"
@@ -461,14 +462,14 @@ step_sizing() {
   out=$(soak_eval "$dir" sizing); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
   dec=$(grep '^DECISION=' <<<"$out" | cut -d= -f2)
   case "$dec" in
-    OK) note "  sizing on $type: 12/12 accepted";;
+    OK) note "  sizing on $type: 13/13 accepted";;
     ESCALATE)
       [ "$type" = n2-standard-8 ] || die "sizing fails on $type as well: a material failure for Eron"
       step_spend "$ESCALATE_TO" || die "escalation to $ESCALATE_TO would exceed the \$$BUDGET_USD budget or the credit (projection above)"
       note "  CPU shortfall on n2-standard-8 and nothing else failing: escalating once to $ESCALATE_TO (Director-approved)"
       put type "$ESCALATE_TO"; step_resize "$ESCALATE_TO"
       step_sizing;;
-    *) die "sizing on $type is not 12/12 and the failures are not a CPU shortfall alone (verdicts above)";;
+    *) die "sizing on $type is not 13/13 and the failures are not a CPU shortfall alone (verdicts above)";;
   esac
 }
 
@@ -592,7 +593,7 @@ step_finish() {
   gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet && note "  engine server parked (compute billing stopped; raw evidence kept on its disk)"
   step_spend || note "  WARNING: projected spend above the budget or credit (above)"
   grep -q '^DECISION=OK' <<<"$out" || die "8-hour soak NOT ACCEPTED (verdicts above)"
-  note "  8-hour soak: 12/12 on $(val type) at $SHA"
+  note "  8-hour soak: 13/13 on $(val type) at $SHA"
 }
 
 case "$cmd" in

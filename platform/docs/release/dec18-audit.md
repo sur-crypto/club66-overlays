@@ -552,15 +552,37 @@ Spend (estimate from the audit log and list prices): 10.89 USD since authorizati
     following the commands.
 - Why S3/S8/S10 passed: they measure output frames and timing. The compositor kept producing 30 fps from the last
   frame of the stalled layer, so a frozen picture is invisible to every current criterion.
-- Not yet known: cause, and whether the rehearsal candidate e66ae4c behaves the same (its `playout.py` differs from
-  e4073fe by 59/12 lines). Under investigation by local reproduction of the soak's command cycle on e4073fe, with the
-  commanded bus compared to the real programme picture every 5 s.
-- Required before any public use:
-  1. cause found and fixed;
-  2. a new soak criterion that the programme picture follows the commanded source (and keeps moving), so this cannot
-     pass unseen again;
-  3. Sophia's review.
+- **Reproduced** locally on e4073fe with the soak's own command cycle. Measured in the recorded output, the delay from
+  a take to the picture changing grew from 0 s to about 9 s in 9 minutes (about 1 s per minute of uptime). Sound and
+  cards followed at once.
+- **Cause (found 11 December, by a timestamp probe on the compositor input):**
+  - The programme's `input-selector` passes on a new segment at every switch.
+  - The `videorate` after it (default `skip-to-first=false`) then generated duplicate frames for the whole gap back
+    to the segment start before the new source's first frame: at 6 min uptime, 351 s of duplicates per switch.
+  - The compositor had to work through that backlog, showing the previous picture, so the time a new picture took to
+    appear grew with uptime. Hours in, the picture never caught up.
+  - The fade code in e66ae4c (F-06) already worked around "videorate's repeats" without finding their cause.
+- **Affects the rehearsal candidate e66ae4c** (same line).
+- **Fix (branch):** `videorate skip-to-first=true` after the selector, a one-line change. Results:
+  - Probe: frames reach the compositor within 40 ms of the clock after every switch (120/120 samples over 6 min of
+    takes every 3 s).
+  - Regression test `tests/test_picture_follows_take.py`: fails on the old line, passes on the fix.
+  - Platform tests: 164 passed.
+  - `recorded_check` and `delay_check` (fade 600) PASS; `gate1_check` (fade 0) PASS.
+  - `gate1_check` with fade 600 fails on the old code too: it was never built for fades. Noted; not caused by the fix.
+- **Detection added:**
+  - The engine reports `programme.picture_lag_s`.
+  - New soak criterion S13 (lag ≤ 0.5 s in every sample).
+  - `rehearsal.sh` now requires 13/13.
+- **Still required before any public use:**
+  1. A new candidate with the fix (merge needs the Director's authorization).
+  2. Sophia's review.
+  3. Sizing and an 8-hour soak at 13/13.
 - No change to the show server until then.
+- **Rehearsal on e66ae4c (internal test only):**
+  - Its picture lag grows by about 1 s per minute of engine uptime: takes show about 30 s late after 30 minutes.
+  - A restart resets it.
+  - Picture-timing items (R-series switching, fades) are not representative on e66ae4c.
 
 **Errors met on the way to this soak (all logged in `~/c66-rehearsal.log`, recorded here in full):**
 
@@ -573,4 +595,4 @@ Spend (estimate from the audit log and list prices): 10.89 USD since authorizati
 | E-6 | 10 Dec 19:19 | n2-standard-8 sizing 10/12: S3 CPU shortfall, S10 decode false | CPU; S10 a verifier artefact (§13) | reanalysis; escalation (§13–14) |
 | E-7 | 10 Dec 23:19 | n2-custom-10-40960 sizing 11/12, S3 0.9833 | the harness encoded four live senders on the server | prepared senders (af0d497); 12/12 (§14) |
 | E-8 | 11 Dec 08:18 | `finish` run before the soak ended | operator timing (engineering) | "still running"; the server parked itself at the end; `finish` repeated 08:44 |
-| E-9 | 11 Dec 08:44 | S9 BLOCKED | see E-1 | open |
+| E-9 | 11 Dec 08:44 | S9 BLOCKED | E-1: videorate backlog after each switch | fixed on the branch; new candidate, review and soak pending |
