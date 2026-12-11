@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>CLUB66 station screen (refined)</title>
+<style>
+/* Refined station screens (design pass, 11 December): phone-legible type (a phone shows the 1920 frame at about a fifth),
+   no red lines, the CLUB66 mark, one headline, one line. A calm colour field drifts behind on a 14 s cycle so every
+   loop length used (14 s, 7 s, 3.5 s) closes seamlessly. Fonts: Inter Display / Inter / JetBrains Mono (installed). */
+@font-face { font-family: "InterD"; src: local("Inter Display SemiBold"), local("InterDisplay-SemiBold"),
+  url("file:///usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf"); }
+@font-face { font-family: "Mono"; src: local("JetBrains Mono"), url("file:///usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf"); }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #07070a; }
+.field { position: absolute; inset: -20%; filter: blur(120px); opacity: .55; }
+.blob { position: absolute; width: 900px; height: 900px; border-radius: 50%; }
+.b1 { background: #4b2a7a; left: 10%; top: 20%; animation: d1 14s ease-in-out infinite; }
+.b2 { background: #7a2f4a; left: 55%; top: 35%; animation: d2 14s ease-in-out infinite; }
+.b3 { background: #1f4f6e; left: 35%; top: 55%; animation: d3 14s ease-in-out infinite; }
+@keyframes d1 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(180px,80px) scale(1.15); } }
+@keyframes d2 { 0%,100% { transform: translate(0,0) scale(1.1); } 50% { transform: translate(-200px,-60px) scale(.95); } }
+@keyframes d3 { 0%,100% { transform: translate(0,0) scale(.95); } 50% { transform: translate(120px,-120px) scale(1.1); } }
+.vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(0,0,0,.65) 100%); }
+.stack { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; color: #f4f1ea; }
+.mark { width: 190px; display: block; margin: 0 auto 56px; opacity: .95; }
+.head { font: 120px/1.02 InterD; letter-spacing: -2px; }
+.sub { margin-top: 34px; font: 34px/1.2 Mono; letter-spacing: 6px; text-transform: uppercase; opacity: .78; }
+.dots span { display: inline-block; opacity: .2; animation: dot 1.75s ease-in-out infinite; }
+.dots span:nth-child(2) { animation-delay: .29s; } .dots span:nth-child(3) { animation-delay: .58s; }
+@keyframes dot { 0%, 100% { opacity: .2; } 35% { opacity: 1; } }
+body.still .blob, body.still .dots span { animation: none; }
+body.still .dots { display: none; }
+</style></head>
+<body>
+<div class="field"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div class="vig"></div>
+<div class="stack">
+  <img class="mark" src="../assets/logo.png" alt="CLUB66">
+  <div class="head"><span id="head">Starting soon</span><span class="dots" id="dots"><span>.</span><span>.</span><span>.</span></span></div>
+  <div class="sub" id="sub">Friday Sessions · club66.tv</div>
+</div>
+<script>
+// The builder calls setScreen({head, sub, dots, still}).
+window.setScreen = ({ head, sub, dots = true, still = false }) => {
+  document.getElementById('head').textContent = head;
+  document.getElementById('sub').textContent = sub;
+  document.getElementById('dots').style.display = dots ? '' : 'none';
+  document.body.classList.toggle('still', still);
+};
+</script>
+</body></html>
