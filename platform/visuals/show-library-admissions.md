@@ -1,0 +1,20 @@
+# Show library admissions — visuals for 18 December (Sophia Weiss ruling, audit §22)
+
+Offline clips only. Each is loaded with `platform/infra/gcp/load-loops.sh`, which re-runs server-side photosafe
+(< 3 flashes/s) and records provenance. The unsoftened promo master (4.19 flashes/s) never goes in.
+
+| Clip | Tool | Local photosafe | Where | Status |
+|---|---|---|---|---|
+| club-continues-softened-loop.mp4 | ffmpeg tmix (10 frames) | 1.5 | Drive CLUB66 | ADMIT |
+| club-continues-textmode-loop.mp4 | textmode.js + filters (UrsaFont CC0) | 1.0 | Drive CLUB66 | ADMIT |
+| club-continues-isf-fringe-loop.mp4 | ISF Chromatic Aberration | 1.29 | Drive CLUB66 | ADMIT |
+| club-continues-isf-mirror-loop.mp4 | ISF Chromatic Aberration + Circular Feedback Mask | 1.21 | Drive CLUB66 | ADMIT |
+| club-continues-isf-slide-loop.mp4 | ISF Channel Slide + Chromatic Aberration | 1.29 | Drive CLUB66 | ADMIT |
+| club-continues-frei0r-vertigo-loop.mp4 | frei0r vertigo | 0.79 | Drive CLUB66 | ADMIT |
+| club-continues-frei0r-baltan-loop.mp4 | frei0r baltan | 0.43 | Drive CLUB66 | ADMIT |
+| fosfora-aurora / drift / cymatics / murmur / genesis / lumen | Fosfora 2.9.1 (crossfade loops) | 0.0–1.97 | Director's Mac `~/c66-visuals/fosfora/library` | ADMIT |
+| fosfora-accretion / symbiosis | Fosfora 2.9.1 | pending | Director's Mac | NOT YET REVIEWED |
+| Fosfora Astrolabe, Bezel, Fenestra, Reticle, Tessera (HUD) | Fosfora 2.9.1 | 0.12–0.50 | Director's Mac | HELD (Director may override) |
+| projectM presets (10) | libprojectM 2.1 | 0.0–1.47 | engineering machine only | HOLD — DO NOT LOAD |
+| ISF Bad TV, Broken LCD | — | — | — | HOLD — do not render or load |
+| Chromatic Signal (engine input, not a clip) | engine | ≤ 0.03 | engine | needs an on-air load spell before use on 18 Dec |

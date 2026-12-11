@@ -448,3 +448,38 @@ show-equivalent): that cut growth from about +1.3 GB/h to the remaining activity
 that known residual. If the 8-hour S6 trend still exceeds the 100 MB/h trigger: the show-day mitigation is a planned
 engine restart about an hour before doors (resets memory, ~20 s); further allocator work (malloc trim threshold or an
 alternative allocator) is post-show.
+
+## 22. Sophia Weiss rulings on Engineering Updates 3 and 4 — 11 December (before the 13:00 PST rehearsal)
+
+**Rehearsal tools.**
+- `test-artist.py` (ad73c09): CLEARED for rehearsal. In R09 closeout, remove the private SRT address file. The rehearsal event is never published.
+- `rehearsal-faults.sh` (a61917c): CLEARED WITH CONDITIONS.
+  1. At 12:30 setup, with TWITCH_BANDWIDTH_TEST=1 verified, run a live smoke check on the real engine server: `status`, then `portal-off 15`. Confirm the automatic restore fires, and that SSH and management traffic are untouched.
+  2. After R08 and after R11, record `status` showing zero `c66-rehearsal` rules and zero pending restore timers in the evidence bundle.
+  3. Never use it on show night. The script itself refuses to run once TWITCH_BANDWIDTH_TEST=0.
+- Test sets A and B: cleared for rehearsal.
+- Chromatic Signal: results noted. Using it on air on 18 December needs a short on-air load spell on the server first.
+
+**Autonomous-Stop rule: HOLD.** For the rehearsal, engineering alerts only and acts only on the Director's word. Before 18 December, a written rule goes to Sophia for review and to the Director for sign-off. Drafted in `autonomous-stop-rule.md`. It must cover:
+- objective, exhaustive triggers;
+- an unreachability threshold and an audit trail;
+- no autonomous Resume or Take.
+
+**§22 deviation (open-source visual tools on the Director's Mac and engineering machine, with his promo footage):** WAIVED for offline show-library clips only, on three conditions:
+1. The waiver does not clear any of these tools to run live on the engine server.
+2. Every admitted clip goes through `load-loops.sh`, which re-runs server-side photosafe and records provenance.
+3. The unsoftened promo master (4.19 flashes/s) stays out of the library. Only the 10-frame softened base (1.5 flashes/s) and its compliant derivatives may be loaded.
+
+**Admission by tool:**
+
+| Tool / clips | Ruling | Notes |
+|---|---|---|
+| textmode.js and filters | CLEARED | Font confirmed as the bundled default UrsaFont, CC0 per the package README. The render page sets no font, and its CSP blocks external fonts. |
+| VIDVOX ISF via interactive-shader-format 2.8.1: fringe, mirror, slide | CLEARED | |
+| frei0r: vertigo, baltan | CLEARED | GPL places no obligation on the rendered output. |
+| Fosfora flowing loops: Aurora, Drift, Cymatics, Murmur, Genesis, Lumen | CLEARED | Accretion and Symbiosis were rendered after Update 4 and are not cleared until reviewed. |
+| Fosfora phase-locked HUD loops: Astrolabe, Bezel, Fenestra, Reticle, Tessera | HELD | Unless the Director explicitly overrides. |
+| projectM presets | HOLD, DO NOT LOAD | Evaluation only, on the engineering machine. |
+| ISF Bad TV and Broken LCD | HOLD (unchanged) | |
+
+**Credits.** No on-screen credits; the licence notices live in the `platform/visuals/*_offline/` READMEs. An optional description or archive colophon is the Director's call, for example: "Visual tooling: Fosfora, textmode.js, VIDVOX ISF, frei0r".

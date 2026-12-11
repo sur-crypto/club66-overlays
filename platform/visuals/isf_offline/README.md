@@ -11,3 +11,7 @@ Same harness as `../textmode_offline/render.cjs` (loopback only, every other req
 `chain` is a JSON list of [shader file, {input: value}]; `mod` gives slow cosine modulation [step, input, min, max,
 period s] (no audio coupling). Output is an ordinary clip for `load-loops.sh` (photosafe). Bad TV and Broken LCD stay
 held (attribution/flicker review). Engine unchanged.
+
+Attribution (kept here per the MIT notices; no on-screen credit, Sophia ruling, audit §22): Chromatic Aberration and
+Circular Feedback Mask by VIDVOX; Channel Slide by zoidberg; ISF-Files © VIDVOX, MIT. Renderer: interactive-shader-format
+(msfeldstein), ISC.
