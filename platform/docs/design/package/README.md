@@ -45,3 +45,4 @@ proper tool or from the Director's own animation, then goes through the usual fl
 - FRIDAY SESSIONS over the ISF mirror loop (photosafe 1.0).
 - CLUB66.TV minimal and reversed: club66.tv's light theme, black mark and type on #F4F4F4, no footage (`bumper-club66tv-minimal.html`, photosafe 0.12).
 - MUSIC · MOVING IMAGE dropped (Director).
+- CLUB66.TV with the hierarchy reversed (Director): small mark (92 px), large CLUB66.TV (200 px, site title style) on #050505 (`bumper-club66tv-big-type.html`, photosafe 0.12). The light-theme version stays as an alternative.
