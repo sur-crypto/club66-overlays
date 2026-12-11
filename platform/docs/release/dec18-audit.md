@@ -324,3 +324,22 @@ Conditions answered 11 December, 00:55 UTC:
 - Off-server archive of c66-sizing-10-live-senders, the 12/12 sizing bundle and the soak bundle: done by `finish`.
 - Open for Marcus: append the 41fcaf59..c422f45 diff to CLUB66-ENG-PR15-2026-V1, noting that an e4073fe smoke test
   against a rolled-back scratch database was not separately run.
+
+## 16. Director decisions D-01–D-09 and show parameters — Eron Surdam, 11 December (recorded by engineering)
+
+| # | Decision |
+|---|---|
+| D-01 | Standby: the primary keeps running off air (wall-clock schedule); the operator re-cues a set to resume where it left off. |
+| D-02 | Release candidate e4073fe (engine); portal c422f45 (e4073fe + PR #15, Sophia accepted). |
+| D-03 | Exact reviewed SHA, then freeze after the final rehearsal. Exception: design and UX fixes the Director approves (each reviewed by Sophia before deployment). |
+| D-04 | Runbook loss fallback "about 5 s" kept. **Picture fades ON for the show**: engineering fixes F-06 (about 0.3 s of the previous source visible), then a new engine candidate is re-tested (precursor checks including delay_check, 30-minute sizing) and reviewed before deployment, under D-03's exception. |
+| D-05 | Deployed revisions recorded (P1): portal 42f67495…, engine 54ee1f91… before the rehearsal. |
+| D-06 | Rehearsal deployment authorized (10 Dec), including the live portal. |
+| D-07 | Engine server n2-custom-10-40960 with 100 GB disk; budget $50 per show from that show's authorization. |
+| D-08 | **Mixcloud live alongside Twitch.** Requires: Mixcloud stream address stored in Secret Manager (`add-destination.sh`, entered by Eron in Cloud Shell, never in chat), SECOND_DESTINATION=mixcloud, a rehearsal test, and rights clearance for both platforms. It starts switched off; an operator turns it on. |
+| D-09 | S6 approved: RSS trend ≤ 250 MB/h after warm-up and ≤ 50 % of RAM projected to 12 h; a memory profile if above 100 MB/h. |
+
+Show parameters: start 19:00 PST 18 December (03:00 UTC 19 December), about 8 hours; safety delay 15 s; engine server
+started about 2 hours before doors and parked after the show.
+Still needed: the four named roles (Programming Lead, Broadcast Operator, Visuals Lead, Independent Emergency Backup);
+the speakers' public IP for the private speaker feed; Mixcloud's stream address (stored by Eron).
