@@ -143,6 +143,7 @@ class Bridge:
         self.source=source;self.programme=programme
         self.grid_for=grid_for      # bus -> GridClock or None (analysed grid of a prerecorded set)
         self.flash=FlashGate(fps=FPS)   # every composite frame is checked before it is sent; no override
+        self.on_reset=None              # set by the engine: an operator's explicit Reset black also clears its alert
         self.booth=EngineBooth(clips=clips)
         self.pcm=queue.Queue(maxsize=8)
         self.stop_event=threading.Event()
@@ -246,6 +247,7 @@ class Bridge:
                     self._fault_generation+=1
                     self._last_render=None
                 self.flash.reset()
+                if self.on_reset: self.on_reset()
                 return result
         if d.get("op")=="black":
             self.invalidate("Operator black")
@@ -274,7 +276,7 @@ class Bridge:
             frame=self.booth.frame("programme")
             unsafe=self.flash.check(frame)
             if unsafe:
-                raise RuntimeError("Flash gate: "+unsafe)
+                raise RuntimeError("Flash gate: "+unsafe+"; frame withheld")
             with self.source.pipeline_lock:
                 with self._fault_lock:
                     if (self.error or self.stop_event.is_set() or generation!=self._fault_generation

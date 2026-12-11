@@ -628,9 +628,15 @@ class Programme:
                 f"flvmux name=smux streamable=true ! appsink name=safetap emit-signals=true sync=false max-buffers=0 drop=false "
                 ) if safe_stream else ""
         vj_tap = ""
+        flash_branch = ""
         if smart_vj:
             from .vj_bridge import tap_description
             vj_tap = tap_description()
+            # Output flash monitor (Smart VJ staging): the finished programme picture, graphics included, before the
+            # encoder and the safety delay; small, leaky, never holds the programme back.
+            flash_branch = ("pt. ! queue leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-time=0 ! videoscale ! "
+                            "videoconvert ! video/x-raw,format=RGB,width=96,height=52 ! "
+                            "appsink name=flashmon emit-signals=true sync=false max-buffers=2 drop=true ")
         desc = (
             f"input-selector name=vsel sync-streams=false cache-buffers=false ! "
             # skip-to-first: on each switch the selector passes on a new segment; without it videorate fills the gap from
@@ -646,7 +652,7 @@ class Programme:
             f"x264enc name=enc bitrate={video_kbps} speed-preset={preset} tune=zerolatency key-int-max={FPS * 2} "
             f"option-string=\"nal-hrd=cbr:vbv-maxrate={video_kbps}:vbv-bufsize={video_kbps}:scenecut=0\" ! "
             f"video/x-h264,profile=main ! h264parse ! queue ! mux. "
-            f"pt. ! {_jpeg_branch('pview', 5, 960, 540, 80)} "
+            f"pt. ! {_jpeg_branch('pview', 5, 960, 540, 80)} {flash_branch}"
             # Loudness: measured before the gain (prelevel), levelled by gain only (pgain), switches faded (pfade).
             f"input-selector name=asel sync-streams=false cache-buffers=false ! audioconvert ! audioresample ! "
             f"{AUDIO_CAPS} ! level name=prelevel interval=100000000 ! volume name=pgain ! volume name=pfade ! "
@@ -1356,6 +1362,12 @@ class Worker:
             self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid)
             self.programme.on_audio_transition = self.vj.reset_audio
             threading.Thread(target=self._load_vj_grids, name="vj-grids", daemon=True).start()
+            from .vj_flash import FlashGate
+            self._out_flash = FlashGate(fps=FPS)
+            self._out_flash_trips: list[dict] = []
+            self._out_flash_armed = True
+            self.vj.on_reset = lambda: self._alert("output_flash", False)
+            self.programme.pipeline.get_by_name("flashmon").connect("new-sample", self._on_output_frame)
         # File inputs (recorded sets, station clips) are measured once (EBU R128) so taking one sets its level at once.
         from .loudness import measure_in_background
         self._loudness: dict[str, tuple[float, float]] = {}
@@ -1747,6 +1759,50 @@ class Worker:
         bus = self.programme._abus                    # a set already on air when its grid finished loading
         if bus in self._vj_grids and self.vj is not None:
             self.vj.booth.set_grid(self._vj_grid(bus))
+
+    # -- Smart VJ output flash monitor (staging only)
+    def _on_output_frame(self, sink):
+        import numpy as np
+        sample = sink.emit("pull-sample")
+        if sample is None:
+            return Gst.FlowReturn.OK
+        buf, caps = sample.get_buffer(), sample.get_caps().get_structure(0)
+        w, h = caps.get_value("width"), caps.get_value("height")
+        ok, info = buf.map(Gst.MapFlags.READ)
+        if not ok:
+            return Gst.FlowReturn.OK
+        try:
+            stride = len(info.data) // h
+            frame = np.frombuffer(info.data, np.uint8).reshape(h, stride)[:, :w * 3].reshape(h, w, 3)
+            reason = self._out_flash.check(frame, buf.pts / Gst.SECOND if buf.pts != Gst.CLOCK_TIME_NONE else None)
+        finally:
+            buf.unmap(info)
+        if reason and self._out_flash_armed:
+            self._out_flash_armed = False
+            GLib.idle_add(self._output_flash_trip, reason)
+        return Gst.FlowReturn.OK
+
+    def _output_flash_trip(self, reason: str):
+        """The finished programme broke the flash limit. Within the engine's own (non-privileged) powers: picture to
+        the station loop, the booth latched black until an operator resets it, what viewers have not yet seen
+        (the safety delay) replaced by the slate, and a critical alert. Music selection is not changed."""
+        msg = f"Output flash gate: {reason}"
+        self._out_flash_trips.append({"at": time.time(), "reason": reason, "video": self.engine.state.video_bus})
+        del self._out_flash_trips[:-20]
+        self._alert("output_flash", True, "output_flash", "critical", msg + "; picture to safe, held programme replaced")
+        if self.vj is not None:
+            self.vj.latch_fault(msg)
+            self.vj.booth.invalidate("Output flash gate", black=True)
+        s = self.engine.state
+        if s.video_bus not in (SAFE_VIDEO, STATION_LOOP):
+            self.submit(self._sup(Op.SELECT_VIDEO, STATION_LOOP if STATION_LOOP in self.by_channel else SAFE_VIDEO,
+                                  "output flash gate"))
+        if self.delay is not None:
+            r = self.delay.dump()
+            log.warning("output flash gate: replaced %.1f s of held programme", r["replaced_s"])
+        self._out_flash.reset()
+        self._out_flash_armed = True
+        return False
 
     def _vj_grid(self, bus: str):
         from .vj_grid import GridClock
@@ -2499,7 +2555,8 @@ class Worker:
                         "suppressed": self.sponsor_suppressed},
             "card_style": self.card_style,
             "signal": self.signal_status(),
-            "smart_vj": self.vj.status() if self.vj else None,
+            "smart_vj": ({**self.vj.status(), "output_flash": {**self._out_flash.status(), "trips_recent": self._out_flash_trips[-5:]}}
+                         if self.vj else None),
             "clean_picture": self.programme.clean,
             "next_set": {**(self._next_info() or {}), "manual": bool(self.next_override), "ready": self.programme.next_ready},
             "event_graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,

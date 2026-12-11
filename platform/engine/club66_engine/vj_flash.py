@@ -84,8 +84,9 @@ class FlashGate:
         red = np.where(red_share >= 0.8, c[:, :, 0].ravel(), 0.0)
         return luma, red
 
-    def check(self, frame: np.ndarray) -> str | None:
-        t = self.frames / self.fps
+    def check(self, frame: np.ndarray, t: float | None = None) -> str | None:
+        """t: the frame's presentation time in seconds when known (a monitor that may drop frames); else frame count."""
+        t = self.frames / self.fps if t is None else float(t)
         luma, red = self.cells(frame)
         plan = []
         for kind, series, cells, thr in (("flash", luma, self.luma, self.threshold),
@@ -98,8 +99,7 @@ class FlashGate:
                 self.worst = max(self.worst, n / 2 / self.window)
                 if turn and n > self.max_turns:
                     self.trips += 1
-                    return (f"{kind}: {n / 2:.1f} in one second in a screen area (limit "
-                            f"{self.max_turns / 2:.0f}); frame withheld")
+                    return f"{kind}: {n / 2:.1f} in one second in a screen area (limit {self.max_turns / 2:.0f})"
                 plan.append((cell, turn, ext, direction))
         for cell, turn, ext, direction in plan:             # only a frame that passes changes the history
             cell.ext, cell.direction = ext, direction
