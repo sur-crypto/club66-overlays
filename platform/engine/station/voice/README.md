@@ -5,11 +5,15 @@ imitates no real person. Settings: `--length-scale 1.08 --sentence-silence 0.45`
 so it is read correctly. The Director chose the wording after auditions: "This is Club sixty-six, celebrating two
 years" on every screen, because "two" said on its own sounded wrong.
 
-| Screen | Line |
+| Screen | Line (final, Director, 11 Dec) |
 |---|---|
-| Starting soon | This is Club sixty-six, celebrating two years. We begin shortly. |
-| Intermission loop | This is Club sixty-six, celebrating two years. Back shortly. |
-| End | This is Club sixty-six, celebrating two years. Thank you for listening. |
+| Starting soon | This is Club sixty-six, celebrating two years with an international broadcast, featuring eight artists over eight hours. We begin shortly. |
+| Intermission loop | This is Club sixty-six, celebrating two years with an international broadcast. Back shortly. |
+| End | This is Club sixty-six, celebrating two years with an international broadcast. Thank you for listening. |
+
+Alternative for Starting soon, kept in reserve: "...featuring eight sets through the night. We begin shortly." The lines
+name no artists (Director). They avoid "live", because every TWO YEARS set is prerecorded. "Eight hours" matches the
+event record, 19:00–03:00 PT.
 
 Plan, for Wednesday's challenger build; Sophia reviews it before air:
 
