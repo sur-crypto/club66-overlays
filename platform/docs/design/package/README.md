@@ -23,3 +23,11 @@ approval, Sophia's review and a new candidate's gates. The Director can supply h
 Made 11 December: "FRIDAY SESSIONS" over ISF mirror (photosafe 1.0), "MUSIC · MOVING IMAGE" over Chromatic Signal
 (0.12), "CLUB66.TV" over frei0r vertigo (0.75). Original CLUB66 material built only from admitted clips (audit §22);
 in Drive (CLUB66 folder) as club66-bumper-1/2/3; loaded like any loop through load-loops.sh.
+
+## Spinning mark ident (90s style)
+
+`spin-ident.html`: the CLUB66 mark extruded (21 stacked layers, darker towards the back) turning on its vertical axis,
+one turn every 4 s, with a floor shadow and CLUB66.TV in caps; drifting colour field behind. 8 s ident made 11 December:
+photosafe 0.25 flashes/s. Capture with `../../../../tmp/... anim/shoot.cjs`-style tools (`shoot.cjs` here needs a background clip;
+the page has its own background, so capture it directly). The same spin can later run as an occasional corner-bug turn
+once the engine has an animation layer.
