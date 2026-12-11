@@ -4,7 +4,7 @@
 //
 // Produces in outDir (default platform/engine/assets):
 //   slate.png                 safe slate: intermission card, "We'll be right back", no motion
-//   starting.mp4  loop.mp4  end.mp4   seamless 1080p30 loops of the starting-soon,
+//   starting.mp4  loop.mp4  end.mp4   seamless 1080p30 loops of the starting-soon, (loop: two rotating cards)
 //                             intermission and end screens (silent AAC track)
 //   gfx-bug.png               corner logo bug (cropped)
 //   manifest.json             what the engine loads, with on-screen positions
@@ -76,6 +76,43 @@ async function loop(name, file, { start, seconds, edits }) {
   console.log(`${name}.mp4  ${n} frames`);
 }
 
+// Rotating loop of animated cards (Director, 11 Dec 2026): each card recorded frame by frame with its own animation
+// (the headline dots), held, then a slow cross-fade to the next; the last fades back to the first. The fade lasts one
+// dots cycle (1.8 s) and the hold a whole number of cycles, so the loop is seamless. Gentle fades, no flashes.
+async function rotating(name, file, cards, { start = 4000, hold = 9, fade = 1.8 } = {}) {
+  const seq = [...cards.keys(), 0];                       // back to the first card
+  const clips = [];
+  for (const [k, c] of seq.entries()) {
+    const seconds = k === seq.length - 1 ? fade : hold + fade;
+    const dir = join(out, `.frames-${name}-${k}`);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    await open(file, { background: '#060606', edits: cards[c] });
+    const n = Math.round(seconds * FPS);
+    for (let i = 0; i < n; i++) {
+      await seek(start + (i * 1000) / FPS);
+      await page.screenshot({ path: join(dir, `f${String(i).padStart(4, '0')}.png`) });
+    }
+    clips.push(dir);
+  }
+  const args = ['-y', '-loglevel', 'error'];
+  clips.forEach(dir => args.push('-framerate', String(FPS), '-i', join(dir, 'f%04d.png')));
+  args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
+  let chain = '', prev = '[0:v]';
+  for (let i = 1; i < clips.length; i++) {
+    const label = i === clips.length - 1 ? '[v]' : `[x${i}]`;
+    chain += `${prev}[${i}:v]xfade=transition=fade:duration=${fade}:offset=${i * hold}${i === clips.length - 1 ? ',format=yuv420p' : ''}${label};`;
+    prev = label;
+  }
+  const total = (clips.length - 1) * hold + fade;
+  args.push('-filter_complex', chain.slice(0, -1), '-map', '[v]', '-map', `${clips.length}:a`, '-t', String(total),
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-tune', 'grain', '-pix_fmt', 'yuv420p', '-r', String(FPS),
+    '-g', String(FPS * 2), '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', join(out, `${name}.mp4`));
+  execFileSync('ffmpeg', args);
+  clips.forEach(dir => rmSync(dir, { recursive: true, force: true }));
+  console.log(`${name}.mp4  ${cards.length} cards, ${total} s`);
+}
+
 // Transparent overlay -> PNG cropped to its visible area, with position for the compositor.
 async function graphic(id, file, edits, label) {
   await open(file, { edits });
@@ -128,8 +165,14 @@ console.log('logo.png');
 // Loops: start after the entrance animations so every frame is a settled frame.
 // starting: logo "breathe" cycle is 7 s -> 14 s loop. loop: dots cycle 1.8 s -> 7.2 s. end: static + grain -> 4 s.
 await loop('starting', 'club66-starting-soon.html', { start: 4000, seconds: 14 });
-await loop('loop', 'club66-intermission.html', { start: 4000, seconds: 7.2,
-  edits: () => document.querySelectorAll('.sub').forEach(e => { e.textContent = 'Back shortly'; }) });
+// Intermission / standby: two cards rotating (Director, 11 Dec 2026).
+await rotating('loop', 'club66-intermission.html', [
+  () => document.querySelectorAll('.sub').forEach(e => { e.textContent = 'Back shortly'; }),
+  () => {
+    document.querySelectorAll('.headline').forEach(e => { e.innerHTML = 'We\u2019ll be right back<span class="dots"></span>'; });
+    document.querySelectorAll('.sub').forEach(e => { e.innerHTML = 'Stay tuned &nbsp;\u00b7&nbsp; Back shortly'; });
+  },
+]);
 await loop('end', 'club66-end-screen.html', { start: 4000, seconds: 4 });
 
 // Graphics.
