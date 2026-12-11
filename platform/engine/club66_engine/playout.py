@@ -3131,12 +3131,13 @@ def main(argv=None):
         sources.append(srt_source(f"live/{name}", int(port), latency_ms=args.srt_latency_ms, passphrase=os.environ.get("CLUB66_SRT_PASSPHRASE"),
                                   picture_only=True))
     # The station's own visualizer (North Star addendum 05): a picture-only input in the visual lane.
-    from .signal import signal_description
     if os.environ.get("CLUB66_SIGNAL", "1") != "0":
+        from .signal import signal_description
         sig = Source(SIGNAL, signal_description(_sinks(SIGNAL)[0]), "signal", "Chromatic Signal")
         sig.has_audio = False
         sources.append(sig)
     if args.smart_vj:
+        from .signal import signal_description
         booth = BoothSource(SMART_VJ, signal_description(_sinks(SMART_VJ)[0]), "visual", "Visual Booth (staging)")
         booth.has_audio = False
         sources.append(booth)
