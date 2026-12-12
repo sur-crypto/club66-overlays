@@ -47,7 +47,8 @@ case "$cmd" in
     host=$(val TWITCH_INGEST); host=${host:-ingest.global-contribute.live-video.net}
     # the ingest address the engine is connected to now, plus whatever the name resolves to (a reconnect re-resolves)
     pid=$(systemctl show -p MainPID --value club66-engine)
-    live=$(ss -tnpH state established "( dport = :1935 or dport = :443 )" 2>/dev/null | grep "pid=$pid," | awk '{print $4}' | sed 's/:[0-9]*$//' | sort -u)
+    # (none while the relay is between connections: an empty answer must not end the script under set -e/pipefail)
+    live=$(ss -tnpH state established "( dport = :1935 or dport = :443 )" 2>/dev/null | grep "pid=$pid," | awk '{print $4}' | sed 's/:[0-9]*$//' | sort -u || true)
     targets=$(printf '%s\n%s\n' "$(ips "$host")" "$live" | grep -E '^[0-9.]+$' | sort -u); what="Twitch ingest ($host)"; ports="1935,443" ;;
 esac
 [ -n "$targets" ] || { echo "could not resolve $what"; exit 3; }
@@ -61,6 +62,21 @@ systemd-run --quiet --unit="$unit" --on-active="${secs}s" --timer-property=Accur
 for ip in $targets; do
   iptables -I OUTPUT -d "$ip" -p tcp -m multiport --dports "$ports" -m comment --comment "$TAG" -j REJECT --reject-with tcp-reset
 done
+if [ "$cmd" = twitch-off ]; then
+  # Twitch's ingest name rotates across many addresses (11 Dec dry run: the relay reconnected after 6 attempts to one
+  # outside the list above). So also refuse every RTMP/RTMPS connection the engine's own user opens, to anything but
+  # the portal, whose telemetry keeps flowing. The rules carry the same tag: the automatic restore removes them too.
+  owner=$(id -u club66 2>/dev/null || true)
+  [ -n "$owner" ] || { echo "no club66 user: owner block skipped (address block only)"; }
+  if [ -n "$owner" ]; then
+    purl=$(val CLUB66_PORTAL_URL); phost=${purl#*://}; phost=${phost%%/*}; phost=${phost%%:*}
+    iptables -I OUTPUT -p tcp -m owner --uid-owner "$owner" -m multiport --dports 1935,443 -m comment --comment "$TAG" -j REJECT --reject-with tcp-reset
+    for ip in $( [ -n "$phost" ] && ips "$phost" ); do
+      iptables -I OUTPUT -d "$ip" -p tcp -m owner --uid-owner "$owner" -m comment --comment "$TAG" -j ACCEPT
+    done
+    what="$what, and every RTMP/RTMPS connection of the engine (user club66) except to the portal"
+  fi
+fi
 echo "$(date -u +%H:%M:%SZ) BLOCKED $what: $(echo $targets | wc -w) address(es), ports $ports; automatic restore in ${secs}s ($unit)"
 echo "  restore now: rehearsal-faults.sh restore"
 REMOTE
