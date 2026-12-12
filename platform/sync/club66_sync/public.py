@@ -131,7 +131,9 @@ def add_public_routes(app, h) -> None:
             lanes[r["lane"]].append({"name": r["name"] or "CLUB66", "starts_at": _iso(r["starts_at"]), "ends_at": _iso(r["ends_at"]),
                                      "started_at": _iso(r["actual_start"]), "link": r["link"],
                                      # How it is delivered, never which input: Live / Recorded / Archive (Venue addendum 06).
-                                     "format": PUBLIC_LABEL[r["contribution"] or infer_contribution(r["source"])] if r["lane"] == "music" else None})
+                                     # A station screen (Starting soon, loops) is not a set: no delivery label.
+                                     "format": PUBLIC_LABEL[r["contribution"] or infer_contribution(r["source"])]
+                                               if r["lane"] == "music" and not r["source"].startswith("station:") else None})
         return lanes
 
     def current_state() -> str:
@@ -303,7 +305,7 @@ LIVE_JS = r"""(function () {
     var st = $('state'); st.textContent = words[e.state] || ''; st.className = 'state s-' + e.state;
     var now = $('now'); now.textContent = '';
     if (e.now && (e.now.music || e.now.visual)) {
-      if (e.now.music) { var m = document.createElement('p'); m.textContent = 'Music · ' + e.now.music; now.appendChild(m); }
+      if (e.now.music) { var m = document.createElement('p'); m.textContent = e.now.music; now.appendChild(m); }
       if (e.now.visual) { var v = document.createElement('p'); v.textContent = 'Visuals · ' + e.now.visual; now.appendChild(v); }
       now.hidden = false;
     } else now.hidden = true;
@@ -311,7 +313,7 @@ LIVE_JS = r"""(function () {
     ['music', 'visual'].forEach(function (lane) {
       (e.programme && e.programme[lane] || []).forEach(function (s) {
         var li = document.createElement('li'); li.className = lane;
-        var k = document.createElement('span'); k.className = 'k'; k.textContent = (lane === 'music' ? 'Music' : 'Visuals') + ' · ' + t(s.starts_at) + '–' + t(s.ends_at) + (s.format ? ' · ' + s.format : '');
+        var k = document.createElement('span'); k.className = 'k'; k.textContent = (lane === 'visual' ? 'Visuals · ' : '') + t(s.starts_at) + '–' + t(s.ends_at);   // lineup: time and name only (Director, 12 Dec)
         var n = s.link ? document.createElement('a') : document.createElement('span');
         n.textContent = s.name; if (s.link) { n.href = s.link; n.rel = 'noopener'; }
         li.appendChild(k); li.appendChild(n); ol.appendChild(li);
