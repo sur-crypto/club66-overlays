@@ -1005,3 +1005,37 @@ operate the steps; every command ran on the Director's machine with his approval
   tonight's soak runs on whichever candidate Sophia clears.
 - All library clips may be combined and modified in the VJ console (development).
 - Monday's capacity test server and the drag-and-drop running order on the portal before Tuesday: approved.
+
+## 37. Sophia's evening disposition — 11 December, about 20:30 PST
+
+**Portal release 02cfb24: APPROVED (conditional)** for a portal-only deploy on Saturday. It supersedes 2504454 and
+5eed3b5. Candidate `02cfb242f57b62457d63cc76277f738b8a910776`, CI run 48926690143 (attempt 1: speaker step failed
+after the engine kill-and-restart; attempt 2: all three jobs green; accepted for portal scope).
+- Conditions:
+  - deploy only after the 231c666 soak finishes and is logged, and the Director gives the go;
+  - portal only, pinned full SHA; the engine stays on 231c666;
+  - post-deploy check on the live portal: drag-and-drop preview and save, the mismatch flag, staff activity.
+
+**Engine HTTP stall / slow restart: mandatory investigation before Wednesday.**
+- Background: two multi-minute `/state` outages in one evening (the GL booth at 720p; the post-SIGKILL restart in CI).
+- Required:
+  - stack and log capture during Monday's capacity test;
+  - decide whether the restart hang can affect the production engine path (emergency restarts, R07);
+  - watch the startup timing variance (2.25 s against the 2.0 s limit in runs 48896362366 and 48925738125).
+- Diagnostics already in: 23f282a.
+
+**Cleared or noted:**
+- **Smart VJ d6d8ac7:** a good milestone. Merge stays on HOLD and production stays BLOCKED, pending Monday and the
+  stall investigation.
+- **load-sets.sh 538d3e6:** cleared for Tuesday once fetched into Cloud Shell at a pinned SHA with its checksum verified.
+- **club66.tv:** a real iPhone Safari pass is required before the 18th. It must confirm that the React and Mixcloud
+  console errors were test-environment artifacts.
+- **Red look 7232c63:** cleared for Wednesday's challenger rehearsal. Re-check contrast over the admitted show loops on
+  the server first.
+- **R11 tool a2b548d:** approved for Wednesday's pinned fault run, with R03, R04, R05, R10, R12 and the phone
+  Emergency page.
+- **Station voice d02ce34:** levels accepted for Wednesday's review. Keep a synthetic-voice disclosure in the show
+  description (Director's wording needed; the event description is empty today).
+- **Loops held until after the soak:** correct. The pull-request cleanup is noted.
+
+**Next checkpoint:** Saturday morning, the soak result (13/13) with its evidence, before the portal deploy.
