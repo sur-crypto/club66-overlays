@@ -247,6 +247,17 @@ def place_music_slot(c, reg, start: datetime, minutes: int, actor: str, why: str
     return {"change": "created", "slot": row, "start": start, "end": end, "source": source}
 
 
+def follow_running_order(c, slot_ids) -> None:
+    """A confirmed artist's time follows their running-order slot, so their own page (and later emails) show the time
+    the running order gives them, however the slot moved: running order, Programme page or confirmation."""
+    ids = [str(i) for i in slot_ids if i]
+    if ids:
+        c.execute("UPDATE event_registration r SET slot_starts_at = s.starts_at, updated_at = now() FROM programme_slot s "
+                  "WHERE s.id = ANY(%s::uuid[]) AND s.registration_id = r.id AND s.status = 'planned' AND r.status = 'confirmed' "
+                  "AND (s.lane = 'visual') = (r.format = ANY(%s)) AND r.slot_starts_at IS DISTINCT FROM s.starts_at",
+                  (ids, list(VJ_FORMATS)))
+
+
 def withdraw_slots(c, reg_id, actor: str, why: str, now: datetime) -> int:
     """Cancel the artist's planned slots (both lanes) when they are waitlisted, declined or sent back to review.
     Refuses (ValueError, nothing written) when one has started or is about to: that is a Master Control matter."""
@@ -731,6 +742,7 @@ def add_programme_routes(app, h) -> None:
                                          infer_contribution(r["source"]), v["email"],
                                          json.dumps([{**entry, "what": "created", "position": r["position"]}]))).fetchone()
                         sent.append((str(row["id"]), 1, "scheduled", r["status"]))
+                    follow_running_order(c, [sid for sid, _, what, _ in sent if what in ("moved", "scheduled")])
                     c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
                               (v["email"], f"event:{event_id}", f"music running order set on the staff page: {len(new)} new, "
                                f"{len(moved)} moved, {len(gone)} cancelled · {why}"[:300]))
@@ -818,12 +830,14 @@ def add_programme_routes(app, h) -> None:
                                   (s, e, source.strip(), reg, title.strip() or None, contrib, v["email"],
                                    json.dumps([{**entry, "what": "changed", "from": [old["starts_at"].isoformat(), old["ends_at"].isoformat(), old["source"]]}]),
                                   slot_id))
+                        follow_running_order(c, [slot_id])
                         if (old["starts_at"], old["ends_at"]) != (s, e):
                             tell(c, slot_id, "moved")
                     else:
-                        c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, title, contribution, updated_by, history) "
-                                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", (event_id, lane, s, e, source.strip(), reg, title.strip() or None, contrib,
-                                                                          v["email"], json.dumps([{**entry, "what": "created"}])))
+                        new_id = c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, title, contribution, updated_by, history) "
+                                           "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id", (event_id, lane, s, e, source.strip(), reg, title.strip() or None, contrib,
+                                                                          v["email"], json.dumps([{**entry, "what": "created"}]))).fetchone()["id"]
+                        follow_running_order(c, [new_id])
             except psycopg.errors.ExclusionViolation:
                 return _redirect(back + "&error=" + f"That overlaps another {lane} slot. Slots in one lane cannot overlap.")
         return _redirect(back)

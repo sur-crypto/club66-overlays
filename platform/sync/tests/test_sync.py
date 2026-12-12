@@ -2228,6 +2228,9 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     assert new["contribution"] == "exclusive_recorded" and new["history"][-1]["what"] == "created"
     assert moved["id"] == a_slot["id"] and moved["revision"] == 2 and moved["starts_at"] == show + timedelta(hours=1)
     assert moved["history"][-1]["via"] == "staff_running_order" and moved["history"][-1]["why"] == "Director's order"
+    # the artists' own pages follow the running order (Kerri was confirmed for 19:00 and now plays at 20:00)
+    times = {str(x["id"]): x["slot_starts_at"] for x in rows(pg, "SELECT id, slot_starts_at FROM event_registration")}
+    assert times[a] == show + timedelta(hours=1) and times[b] == show and times[c3] is None
     guest, = rows(pg, "SELECT * FROM programme_slot WHERE source = 'file:guest'")
     assert guest["status"] == "cancelled" and guest["revision"] == 2 and guest["history"][-1]["what"] == "cancelled"
     assert rows(pg, "SELECT * FROM programme_slot WHERE lane = 'visual'") == visual   # the visual lane is untouched
