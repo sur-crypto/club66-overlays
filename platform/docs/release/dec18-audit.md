@@ -1246,3 +1246,8 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
 6. Staff activity log readable (44 rows).
 
 **Audit closure:** `docs/release/evidence/portal-02cfb24..0f7b044.diff` holds the verbatim diff, including migration 024, and the green CI record (sha256 591c9c17…5fb32c). It is also filed in the Drive handoff folder.
+- **Template copied into the January show** (Director, 12 Dec, "copy the template into the january show"):
+  - fresh backup `club66-20261212T2215Z.sql.gz`;
+  - 2027-01-22 "CLUB66 Sessions" now has Starting soon (Fri 18:30–19:00) and an 8-hour length (to 03:00), with 60-minute sets;
+  - no artist slots;
+  - staff activity logged.
