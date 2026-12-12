@@ -1413,7 +1413,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
 
     @app.post("/staff/registrations/{rid}")
     def staff_action(request: Request, rid: str, csrf: str = Form(""), action: str = Form(""),
-                     slot: str = Form(""), staff_note: str = Form(""), minutes: str = Form(""), place: str = Form("")):
+                     slot: str = Form(""), staff_note: str = Form(""), minutes: str = Form(""), place: str = Form(""),
+                     email_choice: str = Form(""), email: str = Form("")):
         sv = staff_viewer(request)
         if not sv or not csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
@@ -1421,6 +1422,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         def refused(reg, why):
             return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "refused": why}), status_code=303)
         may_schedule = bool(set(app.state.staff_nav(sv["email"])["roles"]) & {"director", "programming", "broadcast"})
+        # The panel offers "Email the artist" (ticked by default); a form without that choice keeps the old behaviour.
+        send_email = email == "1" if email_choice == "1" else True
         with db() as c, c.transaction():
             reg = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
                             "JOIN event e ON e.id = r.event_id WHERE r.id = %s FOR UPDATE OF r", (rid,)).fetchone()
@@ -1466,7 +1469,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                         if reg["format"] in RECORDED and reg["recordings_due"] else
                         "We'll send streaming settings and book a short connection test with you."
                         + (" Your feed is picture only; the music comes from the artist on air." if vj else ""))
-                sent = notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
+                sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
                        f"Confirmed: {reg['title']}, {fmt_pt(slot_at)}", "You're confirmed",
                        [f"{reg['stage_name']}, you're confirmed for {reg['title']}.",
                         f"Your {'visuals start' if vj else 'set starts'} {fmt_pt(slot_at)}. Your page shows it in your own time zone.", prep],
@@ -1483,7 +1486,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 c.execute("UPDATE event_registration SET status=%s, slot_starts_at = CASE WHEN %s = 'registered' "
                           "THEN NULL ELSE slot_starts_at END, staff_note=coalesce(%s, staff_note), updated_at=now() WHERE id=%s",
                           (status, status, note, rid))
-            what = {"confirm": f"confirmed for {fmt_pt(slot_at)}" if action == "confirm" else "",
+            what = {"confirm": f"confirmed for {fmt_pt(slot_at)}" + ("" if send_email else " (staff chose no email)") if action == "confirm" else "",
                     "place": "placed in the running order" if action == "place" else "", "waitlist": "waitlisted",
                     "decline": "declined", "registered": "back to review"}.get(action)
             if what and placed:
@@ -1493,6 +1496,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             if what:
                 c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)", (sv["email"], f"registration:{rid}", what))
         done = {"confirm": ("Confirmed — coordinated by staff; no email sent" if reg["staff_coordinated"] and not reg["verified_at"]
+                            else "Confirmed; no email sent, as you chose" if action == "confirm" and not send_email
                             else "Confirmed: email sent" if action == "confirm" and sent else "Confirmed; check email status"),
                 "place": "Placed in the running order",
                 "waitlist": "Waitlisted", "decline": "Declined", "registered": "Back to review"}.get(action, "")

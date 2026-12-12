@@ -274,6 +274,8 @@
       <label class="check"><input type="checkbox" name="place" value="1"{{ ' checked' if not placement.problem }}> Place in the running order</label>
       <p class="small">{% if placement.problem %}{{ placement.problem }}{% else %}Music lane · plays <code>{{ placement.source }}</code>{% if placement.source.startswith('file:') %} (the recorded set is loaded on the engine under this name){% endif %}. Refused, with nothing saved, if it overlaps another set.{% endif %}</p>
     {% endif %}{% endmacro %}
+    {% macro emailing(r) %}{% if not (r.staff_coordinated and not r.verified_at) %}<input type="hidden" name="email_choice" value="1">
+      <label class="check"><input type="checkbox" name="email" value="1" checked> Email {{ r.stage_name }} their time</label>{% endif %}{% endmacro %}
     {# One next step, chosen by state. Everything else is under More actions. #}
     <div class="next">
       <span class="label">Next step</span>
@@ -289,7 +291,8 @@
           <div class="field"><label class="l" for="slot">Slot start (Pacific)</label>
             <input type="datetime-local" id="slot" name="slot" step="900" value="{{ (r.slot_starts_at or ev.starts_at) | pt_input }}"></div>
           {{ placing(r, 'book') }}
-          <button class="btn" name="action" value="confirm" type="submit">{{ 'Confirm slot' if r.staff_coordinated and not r.verified_at else 'Confirm and email ' ~ r.stage_name }}</button>
+          {{ emailing(r) }}
+          <button class="btn" name="action" value="confirm" type="submit">{{ 'Confirm slot' if r.staff_coordinated and not r.verified_at else 'Confirm ' ~ r.stage_name }}</button>
         </form>
         <p class="small" style="margin-top:12px">Availability: {{ r.availability or 'not given' }}</p>
       {% elif r.status == 'confirmed' %}
@@ -336,14 +339,15 @@
           <div class="field"><label class="l" for="slot2">Move slot (Pacific)</label>
             <input type="datetime-local" id="slot2" name="slot" step="900" value="{{ r.slot_starts_at | pt_input }}"></div>
           {{ placing(r, 'move') }}
-          <button class="btn sm ghost" name="action" value="confirm" type="submit">{{ 'Move slot' if r.staff_coordinated and not r.verified_at else 'Move and email' }}</button>
+          {{ emailing(r) }}
+          <button class="btn sm ghost" name="action" value="confirm" type="submit">Move slot</button>
           {% elif r.status in ('declined', 'withdrawn') %}
           <button class="btn sm ghost" name="action" value="registered" type="submit">Back to review</button>
           {% endif %}
           {% if r.status not in ('waitlist', 'withdrawn') %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
           {% if r.status not in ('declined', 'withdrawn') %}<button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>{% endif %}
         </form>
-        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming or moving a slot emails the artist. Waitlist and decline do not.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
+        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming or moving a slot emails the artist unless you untick “Email”; their page shows the time either way. Waitlist and decline do not email.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
       </details>{% endif %}
     </div>
 

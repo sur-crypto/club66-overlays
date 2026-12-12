@@ -302,6 +302,26 @@ def test_confirmation_places_moves_and_withdraws_the_running_order_slot(lenv):
     assert rows(pg, "SELECT source FROM programme_slot WHERE registration_id=%s AND status='planned'", live)[0]["source"] == "live/artist-a"
 
 
+def test_confirm_and_move_email_is_optional(lenv):
+    # Director, 11 Dec: staff may confirm or move an artist without emailing them; the page shows the time either way.
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, email="quiet@example.com")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    r = s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T20:00",
+                                                     "email_choice": "1"}, follow_redirects=False)  # box unticked
+    assert "no email sent" in urllib.parse.unquote_plus(r.headers["location"])
+    reg, = rows(pg, "SELECT status, slot_starts_at FROM event_registration WHERE id=%s", rid)
+    assert reg["status"] == "confirmed" and reg["slot_starts_at"].isoformat() == "2026-12-19T04:00:00+00:00"
+    assert not mails(outbox, "quiet@example.com", "Confirmed")
+    assert "staff chose no email" in rows(pg, "SELECT what FROM staff_activity ORDER BY id DESC LIMIT 1")[0]["what"]
+    # moving with the box ticked emails the new time
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T21:00",
+                                                "email_choice": "1", "email": "1"})
+    sent = mails(outbox, "quiet@example.com", "Confirmed")
+    assert len(sent) == 1 and "9:00 PM" in sent[0]["subject"]
+
+
 def test_unverified_signup_cannot_be_confirmed(env):
     client, outbox, pg = env
     signup(client)
@@ -1547,7 +1567,7 @@ def test_signups_list_search_filters_next_step_and_activity(env):
     # Selected signup: one next step, the rest under More actions.
     d = s.get(f"/staff?sel={ids['Kerri Chandler']}").text
     nxt = d.split('class="next"')[1]
-    assert "Confirm and email Kerri Chandler" in nxt and "More actions" in nxt
+    assert "Confirm Kerri Chandler" in nxt and "Email Kerri Chandler their time" in nxt and "More actions" in nxt
     r = s.post(f"/staff/registrations/{ids['Kerri Chandler']}", data={"csrf": csrf(s, "/staff"), "action": "confirm",
                "slot": "2026-12-18T19:00"}, follow_redirects=False)
     assert f"sel={ids['Kerri Chandler']}" in r.headers["location"] and "done=Confirmed" in r.headers["location"]
