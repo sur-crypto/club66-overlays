@@ -259,7 +259,7 @@ def add_public_routes(app, h) -> None:
 <a href="https://www.mixcloud.com/live/club66tv/" rel="noopener">Listen on Mixcloud</a>
 <a href="{e(h.base_url)}/public/v1/events/{e(ev['public_slug'])}.ics">Add to calendar</a>
 <button type="button" id="share">Share</button></div>
-<ol id="prog" class="prog"></ol></main>
+</main>
 <script src="{e(h.base_url)}/public/live.js" defer></script></body></html>"""
         resp = headers(HTMLResponse(page), 60, request)
         # Shown at club66.tv (proxied): only this portal's own script, style and API, nothing inline.
@@ -309,16 +309,7 @@ LIVE_JS = r"""(function () {
       if (e.now.visual) { var v = document.createElement('p'); v.textContent = 'Visuals · ' + e.now.visual; now.appendChild(v); }
       now.hidden = false;
     } else now.hidden = true;
-    var ol = $('prog'); ol.textContent = '';
-    ['music', 'visual'].forEach(function (lane) {
-      (e.programme && e.programme[lane] || []).forEach(function (s) {
-        var li = document.createElement('li'); li.className = lane;
-        var k = document.createElement('span'); k.className = 'k'; k.textContent = (lane === 'visual' ? 'Visuals · ' : '') + t(s.starts_at) + '–' + t(s.ends_at);   // lineup: time and name only (Director, 12 Dec)
-        var n = s.link ? document.createElement('a') : document.createElement('span');
-        n.textContent = s.name; if (s.link) { n.href = s.link; n.rel = 'noopener'; }
-        li.appendChild(k); li.appendChild(n); ol.appendChild(li);
-      });
-    });
+    // No lineup on the public page (Director, 12 Dec): the API still carries the programme.
     $('watch').hidden = e.state === 'concluded';
   }
   function poll() {
@@ -350,9 +341,5 @@ h1{font-weight:300;font-size:clamp(30px,7vw,56px);letter-spacing:.1em;text-trans
 .acts a,.acts button{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border:1px solid rgba(233,228,218,.3);color:#e9e4da;background:none;font:inherit;font-size:13px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;cursor:pointer}
 .acts .watch{background:#e9e4da;color:#0a0a0a}
 :focus-visible{outline:2px solid #e9e4da;outline-offset:2px}
-.prog{list-style:none;border-top:1px solid rgba(233,228,218,.12)}
-.prog li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid rgba(233,228,218,.12)}
-.prog .k{color:rgba(233,228,218,.72);font-size:13px;font-variant-numeric:tabular-nums}
-.prog a{color:#e9e4da}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 """
