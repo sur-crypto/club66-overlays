@@ -33,7 +33,16 @@ from club66_engine.signal import W, H  # noqa: E402
 Gst.init(None)
 TOL = 3
 T0, T = 1000.0, 1037.25          # frozen clock: the booth has run 37.25 s
-FLAT = {"clip:red": (230, 40, 30), "clip:teal": (20, 170, 160), "clip:grey": (128, 128, 128)}
+FLAT = {"clip:red": (230, 40, 30), "clip:teal": (20, 170, 160), "clip:ramp": None}   # ramp: shows any mirror/fold error
+
+
+def clip_frame(key, w, h, alpha=False):
+    if FLAT[key] is None:                                # red rises left to right, green top to bottom
+        y, x = np.mgrid[0:h, 0:w]
+        f = np.stack([x * 255 // (w - 1), y * 255 // (h - 1), np.full((h, w), 128)], -1).astype(np.uint8)
+    else:
+        f = np.broadcast_to(np.array(FLAT[key], np.uint8), (h, w, 3)).copy()
+    return np.concatenate([f, np.full((h, w, 1), 255, np.uint8)], -1) if alpha else f
 
 
 class FlatClips:
@@ -44,7 +53,7 @@ class FlatClips:
         return tuple(FLAT)
 
     def frame(self, key, t):
-        return np.broadcast_to(np.array(FLAT[key], np.uint8), (H, W, 3)).copy()
+        return clip_frame(key, W, H)
 
     def check(self, key):
         pass
@@ -64,7 +73,7 @@ class Lockstep:
         self.prog.attach(self.pipe)
         self.out = self.pipe.get_by_name("out")
         self.src = [self.pipe.get_by_name(f"in{i}") for i in range(3)]
-        self.frames = [np.broadcast_to(np.array(FLAT[k] + (255,), np.uint8), (h, w, 4)).tobytes() for k in FLAT]
+        self.frames = [clip_frame(k, w, h, alpha=True).tobytes() for k in FLAT]
         self.n = 0
         self.pipe.set_state(Gst.State.PLAYING)
 
@@ -100,8 +109,12 @@ OFF = layer("grid", enabled=False)
 def scenes():
     out = []
     for src in vj_glbooth.PATTERNS + tuple(FLAT):
-        for fx in ("none", "monochrome", "invert", "mirror"):
+        for fx in ("none", "monochrome", "invert", "mirror", "fold"):
             out.append((f"{src}/{fx}", [layer(src, effect=fx), OFF, OFF], None, 0.))
+        # kaleidoscope: exact on clips; on patterns the CPU preview samples the nearest pixel of its own render while
+        # GL evaluates the pattern at the exact mapped point, so allow a pattern's change across one pixel
+        out.append((f"{src}/kaleidoscope", [layer(src, effect="kaleidoscope"), OFF, OFF], None, 0.,
+                    TOL if src.startswith("clip:") else ("mean", 5.0)))      # grain: noise at ~0.7 rad per pixel
     for mode in MODES:
         for op in (.5, 1.):
             out.append((f"blend {mode} {op}", [layer("rings"), layer("grain", mode, op), OFF], None, 0.))
@@ -113,7 +126,7 @@ def scenes():
                                    OFF], None, 0.))
         out.append((f"key {key} on clip", [layer("signal"), layer("clip:teal", key=key, threshold=.3), OFF], None, 0.))
     out.append(("dissolve 0.4", [layer("signal"), layer("grid", "screen", .45), OFF],
-                [layer("clip:grey"), layer("rings", "difference", .5, effect="mirror"), OFF], .4))
+                [layer("clip:ramp"), layer("rings", "difference", .5, effect="mirror"), OFF], .4))
     return out
 
 
@@ -134,14 +147,15 @@ def check_pixels():
     field = Booth(now=lambda: T).field
     ls = Lockstep(W, H, {k: i for i, k in enumerate(FLAT)}, field)
     try:
-        for name, a, b, x in scenes():
+        for name, a, b, x, *tol in scenes():
+            tol = tol[0] if tol else TOL
             ref, _ = cpu_frame(a, b, x)
             ls.prog.update(a, b, x, 1.0, T - T0)
             ls.render()
             got = ls.render()                       # the second frame after a structure change
             d = np.abs(got.astype(int) - ref.astype(int))
             worst, mean = int(d.max()), float(d.mean())
-            ok = worst <= TOL
+            ok = (mean <= tol[1]) if isinstance(tol, tuple) else worst <= tol
             print(f"  {'ok ' if ok else 'BAD'} {name:32s} max {worst:3d}  mean {mean:.3f}")
             if not ok:
                 failures.append(name)

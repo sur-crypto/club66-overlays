@@ -29,7 +29,7 @@ from pathlib import Path
 from . import vj_gl
 from .signal import PALETTES
 
-GL_EFFECTS = ("none", "monochrome", "invert", "mirror", "pixelate")
+GL_EFFECTS = ("none", "monochrome", "invert", "mirror", "pixelate", "fold", "kaleidoscope")
 PATTERNS = ("signal", "grid", "rings", "grain")
 SIZES = {"1280x720": (1280, 720), "1920x1080": (1920, 1080), "960x540": (960, 540), "640x360": (640, 360)}
 INPUT_TIMEOUT_NS = 1_000_000_000          # a clip pipeline that stops shows black after 1 s
@@ -86,7 +86,14 @@ float fw(vec2 p, float cx, float cy, float r) { float dx = (p.x - cx) * 1.78; fl
 """
 
 UV = {"mirror": "uv.x = 1.0 - uv.x;",
-      "pixelate": "uv = (floor(uv * vec2(40.0, 23.0)) + 0.5) / vec2(40.0, 23.0);"}   # vj_lab: 40 x 23 blocks
+      "pixelate": "uv = (floor(uv * vec2(40.0, 23.0)) + 0.5) / vec2(40.0, 23.0);",   # vj_lab: 40 x 23 blocks
+      # four-way mirror about the centre (the left and top halves, reflected), as vj_lab.effect 'fold'
+      "fold": "uv = 0.5 - abs(uv - 0.5);",
+      # six-slice kaleidoscope, mirrored wedges, as vj_lab.effect 'kaleidoscope' (and the vj_gl prototype's)
+      "kaleidoscope": ("float aspect = u_w / u_h; vec2 q = (uv - 0.5) * vec2(aspect, 1.0); float wd = 6.28318530718 / 6.0;"
+                       " float an = mod(atan(q.y, q.x), wd); an = min(an, wd - an);"
+                       " uv = length(q) * vec2(cos(an), sin(an)) / vec2(aspect, 1.0) + 0.5;"
+                       " uv = 1.0 - abs(1.0 - mod(uv, 2.0));")}
 COLOUR = {"monochrome": "c = vec3(dot(c, vec3(0.299, 0.587, 0.114)));",            # PIL 'L' (Rec.601)
           "invert": "c = 1.0 - c;"}
 KEY = {"luma": "float v = dot(c, vec3(0.2126, 0.7152, 0.0722));",

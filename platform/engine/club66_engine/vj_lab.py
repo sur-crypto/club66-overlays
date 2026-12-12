@@ -16,7 +16,8 @@ from .vj_compositor import MODES, Layer, composite, BeatClock, unit
 from .signal import Field, PALETTES, W, H
 
 SOURCES=("signal","grid","rings","grain")
-EFFECTS=("none","monochrome","invert","blur","mirror","pixelate")
+EFFECTS=("none","monochrome","invert","blur","mirror","pixelate","fold","kaleidoscope")
+KALEIDO_SEGMENTS=6
 Y,X=np.mgrid[0:H,0:W].astype(np.float32)
 X=X/W; Y=Y/H
 
@@ -52,8 +53,25 @@ def pattern(name,t,field):
     a=.5+.22*np.sin(X*125+Y*100+t*.17)+.12*np.cos(X*230-Y*170)
     return np.stack([a*.85,a*.9,a],axis=-1)
 
+def _kaleido_index(h,w,seg=KALEIDO_SEGMENTS):
+    """Pixel each output pixel samples (nearest): the GL booth's kaleidoscope (vj_glbooth.UV) at pixel centres."""
+    v,u=(np.mgrid[0:h,0:w]+.5)/np.array([h,w])[:,None,None]
+    aspect=w/h; px,py=(u-.5)*aspect,v-.5
+    wedge=2*np.pi/seg; a=np.mod(np.arctan2(py,px),wedge); a=np.minimum(a,wedge-a)
+    r=np.hypot(px,py); u2=r*np.cos(a)/aspect+.5; v2=r*np.sin(a)+.5
+    u2=1-np.abs(1-np.mod(u2,2)); v2=1-np.abs(1-np.mod(v2,2))
+    return (np.clip((v2*h).astype(int),0,h-1),np.clip((u2*w).astype(int),0,w-1))
+_KALEIDO={}
+
 def effect(frame,fx):
     if frame.dtype!=np.uint8: frame=np.rint(np.clip(frame,0,1)*255).astype(np.uint8)
+    if fx=="fold":           # four-way mirror about the centre: the left half and top half, reflected
+        h,w=frame.shape[:2]; left=frame[:,:w//2]; half=np.concatenate([left,left[:,::-1]],axis=1)
+        top=half[:h//2]; return np.concatenate([top,top[::-1]],axis=0)
+    if fx=="kaleidoscope":
+        h,w=frame.shape[:2]
+        if (h,w) not in _KALEIDO: _KALEIDO[(h,w)]=_kaleido_index(h,w)
+        return frame[_KALEIDO[(h,w)]]
     im=Image.fromarray(frame)
     if fx=="monochrome": im=ImageEnhance.Color(im).enhance(0)
     elif fx=="invert": return 255-frame
