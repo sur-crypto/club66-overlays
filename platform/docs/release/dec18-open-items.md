@@ -47,12 +47,11 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 | Fri 18 | Show-day go/no-go; going public on Twitch (`TWITCH_BANDWIDTH_TEST=0`) needs the Director's sign-off | Eron |
 
 ## Needs the Director
-- **Running order is empty of artists:** decide the `station:starting` slot (Fri 19:00–20:00, which overlaps
-  Hurricane Richard at 19:00), then place the 8 artists.
-- **Spend:** projected 56.33 USD against the 50 USD budget (6.33 over; the credit covers it). Accept or cut.
+- Done 12 Dec:
+  - running order filled with the 8 artists, 19:00–03:00, and Starting soon taken out (audit §39);
+  - 6.33 USD spend overrun accepted.
 - Download the seven loops (Drive → browser) on Saturday.
 - iPhone Safari check of club66.tv.
-- Fill the TWO YEARS running order (drag-and-drop, or confirm with "Place in the running order").
 - Approve the TWO YEARS graphics package in Event Studio.
 - Thursday: baseline or challenger per feature (red look, voice, GL booth).
 - Show-day go/no-go and going public on Twitch.

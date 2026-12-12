@@ -1176,3 +1176,24 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
 - Remaining plan: 24.03 USD.
 - **Projected total 56.33 USD, which is OVER the 50 USD budget by 6.33 USD.** The credit (288.64 USD) covers it.
 - Flagged to the Director, 12 Dec.
+
+**Running order filled** (12 Dec, 11:55 PT, Director: "this is from the slot programme issue … i keep repeating this"; spend overrun "accepted"):
+- Fresh backup `club66-20261212T1955Z.sql.gz`.
+- `station:starting` (Fri 19:00–20:00) cancelled, with history and staff activity, so the show opens with Hurricane Richard at 19:00.
+- The 8 confirmed artists were placed with the portal's own `place_music_slot`, the code the staff Confirm button runs. The dry run, rolled back, was clean before the commit.
+- No artist emails were sent.
+- Result, 60 min each, every slot matching its artist time:
+
+| PT | Artist | Source |
+|---|---|---|
+| Fri 19:00 | Hurricane Richard | `file:hurricane-richard` |
+| Fri 20:00 | If U Moustache | `file:if-u-moustache` |
+| Fri 21:00 | Jackie C | `file:jackie-c` |
+| Fri 22:00 | smpl. + Elmasan | `file:smpl-elmasan` |
+| Fri 23:00 | Principleasure | `file:principleasure` |
+| Sat 00:00 | PXCLB | `file:pxclb` |
+| Sat 01:00 | Rubnoise | `file:rubnoise` |
+| Sat 02:00 | MTHD | `file:mthd` |
+
+- These file names are what `load-sets.sh` loads on Tuesday.
+- The Director accepted the 6.33 USD overrun (credit covers it).
