@@ -1197,3 +1197,8 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
 
 - These file names are what `load-sets.sh` loads on Tuesday.
 - The Director accepted the 6.33 USD overrun (credit covers it).
+- **Starting soon added** (Director, 12 Dec, "30 minutes of starting soon at 6:30"):
+  - `station:starting`, Fri 18:30–19:00 PT, added the way the Programme page adds a slot;
+  - fresh backup `club66-20261212T2043Z.sql.gz` first;
+  - staff activity logged.
+  - The stream now goes live at 18:30. The sets run 19:00–03:00.
