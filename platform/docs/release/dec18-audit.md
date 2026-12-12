@@ -1057,3 +1057,60 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
   - `tools/stall_watch.py` polls `/state` and, on a stall, saves gdb C stacks and sends that signal.
 - **To decide:** whether the same two-line SIGUSR1 hook should go into the show engine as a Wednesday challenger item
   (diagnostics only, same gates).
+
+## 38. 8-hour soak on 231c666: NOT ACCEPTED (12 Dec): OS auto-updates restarted it, then the disk filled
+
+**Result:**
+- No 13/13.
+- Portal 02cfb24 **not deployed**: the Director's condition was "only if the soak is accepted".
+- Engine server parked by 09:45 PT on 12 Dec. The raw evidence is kept on its disk.
+
+**What happened** (server journal and soak files; all checks read-only):
+
+| Time (UTC, 12 Dec) | PT | Event |
+|---|---|---|
+| 23:37 (11 Dec) | 15:37 Fri | Soak starts: 480 minutes plus warm-up. |
+| 06:51:41 | 22:51 Fri | `apt-daily-upgrade` runs unattended-upgrades. |
+| 06:51:52–53 | 22:51 Fri | needrestart restarts `multipathd` and **the soak's own service** (`c66-soak-231c666`), at 7 h 14 m. |
+| 06:51:53 | 22:51 Fri | `run.sh` starts the whole soak again in the same folder. |
+| 13:55 | 05:55 Sat | The second run stops at 7 h 03 m: `OSError: [Errno 28] No space left on device`. The disk is at 100 % (96 GB). |
+| 13:55:56 | 05:55 Sat | `run.sh` restarts `club66-engine` as designed. It ran idle on a full disk until parked. |
+
+**Notes on the evidence:**
+- The first run's segments and `soak.json` were overwritten by the second run.
+- What survives on the engine disk:
+  - the first run's archive recording (15.5 GB);
+  - the second run's 8 segments, archive and engine log;
+  - a truncated `soak.json` whose last sample is at t = 25,380 s.
+- The `finish` step was not run:
+  - it found the job still running at 09:07 UTC;
+  - its analysis and archive steps would write to a full disk.
+- The disk filled because the new soak (43 GB) and the earlier soak's kept evidence (`/var/tmp/c66-soak`, 32 GB),
+  plus four sizing folders (10.6 GB), were all on the one disk.
+
+**Show-night risk (new, high):**
+- Ubuntu's daily upgrade timer fires between 06:00 and 07:00 UTC. That is **22:00–23:00 PT, inside the
+  19:00–03:00 show**.
+- needrestart is installed and restarts services automatically when run by unattended-upgrades.
+- If a library the engine uses is updated that night, it can restart `club66-engine` mid-show.
+- The portal server is assumed to be the same image (not yet checked).
+- Nothing was changed on either server; this needs the Director's go and Sophia's review.
+
+**Proposed (not done; needs authorization):**
+1. **Engine and portal servers, before Wednesday:**
+   - needrestart set to list only (`$nrconf{restart} = 'l'`);
+   - `apt-daily-upgrade.timer` disabled until after the show;
+   - security updates applied by hand in a planned window (Monday), then a check that the engine still passes.
+2. **Rehearsal tooling** (new tools ref, for Sophia's review):
+   - a preflight that fails if automatic upgrades or restarts are on;
+   - the soak refuses to start without room for a full run (about 2.1 GB/h of segments plus 2.1 GB/h of
+     archive, so at least 40 GB free);
+   - `run.sh` becomes one-shot: if the folder already holds a run, it exits instead of starting again;
+   - `finish` reports a disk-full or restarted run plainly.
+3. **Disk:** archive `/var/tmp/c66-soak` and `/var/tmp/c66-soak-231c666` to the evidence bucket, verify, then
+   delete them on the server (deletion is a separate authorized step).
+4. **Re-run the 8-hour soak on 231c666** after steps 1–3. That is about 9 engine hours.
+
+**Portal 02cfb24:**
+- It runs on the separate portal server and does not depend on the engine soak.
+- Whether to deploy it before the re-run is the Director's call; Sophia's conditions still apply.
