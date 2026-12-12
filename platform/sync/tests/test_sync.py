@@ -39,7 +39,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -2255,3 +2255,39 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     # Roles: a staff member without a programme role cannot preview or save.
     rows(pg, "INSERT INTO staff_member (email, roles) VALUES (%s, ARRAY['partnerships']) RETURNING email", STAFF)
     assert s.post(url + "/preview", data=form).status_code == 403
+
+
+def test_lineup_poster_fills_from_programme_tiers_and_becomes_the_flyer(lenv):
+    """Director, 12 Dec: a poster template modelled on TWO YEARS, filled from the programme, tiers set by staff."""
+    import io
+    from PIL import Image
+    from club66_sync.lineup_poster import tiers_from_text, kicker_text, _fits, _layout, MAX_T1
+    assert tiers_from_text("A\nB\n\n\nC\n  D  E \n") == [["A", "B"], ["C", "D E"]]
+    assert kicker_text("Two Years") == "CLUB66 — TWO YEARS." and kicker_text("Hi!") == "CLUB66 — HI!"
+    client, outbox, pg = lenv
+    for n, name in enumerate(["Second Act", "First Act"]):
+        signup(client, email=f"a{n}@example.com", name=name)
+        rows(pg, "UPDATE event_registration SET status='confirmed', verified_at=now(), slot_starts_at=now()+%s*interval '1 hour' "
+                 "WHERE stage_name=%s RETURNING 1", 30 - n, name)
+    s = staff_of(client, outbox)
+    page = s.get("/staff/events/2026-12-18").text
+    assert "Lineup poster" in page and "First Act\nSecond Act</textarea>" in page             # running order, one tier
+    im = Image.open(io.BytesIO(s.get("/staff/events/2026-12-18/poster.jpg").content))
+    assert im.size == (1080, 1350)
+    go = lambda **d: urllib.parse.unquote(s.post("/staff/events/2026-12-18/poster", data={"csrf": csrf(s, "/staff/events/2026-12-18"), **d},
+                                                 follow_redirects=False).headers["location"])
+    assert TestClient(client.app).post("/staff/events/2026-12-18/poster", data={"lineup": "X", "action": "flyer"},
+                                       follow_redirects=False).status_code == 303           # not signed in: nothing saved
+    assert "saved" in go(lineup="First Act\n\nSecond Act", action="save")
+    assert rows(pg, "SELECT poster_lineup FROM event WHERE slug='2026-12-18'")[0]["poster_lineup"] == "First Act\n\nSecond Act"
+    assert "at least one name" in go(lineup="\n\n", action="flyer")
+    assert "Flyer made" in go(lineup="First Act\n\nSecond Act", action="flyer")
+    r = rows(pg, "SELECT flyer_version, flyer_w, flyer_h FROM event WHERE slug='2026-12-18'")[0]
+    assert (r["flyer_version"], r["flyer_w"], r["flyer_h"]) == (1, 1080, 1350)
+    assert "reset" in go(action="reset") and rows(pg, "SELECT poster_lineup FROM event WHERE slug='2026-12-18'")[0]["poster_lineup"] is None
+    # Long names shrink together until they fit the title-safe width.
+    long = [["A VERY LONG HEADLINER NAME INDEED"], ["SUPPORT"]]
+    t1 = MAX_T1
+    while not _fits(long, t1):
+        t1 -= 2
+    assert t1 < MAX_T1 and _layout(long, t1)[0][0][1] == t1
