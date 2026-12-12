@@ -9,13 +9,14 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   - 8-hour soak NOT ACCEPTED (12 Dec, audit §38):
     - OS auto-updates restarted it at 7 h 14 m;
     - the re-run filled the disk at 7 h 03 m.
-  - Engine server parked. A re-run is needed.
+  - Re-run `soak-231c666-r2` started 19:03 UTC 12 Dec on n2-custom-10-40960; finish after 19:43 PT (audit §39).
   - Dry run 11 Dec: provisional PASS (Sophia).
 - **Portal update 02cfb24:**
   - Contents: drag-and-drop running order, staff format edit, slot assigned at confirmation, artist page follows
     the running order, optional email.
   - Approved by Sophia with conditions.
-  - Not deployed: the Director's condition was an accepted soak.
+  - Deployed 12 Dec, 11:30 PT, pinned; checks passed (audit §39). Portal OS updates are left pending (13), and the
+    freeze is intact.
 - **Wednesday challenger, built:**
   - red look (white small lines);
   - station voice (Cori);
@@ -46,10 +47,9 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 | Fri 18 | Show-day go/no-go; going public on Twitch (`TWITCH_BANDWIDTH_TEST=0`) needs the Director's sign-off | Eron |
 
 ## Needs the Director
-- **Show-night restart risk (audit §38):** go to turn off automatic upgrades and service restarts on the engine
-  and portal servers until after the show. Ubuntu's upgrade timer fires at 22:00–23:00 PT, mid-show.
-- Go to archive and then delete the old soak folders on the engine disk (75 GB), and to re-run the 8-hour soak.
-- Portal 02cfb24: deploy now (it does not depend on the engine), or wait for the soak re-run.
+- **Running order is empty of artists:** decide the `station:starting` slot (Fri 19:00–20:00, which overlaps
+  Hurricane Richard at 19:00), then place the 8 artists.
+- **Spend:** projected 56.33 USD against the 50 USD budget (6.33 over; the credit covers it). Accept or cut.
 - Download the seven loops (Drive → browser) on Saturday.
 - iPhone Safari check of club66.tv.
 - Fill the TWO YEARS running order (drag-and-drop, or confirm with "Place in the running order").
@@ -68,11 +68,7 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   - red name with white small lines.
 
 ## Engineering open (before the show)
-- **Soak re-run, after the Director's go:** follow audit §38 steps 1–4:
-  - rehearsal tooling: preflight for upgrades, a disk check, one-shot `run.sh` (a new tools ref for Sophia);
-  - fix the servers' update settings;
-  - free the disk;
-  - re-run 8.5 h.
+- **After the show:** `rehearsal.sh thaw-updates` on both servers, then apply the pending updates.
 - **Smart VJ (challenger):**
   - Status: development merge on HOLD; production BLOCKED.
   - Still to do: Monday capacity and stall capture, offset calibration on show hardware, clip manifest,

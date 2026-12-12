@@ -1114,3 +1114,65 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
 **Portal 02cfb24:**
 - It runs on the separate portal server and does not depend on the engine soak.
 - Whether to deploy it before the re-run is the Director's call; Sophia's conditions still apply.
+
+## 39. 12 Dec: update freeze, soak re-run started, portal 02cfb24 deployed
+
+**Authorization.**
+- Director: "you can do them now" (§38 steps 1–4) and "portal redeploy with sophia ok".
+- Sophia, 12 Dec fast-track:
+  - (a) re-run procedure APPROVED (conditional), and it counts toward 13/13;
+  - (b) portal 02cfb24 APPROVED for an immediate, portal-only deploy.
+
+**1. Update freeze** (tools ref c784c89, `rc/231c666-tools-c784c89`):
+- `freeze-updates` ran at 18:31 UTC on both servers.
+- Both report `frozen`: needrestart list-only, periodic apt 0, both apt timers disabled.
+
+**2. Evidence and disk:**
+- `c66-soak`: the bucket copy equals the server copy (34,263,146,225 bytes), so the server copy was deleted.
+- `c66-soak-231c666`: archived, 24/24 files verified by size and MD5, then deleted on the server. The disk went from 100 % to 32 GB free, then to about 75 GB free.
+
+**3. Engine OS updates** were applied by hand (needrestart list-only), then the server was rebooted:
+- kernel 7.0.0-1021-gcp;
+- engine active, 29.9 fps, revision 231c666, fade 600 ms, delay 15 s.
+
+**4. Soak re-run `soak-231c666-r2`:**
+- Started 19:03:54 UTC on **n2-custom-10-40960**; `finish` is due after 03:43 UTC (19:43 PT).
+- Machine-type note for Sophia:
+  - My fast-track message said n2-standard-8. That was wrong.
+  - The re-run uses the same n2-custom-10-40960 as the sizing run and the 231c666 soak; this is the intended show-night machine.
+  - CPU and RSS headroom will be read from this run's samples.
+
+**5. Portal 02cfb24 deployed** (19:29–19:30 UTC):
+- Previous revision: 231c666 (fetchable rollback target).
+- Fresh backup `club66-20261212T1929Z.sql.gz`, 235,262 bytes, integrity ok.
+- Running revision 02cfb242f57b62457d63cc76277f738b8a910776; health ok; service active; migrations up to date.
+- **OS updates left unapplied, as required:**
+  - the install script's `apt-get install` was held to installed versions with `APT::Get::Upgrade "false"` for the deploy only;
+  - package list before and after the deploy: **0 differences**;
+  - 13 upgrades still pending;
+  - freeze unchanged.
+
+**Post-deploy checks (read-only):**
+- `POST /staff/programme/running-order` without a session returns 303 to the staff login, so the route is present and gated.
+- Drag-and-drop row template and handler present; preview template present.
+- Mismatch flag present in the staff page; `follow_running_order` is wired (programme.py).
+- Staff activity log: 34 rows, readable.
+
+**Finding: the TWO YEARS running order holds no artist slots.**
+- The music lane has one planned slot: `station:starting`, Fri 19:00–20:00.
+- All 8 confirmed artists have artist times from 19:00 to 02:00, but none has a slot.
+- This is what the Director has been seeing on the staff page.
+- Placing Hurricane Richard at 19:00 would be refused, because it overlaps the starting slot.
+- Needs the Director:
+  - what to do with the starting slot;
+  - then the 8 placements (Confirm with "Place in the running order").
+
+**Spend** (`rehearsal.sh spend`, list prices; Billing is authoritative):
+- Spent so far: 32.30 USD:
+  - n2-custom-10-40960, 37.73 h: 19.24 USD;
+  - n2-standard-8, 3.70 h: 1.44 USD;
+  - disk: 0.68 USD;
+  - egress upper bound: 10.94 USD.
+- Remaining plan: 24.03 USD.
+- **Projected total 56.33 USD, which is OVER the 50 USD budget by 6.33 USD.** The credit (288.64 USD) covers it.
+- Flagged to the Director, 12 Dec.
