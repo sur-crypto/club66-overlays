@@ -25,17 +25,19 @@ def defaults():
             {"source":"grid","mode":"screen","opacity":.45,"enabled":True,"key":"none","threshold":.35,"softness":.12,"effect":"none","speed":1},
             {"source":"rings","mode":"difference","opacity":.25,"enabled":False,"key":"none","threshold":.35,"softness":.12,"effect":"none","speed":1}]
 
-def validate_scene(raw, sources=SOURCES):
+def validate_scene(raw, sources=SOURCES, effects=EFFECTS, fixed_clip_speed=False):
     if not isinstance(raw,list) or len(raw)!=3: raise ValueError("three layers required")
     out=[]
     for l in raw:
         if not isinstance(l,dict): raise ValueError("layer object required")
-        if l.get("source") not in sources or l.get("mode") not in MODES or l.get("effect") not in EFFECTS or l.get("key") not in ("none","luma","green"):
+        if l.get("source") not in sources or l.get("mode") not in MODES or l.get("effect") not in effects or l.get("key") not in ("none","luma","green"):
             raise ValueError("invalid layer selection")
         out.append({"source":l["source"],"mode":l["mode"],"opacity":unit(l["opacity"]),
                     "enabled":bool(l["enabled"]),"key":l["key"],"effect":l["effect"],
                     "threshold":unit(l.get("threshold",.35)),"softness":unit(l.get("softness",.12)),
                     "speed":2*unit(float(l.get("speed",1))/2)})
+        if fixed_clip_speed and out[-1]["source"].startswith("clip:") and out[-1]["speed"]!=1:
+            raise ValueError("clips play at 1x in the GL booth")
     return out
 
 def pattern(name,t,field):
@@ -66,6 +68,7 @@ class Booth:
         self.started=now(); self.preview=defaults(); self.programme=copy.deepcopy(self.preview)
         self.pending=None; self.fade=None; self.scenes={}; self.field=Field("pacific_dusk")
         self.black=False; self.clips=clips; self.sources=SOURCES+(() if clips is None else clips.names())
+        self.effects=EFFECTS; self.fixed_clip_speed=False      # the GL booth narrows these (vj_glbooth)
     def tick(self):
         now=self.now()
         if self.fade and now>=self.fade[0]+self.fade[1]:
@@ -77,7 +80,7 @@ class Booth:
     def command(self,d):
         with self.lock:
             self.tick(); op=d.get("op"); t=self.now()
-            if op=="edit": self.preview=validate_scene(d["layers"],self.sources)
+            if op=="edit": self.preview=validate_scene(d["layers"],self.sources,self.effects,self.fixed_clip_speed)
             elif op=="take":
                 if self.black: raise ValueError("reset black first")
                 if self.fade: raise ValueError("transition in progress")
@@ -115,7 +118,7 @@ class Booth:
                     "preview":copy.deepcopy(self.preview),"programme":copy.deepcopy(self.programme),
                     "pending_s":round(max(0,self.pending[0]-self.now()),2) if self.pending else None,
                     "fade_s":round(max(0,self.fade[0]+self.fade[1]-self.now()),2) if self.fade else None,
-                    "black":self.black,"scenes":list(self.scenes),"modes":MODES,"sources":self.sources,"effects":EFFECTS}
+                    "black":self.black,"scenes":list(self.scenes),"modes":MODES,"sources":self.sources,"effects":self.effects}
     def source_frame(self,name,t):
         if name.startswith("clip:"): return self.clips.frame(name,t)
         return pattern(name,t,self.field)

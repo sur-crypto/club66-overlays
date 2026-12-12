@@ -217,6 +217,8 @@ def engine_smoke():
         env={**os.environ,"CLUB66_OPERATOR_TOKEN":token}
         for key in ("CLUB66_OUTPUT_2","CLUB66_OUTPUT_3","CLUB66_PORTAL_URL","CLUB66_DESTINATION_ID","CLUB66_ARCHIVE_DIR","CLUB66_VISUALS"):env.pop(key,None)
         cmd=[sys.executable,"-m","club66_engine.playout","--smart-vj","--smart-vj-library",str(manifest),"--smart-vj-clip","fixture","--output",str(output),"--assets","","--state-dir","","--file",f"pulse={wav}","--file",f"pulse126={wav2}","--port",str(port),"--preset","ultrafast","--video-kbps","1500","--delay-seconds","0"]
+        gl=os.environ.get("C66_VJ_GL")     # e.g. 640x360: the same test with the GL renderer (vj_glbooth)
+        if gl:cmd+=["--smart-vj-gl",gl]
         def get(path="/state"):
             with urllib.request.urlopen(url+path,timeout=4) as r:return json.load(r)
         def post(path,body,auth=True):
@@ -237,7 +239,8 @@ def engine_smoke():
                     if pred(last):return last
                 except (OSError,ValueError):pass
                 time.sleep(.25)
-            raise AssertionError("state condition timed out: "+str(last)[:1600])
+            vj={k:(last or {}).get("smart_vj",{}).get(k) for k in ("ready","black","render_error","renderer","programme_credits","clock_warning")} if last and last.get("smart_vj") else None
+            raise AssertionError("state condition timed out: "+str(vj)+" "+str(last)[:1600])
         with log.open("w") as fh:
             proc=subprocess.Popen(cmd,env=env,stdout=fh,stderr=subprocess.STDOUT)
             try:
@@ -264,6 +267,33 @@ def engine_smoke():
                 after=await_state(lambda s:s["smart_vj"]["programme"][0]["source"]=="rings" and s["smart_vj"]["fade_s"] is None,5)
                 assert after["engine"]["audio_bus"]=="file:pulse"
                 assert after["programme"]["frames"]>initial["programme"]["frames"]
+                if gl:
+                    r=await_state(lambda s:s["smart_vj"]["renderer"]["fps"]>=25 and all(
+                        a is not None and a<1 for a in s["smart_vj"]["renderer"]["clips"].values()),10)["smart_vj"]["renderer"]
+                    assert r["kind"]=="gl" and r["size"]==[int(v) for v in gl.split("x")] and r["shader_error"] is None,r
+                    print("GL_RENDERER",json.dumps(r),flush=True)
+                    # A strobe made of instant takes (dark <-> bright, about 8 a second) must trip the flash gate on
+                    # the GL frames: the frame is withheld, the fault latches and the engine leaves the booth.
+                    st=get()["smart_vj"];rev=st["revision"]
+                    dark=[{**l,"enabled":False} for l in st["preview"]]
+                    bright=[{**dark[0],"source":"grid","enabled":True,"opacity":1,"mode":"normal","effect":"none","key":"none"}]+dark[1:]
+                    refused=None
+                    for i in range(24):
+                        for body in ({"op":"edit","layers":bright if i%2 else dark},{"op":"take","beats":0,"fade":0}):
+                            code,res=post("/vj/command",{**body,"request_id":uuid.uuid4().hex,"session":st["session"],"expected_revision":rev})
+                            rev=res["revision_after"]
+                            if code!=200:refused=res["error"];break
+                        if refused:break
+                        time.sleep(.06)
+                    tripped=await_state(lambda s:"Flash gate" in (s["smart_vj"]["render_error"] or "") and
+                        s["engine"]["video_bus"]!="visual:booth" and s["smart_vj"]["black"],5)
+                    assert tripped["engine"]["audio_bus"]=="file:pulse"
+                    # The engine's own output gate may also trip a moment later: the booth passed up to 3 flashes,
+                    # and the cut to safe picture is one more change in the finished programme. Let it land first.
+                    time.sleep(3)
+                    out=get()["smart_vj"]["output_flash"]["trips_recent"]
+                    print("GL_FLASH_GATE_TRIP",json.dumps({"error":tripped["smart_vj"]["render_error"],"refused_take":refused,
+                          "video":tripped["engine"]["video_bus"],"output_gate_also":[t["reason"] for t in out]}),flush=True)
                 assert post("/command",{"op":"kill_source","source":"visual:booth"})[0]==200
                 killed=await_state(lambda s:s["smart_vj"]["black"] and s["engine"]["video_bus"]!="visual:booth")
                 assert killed["engine"]["audio_bus"]=="file:pulse"
@@ -280,7 +310,7 @@ def engine_smoke():
                     abs(s["smart_vj"]["live_beat"]["bpm"]-126)<3,16)
                 assert reacquired["engine"]["video_bus"]!="visual:booth"
                 print("PCM_SWITCH_REACQUIRED",json.dumps(reacquired["smart_vj"]["live_beat"]),flush=True)
-                layers=reacquired["smart_vj"]["preview"];layers[0]["source"]="clip:fixture"
+                layers=reacquired["smart_vj"]["preview"];layers[0].update(source="clip:fixture",enabled=True,opacity=1)
                 assert post("/vj/command",{"op":"edit","layers":layers})[0]==200
                 assert post("/vj/command",{"op":"take","beats":0})[0]==200
                 ready=await_state(lambda s:s["smart_vj"]["ready"] and

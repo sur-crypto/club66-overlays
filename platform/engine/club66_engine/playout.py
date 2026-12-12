@@ -369,11 +369,13 @@ class BoothSource(Source):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self.pipeline_lock=threading.RLock()
+        self.appsrc=True        # False when the GL renderer (vj_glbooth) draws the booth: no appsrc in the pipeline
 
     def start(self,target=None):
         with self.pipeline_lock:
             self.last_video=0.0
             super().start(target)
+            if not self.appsrc: return
             # Bound the nonblocking appsrc's internal queue, as well as the downstream queue.
             src=self.pipeline.get_by_name("src")
             src.set_property("max-buffers",2)
@@ -1264,7 +1266,7 @@ class Worker:
                  destination_id: str = "unknown", reconnect_attempts: int = 10,
                  portal_url: str | None = None, link_token: str | None = None, delay_s: float = 0.0,
                  archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256,
-                 extra_outputs: list[tuple[str, str, str]] = (), vj_clips=None):
+                 extra_outputs: list[tuple[str, str, str]] = (), vj_clips=None, vj_gl=None):
         self.vj = None
         smart_vj = any(s.sid == SMART_VJ for s in sources)
         if vj_clips is not None and (not smart_vj or archive_dir):
@@ -1362,7 +1364,7 @@ class Worker:
         if smart_vj:
             from .vj_bridge import Bridge
             self._vj_grids = {}
-            self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid)
+            self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid, gl=vj_gl)
             self.programme.on_audio_transition = self.vj.reset_audio
             threading.Thread(target=self._load_vj_grids, name="vj-grids", daemon=True).start()
             from .vj_flash import FlashGate
@@ -3157,6 +3159,9 @@ def main(argv=None):
     p.add_argument("--smart-vj", action="store_true", help="experimental Visual Booth, private local recording only")
     p.add_argument("--smart-vj-library", help="dedicated approved local compositing manifest, private staging only")
     p.add_argument("--smart-vj-clip", action="append", default=[], help="explicit eligible asset ID, up to three")
+    p.add_argument("--smart-vj-gl", metavar="WxH", default=None,
+                   help="Smart VJ: render the booth's programme picture in GL at 1280x720 or 1920x1080 (also 960x540, "
+                        "640x360) instead of the 320x180 CPU render; staging only")
     p.add_argument("--smart-vj-grid-offset-ms", type=float, default=None,
                    help="Smart VJ: shift beat-grid takes by this many ms (negative = earlier); default -118, "
                         "measured with tools/vj_grid_engine_check.py")
@@ -3218,6 +3223,15 @@ def main(argv=None):
         p.error("--smart-vj-library and --smart-vj-clip require each other and --smart-vj")
     if args.smart_vj_clip and args.archive_dir:
         p.error("Smart VJ clip composition requires local recording without a separate archive")
+    if args.smart_vj_gl and not args.smart_vj:
+        p.error("--smart-vj-gl requires --smart-vj")
+    if args.smart_vj_gl:
+        from .vj_glbooth import SIZES
+        if args.smart_vj_gl not in SIZES:
+            p.error("--smart-vj-gl must be one of " + ", ".join(SIZES))
+        # Software GL with no window (Mesa llvmpipe; no GPU on the engine hosts). Read when GL first starts.
+        for k, v in {"GST_GL_PLATFORM": "egl", "GST_GL_WINDOW": "surfaceless", "LIBGL_ALWAYS_SOFTWARE": "1"}.items():
+            os.environ.setdefault(k, v)
     token = os.environ.get("CLUB66_OPERATOR_TOKEN")
     if not token:
         raise SystemExit("set CLUB66_OPERATOR_TOKEN")
@@ -3273,6 +3287,17 @@ def main(argv=None):
                 json.dump({"mode":"private recording only","selected_clips":vj_clips.credit_records},stream,indent=2)
         except (ValueError,RuntimeError,OSError,KeyError,TypeError) as e:
             p.error("Smart VJ staging clips refused: "+str(e))
+    vj_gl=None
+    if args.smart_vj_gl:
+        from .vj_glbooth import GLRenderer
+        vj_gl=GLRenderer(args.smart_vj_gl,vj_clips)
+        booth=next(s for s in sources if s.sid==SMART_VJ)
+        booth.description=vj_gl.description(_sinks(SMART_VJ)[0]);booth.appsrc=False
+        booth.label=f"Visual Booth (staging, GL {vj_gl.width}x{vj_gl.height})"
+        for sid,desc in vj_gl.clip_pipelines():
+            helper=Source(sid,desc,"vjclip","Visual Booth clip",loop_file=True)
+            helper.has_audio=False
+            vj_gl.helpers.append(helper)
     Worker.FROZEN_S, Worker.DEAD_AIR_S = args.frozen_seconds, args.dead_air_seconds
     if args.smart_vj and args.smart_vj_grid_offset_ms is not None:
         if not -500 <= args.smart_vj_grid_offset_ms <= 500:
@@ -3305,7 +3330,7 @@ def main(argv=None):
            reconnect_attempts=args.reconnect_attempts, portal_url=args.portal_url,
            link_token=os.environ.get("CLUB66_LINK_TOKEN"), delay_s=max(0.0, args.delay_seconds),
            archive_dir=Path(args.archive_dir) if args.archive_dir else None,
-           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps, extra_outputs=extra_outputs(args.extra_output_label), vj_clips=vj_clips).run(args.port)
+           video_kbps=args.video_kbps, audio_kbps=args.audio_kbps, extra_outputs=extra_outputs(args.extra_output_label), vj_clips=vj_clips, vj_gl=vj_gl).run(args.port)
 
 
 def extra_outputs(labels=()) -> list[tuple[str, str, str]]:

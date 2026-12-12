@@ -212,8 +212,9 @@ class EngineBooth(Booth):
                 self.fade=None;self.black=True
 
 class Bridge:
-    def __init__(self,source,programme,clips=None,grid_for=None):
+    def __init__(self,source,programme,clips=None,grid_for=None,gl=None):
         self.source=source;self.programme=programme
+        self.gl=gl                  # vj_glbooth.GLRenderer: the programme picture is rendered in GL (staging, opt-in)
         self.grid_for=grid_for      # bus -> GridClock or None (analysed grid of a prerecorded set)
         self.flash=FlashGate(fps=FPS)   # every composite frame is checked before it is sent; no override
         self.on_reset=None              # set by the engine: an operator's explicit Reset black also clears its alert
@@ -237,6 +238,15 @@ class Bridge:
         self._sink=programme.pipeline.get_by_name("vj_pcm")
         if self._sink is None: raise RuntimeError("missing booth PCM tap")
         self._sink.connect("new-sample",self.sample)
+        self._flash_lock=threading.Lock()
+        if gl is not None:
+            from .vj_glbooth import GL_EFFECTS
+            self.booth.effects=GL_EFFECTS;self.booth.fixed_clip_speed=True
+            for layers in (self.booth.preview,self.booth.programme):
+                for l in layers:
+                    if l["effect"] not in GL_EFFECTS:l["effect"]="none"
+            gl.program.field=self.booth.field
+            source.after_start=self._gl_attach
 
     def reset_audio(self,bus,phase="switched"):
         """Called at the actual audio selector transition, not the requested bus.
@@ -319,7 +329,7 @@ class Bridge:
                     self.error=None
                     self._fault_generation+=1
                     self._last_render=None
-                self.flash.reset()
+                with self._flash_lock: self.flash.reset()
                 if self.on_reset: self.on_reset()
                 return result
         if d.get("op")=="black":
@@ -347,7 +357,7 @@ class Bridge:
                 pipe=self.source.pipeline
                 if pipe is None or self.source.stopped: return
             frame=self.booth.frame("programme")
-            unsafe=self.flash.check(frame)
+            with self._flash_lock: unsafe=self.flash.check(frame)
             if unsafe:
                 raise RuntimeError("Flash gate: "+unsafe+"; frame withheld")
             with self.source.pipeline_lock:
@@ -360,6 +370,61 @@ class Bridge:
                     if flow!=Gst.FlowReturn.OK:
                         raise RuntimeError("appsrc flow: "+str(flow))
                     self._last_render=time.monotonic()
+        except Exception as e:
+            self.latch_fault(type(e).__name__+": "+str(e)[:100])
+            self.booth.invalidate("Render fault",black=True)
+
+    # -- GL renderer (vj_glbooth): the shader follows the booth's scene; every frame is checked before it is sent
+    def _gl_attach(self,pipeline):
+        from gi.repository import Gst
+        self.gl.program.attach(pipeline)
+        vtap=pipeline.get_by_name("vtap")
+        if vtap is None: raise RuntimeError("missing vtap")
+        vtap.get_static_pad("sink").add_probe(Gst.PadProbeType.BUFFER,self._gl_frame)
+
+    def _gl_frame(self,pad,info):
+        """Streaming thread. Withhold every frame while a fault is latched; otherwise the frame passes the flash gate
+        first. Never takes the booth's scene lock: the sync thread turns a latched fault into booth black."""
+        from gi.repository import Gst
+        with self._fault_lock:
+            if self.error or self.stop_event.is_set(): return Gst.PadProbeReturn.DROP
+        buf=info.get_buffer();w,h=self.gl.width,self.gl.height
+        ok,m=buf.map(Gst.MapFlags.READ)
+        if not ok:
+            self.latch_fault("GL frame could not be read");return Gst.PadProbeReturn.DROP
+        try:
+            a=np.frombuffer(m.data,np.uint8)
+            if a.size!=w*h*4:
+                self.latch_fault("GL frame size");return Gst.PadProbeReturn.DROP
+            with self._flash_lock: unsafe=self.flash.check(a.reshape(h,w,4))
+        finally:
+            buf.unmap(m)
+        if unsafe:
+            self.latch_fault("Flash gate: "+unsafe+"; frame withheld");return Gst.PadProbeReturn.DROP
+        now=time.monotonic()
+        with self._fault_lock:
+            if self.error: return Gst.PadProbeReturn.DROP
+            self._last_render=now
+        self.gl.counted(now)
+        return Gst.PadProbeReturn.OK
+
+    def gl_sync(self):
+        """Render thread, 30 times a second: hand the booth's programme (and dissolve) to the shader."""
+        try:
+            with self.booth.lock:
+                self.booth.tick();now=self.booth.now();t=now-self.booth.started
+                with self._fault_lock: err=self.error
+                if err and not self.booth.black: self.booth.invalidate("Render fault",black=True)
+                black=self.booth.black or bool(err)
+                a=copy.deepcopy(self.booth.programme);b=None;x=0.
+                if self.booth.fade and not black:
+                    at,duration,previous=self.booth.fade
+                    b,a,x=a,copy.deepcopy(previous),max(0.,min(1.,(now-at)/duration))
+            if not black and self.booth.clips is not None:
+                for key in {l["source"] for l in a+(b or []) if l["enabled"] and l["source"].startswith("clip:")}:
+                    self.booth.clips.check(key)          # revoked, changed or expired: fault, as in the CPU path
+            self.gl.program.update(a,b,x,0. if black else 1.,t)
+            if self.gl.program.error: raise RuntimeError(self.gl.program.error)
         except Exception as e:
             self.latch_fault(type(e).__name__+": "+str(e)[:100])
             self.booth.invalidate("Render fault",black=True)
@@ -378,12 +443,14 @@ class Bridge:
         from gi.repository import Gst
         while not self.stop_event.is_set():
             t=time.monotonic()
-            self.render_once(Gst)
+            if self.gl is None: self.render_once(Gst)
+            else: self.gl_sync()
             self.render_ms=.95*self.render_ms+.05*(time.monotonic()-t)*1000
             self.stop_event.wait(max(0,1/FPS-(time.monotonic()-t)))
 
     def start(self):
         if self.threads:return
+        for h in (self.gl.helpers if self.gl else ()): h.start()
         for target in (self.analyse,self.render):
             th=threading.Thread(target=target,daemon=True,name="c66-vj-"+target.__name__)
             self.threads.append(th);th.start()
@@ -392,6 +459,7 @@ class Bridge:
         self.stop_event.set()
         self.invalidate("Engine stopped")
         for th in self.threads:th.join(timeout=1)
+        for h in (self.gl.helpers if self.gl else ()): h.stop()
 
     def execute(self,d,allowed=lambda op:None):
         """Authenticated handler holds Worker.lock. Compare-and-swap + bounded replay
@@ -441,7 +509,8 @@ class Bridge:
         with self.booth.lock,self._fault_lock:
             st=self.booth.status()
             st["render_ms"]=round(self.render_ms,2);st["render_error"]=self.error
-            st["flash_gate"]=self.flash.status()
+            with self._flash_lock: st["flash_gate"]=self.flash.status()
+            st["renderer"]=(self.gl.status(time.monotonic()) if self.gl else {"kind":"cpu","size":[320,180]})
             st["black"]=bool(st["black"] or self.error)
             st["session"]=self._session;st["revision"]=self._revision
             st["ready"]=self.ready(time.monotonic()) if hasattr(self.source,"last_video") else False
@@ -449,6 +518,10 @@ class Bridge:
 
     def jpeg(self,which):
         # Never queue HTTP render work behind another render or the real-time renderer.
+        if self.gl is not None and which=="programme":
+            # The GL programme picture is the booth source's own thumbnail (what actually left the shader).
+            with self._fault_lock: err=self.error
+            return None if err else self.source.thumb
         if not self._jpeg_gate.acquire(blocking=False): return None
         try:
             try:frame=self.booth.frame(which)

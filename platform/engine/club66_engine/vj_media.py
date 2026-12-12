@@ -87,6 +87,10 @@ class ClipBank:
             raise ValueError("staging manifest changed during initialization")
     def names(self):
         return tuple(self.frames)
+    def path(self,key):
+        """Local file of a loaded clip (the GL booth decodes it itself, at the render size)."""
+        if key not in self.frames: raise KeyError(key)
+        return self.library.assets[key.removeprefix("clip:")].path
     @staticmethod
     def _fingerprint(path):
         st=path.stat()
