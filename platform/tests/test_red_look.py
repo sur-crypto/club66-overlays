@@ -34,16 +34,18 @@ def test_red_cards_are_poster_red_on_the_fixed_canvas():
     assert "red" in STYLES and CARD_RED == RED
     cards = (render_card("Hurricane Richard", "Two Years · Live from Los Angeles", ASSETS / "logo.png", style="red", visual="Lumen"),
              render_card("Jackie C", "21:40 PT", ASSETS / "logo.png", label="Next set", style="red"))
-    for img in cards:          # the name in the poster red; the small lines in white (Director, 11 Dec: legibility)
+    others = (render_upnext("Jackie C", "21:40 PT · in 12 min", "red"),
+              render_credit_refined("In partnership with", "+s", "surdam.us", "red"))
+    # Every red-look graphic: the name in the poster red, the small lines in white (Director, 11 Dec: legibility;
+    # the up next and partner credit followed on 11 Dec evening, found while checking the real lineup).
+    for img, share in zip(cards + others, (0.5, 0.5, 0.5, 0.1)):    # the credit's name is the short mark "+s"
         white = [p for p in img.getdata() if p[3] > 240 and min(p[:3]) > 230]
         assert white, "the small lines are not white"
-        assert _red_share(img) > 0.5, "the name is not red"
-    for img in cards + (render_upnext("Jackie C", "21:40 PT · in 12 min", "red"),
-                        render_credit_refined("In partnership with", "+s", "surdam.us", "red")):
+        assert _red_share(img) > share, "the name is not red"
+    for img in cards + others:
         assert img.size == (CANVAS_W, CANVAS_H) and img.mode == "RGBA"
-        if img not in cards:
-            assert _red_share(img) > 0.95, "the type is not red"
-        top = Counter(p[:3] for p in img.getdata() if p[3] == 255 and p[0] > 150).most_common(1)[0][0]
+        top = Counter(p[:3] for p in img.getdata()                  # the red that is used is the poster's own red
+                      if p[3] == 255 and p[0] > 150 and p[1] < 0.25 * p[0]).most_common(1)[0][0]
         assert all(abs(c - r) <= 2 for c, r in zip(top, RED)), top                           # the poster's own red
         a = img.getchannel("A")
         assert max(a.getpixel((x, 0)) for x in range(0, CANVAS_W, 7)) <= 3        # no straight cut at the top
@@ -212,3 +214,23 @@ def test_red_for_the_last_sets_with_a_short_running_order_and_bad_values(tmp_pat
     w.set_peak(0)
     w._peak_tick(start + 10)
     assert w.card_style == "dark" and _state(w)["look"]["peak"]["from"] is None
+
+
+def test_two_years_lineup_stays_title_safe_in_the_red_look():
+    """The real TWO YEARS names (poster, 11 Dec), including the two-artist entry, inside the 90% title-safe area of
+    the 1920x1080 frame: now playing at the bottom left, up next at the bottom right (the engine's placements)."""
+    pytest.importorskip("PIL")
+    from club66_engine.cards import CANVAS_H, CANVAS_W, render_card, render_upnext
+    names = ["PRINCIPLEASURE", "RUBNOISE", "PXCLB", "SMPL. + ELMASAN", "MTHD", "JACKIE C", "IF U MOUSTACHE",
+             "HURRICANE RICHARD"]
+    for n in names:
+        for img, (ox, oy) in ((render_card(n, "TWO YEARS · club66.tv", ASSETS / "logo.png", style="red"), (0, 1080 - CANVAS_H)),
+                              (render_upnext(n, "21:30 PT", "red"), (1920 - CANVAS_W, 1080 - CANVAS_H))):
+            px = img.load()
+            xs = [x for x in range(0, CANVAS_W, 2) for y in range(0, CANVAS_H, 3)
+                  if px[x, y][3] > 200 and max(px[x, y][:3]) > 150]             # the type, not the halo
+            ys = [y for x in range(0, CANVAS_W, 2) for y in range(0, CANVAS_H, 3)
+                  if px[x, y][3] > 200 and max(px[x, y][:3]) > 150]
+            assert xs, n
+            assert 96 <= min(xs) + ox and max(xs) + ox <= 1824, (n, min(xs) + ox, max(xs) + ox)
+            assert 54 <= min(ys) + oy and max(ys) + oy <= 1026, (n, min(ys) + oy, max(ys) + oy)

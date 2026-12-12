@@ -393,10 +393,10 @@ def render_upnext(name: str, when: str, style: str = "") -> Image.Image:
         name_px *= 900 / (_tracked_width(name, nf, tr) / S)
         nf = _display(weight, name_px) if red else _font(weight, name_px)
         tr = -0.015 * name_px if red else 0.0
-    if red:   # the poster's type throughout: heavy, tight, one colour, no rule
-        rows = [("UP NEXT", _font("Bold", 22), 22, -0.4, (*ink, 255), 10), (name, nf, name_px, tr, (*ink, 255), 10)]
+    if red:   # the poster's type: heavy, tight, no rule; the name red, the small lines white (Director, 11 Dec)
+        rows = [("UP NEXT", _font("Bold", 22), 22, -0.4, (*WHITE, 255), 10), (name, nf, name_px, tr, (*ink, 255), 10)]
         if when:
-            rows.append((when.upper(), _font("Bold", 26), 26, -0.4, (*ink, 255), 0))
+            rows.append((when.upper(), _font("Bold", 26), 26, -0.4, (*WHITE, 255), 0))
     else:
         rows = [("UP NEXT", _mono(18), 18, 4.5, (*ink, 200), 14), (name, nf, name_px, 0.0, (*ink, 255), 12)]
         if when:
@@ -426,10 +426,11 @@ def render_credit_refined(disclosure: str, name: str, url: str = "", style: str 
     ink = RED if red else WHITE
     # Red look: its heavy type for the disclosure and address; the brand's name keeps its own lettering either way.
     kick, addr = ((_font("Bold", 19), 19, -0.3), (_font("Bold", 21), 21, -0.3)) if red else ((_mono(17), 17, 4.2), (_mono(20), 20, 1.6))
-    rows = [((disclosure or "Partner").strip().upper(), *kick, (*ink, 255 if red else 200), 10),
+    small = WHITE                                    # red look: the small lines white, the name red (Director, 11 Dec)
+    rows = [((disclosure or "Partner").strip().upper(), *kick, (*small, 255 if red else 200), 10),
             (name.strip(), _font("Regular", 46), 46, 1.0, (*ink, 255), 8 if url else 0)]   # brand's own lettering
     if url:
-        rows.append((url.strip().lower(), *addr, (*ink, 255 if red else 200), 0))
+        rows.append((url.strip().lower(), *addr, (*small, 255 if red else 200), 0))
     text_h = sum(sz + g for _, _, sz, _, _, g in rows)
     right, y0 = CANVAS_W - 16, 16                       # the layer itself sits 80 px from the right, 48 from the top
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
