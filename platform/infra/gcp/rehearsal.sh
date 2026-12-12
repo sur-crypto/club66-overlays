@@ -26,13 +26,18 @@
 #   archive <dir>     screen, upload and verify one evidence directory on the engine server
 #   spend             spend since authorization (audit log x list prices) and the projection against the budget
 #   status, park (stop the engine server), rollback (redeploy the recorded previous revisions)
+#   freeze-updates    no automatic package upgrades or service restarts on either server until after the show
+#                     (audit 38); every job refuses to start until this holds; thaw-updates after the show
+#   SOAK_RUN=2 go     a re-run of the soak on the same candidate, in its own folder and archive path
 #
 # Nothing here transmits publicly: checks and the soak stream to local receivers on the server; the deployed engine
 # runs with Twitch in bandwidth-test mode. Logs, state and evidence: ~/c66-rehearsal/.
 set -euo pipefail
 SHA="${CANDIDATE:-e4073fe21567756a3a3b32401c9360fa418b8069}"   # the authorized candidate (full SHA, never a branch)
-SOAKJ="soak-${SHA:0:7}"   # one soak per candidate: its own job, server folder and archive path; earlier soaks are never reused or overwritten
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "STOP: CANDIDATE must be a full 40-character commit ID"; exit 1; }
+SOAK_RUN="${SOAK_RUN:-}"  # a re-run on the same candidate (2, 3, ...) gets its own job, folder and archive path (audit 38)
+[[ -z "$SOAK_RUN" || "$SOAK_RUN" =~ ^[2-9]$ ]] || { echo "STOP: SOAK_RUN must be a single digit from 2"; exit 1; }
+SOAKJ="soak-${SHA:0:7}${SOAK_RUN:+-r$SOAK_RUN}"   # one soak per candidate and run: earlier soaks are never reused or overwritten
 FADE_MS="${FADE_MS:-0}"                                 # picture fades for the rehearsal (D-04: 600 once accepted)
 SECOND_DEST="${SECOND_DEST:-}"                          # mixcloud (D-08); it always starts switched OFF
 PROJECT="${PROJECT:-club66-broadcast-28540}"; ZONE="${ZONE:-us-west1-b}"; REGION="${ZONE%-*}"
@@ -300,9 +305,55 @@ fi
 git -C /var/tmp/c66-tools diff --quiet "$SHA" -- platform/engine/club66_engine || { echo "engine code differs from $SHA"; exit 1; }'
 BUSY='systemctl list-units "c66-*" --state=active --no-legend | grep -q . && { echo "  another rehearsal job is running on the engine server:"; systemctl list-units "c66-*" --state=active --no-legend; exit 1; }; true'
 
+# Audit 38: unattended-upgrades + needrestart restarted the 231c666 soak mid-run, and the daily upgrade timer fires
+# 22:00-23:00 PT, inside the show. Until after the show: no automatic package lists, upgrades or service restarts.
+FROZEN_CHECK=$(cat <<'EOF'
+bad=""
+for t in apt-daily-upgrade.timer apt-daily.timer; do
+  case "$(systemctl is-enabled $t 2>/dev/null || true)" in disabled|masked|"") ;; *) bad="$bad $t:enabled";; esac
+  systemctl is-active -q $t && bad="$bad $t:active"
+done
+UU=0; eval "$(apt-config shell UU APT::Periodic::Unattended-Upgrade)"; [ "$UU" = 0 ] || bad="$bad unattended-upgrade:$UU"
+if command -v needrestart >/dev/null; then
+  r=$(cat /etc/needrestart/needrestart.conf /etc/needrestart/conf.d/*.conf 2>/dev/null | grep -E '^[^#]*nrconf[{]restart[}]' | tail -1)
+  case "$r" in *"'l'"*) ;; *) bad="$bad needrestart:automatic";; esac
+fi
+EOF
+)
+frozen() { { echo "$FROZEN_CHECK"; echo '[ -z "$bad" ] && echo frozen || echo "NOT frozen:$bad"'; } | onsh "$1" "X=1" | tail -1; }
+freeze_updates() {   # <vm>: list-only needrestart, periodic apt off, both apt timers disabled; nothing is upgraded here
+  onsh "$1" <<'EOF'
+set -e
+mkdir -p /etc/needrestart/conf.d
+cat > /etc/needrestart/conf.d/90-club66-no-auto-restart.conf <<'CONF'
+# CLUB66 (audit 38): list services that need a restart; never restart them automatically. Remove after the show.
+$nrconf{restart} = 'l';
+CONF
+cat > /etc/apt/apt.conf.d/99club66-no-auto-upgrade <<'CONF'
+// CLUB66 (audit 38): no automatic package lists or upgrades until after the show. Remove after the show.
+APT::Periodic::Update-Package-Lists "0";
+APT::Periodic::Unattended-Upgrade "0";
+CONF
+systemctl disable --now apt-daily-upgrade.timer apt-daily.timer 2>&1 | grep -v "^Removed" || true
+EOF
+}
+thaw_updates() {     # <vm>: after the show only: Ubuntu's defaults back
+  onsh "$1" <<'EOF'
+set -e
+rm -f /etc/needrestart/conf.d/90-club66-no-auto-restart.conf /etc/apt/apt.conf.d/99club66-no-auto-upgrade
+systemctl enable --now apt-daily-upgrade.timer apt-daily.timer
+EOF
+}
+
 job_state() { on $ENGINE "if systemctl is-active -q c66-$1; then echo running; elif [ -f /var/tmp/c66-$1/finished ]; then echo done; else echo none; fi"; }
 start_job() {   # name kind minutes warmup
-  { echo "$TOOLS_SETUP"; cat; } <<'EOF' | onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA NAME=$1 KIND=$2 MINS=${3:-0} WARM=${4:-0}"
+  { echo "$TOOLS_SETUP"; echo "$FROZEN_CHECK"; cat; } <<'EOF' | onsh $ENGINE "TOOLS=$TOOLS SHA=$SHA NAME=$1 KIND=$2 MINS=${3:-0} WARM=${4:-0}"
+# Audit 38: no job starts while the server can upgrade or restart services by itself, or without room to finish.
+[ -z "$bad" ] || { echo "  automatic upgrades or restarts are on (${bad# }): run 'rehearsal.sh freeze-updates' first"; exit 1; }
+need=5; [ "$KIND" = checks ] || need=$(( ${MINS%.*} * 44 / 600 + 5 ))   # ~2.2 GB/h of receiver segments + ~2.2 GB/h of archive
+free=$(df --output=avail -BG /var/tmp | tail -1 | tr -dc 0-9)
+[ "$free" -ge "$need" ] || { echo "  only ${free} GB free in /var/tmp; $NAME needs ${need} GB (archive and remove old evidence first)"; exit 1; }
+echo "  automatic upgrades and restarts off; ${free} GB free (${need} GB needed)"
 systemctl stop club66-engine          # tests and the soak never run next to a live engine
 # Clean process table (Sophia, 11 Dec, after E-1): a leftover engine, probe, check or soak skews CPU, fps and S13.
 sleep 2; stale=$(pgrep -af 'club66_engine\.playout|soak_check\.py|_check\.py|gst-launch-1\.0|ffmpeg .*srt://' || true)
@@ -311,6 +362,8 @@ echo "  process table clean: no engine, probe, check or soak processes"
 T=/var/tmp/c66-tools/platform; W=/var/tmp/c66-$NAME; rm -rf "$W"; mkdir -p "$W"
 if [ "$KIND" = checks ]; then
   cat > "$W/run.sh" <<RUN
+[ -e $W/started ] && { echo "run.sh started again \$(date -u +%FT%TZ): the run was interrupted and is not repeated" >> $W/interrupted.txt; systemctl start club66-engine; touch $W/finished; exit 0; }
+touch $W/started
 cd /var/tmp/c66-tools
 for c in "engine/tools/gate1_check.py gate1" "engine/tools/delay_check.py delay" \
          "engine/tools/output_check.py output" "engine/tools/multi_output_check.py multi_output" "engine/tools/speaker_check.py speaker"; do
@@ -322,6 +375,8 @@ systemctl start club66-engine; touch $W/finished
 RUN
 else
   cat > "$W/run.sh" <<RUN
+[ -e $W/started ] && { echo "run.sh started again \$(date -u +%FT%TZ): the run was interrupted and is not repeated" >> $W/interrupted.txt; systemctl start club66-engine; touch $W/finished; exit 0; }
+touch $W/started
 cd /var/tmp/c66-tools
 SOAK_WARMUP_S=$WARM /usr/bin/python3 $T/tools/soak_check.py $W $MINS > $W/soak.log 2>&1; echo "exit=\$?" > $W/exit-code.txt
 systemctl start club66-engine; touch $W/finished
@@ -589,8 +644,14 @@ step_finish() {
     running) on $ENGINE "tail -1 /var/tmp/c66-$SOAKJ/soak.log" || true; echo "  the soak is still running; run 'finish' again later"; exit 0;;
     none) die "no soak has run on the engine server";;
   esac
-  say "10. 8-hour soak verdicts"
-  local out d; out=$(soak_eval /var/tmp/c66-$SOAKJ soak); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
+  say "10. 8-hour soak verdicts ($SOAKJ)"
+  local out d why
+  why=$(on $ENGINE "cd /var/tmp/c66-$SOAKJ && { cat interrupted.txt 2>/dev/null; grep -m1 -E '^[A-Za-z]+Error:|No space left' soak.log 2>/dev/null; } | head -3" || true)
+  if [ -n "$why" ]; then           # audit 38: an interrupted or crashed run has no valid verdicts
+    note "  soak run INCOMPLETE: $(echo "$why" | tr '\n' ' ')"; out="DECISION=STOP"
+  else
+    out=$(soak_eval /var/tmp/c66-$SOAKJ soak); echo "$out" | grep -v '^DECISION' | tee -a "$SUM"
+  fi
   evidence
   for d in $(on $ENGINE 'cd /var/tmp && ls -d c66-checks* c66-sizing* c66-soak* 2>/dev/null'); do
     on $ENGINE "! test -f /var/tmp/c66-archived/$d" 2>/dev/null && archive "/var/tmp/$d"
@@ -632,6 +693,12 @@ archive)   [ -n "${2:-}" ] || die "usage: rehearsal.sh archive <directory on the
 spend)     note "---- spend $(date -u +%FT%TZ)"; step_spend "${2:-}" || note "  projected spend is OVER the budget or credit"; paste_summary;;
 status) on $ENGINE 'systemctl list-units "c66-*" --all --no-legend; echo "engine service: $(systemctl is-active club66-engine)"; for d in /var/tmp/c66-*/; do echo "-- $d"; tail -2 $d/soak.log $d/exit-codes.txt 2>/dev/null; done; ls /var/tmp/c66-archived 2>/dev/null | sed "s/^/archived: /"';;
 park)   on $ENGINE "$BUSY" && gcloud compute instances stop $ENGINE --zone="$ZONE" --quiet;;
+freeze-updates)   # audit 38: on both servers; nothing is upgraded or restarted by this command
+  note "---- freeze-updates $(date -u +%FT%TZ)"
+  for vm in $ENGINE $SYNC; do freeze_updates $vm >/dev/null || die "could not freeze updates on $vm"; note "  $vm: $(frozen $vm)"; done
+  paste_summary;;
+thaw-updates)     # after the show only
+  for vm in $ENGINE $SYNC; do thaw_updates $vm; echo "  $vm: $(frozen $vm)"; done;;
 rollback) rollback; note "  rollback done; verify with 'status'"; paste_summary;;
 *) sed -n '2,35p' "$0"; exit 2;;
 esac
