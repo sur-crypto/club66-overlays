@@ -138,6 +138,7 @@ def add_studio_routes(app, h) -> None:
             ic = request.app.state.interest_counts(c, ev["id"]) if hasattr(request.app.state, "interest_counts") else None
             regs = c.execute("SELECT count(*) AS n FROM event_registration WHERE event_id = %s AND status <> 'pending_verification'",
                              (ev["id"],)).fetchone()["n"]
+            poster_lineup = ev["poster_lineup"] if ev.get("poster_lineup") is not None else poster_default(c, ev)
         preview = None
         if current:
             spec = {**DEFAULT_SPEC, **current["spec"]}
@@ -149,7 +150,7 @@ def add_studio_routes(app, h) -> None:
         if on_air and on_air.get("id"):
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
-        return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs,
+        return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
                         now=datetime.now(timezone.utc),
@@ -365,6 +366,61 @@ def add_studio_routes(app, h) -> None:
         if not r or not r["img"]:
             return Response(status_code=404)
         return Response(bytes(r["img"]), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+    # ---- lineup poster template (Director, 12 Dec): modelled on the TWO YEARS poster, filled from the programme
+    def poster_default(c, ev) -> str:
+        """The confirmed artists in running order, one tier: staff then split them into tiers."""
+        rows = c.execute("SELECT r.stage_name FROM event_registration r LEFT JOIN programme_slot s ON s.registration_id = r.id "
+                         "AND s.lane = 'music' AND s.status = 'planned' WHERE r.event_id = %s AND r.status = 'confirmed' "
+                         "ORDER BY s.starts_at NULLS LAST, r.slot_starts_at NULLS LAST, r.stage_name", (ev["id"],)).fetchall()
+        seen = []
+        for r in rows:
+            if r["stage_name"] not in seen:
+                seen.append(r["stage_name"])
+        return "\n".join(seen)
+
+    def poster_bytes(ev, text) -> bytes:
+        from .lineup_poster import footer_text, kicker_text, lineup_poster, tiers_from_text
+        return lineup_poster(kicker_text(ev["title"]), tiers_from_text(text),
+                             footer_text(ev["starts_at"], ev.get("display_tz") or "America/Los_Angeles"))
+
+    @app.get("/staff/events/{slug}/poster.jpg")
+    def poster_preview(request: Request, slug: str):
+        if not h.staff_viewer(request):
+            return Response(status_code=403)
+        with h.db() as c:
+            ev = c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
+            if not ev:
+                return Response(status_code=404)
+            text = ev["poster_lineup"] if ev["poster_lineup"] is not None else poster_default(c, ev)
+        return Response(poster_bytes(ev, text), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+    @app.post("/staff/events/{slug}/poster")
+    def poster_save(request: Request, slug: str, csrf: str = Form(""), lineup: str = Form(""), action: str = Form("save")):
+        """Save the poster's lineup (tiers), and with action=flyer make the poster the event's flyer."""
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        text = "\n".join(line.rstrip() for line in lineup.replace("\r", "").split("\n"))[:4000]
+        with h.db() as c:
+            ev = c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
+            if not ev:
+                return RedirectResponse("/staff/programme", status_code=303)
+            if action == "reset":
+                c.execute("UPDATE event SET poster_lineup = NULL WHERE id = %s", (ev["id"],))
+                return back(slug, "Poster lineup reset to the programme.")
+            c.execute("UPDATE event SET poster_lineup = %s WHERE id = %s", (text, ev["id"]))
+            if action != "flyer":
+                log(c, ev["id"], v["email"], "poster lineup saved")
+                return back(slug, "Poster lineup saved. The preview shows it.")
+            from .lineup_poster import tiers_from_text
+            if not tiers_from_text(text):
+                return back(slug, "Add at least one name before making the flyer.")
+            full, share, w, hh = prepare_flyer(poster_bytes(ev, text))
+            c.execute("UPDATE event SET flyer = %s, flyer_share = %s, flyer_version = flyer_version + 1, flyer_w = %s, flyer_h = %s "
+                      "WHERE id = %s", (full, share, w, hh, ev["id"]))
+            log(c, ev["id"], v["email"], "flyer made from the lineup poster", {"size": f"{w}x{hh}"})
+        return back(slug, "Flyer made from the lineup poster. club66.tv and share links use it now.")
 
     @app.post("/staff/graphics")
     def package_save(request: Request, csrf: str = Form(""), package_id: str = Form(""), name: str = Form(""),
