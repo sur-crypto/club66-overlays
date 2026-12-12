@@ -1202,3 +1202,47 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
   - fresh backup `club66-20261212T2043Z.sql.gz` first;
   - staff activity logged.
   - The stream now goes live at 18:30. The sets run 19:00–03:00.
+
+## 40. 12 Dec: portal 0f7b044 deployed (public page, poster template, programme template)
+
+**Asks** (Director, 12 Dec):
+- "take that mets out of the lineup", then "not even name no lineup". This is a presentation choice: the names go on the flyer. Nothing is secret, and the API still carries the programme.
+- A show template "to inject the programme for new shows".
+- The poster template came from a misread of that ask; the Director said "that's fine too".
+
+**Sophia's fast-track review:** CONDITIONALLY CLEARED, portal only, pinned.
+
+**Candidate.** 0f7b044701803a22be39af10c6eb834eb5424442 is 02cfb24 plus four commits:
+
+| Commit | Change |
+|---|---|
+| 124878a | A station screen gets no "Live" label in the API |
+| 78ce482 | No lineup on the public page |
+| 1125342 | Event Studio lineup poster template, plus migration 024 (`event.poster_lineup text`, nullable) |
+| f6edc2a | Programme template for new and existing shows |
+
+**Pre-deploy conditions, all met:**
+- CI 49027693899 green on all three jobs. It ran on the tools ref 52bcd9a, whose parent is 0f7b044.
+- Portal tests: 100/100 locally.
+- Rollback compatibility: 02cfb24's own suite passes 94/94 against a database with 024 applied, so a binary rollback to 02cfb24 needs no restore.
+
+**Deploy** (21:29–21:30 UTC):
+- Previous revision 02cfb24 (fetchable rollback target).
+- Fresh backup `club66-20261212T2129Z.sql.gz` (236,240 bytes, intact).
+- `024_event_poster.sql` applied.
+- Running revision 0f7b044; health ok.
+- Packages: 0 differences; 13 updates still pending; freeze unchanged before and after.
+- Engine and soak untouched.
+
+**Post-deploy checks:**
+1. `/live/2026-12-18`: no lineup list. The "Now playing" block is present and `public/live.js` still fills it.
+2. API: Starting soon has `format` None; Hurricane Richard shows "Recorded"; 9 music items.
+3. TWO YEARS running order intact: 18:30 Starting soon, then the 8 artists 19:00–03:00.
+4. Poster routes without a session: GET returns 403; POST returns 303 to the staff login. `poster_lineup` is NULL on all 3 events.
+5. Programme template dry run, rolled back, from TWO YEARS into 2027-01-22 "CLUB66 Sessions":
+   - would copy 1 slot (Starting soon), 0 artist slots;
+   - a second copy is refused for the overlap;
+   - nothing was written.
+6. Staff activity log readable (44 rows).
+
+**Audit closure:** `docs/release/evidence/portal-02cfb24..0f7b044.diff` holds the verbatim diff, including migration 024, and the green CI record (sha256 591c9c17…5fb32c). It is also filed in the Drive handoff folder.

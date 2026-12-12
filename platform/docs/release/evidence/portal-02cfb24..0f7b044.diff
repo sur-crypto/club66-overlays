@@ -1,0 +1,533 @@
+# Portal 02cfb242f57b62457d63cc76277f738b8a910776..0f7b044701803a22be39af10c6eb834eb5424442 (verbatim, incl. migration 024)
+# CI 49027693899 on rc/0f7b044-portal-tools (52bcd9a, parent 0f7b044): control-tests success, portal-regression success, recorded-programme-rehearsal success
+# Deployed 12 Dec 2026 21:29-21:30 UTC, pinned, portal only (audit 40)
+# 0f7b044 Programme template: new and existing shows take a show's programme layout
+# a3440b2 Event Studio: lineup poster template, filled from the programme
+# 7a9fb78 Public event page: no lineup
+# 1d552cb Public lineup: time and name only; no delivery label on station screens
+diff --git a/platform/db/024_event_poster.sql b/platform/db/024_event_poster.sql
+new file mode 100644
+index 0000000..a79bee1
+--- /dev/null
++++ b/platform/db/024_event_poster.sql
+@@ -0,0 +1,2 @@
++-- Lineup poster template (Director, 12 Dec): the names staff arranged in tiers, one per line, blank line between tiers.
++ALTER TABLE event ADD COLUMN IF NOT EXISTS poster_lineup text;
+diff --git a/platform/infra/gcp/sync/migrate.sh b/platform/infra/gcp/sync/migrate.sh
+index 09d7c5d..6b4a4a5 100755
+--- a/platform/infra/gcp/sync/migrate.sh
++++ b/platform/infra/gcp/sync/migrate.sh
+@@ -6,7 +6,7 @@ psql_su() { sudo -u postgres psql -v ON_ERROR_STOP=1 -q -d "$DB" "$@"; }
+ sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$APPUSER'" | grep -q 1 || sudo -u postgres createuser "$APPUSER"
+ sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$DB'" | grep -q 1 || sudo -u postgres createdb "$DB"   # owned by postgres: the app user gets data access only
+ psql_su -c "CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+-for f in schema.sql 002_artist_sync.sql 003_contributions_visuals.sql 004_submissions.sql 005_upload_checks.sql 006_live_connections.sql 007_publishing.sql 008_emergency.sql 009_programme_slots.sql 010_guest_vjs.sql 011_event_studio.sql 012_subscribers.sql 013_partner_marks.sql 014_visual_review.sql 015_staff_ops.sql 016_registration_calendar.sql 017_visual_discovery.sql 018_event_flyer.sql 019_contribution_format.sql 021_staff_submission_provenance.sql 022_event_continuity.sql 023_staff_coordinated_intake.sql; do
++for f in schema.sql 002_artist_sync.sql 003_contributions_visuals.sql 004_submissions.sql 005_upload_checks.sql 006_live_connections.sql 007_publishing.sql 008_emergency.sql 009_programme_slots.sql 010_guest_vjs.sql 011_event_studio.sql 012_subscribers.sql 013_partner_marks.sql 014_visual_review.sql 015_staff_ops.sql 016_registration_calendar.sql 017_visual_discovery.sql 018_event_flyer.sql 019_contribution_format.sql 021_staff_submission_provenance.sql 022_event_continuity.sql 023_staff_coordinated_intake.sql 024_event_poster.sql; do
+   if [ -z "$(psql_su -tAc "SELECT 1 FROM schema_migrations WHERE name='$f'")" ]; then
+     echo "applying $f"
+     psql_su -f "$DIR/$f"
+diff --git a/platform/sync/club66_sync/lineup_poster.py b/platform/sync/club66_sync/lineup_poster.py
+new file mode 100644
+index 0000000..ec5e052
+--- /dev/null
++++ b/platform/sync/club66_sync/lineup_poster.py
+@@ -0,0 +1,100 @@
++"""Lineup poster template (Director, 12 Dec), modelled on the TWO YEARS poster.
++
++1080x1350, black, white bold capitals, flush left:
++  kicker      CLUB66 — <TITLE>.
++  tier 1      the biggest names, as large as the width allows
++  tier 2      a step down
++  tier 3+     the rest
++  footer      DD.MM.YYYY — HH:MM <TZ>  /  CLUB66.TV
++
++Staff write the lineup one name per line; a blank line starts the next tier. Every size shrinks together until
++the widest line fits the title-safe width and the block fits between the kicker and the footer.
++Inter Bold stands in for Helvetica Neue until its licence is settled.
++"""
++from __future__ import annotations
++
++import io
++from datetime import datetime
++from zoneinfo import ZoneInfo
++
++from PIL import Image, ImageDraw
++
++from .share_image import BG, INK, _font
++
++W, H = 1080, 1350
++LEFT = 66                     # 6.1 % margin, as the reference
++RIGHT = W - 66
++KICK_Y, FOOT_Y = 186, 1206    # top of the kicker caps, top of the footer caps
++TOP, BOTTOM = 300, 1110       # the lineup block lives between these
++TIER = [1.0, 0.92, 0.55]      # size of each tier against tier 1; tier 3 and later share the last
++LEAD = [0.89, 0.89, 1.08]     # line pitch in ems, per tier
++GAP = [0.9, 0.45]             # space after tier 1, then after each later tier, in tier-1 ems
++MAX_T1 = 128
++
++
++def tiers_from_text(text: str) -> list[list[str]]:
++    """'A\\nB\\n\\nC' -> [['A', 'B'], ['C']]; blank lines split tiers, extra blank lines are ignored."""
++    tiers, cur = [], []
++    for line in (text or "").replace("\r", "").split("\n"):
++        name = " ".join(line.split())
++        if name:
++            cur.append(name[:60])
++        elif cur:
++            tiers.append(cur); cur = []
++    if cur:
++        tiers.append(cur)
++    return tiers[:6]
++
++
++def _cap_offset(font) -> int:
++    return font.getbbox("H")[1]          # PIL draws from the ascent; align the caps' top to y
++
++
++def _layout(tiers, t1):
++    """[(name, size, y_top_of_caps)] and the block's total height for a tier-1 size."""
++    out, y = [], 0.0
++    for n, names in enumerate(tiers):
++        k = min(n, len(TIER) - 1)
++        size = max(18, round(t1 * TIER[k]))
++        if n:
++            y += GAP[min(n - 1, len(GAP) - 1)] * t1
++        for i, name in enumerate(names):
++            if i:
++                y += LEAD[k] * size
++            out.append((name, size, y))
++        y += size * 0.72                  # the last line's cap height
++    return out, y
++
++
++def _fits(tiers, t1):
++    lines, height = _layout(tiers, t1)
++    widest = max((_font("Bold", s).getlength(name.upper()) for name, s, _ in lines), default=0)
++    return widest <= RIGHT - LEFT and height <= BOTTOM - TOP
++
++
++def footer_text(starts_at: datetime, tz: str = "America/Los_Angeles") -> str:
++    local = starts_at.astimezone(ZoneInfo(tz))
++    return f"{local:%d.%m.%Y} — {local:%H:%M} {local.tzname()}  /  CLUB66.TV"
++
++
++def kicker_text(title: str) -> str:
++    t = " ".join((title or "").split()).upper()
++    return f"CLUB66 — {t}" + ("" if t.endswith((".", "!", "?")) else ".")
++
++
++def lineup_poster(kicker: str, tiers: list[list[str]], footer: str) -> bytes:
++    """The poster as a JPEG."""
++    im = Image.new("RGB", (W, H), BG)
++    d = ImageDraw.Draw(im)
++    small = _font("Bold", 40)
++    d.text((LEFT, KICK_Y - _cap_offset(small)), kicker.upper(), font=small, fill=INK)
++    d.text((LEFT, FOOT_Y - _cap_offset(small)), footer.upper(), font=small, fill=INK)
++    t1 = MAX_T1
++    while t1 > 24 and tiers and not _fits(tiers, t1):
++        t1 -= 2
++    for name, size, y in _layout(tiers, t1)[0]:
++        f = _font("Bold", size)
++        d.text((LEFT, TOP + y - _cap_offset(f)), name.upper(), font=f, fill=INK)
++    out = io.BytesIO()
++    im.save(out, "JPEG", quality=92, optimize=True)
++    return out.getvalue()
+diff --git a/platform/sync/club66_sync/programme.py b/platform/sync/club66_sync/programme.py
+index 1ba84c1..19e83c3 100644
+--- a/platform/sync/club66_sync/programme.py
++++ b/platform/sync/club66_sync/programme.py
+@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
+ import psycopg
+ from fastapi import Form, Request
+ from fastapi.responses import JSONResponse, RedirectResponse
+-from urllib.parse import urlencode
++from urllib.parse import quote, urlencode
+ 
+ PT = ZoneInfo("America/Los_Angeles")
+ UUID = re.compile(r"[0-9a-f-]{36}")
+@@ -247,6 +247,41 @@ def place_music_slot(c, reg, start: datetime, minutes: int, actor: str, why: str
+     return {"change": "created", "slot": row, "start": start, "end": end, "source": source}
+ 
+ 
++def apply_programme_template(c, src, dst, actor: str, now: datetime) -> dict:
++    """Give show `dst` the programme layout of show `src` (Director, 12 Dec): every slot with no artist attached
++    (Starting soon, station loops, visual-lane screens) at the same time relative to the show's start, plus the
++    show's length, series, set length, offered formats and graphics package where `dst` has none yet. Artist slots
++    are never copied: they come from confirmations. Raises ValueError, before writing anything, on a slot that would
++    start in the past or overlap one `dst` already has."""
++    shift = dst["starts_at"] - src["starts_at"]
++    rows = c.execute("SELECT * FROM programme_slot WHERE event_id=%s AND status='planned' AND registration_id IS NULL "
++                     "ORDER BY starts_at", (src["id"],)).fetchall()
++    plan = []
++    for r in rows:
++        s, e = r["starts_at"] + shift, r["ends_at"] + shift
++        if s <= now + LOCK_AHEAD:
++            raise ValueError(f"{r['title'] or r['source']} would start at {_pt(s)}, which has passed.")
++        clash = c.execute("SELECT coalesce(s.title, r.stage_name, s.source) AS name, s.starts_at FROM programme_slot s "
++                          "LEFT JOIN event_registration r ON r.id = s.registration_id WHERE s.event_id=%s AND s.lane=%s "
++                          "AND s.status='planned' AND tstzrange(s.starts_at, s.ends_at) && tstzrange(%s, %s) LIMIT 1",
++                          (dst["id"], r["lane"], s, e)).fetchone()
++        if clash:
++            raise ValueError(f"{r['title'] or r['source']} ({_pt(s)}) would overlap {clash['name']} ({_pt(clash['starts_at'])}).")
++        plan.append((r, s, e))
++    entry = {"at": now.isoformat(), "by": actor, "what": "created", "why": f"programme template from {src['slug']}"}
++    for r, s, e in plan:
++        c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, contribution, updated_by, history) "
++                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
++                  (dst["id"], r["lane"], s, e, r["source"], r["title"], r["contribution"], actor, json.dumps([entry])))
++    ends = dst["ends_at"] or (src["ends_at"] + shift if src.get("ends_at") else None)
++    pkg = (dst["graphics_package_id"], dst["graphics_revision"]) if dst.get("graphics_package_id") else \
++          (src.get("graphics_package_id"), src.get("graphics_revision"))
++    c.execute("UPDATE event SET ends_at=%s, series=coalesce(series, %s), registration_formats=coalesce(registration_formats, %s), "
++              "default_set_minutes=%s, graphics_package_id=%s, graphics_revision=%s WHERE id=%s",
++              (ends, src.get("series"), src.get("registration_formats"), src["default_set_minutes"], pkg[0], pkg[1], dst["id"]))
++    return {"slots": len(plan), "ends_at": ends}
++
++
+ def follow_running_order(c, slot_ids) -> None:
+     """A confirmed artist's time follows their running-order slot, so their own page (and later emails) show the time
+     the running order gives them, however the slot moved: running order, Programme page or confirmation."""
+@@ -855,12 +890,43 @@ def add_programme_routes(app, h) -> None:
+             day_end = lambda d: datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=PT)
+             slug = start.strftime("%Y-%m-%d")
+             # New editions start with registration unpublished: staff open it in Event Studio when ready.
+-            c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s) "
+-                      "ON CONFLICT (slug) DO NOTHING",
+-                      (slug, title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),
+-                       day_end(start - timedelta(days=4))))
++            prev = c.execute("SELECT * FROM event ORDER BY starts_at DESC LIMIT 1").fetchone()
++            new = c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s) "
++                            "ON CONFLICT (slug) DO NOTHING RETURNING *",
++                            (slug, title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),
++                             day_end(start - timedelta(days=4)))).fetchone()
++            if new and prev:                   # the new show starts with the latest show's programme layout
++                try:
++                    with c.transaction():
++                        apply_programme_template(c, prev, new, v["email"], datetime.now(timezone.utc))
++                except ValueError:
++                    pass
+         return _redirect(f"/staff/programme?event={slug}")
+ 
++    @app.post("/staff/programme/template")
++    def programme_template(request: Request, csrf: str = Form(""), event_id: str = Form(""), source_id: str = Form("")):
++        """Copy another show's programme layout into this show (Programme page)."""
++        v = h.staff_viewer(request)
++        if not v or not h.csrf_ok(request, csrf):
++            return _redirect("/login?staff_login=true")
++        roles = set(app.state.staff_nav(v["email"])["roles"]) if hasattr(app.state, "staff_nav") else set()
++        if not roles & {"director", "programming", "broadcast"}:
++            return JSONResponse({"error": "Programme editing requires an authorized staff role."}, 403)
++        with h.db() as c:
++            dst = c.execute("SELECT * FROM event WHERE id::text=%s", (event_id,)).fetchone()
++            src = c.execute("SELECT * FROM event WHERE id::text=%s", (source_id,)).fetchone()
++            if not dst or not src or dst["id"] == src["id"]:
++                return _redirect("/staff/programme?error=" + quote("Choose another show to copy from."))
++            back = "/staff/programme?" + urlencode({"event": dst["slug"]})
++            try:
++                with c.transaction():
++                    done = apply_programme_template(c, src, dst, v["email"], datetime.now(timezone.utc))
++                    c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
++                              (v["email"], f"event:{dst['id']}", f"programme layout copied from {src['slug']}: {done['slots']} slots"))
++            except (ValueError, psycopg.errors.ExclusionViolation) as exc:
++                return _redirect(back + "&" + urlencode({"error": str(exc) if isinstance(exc, ValueError) else "Overlap detected; nothing copied."}))
++        return _redirect(back)
++
+     @app.get("/staff/programme/state")
+     def programme_state(request: Request):
+         if not h.staff_viewer(request):
+diff --git a/platform/sync/club66_sync/public.py b/platform/sync/club66_sync/public.py
+index 9ae7c60..1545303 100644
+--- a/platform/sync/club66_sync/public.py
++++ b/platform/sync/club66_sync/public.py
+@@ -131,7 +131,9 @@ def add_public_routes(app, h) -> None:
+             lanes[r["lane"]].append({"name": r["name"] or "CLUB66", "starts_at": _iso(r["starts_at"]), "ends_at": _iso(r["ends_at"]),
+                                      "started_at": _iso(r["actual_start"]), "link": r["link"],
+                                      # How it is delivered, never which input: Live / Recorded / Archive (Venue addendum 06).
+-                                     "format": PUBLIC_LABEL[r["contribution"] or infer_contribution(r["source"])] if r["lane"] == "music" else None})
++                                     # A station screen (Starting soon, loops) is not a set: no delivery label.
++                                     "format": PUBLIC_LABEL[r["contribution"] or infer_contribution(r["source"])]
++                                               if r["lane"] == "music" and not r["source"].startswith("station:") else None})
+         return lanes
+ 
+     def current_state() -> str:
+@@ -257,7 +259,7 @@ def add_public_routes(app, h) -> None:
+ <a href="https://www.mixcloud.com/live/club66tv/" rel="noopener">Listen on Mixcloud</a>
+ <a href="{e(h.base_url)}/public/v1/events/{e(ev['public_slug'])}.ics">Add to calendar</a>
+ <button type="button" id="share">Share</button></div>
+-<ol id="prog" class="prog"></ol></main>
++</main>
+ <script src="{e(h.base_url)}/public/live.js" defer></script></body></html>"""
+         resp = headers(HTMLResponse(page), 60, request)
+         # Shown at club66.tv (proxied): only this portal's own script, style and API, nothing inline.
+@@ -303,20 +305,11 @@ LIVE_JS = r"""(function () {
+     var st = $('state'); st.textContent = words[e.state] || ''; st.className = 'state s-' + e.state;
+     var now = $('now'); now.textContent = '';
+     if (e.now && (e.now.music || e.now.visual)) {
+-      if (e.now.music) { var m = document.createElement('p'); m.textContent = 'Music · ' + e.now.music; now.appendChild(m); }
++      if (e.now.music) { var m = document.createElement('p'); m.textContent = e.now.music; now.appendChild(m); }
+       if (e.now.visual) { var v = document.createElement('p'); v.textContent = 'Visuals · ' + e.now.visual; now.appendChild(v); }
+       now.hidden = false;
+     } else now.hidden = true;
+-    var ol = $('prog'); ol.textContent = '';
+-    ['music', 'visual'].forEach(function (lane) {
+-      (e.programme && e.programme[lane] || []).forEach(function (s) {
+-        var li = document.createElement('li'); li.className = lane;
+-        var k = document.createElement('span'); k.className = 'k'; k.textContent = (lane === 'music' ? 'Music' : 'Visuals') + ' · ' + t(s.starts_at) + '–' + t(s.ends_at) + (s.format ? ' · ' + s.format : '');
+-        var n = s.link ? document.createElement('a') : document.createElement('span');
+-        n.textContent = s.name; if (s.link) { n.href = s.link; n.rel = 'noopener'; }
+-        li.appendChild(k); li.appendChild(n); ol.appendChild(li);
+-      });
+-    });
++    // No lineup on the public page (Director, 12 Dec): the API still carries the programme.
+     $('watch').hidden = e.state === 'concluded';
+   }
+   function poll() {
+@@ -348,9 +341,5 @@ h1{font-weight:300;font-size:clamp(30px,7vw,56px);letter-spacing:.1em;text-trans
+ .acts a,.acts button{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border:1px solid rgba(233,228,218,.3);color:#e9e4da;background:none;font:inherit;font-size:13px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;cursor:pointer}
+ .acts .watch{background:#e9e4da;color:#0a0a0a}
+ :focus-visible{outline:2px solid #e9e4da;outline-offset:2px}
+-.prog{list-style:none;border-top:1px solid rgba(233,228,218,.12)}
+-.prog li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid rgba(233,228,218,.12)}
+-.prog .k{color:rgba(233,228,218,.72);font-size:13px;font-variant-numeric:tabular-nums}
+-.prog a{color:#e9e4da}
+ @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+ """
+diff --git a/platform/sync/club66_sync/studio.py b/platform/sync/club66_sync/studio.py
+index 3682c32..6f8b55c 100644
+--- a/platform/sync/club66_sync/studio.py
++++ b/platform/sync/club66_sync/studio.py
+@@ -138,6 +138,7 @@ def add_studio_routes(app, h) -> None:
+             ic = request.app.state.interest_counts(c, ev["id"]) if hasattr(request.app.state, "interest_counts") else None
+             regs = c.execute("SELECT count(*) AS n FROM event_registration WHERE event_id = %s AND status <> 'pending_verification'",
+                              (ev["id"],)).fetchone()["n"]
++            poster_lineup = ev["poster_lineup"] if ev.get("poster_lineup") is not None else poster_default(c, ev)
+         preview = None
+         if current:
+             spec = {**DEFAULT_SPEC, **current["spec"]}
+@@ -149,7 +150,7 @@ def add_studio_routes(app, h) -> None:
+         if on_air and on_air.get("id"):
+             pid, _, rest = on_air["id"].partition(":")
+             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
+-        return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs,
++        return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+                         engine=bool(t), on_air_rev=on_air_rev,
+                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
+                         now=datetime.now(timezone.utc),
+@@ -366,6 +367,61 @@ def add_studio_routes(app, h) -> None:
+             return Response(status_code=404)
+         return Response(bytes(r["img"]), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+ 
++    # ---- lineup poster template (Director, 12 Dec): modelled on the TWO YEARS poster, filled from the programme
++    def poster_default(c, ev) -> str:
++        """The confirmed artists in running order, one tier: staff then split them into tiers."""
++        rows = c.execute("SELECT r.stage_name FROM event_registration r LEFT JOIN programme_slot s ON s.registration_id = r.id "
++                         "AND s.lane = 'music' AND s.status = 'planned' WHERE r.event_id = %s AND r.status = 'confirmed' "
++                         "ORDER BY s.starts_at NULLS LAST, r.slot_starts_at NULLS LAST, r.stage_name", (ev["id"],)).fetchall()
++        seen = []
++        for r in rows:
++            if r["stage_name"] not in seen:
++                seen.append(r["stage_name"])
++        return "\n".join(seen)
++
++    def poster_bytes(ev, text) -> bytes:
++        from .lineup_poster import footer_text, kicker_text, lineup_poster, tiers_from_text
++        return lineup_poster(kicker_text(ev["title"]), tiers_from_text(text),
++                             footer_text(ev["starts_at"], ev.get("display_tz") or "America/Los_Angeles"))
++
++    @app.get("/staff/events/{slug}/poster.jpg")
++    def poster_preview(request: Request, slug: str):
++        if not h.staff_viewer(request):
++            return Response(status_code=403)
++        with h.db() as c:
++            ev = c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
++            if not ev:
++                return Response(status_code=404)
++            text = ev["poster_lineup"] if ev["poster_lineup"] is not None else poster_default(c, ev)
++        return Response(poster_bytes(ev, text), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
++
++    @app.post("/staff/events/{slug}/poster")
++    def poster_save(request: Request, slug: str, csrf: str = Form(""), lineup: str = Form(""), action: str = Form("save")):
++        """Save the poster's lineup (tiers), and with action=flyer make the poster the event's flyer."""
++        v = h.staff_viewer(request)
++        if not v or not h.csrf_ok(request, csrf):
++            return RedirectResponse("/login?staff_login=true", status_code=303)
++        text = "\n".join(line.rstrip() for line in lineup.replace("\r", "").split("\n"))[:4000]
++        with h.db() as c:
++            ev = c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
++            if not ev:
++                return RedirectResponse("/staff/programme", status_code=303)
++            if action == "reset":
++                c.execute("UPDATE event SET poster_lineup = NULL WHERE id = %s", (ev["id"],))
++                return back(slug, "Poster lineup reset to the programme.")
++            c.execute("UPDATE event SET poster_lineup = %s WHERE id = %s", (text, ev["id"]))
++            if action != "flyer":
++                log(c, ev["id"], v["email"], "poster lineup saved")
++                return back(slug, "Poster lineup saved. The preview shows it.")
++            from .lineup_poster import tiers_from_text
++            if not tiers_from_text(text):
++                return back(slug, "Add at least one name before making the flyer.")
++            full, share, w, hh = prepare_flyer(poster_bytes(ev, text))
++            c.execute("UPDATE event SET flyer = %s, flyer_share = %s, flyer_version = flyer_version + 1, flyer_w = %s, flyer_h = %s "
++                      "WHERE id = %s", (full, share, w, hh, ev["id"]))
++            log(c, ev["id"], v["email"], "flyer made from the lineup poster", {"size": f"{w}x{hh}"})
++        return back(slug, "Flyer made from the lineup poster. club66.tv and share links use it now.")
++
+     @app.post("/staff/graphics")
+     def package_save(request: Request, csrf: str = Form(""), package_id: str = Form(""), name: str = Form(""),
+                      kind: str = Form("bespoke"), card_label: str = Form(""), sub_line: str = Form(""),
+diff --git a/platform/sync/club66_sync/templates/programme.html b/platform/sync/club66_sync/templates/programme.html
+index 4d050e5..0b4ce90 100644
+--- a/platform/sync/club66_sync/templates/programme.html
++++ b/platform/sync/club66_sync/templates/programme.html
+@@ -123,12 +123,23 @@
+ </div>
+ {% else %}<p>No shows yet.</p>{% endif %}
+ 
++{% if ev and evs | length > 1 %}
++<h2>Programme template</h2>
++<form method="post" action="/staff/programme/template" class="card" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
++  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}">
++  <label style="flex:1;min-width:220px" class="small">Copy the programme layout from
++    <select name="source_id">{% for e in evs if e.id != ev.id %}<option value="{{ e.id }}">{{ e.slug }} {{ e.title }}</option>{% endfor %}</select></label>
++  <button class="btn sm" type="submit">Copy into {{ ev.title }}</button>
++  <p class="small" style="flex-basis:100%">Copies Starting soon and the other slots with no artist, at the same times relative to the start, plus the show's length, series, set length, formats and graphics where this show has none. Artists are placed when they are confirmed.</p>
++</form>
++{% endif %}
++
+ <h2>Next show</h2>
+ <form method="post" action="/staff/events/next" class="card" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+   <input type="hidden" name="csrf" value="{{ csrf }}">
+   <label style="flex:1;min-width:220px" class="small">Title<input type="text" name="title" maxlength="80" placeholder="CLUB66 Sessions"></label>
+   <button class="btn sm" type="submit">Create the next monthly show</button>
+-  <p class="small" style="flex-basis:100%">Second-to-last Friday of the month after the latest show, 7 PM Pacific; replies due 9 days before, recordings 4 days before. Signup opens at /join/&lt;date&gt;.</p>
++  <p class="small" style="flex-basis:100%">Second-to-last Friday of the month after the latest show, 7 PM Pacific; replies due 9 days before, recordings 4 days before. Signup opens at /join/&lt;date&gt;. It starts with the latest show's programme layout (Starting soon and the like).</p>
+ </form>
+ {% if evs | length > 1 %}<p class="small">Shows: {% for e in evs %}<a href="/staff/programme?event={{ e.slug }}">{{ e.slug }} {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+ 
+diff --git a/platform/sync/club66_sync/templates/studio.html b/platform/sync/club66_sync/templates/studio.html
+index 5b8c10c..699c492 100644
+--- a/platform/sync/club66_sync/templates/studio.html
++++ b/platform/sync/club66_sync/templates/studio.html
+@@ -88,6 +88,22 @@
+     {% endif %}
+     <p class="hint">Once the event is published, club66.tv's PROGRAMME card and the share page show it, and links shared on social media preview it.</p>
+   </div>
++
++  <h2 id="poster-h">Lineup poster</h2>
++  <div class="card" aria-labelledby="poster-h">
++    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/poster.jpg?r={{ range(100000)|random }}" alt="Lineup poster preview" width="1080" height="1350">
++    <form method="post" action="/staff/events/{{ ev.slug }}/poster" style="margin-top:12px">
++      <input type="hidden" name="csrf" value="{{ csrf }}">
++      <label class="l" for="poster-lineup">Lineup <span class="small">(one name per line; a blank line starts the next, smaller size)</span></label>
++      <textarea id="poster-lineup" name="lineup" rows="12" style="width:100%;font:inherit">{{ poster_lineup }}</textarea>
++      <div class="row" style="margin-top:8px">
++        <button class="btn" name="action" value="save">Save and preview</button>
++        <button class="btn" name="action" value="flyer">Use as flyer</button>
++        <button class="btn sm" name="action" value="reset">Reset to the programme</button>
++      </div>
++    </form>
++    <p class="hint">Starts from the confirmed artists in running order. Title, date and time come from the event; the poster is 1080 × 1350.</p>
++  </div>
+ </section>
+ 
+ <section>
+diff --git a/platform/sync/tests/test_sync.py b/platform/sync/tests/test_sync.py
+index d50a392..9db5e56 100644
+--- a/platform/sync/tests/test_sync.py
++++ b/platform/sync/tests/test_sync.py
+@@ -39,7 +39,7 @@ def pg():
+     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
+     su(f"{PG}/initdb -D {d}/data -A trust")
+     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
+-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql"):
++    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql"):
+         shutil.copy(ROOT / "db" / f, d / f)
+         shutil.chown(d / f, "postgres")
+         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
+@@ -898,11 +898,13 @@ def test_all_recorded_evening_is_ordinary_programming(lenv):
+     post(start="2026-12-18T19:00", end="2026-12-18T20:00", source="file:set1", contribution="exclusive_recorded", title="Guest A")
+     post(start="2026-12-18T20:00", end="2026-12-18T21:00", source="file:set2", contribution="archive_recorded", title="Guest B")
+     post(start="2026-12-18T21:00", end="2026-12-18T22:00", source="file:set3", title="Guest C")                  # inferred
+-    got = rows(pg, "SELECT source, contribution FROM programme_slot WHERE event_id = %s ORDER BY starts_at", ev)
++    post(start="2026-12-18T18:30", end="2026-12-18T19:00", source="station:starting", title="Starting soon")      # a station screen
++    got = rows(pg, "SELECT source, contribution FROM programme_slot WHERE event_id = %s AND source LIKE 'file:%%' ORDER BY starts_at", ev)
+     assert [g["contribution"] for g in got] == ["exclusive_recorded", "archive_recorded", "exclusive_recorded"]
+     rows(pg, "UPDATE event SET publish_state = 'published', approved_at = now(), public_slug = 'rec' RETURNING 1")
+     prog = TestClient(client.app).get("/public/v1/events/rec").json()["programme"]["music"]
+-    assert [p_["format"] for p_ in prog] == ["Recorded", "Archive", "Recorded"]
++    assert [(p_["name"], p_["format"]) for p_ in prog] == [("Starting soon", None), ("Guest A", "Recorded"),
++                                                           ("Guest B", "Archive"), ("Guest C", "Recorded")]   # no "Live" on a station screen
+     assert "file:" not in str(prog)                                                    # never the input
+ 
+ 
+@@ -2253,3 +2255,70 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
+     # Roles: a staff member without a programme role cannot preview or save.
+     rows(pg, "INSERT INTO staff_member (email, roles) VALUES (%s, ARRAY['partnerships']) RETURNING email", STAFF)
+     assert s.post(url + "/preview", data=form).status_code == 403
++
++
++def test_lineup_poster_fills_from_programme_tiers_and_becomes_the_flyer(lenv):
++    """Director, 12 Dec: a poster template modelled on TWO YEARS, filled from the programme, tiers set by staff."""
++    import io
++    from PIL import Image
++    from club66_sync.lineup_poster import tiers_from_text, kicker_text, _fits, _layout, MAX_T1
++    assert tiers_from_text("A\nB\n\n\nC\n  D  E \n") == [["A", "B"], ["C", "D E"]]
++    assert kicker_text("Two Years") == "CLUB66 — TWO YEARS." and kicker_text("Hi!") == "CLUB66 — HI!"
++    client, outbox, pg = lenv
++    for n, name in enumerate(["Second Act", "First Act"]):
++        signup(client, email=f"a{n}@example.com", name=name)
++        rows(pg, "UPDATE event_registration SET status='confirmed', verified_at=now(), slot_starts_at=now()+%s*interval '1 hour' "
++                 "WHERE stage_name=%s RETURNING 1", 30 - n, name)
++    s = staff_of(client, outbox)
++    page = s.get("/staff/events/2026-12-18").text
++    assert "Lineup poster" in page and "First Act\nSecond Act</textarea>" in page             # running order, one tier
++    im = Image.open(io.BytesIO(s.get("/staff/events/2026-12-18/poster.jpg").content))
++    assert im.size == (1080, 1350)
++    go = lambda **d: urllib.parse.unquote(s.post("/staff/events/2026-12-18/poster", data={"csrf": csrf(s, "/staff/events/2026-12-18"), **d},
++                                                 follow_redirects=False).headers["location"])
++    assert TestClient(client.app).post("/staff/events/2026-12-18/poster", data={"lineup": "X", "action": "flyer"},
++                                       follow_redirects=False).status_code == 303           # not signed in: nothing saved
++    assert "saved" in go(lineup="First Act\n\nSecond Act", action="save")
++    assert rows(pg, "SELECT poster_lineup FROM event WHERE slug='2026-12-18'")[0]["poster_lineup"] == "First Act\n\nSecond Act"
++    assert "at least one name" in go(lineup="\n\n", action="flyer")
++    assert "Flyer made" in go(lineup="First Act\n\nSecond Act", action="flyer")
++    r = rows(pg, "SELECT flyer_version, flyer_w, flyer_h FROM event WHERE slug='2026-12-18'")[0]
++    assert (r["flyer_version"], r["flyer_w"], r["flyer_h"]) == (1, 1080, 1350)
++    assert "reset" in go(action="reset") and rows(pg, "SELECT poster_lineup FROM event WHERE slug='2026-12-18'")[0]["poster_lineup"] is None
++    # Long names shrink together until they fit the title-safe width.
++    long = [["A VERY LONG HEADLINER NAME INDEED"], ["SUPPORT"]]
++    t1 = MAX_T1
++    while not _fits(long, t1):
++        t1 -= 2
++    assert t1 < MAX_T1 and _layout(long, t1)[0][0][1] == t1
++
++
++def test_programme_template_copies_layout_into_new_and_existing_shows(lenv):
++    """Director, 12 Dec: new shows start from the last show's programme layout; an existing show can copy one."""
++    client, outbox, pg = lenv
++    s = staff_of(client, outbox)
++    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
++    rows(pg, "UPDATE event SET ends_at = starts_at + interval '8 hours', series = 'CLUB66' WHERE id=%s RETURNING 1", ev["id"])
++    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, contribution, updated_by) VALUES "
++             "(%s,'music',%s - interval '30 minutes',%s,'station:starting','Starting soon','remote_live','t') RETURNING 1",
++         ev["id"], ev["starts_at"], ev["starts_at"])
++    signup(client, email="art@example.com", name="Artist A")
++    rid = rows(pg, "UPDATE event_registration SET status='confirmed', verified_at=now(), slot_starts_at=%s RETURNING id", ev["starts_at"])[0]["id"]
++    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
++             "(%s,'music',%s,%s + interval '1 hour','file:artist-a',%s,'t') RETURNING 1", ev["id"], ev["starts_at"], ev["starts_at"], rid)
++    # New show: the layout comes with it; the artist does not.
++    s.post("/staff/events/next", data={"csrf": csrf(s, "/staff/programme"), "title": "NEXT"}, follow_redirects=False)
++    nx = rows(pg, "SELECT * FROM event WHERE title='NEXT'")[0]
++    got = rows(pg, "SELECT source, title, starts_at - %s AS rel, ends_at - starts_at AS len, registration_id FROM programme_slot "
++                   "WHERE event_id=%s AND status='planned'", nx["starts_at"], nx["id"])
++    assert [(g["source"], g["title"], g["rel"].total_seconds(), g["len"].total_seconds(), g["registration_id"]) for g in got] == \
++        [("station:starting", "Starting soon", -1800.0, 1800.0, None)]
++    assert (nx["ends_at"] - nx["starts_at"]).total_seconds() == 8 * 3600 and nx["series"] == "CLUB66"
++    # Existing show: copy from the Programme page; a second copy is refused for the overlap, nothing doubled.
++    rows(pg, "UPDATE programme_slot SET status='cancelled' WHERE event_id=%s RETURNING 1", nx["id"])
++    go = lambda: urllib.parse.unquote(s.post("/staff/programme/template", data={"csrf": csrf(s, "/staff/programme"), "event_id": str(nx["id"]),
++                                                                           "source_id": str(ev["id"])}, follow_redirects=False).headers["location"])
++    assert "error" not in go()
++    assert "overlap" in go()
++    assert rows(pg, "SELECT count(*) AS n FROM programme_slot WHERE event_id=%s AND status='planned'", nx["id"])[0]["n"] == 1
++    assert "Programme template" in s.get(f"/staff/programme?event={nx['slug']}").text
