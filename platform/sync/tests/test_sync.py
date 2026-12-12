@@ -898,11 +898,13 @@ def test_all_recorded_evening_is_ordinary_programming(lenv):
     post(start="2026-12-18T19:00", end="2026-12-18T20:00", source="file:set1", contribution="exclusive_recorded", title="Guest A")
     post(start="2026-12-18T20:00", end="2026-12-18T21:00", source="file:set2", contribution="archive_recorded", title="Guest B")
     post(start="2026-12-18T21:00", end="2026-12-18T22:00", source="file:set3", title="Guest C")                  # inferred
-    got = rows(pg, "SELECT source, contribution FROM programme_slot WHERE event_id = %s ORDER BY starts_at", ev)
+    post(start="2026-12-18T18:30", end="2026-12-18T19:00", source="station:starting", title="Starting soon")      # a station screen
+    got = rows(pg, "SELECT source, contribution FROM programme_slot WHERE event_id = %s AND source LIKE 'file:%%' ORDER BY starts_at", ev)
     assert [g["contribution"] for g in got] == ["exclusive_recorded", "archive_recorded", "exclusive_recorded"]
     rows(pg, "UPDATE event SET publish_state = 'published', approved_at = now(), public_slug = 'rec' RETURNING 1")
     prog = TestClient(client.app).get("/public/v1/events/rec").json()["programme"]["music"]
-    assert [p_["format"] for p_ in prog] == ["Recorded", "Archive", "Recorded"]
+    assert [(p_["name"], p_["format"]) for p_ in prog] == [("Starting soon", None), ("Guest A", "Recorded"),
+                                                           ("Guest B", "Archive"), ("Guest C", "Recorded")]   # no "Live" on a station screen
     assert "file:" not in str(prog)                                                    # never the input
 
 
