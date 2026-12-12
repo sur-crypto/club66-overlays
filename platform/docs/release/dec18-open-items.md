@@ -36,7 +36,7 @@ Owner: Eron Surdam · Drafted by: Adrian Laurent · For: Eron, Nicolas Moreau, S
 
 ## After the show
 - Visuals per artist (Director, 11 Dec): never one fixed look per artist. Let the Director pre-choose several looks per artist (a set of collections or clips, varied across the set), tag the clips so automatic mode can match an artist's portal tags, and keep manual override in Master Control at any time. Today the running order's visual lane takes one source per slot and automatic mode rotates the whole approved pool.
-- Staff edit of a registration's format (live / recorded): the staff edit page cannot change it today (11 Dec mistake kept for the test).
+- Staff edit of a registration's format (live / recorded): **built 11 Dec evening (challenger, not deployed)**. Edit artist now offers the formats of the same kind (music stays music, VJ stays VJ) that the event takes; refused while the contribution is in the running order; moving away from a live format releases its live connection; recorded in staff activity. Ships with the next portal candidate after exact-head CI and review.
 - Visual synthesis (C66-Q-003, Lab 003, media-library pivot): deferred by the Director; offline open-source loops cleared instead (audit §22).
 - Animated graphics layer: the engine plays pre-rendered transparent animations (stinger, animated cards, Director's own After Effects stingers and idents); trial in `platform/docs/design/package/`.
 - Instagram: vertical clips (Reels) from the archive first; an Instagram Live trial (one hour, vertical layout) later. Limits: per-session stream key, a time limit of about 1 to 4 h, 9:16 framing, professional account, and Meta's music rules for recorded music (a set may be muted or ended).

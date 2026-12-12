@@ -1879,6 +1879,55 @@ def test_staff_edit_artist_details_preserves_identity_and_rejects_stale(env):
     assert rows(pg,"SELECT stage_name FROM event_registration")[0]["stage_name"]=="Updated name"
 
 
+def test_staff_edit_format_within_family_releases_live_input_and_refuses_when_scheduled(lenv):
+    # Director, 11 Dec: staff correct a registration's format (the MTHD case: live audio -> prerecorded mix) themselves.
+    client,outbox,pg=lenv
+    rid=verified(client,outbox,fmt="live_audio_set")
+    rows(pg,"UPDATE event_registration SET ingest_input='live/artist-a',test_until=now()+interval '1 hour' WHERE id=%s RETURNING id",rid)
+    s=staff_of(client,outbox)
+    path=f"/staff/registrations/{rid}/edit"
+    page=s.get(path)
+    assert page.status_code==200 and 'name="format"' in page.text
+    assert "Prerecorded mix" in page.text and "Live VJ feed" not in page.text       # music entries see music formats only
+    def form(**kw):
+        reg,=rows(pg,"SELECT * FROM event_registration WHERE id=%s",rid)
+        return {"csrf":csrf(s,path),"expected":reg["updated_at"].isoformat(),"stage_name":reg["stage_name"],"city":reg["city"] or "",
+                "availability":reg["availability"] or "","staff_note":reg["staff_note"] or "",
+                "requested_minutes":str(reg["requested_minutes"]),**kw}
+    # music -> visual is refused, nothing changes
+    bad=s.post(path,data=form(format="vj_live"),follow_redirects=False)
+    assert bad.status_code==422 and "cannot be switched" in bad.text
+    assert rows(pg,"SELECT format FROM event_registration WHERE id=%s",rid)[0]["format"]=="live_audio_set"
+    # scheduled: refused until it is out of the running order
+    ev,=rows(pg,"SELECT id FROM event WHERE slug='2026-12-18'")
+    rows(pg,"INSERT INTO programme_slot(event_id,lane,starts_at,ends_at,source,registration_id,updated_by) "
+            "VALUES (%s,'music',now()+interval '1 day',now()+interval '1 day 1 hour','live/artist-a',%s,'test') RETURNING id",ev["id"],rid)
+    sched=s.post(path,data=form(format="prerecorded_mix"),follow_redirects=False)
+    assert sched.status_code==422 and "running order" in sched.text
+    assert rows(pg,"SELECT format FROM event_registration WHERE id=%s",rid)[0]["format"]=="live_audio_set"
+    rows(pg,"UPDATE programme_slot SET status='cancelled' RETURNING id")
+    # the correction: live audio -> prerecorded mix, the live connection is released, the change is recorded
+    ok=s.post(path,data=form(format="prerecorded_mix"),follow_redirects=False)
+    assert ok.status_code==303 and "saved" in ok.headers["location"]
+    reg,=rows(pg,"SELECT * FROM event_registration WHERE id=%s",rid)
+    assert reg["format"]=="prerecorded_mix" and reg["ingest_input"] is None and reg["test_until"] is None
+    assert reg["email"]=="kerri@example.com" and reg["verified_at"] is not None
+    what=rows(pg,"SELECT what FROM staff_activity ORDER BY id DESC LIMIT 1")[0]["what"]
+    assert "format live_audio_set \u2192 prerecorded_mix (live connection released)" in what
+    # a form without the field (an older page) keeps the format
+    del_form=form(); del_form.pop("format",None)
+    assert s.post(path,data={**del_form,"city":"Oakland"},follow_redirects=False).status_code==303
+    assert rows(pg,"SELECT format,city FROM event_registration WHERE id=%s",rid)[0]=={"format":"prerecorded_mix","city":"Oakland"}
+    # live -> live keeps a fitting input
+    rows(pg,"UPDATE event_registration SET format='live_audio_set',ingest_input='live/artist-b' WHERE id=%s RETURNING id",rid)
+    assert s.post(path,data=form(format="live_av_set"),follow_redirects=False).status_code==303
+    assert rows(pg,"SELECT ingest_input FROM event_registration WHERE id=%s",rid)[0]["ingest_input"]=="live/artist-b"
+    # a stale form changes nothing
+    stale=form(format="prerecorded_mix"); stale["expected"]="2000-01-01T00:00:00+00:00"
+    s.post(path,data=stale,follow_redirects=False)
+    assert rows(pg,"SELECT format FROM event_registration WHERE id=%s",rid)[0]["format"]=="live_av_set"
+
+
 def test_today_readiness_does_not_treat_artwork_as_recording_or_missing_live_input_as_passed(lenv):
     client,outbox,pg=lenv
     rid=verified(client,outbox,fmt="live_audio_set")

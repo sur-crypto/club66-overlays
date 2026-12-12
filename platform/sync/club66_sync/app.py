@@ -1142,6 +1142,14 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return "Verification invitation sent." if sent else "Verification invitation failed; check email status."
 
 
+    def format_choices(c, reg) -> dict:
+        """Formats staff may switch this entry to: the same kind of contribution (music stays music, a VJ entry stays
+        a VJ entry: their rights and inputs differ) among the formats the event takes, plus the current one."""
+        ev = c.execute("SELECT registration_formats FROM event WHERE id=%s", (reg["event_id"],)).fetchone()
+        allowed = (ev and ev["registration_formats"]) or list(FORMATS)
+        family = VJ_FORMATS if reg["format"] in VJ_FORMATS else MUSIC_FORMATS
+        return {k: v for k, v in FORMATS.items() if k in family and (k in allowed or k == reg["format"])}
+
     @app.get("/staff/registrations/{rid}/edit")
     def staff_edit_artist_page(request: Request,rid: str):
         if not staff_file_viewer(request) or not UUID_RE.fullmatch(rid):
@@ -1150,12 +1158,13 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             reg=submission_registration(c,request,rid)
             if not reg:
                 return RedirectResponse("/staff",status_code=303)
-        return render(request,"staff_edit_artist.html",reg=reg,durations=DURATIONS,errors=[])
+            choices=format_choices(c,reg)
+        return render(request,"staff_edit_artist.html",reg=reg,durations=DURATIONS,errors=[],format_choices=choices)
 
     @app.post("/staff/registrations/{rid}/edit")
     def staff_edit_artist(request: Request,rid: str,csrf: str=Form(""),expected: str=Form(""),
                           stage_name: str=Form(""),city: str=Form(""),availability: str=Form(""),
-                          staff_note: str=Form(""),requested_minutes: str=Form("60")):
+                          staff_note: str=Form(""),requested_minutes: str=Form("60"),format: str=Form("")):
         v=staff_file_viewer(request)
         if not v or not csrf_ok(request,csrf) or not UUID_RE.fullmatch(rid):
             return RedirectResponse("/login?staff_login=true",status_code=303)
@@ -1181,19 +1190,38 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 errors.append("Booked or scheduled contributions must be resized in Programme; otherwise choose an offered duration.")
             if values["stage_name"]!=reg["stage_name"] and c.execute("SELECT 1 FROM programme_slot WHERE registration_id=%s AND actual_start IS NOT NULL AND actual_end IS NULL",(rid,)).fetchone():
                 errors.append("Do not rename an on-air contributor.")
+            choices=format_choices(c,reg)
+            new_format=format or reg["format"]          # a form without the field keeps the format
+            if new_format not in choices:
+                errors.append("Choose one of the formats offered here. Music and visual entries cannot be switched into "
+                              "each other: add a new entry instead.")
+            elif new_format!=reg["format"] and c.execute(
+                    "SELECT 1 FROM programme_slot WHERE registration_id=%s AND (status='planned' OR "
+                    "(actual_start IS NOT NULL AND actual_end IS NULL))",(rid,)).fetchone():
+                errors.append("This contribution is in the running order. Take it out in Programme first, change the "
+                              "format, then schedule it again.")
             if errors:
-                return render(request,"staff_edit_artist.html",422,reg={**reg,**values},durations=DURATIONS,errors=errors)
+                return render(request,"staff_edit_artist.html",422,reg={**reg,**values,"format":new_format if new_format in choices else reg["format"]},
+                              durations=DURATIONS,errors=errors,format_choices=choices)
             changed=[k for k,value in values.items() if (reg[k] or "")!=value]
             if minutes!=reg["requested_minutes"]:
                 changed.append("requested_minutes")
+            release=False
+            if new_format!=reg["format"]:
+                from .live import LIVE_FORMATS, inputs_for
+                # A live connection belongs to a live format and its kind of input: release it if it no longer fits.
+                release=bool(reg["ingest_input"]) and (new_format not in LIVE_FORMATS or reg["ingest_input"] not in inputs_for(new_format))
+                changed.append(f"format {reg['format']} \u2192 {new_format}" + (" (live connection released)" if release else ""))
             if changed:
                 try:
                     with c.transaction():
-                        c.execute("UPDATE event_registration SET stage_name=%s,city=%s,availability=%s,staff_note=%s,requested_minutes=%s,updated_at=now() WHERE id=%s",
-                                  (values["stage_name"],values["city"] or None,values["availability"] or None,values["staff_note"] or None,minutes,rid))
+                        c.execute("UPDATE event_registration SET stage_name=%s,city=%s,availability=%s,staff_note=%s,requested_minutes=%s,format=%s,updated_at=now() WHERE id=%s",
+                                  (values["stage_name"],values["city"] or None,values["availability"] or None,values["staff_note"] or None,minutes,new_format,rid))
+                        if release:
+                            c.execute("UPDATE event_registration SET ingest_input=NULL,test_until=NULL WHERE id=%s",(rid,))
                 except psycopg.errors.UniqueViolation:
                     return render(request,"staff_edit_artist.html",422,reg={**reg,**values},durations=DURATIONS,
-                                  errors=["That name already has an entry without email. Reconcile the two entries first."])
+                                  errors=["That name already has an entry without email. Reconcile the two entries first."],format_choices=choices)
                 c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
                           (v["email"],f"registration:{rid}","staff edited: "+", ".join(changed)))
         return staff_registration_back(reg,"Artist details saved.")
