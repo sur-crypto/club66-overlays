@@ -115,3 +115,5 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   - staff intake: an expiring link for connection settings, and a required note of how rights and consent were
     obtained off-portal.
 - **Visual synthesis (Lab 003):** deferred by the Director; offline open-source loops used instead.
+- **Fold and kaleidoscope show loops** (Director, 11 Dec): pre-rendered from admitted library clips, later. Admission:
+  photosafe and Sophia. The live console already has both effects (VJ branch 16db8d7).
