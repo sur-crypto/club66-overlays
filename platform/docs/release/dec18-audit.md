@@ -1040,3 +1040,20 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
 - **Loops held until after the soak:** correct. The pull-request cleanup is noted.
 
 **Next checkpoint:** Saturday morning, the soak result (13/13) with its evidence, before the portal deploy.
+
+**Investigation, evening 11 Dec (after the disposition):**
+- **Not reproduced** in this container:
+  - 8/8 kill-and-restart speaker runs passed (each restart back in about a minute);
+  - 48/48 strobe rounds at 720p passed, across 4 engines;
+  - fault-handler and gdb capture were armed for both.
+- **Static review:**
+  - glshader releases its lock before calling back into Python;
+  - the engine's runtime property sets are on plugin-owned properties, and PyGObject releases the GIL for those;
+  - the CI symptom (connect timeouts, not refusals) means the HTTP socket was listening but nothing accepted:
+    the engine's Python side was frozen, not merely slow to start.
+- **Capture for Monday** (VJ branch cfe8a31; staging only; show engine untouched):
+  - `kill -USR1 <pid>` writes every Python thread's stack to the log while the engine keeps running (checked:
+    30 fps before and after);
+  - `tools/stall_watch.py` polls `/state` and, on a stall, saves gdb C stacks and sends that signal.
+- **To decide:** whether the same two-line SIGUSR1 hook should go into the show engine as a Wednesday challenger item
+  (diagnostics only, same gates).
