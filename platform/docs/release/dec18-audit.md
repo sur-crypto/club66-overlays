@@ -1035,7 +1035,8 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
 - **R11 tool a2b548d:** approved for Wednesday's pinned fault run, with R03, R04, R05, R10, R12 and the phone
   Emergency page.
 - **Station voice d02ce34:** levels accepted for Wednesday's review. Keep a synthetic-voice disclosure in the show
-  description (Director's wording needed; the event description is empty today).
+  description. **Director, 11 Dec ~20:45: no disclosure line.** A guarded edit was started and stopped by the
+  Director mid-run; the public API afterwards still shows no description (nothing applied).
 - **Loops held until after the soak:** correct. The pull-request cleanup is noted.
 
 **Next checkpoint:** Saturday morning, the soak result (13/13) with its evidence, before the portal deploy.
