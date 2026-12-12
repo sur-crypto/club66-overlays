@@ -175,7 +175,13 @@ try:
     # Stop, then the engine is killed and restarted: the latch survives and the room stays silent.
     cmd("take_source", "file:a"); time.sleep(2); cmd("stop_all_output"); time.sleep(2)
     rx.stop(); eng.send_signal(signal.SIGKILL); eng.wait(10)
-    eng = start_engine("broadcast2.flv"); wait_up()
+    eng = start_engine("broadcast2.flv")
+    if not wait_up():
+        # Seen once in CI (11 Dec, run 48926690143): the restarted engine did not answer for ~4 min and the run
+        # failed later with only a connect timeout. Say so here, with what the engine logged.
+        print("ENGINE DID NOT COME UP AFTER THE KILL AND RESTART; exit code", eng.poll(), flush=True)
+        print((WORK / "engine.log").read_text()[-8000:], flush=True)
+        raise SystemExit("restarted engine did not answer /state within the wait")
     rx = Receiver(PASS); time.sleep(5)
     f, lv = tone(rx.window(time.time() - 3, time.time()))
     sp = state()["speaker"] or {}
