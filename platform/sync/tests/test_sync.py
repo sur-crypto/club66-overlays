@@ -2319,3 +2319,34 @@ def test_lineup_poster_fills_from_programme_tiers_and_becomes_the_flyer(lenv):
     while not _fits(long, t1):
         t1 -= 2
     assert t1 < MAX_T1 and _layout(long, t1)[0][0][1] == t1
+
+
+def test_programme_template_copies_layout_into_new_and_existing_shows(lenv):
+    """Director, 12 Dec: new shows start from the last show's programme layout; an existing show can copy one."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event SET ends_at = starts_at + interval '8 hours', series = 'CLUB66' WHERE id=%s RETURNING 1", ev["id"])
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, contribution, updated_by) VALUES "
+             "(%s,'music',%s - interval '30 minutes',%s,'station:starting','Starting soon','remote_live','t') RETURNING 1",
+         ev["id"], ev["starts_at"], ev["starts_at"])
+    signup(client, email="art@example.com", name="Artist A")
+    rid = rows(pg, "UPDATE event_registration SET status='confirmed', verified_at=now(), slot_starts_at=%s RETURNING id", ev["starts_at"])[0]["id"]
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',%s,%s + interval '1 hour','file:artist-a',%s,'t') RETURNING 1", ev["id"], ev["starts_at"], ev["starts_at"], rid)
+    # New show: the layout comes with it; the artist does not.
+    s.post("/staff/events/next", data={"csrf": csrf(s, "/staff/programme"), "title": "NEXT"}, follow_redirects=False)
+    nx = rows(pg, "SELECT * FROM event WHERE title='NEXT'")[0]
+    got = rows(pg, "SELECT source, title, starts_at - %s AS rel, ends_at - starts_at AS len, registration_id FROM programme_slot "
+                   "WHERE event_id=%s AND status='planned'", nx["starts_at"], nx["id"])
+    assert [(g["source"], g["title"], g["rel"].total_seconds(), g["len"].total_seconds(), g["registration_id"]) for g in got] == \
+        [("station:starting", "Starting soon", -1800.0, 1800.0, None)]
+    assert (nx["ends_at"] - nx["starts_at"]).total_seconds() == 8 * 3600 and nx["series"] == "CLUB66"
+    # Existing show: copy from the Programme page; a second copy is refused for the overlap, nothing doubled.
+    rows(pg, "UPDATE programme_slot SET status='cancelled' WHERE event_id=%s RETURNING 1", nx["id"])
+    go = lambda: urllib.parse.unquote(s.post("/staff/programme/template", data={"csrf": csrf(s, "/staff/programme"), "event_id": str(nx["id"]),
+                                                                           "source_id": str(ev["id"])}, follow_redirects=False).headers["location"])
+    assert "error" not in go()
+    assert "overlap" in go()
+    assert rows(pg, "SELECT count(*) AS n FROM programme_slot WHERE event_id=%s AND status='planned'", nx["id"])[0]["n"] == 1
+    assert "Programme template" in s.get(f"/staff/programme?event={nx['slug']}").text

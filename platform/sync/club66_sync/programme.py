@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 from fastapi import Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 PT = ZoneInfo("America/Los_Angeles")
 UUID = re.compile(r"[0-9a-f-]{36}")
@@ -245,6 +245,41 @@ def place_music_slot(c, reg, start: datetime, minutes: int, actor: str, why: str
                     (reg["event_id"], start, end, source, reg["id"], infer_contribution(source), actor,
                      json.dumps([{**entry, "what": "created"}]))).fetchone()
     return {"change": "created", "slot": row, "start": start, "end": end, "source": source}
+
+
+def apply_programme_template(c, src, dst, actor: str, now: datetime) -> dict:
+    """Give show `dst` the programme layout of show `src` (Director, 12 Dec): every slot with no artist attached
+    (Starting soon, station loops, visual-lane screens) at the same time relative to the show's start, plus the
+    show's length, series, set length, offered formats and graphics package where `dst` has none yet. Artist slots
+    are never copied: they come from confirmations. Raises ValueError, before writing anything, on a slot that would
+    start in the past or overlap one `dst` already has."""
+    shift = dst["starts_at"] - src["starts_at"]
+    rows = c.execute("SELECT * FROM programme_slot WHERE event_id=%s AND status='planned' AND registration_id IS NULL "
+                     "ORDER BY starts_at", (src["id"],)).fetchall()
+    plan = []
+    for r in rows:
+        s, e = r["starts_at"] + shift, r["ends_at"] + shift
+        if s <= now + LOCK_AHEAD:
+            raise ValueError(f"{r['title'] or r['source']} would start at {_pt(s)}, which has passed.")
+        clash = c.execute("SELECT coalesce(s.title, r.stage_name, s.source) AS name, s.starts_at FROM programme_slot s "
+                          "LEFT JOIN event_registration r ON r.id = s.registration_id WHERE s.event_id=%s AND s.lane=%s "
+                          "AND s.status='planned' AND tstzrange(s.starts_at, s.ends_at) && tstzrange(%s, %s) LIMIT 1",
+                          (dst["id"], r["lane"], s, e)).fetchone()
+        if clash:
+            raise ValueError(f"{r['title'] or r['source']} ({_pt(s)}) would overlap {clash['name']} ({_pt(clash['starts_at'])}).")
+        plan.append((r, s, e))
+    entry = {"at": now.isoformat(), "by": actor, "what": "created", "why": f"programme template from {src['slug']}"}
+    for r, s, e in plan:
+        c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, contribution, updated_by, history) "
+                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                  (dst["id"], r["lane"], s, e, r["source"], r["title"], r["contribution"], actor, json.dumps([entry])))
+    ends = dst["ends_at"] or (src["ends_at"] + shift if src.get("ends_at") else None)
+    pkg = (dst["graphics_package_id"], dst["graphics_revision"]) if dst.get("graphics_package_id") else \
+          (src.get("graphics_package_id"), src.get("graphics_revision"))
+    c.execute("UPDATE event SET ends_at=%s, series=coalesce(series, %s), registration_formats=coalesce(registration_formats, %s), "
+              "default_set_minutes=%s, graphics_package_id=%s, graphics_revision=%s WHERE id=%s",
+              (ends, src.get("series"), src.get("registration_formats"), src["default_set_minutes"], pkg[0], pkg[1], dst["id"]))
+    return {"slots": len(plan), "ends_at": ends}
 
 
 def follow_running_order(c, slot_ids) -> None:
@@ -855,11 +890,42 @@ def add_programme_routes(app, h) -> None:
             day_end = lambda d: datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=PT)
             slug = start.strftime("%Y-%m-%d")
             # New editions start with registration unpublished: staff open it in Event Studio when ready.
-            c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s) "
-                      "ON CONFLICT (slug) DO NOTHING",
-                      (slug, title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),
-                       day_end(start - timedelta(days=4))))
+            prev = c.execute("SELECT * FROM event ORDER BY starts_at DESC LIMIT 1").fetchone()
+            new = c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s) "
+                            "ON CONFLICT (slug) DO NOTHING RETURNING *",
+                            (slug, title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),
+                             day_end(start - timedelta(days=4)))).fetchone()
+            if new and prev:                   # the new show starts with the latest show's programme layout
+                try:
+                    with c.transaction():
+                        apply_programme_template(c, prev, new, v["email"], datetime.now(timezone.utc))
+                except ValueError:
+                    pass
         return _redirect(f"/staff/programme?event={slug}")
+
+    @app.post("/staff/programme/template")
+    def programme_template(request: Request, csrf: str = Form(""), event_id: str = Form(""), source_id: str = Form("")):
+        """Copy another show's programme layout into this show (Programme page)."""
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return _redirect("/login?staff_login=true")
+        roles = set(app.state.staff_nav(v["email"])["roles"]) if hasattr(app.state, "staff_nav") else set()
+        if not roles & {"director", "programming", "broadcast"}:
+            return JSONResponse({"error": "Programme editing requires an authorized staff role."}, 403)
+        with h.db() as c:
+            dst = c.execute("SELECT * FROM event WHERE id::text=%s", (event_id,)).fetchone()
+            src = c.execute("SELECT * FROM event WHERE id::text=%s", (source_id,)).fetchone()
+            if not dst or not src or dst["id"] == src["id"]:
+                return _redirect("/staff/programme?error=" + quote("Choose another show to copy from."))
+            back = "/staff/programme?" + urlencode({"event": dst["slug"]})
+            try:
+                with c.transaction():
+                    done = apply_programme_template(c, src, dst, v["email"], datetime.now(timezone.utc))
+                    c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                              (v["email"], f"event:{dst['id']}", f"programme layout copied from {src['slug']}: {done['slots']} slots"))
+            except (ValueError, psycopg.errors.ExclusionViolation) as exc:
+                return _redirect(back + "&" + urlencode({"error": str(exc) if isinstance(exc, ValueError) else "Overlap detected; nothing copied."}))
+        return _redirect(back)
 
     @app.get("/staff/programme/state")
     def programme_state(request: Request):
