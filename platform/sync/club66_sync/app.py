@@ -1096,7 +1096,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         detail = chosen or (shown[0] if shown else None)
         live = {r["id"]: app.state.live_status(r) for r in ([detail] if detail else []) + shown
                 if r["format"] in LIVE_FORMATS and r["ingest_input"]}
-        activity, people = [], []
+        activity, people, placement = [], [], None
         with db() as c:
             if detail:
                 activity = c.execute("SELECT at, actor, what FROM staff_activity WHERE subject = %s ORDER BY at DESC LIMIT 12",
@@ -1107,6 +1107,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 activity.sort(key=lambda a: a["at"], reverse=True)
             names = {r["email"]: r["name"] for r in c.execute("SELECT email, name FROM staff_member").fetchall()}
             people = [{"email": e, "name": names.get(e) or e.split("@")[0]} for e in sorted(staff)]
+            if detail:
+                from .programme import confirmation_view
+                placement = confirmation_view(c, detail)
             # Running order panel: the show's music artists in order, to drag and preview (programme.order_plan).
             ro = order_panel(c, ev, request.query_params, app.state.staff_nav(me)["roles"]) if ev else None
         keep = {"event": ev["slug"] if ev else "", "view": view, "q": q.strip(), "kind": kind, "owner": owner}
@@ -1114,7 +1117,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                       queues=QUEUES, qcount=qcount, view=view, q=q.strip(), kind=kind, owner=owner, keep=keep,
                       detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me,
                       filtered=len(filtered) != len(regs), done=request.query_params.get("done"),
-                      error=request.query_params.get("error"), ro=ro,
+                      error=request.query_params.get("error"), ro=ro, placement=placement, durations=DURATIONS,
+                      refused=request.query_params.get("refused"),
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
 
 
@@ -1409,21 +1413,49 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
 
     @app.post("/staff/registrations/{rid}")
     def staff_action(request: Request, rid: str, csrf: str = Form(""), action: str = Form(""),
-                     slot: str = Form(""), staff_note: str = Form("")):
+                     slot: str = Form(""), staff_note: str = Form(""), minutes: str = Form(""), place: str = Form("")):
         sv = staff_viewer(request)
         if not sv or not csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
-        with db() as c:
+        from .programme import place_music_slot, withdraw_slots
+        def refused(reg, why):
+            return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "refused": why}), status_code=303)
+        may_schedule = bool(set(app.state.staff_nav(sv["email"])["roles"]) & {"director", "programming", "broadcast"})
+        with db() as c, c.transaction():
             reg = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
-                            "JOIN event e ON e.id = r.event_id WHERE r.id = %s", (rid,)).fetchone()
+                            "JOIN event e ON e.id = r.event_id WHERE r.id = %s FOR UPDATE OF r", (rid,)).fetchone()
             if not reg or reg["status"] == "pending_verification":
                 return RedirectResponse("/staff", status_code=303)       # unverified signups cannot be booked
             note = staff_note.strip()[:500] or None
-            if action == "confirm":
+            now = datetime.now(timezone.utc)
+            placed = None
+            if action in ("confirm", "place"):
+                # Confirming (or moving) can also place the artist in the running order, in the same transaction:
+                # if the slot cannot be placed, nothing is saved and nobody is emailed.
                 try:
-                    slot_at = datetime.fromisoformat(slot).replace(tzinfo=PT)   # staff enter Pacific time
+                    slot_at = (reg["slot_starts_at"] if action == "place" and not slot
+                               else datetime.fromisoformat(slot).replace(tzinfo=PT))   # staff enter Pacific time
+                    if slot_at is None:
+                        raise ValueError
                 except ValueError:
                     return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&error=slot", status_code=303)
+                length = int(minutes) if minutes.isdigit() else reg["requested_minutes"]
+                if place == "1" or action == "place":
+                    if length not in DURATIONS:
+                        return refused(reg, "Choose one of the offered set lengths.")
+                    if not may_schedule:
+                        return refused(reg, "Placing artists in the running order needs the Director, Programming or "
+                                            "Broadcast role. Untick “Place in the running order” to confirm only.")
+                    try:
+                        with c.transaction():
+                            placed = place_music_slot(c, reg, slot_at, length, sv["email"], note or "confirmed on the staff page", now)
+                    except ValueError as exc:
+                        return refused(reg, str(exc))
+                    except psycopg.errors.ExclusionViolation:
+                        return refused(reg, "That time overlaps another set in the running order. Nothing was saved.")
+            if action == "place":
+                pass
+            elif action == "confirm":
                 c.execute("UPDATE event_registration SET status='confirmed', slot_starts_at=%s, staff_note=coalesce(%s, staff_note), updated_at=now() "
                           "WHERE id=%s", (slot_at, note, rid))
                 c.execute("UPDATE artist SET stage = 'confirmed' WHERE id = %s AND stage IN ('discovered','contacted','interested')",
@@ -1441,17 +1473,35 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                        ("Your CLUB66 page", f"{base_url}/login"), rid)
             elif action in ("waitlist", "decline", "registered"):
                 status = {"waitlist": "waitlist", "decline": "declined", "registered": "registered"}[action]
+                try:
+                    with c.transaction():
+                        withdrawn = withdraw_slots(c, rid, sv["email"], f"artist {'waitlisted' if status == 'waitlist' else status}", now)
+                except ValueError as exc:
+                    return refused(reg, str(exc))
+                if withdrawn:
+                    placed = {"change": "withdrawn", "count": withdrawn}
                 c.execute("UPDATE event_registration SET status=%s, slot_starts_at = CASE WHEN %s = 'registered' "
                           "THEN NULL ELSE slot_starts_at END, staff_note=coalesce(%s, staff_note), updated_at=now() WHERE id=%s",
                           (status, status, note, rid))
-            what = {"confirm": f"confirmed for {fmt_pt(slot_at)}" if action == "confirm" else "", "waitlist": "waitlisted",
+            what = {"confirm": f"confirmed for {fmt_pt(slot_at)}" if action == "confirm" else "",
+                    "place": "placed in the running order" if action == "place" else "", "waitlist": "waitlisted",
                     "decline": "declined", "registered": "back to review"}.get(action)
+            if what and placed:
+                what += ("; running order: " + (f"{placed['change']} {fmt_pt(placed['start'])}, {(placed['end'] - placed['start']).seconds // 60} min, "
+                                                f"plays {placed['source']}" if placed["change"] != "withdrawn"
+                                                else f"{placed['count']} slot(s) taken out"))
             if what:
                 c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)", (sv["email"], f"registration:{rid}", what))
         done = {"confirm": ("Confirmed — coordinated by staff; no email sent" if reg["staff_coordinated"] and not reg["verified_at"]
                             else "Confirmed: email sent" if action == "confirm" and sent else "Confirmed; check email status"),
+                "place": "Placed in the running order",
                 "waitlist": "Waitlisted", "decline": "Declined", "registered": "Back to review"}.get(action, "")
-        return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&done={done.replace(' ', '+')}", status_code=303)
+        if placed and placed["change"] == "withdrawn":
+            done += f". Taken out of the running order ({placed['count']} slot{'s' if placed['count'] > 1 else ''})"
+        elif placed:
+            done += (f". Running order: {fmt_pt(placed['start'])}, {(placed['end'] - placed['start']).seconds // 60} min, "
+                     f"plays {placed['source']}" + (" (unchanged)" if placed["change"] == "unchanged" else ""))
+        return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "done": done}), status_code=303)
 
     @app.get("/staff/export.csv")
     def staff_export(request: Request, event: str):

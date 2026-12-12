@@ -166,6 +166,116 @@ def slot_locked(slot, now) -> bool:
             or slot["starts_at"] <= now + LOCK_AHEAD)
 
 
+def confirmation_source(reg) -> tuple[str | None, str | None]:
+    """(source, problem) for an artist's music-lane slot placed from the confirmation step.
+
+    The same rules as the running order: a recorded set plays `file:<set_slug(stage name)>`, the name the engine
+    loads it under; a live artist plays the live input staff gave them. Visual-lane slots stay on the Programme
+    page."""
+    if reg["format"] in VJ_FORMATS:
+        return None, "Visual-lane slots are set on the Programme page."
+    if reg["format"] in LIVE_SIGNUPS:
+        if reg.get("ingest_input"):
+            return reg["ingest_input"], None
+        return None, (f"{reg['stage_name']} plays live and has no live input yet. Give them one under Live connection, "
+                      "or untick “Place in the running order”.")
+    src = f"file:{set_slug(reg['stage_name'])}"
+    if not valid_source("music", src):
+        return None, (f"No source name can be made from “{reg['stage_name']}”. Add their slot on the Programme page, "
+                      "or untick “Place in the running order”.")
+    return src, None
+
+
+def music_slot_of(c, reg_id, lock: bool = False):
+    """The artist's planned music slots (normally one)."""
+    return c.execute("SELECT * FROM programme_slot WHERE registration_id=%s AND lane='music' AND status='planned' "
+                     "ORDER BY starts_at" + (" FOR UPDATE" if lock else ""), (reg_id,)).fetchall()
+
+
+def place_music_slot(c, reg, start: datetime, minutes: int, actor: str, why: str, now: datetime) -> dict:
+    """Create or move the artist's music slot in the running order, inside the caller's transaction.
+
+    Raises ValueError with a staff-facing reason before writing anything when the slot cannot be placed: a time
+    that has passed, more than one slot, a started or imminent slot, no usable source, or an overlap (named).
+    A slot staff already made keeps its source (they may have set it on the Programme page)."""
+    c.execute("SELECT id FROM event WHERE id=%s FOR UPDATE", (reg["event_id"],))
+    end = start + timedelta(minutes=minutes)
+    own = music_slot_of(c, reg["id"], lock=True)
+    if len(own) > 1:
+        raise ValueError(f"{reg['stage_name']} has {len(own)} music slots. Arrange them on the Programme page.")
+    slot = own[0] if own else None
+    if slot and (slot["starts_at"], slot["ends_at"]) == (start, end):
+        return {"change": "unchanged", "slot": slot, "start": start, "end": end, "source": slot["source"]}
+    if start <= now + LOCK_AHEAD:
+        raise ValueError(f"{_pt(start)} has passed or is less than a minute away.")
+    if slot and slot_locked(slot, now):
+        raise ValueError(f"{reg['stage_name']}'s slot has started, finished or is about to start, so it cannot move.")
+    if slot:
+        source = slot["source"]
+    else:
+        source, problem = confirmation_source(reg)
+        if problem:
+            raise ValueError(problem)
+        if source.startswith("file:"):
+            twin = c.execute("SELECT coalesce(r.stage_name, s.title, s.source) AS name FROM programme_slot s "
+                             "LEFT JOIN event_registration r ON r.id = s.registration_id WHERE s.event_id=%s "
+                             "AND s.status='planned' AND s.source=%s LIMIT 1", (reg["event_id"], source)).fetchone()
+            if twin:
+                raise ValueError(f"{twin['name']}'s set already plays {source}. Two sets cannot share one file name: "
+                                 "set this artist's source on the Programme page.")
+    clash = c.execute("SELECT s.starts_at, s.ends_at, coalesce(s.title, r.stage_name, s.source) AS name "
+                      "FROM programme_slot s LEFT JOIN event_registration r ON r.id = s.registration_id "
+                      "WHERE s.event_id=%s AND s.lane='music' AND s.status='planned' "
+                      "AND (%s::uuid IS NULL OR s.id <> %s::uuid) AND tstzrange(s.starts_at, s.ends_at) && tstzrange(%s, %s) "
+                      "ORDER BY s.starts_at LIMIT 1",
+                      (reg["event_id"], slot and slot["id"], slot and slot["id"], start, end)).fetchone()
+    if clash:
+        raise ValueError(f"{_pt(start)} to {end.astimezone(PT).strftime('%-I:%M %p')} overlaps {clash['name']} "
+                         f"({_pt(clash['starts_at'])} to {clash['ends_at'].astimezone(PT).strftime('%-I:%M %p')}). "
+                         "Choose another time, or arrange the order in the running order panel.")
+    entry = {"at": now.isoformat(), "by": actor, "why": why[:200] or None, "via": "staff_confirmation"}
+    if slot:
+        c.execute("UPDATE programme_slot SET starts_at=%s, ends_at=%s, revision=revision+1, updated_by=%s, updated_at=now(), "
+                  "history=history||%s::jsonb WHERE id=%s",
+                  (start, end, actor, json.dumps([{**entry, "what": "moved",
+                   "from": [slot["starts_at"].isoformat(), slot["ends_at"].isoformat()]}]), slot["id"]))
+        return {"change": "moved", "slot": slot, "start": start, "end": end, "source": source}
+    row = c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, contribution, "
+                    "updated_by, history) VALUES (%s,'music',%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+                    (reg["event_id"], start, end, source, reg["id"], infer_contribution(source), actor,
+                     json.dumps([{**entry, "what": "created"}]))).fetchone()
+    return {"change": "created", "slot": row, "start": start, "end": end, "source": source}
+
+
+def withdraw_slots(c, reg_id, actor: str, why: str, now: datetime) -> int:
+    """Cancel the artist's planned slots (both lanes) when they are waitlisted, declined or sent back to review.
+    Refuses (ValueError, nothing written) when one has started or is about to: that is a Master Control matter."""
+    slots = c.execute("SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned' FOR UPDATE",
+                      (reg_id,)).fetchall()
+    if any(slot_locked(s, now) for s in slots):
+        raise ValueError("Their slot has started or is about to start. Handle it in Master Control first.")
+    entry = {"at": now.isoformat(), "by": actor, "why": why[:200] or None, "via": "staff_confirmation"}
+    for s in slots:
+        c.execute("UPDATE programme_slot SET status='cancelled', revision=revision+1, updated_by=%s, updated_at=now(), "
+                  "history=history||%s::jsonb WHERE id=%s",
+                  (actor, json.dumps([{**entry, "what": "cancelled",
+                   "from": [s["starts_at"].isoformat(), s["ends_at"].isoformat()]}]), s["id"]))
+    return len(slots)
+
+
+def confirmation_view(c, reg) -> dict:
+    """What the staff artist panel says about the running order for this artist."""
+    if reg["format"] in VJ_FORMATS:
+        slots = c.execute("SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned' ORDER BY starts_at",
+                          (reg["id"],)).fetchall()
+        return {"lane": "visual", "slots": slots, "source": None, "problem": "Visual-lane slots are set on the Programme page.",
+                "mismatch": False}
+    slots = music_slot_of(c, reg["id"])
+    source, problem = (slots[0]["source"], None) if slots else confirmation_source(reg)
+    mismatch = bool(slots and reg.get("slot_starts_at") and slots[0]["starts_at"] != reg["slot_starts_at"])
+    return {"lane": "music", "slots": slots, "source": source, "problem": problem, "mismatch": mismatch}
+
+
 def _pt(d) -> str:
     return d.astimezone(PT).strftime("%a %-d %b, %-I:%M %p")
 

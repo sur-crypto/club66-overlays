@@ -232,6 +232,76 @@ def test_staff_only_by_allowlist_then_confirm_sends_one_email(env):
     assert csv_text.splitlines()[1].startswith("Kerri Chandler,kerri@example.com")
 
 
+def test_confirmation_places_moves_and_withdraws_the_running_order_slot(lenv):
+    # Director, 11 Dec: the staff artist confirmation assigns the artist's programme slot (one transaction).
+    client, outbox, pg = lenv
+    rid = verified(client, outbox)                                     # Kerri Chandler, prerecorded mix, 60 min
+    signup(client, email="other@example.com", name="Other Artist", fmt="prerecorded_mix")
+    client.get(link(mails(outbox, "other@example.com")[0], "verify"))
+    other = str(rows(pg, "SELECT id FROM event_registration WHERE email='other@example.com'")[0]["id"])
+    signup(client, email="twin@example.com", name="kerri  chandler!", fmt="prerecorded_mix")
+    client.get(link(mails(outbox, "twin@example.com")[0], "verify"))
+    twin = str(rows(pg, "SELECT id FROM event_registration WHERE email='twin@example.com'")[0]["id"])
+    s = staff_of(client, outbox)
+    page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Place in the running order" in page and "file:kerri-chandler" in page
+    tok = csrf(s, "/staff")
+    def act(reg, **kw):
+        return s.post(f"/staff/registrations/{reg}", data={"csrf": tok, **kw}, follow_redirects=False)
+    # confirm + place: one music slot, 20:00-21:00 PT, plays the recorded set's engine name; one email
+    r = act(rid, action="confirm", slot="2026-12-18T20:00", minutes="60", place="1")
+    assert "Running+order" in r.headers["location"] or "Running%20order" in r.headers["location"] or "Running order" in r.headers["location"]
+    slot, = rows(pg, "SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned'", rid)
+    assert slot["lane"] == "music" and slot["source"] == "file:kerri-chandler" and slot["contribution"] == "exclusive_recorded"
+    assert slot["starts_at"].isoformat() == "2026-12-19T04:00:00+00:00" and slot["ends_at"].isoformat() == "2026-12-19T05:00:00+00:00"
+    assert slot["history"][0]["via"] == "staff_confirmation" and slot["history"][0]["what"] == "created"
+    assert len(mails(outbox, "kerri@example.com", "Confirmed")) == 1
+    assert "running order: created" in rows(pg, "SELECT what FROM staff_activity ORDER BY id DESC LIMIT 1")[0]["what"]
+    page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Running order" in page and "plays <code>file:kerri-chandler</code>" in page and "revision 1" in page
+    # an overlapping confirmation is refused whole: not confirmed, no slot, no email
+    r = act(other, action="confirm", slot="2026-12-18T20:30", minutes="60", place="1")
+    assert "refused" in r.headers["location"]
+    assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", other)[0]["status"] == "registered"
+    assert not rows(pg, "SELECT id FROM programme_slot WHERE registration_id=%s", other)
+    assert not mails(outbox, "other@example.com", "Confirmed")
+    assert "overlaps Kerri Chandler" in s.get(r.headers["location"]).text
+    # the next hour is free: confirmed and placed back to back
+    act(other, action="confirm", slot="2026-12-18T21:00", minutes="90", place="1")
+    o, = rows(pg, "SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned'", other)
+    assert (o["ends_at"] - o["starts_at"]).seconds == 90 * 60
+    # moving the confirmed artist moves the same slot (revision 2), source kept
+    act(rid, action="confirm", slot="2026-12-18T19:00", minutes="60", place="1")
+    moved, = rows(pg, "SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned'", rid)
+    assert moved["id"] == slot["id"] and moved["revision"] == 2 and moved["starts_at"].isoformat() == "2026-12-19T03:00:00+00:00"
+    assert moved["history"][-1]["what"] == "moved"
+    # confirming without the box changes only the confirmation (the old behaviour)
+    act(rid, action="confirm", slot="2026-12-18T23:00")
+    assert rows(pg, "SELECT starts_at FROM programme_slot WHERE id=%s", slot["id"])[0]["starts_at"].isoformat() == "2026-12-19T03:00:00+00:00"
+    assert "differ" in s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    # a second artist whose name gives the same engine file name is refused (two sets, one file)
+    r = act(twin, action="confirm", slot="2026-12-19T02:00", minutes="60", place="1")
+    assert "refused" in r.headers["location"] and "already plays file:kerri-chandler" in s.get(r.headers["location"]).text
+    assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", twin)[0]["status"] == "registered"
+    # decline takes the artist out of the running order
+    act(other, action="decline")
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id=%s", o["id"])[0]["status"] == "cancelled"
+    # "place" for a confirmed artist not in the order: uses their confirmed time, sends no email
+    rows(pg, "UPDATE programme_slot SET status='cancelled' WHERE id=%s RETURNING id", slot["id"])
+    before = len(mails(outbox, "kerri@example.com"))
+    act(rid, action="place", minutes="60")
+    placed, = rows(pg, "SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned'", rid)
+    assert placed["starts_at"].isoformat() == "2026-12-19T07:00:00+00:00" and len(mails(outbox, "kerri@example.com")) == before
+    # a live artist without a live input cannot be placed; nothing changes
+    live = verified(client, outbox, fmt="live_audio_set", email="live@example.com")
+    r = act(live, action="confirm", slot="2026-12-19T01:00", minutes="60", place="1")
+    assert "refused" in r.headers["location"]
+    assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", live)[0]["status"] == "registered"
+    rows(pg, "UPDATE event_registration SET ingest_input='live/artist-a' WHERE id=%s RETURNING id", live)
+    act(live, action="confirm", slot="2026-12-19T01:00", minutes="60", place="1")
+    assert rows(pg, "SELECT source FROM programme_slot WHERE registration_id=%s AND status='planned'", live)[0]["source"] == "live/artist-a"
+
+
 def test_unverified_signup_cannot_be_confirmed(env):
     client, outbox, pg = env
     signup(client)

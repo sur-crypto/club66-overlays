@@ -53,6 +53,9 @@
   .list .st { display:grid; justify-items:end; gap:3px; flex:none; text-align:right; }
   .list .status { font-size:12px; }
   .flags { display:flex; gap:6px; } .f { font-size:11px; letter-spacing:.06em; }
+  .ro-slot { margin-top:14px; padding-top:10px; border-top:1px solid var(--line-2); }
+  .ro-slot p { margin:4px 0; } .small.warn { color:var(--amber); }
+  label.check { display:flex; gap:8px; align-items:center; margin:8px 0 4px; }
   .f.warn { color:var(--amber); } .f.bad { color:#f2b8ba; } .f.ok { color:var(--green); }
   .f.own { border:1px solid var(--line-2); padding:0 4px; color:var(--ink-2); }
   .list .empty { padding:16px 12px; }
@@ -231,6 +234,7 @@
     <a class="back" href="{{ qs(keep) }}">← All signups</a>
     {% if done %}<div class="notice" role="status">{{ done }}</div>{% endif %}
     {% if error == 'slot' %}<div class="notice bad" role="alert">Choose the slot time before confirming.</div>{% endif %}
+    {% if refused %}<div class="notice bad" role="alert">Nothing was saved. {{ refused }}</div>{% endif %}
     <header class="dh">
       <div><h2 id="d-name">{{ r.stage_name }}</h2>
         <p class="small">{{ r.email or 'No email yet' }}{% if r.staff_coordinated %} · Coordinated by staff{% endif %}{% if r.city %} · {{ r.city }}{% endif %}{% if r.timezone %} · {{ r.timezone }}{% endif %}
@@ -264,6 +268,12 @@
     </div>
     {% endif %}
 
+    {% macro placing(r, id) %}{% if placement and placement.lane == 'music' %}
+      <div class="field"><label class="l" for="len-{{ id }}">Set length</label>
+        <select id="len-{{ id }}" name="minutes">{% set cur = ((placement.slots[0].ends_at - placement.slots[0].starts_at).total_seconds() // 60) | int if placement.slots else r.requested_minutes %}{% for n in durations %}<option value="{{ n }}"{{ ' selected' if n == cur }}>{{ n }} min</option>{% endfor %}</select></div>
+      <label class="check"><input type="checkbox" name="place" value="1"{{ ' checked' if not placement.problem }}> Place in the running order</label>
+      <p class="small">{% if placement.problem %}{{ placement.problem }}{% else %}Music lane · plays <code>{{ placement.source }}</code>{% if placement.source.startswith('file:') %} (the recorded set is loaded on the engine under this name){% endif %}. Refused, with nothing saved, if it overlaps another set.{% endif %}</p>
+    {% endif %}{% endmacro %}
     {# One next step, chosen by state. Everything else is under More actions. #}
     <div class="next">
       <span class="label">Next step</span>
@@ -278,6 +288,7 @@
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <div class="field"><label class="l" for="slot">Slot start (Pacific)</label>
             <input type="datetime-local" id="slot" name="slot" step="900" value="{{ (r.slot_starts_at or ev.starts_at) | pt_input }}"></div>
+          {{ placing(r, 'book') }}
           <button class="btn" name="action" value="confirm" type="submit">{{ 'Confirm slot' if r.staff_coordinated and not r.verified_at else 'Confirm and email ' ~ r.stage_name }}</button>
         </form>
         <p class="small" style="margin-top:12px">Availability: {{ r.availability or 'not given' }}</p>
@@ -294,6 +305,26 @@
         {% else %}
           <p>Ready for the show: {{ r.slot_starts_at | pt }}.</p>
         {% endif %}
+        {% if placement %}<div class="ro-slot" id="slot-in-order">
+          <span class="label">Running order</span>
+          {% for sl in placement.slots %}
+            <p>{{ sl.starts_at | pt }} · {{ ((sl.ends_at - sl.starts_at).total_seconds() // 60) | int }} min · {{ sl.lane }} lane · plays <code>{{ sl.source }}</code> · revision {{ sl.revision }}</p>
+          {% else %}
+            {% if placement.lane == 'music' %}
+            <p>Not in the running order yet.</p>
+            {% if not placement.problem %}
+            <form method="post" action="/staff/registrations/{{ r.id }}" class="row">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <div class="field"><label class="l" for="len-place">Set length</label>
+                <select id="len-place" name="minutes">{% for n in durations %}<option value="{{ n }}"{{ ' selected' if n == r.requested_minutes }}>{{ n }} min</option>{% endfor %}</select></div>
+              <button class="btn sm" name="action" value="place" type="submit">Place at {{ r.slot_starts_at | pt }}</button>
+            </form>
+            <p class="small">Plays <code>{{ placement.source }}</code>. No email: the artist already has this time.</p>
+            {% else %}<p class="small">{{ placement.problem }}</p>{% endif %}
+            {% else %}<p class="small">{{ placement.problem }}</p>{% endif %}
+          {% endfor %}
+          {% if placement.mismatch %}<p class="small warn">The confirmed time ({{ r.slot_starts_at | pt }}) and the running order differ. Use Move slot to set both; that emails the artist the new time.</p>{% endif %}
+        </div>{% endif %}
       {% else %}
         <p>{{ STATUS[r.status] }}. Nothing to do unless that changes.</p>
       {% endif %}
@@ -304,6 +335,7 @@
           {% if r.status == 'confirmed' %}
           <div class="field"><label class="l" for="slot2">Move slot (Pacific)</label>
             <input type="datetime-local" id="slot2" name="slot" step="900" value="{{ r.slot_starts_at | pt_input }}"></div>
+          {{ placing(r, 'move') }}
           <button class="btn sm ghost" name="action" value="confirm" type="submit">{{ 'Move slot' if r.staff_coordinated and not r.verified_at else 'Move and email' }}</button>
           {% elif r.status in ('declined', 'withdrawn') %}
           <button class="btn sm ghost" name="action" value="registered" type="submit">Back to review</button>
@@ -311,7 +343,7 @@
           {% if r.status not in ('waitlist', 'withdrawn') %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
           {% if r.status not in ('declined', 'withdrawn') %}<button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>{% endif %}
         </form>
-        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming or moving a slot emails the artist. Waitlist and decline do not.' }}</p>
+        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming or moving a slot emails the artist. Waitlist and decline do not.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
       </details>{% endif %}
     </div>
 
