@@ -3142,6 +3142,10 @@ def load_assets(assets: Path | None, station_loop: str | None):
 
 
 def main(argv=None):
+    # Diagnostics (11 Dec engine stall investigation): `kill -USR1 <pid>` writes every Python thread's stack to the
+    # log without stopping the engine. Nothing happens unless that signal is sent.
+    import faulthandler, signal as _signal
+    faulthandler.register(_signal.SIGUSR1, all_threads=True)
     p = argparse.ArgumentParser(description="CLUB66 playout worker")
     p.add_argument("--output", default=os.environ.get("CLUB66_OUTPUT", "programme.flv"),
                    help="file path or rtmp(s):// URL. Use CLUB66_OUTPUT so a stream key never appears in shell history.")
