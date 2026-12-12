@@ -88,6 +88,22 @@
     {% endif %}
     <p class="hint">Once the event is published, club66.tv's PROGRAMME card and the share page show it, and links shared on social media preview it.</p>
   </div>
+
+  <h2 id="poster-h">Lineup poster</h2>
+  <div class="card" aria-labelledby="poster-h">
+    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/poster.jpg?r={{ range(100000)|random }}" alt="Lineup poster preview" width="1080" height="1350">
+    <form method="post" action="/staff/events/{{ ev.slug }}/poster" style="margin-top:12px">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="l" for="poster-lineup">Lineup <span class="small">(one name per line; a blank line starts the next, smaller size)</span></label>
+      <textarea id="poster-lineup" name="lineup" rows="12" style="width:100%;font:inherit">{{ poster_lineup }}</textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" name="action" value="save">Save and preview</button>
+        <button class="btn" name="action" value="flyer">Use as flyer</button>
+        <button class="btn sm" name="action" value="reset">Reset to the programme</button>
+      </div>
+    </form>
+    <p class="hint">Starts from the confirmed artists in running order. Title, date and time come from the event; the poster is 1080 × 1350.</p>
+  </div>
 </section>
 
 <section>
