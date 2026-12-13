@@ -1291,7 +1291,7 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
 - 39.39 USD spent since authorization.
 - Projected total 63.30 USD against the 50 USD budget: OVER by 13.30. The 288.64 USD credit covers it.
 - The projection still adds the full 28-hour remaining plan, so it is an upper bound.
-- On 12 Dec the Director accepted a projection of 56.33 USD; the new figure needs his acceptance.
+- On 12 Dec the Director accepted a projection of 56.33 USD. On 13 Dec he accepted the new projection of 63.30 USD in writing ("yes accepted").
 
 **Watch item:** the engine's memory grows at 224 MB/h, which is 90 % of the S6 limit. For an 8-hour show that is about 3.2 GB of 40 GB. The open-items list requires a read-only memory profile (`engine-memory-profile.sh`) before go/no-go whenever the trend is above 100 MB/h. Planned for Monday, with the engine stall investigation.
 
