@@ -37,7 +37,7 @@ The Envato Elements licence covers one project per item. The registered project 
 
 | # | Prepared loop | Envato item (title) | Licence code | Project | Date | Status |
 |---|---|---|---|---|---|---|
-| 1 | envato-palms-driving-loop | California tropical palm trees driving | — | — | — | certificate pending |
+| 1 | envato-palms-driving-loop | California Tropical Palm Trees Driving (item aef8bee4-ba4b-4e5a-8551-a9ca7fca4890, author mountairyfilms) | 84M7XZGUW6 | Club66 Two Year | 13 Dec 2026 | licensed |
 | 2 | envato-la-night-highway-loop | Los Angeles California night highway view | — | — | — | certificate pending |
 | 3 | envato-night-in-la-loop | Night In Los Angeles (item f77e3853-aeae-4897-b86a-f1e35493a2a7, author CineGeek) | ZNEHVJ3MAL | Club66 Two Year | 13 Dec 2026 | licensed |
 | 4 | envato-la-freeway-timelapse-loop | Los Angeles freeway traffic night time-lapse (09:21 download) | — | — | — | certificate pending; softened |
