@@ -1482,6 +1482,52 @@ Remaining before go/no-go: the Director's iPhone Safari check; Tuesday `load-set
 
 **California public-domain clips** (Director: "yes"): joshua-clouds and hidden-valley (batch 009), san-jacinto and joshua-sky (batch 011).
 - A fresh fetch from Wikimedia here was refused with HTTP 429 (too many requests). It was not retried.
-- The reviewed files are the Drive zips 009 and 011. The Director is downloading them; preparation continues from those.
+- The reviewed files are the Drive zips 009 and 011. The Director was asked to download them. On hold, because the Director sent Envato clips instead (below).
+
+**Five Envato stock clips (Director, 13 Dec), prepared for admission.** Rights: Envato licence. Sophia needs the per-item licence certificates, and confirmation that no item is marked editorial use only.
+
+Source files (all H.264, 1280x720, no audio):
+
+| Clip | Source fps | Source length | Source SHA-256 |
+|---|---|---|---|
+| palms-driving | 30 | 28.7 s | 846696e2…19a7 |
+| la-night-highway | 59.94 | 14.0 s | da30e47f…eb75 |
+| night-in-la | 24 | 10.4 s | a949d6ca…b8 |
+| la-freeway-timelapse | 24 | 7.4 s | 853b81f8…997f |
+| la-aerial-downtown | 25 | 16.9 s | c68c8cc1…1d1c |
+
+Preparation:
+- Same as the club-continues loops: 1280x720, 30 fps, limited range, about 3 Mb/s, no audio.
+- Seamless: the last F seconds dissolve into the first F seconds, with the cut on the calmest frame between 1 and 2 s.
+- The time-lapse also needed softening: `tmix=frames=6`, the smallest step that gives margin under 3 flashes/s (the house method of the softened promo loop).
+- Measured with the engine's own `photosafe.py`.
+
+| Loop | Length | Flashes/s (source → loop, played twice) | Wrap vs median frame change | Prepared SHA-256 |
+|---|---|---|---|---|
+| envato-palms-driving-loop | 27.30 s | 0.94 → 0.92 | 0.045 vs 0.031 (within the p95 of 0.046) | 1ef54480…8934 |
+| envato-la-night-highway-loop | 12.77 s | 0.00 → 0.00 | 0.004 vs 0.001 | 8dd256b2…51b |
+| envato-night-in-la-loop | 9.03 s | 0.29 → 0.33 | 0.003 vs 0.002 | 4ad793d5…35bb |
+| envato-la-freeway-timelapse-loop | 6.13 s | **5.90 (FAIL) → 1.63** after softening | 0.015 vs 0.017 | 01c190f0…c1b2 |
+| envato-la-aerial-downtown-loop | 15.77 s | 0.00 → 0.00 | 0.003 vs 0.001 | 114f22ae…ac18 |
+
+- **The source time-lapse is NOT safe to air.** Only the softened loop is proposed.
+- Palms moves fast, so the loader's fixed seam test (< 0.03) will print "NO" for it. Its wrap is the size of an ordinary frame change.
+
+**Card contrast** (approved red look 8205427, corrected 1 px-gap method, 20 frames):
+
+| Look | White small text (needs 4.5:1) | Red name (needs 3:1) |
+|---|---|---|
+| Red look | worst 5.4:1, 0/20 below | worst 3.1:1 (palms, bright sky), 0/20 below |
+| Line look | worst 7.1:1 | red live dot below 3:1 on 8/20 (aerial, time-lapse, palms); design note |
+
+**Content review** (contact sheets):
+- No watermarks; no readable number plates; no identifiable people.
+- Night-in-la shows Griffith Observatory, with a few small silhouettes of people.
+- la-aerial-downtown shows a bank's logo sign on a tower. A third-party brand on screen is a decision for the Director and Sophia (partner-marks policy).
+
+**Handling:**
+- These are bought stock clips. They are not in the repo or Drive. Working copies are in the engineering container's scratch space.
+- The prepared files went back to the Director through the session itself (the channel they arrived by), for staging from the Mac to the engine.
+- Not loaded. They load after Sophia's admission, with `load-loops.sh` (server photosafe again), on Tuesday.
 
 Engineering: Adrian Laurent
