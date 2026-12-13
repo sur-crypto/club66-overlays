@@ -40,6 +40,8 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 | Mon 14 | ~~Clip manifest~~ **Done 13 Dec (audit 43):** 6/6 library clips eligible | Adrian |
 | Before Wed | **Done 13 Dec (audit 42–43), for Sophia's review:** GL booth deadlock, fixed; no stall, restart hang or audio-start variance on show-size hardware. Was: **Engine stall investigation (Sophia, mandatory):** two multi-minute `/state` outages on 11 Dec. Capture on show-size hardware. Decide whether a restart hang can reach the show engine (emergency restarts, R07). Watch the 2.25 s / 2.0 s audio-start variance | Adrian |
 | Before Wed | ~~Red look contrast re-check~~ **Done 13 Dec (audit 43):** PASS over 13 loops (white worst 9.1:1, red worst 3.8:1) | Adrian |
+| Sun 13 → | **Director decisions (Sophia's watch items, audit 43):** keep the 5 non-seamless loops in rotation?; Visual Booth to draw from the 13 show loops (regenerate the manifest Tuesday)?; delete `club66-capacity`? | Eron |
+| Fri 18 | Start the show engine fresh shortly before 18:00 (RSS grows about 210 MB/h from start; Sophia, audit 43) | Adrian |
 | Tue 15 | Eight mixes arrive. `load-sets.sh plan` / `load --apply` (fetched at a pinned SHA with checksum); `beatsync.py grid` per mix; beat-synced renders overnight | Adrian |
 | Wed 16, morning | Admission of the beat-synced renders (photosafe, Sophia) | Adrian / Sophia |
 | Wed 16 | Production-equivalent rehearsal. Remaining fault tests: R03, R04, R05, R10, R11 (fixed tool a2b548d), R12, the phone Emergency page. Challenger rehearsal: red look, Cori, GL booth only if Monday passes | Eron at Master Control, Adrian |

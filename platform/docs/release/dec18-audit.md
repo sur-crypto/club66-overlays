@@ -1430,3 +1430,21 @@ The Director approved starting the servers ("do it"). Each server start went thr
 - Sophia's review of this section before Wednesday.
 
 Engineering: Adrian Laurent
+
+**Independent review (Sophia Weiss, C66-Q-002, 13 Dec):** ACCEPTED. The Monday technical gates are cleared for Tuesday's load and Wednesday's rehearsal.
+- 231c666 remains the show-engine baseline.
+- Smart VJ 847c73e is cleared for Wednesday's challenger only, at 720p with offset −88 ms.
+- Production for Smart VJ stays BLOCKED until the Wednesday rehearsal and a 13/13 challenger overnight soak.
+- 18 December transmission: HOLD.
+
+Watch items:
+1. **Fresh engine start** shortly before the 18:00 window, so RSS growth starts from zero. Added to the show-day steps.
+2. **Clip manifest:** the review assumed it was built from the show library before the 7 loops arrived. It was not:
+   - It was built from the engine's bundled library (`/opt/club66/platform/engine/assets/visuals/library.json`, 6 clips).
+   - That library is separate from the `show-loops` collection in `/var/lib/club66/visuals/library.json` (6 Fosfora loops before, 13 now).
+   - The booth therefore never drew from `show-loops`. Adding the 13 show loops is a Director's choice. If wanted, regenerate the manifest on Tuesday while the engine is up for `load-sets.sh`.
+3. **Five non-seamless loops** (vertigo, fringe, mirror, slide, textmode): the Director decides whether to keep them in rotation.
+4. **Line look, red live dot:** below 3:1 on 2/52 frames. Design note; not a blocker.
+5. **Deleting `club66-capacity`:** the Director's authorization, once no more off-server capacity checks are needed.
+
+Remaining before go/no-go: the Director's iPhone Safari check; Tuesday `load-sets.sh`; Wednesday rehearsal (GL booth at 720p, −88 ms, remaining fault cases); freeze and go/no-go.
