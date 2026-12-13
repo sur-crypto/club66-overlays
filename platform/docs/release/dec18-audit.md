@@ -1555,3 +1555,9 @@ Engineering: Adrian Laurent
   3. **Scope:** these licences cover "Club66 Two Year" only. Keep the subscription active until after 18 Dec. Not for 2027 shows without new per-project licences.
 - **Non-blocking:** pair each forrestbro licence code with its clip.
 - If the Envato loops are loaded, regenerate the Visual Booth clip manifest so the challenger draws from the updated `show-loops`.
+
+**Director (13 Dec): Envato dropped.** None of the 8 Envato loops will be loaded. The fallback is the four public-domain California clips: joshua-clouds and hidden-valley (batch 009), san-jacinto and joshua-sky (batch 011).
+- No credit is required, so there is no conflict with the §22 no-on-screen-credit ruling.
+- Source: the reviewed Drive zips 009 and 011, downloaded by the Director (the direct Wikimedia fetch was refused with HTTP 429).
+- Preparation as before: depiction review, photosafe, seamless loop, card contrast. Then Sophia's admission, then the Tuesday load with the 5 seamless club loops.
+- The Envato working copies were removed from the engineering scratch space. The licences remain on the Envato account, unused.

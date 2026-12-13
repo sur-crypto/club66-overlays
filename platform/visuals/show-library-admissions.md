@@ -29,6 +29,8 @@ FRIDAY SESSIONS bumper withdrawn (Director, 11 Dec): station wording comes from 
 
 ## Envato stock loops (audit §44). All 8 licensed to "Club66 Two Year" (13 Dec)
 
+**NOT USED: the Director dropped all Envato loops (13 Dec). Fallback: the public-domain California clips from batches 009 and 011.**
+
 **Sophia, 13 Dec:** the 7 other than #5 are CONDITIONAL ADMIT. Before loading:
 1. The Director's written confirmation that he is the authorized subscriber on the SG StarGreetz account, for CLUB66 use.
 2. No item is marked "editorial use only".
