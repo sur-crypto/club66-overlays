@@ -38,7 +38,7 @@ The Envato Elements licence covers one project per item. The registered project 
 | # | Prepared loop | Envato item (title) | Licence code | Project | Date | Status |
 |---|---|---|---|---|---|---|
 | 1 | envato-palms-driving-loop | California Tropical Palm Trees Driving (item aef8bee4-ba4b-4e5a-8551-a9ca7fca4890, author mountairyfilms) | 84M7XZGUW6 | Club66 Two Year | 13 Dec 2026 | licensed |
-| 2 | envato-la-night-highway-loop | Los Angeles California night highway view | — | — | — | certificate pending |
+| 2 | envato-la-night-highway-loop | LOS ANGELES California Night Highway View (item 2cbc86cd-8c94-4b4f-b798-4a50fbdb797d, author BlackBoxGuild) | 3TCEFLZDBQ | Club66 Two Year | 13 Dec 2026 | licensed |
 | 3 | envato-night-in-la-loop | Night In Los Angeles (item f77e3853-aeae-4897-b86a-f1e35493a2a7, author CineGeek) | ZNEHVJ3MAL | Club66 Two Year | 13 Dec 2026 | licensed |
 | 4 | envato-la-freeway-timelapse-loop | Los Angeles freeway traffic night time-lapse (09:21 download) | — | — | — | certificate pending; softened |
 | 5 | envato-la-aerial-downtown-loop | Los Angeles Night Aerial Motion Downtown Los Angeles Lights Los Angeles at Night Panorama (item 1c145175-4d20-4ea9-8168-584bcce24903, author Tverdokhlib) | FHBEUM3ZCP | Club66 Two Year | 13 Dec 2026 | licensed; a bank's logo sign is readable on one tower (Director and Sophia) |
