@@ -1595,3 +1595,27 @@ Engineering: Adrian Laurent
   - The 4 public-domain California clips (batches 009/011): the Director downloads the two Drive zips. Then preparation, Sophia's admission, and the Tuesday load if admitted.
   - Pexels Selection 01: a review batch, as above.
 - California footage on 18 Dec comes from the public-domain clips if they are admitted. The Pexels clips air only with Sophia's admission and the Director's approval before the freeze.
+
+**Public-domain California fallback: prepared, for Sophia's admission (13 Dec).**
+
+Source:
+- Fetched directly from Wikimedia Commons on the Director's Mac (curl, a descriptive client name, no personal details, size caps from the batch registry). The Drive zips were not needed.
+- Registry: `ops/visual-acquisition` eacf03c, batches 009/011. All four are US government works (public domain), so no credit is required.
+- Sources: 1920x1080 VP9 with audio.
+
+Preparation (`~/c66-california/prep.py` on the Mac):
+- Downscaled to 1280x720 (no upscaling), 30 fps, H.264, muted.
+- Seamless: dissolve at the calmest frame between 1 and 2 s.
+- Measured with the engine's own `photosafe.py` (MD5 e1bd573a…), plus the spec's extra flash review: area of change (flash pairs counted only when at least 10 % of the frame changes by 0.1 or more in luminance) and saturated-red change.
+
+| Loop | Source SHA-256 | Length | Flashes/s | Large-area flashes/s | Red change | Wrap vs median frame change | Loop SHA-256 |
+|---|---|---|---|---|---|---|---|
+| cal-joshua-clouds-loop | 0116552b…4a00 | 13.33 s | 0.30 | 0.00 (max area 8.5 %) | none | 0.012 vs 0.009 | f77fdd3d…30e8 |
+| cal-hidden-valley-loop | cb3578e2…a8ac | 8.53 s | 0.00 | 0.00 | none | 0.006 vs 0.000 (static time-lapse) | 1ec71176…0225 |
+| cal-san-jacinto-loop | 712f2bdc…ff97 | 8.83 s | 0.17 | 0.00 (max area 9.6 %) | none | 0.025 vs 0.021 | eccac6d2…8fdc |
+| cal-joshua-sky-loop | 14770457…739d | 3.77 s | 0.27 | 0.00 | none | 0.005 vs 0.003 | 2768192f…aa1 |
+
+- **Caught by the area check, which photosafe alone missed:** the Hidden Valley source ends in about 0.4 s of pure white frames (frame luma 1.0), a white flash that the loop dissolve was blending in (one frame step of 0.27). The source was cut at 10.1 s, before the white. The loop is rebuilt and clean: the largest step is 0.004 and the brightest frame is 0.36.
+- **Content (contact sheet):** desert, Joshua trees, boulders, mountains, a night sky, and a distant valley town (San Jacinto) with nothing readable. No people, plates, logos or signage.
+- **Staged:** Cloud Shell `~/c66-loops-pd/` (SHA-256 checked). Not loaded.
+- **Card contrast** is measured on the engine server on Tuesday, before loading. Load only if the red look passes.
