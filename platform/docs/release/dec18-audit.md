@@ -1561,3 +1561,31 @@ Engineering: Adrian Laurent
 - Source: the reviewed Drive zips 009 and 011, downloaded by the Director (the direct Wikimedia fetch was refused with HTTP 429).
 - Preparation as before: depiction review, photosafe, seamless loop, card contrast. Then Sophia's admission, then the Tuesday load with the 5 seamless club loops.
 - The Envato working copies were removed from the engineering scratch space. The licences remain on the Envato account, unused.
+
+## 45. 13 Dec: California Visual Library, Selection 01 (Marcus): 8 Pexels candidates, intake status
+
+Received: Marcus's brief, under spec CLUB66-SPEC-GEO-VISUAL-2026 V0.2 (draft; nothing approved).
+- Palms 01–04: 15698549, 29821232, 17380073, 13565018.
+- Pacific 05–06: 30158196, 30670672.
+- Transit 07: 30065096.
+- Terrain 08: 27903869.
+
+**Automated access is blocked.**
+- All 8 Pexels video pages return HTTP 403 to this environment, and again through an independent web fetch.
+- Not worked around: no browser-header spoofing, and no API key, because the spec says no new accounts.
+- The general Pexels licence page loaded (HTTP 200). Verbatim:
+  - Allowed: "All photos and videos on Pexels are free to use."; "Attribution is not required."; "You can modify the photos and videos from Pexels."
+  - Not allowed: "Identifiable people may not appear in a bad light or in a way that is offensive."; "Don't sell unaltered copies of a photo or video"; "Don't imply endorsement of your product by people or brands on the imagery."; "Don't redistribute or sell the photos and videos on other stock photo or wallpaper platforms."; "Don't use the photos or videos as part of your trade-mark, design-mark, trade-name, business name or service mark."
+- Per-item evidence still needed (title, creator, page): not retrievable automatically.
+
+**Proposed route (cost $0, no account):**
+1. The Director downloads each clip in a browser at Full HD 1080p: enough for 1280x720 output with no upscaling.
+2. He also captures each page (title, creator, "Free to use").
+3. Intake through the existing workflow's local path (`acquire.Worker.intake`) into a fresh isolated library, with nothing approved: provenance, SHA-256, normalisation, photosafe, previews.
+4. Treatments with the existing offline renderers only (`textmode_offline`, `isf_offline`, frei0r through ffmpeg; all present here). Clean versions are kept alongside.
+5. Flash review beyond `photosafe.py`, as the spec requires: red flashes, luminance, affected area.
+6. Manifest, licensing evidence and contact sheet filed to CLUB66 / 06_OPERATIONS.
+
+Not part of Tuesday's load: this is a review batch. Tuesday, Wednesday and Thursday are unchanged.
+
+Engineering: Adrian Laurent
