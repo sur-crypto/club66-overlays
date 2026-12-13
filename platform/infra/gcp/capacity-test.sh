@@ -102,11 +102,15 @@ ls $R/*hang-gdb* 2>/dev/null | sed 's/^/hang capture: /'
 EOF
   cat "$HOME/c66-capacity-summary.txt"
   on 'sudo tar -C /var/tmp -czf - c66-capacity' > "$out"
+  # Large files go up as composite objects, which have no MD5: verify by CRC32C and size (13 Dec, audit 43).
   gcloud storage cp --no-clobber "$out" "$obj" >/dev/null
   gcloud storage cp --no-clobber "$HOME/c66-capacity-summary.txt" "$(dirname "$obj")/summary.txt" >/dev/null
-  local_md5=$(python3 -c "import base64,hashlib,sys;print(base64.b64encode(hashlib.md5(open(sys.argv[1],'rb').read()).digest()).decode())" "$out")
-  remote_md5=$(gcloud storage objects describe "$obj" --format='value(md5_hash)')
-  [ "$local_md5" = "$remote_md5" ] || { echo "  archive copy does not match ($local_md5 / $remote_md5): server left running"; exit 1; }
+  for pair in "$out $obj" "$HOME/c66-capacity-summary.txt $(dirname "$obj")/summary.txt"; do
+    set -- $pair
+    lc=$(gcloud storage hash "$1" --skip-md5 --format='value(crc32c_hash)'); rc=$(gcloud storage objects describe "$2" --format='value(crc32c_hash)')
+    ls=$(stat -c %s "$1"); rs=$(gcloud storage objects describe "$2" --format='value(size)')
+    [ -n "$lc" ] && [ "$lc" = "$rc" ] && [ "$ls" = "$rs" ] || { echo "  archive copy does not match ($1: $lc/$rc, $ls/$rs): server left running"; exit 1; }
+  done
   echo "  evidence: $obj ($(du -h "$out" | cut -f1)), verified by MD5"
   gcloud compute instances stop "$VM" --zone="$ZONE" --project="$PROJECT" --quiet >/dev/null
   echo "  $VM stopped (its disk is kept; deleting it needs the Director's authorization)"

@@ -3,7 +3,7 @@
     python3 platform/engine/tools/card_contrast_check.py <dir with the admitted loop clips>
 
 For each refined look, composites the card over each clip at 1, 4, 7 and 10 s and measures the 90th-percentile
-luminance of the picture in a 4 px ring around the glyphs (what surrounds the letters), against the white text.
+luminance of the picture in a 4 px ring around the glyphs, 1 px out from their edges (what surrounds the letters), against the white text.
 """
 import io, subprocess, sys
 import numpy as np
@@ -25,8 +25,10 @@ for style in ('line', 'glass', 'type'):
     card = render_card('DJ Dan', 'TWO YEARS · club66.tv', 'assets/logo.png', style=style, visual='Lumen')
     a = np.asarray(card)[..., 3]; rgb = np.asarray(card)[..., :3].astype(float)
     text = (a > 200) & (rgb.min(axis=2) > 200)                       # the white glyph pixels
-    ring = np.asarray(Image.fromarray((text * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))) > 0
-    ring &= ~text
+    # The ring starts 1 px out: the glyphs' own anti-aliased edges are not footage. Without the gap the edges
+    # dominate the 90th percentile and the reading sits near 5:1 even on black (true 21:1). Audit 43.
+    dil = lambda m, k: np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(k))) > 0
+    ring = dil(text, 11) & ~dil(text, 3)
     worst = []
     for name, f in clips.items():
         for t in (1, 4, 7, 10):

@@ -32,14 +32,14 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 | When | Item | Owner |
 |---|---|---|
 | Sat 12, morning | `rehearsal.sh finish` on the 231c666 soak; 13/13 and S9 to Sophia and Marcus | Adrian |
-| Sat 12 | Seven `club-continues-*` loops: Director downloads them from Drive (browser); Adrian checks and loads (`load-loops.sh`, backup, server photosafe) | Eron, Adrian |
+| Sat 12 | ~~Seven `club-continues-*` loops~~ **Done 13 Dec (audit 43):** loaded, backup taken, server photosafe max 1.50; `show-loops` holds 13 | Eron, Adrian |
 | Sat 12 | Portal deploy 02cfb24, portal only, pinned SHA. Conditions: soak logged, Director's go. Then the live check: drag-and-drop preview and save, mismatch flag, staff activity | Adrian (after Eron's go) |
 | Sat–Mon | Real iPhone Safari pass of club66.tv. Must confirm the React and Mixcloud console errors were test-environment artifacts (Sophia) | Eron |
 | Mon 14 | Intake deadline; artists confirmed. With 02cfb24, confirming places each artist in the running order | Eron / staff |
-| Mon 14 | VJ capacity test on a sizing VM (not the show engine): GL booth at 720p and 1080p, `stall_watch.py` running throughout, picture-offset calibration | Adrian |
-| Mon 14 | Clip manifest from the server library (Director's rights decision: all library clips may be combined and modified) | Adrian |
-| Before Wed | **Engine stall investigation (Sophia, mandatory):** two multi-minute `/state` outages on 11 Dec. Capture on show-size hardware. Decide whether a restart hang can reach the show engine (emergency restarts, R07). Watch the 2.25 s / 2.0 s audio-start variance | Adrian |
-| Before Wed | Red look: contrast re-check over the admitted show loops on the server | Adrian |
+| Mon 14 | ~~VJ capacity test~~ **Done 13 Dec (audit 43):** 720p and 1080p 8/8 PASS, 0 stalls (1080p CPU 66 %: use 720p); offset `-88` ms, 3/3 PASS | Adrian |
+| Mon 14 | ~~Clip manifest~~ **Done 13 Dec (audit 43):** 6/6 library clips eligible | Adrian |
+| Before Wed | **Done 13 Dec (audit 42–43), for Sophia's review:** GL booth deadlock, fixed; no stall, restart hang or audio-start variance on show-size hardware. Was: **Engine stall investigation (Sophia, mandatory):** two multi-minute `/state` outages on 11 Dec. Capture on show-size hardware. Decide whether a restart hang can reach the show engine (emergency restarts, R07). Watch the 2.25 s / 2.0 s audio-start variance | Adrian |
+| Before Wed | ~~Red look contrast re-check~~ **Done 13 Dec (audit 43):** PASS over 13 loops (white worst 9.1:1, red worst 3.8:1) | Adrian |
 | Tue 15 | Eight mixes arrive. `load-sets.sh plan` / `load --apply` (fetched at a pinned SHA with checksum); `beatsync.py grid` per mix; beat-synced renders overnight | Adrian |
 | Wed 16, morning | Admission of the beat-synced renders (photosafe, Sophia) | Adrian / Sophia |
 | Wed 16 | Production-equivalent rehearsal. Remaining fault tests: R03, R04, R05, R10, R11 (fixed tool a2b548d), R12, the phone Emergency page. Challenger rehearsal: red look, Cori, GL booth only if Monday passes | Eron at Master Control, Adrian |
@@ -70,8 +70,8 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 - **After the show:** `rehearsal.sh thaw-updates` on both servers, then apply the pending updates.
 - **Smart VJ (challenger):**
   - Status: development merge on HOLD; production BLOCKED.
-  - Still to do: Monday capacity and stall capture, offset calibration on show hardware, clip manifest,
-    real-music timing on the mixes, Sophia's review.
+  - Done 13 Dec (audit 43): capacity and stall capture, offset calibration (-88 ms), clip manifest.
+  - Still to do: real-music timing on the mixes, Sophia's review.
   - Known limits in GL mode: no blur; clips at 1x.
 - **Card left margin 4.2%:** a design note, not a fault. The Director decides whether to move it.
 - **California batches 009–011** (CC BY 2.0, credit required): admission review against Sophia's §22

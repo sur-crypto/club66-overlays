@@ -1339,3 +1339,94 @@ The gdb and Python stacks show a deadlock, not a slow engine:
 Both scripts are fetched into Cloud Shell and checksum-matched. Neither has started: starting servers waits for the Director's go.
 
 Engineering: Adrian Laurent
+
+## 43. 13 Dec: Monday's engineering items done early (memory profile, capacity and stall, offset, speaker and restart, manifest, loops, red-look contrast)
+
+The Director approved starting the servers ("do it"). Each server start went through a permission prompt on the Director's Mac. Both 10-vCPU servers are parked (TERMINATED), and the update freeze is intact on both.
+
+**1. Memory profile (S6 follow-up, show engine, candidate 231c666).**
+- Run: a 100-minute soak-like run, profiled over 60 min from 09:33Z.
+- RSS grew from 1537 to 1746 MB, i.e. +208 MB/h, in line with the soak's 224 MB/h:
+  - native heap: +119 MB/h (697.9 MB at the end);
+  - anonymous mappings: +89 MB/h (973.5 MB);
+  - stacks and file-backed memory: +0;
+  - threads: flat at 348.
+- The growth is steady and linear. There is no thread leak.
+- At this rate, a process started at 18:00 reaches about 3.6 GB by 03:30, against 40 GB on the server.
+- Not a show risk. The cause (native allocations) stays a post-show investigation.
+- Evidence: `rehearsal-evidence/c66-memprof-231c666`, 22 files, 7,208,926,784 bytes, verified by count and size.
+- The engine then sat idle about 7.5 h while a permission prompt waited, which cost about 4 USD.
+
+**2. Capacity and stall capture on show-size hardware.**
+- Server: separate test server `club66-capacity` (n2-custom-10-40960, same image, no service account, updates frozen).
+- Code: VJ branch 847c73e (with the GL deadlock fix, §42); candidate 231c666 for the speaker and restart checks.
+- Each GL booth run lasted 20 min, with a scene change every 2 s, x264 veryfast at 4500 kb/s, and `stall_watch` throughout.
+
+| GL booth | Programme fps min | Renderer fps min (p5) | Engine CPU p95 | RSS start → end | Stalls | Checks |
+|---|---|---|---|---|---|---|
+| 1280x720 | 29.7 | 28.5 (29.5) | 5.0 cores, 50.0 % | 1270 → 1338 MB | 0 (longest `/state` gap 2.0 s) | 8/8 PASS |
+| 1920x1080 | 29.8 | 29.3 (29.8) | 6.6 cores, 66.2 % | 1486 → 1558 MB | 0 (longest gap 2.0 s) | 8/8 PASS |
+
+- At 1080p, CPU is close to the 70 % limit. **Recommendation:** run Wednesday's challenger at 720p.
+- The stall seen on 11 Dec is the GL deadlock (§42). With the fix it did not recur in 40 min on show-size hardware.
+- **Restart hang (R07):** `restart_check` passed 5/5 (12/12 each) on 231c666, with no hang. The gdb guard captured nothing.
+- **Audio-start variance:** `speaker_check` passed 8/8 (16/16 each); "room hears set A" measured 2.0 s in every run. The 2.25 s reading came from the smaller CI runner (CI log 48925738125).
+
+**3. Picture-offset calibration (n2-custom-10).**
+
+| Setting | Median \|offset\| (3 runs) | p95 | Mean signed | Result |
+|---|---|---|---|---|
+| 0 ms | 91.2 / 90.2 / 89.6 ms | 91.3 / 90.9 / 90.2 ms | +91.2 / +84.1 / +87.6 (picture late) | FAIL, as expected |
+| −88 ms | 9.1 / 9.1 / 1.2 ms | 23.9 / 23.9 / 31.7 ms | −5.0 / −5.0 / −0.8 | 3/3 PASS |
+
+- The SVJ-02 targets are median ≤ 50 ms and p95 ≤ 100 ms.
+- The occasional 33 ms values are one frame at 30 fps.
+- **Setting for show hardware:** `--smart-vj-grid-offset-ms -88`.
+
+**Capacity evidence:** `rehearsal-evidence/c66-capacity-20261213T1803Z/`, verified by CRC32C and size. The files are `c66-capacity.tgz` (1,070,636,958 bytes), `summary.txt` and `offset-confirm-minus88.tgz`.
+- The large file went up as a composite object, which has no MD5. `collect` therefore refused to verify, and left the test server running as designed.
+- It was then verified by CRC32C, and the test server was stopped.
+- `capacity-test.sh` now verifies by CRC32C and size.
+- `club66-capacity` is stopped, not deleted. Deleting it needs the Director's authorization.
+
+**4. Clip manifest (Visual Booth).**
+- Built from the server library (`library.json`, 6 clips, all creator CLUB66). All 6 are eligible under the Director's decision of 11 Dec (audit 36).
+- Files on the engine server: `/var/tmp/c66-vj/staging-clips.json` and `decisions.json`.
+
+**5. Seven `club-continues-*` loops loaded** (show-loops collection; no restart or redeploy).
+- The Director downloaded the loops from Drive. Copies were verified by SHA-256 from the Mac to Cloud Shell, and again before the load.
+- These seven have no admission SHA-256. The loader records each file's SHA-256 in its provenance.
+- Loader: `load-loops.sh` from d6878909a3047ca1465bb91f45fe82d2efdcc516, MD5 checked.
+- Backup: `/var/lib/club66/visuals/library.json.pre-loops-20261213T210635Z` (sha256 ef83209e…b14d). After the load, `library.json` is 0b6731f4…8b5c.
+- **Server photosafe:** all under 3 flashes/s. Every value equals the admission record: baltan 0.43, vertigo 0.79, textmode 1.00, mirror 1.21, fringe 1.29, slide 1.29, softened 1.50.
+- All seven are 1280x720, 30 fps, 14.0 s.
+- Seamless at the loop point: baltan and softened. Vertigo, fringe, mirror, slide and textmode show a visible jump.
+- `show-loops` now holds 13 loops.
+- Engine state on 231c666: 30.0 fps before and after; `picture_lag_s` 0.038 s before, 0.035 s after.
+
+**6. Red look: contrast re-check over the 13 admitted show loops (on the engine server).**
+- Card code: the approved red look 8205427 (red name, white small lines).
+- Sampling: 4 points per loop, 52 frames. The ring is 4 px wide, starting 1 px out from the glyphs.
+
+| Look | White small text (needs 4.5:1) | Red name, large (needs 3:1) |
+|---|---|---|
+| Red look (8205427) | worst 9.1:1, median 19.5:1, 0/52 below | worst 3.8:1, median 5.1:1, 0/52 below |
+| Line (current) | worst 10.2:1, median 19.3:1, 0/52 below | live dot (non-text, 3:1): worst 2.5:1, 2/52 below (isf-mirror, fosfora-drift) |
+
+- The red look **PASSES**.
+- **Method correction:**
+  - A first pass measured the superseded c048387 card, with the ring touching the glyphs. It read the red text at 2.3–2.8:1.
+  - Calibration on solid backgrounds showed that the glyphs' own anti-aliased edges dominated that reading: about 3:1 for red and 5:1 for white even on pure black, where the true values are 5.4:1 and 21:1.
+  - That pass is superseded.
+  - `card_contrast_check.py` now starts the ring 1 px out. Its earlier passes stand, because the bias only made readings lower. Its earlier failures should be re-measured.
+- The line look's red live dot dips below 3:1 on two bright frames. Design note for the Director; not a blocker.
+
+**Spend:** about 46 USD (estimate; billing lags), within the accepted 63.30.
+
+**Still open:**
+- Director: the iPhone Safari check of club66.tv.
+- Tuesday: `load-sets.sh`.
+- Wednesday: rehearsal, with the GL booth at 720p and offset −88 ms.
+- Sophia's review of this section before Wednesday.
+
+Engineering: Adrian Laurent
