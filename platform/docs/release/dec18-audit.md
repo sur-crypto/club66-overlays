@@ -1519,7 +1519,7 @@ Preparation:
 |---|---|---|---|---|---|
 | envato-palm-springs-aerial-loop | 29.97 fps, 28.9 s | 27.87 s (F = 1.833 s) | 0.03 → 0.07 | 0.012 vs 0.005 (start and end views differ; a slight nudge, under the loader's 0.03) | 5df601a5…9074 / 5181aaba…a197 |
 | envato-la-downtown-cinematic-loop | 23.976 fps, 13.5 s | 12.27 s | 0.00 → 0.00 | 0.003 vs 0.001 | 94b17ed1…0930 / 66b2fe7f…e7041 |
-| envato-la-freeway-timelapse-2-loop | 24 fps, 10.5 s | 9.30 s, softened `tmix=frames=6` | **5.32 (FAIL) → 0.97** | 0.015 vs 0.017 | 74afb3e3…0930 / 2f5f27f9…cd16 |
+| envato-la-freeway-timelapse-2-loop | 24 fps, 10.5 s | 9.30 s, softened `tmix=frames=6` | **5.32 (FAIL) → 0.97** | 0.015 vs 0.017 | 74afb3e3…de8a / 2f5f27f9…cd16 |
 
 - Red look over these three: white text worst 6.5:1, red name worst 3.4:1 (Palm Springs, bright). Both pass.
 - Content: desert, golf course, mountains, downtown towers. No people, no plates. No logo is readable on the towers (checked at full size).
