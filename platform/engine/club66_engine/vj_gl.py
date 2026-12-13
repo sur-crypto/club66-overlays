@@ -231,10 +231,16 @@ def description(sinks: str, inputs=(), width: int = BUS_W, height: int = BUS_H,
     scale = (f"glcolorscale ! {gl},width={out_width},height={out_height},pixel-aspect-ratio=1/1 ! "
              if (out_width, out_height) != (width, height) else "")
     convert = f"glcolorconvert ! {gl},format={out_format} ! " if out_format != "RGBA" else ""
+    # gldownload hands on GL memory and downloads it only when a frame is mapped, on the GL thread (zero copy). A
+    # Python map of such a frame holds the GIL while it waits for the GL thread, and the GL thread may be waiting for
+    # the GIL in the create-shader handler: a deadlock (engine stall, 13 Dec capacity trial: gdb stacks). A real
+    # conversion in C copies every frame into system memory first, so nothing after this point maps GL memory.
+    # The booth's frames (RGBA) are mapped in Python by the flash gate; the I420/NV12 outputs are not.
+    sysmem = "videoconvert ! video/x-raw,format=RGBx ! " if out_format == "RGBA" else ""
     d = (f"compositor name=vjpack background=black latency={int(latency_ns)} {pads} ! "
          f"video/x-raw,format=RGBA,width={3 * width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1 ! "
          f"queue max-size-buffers=1 ! glupload ! glshader name=vjfx ! {gl},format=RGBA,width={width},height={height},pixel-aspect-ratio=1/1 ! "
-         f"{scale}{convert}gldownload ! video/x-raw,format={out_format} ! "
+         f"{scale}{convert}gldownload ! video/x-raw,format={out_format} ! {sysmem}"
          f"queue max-size-buffers=2 leaky=downstream ! identity name=vtap ! {sinks} ")
     prep = (f"videoscale n-threads={threads} ! videoconvert n-threads={threads} ! "
             f"video/x-raw,format=RGBA,width={width},height={height},pixel-aspect-ratio=1/1")
