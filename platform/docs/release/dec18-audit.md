@@ -1251,3 +1251,48 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
   - 2027-01-22 "CLUB66 Sessions" now has Starting soon (Fri 18:30–19:00) and an 8-hour length (to 03:00), with 60-minute sets;
   - no artist slots;
   - staff activity logged.
+
+## 41. 13 Dec: 8-hour soak re-run on 231c666 ACCEPTED (13/13)
+
+**Run:** `soak-231c666-r2`.
+- Candidate 231c666, tools c784c89 (identical to the candidate in deployed code; the go step checks this).
+- Show machine n2-custom-10-40960: 10 vCPU, 40,103 MB RAM, 96 GB disk. This corrects the "n2-standard-8" in an earlier message (§39).
+- Started 12 Dec 19:03:54 UTC. Finish ran 13 Dec 04:25 UTC. Exit 0.
+- No `interrupted.txt` and no error lines, so the run is complete.
+- The update freeze was verified at start. `start_job` refuses to start without it.
+- Checked hourly through the run; every hourly check was clean.
+
+**Verdicts:**
+
+| | Criterion | Result |
+|---|---|---|
+| S1 | Engine alive, no crash or restart | PASS (0 events) |
+| S2 | No unexpected command refusals | PASS (0) |
+| S3 | ≥ 29 fps in ≥ 99 % of samples | PASS: 100 %, min 29.9, never below 25 |
+| S4 | Engine CPU p95 ≤ 70 % of vCPUs | PASS: 46.7 % (host 48.3 %) |
+| S5 | Host memory peak ≤ 80 % | PASS: 11.6 % |
+| S6 | RSS trend ≤ 250 MB/h; 12 h projection ≤ 50 % of RAM | PASS: 224 MB/h; RSS at end 3,181 MB; 12 h projection 4,077 MB of 40,103 |
+| S7 | fds and threads grow by ≤ 8 | PASS: 221 → 221 fds, 348 → 348 threads |
+| S8 | Bitrate, backlog, overruns, reconnects | PASS: 4,780 kb/s median every hour, 0 overruns, 0 reconnects |
+| S9 | A/V offset ≤ 80 ms per segment; drift ≤ 33 ms | PASS |
+| S10 | No PTS/DTS gap > 1 s; strict decode | PASS: max gap 0.034 s, 8 segments |
+| S11 | ≥ 20 % free and room for the archive | PASS: 44.4 % free (45.6 GB), archive needs 17.1 GB |
+| S12 | Same revision and settings at start and end | PASS |
+| S13 | Programme picture follows takes, lag ≤ 0.5 s | PASS: max 0.068 s, p99 0.053 s, 2,880 samples, 0 missing |
+
+**Evidence:**
+- `gs://club66-broadcast-28540-archive/rehearsal-evidence/c66-soak-231c666-r2`: 32 GB, 24/24 files verified by size and MD5.
+- Credential screening: NO_MATCHES.
+- The server copy is preserved. Deleting it needs a separate, authorized step.
+- The finish step also archived and verified the older check and sizing folders that were still on the disk.
+- Engine server parked at 04:33 UTC.
+
+**Spend** (`rehearsal.sh spend`, 13 Dec 04:34 UTC):
+- 39.39 USD spent since authorization.
+- Projected total 63.30 USD against the 50 USD budget: OVER by 13.30. The 288.64 USD credit covers it.
+- The projection still adds the full 28-hour remaining plan, so it is an upper bound.
+- On 12 Dec the Director accepted a projection of 56.33 USD; the new figure needs his acceptance.
+
+**Watch item:** the engine's memory grows at 224 MB/h, which is 90 % of the S6 limit. For an 8-hour show that is about 3.2 GB of 40 GB. The open-items list requires a read-only memory profile (`engine-memory-profile.sh`) before go/no-go whenever the trend is above 100 MB/h. Planned for Monday, with the engine stall investigation.
+
+Engineering: Adrian Laurent
