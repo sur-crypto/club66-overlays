@@ -40,10 +40,12 @@ The Envato Elements licence covers one project per item. The registered project 
 | 1 | envato-palms-driving-loop | California Tropical Palm Trees Driving (item aef8bee4-ba4b-4e5a-8551-a9ca7fca4890, author mountairyfilms) | 84M7XZGUW6 | Club66 Two Year | 13 Dec 2026 | licensed |
 | 2 | envato-la-night-highway-loop | LOS ANGELES California Night Highway View (item 2cbc86cd-8c94-4b4f-b798-4a50fbdb797d, author BlackBoxGuild) | 3TCEFLZDBQ | Club66 Two Year | 13 Dec 2026 | licensed |
 | 3 | envato-night-in-la-loop | Night In Los Angeles (item f77e3853-aeae-4897-b86a-f1e35493a2a7, author CineGeek) | ZNEHVJ3MAL | Club66 Two Year | 13 Dec 2026 | licensed |
-| 4 | envato-la-freeway-timelapse-loop | Los Angeles freeway traffic night time-lapse (09:21 download) | — | — | — | certificate pending; softened |
+| 4 | envato-la-freeway-timelapse-loop | Los Angeles freeway traffic night time-lapse, clip A: 7.4 s, centre view, trees on both sides (file stamp 09:21) | — | — | — | certificate pending; softened |
 | 5 | envato-la-aerial-downtown-loop | Los Angeles Night Aerial Motion Downtown Los Angeles Lights Los Angeles at Night Panorama (item 1c145175-4d20-4ea9-8168-584bcce24903, author Tverdokhlib) | FHBEUM3ZCP | Club66 Two Year | 13 Dec 2026 | licensed; a bank's logo sign is readable on one tower (Director and Sophia) |
 | 6 | envato-palm-springs-aerial-loop | Aerial of Palm Springs California (item ab5a88c0-cbd0-4848-b2b6-834dc5788480, author Hangtime-Media) | EBALHJ2FWG | Club66 Two Year | 13 Dec 2026 | licensed |
-| 7 | envato-la-downtown-cinematic-loop | Cinematic Los Angeles downtown aerial at night | — | — | — | certificate pending |
-| 8 | envato-la-freeway-timelapse-2-loop | Los Angeles freeway traffic night time-lapse (04:21 download) | — | — | — | certificate pending; softened |
+| 7 | envato-la-downtown-cinematic-loop | Cinematic Los Angeles Downtown Aerial at Night (item e81f7bc3-f557-422d-b7da-8a9bae1ffe50, author Strikernia) | DTGBU6M9PE | Club66 Two Year | 13 Dec 2026 | licensed |
+| 8 | envato-la-freeway-timelapse-2-loop | Los Angeles freeway traffic night time-lapse, clip B: 10.5 s, right-hand side, wall on the right (file stamp 04:21) | — | — | — | certificate pending; softened |
+
+Received, not yet matched to clip A or B: "Los Angeles Freeway Traffic Night Time Lapse", item c2753a9c-af87-43f0-8e03-62ee97f71e72, author forrestbro, code LCD2VWA6TZ, Club66 Two Year, 13 Dec 2026. Both freeway items have the same title; the Director confirms which by its thumbnail.
 
 Not admissible: the earlier certificate for "Fountain At Night In Downtown Los Angeles 2" (code XJPWN7TVU8) is for project "pxc", not CLUB66, and covers a clip that is not in this set.
