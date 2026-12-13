@@ -1589,3 +1589,7 @@ Received: Marcus's brief, under spec CLUB66-SPEC-GEO-VISUAL-2026 V0.2 (draft; no
 Not part of Tuesday's load: this is a review batch. Tuesday, Wednesday and Thursday are unchanged.
 
 Engineering: Adrian Laurent
+
+**Director (13 Dec):** skip the Wikimedia public-domain fallback; the Pexels Selection 01 replaces it. The batch 009/011 zips are not needed.
+- For 18 Dec, `show-loops` holds the existing 13 loops plus the 5 seamless club-continues re-renders (Tuesday).
+- California footage airs on 18 Dec only if the Pexels batch passes intake and review, gets Sophia's admission and the Director's approval, and is loaded before Thursday's freeze. The default is that it doesn't.
