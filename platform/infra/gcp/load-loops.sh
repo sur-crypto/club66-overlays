@@ -13,10 +13,11 @@ SRC="${1:-}"; COL="${2:-show-loops}"
 PROJECT="${PROJECT:-club66-broadcast-28540}"; ZONE="${ZONE:-us-west1-b}"
 shopt -s nullglob nocaseglob
 files=("$SRC"/*.mp4 "$SRC"/*.mov "$SRC"/*.m4v)
+sides=("$SRC"/*.provenance.json)              # optional: <loop>.provenance.json for footage that is not the Director's own
 [ ${#files[@]} -gt 0 ] || { echo "no .mp4/.mov/.m4v files in $SRC"; exit 2; }
 stage="/tmp/c66-loops-$(date -u +%Y%m%dT%H%M%SZ)"
 gcloud compute ssh club66-engine --zone="$ZONE" --project="$PROJECT" --quiet --command="mkdir -p $stage"
-gcloud compute scp --zone="$ZONE" --project="$PROJECT" --quiet "${files[@]}" "club66-engine:$stage/"
+gcloud compute scp --zone="$ZONE" --project="$PROJECT" --quiet "${files[@]}" "${sides[@]}" "club66-engine:$stage/"
 gcloud compute ssh club66-engine --zone="$ZONE" --project="$PROJECT" --quiet \
   --command="sudo env STAGE=$stage COL=$COL python3 -" <<'PY'
 import datetime, hashlib, json, os, re, shutil, subprocess, sys
@@ -32,8 +33,15 @@ def own(path):                                         # the engine runs as club
 doc = json.load(open(manifest))
 now = datetime.datetime.now(datetime.timezone.utc)
 added, refused = [], []
+SIDE_KEYS = {"creator", "credit", "evidence", "uses", "descriptors", "source", "source_url", "licence", "source_file_sha256"}
 for name in sorted(os.listdir(stage)):
+    if name.endswith(".provenance.json"):
+        continue
     src = os.path.join(stage, name)
+    side = os.path.join(stage, os.path.splitext(name)[0] + ".provenance.json")   # third-party footage: the real creator and licence
+    pv = json.load(open(side)) if os.path.exists(side) else {}
+    if not isinstance(pv, dict) or set(pv) - SIDE_KEYS:
+        refused.append(f"{name}: provenance file has unknown fields {sorted(set(pv) - SIDE_KEYS) if isinstance(pv, dict) else pv!r}"); continue
     slug = re.sub(r"[^a-z0-9]+", "-", os.path.splitext(name)[0].lower()).strip("-")[:40] or "loop"
     aid = f"show-{slug}"
     sha = hashlib.sha256(open(src, "rb").read()).hexdigest()
@@ -52,14 +60,15 @@ for name in sorted(os.listdir(stage)):
     else:
         shutil.copyfile(src, dest); own(dest); os.chmod(dest, 0o640)
     doc["assets"][aid] = {
-        "file": f"clips/{aid}.mp4", "sha256": sha, "title": os.path.splitext(name)[0], "creator": "CLUB66",
-        "credit": "Visuals: CLUB66", "duration_s": round(dur, 1), "descriptors": ["show loop"], "genres": [],
+        "file": f"clips/{aid}.mp4", "sha256": sha, "title": os.path.splitext(name)[0], "creator": pv.get("creator", "CLUB66"),
+        "credit": pv.get("credit", "Visuals: CLUB66"), "duration_s": round(dur, 1), "descriptors": pv.get("descriptors", ["show loop"]), "genres": [],
         "energy": 0.5, "motion": m["motion"], "photosensitive_safe": safe, "photosensitive_check": summary(m),
         "approved": safe, "artists": [],
-        "rights": {"uses": ["live", "recording", "archive"], "destinations": ["twitch", "mixcloud", "recording"],
+        "rights": {"uses": pv.get("uses", ["live", "recording", "archive"]), "destinations": ["twitch", "mixcloud", "recording"],
                    "expires": (now + datetime.timedelta(days=3 * 365)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                   "evidence": "Director's original loop for CLUB66 (Eron Surdam)"},
-        "provenance": {"source": "director", "file": name, "source_sha256": sha, "loaded": now.isoformat(timespec="seconds"),
+                   "evidence": pv.get("evidence", "Director's original loop for CLUB66 (Eron Surdam)")},
+        "provenance": {"source": pv.get("source", "director"), "file": name, "source_sha256": sha,
+                       **{k: pv[k] for k in ("source_url", "licence", "source_file_sha256") if k in pv}, "loaded": now.isoformat(timespec="seconds"),
                        "approval": f"approved by the Director's instruction at {now.isoformat(timespec='seconds')}" if safe
                        else "not approved: photosensitivity limit"}}
     line = (f"{name} -> {aid}: {st.get('width')}x{st.get('height')} {fps:.0f} fps {dur:.1f} s; {summary(m)}; "
