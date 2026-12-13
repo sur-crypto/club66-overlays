@@ -1619,3 +1619,33 @@ Preparation (`~/c66-california/prep.py` on the Mac):
 - **Content (contact sheet):** desert, Joshua trees, boulders, mountains, a night sky, and a distant valley town (San Jacinto) with nothing readable. No people, plates, logos or signage.
 - **Staged:** Cloud Shell `~/c66-loops-pd/` (SHA-256 checked). Not loaded.
 - **Card contrast** is measured on the engine server on Tuesday, before loading. Load only if the red look passes.
+
+**Answers to Sophia's §45 checks (13 Dec).**
+
+**1. Provenance.** All four come from Wikimedia Commons. Each file page states US public domain (US government official work, 17 U.S.C. § 105). The registry (eacf03c) records no restrictions. Contractor authorship cannot be verified beyond what the file page states.
+
+| Loop | Creator (agency) | Wikimedia Commons file page | Source SHA-256 | Loop SHA-256 |
+|---|---|---|---|---|
+| cal-joshua-clouds-loop | NPS / Kristi Rugg | https://commons.wikimedia.org/wiki/File:Timelapse_Joshua_Tree_Clouds_and_Sunset_Near_West_Entrance.webm | 0116552b6efae1109d8131b3135c563a515edd13afbe4b71790ff487e22b4a00 | f77fdd3d66f6e47b444bbf20ba49854a86555a2fcb4bc5c62867614a054430e8 |
+| cal-hidden-valley-loop | NPS / Jesmira Bonoan | https://commons.wikimedia.org/wiki/File:Sunset_Near_Hidden_Valley_timelapse_%2840734114682%29.webm | cb3578e23a4527d224040bba25df5a9c6231c3beb08c7d8ac7c5c2bc906ca8ac | 1ec71176046aefb96679670060a4cab05fad443f0d3072babf40b9dbc03f0225 |
+| cal-san-jacinto-loop | Chad Douglas / BLM California | https://commons.wikimedia.org/wiki/File:Santa_Rosa_and_San_Jacinto_Mountains_National_Monument_%2829552839442%29.webm | 712f2bdce594386855b2517bafd6a0e5fc5ca983a85db7fb65d3592cfe52ff97 | eccac6d239e10a986e3e4e7cea95aac8acfb50ff7bd93509c4127b02a3a88fdc |
+| cal-joshua-sky-loop | NPS / Hannah Schwalbe | https://commons.wikimedia.org/wiki/File:Clouds_over_Joshua_Tree_%2830585891255%29.webm | 14770457c7241d1ec3c9b34daae6fc597f3605ba01faefb267495913b18d739d | 2768192f5738e74585ce12b5e2a2f272bb90c89f6c65efeeaf8dc50244414aa1 |
+
+**2. Flash and seam.** The results are in the table above (§45, "prepared").
+
+**3. Loader metadata hygiene: fixed.** `load-loops.sh` at 023e1063d17f5a96c52654423d90bab53b776cec (MD5 54c8f6cd672af73c73295f7db7eda9c6) reads an optional `<loop>.provenance.json`.
+- Each of these four loops has one, staged with it and SHA-256 checked. It records:
+  - the real creator;
+  - `credit: ""`, so there is no on-screen visual credit (none is required; consistent with §22);
+  - source `wikimedia-commons`, the source URL, the licence and the source file's SHA-256;
+  - evidence;
+  - uses live/recording/archive plus composite/modify (public domain permits modification).
+- Loops without the file (the Director's own) load exactly as before. Unknown fields refuse the loop.
+- Tested locally: no file, a valid file, and a bad field.
+- The Visual Booth still uses these only after the Director records a per-creator grant in its DECISIONS.json. The manifest's rule is unchanged.
+
+**4. Contrast gate.** On Tuesday, the red-look card contrast is measured over these four on the engine server before loading, with the corrected method:
+- white small lines ≥ 4.5:1;
+- the 96 px red name ≥ 3:1.
+
+Load only if both pass. Otherwise the four stay out and `show-loops` is unchanged.
