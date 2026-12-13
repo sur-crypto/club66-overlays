@@ -1306,3 +1306,36 @@ Still held, and needed before go/no-go and public transmission:
 - the Director's go/no-go.
 
 Her review listed the 63.30 USD projection as awaiting the Director. He had already accepted it in writing on 13 Dec ("yes accepted"), so that item is closed.
+
+## 42. 13 Dec: engine stall cause found (GL Visual Booth deadlock); Monday tools ready
+
+**Stall reproduced and captured.** The new capacity tool (`tools/vj_capacity.py`, VJ branch) was given a 2-minute trial in the development container (4 vCPU). Setup:
+- GL booth at 640x360 on programme;
+- a scene change every 2 s;
+- `stall_watch.py` running.
+
+Within about 30 s the engine stopped answering `/state` (16 s, captured).
+
+The gdb and Python stacks show a deadlock, not a slow engine:
+- The booth's `vtap` probe (`vj_bridge._gl_frame`) held the GIL inside `Buffer.map` (the gst-python override does not release the GIL).
+- The frame came from `gldownload`, which passes GL memory on and downloads it only when the frame is mapped, on the GL thread.
+- The GL thread was in glshader's `create-shader` handler (Python), waiting for the GIL.
+
+**Scope:**
+- Only the GL Visual Booth (development; production BLOCKED) has GL memory and a Python handler on the GL thread.
+- The show engine 231c666 has neither, so this deadlock cannot reach it.
+- The CI post-SIGKILL restart outage (speaker step) is a separate symptom on production code. It is tested on show-size hardware by `capacity-test.sh` (speaker_check x8, restart_check x5, gdb capture on a hang).
+
+**Fix (VJ branch 847c73e; development only, same gates):**
+- The booth's RGBA output is converted to RGBx by `videoconvert`, in C, right after `gldownload`.
+- So every frame is in system memory before Python can map it. The channel order the flash gate reads is unchanged.
+- With the fix, the same trial ran 3 minutes with no stall.
+- `vj_glbooth_check`, `vj_gl_check` and `vj_live_check --engine` (GL 640x360, including the flash-gate trip) pass.
+
+**Monday tools** (dev branch 7da0ee9):
+- `capacity-test.sh`: separate show-size test server (no service account, no secrets, updates frozen); GL booth at 720p and 1080p for 20 min each with `stall_watch`; offset calibration x3; candidate speaker and restart checks.
+- `memprofile-run.sh`: S6 follow-up on the show engine; a 100-minute soak-like run of 231c666 with the read-only memory profile over minutes 35–95; same guards as rehearsal jobs.
+
+Both scripts are fetched into Cloud Shell and checksum-matched. Neither has started: starting servers waits for the Director's go.
+
+Engineering: Adrian Laurent
