@@ -26,3 +26,24 @@ aurora 1c00a78c…d356d · cymatics 80243dbb…46b8cf · drift 0b2b0767…241613
 lumen f273dad3…e85a33 · murmur 25282dfb…bcfa249
 
 FRIDAY SESSIONS bumper withdrawn (Director, 11 Dec): station wording comes from the event record (TWO YEARS), never a baked-in series name.
+
+## Envato stock loops: pending admission (audit §44)
+
+The Envato Elements licence covers one project per item. The registered project must be the CLUB66 one ("Club66 Two Year").
+
+- The licensee on every certificate is the Envato account, SG StarGreetz. Whether that is acceptable for CLUB66 is for the Director and Sophia.
+- The licence holds only if the show is made while the subscription is active. Keep the subscription until after 18 Dec.
+- Bought stock: never in the repo, never on Drive, never online except as part of the broadcast.
+
+| # | Prepared loop | Envato item (title) | Licence code | Project | Date | Status |
+|---|---|---|---|---|---|---|
+| 1 | envato-palms-driving-loop | California tropical palm trees driving | — | — | — | certificate pending |
+| 2 | envato-la-night-highway-loop | Los Angeles California night highway view | — | — | — | certificate pending |
+| 3 | envato-night-in-la-loop | Night in Los Angeles | — | — | — | certificate pending |
+| 4 | envato-la-freeway-timelapse-loop | Los Angeles freeway traffic night time-lapse (09:21 download) | — | — | — | certificate pending; softened |
+| 5 | envato-la-aerial-downtown-loop | Los Angeles Night Aerial Motion Downtown Los Angeles Lights Los Angeles at Night Panorama (item 1c145175-4d20-4ea9-8168-584bcce24903, author Tverdokhlib) | FHBEUM3ZCP | Club66 Two Year | 13 Dec 2026 | licensed; a bank's logo sign is readable on one tower (Director and Sophia) |
+| 6 | envato-palm-springs-aerial-loop | Aerial of Palm Springs California | — | — | — | certificate pending |
+| 7 | envato-la-downtown-cinematic-loop | Cinematic Los Angeles downtown aerial at night | — | — | — | certificate pending |
+| 8 | envato-la-freeway-timelapse-2-loop | Los Angeles freeway traffic night time-lapse (04:21 download) | — | — | — | certificate pending; softened |
+
+Not admissible: the earlier certificate for "Fountain At Night In Downtown Los Angeles 2" (code XJPWN7TVU8) is for project "pxc", not CLUB66, and covers a clip that is not in this set.
