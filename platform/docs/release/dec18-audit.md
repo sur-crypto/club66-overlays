@@ -1543,3 +1543,15 @@ Preparation:
 - Not loaded. They load after Sophia's admission, with `load-loops.sh` (server photosafe again), on Tuesday.
 
 Engineering: Adrian Laurent
+
+**Director (13 Dec):** keep both visual paths for the 8 prerecorded mixes. Beat-synced pre-renders (Tuesday night; Sophia's admission Wednesday morning) stay the baseline, and the live Visual Booth stays the challenger.
+
+**Independent review (Sophia Weiss, C66-Q-002, 13 Dec): 5 ADMIT, 7 CONDITIONAL ADMIT, 1 DROP.**
+- **ADMIT:** the 5 seamless club-continues loops. Load them Tuesday with `load-loops.sh` (d6878909), with the `library.json` backup and server photosafe.
+- **DROP:** `envato-la-aerial-downtown-loop` (FHBEUM3ZCP). Its readable bank trademark is not cleared by a stock licence; `envato-la-downtown-cinematic-loop` covers the same view with no signage.
+- **CONDITIONAL ADMIT:** the other 7 Envato loops. They are technically cleared and held on three conditions:
+  1. **Blocking:** the Director confirms in writing that he is the authorized subscriber or seat-holder on the SG StarGreetz Envato Elements account, with permission to use it for CLUB66's "Club66 Two Year". Otherwise, do not load them: re-license under a CLUB66 subscription, or use the public-domain California clips (batches 009 and 011).
+  2. **Editorial use:** none of the 7 items is marked "editorial use only".
+  3. **Scope:** these licences cover "Club66 Two Year" only. Keep the subscription active until after 18 Dec. Not for 2027 shows without new per-project licences.
+- **Non-blocking:** pair each forrestbro licence code with its clip.
+- If the Envato loops are loaded, regenerate the Visual Booth clip manifest so the challenger draws from the updated `show-loops`.

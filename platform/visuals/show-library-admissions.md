@@ -27,7 +27,13 @@ lumen f273dad3…e85a33 · murmur 25282dfb…bcfa249
 
 FRIDAY SESSIONS bumper withdrawn (Director, 11 Dec): station wording comes from the event record (TWO YEARS), never a baked-in series name.
 
-## Envato stock loops: pending admission (audit §44). All 8 licensed to "Club66 Two Year" (13 Dec)
+## Envato stock loops (audit §44). All 8 licensed to "Club66 Two Year" (13 Dec)
+
+**Sophia, 13 Dec:** the 7 other than #5 are CONDITIONAL ADMIT. Before loading:
+1. The Director's written confirmation that he is the authorized subscriber on the SG StarGreetz account, for CLUB66 use.
+2. No item is marked "editorial use only".
+
+These are for "Club66 Two Year" only; other shows need new licences.
 
 The Envato Elements licence covers one project per item. The registered project must be the CLUB66 one ("Club66 Two Year").
 
@@ -41,10 +47,24 @@ The Envato Elements licence covers one project per item. The registered project 
 | 2 | envato-la-night-highway-loop | LOS ANGELES California Night Highway View (item 2cbc86cd-8c94-4b4f-b798-4a50fbdb797d, author BlackBoxGuild) | 3TCEFLZDBQ | Club66 Two Year | 13 Dec 2026 | licensed |
 | 3 | envato-night-in-la-loop | Night In Los Angeles (item f77e3853-aeae-4897-b86a-f1e35493a2a7, author CineGeek) | ZNEHVJ3MAL | Club66 Two Year | 13 Dec 2026 | licensed |
 | 4 | envato-la-freeway-timelapse-loop | Los Angeles freeway traffic night time-lapse, clip A: 7.4 s, centre view, trees on both sides (file stamp 09:21) (two items, both by forrestbro: c2753a9c-af87-43f0-8e03-62ee97f71e72 (LCD2VWA6TZ) and 3e5162dd-affd-45bf-b1ad-2f491a4604fc (QULASV34DW); which ID is clip A or B is not yet confirmed (the same title, author, project and date, so both clips are covered)) | LCD2VWA6TZ / QULASV34DW | Club66 Two Year | 13 Dec 2026 | licensed; softened |
-| 5 | envato-la-aerial-downtown-loop | Los Angeles Night Aerial Motion Downtown Los Angeles Lights Los Angeles at Night Panorama (item 1c145175-4d20-4ea9-8168-584bcce24903, author Tverdokhlib) | FHBEUM3ZCP | Club66 Two Year | 13 Dec 2026 | licensed; a bank's logo sign is readable on one tower (Director and Sophia) |
+| 5 | envato-la-aerial-downtown-loop | Los Angeles Night Aerial Motion Downtown Los Angeles Lights Los Angeles at Night Panorama (item 1c145175-4d20-4ea9-8168-584bcce24903, author Tverdokhlib) | FHBEUM3ZCP | Club66 Two Year | 13 Dec 2026 | **DROPPED** (Sophia, 13 Dec): readable third-party bank trademark |
 | 6 | envato-palm-springs-aerial-loop | Aerial of Palm Springs California (item ab5a88c0-cbd0-4848-b2b6-834dc5788480, author Hangtime-Media) | EBALHJ2FWG | Club66 Two Year | 13 Dec 2026 | licensed |
 | 7 | envato-la-downtown-cinematic-loop | Cinematic Los Angeles Downtown Aerial at Night (item e81f7bc3-f557-422d-b7da-8a9bae1ffe50, author Strikernia) | DTGBU6M9PE | Club66 Two Year | 13 Dec 2026 | licensed |
 | 8 | envato-la-freeway-timelapse-2-loop | Los Angeles freeway traffic night time-lapse, clip B: 10.5 s, right-hand side, wall on the right (file stamp 04:21) (two items, both by forrestbro: c2753a9c-af87-43f0-8e03-62ee97f71e72 (LCD2VWA6TZ) and 3e5162dd-affd-45bf-b1ad-2f491a4604fc (QULASV34DW); which ID is clip A or B is not yet confirmed (the same title, author, project and date, so both clips are covered)) | LCD2VWA6TZ / QULASV34DW | Club66 Two Year | 13 Dec 2026 | licensed; softened |
 
 
 Not admissible: the earlier certificate for "Fountain At Night In Downtown Los Angeles 2" (code XJPWN7TVU8) is for project "pxc", not CLUB66, and covers a clip that is not in this set.
+
+## Seamless club-continues re-renders: ADMIT (Sophia, 13 Dec, audit §44)
+
+These replace their namesakes:
+
+| Loop | SHA-256 |
+|---|---|
+| frei0r-vertigo | 9f8d0e2b…7970 |
+| isf-fringe | 9925c584…6a78 |
+| isf-mirror | 2bd7552f…f4c6 |
+| isf-slide | a0594428…59e4 |
+| textmode | 0e55b86d…b24e |
+
+Load Tuesday with server photosafe.
