@@ -1457,3 +1457,31 @@ Remaining before go/no-go: the Director's iPhone Safari check; Tuesday `load-set
   - CC BY (credit required): palm-sunset (2.0), arena-cove (4.0), newport-surf (3.0), baldy (3.0, external review pending).
   - CC BY-SA 4.0 (credit, and share-alike on adaptations): borrego-palms, laguna-coast.
   - None is admitted. The 4 public-domain clips avoid the §22 no-on-screen-credit conflict; they still need the depiction/territory review and photosafe before admission.
+
+## 44. 13 Dec: five `club-continues` loops made seamless (for re-admission); California public-domain clips prepared
+
+**Seamless re-renders** (Director: "seamless").
+- Each loop's last F seconds dissolve into its first F seconds.
+- F is set per loop so the cut falls on a calm frame: the smallest natural frame change between 0.5 and 2 s. The new wrap is then an ordinary frame step.
+- Encode: H.264 High, 1280x720, 30 fps, about 3 Mb/s, no audio, as the originals. Rendered on the Director's Mac (`~/c66-seamless/render.py`).
+- Measurements used the engine's own `photosafe.py` (MD5 e1bd573a…, identical to the server's). "Played twice" means the clip back to back with itself, so the wrap is included.
+
+| Loop | F | Length | Flashes/s (played twice) | loop_seam, was → now (< 0.03 = seamless) | Wrap vs median frame change | SHA-256 |
+|---|---|---|---|---|---|---|
+| frei0r-vertigo | 1.900 s | 12.10 s | 0.83 (was 0.79) | 0.048 → 0.003 | 0.2x | 9f8d0e2b…7970 |
+| isf-fringe | 0.967 s | 13.03 s | 1.30 (was 1.29) | 0.031 → 0.013 | 1.2x | 9925c584…6a78 |
+| isf-mirror | 0.567 s | 13.43 s | 1.27 (was 1.21) | 0.033 → 0.017 | 1.7x | 2bd7552f…f4c6 |
+| isf-slide | 0.967 s | 13.03 s | 1.30 (was 1.29) | 0.030 → 0.013 | 1.2x | a0594428…59e4 |
+| textmode | 1.867 s | 12.13 s | 1.07 (was 1.00) | 0.049 → 0.006 | 1.0x | 0e55b86d…b24e |
+
+- All five are under 3 flashes/s, and seamless by both measures.
+- I looked at the mid-dissolve frames; no artefacts.
+- **Method note:** a first attempt with a fixed F = 1 s made four of the five worse (wrap 0.08–0.11). These loops pulse: the median frame change is about 0.01, but the 95th percentile is 0.07–0.10. A fixed cut landed on a pulse. Placing the cut on a calm frame fixed it.
+- **Staged, not loaded:** Cloud Shell `~/c66-loops-seamless/` (SHA-256 checked), and on the Mac in `~/c66-seamless/out2/`.
+- **Next:** Sophia re-admits. Then `load-loops.sh` replaces the five in `show-loops` (same file names; its server photosafe runs again). Planned for Tuesday, while the engine is up for `load-sets.sh`.
+
+**California public-domain clips** (Director: "yes"): joshua-clouds and hidden-valley (batch 009), san-jacinto and joshua-sky (batch 011).
+- A fresh fetch from Wikimedia here was refused with HTTP 429 (too many requests). It was not retried.
+- The reviewed files are the Drive zips 009 and 011. The Director is downloading them; preparation continues from those.
+
+Engineering: Adrian Laurent
