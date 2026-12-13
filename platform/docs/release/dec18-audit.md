@@ -1590,6 +1590,8 @@ Not part of Tuesday's load: this is a review batch. Tuesday, Wednesday and Thurs
 
 Engineering: Adrian Laurent
 
-**Director (13 Dec):** skip the Wikimedia public-domain fallback; the Pexels Selection 01 replaces it. The batch 009/011 zips are not needed.
-- For 18 Dec, `show-loops` holds the existing 13 loops plus the 5 seamless club-continues re-renders (Tuesday).
-- California footage airs on 18 Dec only if the Pexels batch passes intake and review, gets Sophia's admission and the Director's approval, and is loaded before Thursday's freeze. The default is that it doesn't.
+**Director (13 Dec): keep the Wikimedia public-domain fallback** (an earlier note here misread the instruction as "skip"; corrected).
+- Both tracks run:
+  - The 4 public-domain California clips (batches 009/011): the Director downloads the two Drive zips. Then preparation, Sophia's admission, and the Tuesday load if admitted.
+  - Pexels Selection 01: a review batch, as above.
+- California footage on 18 Dec comes from the public-domain clips if they are admitted. The Pexels clips air only with Sophia's admission and the Director's approval before the freeze.
