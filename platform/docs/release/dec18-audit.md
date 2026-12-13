@@ -1448,3 +1448,12 @@ Watch items:
 5. **Deleting `club66-capacity`:** the Director's authorization, once no more off-server capacity checks are needed.
 
 Remaining before go/no-go: the Director's iPhone Safari check; Tuesday `load-sets.sh`; Wednesday rehearsal (GL booth at 720p, −88 ms, remaining fault cases); freeze and go/no-go.
+
+**Later, 13 Dec (Director):**
+- **`club66-capacity` deleted**, with the Director's authorization. Its evidence was verified in the archive beforehand. The boot disk went with it. Remaining servers: `club66-engine` (TERMINATED) and `club66-sync`.
+- **iPhone Safari:** the Director reports the club66.tv homepage looks fine on his iPhone. Still to confirm: the Mixcloud player plays on the phone (Sophia's console-error question).
+- **California atmospheres:** the record in §33 is corrected. Batches 009–011 (branch `ops/visual-acquisition`, eacf03c) hold 10 clips under mixed licences, not all CC BY 2.0:
+  - US public domain (no credit required): joshua-clouds, hidden-valley, san-jacinto, joshua-sky.
+  - CC BY (credit required): palm-sunset (2.0), arena-cove (4.0), newport-surf (3.0), baldy (3.0, external review pending).
+  - CC BY-SA 4.0 (credit, and share-alike on adaptations): borrego-palms, laguna-coast.
+  - None is admitted. The 4 public-domain clips avoid the §22 no-on-screen-credit conflict; they still need the depiction/territory review and photosafe before admission.
