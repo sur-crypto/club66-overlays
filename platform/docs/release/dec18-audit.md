@@ -1296,3 +1296,13 @@ after the engine kill-and-restart; attempt 2: all three jobs green; accepted for
 **Watch item:** the engine's memory grows at 224 MB/h, which is 90 % of the S6 limit. For an 8-hour show that is about 3.2 GB of 40 GB. The open-items list requires a read-only memory profile (`engine-memory-profile.sh`) before go/no-go whenever the trend is above 100 MB/h. Planned for Monday, with the engine stall investigation.
 
 Engineering: Adrian Laurent
+
+**Review (Sophia Weiss, C66-Q-002):** ACCEPTED. `soak-231c666-r2` is cleared as the 8-hour soak for 231c666 (tools c784c89), and the conditions on (a) are closed.
+
+Still held, and needed before go/no-go and public transmission:
+- Monday's read-only memory profile;
+- the engine stall investigation;
+- the remaining rehearsal and open items;
+- the Director's go/no-go.
+
+Her review listed the 63.30 USD projection as awaiting the Director. He had already accepted it in writing on 13 Dec ("yes accepted"), so that item is closed.
