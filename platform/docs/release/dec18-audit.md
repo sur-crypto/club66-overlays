@@ -1671,3 +1671,28 @@ Per-creator grants, to be written into the booth's DECISIONS.json on Tuesday (wi
 The grants take effect only for loops actually loaded, that is, after the contrast gate passes.
 
 **iPhone Safari check: CLOSED (Director, 14 Dec).** On the Director's iPhone, the club66.tv homepage displays correctly and a Mixcloud mix plays. That answers Sophia's question: the React and Mixcloud console errors were artifacts of the test environment.
+
+**Selection 01 (Pexels), 14 Dec: 7 clean candidates prepared; review only.**
+- The Director chose his own Pexels clips. They replace the IDs in Marcus's brief, which did not match the files supplied.
+- Downloaded in the Director's browser (no account, $0).
+- Prepared: 1280x720, 30 fps, muted, seamless, no upscaling.
+- Flash checks: photosafe played twice, 0.00–0.47 flashes/s; no large-area flashes; no red flashes.
+- Content: no people, plates or readable logos.
+
+| Pexels ID | Content | Loop length | Prepared SHA-256 |
+|---|---|---|---|
+| 10803349 | Palms from below, park | 8.47 s | 8c10854a…81ae |
+| 11317722 | Freeway at dusk with palms | 15.07 s | 4626abb5…a32c |
+| 11471509 | Downtown skyline at night | 8.90 s | f1bbb1e3…414e |
+| 12195015 | City aerial at dusk | 11.33 s | 37723bc0…261e |
+| 14022691 | Night street, metro line | 8.70 s | f0d09f2d…fd9d |
+| 14225291 | Palm silhouettes at dusk | 34.00 s | 5e4c299e…8e73 |
+| 8197855 | Palm fronds, blue sky | 8.43 s | e658e3ff…e65a |
+
+- **Dropped (Director):** 8090361, a street aerial with brand signs throughout (Jack in the Box, Carl's Jr., beer and liquor). A crop cannot remove them without upscaling.
+- **Filed to CLUB66 / 06_OPERATIONS:**
+  - the candidate manifest, in sources.json form, with the Pexels licence quoted, full source and prepared SHA-256s, and page URLs;
+  - the contact sheet.
+- Item creators are to be confirmed by the reviewer on each page (Pexels blocks this environment).
+- The clips are not on Drive and not in the repo.
+- Treatments (processed variants) are not yet made.
