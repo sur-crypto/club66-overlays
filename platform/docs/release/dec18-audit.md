@@ -1669,3 +1669,5 @@ Per-creator grants, to be written into the booth's DECISIONS.json on Tuesday (wi
 - Each: `{"grant": ["composite", "modify"], "evidence": "US public domain (US government work, 17 U.S.C. 105); Director 14 Dec (audit 45)", "credit_mode": "metadata"}`.
 
 The grants take effect only for loops actually loaded, that is, after the contrast gate passes.
+
+**iPhone Safari check: CLOSED (Director, 14 Dec).** On the Director's iPhone, the club66.tv homepage displays correctly and a Mixcloud mix plays. That answers Sophia's question: the React and Mixcloud console errors were artifacts of the test environment.

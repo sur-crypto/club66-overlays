@@ -34,7 +34,7 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 | Sat 12, morning | `rehearsal.sh finish` on the 231c666 soak; 13/13 and S9 to Sophia and Marcus | Adrian |
 | Sat 12 | ~~Seven `club-continues-*` loops~~ **Done 13 Dec (audit 43):** loaded, backup taken, server photosafe max 1.50; `show-loops` holds 13 | Eron, Adrian |
 | Sat 12 | Portal deploy 02cfb24, portal only, pinned SHA. Conditions: soak logged, Director's go. Then the live check: drag-and-drop preview and save, mismatch flag, staff activity | Adrian (after Eron's go) |
-| Sat–Mon | Real iPhone Safari pass of club66.tv. Must confirm the React and Mixcloud console errors were test-environment artifacts (Sophia) | Eron |
+| Sat–Mon | **Done 14 Dec:** homepage fine on iPhone, Mixcloud plays (audit 45). Was: Real iPhone Safari pass of club66.tv. Must confirm the React and Mixcloud console errors were test-environment artifacts (Sophia) | Eron |
 | Mon 14 | Intake deadline; artists confirmed. With 02cfb24, confirming places each artist in the running order | Eron / staff |
 | Mon 14 | ~~VJ capacity test~~ **Done 13 Dec (audit 43):** 720p and 1080p 8/8 PASS, 0 stalls (1080p CPU 66 %: use 720p); offset `-88` ms, 3/3 PASS | Adrian |
 | Mon 14 | ~~Clip manifest~~ **Done 13 Dec (audit 43):** 6/6 library clips eligible | Adrian |
