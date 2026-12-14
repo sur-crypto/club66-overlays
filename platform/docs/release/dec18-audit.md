@@ -1696,3 +1696,14 @@ The grants take effect only for loops actually loaded, that is, after the contra
 - Item creators are to be confirmed by the reviewer on each page (Pexels blocks this environment).
 - The clips are not on Drive and not in the repo.
 - Treatments (processed variants) are not yet made.
+
+**Independent review (Sophia Weiss, C66-Q-002): CONDITIONAL ADMIT, all 7 Selection 01 Pexels loops, for the Tuesday load.** 8090361 stays dropped.
+
+Conditions:
+1. Each loop loads with a `.provenance.json` (`load-loops.sh` 023e106) holding the creator's name from its Pexels page, `credit: ""`, and composite/modify rights. The Director supplies the 7 names. Without a name, that loop does not load.
+2. The server red-look contrast gate (white ≥ 4.5:1, red ≥ 3:1). Load only the loops that pass.
+
+Notes:
+- The reviewer notes that 11471509's downtown hyperlapse also circulates publicly under an unrelated "3:25 AM earthquake" description. Reference only; no action.
+- The source file for 14225291 carries a creation time of 14 Dec 00:38 UTC and is 1280x720: a re-encode made when it was uploaded, not the Pexels original (which the file name says is 3840x2160, 60 fps). The content is the same and there was no upscaling. Recorded in its provenance.
+- Staging: the prepared loops go to the Director (in session), then to his Mac's Downloads, then to Cloud Shell, with SHA-256 checked at each step.
