@@ -1649,3 +1649,15 @@ Preparation (`~/c66-california/prep.py` on the Mac):
 - the 96 px red name ≥ 3:1.
 
 Load only if both pass. Otherwise the four stay out and `show-loops` is unchanged.
+
+**Independent review (Sophia Weiss, C66-Q-002): CONDITIONAL ADMIT, all four public-domain loops.**
+- Checks 1–3: PASS (provenance, flash and seam, loader metadata with 023e106).
+- Check 4 (server red-look contrast) is to be run Tuesday before loading. Load only if white ≥ 4.5:1 and red ≥ 3:1. Results are filed here.
+
+Notes:
+- The Visual Booth excludes these until the Director records per-creator grants in DECISIONS.json and the manifest is regenerated.
+- `cal-joshua-sky-loop` is short (3.77 s); review its pacing at Wednesday's rehearsal.
+
+**Tuesday load set** (engine up for `load-sets.sh`; `load-loops.sh` 023e106, MD5-checked, with a `library.json` backup):
+1. The 5 seamless club-continues re-renders (ADMIT): replace their namesakes.
+2. The 4 public-domain California loops, each with its `.provenance.json`: only after the server contrast gate passes.

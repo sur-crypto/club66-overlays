@@ -70,3 +70,16 @@ These replace their namesakes:
 | textmode | 0e55b86d…b24e |
 
 Load Tuesday with server photosafe.
+
+## Public-domain California loops: CONDITIONAL ADMIT (Sophia, 13 Dec, audit §45)
+
+Each loads with its `.provenance.json` (`load-loops.sh` 023e106), only after the server red-look contrast passes (white ≥ 4.5:1, red ≥ 3:1).
+
+| Loop | Creator | SHA-256 |
+|---|---|---|
+| cal-joshua-clouds-loop | NPS / Kristi Rugg | f77fdd3d…30e8 |
+| cal-hidden-valley-loop | NPS / Jesmira Bonoan | 1ec71176…0225 |
+| cal-san-jacinto-loop | Chad Douglas / BLM California | eccac6d2…8fdc |
+| cal-joshua-sky-loop | NPS / Hannah Schwalbe | 2768192f…aa1 |
+
+All four are US public domain and show no on-screen credit. The Visual Booth uses them only with the Director's per-creator grant.
