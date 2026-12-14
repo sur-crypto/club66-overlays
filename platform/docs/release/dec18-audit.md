@@ -1730,3 +1730,9 @@ Cloud Shell now holds the full Tuesday set, 16 loops, all checksum-verified:
 - `~/c66-loops-seamless/`: 5, ADMIT.
 - `~/c66-loops-pd/`: 4, CONDITIONAL on the contrast gate.
 - `~/c66-loops-pexels/`: 7, CONDITIONAL on the contrast gate.
+
+**Director (14 Dec): "yes". The Visual Booth may combine and modify the 7 Selection 01 Pexels clips.**
+- Grant for DECISIONS.json (Tuesday, after the load): creator "Pexels contributor", scoped to Selection 01 (IDs 10803349, 11317722, 11471509, 12195015, 14022691, 14225291, 8197855).
+- Entry: `{"grant": ["composite", "modify"], "evidence": "Pexels Free License (Director-confirmed Free to use, 13 Dec); Sophia provenance ruling 13 Dec; Director 14 Dec (audit 45)", "credit_mode": "metadata"}`.
+- It applies only to loops actually loaded (those that pass the contrast gate).
+- The manifest is regenerated after the grant.
