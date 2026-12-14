@@ -1707,3 +1707,15 @@ Notes:
 - The reviewer notes that 11471509's downtown hyperlapse also circulates publicly under an unrelated "3:25 AM earthquake" description. Reference only; no action.
 - The source file for 14225291 carries a creation time of 14 Dec 00:38 UTC and is 1280x720: a re-encode made when it was uploaded, not the Pexels original (which the file name says is 3840x2160, 60 fps). The content is the same and there was no upscaling. Recorded in its provenance.
 - Staging: the prepared loops go to the Director (in session), then to his Mac's Downloads, then to Cloud Shell, with SHA-256 checked at each step.
+
+**Sophia (13 Dec): Selection 01 provenance gate CLOSED.** Pexels does not expose creator names to automated access, and the Director declined manual collection.
+- Each loop's creator record is "Pexels contributor" with its exact page URL. Accepted, since no attribution is required and none is shown.
+- Provenance files (7) written on the Director's Mac in `~/c66-pexels/`:
+  - creator "Pexels contributor", `credit: ""`, source `pexels`, source URL;
+  - licence "Pexels Free License (Director-confirmed "Free to use", 13 Dec 2026)";
+  - source file SHA-256;
+  - uses live/recording/archive/composite/modify.
+  - The loader records the loop's own SHA-256 itself.
+- Remaining gate: the Tuesday server contrast check. Only loops that pass are loaded.
+- The Visual Booth uses them only if the Director grants "Pexels contributor" (scoped to Selection 01) in DECISIONS.json.
+- Effect versions (processed variants): after the show, unless the Director asks otherwise.
