@@ -1736,3 +1736,11 @@ Cloud Shell now holds the full Tuesday set, 16 loops, all checksum-verified:
 - Entry: `{"grant": ["composite", "modify"], "evidence": "Pexels Free License (Director-confirmed Free to use, 13 Dec); Sophia provenance ruling 13 Dec; Director 14 Dec (audit 45)", "credit_mode": "metadata"}`.
 - It applies only to loops actually loaded (those that pass the contrast gate).
 - The manifest is regenerated after the grant.
+
+**Tuesday tooling ready (14 Dec).**
+- `tuesday-loops.sh` at 94af99fb86ee754bbab6e9ce7ce25e21e366594f (MD5 86919e5140d3f24a171b2df8b14d00ee), with `tools/loop_contrast_gate.py` at 26357ec.
+- Two runs in Cloud Shell, engine up:
+  1. `gate`: measures only.
+  2. `load`: backup; the 5 admitted re-renders plus the gate-passing loops with provenance; the booth grants; a fresh booth clip list.
+- Preview: the gate run here on the 7 Pexels loops passes all 7 (white text ≥ 8.9:1, red name ≥ 4.0:1). An all-white test clip fails, as it should.
+- The four public-domain loops are measured on Tuesday on the server.
