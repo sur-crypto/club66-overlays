@@ -1719,3 +1719,14 @@ Notes:
 - Remaining gate: the Tuesday server contrast check. Only loops that pass are loaded.
 - The Visual Booth uses them only if the Director grants "Pexels contributor" (scoped to Selection 01) in DECISIONS.json.
 - Effect versions (processed variants): after the show, unless the Director asks otherwise.
+
+**Staging complete (14 Dec).** The 7 Selection 01 loops reached the engine route through a private Drive staging folder, at the Director's request.
+- The Drive connector's upload limit is about 7 MB, so the 13 MB loop went in two byte parts, rejoined on the Mac.
+- The Director downloaded the folder in the browser: the Mac's Drive app did not sync the new folder, and 06_OPERATIONS times out there.
+- SHA-256 matched on the Mac and again in Cloud Shell: 14/14, the 7 loops and their 7 provenance files.
+- Afterwards the Drive staging folder was moved to Trash and the leftover parts removed from Downloads.
+
+Cloud Shell now holds the full Tuesday set, 16 loops, all checksum-verified:
+- `~/c66-loops-seamless/`: 5, ADMIT.
+- `~/c66-loops-pd/`: 4, CONDITIONAL on the contrast gate.
+- `~/c66-loops-pexels/`: 7, CONDITIONAL on the contrast gate.
