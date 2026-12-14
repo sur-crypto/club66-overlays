@@ -1661,3 +1661,11 @@ Notes:
 **Tuesday load set** (engine up for `load-sets.sh`; `load-loops.sh` 023e106, MD5-checked, with a `library.json` backup):
 1. The 5 seamless club-continues re-renders (ADMIT): replace their namesakes.
 2. The 4 public-domain California loops, each with its `.provenance.json`: only after the server contrast gate passes.
+
+**Director (14 Dec): "yes". The Visual Booth may combine and modify the four public-domain California clips.**
+
+Per-creator grants, to be written into the booth's DECISIONS.json on Tuesday (with the engine up), then the manifest regenerated:
+- "NPS / Kristi Rugg", "NPS / Jesmira Bonoan", "NPS / Hannah Schwalbe" and "Chad Douglas / BLM California".
+- Each: `{"grant": ["composite", "modify"], "evidence": "US public domain (US government work, 17 U.S.C. 105); Director 14 Dec (audit 45)", "credit_mode": "metadata"}`.
+
+The grants take effect only for loops actually loaded, that is, after the contrast gate passes.
