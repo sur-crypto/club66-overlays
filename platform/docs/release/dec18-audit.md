@@ -1753,3 +1753,48 @@ Cloud Shell now holds the full Tuesday set, 16 loops, all checksum-verified:
   - the running order does not identify the Ibiza and UK acts, and the spec forbids inferring them;
   - per-artist tagging would need another loader change before the freeze.
 - For January: artist-tagged regional loops (the library's `artists` field), preferably night footage.
+
+## 46. 15 Dec: loops loaded; server contrast gate 11/11 PASS; Visual Booth clip list rebuilt
+
+Run in Cloud Shell under the Director's go ("ok do it"). Each engine start went through a permission prompt.
+- **First run (17:52Z):** the gate measured 11/11 PASS but could not save its report. Its folder was created as root; the tool ran as the user. Fail-safe: nothing was loaded and the engine was parked. Fixed in `tuesday-loops.sh` e4c884b (MD5 815f988a…): the report is written into the writable loops folder.
+- **Second run (17:57Z), all checksums OK in Cloud Shell and on the server.**
+
+**Server red-look contrast gate (loop_contrast_gate.py 26357ec): 11/11 PASS.**
+
+| Loop | White small text (≥ 4.5) | Red name (≥ 3.0) |
+|---|---|---|
+| cal-hidden-valley | 18.9 | 5.1 |
+| cal-joshua-clouds | 12.2 | 4.5 |
+| cal-joshua-sky | 20.5 | 5.3 |
+| cal-san-jacinto | 12.4 | 4.6 |
+| pexels-10803349 | 8.9 | 4.0 |
+| pexels-11317722 | 17.9 | 4.6 |
+| pexels-11471509 | 19.0 | 5.0 |
+| pexels-12195015 | 19.4 | 5.2 |
+| pexels-14022691 | 16.0 | 4.4 |
+| pexels-14225291 | 19.2 | 5.1 |
+| pexels-8197855 | 10.7 | 4.1 |
+
+**Load (`load-loops.sh` 023e106; backup `library.json.pre-tue-20261215T175821Z`).**
+- 5 seamless club-continues re-renders replaced their namesakes. Server photosafe 0.83–1.30 flashes/s; all seamless.
+- 11 loops added, each with its provenance file. Server photosafe 0.00–0.47 flashes/s; all seamless.
+- **`show-loops`: 24 loops** (13 → 24).
+- The engine reloaded the library by itself: 231c666 at 29.9 fps, `picture_lag_s` 0.037.
+
+**Visual Booth.**
+- The Director's 14 Dec grants were added to `decisions.json` (backup `.pre-tue`): the four public-domain creators and "Pexels contributor".
+- A fresh clip list was built in `/var/tmp/c66-vj/staging-clips.json` (backup `.pre-tue`): **30 clips eligible**.
+  - CLUB66: 19 (6 built-in, 13 show loops).
+  - NPS / BLM: 4.
+  - Pexels contributor: 7.
+- Each clip was copied into the booth folder after matching its library SHA-256.
+- Left out:
+  - 6 Neb Motion clips: no rights decision, unchanged.
+  - 6 duplicate ids of the built-in clips, also present in the live library: the built-in copy is kept.
+
+**Engine parked** at 17:59Z (TERMINATED). Update freeze unchanged.
+
+Sophia's §45 record closure (the server contrast measurements filed here) is complete.
+
+**Schedule change:** the Director expects the 8 mixes on Wednesday 16, not Tuesday.
