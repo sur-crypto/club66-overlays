@@ -24,8 +24,8 @@ gate)
   on "sudo rm -rf /var/tmp/c66-gate && sudo mkdir -p /var/tmp/c66-gate/loops && sudo chmod 777 /var/tmp/c66-gate/loops"
   git -C "$REPO" archive $GATE_SHA platform/engine | onin "sudo tar -x -C /var/tmp/c66-gate"
   gcloud compute scp --zone=$Z --project=$P --quiet "${COND[0]}"/*.mp4 "${COND[0]}"/*.sha256 "${COND[1]}"/*.mp4 "${COND[1]}"/*.sha256 $E:/var/tmp/c66-gate/loops/
-  on "cd /var/tmp/c66-gate/loops && for f in *.sha256; do sha256sum -c --quiet --ignore-missing \$f || exit 1; done && echo '  on the server: checksums OK' && cd /var/tmp/c66-gate/platform/engine && nice -n 10 python3 tools/loop_contrast_gate.py --style red --json /var/tmp/c66-gate/gate.json /var/tmp/c66-gate/loops/*.mp4"
-  gcloud compute scp --zone=$Z --project=$P --quiet $E:/var/tmp/c66-gate/gate.json "$R/gate.json"
+  on "cd /var/tmp/c66-gate/loops && for f in *.sha256; do sha256sum -c --quiet --ignore-missing \$f || exit 1; done && echo '  on the server: checksums OK' && cd /var/tmp/c66-gate/platform/engine && nice -n 10 python3 tools/loop_contrast_gate.py --style red --json /var/tmp/c66-gate/loops/gate.json /var/tmp/c66-gate/loops/*.mp4"
+  gcloud compute scp --zone=$Z --project=$P --quiet $E:/var/tmp/c66-gate/loops/gate.json "$R/gate.json"
   on "sudo rm -rf /var/tmp/c66-gate"
   echo "  gate report: $R/gate.json"
   ;;
