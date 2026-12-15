@@ -1744,3 +1744,12 @@ Cloud Shell now holds the full Tuesday set, 16 loops, all checksum-verified:
   2. `load`: backup; the 5 admitted re-renders plus the gate-passing loops with provenance; the booth grants; a fresh booth clip list.
 - Preview: the gate run here on the 7 Pexels loops passes all 7 (white text ≥ 8.9:1, red name ≥ 4.0:1). An all-white test clip fails, as it should.
 - The four public-domain loops are measured on Tuesday on the server.
+
+**Four more Pexels clips (Director, 15 Dec): kept out of the 18 Dec show (Director's decision).**
+- Clips 14029900, 17254899 and 14049824 (daytime Mallorca/Ibiza marina, Ibiza old town, Palma aerials) and 14949216 (Tower Bridge, London, daytime, the backs of people's heads in the foreground).
+- All four passed the flash checks (0.00–0.11 flashes/s; no large-area or red flashes), the seam test and the red-look contrast preview (white ≥ 7.1:1, red ≥ 3.7:1).
+- Kept out because:
+  - they are daytime footage in a night show;
+  - the running order does not identify the Ibiza and UK acts, and the spec forbids inferring them;
+  - per-artist tagging would need another loader change before the freeze.
+- For January: artist-tagged regional loops (the library's `artists` field), preferably night footage.
