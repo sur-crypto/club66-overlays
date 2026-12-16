@@ -3392,7 +3392,7 @@ def main(argv=None):
 
     if bool(args.smart_vj_library)!=bool(args.smart_vj_clip) or ((args.smart_vj_library or args.smart_vj_clip) and not args.smart_vj):
         p.error("--smart-vj-library and --smart-vj-clip require each other and --smart-vj")
-    if args.smart_vj_clip and args.archive_dir:
+    if args.smart_vj_clip and args.archive_dir and not args.smart_vj_broadcast:
         p.error("Smart VJ clip composition requires local recording without a separate archive")
     if args.smart_vj_gl and not args.smart_vj:
         p.error("--smart-vj-gl requires --smart-vj")
