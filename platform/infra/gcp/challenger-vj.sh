@@ -10,7 +10,7 @@
 set -euo pipefail
 P=club66-broadcast-28540; Z=us-west1-b; E=club66-engine
 BASE=231c66618072d233ae82318b580848d2d2d1008a
-CHAL=${CHAL:-be4768a943a4fbcb1ac2b96c2d0350e384b4af6c}
+CHAL=${CHAL:-6df17d7f92af649c2806f813c9843c77d389402f}
 CLIPS="${CLIPS:-show-pexels-11471509-loop show-pexels-14225291-loop show-club-continues-textmode-loop}"
 on()  { gcloud compute ssh $E --zone=$Z --project=$P --quiet --command="$*" < /dev/null 2>/dev/null; }
 onin(){ gcloud compute ssh $E --zone=$Z --project=$P --quiet --command="$*" 2>/dev/null; }
@@ -78,7 +78,7 @@ EOF
   echo "== code -> $CHAL"
   on "sudo git -C /opt/club66 fetch -q origin $CHAL && sudo git -C /opt/club66 checkout -q --detach $CHAL && sudo systemctl restart club66-engine"
   if check ${CHAL:0:7}; then echo "  CHALLENGER (combined) LIVE on the show server. Output stays stopped until Resume."
-  else echo "  check FAILED: restoring 231c666"; "$0" restore; exit 1; fi ;;
+  else echo "  check FAILED: restoring 231c666"; bash "$0" restore; exit 1; fi ;;
 restore)
   up
   on "sudo test -e /etc/club66/engine.env.pre-challenger && sudo cp -p \$(sudo readlink -f /etc/club66/engine.env.pre-challenger) /etc/club66/engine.env; sudo git -C /opt/club66 checkout -q --detach $BASE && sudo systemctl restart club66-engine"
