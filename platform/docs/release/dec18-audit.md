@@ -1846,3 +1846,19 @@ Sophia's §45 record closure (the server contrast measurements filed here) is co
 | 9 | Restore | `challenger.sh restore` (231c666); bandwidth-test setting returned to its pre-rehearsal value; engine parked unless a 959f013 soak is chosen | 231c666 at ≥ 29 fps |
 
 Bring: the Mac (Claude running, for this session), the phone, Master Control open, and OBS on the Mac for R10 (to be confirmed: the Mac was asleep at prep).
+
+## 48. Wednesday 16 Dec, rehearsal morning: Director's decisions and findings
+
+**Decisions (Director, written in session):**
+- "go for the VJ booth on Friday" (in substance; "yes … go now"). One combined challenger build: 231c666 + red look + Cori + 2.0 cards with motion + Visual Booth with an explicit broadcast switch (its output flash gate stays on) + a one-screen Master Control. Today's rehearsal, then an 8-hour soak tonight, then Sophia on Thursday. Fallback: 231c666 as soaked.
+- **Default on-air look: Red.** No "Visuals" line unless a VJ is credited (a scheduled VJ slot, or a live picture-only VJ input on air).
+- **No daytime footage:** 4 daytime loops taken out of `show-loops` (backup `library.json.pre-daytime-20261216T171045Z`). 20 remain.
+- **Envato loops:** not used. The licence holder is the Director's brother's account, not CLUB66.
+
+**Findings:**
+1. **R03 no-show:** a Take of a not-connected input is accepted and airs the safe slate with silence until the artist connects. There is no refusal and no confirmation prompt. Proposed: a confirm step.
+2. **Early-ending set:** about 5 s after the mix ends, the picture goes to the intermission screen with the next-set card, and the sound goes to silence (the safe audio fallback) until the next slot. Proposed for the challenger: the intermission bed (with Cori, if kept) instead of silence after a recorded set ends.
+3. **Overrun:** the running order is on the clock, so the next set starts at its time and cuts the overrun. Manual mode holds the current set. Mix lengths are to be checked against slots when the mixes arrive.
+4. **Master Control:** has no sound (meters only). Its preview is snapshots, so it looks jittery; the output measured 30 fps at about 4.9 Mb/s with 0 reconnects. The console is a long single page, so a one-screen layout (vMix/OBS/ATEM pattern, UX-01 benchmark) is planned for the challenger.
+5. **2.0 cards and card motion** were deliberately out of 231c666 (Sophia's scope boundary, §32), which is why the old static cards show. They are in the development line.
+6. **Process:** the test-artist set-up and the booth's path to Friday were not prepared before the rehearsal, which cost the morning (engineering's miss). `fault_sender.py` duplicated the existing `test-artist.py` and is retired.
