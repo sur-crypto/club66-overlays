@@ -39,8 +39,10 @@ class ClipBank:
         if strict:
             # Dedicated local staging manifest: only the explicitly selected IDs.
             # Reject unsafe paths BEFORE Library verifies (and reads) any files.
-            if destination!="recording" or manifest.stat().st_size>1024*1024:
-                raise ValueError("private recording-only staging manifest required")
+            # Recording, or (--smart-vj-broadcast, Director 16 Dec) a broadcast destination: every asset is still checked
+            # for that destination's rights below, at load and while it plays.
+            if destination not in ("recording","twitch","mixcloud") or manifest.stat().st_size>1024*1024:
+                raise ValueError("staging manifest for recording or a broadcast destination required")
             self._manifest_pin=self._fingerprint(manifest)
             raw=json.loads(manifest.read_text())["assets"]
             if set(raw)!=set(ids):

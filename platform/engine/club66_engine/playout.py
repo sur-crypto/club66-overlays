@@ -2472,7 +2472,15 @@ class Worker:
                                       f"video stale on {s.video_bus}"))
             a = self.by_channel.get(s.audio_bus)
             if a and s.audio_bus != SAFE_AUDIO and (not a.last_audio or now - a.last_audio > self.STALE_AUDIO_S + a.stale_grace):
-                self.submit(self._sup(Op.SELECT_AUDIO, self.audio_fallback, f"audio stale on {s.audio_bus}"))
+                fb, why = self.audio_fallback, f"audio stale on {s.audio_bus}"
+                st = self.by_channel.get(STATION_LOOP)
+                # A recorded set that finished before its slot ended (Director, 16 Dec): the intermission bed and the
+                # station voice until the next set, not silence. Only if the station loop is running with sound;
+                # live inputs and anything else keep the safe fallback.
+                if (isinstance(a, RecordedSource) and a.phase == "ended" and st is not None and st.has_audio
+                        and st.last_audio and now - st.last_audio < self.STALE_AUDIO_S):
+                    fb, why = STATION_LOOP, f"recorded set {s.audio_bus} ended before its slot: intermission bed"
+                self.submit(self._sup(Op.SELECT_AUDIO, fb, why))
         self._check_signal(now)
         self._peak_tick()                   # before the running order's take, so a peak set's card is drawn red
         self._station_look_tick(now)
@@ -3443,11 +3451,18 @@ def main(argv=None):
     if args.smart_vj_clip:
         from .vj_media import ClipBank
         try:
-            vj_clips=ClipBank(args.smart_vj_library,args.smart_vj_clip,"recording",strict=True)
-            # Attribution accompanies the local recording, including all potential layers.
-            sidecar=Path(str(args.output)+".vj-credits.json")
-            with sidecar.open("x") as stream:
-                json.dump({"mode":"private recording only","selected_clips":vj_clips.credit_records},stream,indent=2)
+            # Broadcast (--smart-vj-broadcast): clip rights are checked for the real destination, and the credits
+            # record goes to the state folder (the output is a network address, not a file).
+            vj_dest = (args.destination_id or "twitch") if args.smart_vj_broadcast else "recording"
+            vj_clips=ClipBank(args.smart_vj_library,args.smart_vj_clip,vj_dest,strict=True)
+            # Attribution accompanies the output, including all potential layers.
+            if args.smart_vj_broadcast:
+                sidecar = (state_dir or Path("/tmp")) / "vj-credits.json"
+                mode, how = "w", "broadcast"
+            else:
+                sidecar, mode, how = Path(str(args.output)+".vj-credits.json"), "x", "private recording only"
+            with sidecar.open(mode) as stream:
+                json.dump({"mode":how,"destination":vj_dest,"selected_clips":vj_clips.credit_records},stream,indent=2)
         except (ValueError,RuntimeError,OSError,KeyError,TypeError) as e:
             p.error("Smart VJ staging clips refused: "+str(e))
     vj_gl=None

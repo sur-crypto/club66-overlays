@@ -308,6 +308,29 @@
     #btn-stop, #btn-resume { display: none; }   /* the docked button does both on phones */
     #toast { bottom: 96px; }
   }
+
+  /* Show-night layout (Director, 16 Dec; UX-01 benchmark: vMix / OBS / ATEM keep everything on one screen in fixed
+     zones). On a laptop-size screen or larger the page never scrolls: three columns, each scrolling inside itself.
+     Left: preview + programme, sources, log. Middle: programme clock, visuals, review. Right: safety (pinned), the rest.
+     Phones and small windows keep the single-column layout (the column wrappers are invisible there). */
+  .col { display: contents; }
+  @media (min-width: 1280px) and (min-height: 720px) {
+    html, body { height: 100%; overflow: hidden; }
+    body { display: flex; flex-direction: column; min-height: 0; }
+    .topbar { position: static; flex: none; }
+    main { flex: 1; min-height: 0; max-width: none; margin: 0; padding: 12px 16px; gap: 12px;
+           grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr) 300px; grid-template-rows: minmax(0, 1fr); }
+    .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+    .col-left { grid-column: 1; grid-row: 1; }
+    .col-mid { grid-column: 2; grid-row: 1; }
+    .col > section { flex: none; }
+    .col-left > .sources { flex: 1 0 240px; min-height: 240px; overflow: auto; }
+    .col-left > .log { flex: 0 0 140px; overflow: auto; }
+    .col-mid > .visuals { flex: 1 0 auto; }
+    aside { grid-column: 3; grid-row: 1; overflow: auto; min-height: 0; align-self: stretch; }
+    aside > section:first-child { position: sticky; top: 0; z-index: 3; background: var(--bg); }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; padding: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -333,6 +356,7 @@
 </div>
 
 <main>
+  <div class="col col-left">
   <section class="programme">
     <div class="sec-head"><span class="label">Preview · Programme</span><span class="label" id="pgm-note">What viewers receive</span></div>
     <div class="pgm-wrap">
@@ -376,12 +400,80 @@
       <div><div class="label">Graphics</div><div class="v" id="now-g">None</div></div>
     </div>
   </section>
-
   <section class="sources">
     <div class="sec-head"><span class="label">Sources</span><span class="label">Take = picture and sound</span></div>
     <div class="grid" id="grid"></div>
   </section>
-
+  <section class="log">
+    <div class="sec-head"><span class="label">Log</span><span class="label">Every command, newest first</span></div>
+    <table><tbody id="log"></tbody></table>
+  </section>
+  </div>
+  <div class="col col-mid">
+  <section class="clock" id="clock" aria-labelledby="clock-h">
+    <div class="sec-head"><span class="label" id="clock-h">Programme clock</span><span class="label tnum" id="clock-now">—</span></div>
+    <div class="sec-body">
+      <div class="lanes" id="lanes"></div>
+      <div class="cn">
+        <div class="cn-l" data-lane="music"><div class="label">Music</div><div class="v" id="cn-music">—</div><div class="hint" id="cn-music-next"></div></div>
+        <div class="cn-l" data-lane="visual"><div class="label">Visuals</div><div class="v" id="cn-visual">—</div><div class="hint" id="cn-visual-next"></div></div>
+      </div>
+      <p class="hint" id="clock-empty" hidden>No programme loaded. Plan it in the portal (Staff · Programme); the engine follows it in Auto.</p>
+    </div>
+  </section>
+  <section class="visuals" id="vis">
+    <div class="sec-head"><span class="label">Visuals</span><span class="label" id="vis-dest"></span></div>
+    <div class="vis-wrap">
+      <div>
+        <div class="screen" id="vis-screen">
+          <img id="vis-img" alt="Visual player preview" style="display:none">
+          <span class="tag off" id="vis-tag">Preview</span>
+          <div class="empty" id="vis-empty">No clip</div>
+        </div>
+        <div class="vis-ctl" style="margin-top:10px">
+          <button class="btn primary" id="vis-take" title="Visuals become the programme picture; sound is untouched">Visuals on air</button>
+          <button class="btn" id="vis-artist" title="Picture back to the camera of the artist you can hear">Artist camera</button>
+          <button class="btn" id="vis-slate" title="Picture to the safe slate">Cut to slate</button>
+        </div>
+        <div id="smart-vj-link" class="sig" hidden><a href="/visual-booth" class="btn" style="display:inline-block">VISUAL BOOTH</a><div class="hint" id="smart-vj-clock">Local recording staging only</div></div>
+        <div class="sig" id="sig">
+          <div class="label">Chromatic Signal</div>
+          <div class="hint sig-st" id="sig-state">&nbsp;</div>
+          <div class="next-row"><select class="c66" id="sig-pal" aria-label="Chromatic Signal colours"></select>
+            <button class="btn" id="sig-pv" title="Put the visualizer on Preview; Take puts it on air">Preview</button></div>
+          <div class="sig-cust" id="sig-cust" hidden>
+            <input type="color" id="sig-c1" value="#ff5e78" aria-label="Colour 1"><input type="color" id="sig-c2" value="#ffaa46" aria-label="Colour 2"><input type="color" id="sig-c3" value="#9650e6" aria-label="Colour 3">
+            <button class="btn" id="sig-cset">Use these colours</button></div>
+          <label class="hint">Music response <input type="range" id="sig-int" min="0" max="1" step="0.1" aria-label="Music response"></label>
+          <label class="hint">Movement <input type="range" id="sig-spd" min="0" max="2" step="0.25" aria-label="Movement speed (0 = still)"></label>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="seg three"><button id="vm-auto" title="Picks cleared clips to suit the artist">Auto</button><button id="vm-curated" title="Plays an assigned collection">Curated</button><button id="vm-manual" title="Only you change the picture">Manual</button></div>
+        <select class="c66" id="vis-col" aria-label="Collection"></select>
+        <div class="vis-now">
+          <div><div class="label">Now</div><div class="v" id="vis-cur">—</div><div class="c" id="vis-cur-c"></div><div class="bar"><i id="vis-bar"></i></div></div>
+          <div><div class="label">Next</div><div class="v" id="vis-next">—</div><div class="c" id="vis-next-c"></div></div>
+        </div>
+        <div class="vis-ctl">
+          <button class="btn" id="vis-hold" title="Keep this clip until released">Hold</button>
+          <button class="btn" id="vis-skip" title="Move to the next clip now">Skip</button>
+          <button class="btn danger" id="vis-kill" title="Removes the visuals at once and blocks them until allowed again">Kill visuals</button>
+        </div>
+        <div class="why" id="vis-why"></div>
+        <div><div class="label" style="margin-bottom:8px">Cue a clip <span style="letter-spacing:.1em;text-transform:none">· switches to Manual</span></div><div class="clips" id="vis-clips"></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="review" id="review" hidden>
+    <div class="sec-head"><span class="label">Acquired visuals · review</span><span class="label" id="rv-count"></span></div>
+    <div class="sec-body">
+      <p class="hint">Fetched automatically from approved creator sources. Nothing here plays until approved, and approval never overrides the photosensitivity, rights or destination checks.</p>
+      <div class="rv-list" id="rv-list"></div>
+      <ol class="rv-src" id="rv-src"></ol>
+    </div>
+  </section>
+  </div>
   <aside>
     <section>
       <div class="sec-head"><span class="label">Safety</span></div>
@@ -465,77 +557,6 @@
       </div>
     </section>
   </aside>
-
-  <section class="clock" id="clock" aria-labelledby="clock-h">
-    <div class="sec-head"><span class="label" id="clock-h">Programme clock</span><span class="label tnum" id="clock-now">—</span></div>
-    <div class="sec-body">
-      <div class="lanes" id="lanes"></div>
-      <div class="cn">
-        <div class="cn-l" data-lane="music"><div class="label">Music</div><div class="v" id="cn-music">—</div><div class="hint" id="cn-music-next"></div></div>
-        <div class="cn-l" data-lane="visual"><div class="label">Visuals</div><div class="v" id="cn-visual">—</div><div class="hint" id="cn-visual-next"></div></div>
-      </div>
-      <p class="hint" id="clock-empty" hidden>No programme loaded. Plan it in the portal (Staff · Programme); the engine follows it in Auto.</p>
-    </div>
-  </section>
-
-  <section class="visuals" id="vis">
-    <div class="sec-head"><span class="label">Visuals</span><span class="label" id="vis-dest"></span></div>
-    <div class="vis-wrap">
-      <div>
-        <div class="screen" id="vis-screen">
-          <img id="vis-img" alt="Visual player preview" style="display:none">
-          <span class="tag off" id="vis-tag">Preview</span>
-          <div class="empty" id="vis-empty">No clip</div>
-        </div>
-        <div class="vis-ctl" style="margin-top:10px">
-          <button class="btn primary" id="vis-take" title="Visuals become the programme picture; sound is untouched">Visuals on air</button>
-          <button class="btn" id="vis-artist" title="Picture back to the camera of the artist you can hear">Artist camera</button>
-          <button class="btn" id="vis-slate" title="Picture to the safe slate">Cut to slate</button>
-        </div>
-        <div id="smart-vj-link" class="sig" hidden><a href="/visual-booth" class="btn" style="display:inline-block">VISUAL BOOTH</a><div class="hint" id="smart-vj-clock">Local recording staging only</div></div>
-        <div class="sig" id="sig">
-          <div class="label">Chromatic Signal</div>
-          <div class="hint sig-st" id="sig-state">&nbsp;</div>
-          <div class="next-row"><select class="c66" id="sig-pal" aria-label="Chromatic Signal colours"></select>
-            <button class="btn" id="sig-pv" title="Put the visualizer on Preview; Take puts it on air">Preview</button></div>
-          <div class="sig-cust" id="sig-cust" hidden>
-            <input type="color" id="sig-c1" value="#ff5e78" aria-label="Colour 1"><input type="color" id="sig-c2" value="#ffaa46" aria-label="Colour 2"><input type="color" id="sig-c3" value="#9650e6" aria-label="Colour 3">
-            <button class="btn" id="sig-cset">Use these colours</button></div>
-          <label class="hint">Music response <input type="range" id="sig-int" min="0" max="1" step="0.1" aria-label="Music response"></label>
-          <label class="hint">Movement <input type="range" id="sig-spd" min="0" max="2" step="0.25" aria-label="Movement speed (0 = still)"></label>
-        </div>
-      </div>
-      <div class="stack">
-        <div class="seg three"><button id="vm-auto" title="Picks cleared clips to suit the artist">Auto</button><button id="vm-curated" title="Plays an assigned collection">Curated</button><button id="vm-manual" title="Only you change the picture">Manual</button></div>
-        <select class="c66" id="vis-col" aria-label="Collection"></select>
-        <div class="vis-now">
-          <div><div class="label">Now</div><div class="v" id="vis-cur">—</div><div class="c" id="vis-cur-c"></div><div class="bar"><i id="vis-bar"></i></div></div>
-          <div><div class="label">Next</div><div class="v" id="vis-next">—</div><div class="c" id="vis-next-c"></div></div>
-        </div>
-        <div class="vis-ctl">
-          <button class="btn" id="vis-hold" title="Keep this clip until released">Hold</button>
-          <button class="btn" id="vis-skip" title="Move to the next clip now">Skip</button>
-          <button class="btn danger" id="vis-kill" title="Removes the visuals at once and blocks them until allowed again">Kill visuals</button>
-        </div>
-        <div class="why" id="vis-why"></div>
-        <div><div class="label" style="margin-bottom:8px">Cue a clip <span style="letter-spacing:.1em;text-transform:none">· switches to Manual</span></div><div class="clips" id="vis-clips"></div></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="review" id="review" hidden>
-    <div class="sec-head"><span class="label">Acquired visuals · review</span><span class="label" id="rv-count"></span></div>
-    <div class="sec-body">
-      <p class="hint">Fetched automatically from approved creator sources. Nothing here plays until approved, and approval never overrides the photosensitivity, rights or destination checks.</p>
-      <div class="rv-list" id="rv-list"></div>
-      <ol class="rv-src" id="rv-src"></ol>
-    </div>
-  </section>
-
-  <section class="log">
-    <div class="sec-head"><span class="label">Log</span><span class="label">Every command, newest first</span></div>
-    <table><tbody id="log"></tbody></table>
-  </section>
 </main>
 <div class="dock"><button class="stop" id="dock-stop">Stop all output</button></div>
 <div id="toast"></div>
