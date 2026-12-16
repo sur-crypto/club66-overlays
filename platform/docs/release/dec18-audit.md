@@ -1798,3 +1798,34 @@ Run in Cloud Shell under the Director's go ("ok do it"). Each engine start went 
 Sophia's §45 record closure (the server contrast measurements filed here) is complete.
 
 **Schedule change:** the Director expects the 8 mixes on Wednesday 16, not Tuesday.
+
+## 47. Wednesday 16 Dec rehearsal plan (prepared Tue 15 Dec, evening PT)
+
+**Director's written approval (15 Dec):** "yes on the new feature rehearsal". Scope, as put to him: a temporary challenger build on the show server for Wednesday's rehearsal, then the show build 231c666 restored and verified.
+
+**Part 1: production-equivalent rehearsal on 231c666** (the Director at Master Control):
+- the remaining fault tests R03, R04, R05, R10, R11 (fixed tool a2b548d) and R12;
+- the phone Emergency page.
+
+**Part 2: new-feature rehearsal on the challenger 959f013.**
+- What 959f013 is: 231c666 plus the red look (8205427) and the station voice (Cori). Only playout.py, cards.py and console.html differ, plus the station assets.
+- Dependencies are unchanged.
+- Tool: `challenger.sh` at 7a82804844d13c3bdc8a548d9ab9b6bd05d4fc9a (MD5 d35a1d8ac21c5f62f5d6c5bd54713a98).
+  - It switches only the engine checkout and restarts the service.
+  - `install.sh` is not used, because it refreshes and installs packages, which would break the update freeze.
+  - A failed check puts 231c666 back at once.
+- Checks during the rehearsal:
+  - the red look switched from the console (cards, station screens);
+  - Cori on the station screens;
+  - fps and picture lag;
+  - no regressions in the take path.
+
+**Part 3:** `challenger.sh restore`. The engine is verified on 231c666 at 29 fps or more, then parked.
+
+**The Visual Booth is not rehearsed on the show server.**
+- Its build (847c73e) refuses any network, portal or non-recording output ("private local recording only", enforced in the code). It cannot go on air on the 18th, whatever the rehearsal shows.
+- Its performance was proven on show-size hardware on 13 Dec (audit 43). It remains for January.
+
+**Thursday decision (for the Director, with Sophia):**
+- If the red look and/or Cori are wanted on the 18th, the show build changes from the soaked 231c666 to 959f013. That needs an 8-hour soak on Wednesday night (13/13) and Sophia's review before the freeze.
+- Otherwise both stay off and 231c666 airs as soaked.
