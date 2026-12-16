@@ -92,6 +92,22 @@ ln -sfn /etc/club66/engine.env.pre-challenger-$st /etc/club66/engine.env.pre-cha
 echo "  engine.env backup: engine.env.pre-challenger-$st"
 args="--smart-vj --smart-vj-broadcast --smart-vj-library /var/lib/club66/vj/booth.json --smart-vj-gl 1280x720 --smart-vj-grid-offset-ms -88"
 for c in $CLIPS; do args="$args --smart-vj-clip $c"; done
+# Keep every other engine argument (the --file sets above all): deploy 3 replaced the line and dropped the sets.
+keep=$(python3 - <<'PY'
+import shlex
+old = ""
+for l in open("/etc/club66/engine.env").read().splitlines():
+    if l.startswith("CLUB66_ENGINE_ARGS="):
+        old = l.split("=", 1)[1].strip().strip('"')
+t, out, i = shlex.split(old), [], 0
+while i < len(t):
+    if t[i].startswith("--smart-vj"):
+        i += 1 if ("=" in t[i] or t[i] in ("--smart-vj", "--smart-vj-broadcast")) else 2; continue
+    out.append(t[i]); i += 1
+print(" ".join(out))
+PY
+)
+[ -n "$keep" ] && args="$keep $args" && echo "  kept: $(printf '%s' "$keep" | grep -o -E -- '--file [^=]+' | tr '\n' ' ')"
 sed -i -e '/^CLUB66_ENGINE_ARGS=/d' -e '/^GST_GL_PLATFORM=/d' -e '/^GST_GL_WINDOW=/d' -e '/^LIBGL_ALWAYS_SOFTWARE=/d' /etc/club66/engine.env
 printf 'CLUB66_ENGINE_ARGS="%s"\nGST_GL_PLATFORM=egl\nGST_GL_WINDOW=surfaceless\nLIBGL_ALWAYS_SOFTWARE=1\n' "$args" >> /etc/club66/engine.env
 echo "  engine.env: booth settings set"
