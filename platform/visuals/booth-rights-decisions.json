@@ -1,0 +1,13 @@
+{
+ "decided_by": "Eron Surdam (Director)",
+ "decided_at": "2026-12-11",
+ "note": "Visual Booth (Smart VJ) may combine and modify all library clips from these creators. Input to platform/engine/tools/vj_manifest.py. Every clip must still be approved, photosensitive-safe, unexpired and checksum-verified; the booth re-checks while a clip plays.",
+ "creators": {
+  "CLUB66": {"grant": ["composite", "modify"], "credit_mode": "metadata",
+             "evidence": "Original CLUB66 works (engine/tools/build_visual_library.py)"},
+  "Fosfora": {"grant": ["composite", "modify"], "credit_mode": "metadata",
+              "evidence": "Loops rendered by CLUB66 with Fosfora 2.9.1 (MIT OR Apache-2.0); admitted 11 Dec (visuals/show-library-admissions.md)"},
+  "Neb Motion": {"grant": ["composite", "modify"], "credit_mode": "not_required",
+                 "evidence": "Neb Motion VJ Loop License Agreement (in each pack): royalty-free for commercial and non-commercial projects; conditions kept: never redistribute or resell, files never online, no authorship claim; public archive of shows containing them stays off until confirmed (docs/remote-visuals/README.md)"}
+ }
+}
