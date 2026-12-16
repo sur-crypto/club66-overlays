@@ -1829,3 +1829,20 @@ Sophia's §45 record closure (the server contrast measurements filed here) is co
 **Thursday decision (for the Director, with Sophia):**
 - If the red look and/or Cori are wanted on the 18th, the show build changes from the soaked 231c666 to 959f013. That needs an 8-hour soak on Wednesday night (13/13) and Sophia's review before the freeze.
 - Otherwise both stay off and 231c666 airs as soaked.
+
+**Wednesday 8:00 AM PT checklist** (rehearsal script V0.4; the show build 231c666 first, then the challenger, then restore):
+
+| # | Case | Who / how | Pass when |
+|---|---|---|---|
+| 0 | Set-up | Adrian: Mac reconnected; engine started (Director approves); `challenger.sh` and `fault_sender.py` (cf86a2a) in Cloud Shell; check `config.bandwidth_test` (Twitch test mode, needed for R11, never public) | engine on 231c666, ≥ 29 fps, bandwidth test on |
+| 1 | R03 artist no-show | Director marks a test artist unavailable; no sender | missing input noticed before the boundary; no false "aired"; continuity or a manual standby take |
+| 2 | R04 dropped picture | Adrian: `fault_sender.py` as a test artist (green-room URL), `picture off` | sound uninterrupted; picture falls back to continuity or slate; reconnect does not auto-restore |
+| 3 | R05 dropped sound | `fault_sender.py`: `sound off` | safe audio fallback within about 5 s; picture continues; alert shown |
+| 4 | Phone Emergency page | Director's phone, no console tunnel | Safe and Stop act on the first press; Master Control shows the true state; the room is silent |
+| 5 | R10 real internet artist | Director on OBS from the Mac (home network) with a test artist's green-room credentials; quit and rejoin mid-set | no false cutaway; real loss falls back; the reconnect is operator-directed |
+| 6 | R11 destination loss | Adrian: `rehearsal-faults.sh twitch-off` (a2b548d, auto-restores); then the speaker receiver disconnected | retries stop at the bound; Reconnect works; programme keeps ≥ 29 fps |
+| 7 | R12 staff workflow | Director in the portal on a disposable test event | as V0.4 R12; exclusions recorded and accepted by the Director |
+| 8 | Challenger | `challenger.sh deploy` (959f013): red look from the console, Cori on the station screens | the Director's judgement; ≥ 29 fps; no take-path regressions |
+| 9 | Restore | `challenger.sh restore` (231c666); bandwidth-test setting returned to its pre-rehearsal value; engine parked unless a 959f013 soak is chosen | 231c666 at ≥ 29 fps |
+
+Bring: the Mac (Claude running, for this session), the phone, Master Control open, and OBS on the Mac for R10 (to be confirmed: the Mac was asleep at prep).
