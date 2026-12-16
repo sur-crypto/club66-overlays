@@ -11,7 +11,7 @@ set -euo pipefail
 P=club66-broadcast-28540; Z=us-west1-b; E=club66-engine
 BASE=231c66618072d233ae82318b580848d2d2d1008a
 CHAL=${CHAL:-6df17d7f92af649c2806f813c9843c77d389402f}
-CLIPS="${CLIPS:-show-pexels-11471509-loop show-pexels-14225291-loop show-club-continues-textmode-loop}"
+CLIPS="${CLIPS:-show-pexels-11471509-loop show-pexels-14022691-loop show-club-continues-textmode-loop}"   # booth: <= 20 s loops
 on()  { gcloud compute ssh $E --zone=$Z --project=$P --quiet --command="$*" < /dev/null 2>/dev/null; }
 onin(){ gcloud compute ssh $E --zone=$Z --project=$P --quiet --command="$*" 2>/dev/null; }
 up()  { [ "$(gcloud compute instances describe $E --zone=$Z --project=$P --format='value(status)')" = RUNNING ] ||
@@ -44,13 +44,9 @@ if [ -n "$need" ]; then echo "  installing (from the frozen package lists, no up
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $need > /tmp/c66-gl-install.log 2>&1 && echo "  installed" || { echo "  INSTALL FAILED"; tail -5 /tmp/c66-gl-install.log; exit 1; }
 else echo "  already installed"; fi
 EOF
-  echo "== backups, booth clip list, look, settings"
+  echo "== booth clip list and default look (harmless to the running show version)"
   onin "sudo env CLIPS='$CLIPS' bash -s" <<'EOF'
 set -euo pipefail
-st=$(date -u +%Y%m%dT%H%M%SZ)
-cp -p /etc/club66/engine.env /etc/club66/engine.env.pre-challenger-$st
-ln -sfn /etc/club66/engine.env.pre-challenger-$st /etc/club66/engine.env.pre-challenger
-echo "  engine.env backup: engine.env.pre-challenger-$st"
 mkdir -p /var/lib/club66/vj/clips
 python3 - <<'PY'
 import hashlib, json, os, shutil
@@ -63,12 +59,37 @@ for aid in clips:
     f = "/var/tmp/c66-vj/" + a["file"]; d = f"/var/lib/club66/vj/clips/{aid}.mp4"
     shutil.copyfile(f, d)
     assert hashlib.sha256(open(d, "rb").read()).hexdigest() == a["sha256"], aid
-    out["assets"][aid] = {**a, "file": f"clips/{aid}.mp4"}
+    # The booth records a credit for every clip (metadata only, never on screen): the creator where the library
+    # has no on-screen credit (public-domain and Pexels clips, no attribution required).
+    out["assets"][aid] = {**a, "file": f"clips/{aid}.mp4", "credit": a.get("credit") or a.get("creator")}
 json.dump(out, open("/var/lib/club66/vj/booth.json", "w"), indent=1)
 print("  booth clip list: /var/lib/club66/vj/booth.json:", ", ".join(clips))
 PY
 chown -R club66:club66 /var/lib/club66/vj
 echo red > /var/lib/club66/card-style && chown club66:club66 /var/lib/club66/card-style && echo "  default look: red"
+EOF
+  echo "== preflight: the challenger's code loads the booth clips on the server (the running engine is not touched)"
+  if ! onin "sudo env CLIPS='$CLIPS' CHAL=$CHAL bash -s" <<'EOF'
+set -euo pipefail
+git -C /opt/club66 fetch -q origin "$CHAL"
+rm -rf /var/tmp/c66-pre && mkdir -p /var/tmp/c66-pre && git -C /opt/club66 archive "$CHAL" platform/engine | tar -x -C /var/tmp/c66-pre
+D=$(grep -h '^CLUB66_DESTINATION_ID=' /etc/club66/engine.env | cut -d= -f2 || true)
+cd /var/tmp/c66-pre/platform/engine
+sudo -u club66 python3 - "${D:-twitch}" $CLIPS <<'PY'
+import sys
+from club66_engine.vj_media import ClipBank
+ClipBank("/var/lib/club66/vj/booth.json", sys.argv[2:], sys.argv[1], strict=True)
+print("  preflight: booth clips accepted for", sys.argv[1])
+PY
+EOF
+  then echo "STOP: preflight refused; the engine and its settings were not touched"; exit 1; fi
+  echo "== settings backup and booth settings"
+  onin "sudo env CLIPS='$CLIPS' bash -s" <<'EOF'
+set -euo pipefail
+st=$(date -u +%Y%m%dT%H%M%SZ)
+cp -p /etc/club66/engine.env /etc/club66/engine.env.pre-challenger-$st
+ln -sfn /etc/club66/engine.env.pre-challenger-$st /etc/club66/engine.env.pre-challenger
+echo "  engine.env backup: engine.env.pre-challenger-$st"
 args="--smart-vj --smart-vj-broadcast --smart-vj-library /var/lib/club66/vj/booth.json --smart-vj-gl 1280x720 --smart-vj-grid-offset-ms -88"
 for c in $CLIPS; do args="$args --smart-vj-clip $c"; done
 sed -i -e '/^CLUB66_ENGINE_ARGS=/d' -e '/^GST_GL_PLATFORM=/d' -e '/^GST_GL_WINDOW=/d' -e '/^LIBGL_ALWAYS_SOFTWARE=/d' /etc/club66/engine.env
