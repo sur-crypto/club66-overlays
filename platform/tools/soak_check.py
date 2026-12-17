@@ -18,8 +18,10 @@ day the artists encode on their own machines; encoding four live streams on the 
 about 2.5 cores the show does not have. "live" encodes each sender on this server as before.
 Options (environment): SOAK_SEGMENT_S, SOAK_AV_WINDOW_S (seconds of each segment analysed for A/V, default 600),
 SOAK_PORT (default 8751), SOAK_WARMUP_S (default 1800), SOAK_IDLE=1 (no commands: baseline), SOAK_ONLY=visuals|recorded|graphics (bisecting).
+SOAK_ENGINE_ARGS (extra engine arguments, e.g. the challenger's booth settings), SOAK_CARD_STYLE (default look, e.g. red).
 """
-import json, os, re, shutil, signal, statistics, subprocess, sys, time, urllib.request, uuid
+import json
+import shlex, os, re, shutil, signal, statistics, subprocess, sys, time, urllib.request, uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -129,6 +131,8 @@ if not ANALYSE_ONLY:
 
 
     rx = receiver(); time.sleep(1)
+    if os.environ.get("SOAK_CARD_STYLE"):   # the show's default look (Director 16 Dec: red), as /var/lib/club66/card-style
+        (WORK / "state").mkdir(parents=True, exist_ok=True); (WORK / "state" / "card-style").write_text(os.environ["SOAK_CARD_STYLE"] + "\n")
     eng = subprocess.Popen(
         ["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", f"rtmp://127.0.0.1:{RTMP_PORT}/live/soak",
          "--destination-id", "twitch", "--port", str(PORT), "--preset", PRESET, "--state-dir", str(WORK / "state"),
@@ -136,7 +140,8 @@ if not ANALYSE_ONLY:
          "--srt", f"artist-b={SRT + 1}", "--srt-vj", f"vj-b={SRT + 3}", "--archive-dir", str(WORK / "archive"),
          "--speaker-port", str(SPK_PORT),
          "--delay-seconds", str(DELAY_S), "--video-kbps", str(VIDEO_KBPS), "--audio-kbps", str(AUDIO_KBPS),
-         "--srt-latency-ms", "1500", "--fade-ms", "0", "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json")],
+         "--srt-latency-ms", "1500", "--fade-ms", "0", "--visuals", str(ROOT / "engine" / "assets" / "visuals" / "library.json"),
+         *shlex.split(os.environ.get("SOAK_ENGINE_ARGS", ""))],   # the show's extra settings (challenger: booth, fades)
         cwd=ROOT / "engine", env={"MALLOC_ARENA_MAX": "2", **os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_FADE_MS": "0",
                                                        "CLUB66_SPEAKER_PASSPHRASE": SPK_PASS},
         stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
