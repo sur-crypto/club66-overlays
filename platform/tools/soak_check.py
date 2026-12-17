@@ -18,7 +18,7 @@ day the artists encode on their own machines; encoding four live streams on the 
 about 2.5 cores the show does not have. "live" encodes each sender on this server as before.
 Options (environment): SOAK_SEGMENT_S, SOAK_AV_WINDOW_S (seconds of each segment analysed for A/V, default 600),
 SOAK_PORT (default 8751), SOAK_WARMUP_S (default 1800), SOAK_IDLE=1 (no commands: baseline), SOAK_ONLY=visuals|recorded|graphics (bisecting).
-SOAK_ENGINE_ARGS (extra engine arguments, e.g. the challenger's booth settings), SOAK_CARD_STYLE (default look, e.g. red).
+SOAK_ENGINE_ARGS (extra engine arguments, e.g. the challenger's booth settings), SOAK_CARD_STYLE (default look, e.g. red), SOAK_BOOTH=1 (booth on programme once per cycle).
 """
 import json
 import shlex, os, re, shutil, signal, statistics, subprocess, sys, time, urllib.request, uuid
@@ -175,6 +175,9 @@ if not ANALYSE_ONLY:
         groups = {"visuals": {"visual_collection", "visual_mode", "select_video", "visual_skip", "set_mode", "take_source"},
                   "recorded": {"preview_source", "take_preview", "select_audio", "take_source", "set_mode"},
                   "graphics": {"set_artist", "graphic_on", "graphic_off", "set_mode"}}
+        if os.environ.get("SOAK_BOOTH") == "1":   # challenger: the Visual Booth on programme once per cycle
+            i = max(j for j, x in enumerate(script) if x == ("select_video", "visual:player", None))
+            script[i] = ("select_video", "visual:booth", None)
         if os.environ.get("SOAK_ONLY") in groups:
             script = [x for x in script if x[0] in groups[os.environ["SOAK_ONLY"]]]
         cpu_prev = host_cpu_times()
