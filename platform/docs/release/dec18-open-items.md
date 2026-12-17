@@ -1,5 +1,7 @@
 # CLUB66 — TWO YEARS (Fri 18 Dec, 19:00–03:00 PT): everything still open (11 December, 21:30 PST)
 
+> **Superseded for show night by `show-night-run-sheet.md` and audit 50 (17 Dec).** The dated items below are kept as the record.
+
 Owner: Eron Surdam (Director) · Drafted by: Adrian Laurent (Engineering) · For: Eron, Sophia Weiss (review),
 Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and history: `dec18-audit.md` (§33–§37).
 

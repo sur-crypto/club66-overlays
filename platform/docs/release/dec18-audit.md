@@ -1896,3 +1896,34 @@ Engineering: Adrian Laurent. Director's decisions in session.
   confirmed (24 files, 34,265,358,765 bytes on both sides). At about 4 h: 30 fps, lag 0.04–0.07 s, 0
   reconnects, 0 overruns, 77 booth takes and no refusals. Watch items: engine CPU about 6.7–7.9 of 10 cores
   (limit 60 %), and engine RSS growing about 260 MB/h (2.3 GB to 3.2 GB).
+
+## 50. Thursday 17 Dec: Booth soak cause, fixes and re-soak; no-Booth soak; looks by set; portal access
+
+Engineering: Adrian Laurent. Director's decisions in session.
+
+- **Booth soak 9/13, cause found.** The Booth did not fail. At 08:53:05 UTC (5 h 50 min) the output flash gate
+  tripped (red flash 3.5/s in a cell, limit 3) during a fade from the red station loop into the soak's synthetic
+  test video, which carries a one-frame white sync flash every 10 s. The Booth had been off air for 50 s. By design a
+  trip latches the Booth black until an operator resets it; the soak had no operator, so every later Booth take was
+  refused (S2). The held 15 s were replaced, so the flash never reached viewers. Offline, fades into and out of the
+  red loop at 330 phases against test video, black and the dark loop: 0 trips. The red loops alone: 0 trips.
+- **Fixes for the re-soak** (`soak-6df17d7-booth2`, about 17:00 PT to 01:10 Fri, unattended chain on the server):
+  Booth at 960x540 (CPU, S4); the soak resets a latched Booth as an operator would and logs every lock with its
+  reason (`soak_check.py` 30e23a9, SOAK_BOOTH_RESET); a deliberate test lock at 4 min proves the reset path; memory
+  (S6): `GLIBC_TUNABLES=glibc.malloc.mmap_threshold=1048576`, so video-size buffers return to the system instead of
+  fragmenting the heap (the 13 Dec profile: native heap and anonymous mappings grow with source switching). Engine
+  code unchanged (6df17d7). The no-Booth soak's evidence is archived and verified before its server copy is deleted.
+- **No-Booth soak** (`soak-6df17d7-nobooth`, from 16:37 UTC): at 4 h 20 min 30 fps, lag ≤ 0.06 s, 0 reconnects, 0
+  refusals, 0 flash trips, CPU about 51 %, RSS trend about 215 MB/h (limit 250). Result at 00:47 UTC.
+- **Sophia's condition 2 closed:** `archive.py` is unchanged between 231c666 and 6df17d7 and no archive or recording
+  line was removed; the relaxed startup checks are new lines, each conditional on `--smart-vj`.
+- **Decisions (Director):** each set plays in full, next set at the next half-minute with at least 15 s of card
+  (`tools/fit_timetable.py`); looks by set: white for Hurricane Richard, If U Moustache, Jackie C and MTHD, red for
+  smpl. + Elmasan, Principleasure, Rubnoise, PXCLB (`infra/gcp/look-timers.sh`, one-shot timers on the server; which
+  white look is to be confirmed); Rubnoise moves before PXCLB (Director edits the running order); Envato is the
+  Director's.
+- **Portal file links (403):** the links open with the browser's Google account; the second Director account had
+  no access. Director's authorization: `roles/storage.objectViewer` for that account on the uploads bucket only.
+- **Staff-assisted rights approval** is refused when the approver uploaded the file (two-person rule, by design).
+  Open: a second staff reviewer, or the Director's recorded decision to load through the engineering route.
+- **Run sheet** rewritten for the show as it now stands (`show-night-run-sheet.md`).
