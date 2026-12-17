@@ -1862,3 +1862,37 @@ Bring: the Mac (Claude running, for this session), the phone, Master Control ope
 4. **Master Control:** has no sound (meters only). Its preview is snapshots, so it looks jittery; the output measured 30 fps at about 4.9 Mb/s with 0 reconnects. The console is a long single page, so a one-screen layout (vMix/OBS/ATEM pattern, UX-01 benchmark) is planned for the challenger.
 5. **2.0 cards and card motion** were deliberately out of 231c666 (Sophia's scope boundary, §32), which is why the old static cards show. They are in the development line.
 6. **Process:** the test-artist set-up and the booth's path to Friday were not prepared before the rehearsal, which cost the morning (engineering's miss). `fault_sender.py` duplicated the existing `test-artist.py` and is retired.
+
+## 49. Wednesday evening (16–17 Dec): combined build live, Mixcloud wired, mixes loaded, timing rule, soak started
+
+Engineering: Adrian Laurent. Director's decisions in session.
+
+- **Combined challenger deployed** (Director: "ok let's go"). `challenger-vj.sh` deploy 3 at 19:53Z: rc/challenger-vj
+  6df17d7 live at 30 fps, look red, Visual Booth present with 3 clips of 20 s or less. Deploys 1 and 2 had failed
+  and been restored: the startup refusal of an archive folder, then the booth refusing clips with an empty credit
+  and a clip over 20 s. The booth's clip list now records the creator as the credit (metadata only), and the
+  challenger's own ClipBank checks the clips on the server before any setting or code changes.
+- **Defect found in the deploy script:** deploy 3 replaced `CLUB66_ENGINE_ARGS` and dropped the four mock sets.
+  Fixed in 2dd2a82: the booth flags are merged and every other argument is kept. The sets were restored by hand.
+- **Daytime footage:** the 4 daytime loops had been removed from the `show-loops` collection but stayed in the
+  library's assets, and the selector still played San Jacinto. Removed from the assets as well (backup
+  `library.json.pre-daytime-assets-20261216T195539Z`). The engine reloaded with 32 assets.
+- **Mixcloud:** `SECOND_DESTINATION=mixcloud` set (backup `engine.env.pre-mixcloud-20261216T195339Z`). The stored
+  `mixcloud-stream-url` secret was readable, so no key was entered. The destination starts OFF, and switching it on
+  is public.
+- **Mixes loaded for testing** from the Director's Drive (not through the portal; no rights or technical record):
+  Principleasure 59:47, PXCLB 58:33, Rubnoise 65:29, under their running-order names, SHA-256 checked against
+  the Mac. The Director is replacing PXCLB and Rubnoise. No artist has uploaded through the portal yet. The final
+  files go through the portal and `load-sets.sh`.
+- **Decision, set timing (Director):** every set plays in full. Each set starts at the next half-minute mark after
+  the previous file ends, with at least 15 s of next-set card and intermission music; a slot ends where the next
+  starts, so the clock never cuts a file. Tool: `tools/fit_timetable.py` (plan/apply), tests in
+  `tests/test_fit_timetable.py`. It is applied once every final mix is loaded. To verify on Thursday: the artist
+  card at an off-the-hour start, the intermission bed at a real file end, and the public timetable's display.
+- **Soak started** at 03:03Z (17 Dec), `soak-6df17d7-booth`, 480 min. Tools 9a02ec2 on rc/challenger-vj: the
+  engine code is unchanged from 6df17d7; `soak_check.py` gained SOAK_ENGINE_ARGS, SOAK_CARD_STYLE and SOAK_BOOTH, so
+  the soak runs the show's booth settings, red look and 600 ms fades, with the booth on programme once per cycle.
+  Disk: the server copy of `c66-soak-231c666-r2` was deleted (Director's authorization) after the bucket copy was
+  confirmed (24 files, 34,265,358,765 bytes on both sides). At about 4 h: 30 fps, lag 0.04–0.07 s, 0
+  reconnects, 0 overruns, 77 booth takes and no refusals. Watch items: engine CPU about 6.7–7.9 of 10 cores
+  (limit 60 %), and engine RSS growing about 260 MB/h (2.3 GB to 3.2 GB).
