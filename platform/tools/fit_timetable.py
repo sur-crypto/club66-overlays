@@ -73,7 +73,7 @@ def psql(sql: str, slug: str) -> str:
 
 def lengths(names: list[str]) -> dict[str, float]:
     """name -> seconds, from the file the engine plays (its --file setting), by ffprobe on the engine server."""
-    out = ssh("club66-engine", "sudo python3 -c " + repr(
+    out = ssh("club66-engine", "sudo python3 -", stdin=(
         "import json,re,shlex,subprocess\n"
         "a=[l.split('=',1)[1].strip().strip(chr(34)) for l in open('/etc/club66/engine.env') if l.startswith('CLUB66_ENGINE_ARGS=')]\n"
         "t=shlex.split(a[-1]) if a else []\n"
@@ -82,7 +82,7 @@ def lengths(names: list[str]) -> dict[str, float]:
         "for n,p in f.items():\n"
         " r=subprocess.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',p],capture_output=True,text=True)\n"
         " d[n]=float(r.stdout.strip()) if r.stdout.strip() else None\n"
-        "print(json.dumps(d))"))
+        "print(json.dumps(d))\n"))
     d = json.loads(out.strip().splitlines()[-1])
     return {n: v for n, v in d.items() if n in names and v}
 
