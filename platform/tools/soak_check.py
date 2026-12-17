@@ -18,7 +18,8 @@ day the artists encode on their own machines; encoding four live streams on the 
 about 2.5 cores the show does not have. "live" encodes each sender on this server as before.
 Options (environment): SOAK_SEGMENT_S, SOAK_AV_WINDOW_S (seconds of each segment analysed for A/V, default 600),
 SOAK_PORT (default 8751), SOAK_WARMUP_S (default 1800), SOAK_IDLE=1 (no commands: baseline), SOAK_ONLY=visuals|recorded|graphics (bisecting).
-SOAK_ENGINE_ARGS (extra engine arguments, e.g. the challenger's booth settings), SOAK_CARD_STYLE (default look, e.g. red), SOAK_BOOTH=1 (booth on programme once per cycle).
+SOAK_ENGINE_ARGS (extra engine arguments, e.g. the challenger's booth settings), SOAK_CARD_STYLE (default look, e.g. red), SOAK_BOOTH=1 (booth on programme once per cycle),
+SOAK_BOOTH_RESET=1 (an operator's Reset when the booth is locked black; each one logged as an event).
 """
 import json
 import shlex, os, re, shutil, signal, statistics, subprocess, sys, time, urllib.request, uuid
@@ -206,6 +207,22 @@ if not ANALYSE_ONLY:
                             "speaker_restarts": (st.get("speaker") or {}).get("restarts")})
             if not os.environ.get("SOAK_IDLE"):
                 op, source, value = script[step % len(script)]; step += 1
+                vj = st.get("smart_vj") or {}
+                if os.environ.get("SOAK_BOOTH_RESET") == "1" and source == "visual:booth" and vj.get("black"):
+                    # An operator's Reset after a lock (the output flash gate latches the booth black, whatever layer
+                    # flashed): counted as an event with the lock's reason, never hidden.
+                    rb = json.dumps({"op": "reset_black", "request_id": str(uuid.uuid4()),
+                                     "expected_revision": vj.get("revision")}).encode()
+                    rq = urllib.request.Request(E + "/vj/command", data=rb, method="POST",
+                                                headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+                    try:
+                        rr = json.loads(urllib.request.urlopen(rq, timeout=10).read())
+                    except urllib.error.HTTPError as e:
+                        rr = json.loads(e.read())
+                    events.append({"t": samples[-1]["t"], "event": "booth locked black; operator reset "
+                                   + ("accepted" if rr.get("accepted") else "refused: " + str(rr.get("error"))),
+                                   "lock": str(vj.get("render_error") or vj.get("reason") or "")[:200]})
+                    time.sleep(3)
                 r = cmd(op, source, value)
                 if not r.get("accepted") and r.get("reason") not in ("output stopped: explicit authorized RESUME required",):
                     refusals.append({"t": samples[-1]["t"], "op": op, "reason": r.get("reason") or r.get("error")})
