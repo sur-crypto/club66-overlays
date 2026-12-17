@@ -19,7 +19,8 @@ about 2.5 cores the show does not have. "live" encodes each sender on this serve
 Options (environment): SOAK_SEGMENT_S, SOAK_AV_WINDOW_S (seconds of each segment analysed for A/V, default 600),
 SOAK_PORT (default 8751), SOAK_WARMUP_S (default 1800), SOAK_IDLE=1 (no commands: baseline), SOAK_ONLY=visuals|recorded|graphics (bisecting).
 SOAK_ENGINE_ARGS (extra engine arguments, e.g. the challenger's booth settings), SOAK_CARD_STYLE (default look, e.g. red), SOAK_BOOTH=1 (booth on programme once per cycle),
-SOAK_BOOTH_RESET=1 (an operator's Reset when the booth is locked black; each one logged as an event).
+SOAK_BOOTH_RESET=1 (an operator's Reset when the booth is locked black; each one logged as an event),
+SOAK_EXTRA_SOURCES (real recorded sets added to the cycle, e.g. "file:principleasure file:pxclb"; pass their --file in SOAK_ENGINE_ARGS).
 """
 import json
 import shlex, os, re, shutil, signal, statistics, subprocess, sys, time, urllib.request, uuid
@@ -179,6 +180,11 @@ if not ANALYSE_ONLY:
         if os.environ.get("SOAK_BOOTH") == "1":   # challenger: the Visual Booth on programme once per cycle
             i = max(j for j, x in enumerate(script) if x == ("select_video", "visual:player", None))
             script[i] = ("select_video", "visual:booth", None)
+        for src in os.environ.get("SOAK_EXTRA_SOURCES", "").split():
+            # Real recorded sets in the cycle (Director, 17 Dec): each taken in turn, with the booth (or the visuals)
+            # over its music. The synthetic files a and b stay in the cycle: S9 measures their sync markers.
+            script += [("take_source", src, None),
+                       ("select_video", "visual:booth" if os.environ.get("SOAK_BOOTH") == "1" else "visual:player", None)]
         if os.environ.get("SOAK_ONLY") in groups:
             script = [x for x in script if x[0] in groups[os.environ["SOAK_ONLY"]]]
         cpu_prev = host_cpu_times()
