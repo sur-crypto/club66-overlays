@@ -1927,3 +1927,6 @@ Engineering: Adrian Laurent. Director's decisions in session.
 - **Staff-assisted rights approval** is refused when the approver uploaded the file (two-person rule, by design).
   Open: a second staff reviewer, or the Director's recorded decision to load through the engineering route.
 - **Run sheet** rewritten for the show as it now stands (`show-night-run-sheet.md`).
+- **Looks, final (Director, 17 Dec, later):** Red for the whole anniversary broadcast; Line is the default look for
+  regular programming after the show. The per-set white/red plan above is withdrawn; `look-timers.sh` stays for
+  future use and no timers are set for Friday.

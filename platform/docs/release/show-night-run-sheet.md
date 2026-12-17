@@ -12,7 +12,7 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
 | 2 | Adrian: planned engine restart about 17:30 (memory starts fresh; launched detached), then `c66 state` again | about 30 fps, output connected |
 | 3 | Running order final in the portal; all 8 mixes approved (sound and rights) and loaded under their running-order names | `load-sets.sh verify` |
 | 4 | Times fitted to the real mix lengths: `fit_timetable.py apply 2026-12-18` (each set starts at the next half-minute after the last ends, card at least 15 s) | the portal shows the new times |
-| 5 | Look timers set from the fitted times: white (Hurricane Richard, If U Moustache, Jackie C), red (smpl. + Elmasan, Principleasure, Rubnoise, PXCLB), white (MTHD): `look-timers.sh set`, then `look-timers.sh list` | 2 timers listed, plus the opening look set |
+| 5 | Look: **Red all night** for the anniversary broadcast (Director, 17 Dec); no look timers | Master Control shows Red |
 | 6 | Mock sets removed (`load-sets.sh load … --drop-mocks --apply`; applied by the 17:30 restart) | no `mock-*` in Sources |
 | 7 | Master Control open on the Mac and the phone: `gcloud compute ssh club66-engine --zone=us-west1-b -- -N -L 8080:localhost:8700`, then http://localhost:8080 (run it in your own Terminal) | console loads |
 | 8 | Speaker feed: `bash platform/infra/gcp/speaker-feed.sh open`; at the speakers open the SRT link in VLC (passphrase given privately) | programme in the room |
@@ -28,8 +28,6 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
 
 - Every set plays to its end. Between sets the next-set card and the intermission music hold for 15–45 s until the
   next set starts at its fitted time. Nothing needs pressing.
-- The look changes by itself at the start of smpl. + Elmasan (to red) and of MTHD (to white). If it does not,
-  change it in Master Control (Look).
 - Viewers are 15 s behind the room. Watch the post-delay monitor for what they actually see.
 
 | Situation | You | Adrian |
@@ -47,6 +45,6 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
 
 | # | Do |
 |---|---|
-| 11 | Take **End screen**; after a minute **Stop**. Mixcloud OFF. `look-timers.sh clear`. |
+| 11 | Take **End screen**; after a minute **Stop**. Mixcloud OFF. |
 | 12 | `bash platform/infra/gcp/speaker-feed.sh close` |
-| 13 | Adrian: archive check, Twitch back to bandwidth test, park the server (`gcloud compute instances stop club66-engine --zone=us-west1-b`), spend report. |
+| 13 | Adrian: default look to **Line** for regular programming (Director, 17 Dec); archive check, Twitch back to bandwidth test, park the server (`gcloud compute instances stop club66-engine --zone=us-west1-b`), spend report. |
