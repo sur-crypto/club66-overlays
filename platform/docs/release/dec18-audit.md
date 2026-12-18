@@ -2098,3 +2098,8 @@ Engineering: Adrian Laurent. Director's decisions in session.
   measured 5.5 Mbit/s. The soaks recorded through the same archive. Log `/var/tmp/c66-archive-show.log`.
 - Levels as the engine measured them (12:30 PT): If U Moustache, Hurricane Richard, Elmasan + Smpl, Rubnoise and
   PXCLB on air at −14.0 LUFS; Principleasure −16.2 and Jackie C −16.3 (levelled copies, Director: keep as is).
+- **Director's GO recorded early** (Director, 18 Dec ~13:40 PT: "record my go"): `/var/lib/club66/director-go`
+  written 21:40:09Z, so `c66-golive-show` takes Twitch public at 18:29 PT without a further check; Mixcloud and the
+  recording follow it. The Director is on Master Control tonight (Mac tunnel; Cloud Shell Web Preview on the phone
+  as the remote route, not yet tried). MTHD's cut-off is 17:30 PT: after that a set can only be added with a restart
+  on air, so he is out if he misses it.
