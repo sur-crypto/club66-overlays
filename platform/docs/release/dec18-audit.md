@@ -1989,3 +1989,16 @@ Engineering: Adrian Laurent. Director's decisions in session.
   -19.6 LUFS. Levelled copy by the same method as Principleasure: +8.0 dB, the same limiter (about 3 dB on the
   loudest peaks): -16.5 LUFS, LRA 4.9 LU (unchanged), true peak -1.2 dBTP, same length. `jackie-c.flac`, SHA-256
   22eabe65…d582c, on the engine server for the noon load. Rights: pending in the portal (second staff reviewer).
+
+## 54. Booth off for the show; review package to Sophia (18 Dec, morning)
+
+- `soak-6df17d7-booth4` (01:33-09:45 UTC): 616 Booth takes, 0 refusals, Reset path proven; FAIL S4 CPU p95 80.4 %,
+  S6 RSS 302 MB/h (the glibc mmap-threshold setting did not help), S13 one 2.48 s stall (Booth video stale; the
+  engine covered with the station loop), S1 by design of the tool (lock/reset events). Seven output flash-gate trips
+  (red flash 3.5/s), each at a transition to or from the Booth. **Director: Booth off tonight.** The memory setting
+  is not adopted. Post-show: GPU rendering for the Booth; its transitions against the flash gate.
+- The five cleared sets were installed on the show engine after the soak (09:53 UTC; backup
+  `engine.env.pre-sets-20261218T095309Z`; mocks removed; check OK, 29.9 fps).
+- Review package for Sophia Weiss in Drive (CLUB66 folder): conditions 1 met, 2 closed, 3 met locally (server run
+  after noon); the Booth result and decision; changes since her last review (soak tool, timetable tool, show
+  settings, Envato, levelled copies, portal access, the Director's rights self-clearance, go-live timers).
