@@ -1960,3 +1960,20 @@ Engineering: Adrian Laurent. Director's decisions in session.
   Director: "cinematic and uncluttered ... an independent television station rather than a branded livestream."
 - **Twitch public at 08:00 PT** with Starting soon: one-shot timer `c66-golive` on the engine server; it refuses if
   a soak is still running or the engine is under 29 fps, and returns to bandwidth test if the switch fails.
+
+## 53. Mix scan (18 Dec, early) and Principleasure's level
+
+- Full scan of the five cleared uploads, streamed from storage and decoded end to end: no decode errors, no silent
+  stretch of 5 s or more inside any set. If U Moustache WAV 59:10, -10.6 LUFS, +1.7 dBTP; Elmasan + Smpl FLAC 58:07,
+  -11.8 LUFS, +0.8 dBTP; Principleasure MP3 320k 59:47, -19.3 LUFS, -0.9 dBTP; Rubnoise MP3 320k 65:29, -11.2 LUFS,
+  0.0 dBTP, **last 35 s silent**; Paradisexclub (new file) WAV 58:13, -9.9 LUFS, +1.2 dBTP. The engine's levelling
+  (gain only, -14 LUFS target, -1 dBTP ceiling) brings all to -14 LUFS except Principleasure, whose peaks cap it at
+  about -19.4 LUFS.
+- **Principleasure, levelled copy** (Director: gentle loudness matching, -1 dBTP ceiling, about 1-2 dB of gain
+  reduction on the loudest peaks, auto release, preserve his dynamics, not a remaster; "do whatever's best"):
+  +2.9 dB, `alimiter` at 4x oversampling (limit 0.87, attack 5 ms, release 50 ms, automatic release control, no
+  auto level), TPDF dither to 16-bit FLAC. Result -16.4 LUFS, LRA 5.1 LU (unchanged from the original), true peak
+  -1.2 dBTP, same length; on air about -16.2 LUFS, some 2 dB under the others. Full matching to -14 LUFS would need
+  about 6 dB of limiting on his transients (his peak-to-loudness ratio is 18.4 dB against 11-12.6 for the others),
+  so it was not done. File `principleasure.flac`, SHA-256 a2db14d0…37e5, loaded as an Engineering render through
+  `load-sets.sh` (renders folder); the original upload is unchanged in the portal.
