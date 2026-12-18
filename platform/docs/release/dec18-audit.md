@@ -2031,3 +2031,6 @@ Engineering: Adrian Laurent. Director's decisions in session.
   copy) 3 min; Starting soon; private again. All commands accepted; the Director watched on Twitch and deleted the
   past broadcast afterwards. Observed: a short black blink at each loop change (about 0.15 s: the next clip's
   first frame arrives after the old one stops); fix (preloading the next clip) is engine code, after the show.
+- **Text loops out of the sets** (Director, 18 Dec, after a 25-loop preview): the seven club-continues loops ("THE
+  CLUB CONTINUES." type over glitch effects, plus textmode and mirror) are tagged `abstract` again; they read as an
+  intermission message mid-set and compete with the artist card. Set rotation: 12 footage + 6 Fosfora = 18 loops.
