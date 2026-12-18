@@ -5,7 +5,7 @@ The first set keeps its start. A set's slot ends 3 s after its file ends (the cl
 up to the next set is an intermission slot (station:loop), written by this tool: viewers get the station screen
 with NEXT SET and a countdown, and the intermission music (card test, 18 Dec: without that slot the gap showed only
 the visual loops, with no card). After the last set it writes the end screen (station:end, "TWO YEARS · THANK YOU",
-with Cori's closing line) for 5 minutes, and prints when output can stop. The public timetable leaves station slots
+with Cori's closing line) for 10 minutes, and prints when output can stop. The public timetable leaves station slots
 out. Running it again replaces the intermission and end slots it wrote before.
 
 The portal's running-order panel works in whole minutes, so `apply` writes the times directly with the same history
@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 
 MIN_GAP = timedelta(seconds=15)
 TAIL = timedelta(seconds=3)
-END_HOLD = timedelta(minutes=5)             # the red "TWO YEARS · THANK YOU" end screen after the last set                 # a set's slot ends this long after its file, then the intermission slot
+END_HOLD = timedelta(minutes=10)            # the red "TWO YEARS · THANK YOU" end screen after the last set                 # a set's slot ends this long after its file, then the intermission slot
 STEP = 30                                   # seconds: starts on :00 or :30
 MEDIA = "/var/lib/club66/media"
 PROJECT, ZONE = "club66-broadcast-28540", "us-west1-b"

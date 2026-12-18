@@ -1983,3 +1983,4 @@ Engineering: Adrian Laurent. Director's decisions in session.
 - **End screen** (Director, 18 Dec: "at the end there should be the thank you for a bit"): `fit_timetable.py` writes
   a 5-minute `station:end` slot ("TWO YEARS · THANK YOU · 2024—", red, with Cori's closing line) after the last
   set, and prints its end; a one-shot timer then stops the output (`c66 stop`). Set with the fitted times.
+- End screen lengthened to 10 minutes (Director, 18 Dec).
