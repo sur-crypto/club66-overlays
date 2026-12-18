@@ -2034,3 +2034,4 @@ Engineering: Adrian Laurent. Director's decisions in session.
 - **Text loops out of the sets** (Director, 18 Dec, after a 25-loop preview): the seven club-continues loops ("THE
   CLUB CONTINUES." type over glitch effects, plus textmode and mirror) are tagged `abstract` again; they read as an
   intermission message mid-set and compete with the artist card. Set rotation: 12 footage + 6 Fosfora = 18 loops.
+- Fosfora lumen (colour bokeh) also out of the sets (Director, 18 Dec): set rotation 17 loops.
