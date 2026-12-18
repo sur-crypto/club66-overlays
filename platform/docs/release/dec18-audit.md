@@ -1984,3 +1984,8 @@ Engineering: Adrian Laurent. Director's decisions in session.
   a 5-minute `station:end` slot ("TWO YEARS · THANK YOU · 2024—", red, with Cori's closing line) after the last
   set, and prints its end; a one-shot timer then stops the output (`c66 stop`). Set with the fitted times.
 - End screen lengthened to 10 minutes (Director, 18 Dec).
+- **Jackie C** (uploaded Thu 23:28 PT, `DJ Jackie C - Club 66 - December 18, 2026.mp3`, MP3 320k): full scan clean,
+  60:29, no silent stretch, -24.5 LUFS, true peak -5.9 dBTP, LRA 4.9 LU; the engine alone would reach only about
+  -19.6 LUFS. Levelled copy by the same method as Principleasure: +8.0 dB, the same limiter (about 3 dB on the
+  loudest peaks): -16.5 LUFS, LRA 4.9 LU (unchanged), true peak -1.2 dBTP, same length. `jackie-c.flac`, SHA-256
+  22eabe65…d582c, on the engine server for the noon load. Rights: pending in the portal (second staff reviewer).
