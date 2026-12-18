@@ -2103,3 +2103,10 @@ Engineering: Adrian Laurent. Director's decisions in session.
   recording follow it. The Director is on Master Control tonight (Mac tunnel; Cloud Shell Web Preview on the phone
   as the remote route, not yet tried). MTHD's cut-off is 17:30 PT: after that a set can only be added with a restart
   on air, so he is out if he misses it.
+- **MTHD out** (Director, 18 Dec ~15:25 PT: "so mthd is out"): his slot stays held (cancelled since noon); the
+  running order ends with Paradisexclub and the end screen, times unchanged. **Starting soon with Cori's seven-artist
+  line** ("featuring seven artists over seven hours"; picture identical to the cleared screen, frame difference 0.00):
+  served from a copy of the deployed assets folder, `/var/lib/club66/assets-show` (engine flag `--assets`), with only
+  `starting-red.mp4` replaced (SHA-256 150b92d8…4fa6, `assets-tonight/starting-red-seven.mp4`); the pinned build's own
+  files are untouched. One restart while private, 23:33Z: 6df17d7, 30 fps, red, seven sets, card every 120 s, next
+  Starting soon. Backup `engine.env.pre-seven-*`. Revert after the show: remove `--assets` and restart.
