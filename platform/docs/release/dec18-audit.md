@@ -2077,3 +2077,12 @@ Engineering: Adrian Laurent. Director's decisions in session.
   waits until the engine reports Twitch public (so only after the GO), then switches Mixcloud on; not public by
   19:35 PT means Mixcloud stays off. `c66-mixcloud-off` at 02:20:40 PT, before the end timer makes Twitch private.
   Log `/var/tmp/c66-mixcloud.log`. Not yet put to Sophia (operation, not code).
+- **TWO YEARS band in the sets** (Director, 18 Dec: "love it go"): the red intermission screen's running band as a
+  silent 42 s set loop, CLUB66.TV in place of "Back shortly" (`assets/band/two-years-band.mp4`, SHA-256 5b8f88d4…,
+  built by `tools/build_two_years_band.mjs`). Loaded with `load-loops.sh` as `show-two-years-band`: 0.00 flashes/s,
+  peak 0.34; a footage-band-footage cut 0.18 flashes/s. Black and white versions kept for Line (peak 1.00, over the
+  0.62 cap for our own clips). Local preview on the 6df17d7 engine: Up next and the artist card animate over it as
+  over footage.
+- **Fosfora cymatics out of the sets** (Director: "let's take this style off too", the particle "X" in the test VOD).
+  Set rotation 14: 4 Envato LA night, 4 Pexels night city, Joshua Tree, freeway timelapse 2, Fosfora aurora, drift,
+  genesis, murmur, and the TWO YEARS band. Backup `library.json.pre-no-cymatics-*`.

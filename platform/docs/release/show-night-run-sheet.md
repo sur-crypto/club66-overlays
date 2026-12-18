@@ -35,7 +35,7 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
   intermission music, for 15–45 s until the next set starts at its fitted time (intermission slots written by
   `fit_timetable.py`). Nothing needs pressing.
 - Mixcloud: on tonight, automatically once Twitch is public after the GO; off at 02:20:40 PT (audit 56).
-- During each set the picture rotates 14 loops (9 city and night-sky footage loops and 5 Fosfora loops,
+- During each set the picture rotates 14 loops (9 city and night-sky footage loops, 4 Fosfora loops and the TWO YEARS band,
   30 s each); the red artist card
   comes back every 15 min, and Up next shows in the last 5 min. No corner logo.
 - Viewers are 15 s behind the room. Watch the post-delay monitor for what they actually see.
