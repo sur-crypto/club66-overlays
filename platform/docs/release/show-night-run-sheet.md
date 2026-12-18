@@ -4,6 +4,11 @@ Fri 18 December 2026 · Starting soon 18:30 PT · sets from 19:00 PT, each playe
 Control all night · Technical backup: Adrian (engineering session; it can drop, so this page stands on its own).
 Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to keep open.
 
+> **18:15 PT: go/no-go (hard checkpoint).** Going public is fail-closed (Sophia, 18 Dec): the 18:29 timer takes
+> Twitch public only once the Director's GO is recorded on the server. GO (Director, or Adrian on his word):
+> `gcloud compute ssh club66-engine --zone=us-west1-b -- "echo 'GO Eron $(date -u +%FT%TZ)' | sudo tee /var/lib/club66/director-go"`
+> No GO: do nothing and the stream stays private. A late GO still takes it public (checked every 15 s until 19:30).
+
 ## Before (from 16:30 PT)
 
 | # | Do | Check |
@@ -21,7 +26,7 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
 
 | # | Do |
 |---|---|
-| 9 | Your go/no-go. Then Adrian switches Twitch from bandwidth test to live (`TWITCH_BANDWIDTH_TEST=0`, engine restart about 20 s, intermission on air). |
+| 9 | Your go/no-go by 18:15 (box above). The 18:29 timer then switches Twitch to live (engine restart about 20 s) and puts the engine in Auto. |
 | 10 | Mode **Auto**: the running order takes Starting soon at 18:30 and each set at its time. Switch **Mixcloud ON** in Destinations if you want it live (public as soon as it is on). |
 
 ## During the show

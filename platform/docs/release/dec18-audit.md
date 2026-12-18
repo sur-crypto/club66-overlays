@@ -2002,3 +2002,24 @@ Engineering: Adrian Laurent. Director's decisions in session.
 - Review package for Sophia Weiss in Drive (CLUB66 folder): conditions 1 met, 2 closed, 3 met locally (server run
   after noon); the Booth result and decision; changes since her last review (soak tool, timetable tool, show
   settings, Envato, levelled copies, portal access, the Director's rights self-clearance, go-live timers).
+
+## 55. Sophia Weiss's review of the 18 Dec package: build cleared; follow-ups
+
+- **Disposition (Sophia, 18 Dec):** build 6df17d7 with the Booth off cleared for tonight; independent code review
+  closed. Conditions 1 and 2 closed; 3 closes on the server card-gap run after the noon load. Remaining gates:
+  noon intake and rights lock, the noon server run, a human at Master Control and the Director's explicit GO.
+- **Rights, recorded accurately (amends audit 50):** the clearance of staff-assisted uploads from the Director's
+  second staff account is a **Director single-person rights exception and risk acceptance**, not a two-person
+  sign-off. The portal's check compares email addresses only. Written artist permission for every staff-assisted
+  upload is to be confirmed by the Director and recorded here; Jackie C's clearance is still open.
+- **Envato licensee authorization (archived, as relayed by the Director on 17 Dec):** "I, [Evan], hold the Envato
+  Elements subscription SG StarGreetz. I licensed the five items below for my client CLUB66's "Club66 Two Year"
+  broadcast on 18 December 2026 and authorize their use in it. My subscription was active when I passed them on."
+  Items: 3TCEFLZDBQ, ZNEHVJ3MAL, DTGBU6M9PE, LCD2VWA6TZ, QULASV34DW (certificates of 13 Dec, audit 44).
+- **Go-live made fail-closed:** the 18:29 timer now goes public only if the Director's GO is recorded on the
+  server (`/var/lib/club66/director-go`); without it the stream stays private, and a late GO is honoured until
+  19:30 PT. The run sheet opens with the 18:15 PT go/no-go checkpoint and the GO command.
+- **Levelled copies:** the Director to spot-check the loudest passages of both copies before the noon lock; the
+  originals stay untouched in the portal as the record; the renders' provenance is in audit 53.
+- **Post-show:** replace the second-account rights workaround with a real second reviewer or an audited Director
+  override in the portal; GPU rendering and transition flash handling for the Booth.
