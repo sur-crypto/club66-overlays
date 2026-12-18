@@ -2070,3 +2070,10 @@ Engineering: Adrian Laurent. Director's decisions in session.
 - **Artist permission (Sophia's follow-up, audit 55):** the Director confirms written artist permission for every
   staff-assisted upload ("confirmed", 18 Dec, after noon). With Jackie C's rights approved (audit 55), the rights
   follow-ups are closed.
+- **Cori test, both destinations** (Director: "a quick cori test to both", run early on his word): 20:13:56Z Twitch
+  public and Mixcloud on (both connected), 20:14:03Z Starting soon with Cori's line, 20:18:19Z Mixcloud off, Twitch
+  private, automation on. Director: "both are good". Script `/usr/local/sbin/c66-coritest`; the 13:00 timer removed.
+- **Mixcloud tonight** (Director: "mixcloud on for tonight", set up after the test): `c66-mixcloud-on` from 18:29 PT
+  waits until the engine reports Twitch public (so only after the GO), then switches Mixcloud on; not public by
+  19:35 PT means Mixcloud stays off. `c66-mixcloud-off` at 02:20:40 PT, before the end timer makes Twitch private.
+  Log `/var/tmp/c66-mixcloud.log`. Not yet put to Sophia (operation, not code).
