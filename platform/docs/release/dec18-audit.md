@@ -2037,3 +2037,10 @@ Engineering: Adrian Laurent. Director's decisions in session.
 - Fosfora lumen (colour bokeh) also out of the sets (Director, 18 Dec): set rotation 17 loops.
 - Also out (Director, 18 Dec, preview numbers 1 and 13): cal-hidden-valley (Joshua Tree at dusk) and pexels-14225291 (palms on the hills). Set rotation 15 loops: 5 Envato LA night, 4 Pexels night city, Joshua Tree night sky, 5 Fosfora.
 - Freeway timelapse 1 also out (Director, 18 Dec: near-identical to timelapse 2; the shorter one, 6 s). Set rotation 14 loops: 4 Envato LA night, 4 Pexels night city, Joshua Tree night sky, 5 Fosfora. Library backup on the engine: library.json.pre-no-freeway-1-*.
+- Sets loaded 19:24Z (MTHD still pending): Hurricane Richard (portal v1, approved; −16.0 LUFS, true peak −0.6, so levelled
+  like Jackie C: +2 dB into a gentle limiter, giving −14.0 LUFS, peak −1.1, LRA 11.4 unchanged; `hurricane-richard.flac`
+  SHA-256 555c6b84…b833d; 9 s silent tail from 3711.4 s), Jackie C (levelled copy, audit 53; rights approved), PXCLB
+  version 3 (portal v3, approved; −10.5 LUFS, true peak +0.4; the engine's gain brings it to −14; MD5 810ad9d3…2bcb).
+  One restart: engine 6df17d7, seven sets as inputs. PXCLB version 1 kept in `media/replaced-20261218T192416Z`;
+  `engine.env.pre-sets2-20261218T192416Z`. Timetable fit after the noon MTHD decision:
+  `--audible rubnoise=3894.2 --audible hurricane-richard=3711.4`.
