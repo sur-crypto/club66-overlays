@@ -217,7 +217,7 @@ if not ANALYSE_ONLY:
                 if os.environ.get("SOAK_BOOTH_RESET") == "1" and source == "visual:booth" and vj.get("black"):
                     # An operator's Reset after a lock (the output flash gate latches the booth black, whatever layer
                     # flashed): counted as an event with the lock's reason, never hidden.
-                    rb = json.dumps({"op": "reset_black", "request_id": str(uuid.uuid4()),
+                    rb = json.dumps({"op": "reset_black", "request_id": str(uuid.uuid4()), "session": vj.get("session"),
                                      "expected_revision": vj.get("revision")}).encode()
                     rq = urllib.request.Request(E + "/vj/command", data=rb, method="POST",
                                                 headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
