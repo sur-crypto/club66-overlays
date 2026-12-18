@@ -34,7 +34,7 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
 - Every set plays to its end. Between sets the red "Back shortly" screen shows NEXT SET with a countdown, over the
   intermission music, for 15–45 s until the next set starts at its fitted time (intermission slots written by
   `fit_timetable.py`). Nothing needs pressing.
-- During each set the picture rotates 15 loops (10 city and night-sky footage loops and 5 Fosfora loops,
+- During each set the picture rotates 14 loops (9 city and night-sky footage loops and 5 Fosfora loops,
   30 s each); the red artist card
   comes back every 15 min, and Up next shows in the last 5 min. No corner logo.
 - Viewers are 15 s behind the room. Watch the post-delay monitor for what they actually see.

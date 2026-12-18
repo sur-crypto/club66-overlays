@@ -2036,3 +2036,4 @@ Engineering: Adrian Laurent. Director's decisions in session.
   intermission message mid-set and compete with the artist card. Set rotation: 12 footage + 6 Fosfora = 18 loops.
 - Fosfora lumen (colour bokeh) also out of the sets (Director, 18 Dec): set rotation 17 loops.
 - Also out (Director, 18 Dec, preview numbers 1 and 13): cal-hidden-valley (Joshua Tree at dusk) and pexels-14225291 (palms on the hills). Set rotation 15 loops: 5 Envato LA night, 4 Pexels night city, Joshua Tree night sky, 5 Fosfora.
+- Freeway timelapse 1 also out (Director, 18 Dec: near-identical to timelapse 2; the shorter one, 6 s). Set rotation 14 loops: 4 Envato LA night, 4 Pexels night city, Joshua Tree night sky, 5 Fosfora. Library backup on the engine: library.json.pre-no-freeway-1-*.
