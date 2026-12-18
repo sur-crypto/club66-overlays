@@ -1946,3 +1946,17 @@ Engineering: Adrian Laurent. Director's decisions in session.
   started 01:33 UTC with the three Envato night loops in the Booth and the five cleared portal mixes in the cycle.
 - Envato: the licensee's authorization relayed by the Director (17 Dec); the five night loops loaded into
   `show-loops` with provenance records (certificates of 13 Dec, audit 44): server photosafe max 1.63, all seamless.
+
+## 52. Look of the night (Director, 18 Dec): footage only, card repeat, Up next, no corner logo
+
+- **Set visuals: real footage only.** The programme in `library.json` now excludes the descriptor `abstract`, given to
+  every loop that is not real footage (effect loops, Fosfora, the default test clips). Automatic visuals rotate the
+  12 footage loops (5 Envato LA night, 5 Pexels California/city, 2 Joshua Tree night), 30 s each. Collection
+  `footage` added. Backup `library.json.pre-footage-only-20261218T032412Z`. Director: "do all the footage, as long
+  as it looks good"; keep it.
+- **Cards** (engine settings, no code; backup `engine.env.pre-cards-20261218T051144Z`): card repeat every 15 min
+  (`CLUB66_AUTO_CARD_EVERY_SECONDS=900`), Up next in the last 5 min of each set (`CLUB66_UPNEXT_WINDOW_SECONDS=300`,
+  every 300 s), corner logo off. The event has no graphics package in the portal, so these station defaults apply.
+  Director: "cinematic and uncluttered ... an independent television station rather than a branded livestream."
+- **Twitch public at 08:00 PT** with Starting soon: one-shot timer `c66-golive` on the engine server; it refuses if
+  a soak is still running or the engine is under 29 fps, and returns to bandwidth test if the switch fails.
