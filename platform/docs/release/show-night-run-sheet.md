@@ -37,7 +37,7 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
 - Mixcloud: on tonight, automatically once Twitch is public after the GO; off at 02:20:40 PT (audit 56).
 - During each set the picture rotates 14 loops (9 city and night-sky footage loops, 4 Fosfora loops and the TWO YEARS band,
   30 s each); the red artist card
-  comes back every 15 min, and Up next shows in the last 5 min. No corner logo.
+  comes back every 2 min (20 s each; Director, 18 Dec), and Up next shows in the last 5 min. No corner logo.
 - Viewers are 15 s behind the room. Watch the post-delay monitor for what they actually see.
 
 | Situation | You | Adrian |

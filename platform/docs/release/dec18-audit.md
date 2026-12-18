@@ -2086,3 +2086,8 @@ Engineering: Adrian Laurent. Director's decisions in session.
 - **Fosfora cymatics out of the sets** (Director: "let's take this style off too", the particle "X" in the test VOD).
   Set rotation 14: 4 Envato LA night, 4 Pexels night city, Joshua Tree, freeway timelapse 2, Fosfora aurora, drift,
   genesis, murmur, and the TWO YEARS band. Backup `library.json.pre-no-cymatics-*`.
+- **Artist card every 2 minutes** (Director, 18 Dec: "the artist card more frequently for the twitch generation,
+  maybe 2 minutes"; replaces the 15 minutes of audit 55): `CLUB66_AUTO_CARD_EVERY_SECONDS=120` (20 s card), one
+  engine restart 21:0xZ, private, red, 30 fps; backups `engine.env.pre-card8-*` and `pre-card2-*` (an 8-minute
+  setting was applied first and replaced). The title (TWO YEARS band) stays in the rotation, about every 7 minutes;
+  the stacked Starting-soon version is built (date and time raised clear of Up next) but not loaded.
