@@ -25,11 +25,11 @@ def test_director_example():
     rows = fit([slot("principleasure", 23), slot("pxclb", 0), slot("rubnoise", 1)],
                {"principleasure": 3587.27, "pxclb": 3512.99, "rubnoise": 3929.31})
     assert [hms(r["start"]) for r in rows] == ["23:00:00", "00:00:30", "00:59:30"]
-    assert hms(rows[-1]["end"]) == "02:05:30"
     assert all(15 <= r["card_s"] <= 45 for r in rows)
-    # a slot ends where the next starts: the clock never cuts a file
-    assert all(a["end"] == b["start"] for a, b in zip(rows, rows[1:]))
-    assert all(r["end"] > r["file_end"] for r in rows)
+    # a set's slot ends 3-4 s after its file (never cut by the clock); the intermission slot fills the rest
+    assert all(3 <= (r["end"] - r["file_end"]).total_seconds() < 4 for r in rows)
+    assert all(a["gap"] == (a["end"], b["start"]) for a, b in zip(rows, rows[1:]))
+    assert rows[-1]["gap"] is None and hms(rows[-1]["end"]) == "02:05:03"
 
 
 def test_marks_and_minimum_card():
@@ -38,6 +38,7 @@ def test_marks_and_minimum_card():
     # a file ending 10 s before a mark gets the next mark, so the card is never under 15 s
     rows = fit([slot("a", 19), slot("b", 20)], {"a": 3600 - 10, "b": 60})
     assert hms(rows[1]["start"]) == "20:00:30" and rows[0]["card_s"] == 40
+    assert hms(rows[0]["end"]) == "19:59:53" and hms(rows[0]["gap"][1]) == "20:00:30"
 
 
 def test_missing_file_refused():

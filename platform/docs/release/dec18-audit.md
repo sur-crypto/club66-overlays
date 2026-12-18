@@ -1930,3 +1930,19 @@ Engineering: Adrian Laurent. Director's decisions in session.
 - **Looks, final (Director, 17 Dec, later):** Red for the whole anniversary broadcast; Line is the default look for
   regular programming after the show. The per-set white/red plan above is withdrawn; `look-timers.sh` stays for
   future use and no timers are set for Friday.
+
+## 51. Card test (18 Dec, early): sets and title cards correct; the gap between sets needed an intermission slot
+
+- Local run of the show build (6df17d7) with a fitted two-set running order from its timeline file (Starting soon,
+  Principleasure, Rubnoise; red look, 600 ms fades, 450 ms card motion), output recorded: Starting soon on air until
+  the first set; each set taken on time by the running order with its red NOW PLAYING card for 20 s.
+- **Finding:** when a set's file ended, the music went to the intermission bed but the picture stayed on the visual
+  loops with no card. With a `station:loop` music slot in the gap, the picture went to the station screen ("TWO
+  YEARS — BACK SHORTLY") with NEXT SET and a live countdown. `fit_timetable.py` now ends each set's slot 3 s after
+  its file and writes an intermission slot to the next set (it replaces its own on a re-run); the public timetable
+  already leaves station slots out. Tests updated.
+- Soak tool faults found and fixed during the Booth re-soak starts: the booth Reset lacked the booth session
+  (2da837e); recorded sets were taken as sound and picture instead of sound (17ce6920). `soak-6df17d7-booth4`
+  started 01:33 UTC with the three Envato night loops in the Booth and the five cleared portal mixes in the cycle.
+- Envato: the licensee's authorization relayed by the Director (17 Dec); the five night loops loaded into
+  `show-loops` with provenance records (certificates of 13 Dec, audit 44): server photosafe max 1.63, all seamless.

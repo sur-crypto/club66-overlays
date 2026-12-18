@@ -26,8 +26,9 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
 
 ## During the show
 
-- Every set plays to its end. Between sets the next-set card and the intermission music hold for 15–45 s until the
-  next set starts at its fitted time. Nothing needs pressing.
+- Every set plays to its end. Between sets the red "Back shortly" screen shows NEXT SET with a countdown, over the
+  intermission music, for 15–45 s until the next set starts at its fitted time (intermission slots written by
+  `fit_timetable.py`). Nothing needs pressing.
 - Viewers are 15 s behind the room. Watch the post-delay monitor for what they actually see.
 
 | Situation | You | Adrian |
