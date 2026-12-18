@@ -1980,3 +1980,6 @@ Engineering: Adrian Laurent. Director's decisions in session.
 - **Rubnoise's silent tail is cut** (Director, 18 Dec): his set is timed to its last audible second, 3894.2 s of
   3929.3 s (silence detected from 3894.17 s to the end, at -55 dB), with `fit_timetable.py --audible
   rubnoise=3894.2`. His slot ends 3 s after that and the intermission card follows; only silence is cut.
+- **End screen** (Director, 18 Dec: "at the end there should be the thank you for a bit"): `fit_timetable.py` writes
+  a 5-minute `station:end` slot ("TWO YEARS · THANK YOU · 2024—", red, with Cori's closing line) after the last
+  set, and prints its end; a one-shot timer then stops the output (`c66 stop`). Set with the fitted times.

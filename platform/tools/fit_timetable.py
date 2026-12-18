@@ -4,8 +4,9 @@ Each set starts at the next half-minute mark after the previous set's file ends,
 The first set keeps its start. A set's slot ends 3 s after its file ends (the clock never cuts a file), and the gap
 up to the next set is an intermission slot (station:loop), written by this tool: viewers get the station screen
 with NEXT SET and a countdown, and the intermission music (card test, 18 Dec: without that slot the gap showed only
-the visual loops, with no card). The public timetable leaves station slots out. Running it again replaces the
-intermission slots it wrote before.
+the visual loops, with no card). After the last set it writes the end screen (station:end, "TWO YEARS · THANK YOU",
+with Cori's closing line) for 5 minutes, and prints when output can stop. The public timetable leaves station slots
+out. Running it again replaces the intermission and end slots it wrote before.
 
 The portal's running-order panel works in whole minutes, so `apply` writes the times directly with the same history
 entry the portal writes when staff move a slot (revision + 1, updated_by, history "moved", from). Nothing moves
@@ -32,7 +33,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 MIN_GAP = timedelta(seconds=15)
-TAIL = timedelta(seconds=3)                 # a set's slot ends this long after its file, then the intermission slot
+TAIL = timedelta(seconds=3)
+END_HOLD = timedelta(minutes=5)             # the red "TWO YEARS · THANK YOU" end screen after the last set                 # a set's slot ends this long after its file, then the intermission slot
 STEP = 30                                   # seconds: starts on :00 or :30
 MEDIA = "/var/lib/club66/media"
 PROJECT, ZONE = "club66-broadcast-28540", "us-west1-b"
@@ -133,7 +135,8 @@ def main(argv: list[str]) -> int:
         n = secs[r["source"][5:]]
         print(f"{r['name'][:20]:<20} {pt(r['starts_at'])[4:]}-{pt(r['ends_at'])[4:]:<9} {int(n // 3600)}:{int(n % 3600 // 60):02d}:{int(n % 60):02d}"
               f"{'':>4} {pt(r['start'])[4:]:<16} {pt(r['file_end'])[4:]:<10} {r['card_s']:>4}s")
-    print(f"last set ends {pt(rows[-1]['end'])} PT; {sum(1 for r in rows if r['gap'])} intermission slot(s) between sets")
+    print(f"last set ends {pt(rows[-1]['end'])} PT; {sum(1 for r in rows if r['gap'])} intermission slot(s) between sets; "
+          f"end screen until {pt(rows[-1]['end'] + END_HOLD)} PT, then output can stop")
     moved = [r for r in rows if (r["start"], r["end"]) != (r["starts_at"], r["ends_at"])]
     locked = [r["name"] for r in moved if r["locked"]]
     if locked:
@@ -146,7 +149,7 @@ def main(argv: list[str]) -> int:
     # each, then placed; all in one transaction that stops if any slot changed since it was read.
     ev = rows[0]["event_id"]
     body = [f"UPDATE programme_slot SET status='cancelled', revision=revision+1, updated_at=now() WHERE event_id='{ev}' "
-            "AND lane='music' AND status='planned' AND source='station:loop' AND updated_by='engineering:fit_timetable' "
+            "AND lane='music' AND status='planned' AND source IN ('station:loop', 'station:end') AND updated_by='engineering:fit_timetable' "
             "AND actual_start IS NULL;"]           # this tool's own intermission slots from an earlier run
     for k, r in enumerate(moved):
         body.append(f"UPDATE programme_slot SET starts_at=timestamptz '2100-01-01 00:00:00+00' + interval '{2 * k} seconds', "
@@ -164,6 +167,10 @@ def main(argv: list[str]) -> int:
             body.append("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by, history) "
                         f"VALUES ('{ev}', 'music', '{r['gap'][0].isoformat()}', '{r['gap'][1].isoformat()}', 'station:loop', "
                         f"'Intermission', 'engineering:fit_timetable', '{gh}'::jsonb);")
+    eh = json.dumps([{**entry, "what": "created", "why": "end screen after the last set (Director, 18 Dec)"}]).replace("'", "''")
+    body.append("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by, history) "
+                f"VALUES ('{ev}', 'music', '{rows[-1]['end'].isoformat()}', '{(rows[-1]['end'] + END_HOLD).isoformat()}', "
+                f"'station:end', 'Thank you', 'engineering:fit_timetable', '{eh}'::jsonb);")
     sql = ["BEGIN;", "DO $fit$ BEGIN", *body, "END $fit$;", "COMMIT;"]
     try:
         psql("\n".join(sql) + "\n", slug)

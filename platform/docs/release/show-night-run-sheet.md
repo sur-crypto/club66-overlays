@@ -48,6 +48,6 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
 
 | # | Do |
 |---|---|
-| 11 | Take **End screen**; after a minute **Stop**. Mixcloud OFF. |
+| 11 | Nothing to press: after the last set the red **TWO YEARS · THANK YOU** end screen (with Cori) runs by itself for 5 min, then a timer stops the output. Mixcloud OFF. |
 | 12 | `bash platform/infra/gcp/speaker-feed.sh close` |
 | 13 | Adrian: default look to **Line** for regular programming (Director, 17 Dec); archive check, Twitch back to bandwidth test, park the server (`gcloud compute instances stop club66-engine --zone=us-west1-b`), spend report. |
