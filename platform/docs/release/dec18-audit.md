@@ -2091,3 +2091,10 @@ Engineering: Adrian Laurent. Director's decisions in session.
   engine restart 21:0xZ, private, red, 30 fps; backups `engine.env.pre-card8-*` and `pre-card2-*` (an 8-minute
   setting was applied first and replaced). The title (TWO YEARS band) stays in the rotation, about every 7 minutes;
   the stacked Starting-soon version is built (date and time raised clear of Up next) but not loaded.
+- **Show recording tonight** (Director, 18 Dec: "oky"): the engine's archive (what viewers receive; per-set cuts and
+  the upload to the archive bucket after the show) was not started by anything. `c66-archive-on` from 18:29 PT waits
+  for Twitch public (only after the GO), then `c66 archive on`; `c66-archive-off` at 02:20:39 PT, before the end
+  timer's restart (a restart resumes a running archive). Disk: 26 GB free, about 20 GB needed for 7 h 50 min at the
+  measured 5.5 Mbit/s. The soaks recorded through the same archive. Log `/var/tmp/c66-archive-show.log`.
+- Levels as the engine measured them (12:30 PT): If U Moustache, Hurricane Richard, Elmasan + Smpl, Rubnoise and
+  PXCLB on air at −14.0 LUFS; Principleasure −16.2 and Jackie C −16.3 (levelled copies, Director: keep as is).
