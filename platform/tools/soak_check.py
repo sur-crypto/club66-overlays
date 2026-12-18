@@ -183,7 +183,7 @@ if not ANALYSE_ONLY:
         for src in os.environ.get("SOAK_EXTRA_SOURCES", "").split():
             # Real recorded sets in the cycle (Director, 17 Dec): each taken in turn, with the booth (or the visuals)
             # over its music. The synthetic files a and b stay in the cycle: S9 measures their sync markers.
-            script += [("take_source", src, None),
+            script += [("select_audio", src, None),
                        ("select_video", "visual:booth" if os.environ.get("SOAK_BOOTH") == "1" else "visual:player", None)]
         if os.environ.get("SOAK_ONLY") in groups:
             script = [x for x in script if x[0] in groups[os.environ["SOAK_ONLY"]]]
