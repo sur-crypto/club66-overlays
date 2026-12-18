@@ -2044,3 +2044,26 @@ Engineering: Adrian Laurent. Director's decisions in session.
   One restart: engine 6df17d7, seven sets as inputs. PXCLB version 1 kept in `media/replaced-20261218T192416Z`;
   `engine.env.pre-sets2-20261218T192416Z`. Timetable fit after the noon MTHD decision:
   `--audible rubnoise=3894.2 --audible hurricane-richard=3711.4`.
+
+## 56. Tonight's timetable written; server check (Sophia's condition 3)
+
+- **MTHD held** (Director, 18 Dec: his file may still come; deadline 17:00 PT, latest 17:30): his slot is cancelled
+  with a "held" history entry. As the last set he moves no one; if his file arrives, the slot goes back after PXCLB
+  and the fit runs again. No public schedule is shown yet (Director), so the hold is not visible to viewers.
+- **Opening swapped** (Director: "yes swap them and write it"): If U Moustache 19:00, Hurricane Richard second.
+- **Fit applied** (`fit_timetable.py apply 2026-12-18 --audible rubnoise=3894.2 --audible hurricane-richard=3711.4`,
+  Director's written OK after auto mode stopped the first attempt): 7 slots moved, 6 intermission slots, end screen
+  02:10:38-02:20:38 PT. Starts (PT): If U Moustache 19:00:00, Hurricane Richard 19:59:30, Jackie C 21:02:00,
+  Elmasan + Smpl 22:03:00, Principleasure 23:01:30, Rubnoise 00:02:00, Paradisexclub 01:07:30; gaps 20-43 s.
+- **End timer:** `c66-golive-end` at 02:20:45 PT runs `c66-golive off` (back to the private bandwidth test).
+  The 18:29 `c66-golive-show` timer still waits for the Director's GO.
+- **Server check, read-only (12:00 PT):** the engine's `timeline.json` (written 20:00:13Z) holds the same 15 music
+  slots as the portal: Starting soon 18:30, the seven sets, six intermissions, Thank you; MTHD absent. Card repeat
+  900 s (20 s card), Up next window 300 s every 300 s, red look. The public API
+  (`/public/v1/events/2026-12-18`) gives the same times.
+- **Finding:** the public API lists the station rows too (Starting soon, six "Intermission" rows of 17-35 s, Thank
+  you); the fit tool's note that the public timetable leaves them out is wrong. No public schedule page is shown
+  tonight, so nothing is visible; the portal is frozen, so this waits for after the show (filter station sources
+  from the public programme, or mark them).
+- The cards' behaviour across a gap was proven locally (audit 51) and on the server's own output at the 08:00 test;
+  the first live boundary is 19:59:13 PT, to be watched at Master Control.
