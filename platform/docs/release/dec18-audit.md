@@ -1977,3 +1977,6 @@ Engineering: Adrian Laurent. Director's decisions in session.
   about 6 dB of limiting on his transients (his peak-to-loudness ratio is 18.4 dB against 11-12.6 for the others),
   so it was not done. File `principleasure.flac`, SHA-256 a2db14d0…37e5, loaded as an Engineering render through
   `load-sets.sh` (renders folder); the original upload is unchanged in the portal.
+- **Rubnoise's silent tail is cut** (Director, 18 Dec): his set is timed to its last audible second, 3894.2 s of
+  3929.3 s (silence detected from 3894.17 s to the end, at -55 dB), with `fit_timetable.py --audible
+  rubnoise=3894.2`. His slot ends 3 s after that and the intermission card follows; only silence is cut.

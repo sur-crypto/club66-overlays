@@ -11,7 +11,7 @@ Updated 17 Dec (audit 50). The formal runbook is Marcus's; this is the page to k
 | 1 | Adrian: show build confirmed with `c66 state`: version 6df17d7, delay 15 s, fades 600 ms, Twitch in bandwidth test, Mixcloud OFF; Visual Booth on or off as decided at go/no-go | Adrian: OK |
 | 2 | Adrian: planned engine restart about 17:30 (memory starts fresh; launched detached), then `c66 state` again | about 30 fps, output connected |
 | 3 | Running order final in the portal; all 8 mixes approved (sound and rights) and loaded under their running-order names | `load-sets.sh verify` |
-| 4 | Times fitted to the real mix lengths: `fit_timetable.py apply 2026-12-18` (each set starts at the next half-minute after the last ends, card at least 15 s) | the portal shows the new times |
+| 4 | Times fitted to the real mix lengths: `fit_timetable.py apply 2026-12-18 --audible rubnoise=3894.2` (each set starts at the next half-minute after the last ends, card at least 15 s) | the portal shows the new times |
 | 5 | Look: **Red all night** for the anniversary broadcast (Director, 17 Dec); no look timers | Master Control shows Red |
 | 6 | Mock sets removed (`load-sets.sh load … --drop-mocks --apply`; applied by the 17:30 restart) | no `mock-*` in Sources |
 | 7 | Master Control open on the Mac and the phone: `gcloud compute ssh club66-engine --zone=us-west1-b -- -N -L 8080:localhost:8700`, then http://localhost:8080 (run it in your own Terminal) | console loads |

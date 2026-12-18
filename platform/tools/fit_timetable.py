@@ -12,8 +12,13 @@ entry the portal writes when staff move a slot (revision + 1, updated_by, histor
 that has started or is under a minute away. Pure Python; the servers are reached with gcloud (run where gcloud is
 signed in: Cloud Shell or the Director's Mac).
 
-  python3 fit_timetable.py plan  <event-slug>     read-only: lengths (ffprobe on the engine) and the new times
-  python3 fit_timetable.py apply <event-slug>     the same, then writes the times in one transaction
+  python3 fit_timetable.py plan  <event-slug> [--audible <set>=<seconds> ...]   read-only: lengths (ffprobe on the
+                                                  engine) and the new times
+  python3 fit_timetable.py apply <event-slug> [--audible ...]   the same, then writes the times in one transaction
+
+--audible <set>=<seconds> times a set to its last audible second instead of its file length, when the file ends in
+silence (Director, 18 Dec: rubnoise=3894.2, the last 35 s of the file are silent). The set's slot then ends 3 s after
+that point and the intermission takes over: only silence is cut, never music.
 
 Exit status: 0 done, 1 refused (a set without a loaded file, a started slot), 2 usage.
 """
@@ -99,7 +104,13 @@ def pt(t: datetime) -> str:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3 or argv[1] not in ("plan", "apply") or not re.fullmatch(r"[a-z0-9-]{1,60}", argv[2]):
+    audible = {}
+    rest = argv[3:]
+    while rest:
+        if len(rest) < 2 or rest[0] != "--audible" or not re.fullmatch(r"[a-z0-9-]{1,60}=\d+(\.\d+)?", rest[1]):
+            print(__doc__); return 2
+        k, v = rest[1].split("="); audible[k] = float(v); rest = rest[2:]
+    if len(argv) < 3 or argv[1] not in ("plan", "apply") or not re.fullmatch(r"[a-z0-9-]{1,60}", argv[2]):
         print(__doc__); return 2
     cmd, slug = argv[1], argv[2]
     raw = json.loads(psql(SLOTS_SQL, slug).strip() or "[]")
@@ -108,6 +119,11 @@ def main(argv: list[str]) -> int:
     if not raw:
         print("no planned file slots for", slug); return 1
     secs = lengths([s["source"][5:] for s in raw])
+    for k, v in audible.items():
+        if k not in secs or not 0 < v <= secs[k]:
+            print(f"Refused: --audible {k}={v} (file length {secs.get(k)})"); return 1
+        print(f"{k}: timed to its last audible second, {v:.1f} s of {secs[k]:.1f} s (silent tail cut)")
+        secs[k] = v
     try:
         rows = fit(raw, secs)
     except ValueError as e:
