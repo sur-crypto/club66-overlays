@@ -2067,3 +2067,6 @@ Engineering: Adrian Laurent. Director's decisions in session.
   from the public programme, or mark them).
 - The cards' behaviour across a gap was proven locally (audit 51) and on the server's own output at the 08:00 test;
   the first live boundary is 19:59:13 PT, to be watched at Master Control.
+- **Artist permission (Sophia's follow-up, audit 55):** the Director confirms written artist permission for every
+  staff-assisted upload ("confirmed", 18 Dec, after noon). With Jackie C's rights approved (audit 55), the rights
+  follow-ups are closed.
