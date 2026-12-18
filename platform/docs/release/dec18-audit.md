@@ -2023,3 +2023,11 @@ Engineering: Adrian Laurent. Director's decisions in session.
   originals stay untouched in the portal as the record; the renders' provenance is in audit 53.
 - **Post-show:** replace the second-account rights workaround with a real second reviewer or an audited Director
   override in the portal; GPU rendering and transition flash handling for the Booth.
+- **Effect loops back in the set rotation** (Director, 18 Dec, after the 08:00 test: "keep the effect loops in for
+  good measure"): the 13 show effect loops (club-continues and Fosfora) lose the `abstract` tag; the set rotation is
+  the 25 approved show loops. Still excluded: the engine's built-in test patterns (c66-*) and the unadmitted
+  nebmotion clips. Backup `library.json.pre-effects-back-…`; the engine reloaded (37 assets).
+- **08:00 test (public, 16:00:53-16:12:17 UTC):** Starting soon; Paradisexclub 3 min; Principleasure (levelled
+  copy) 3 min; Starting soon; private again. All commands accepted; the Director watched on Twitch and deleted the
+  past broadcast afterwards. Observed: a short black blink at each loop change (about 0.15 s: the next clip's
+  first frame arrives after the old one stops); fix (preloading the next clip) is engine code, after the show.
