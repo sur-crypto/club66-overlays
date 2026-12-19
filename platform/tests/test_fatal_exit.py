@@ -49,3 +49,11 @@ def test_a_second_fatal_does_not_start_another_timer():
     w = SimpleNamespace(fatal="already", _log_pipeline_states=lambda: calls.append(1))
     Worker._fatal(w, "again")
     assert w.fatal == "already" and calls == []
+
+
+def test_output_sinks_behind_the_stop_valve_do_not_wait_for_a_first_buffer():
+    """Root cause of the restart-while-Stopped stall (19 Dec): the Stop valve closed before the output sink had its
+    first buffer, and a sink waiting to preroll held the programme in PAUSED for good."""
+    from club66_engine.playout import Programme
+    for out in ("rtmp://127.0.0.1/live/x", "/tmp/out.flv"):
+        assert "async=false" in Programme._sink(out)

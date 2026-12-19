@@ -726,7 +726,7 @@ class Programme:
                           f"volume name=spkmute ! interaudiosink channel=\"{SPEAKER_CHANNEL}\" sync=false async=false ") if self.SPEAKER else ""
         # Every output (Twitch connection or recording) is fed from this tap, through the safety
         # delay when one is set, by the worker's output stage.
-        sink = "appsink name=outtap emit-signals=true sync=false max-buffers=0 drop=false"
+        sink = "appsink name=outtap emit-signals=true sync=false async=false max-buffers=0 drop=false"   # behind the Stop valve: see _sink
         # With a safety delay, a second, cheap encode of the safe slate and silence is kept ready
         # to replace dumped material (see delay.py).
         safe = (f"intervideosrc channel=\"{SAFE_VIDEO}\" timeout=1000000000 ! {BUS_VIDEO} ! queue leaky=downstream max-size-buffers=2 ! "
@@ -831,8 +831,11 @@ class Programme:
         if output.startswith(("rtmp://", "rtmps://")):
             # The network connection lives in its own pipeline (OutputRelay): a dropped destination
             # restarts only that, never the programme.
-            return "appsink name=outtap emit-signals=true sync=false max-buffers=0 drop=false"
-        return f"filesink location={output} sync=false"
+            return "appsink name=outtap emit-signals=true sync=false async=false max-buffers=0 drop=false"
+        # async=false: this sink sits behind the Stop valve (gate). Restarted while Stopped, the valve can close before
+        # the first buffer reaches the sink; a sink waiting for that buffer to preroll holds the whole programme in
+        # PAUSED for good (CI 11 and 18-19 Dec; reproduced under CPU load, 19 Dec). Same rule as the gated branches.
+        return f"filesink location={output} sync=false async=false"
 
     def _count(self, pad, info):
         self.frames += 1
@@ -1868,6 +1871,16 @@ class Worker:
             try:
                 ret, cur, pending = pipe.get_state(0)
                 log.critical("  %s: %s (pending %s, %s)", name, cur.value_nick, pending.value_nick, ret.value_nick)
+                if pending != Gst.State.VOID_PENDING:      # which elements are still changing: the one holding it up
+                    it, stuck = pipe.iterate_recurse(), []
+                    while True:
+                        res, el = it.next()
+                        if res != Gst.IteratorResult.OK:
+                            break
+                        _, c, pnd = el.get_state(0)
+                        if pnd != Gst.State.VOID_PENDING or c != Gst.State.PLAYING:
+                            stuck.append(f"{el.get_name()}={c.value_nick}/{pnd.value_nick}")
+                    log.critical("    not settled: %s", ", ".join(stuck[:40]) or "none")
             except Exception as e:      # diagnostics must never stop the exit
                 log.critical("  %s: state unavailable (%s)", name, e)
 
