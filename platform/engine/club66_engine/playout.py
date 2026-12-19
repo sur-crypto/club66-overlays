@@ -2196,8 +2196,25 @@ class Worker:
             src.start()
         return False
 
+    def _restart_stations_coming_on(self, s) -> list[str]:
+        """A station screen starts from the top each time it comes on air (it loops in the background between
+        uses), so its voice line always lands 8 s in and finishes inside a short intermission (18 Dec: in 17-39 s
+        gaps the line could start or end mid-sentence). Only on the change from off air to on air."""
+        prev = getattr(self, "_stations_on", set())
+        now_on = {b for b in (s.audio_bus, s.video_bus) if b and b.startswith("station:")}
+        restarted = []
+        for sid in sorted(now_on - prev):
+            src = self.by_channel.get(sid)
+            pipe = getattr(src, "pipeline", None)
+            if pipe is not None and getattr(src, "loop_file", False):
+                pipe.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+                restarted.append(sid)
+        self._stations_on = now_on
+        return restarted
+
     def _sync(self):
         s = self.engine.state
+        self._restart_stations_coming_on(s)
         self.programme.apply(s)
         if VISUAL_PLAYER not in s.killed_sources and s.visual_current != self.player.asset:
             a = self.library.assets.get(s.visual_current or "")
