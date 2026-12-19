@@ -286,13 +286,16 @@ def _shadowed(layer: Image.Image, radius: float, opacity: float) -> Image.Image:
     return out
 
 
-def _scrim(x0: float, y0: float, block_w: float, darkness: int = SCRIM[0]) -> Image.Image:
+def _scrim(x0: float, y0: float, block_w: float, darkness: int = SCRIM[0],
+           shape: tuple[float, float, float, float] = (260, 120, 260, SCRIM[1])) -> Image.Image:
     """Soft local scrim: a wide radial darkening anchored at the bottom left, no edges anywhere (supersampled canvas)."""
     from PIL import ImageFilter
     W, H = CANVAS_W * S, CANVAS_H * S
     sc = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(sc).ellipse([(-260) * S, (y0 - 120) * S, (x0 + block_w + 260) * S, (CANVAS_H + 260) * S], fill=darkness)   # contrast over bright footage (measured)
-    sc = sc.filter(ImageFilter.GaussianBlur(SCRIM[1] * S))
+    margin, top, bottom, blur = shape        # the Line look: wide (x from -260); the red look: tight (RED_SCRIM_SHAPE)
+    left = -260 if margin >= 260 else x0 - margin
+    ImageDraw.Draw(sc).ellipse([left * S, (y0 - top) * S, (x0 + block_w + margin) * S, (CANVAS_H + bottom) * S], fill=darkness)   # contrast over bright footage (measured)
+    sc = sc.filter(ImageFilter.GaussianBlur(blur * S))
     # Fade to nothing before the canvas edges (top and right), so the compositor never shows a straight cut.
     import numpy as np
     a = np.asarray(sc, dtype=np.float32)
@@ -455,6 +458,10 @@ RED_LOOK = {"red": "Red"}
 STYLES.update(RED_LOOK)
 RED = (255, 23, 23)                   # measured from the poster: #FF1717
 RED_SCRIM = 250                       # darker than Line's (235): red on near-black, as the poster
+# Shape (margin, top, bottom, blur px), Director 19 Dec: hug the text instead of a wide patch. Measured over the
+# brightest show loops (city lights, headlight trails): red name 3.21:1 (large text, needs 3), white lines
+# 4.89:1 (needs 4.5); the wide shape measured 3.53 and 9.67 (docs/design/card-scrim-study).
+RED_SCRIM_SHAPE = (90, 45, 120, 40)
 
 
 def _red_halo(layer: Image.Image, wide: float = 16) -> Image.Image:
@@ -501,7 +508,7 @@ def render_red(name: str, sub: str, label: str = "Now playing", visual: str | No
     x0, y0 = SAFE_L, CANVAS_H - SAFE_B - text_h
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if label != "NEXT SET":       # "Next set" is shown only over the station screens (black): a scrim there only darkens the title
-        canvas.alpha_composite(_scrim(x0, y0, text_w, RED_SCRIM))
+        canvas.alpha_composite(_scrim(x0, y0, text_w, RED_SCRIM, RED_SCRIM_SHAPE))
     text = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(text)
     y = y0 * S
