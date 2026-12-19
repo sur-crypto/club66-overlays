@@ -2041,7 +2041,10 @@ class Worker:
             return self.next_override
         now = time.time()
         s = self.engine.state
-        slots = [x for x in getattr(self.timeline, "slots", []) if x.get("lane") == "music"]
+        # Station screens (Starting soon, intermissions, the end screen) are never "next": a titled intermission
+        # read "UP NEXT · INTERMISSION" on air (18 Dec). Only sets count.
+        slots = [x for x in getattr(self.timeline, "slots", []) if x.get("lane") == "music"
+                 and not str(x.get("source") or "").startswith("station:")]
         cur = next((x for x in slots if x["start"] <= now < x["end"]), None)
         if cur and cur.get("source") != s.audio_bus and cur.get("name"):
             return {"name": cur["name"], "at": None, "kind": self._slot_kind(cur)}
