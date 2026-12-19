@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 import collections
+import faulthandler
 import json
 import logging
 import os
@@ -1750,7 +1751,34 @@ class Worker:
         if self.fatal is None:
             self.fatal = reason
             log.critical("%s; exiting so the engine is restarted on the safe slate", reason)
+            self._log_pipeline_states()
+            faulthandler.dump_traceback(file=sys.stderr, all_threads=True)    # where each thread was when it stalled
             GLib.idle_add(self._loop.quit)
+            # Shutting a stalled pipeline down can block for good (CI, 18-19 Dec: the engine logged this line and never
+            # exited, so nothing restarted it). The service manager can only restart a process that ends: make sure it does.
+            t = threading.Timer(self.FATAL_EXIT_S, self._force_exit)
+            t.daemon = True
+            t.start()
+
+    FATAL_EXIT_S = 10.0
+
+    def _force_exit(self):
+        log.critical("shutdown did not finish within %.0f s; exiting now", self.FATAL_EXIT_S)
+        faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
+        logging.shutdown()
+        os._exit(1)
+
+    def _log_pipeline_states(self):
+        """One line per pipeline: its state, and whether it is changing, so a stall says which part stopped."""
+        pipes = [("programme", getattr(self.programme, "pipeline", None))] + [(sid, getattr(src, "pipeline", None)) for sid, src in self.sources.items()]
+        for name, pipe in pipes:
+            if pipe is None:
+                continue
+            try:
+                ret, cur, pending = pipe.get_state(0)
+                log.critical("  %s: %s (pending %s, %s)", name, cur.value_nick, pending.value_nick, ret.value_nick)
+            except Exception as e:      # diagnostics must never stop the exit
+                log.critical("  %s: state unavailable (%s)", name, e)
 
     # -- engine hooks
     def _purge(self, sid: str) -> None:
