@@ -476,6 +476,11 @@ class VisualPlayer(Source):
     Clip audio is never decoded (only the picture stream is exposed), so incidental sound
     can never reach the music bus. Changing clip rebuilds this small pipeline only; the programme keeps running and
     holds the last frame for the few hundred milliseconds that takes.
+
+    Clips do not write the shared picture themselves: each clip ends in an appsink, and one small relay pipeline that
+    outlives every clip (appsrc ! intervideosink) writes it. A stopping intervideosink clears the shared picture, so a
+    clip's own sink stopping at every change showed one black frame (19 Dec); the relay's sink stops only when the
+    visuals are taken off (or killed), which must clear the picture.
     """
 
     def __init__(self):
@@ -486,6 +491,9 @@ class VisualPlayer(Source):
         self.started_at = 0.0
         self.on_failure = lambda asset, reason: None
         self._errors = 0
+        self._relay = None          # appsrc ! intervideosink: the only writer of the shared picture
+        self._relay_src = None
+        self._feeder = None         # the clip pipeline whose frames the relay passes on
 
     RETIRE_AFTER_FIRST_FRAME_MS = 120   # the new clip has written a few frames before the old one lets go
     RETIRE_FALLBACK_MS = 3000           # a new clip that never starts: the old one still stops
@@ -501,6 +509,7 @@ class VisualPlayer(Source):
         self._errors = 0
         if asset and path:
             v, _ = _sinks(VISUAL_PLAYER)
+            v = v.replace(f'intervideosink channel="{VISUAL_PLAYER}"', "appsink name=relay sync=true max-buffers=2 drop=true emit-signals=true")
             # Only the picture is exposed: any sound in the clip is never decoded or linked. (A sink for
             # it would also stop the loop: a clip without sound would never let that sink finish.)
             self.description = (
@@ -517,6 +526,7 @@ class VisualPlayer(Source):
         if old is not None:
             self._retire(old)
         if not (asset and path):
+            self._relay_stop()          # visuals off: the shared picture is cleared, as before
             self.stopped = True
             self.last_video = self.last_audio = 0.0
             self.thumb = self.pv = None
@@ -550,11 +560,48 @@ class VisualPlayer(Source):
 
     def start(self) -> None:
         if self.asset and self.path:
+            self._relay_start()
             super().start()
+            sink = self.pipeline.get_by_name("relay")
+            if sink is not None:
+                pipe = self.pipeline
+                sink.connect("new-sample", lambda appsink: self._forward(pipe, appsink))
 
     def stop(self) -> None:
         super().stop()
+        self._relay_stop()              # KILL: nothing of the clip may stay on the shared picture
         self.asset = self.path = None
+
+    def _relay_start(self) -> None:
+        if self._relay is not None:
+            return
+        self._relay = Gst.parse_launch(
+            f"appsrc name=rsrc is-live=true format=time caps=\"{BUS_VIDEO}\" max-bytes=0 ! "
+            f"intervideosink channel=\"{VISUAL_PLAYER}\" sync=false async=false")
+        self._relay_src = self._relay.get_by_name("rsrc")
+        self._relay.set_state(Gst.State.PLAYING)
+
+    def _relay_stop(self) -> None:
+        relay, self._relay, self._relay_src, self._feeder = self._relay, None, None, None
+        if relay is not None:
+            relay.set_state(Gst.State.NULL)
+
+    def _forward(self, pipe, appsink):
+        """A clip's frame: passed on if that clip is the one on the picture. The new clip takes over at its first frame;
+        until then the old one keeps the picture moving."""
+        sample = appsink.emit("pull-sample")
+        if sample is None:
+            return Gst.FlowReturn.OK
+        if pipe is not self._feeder:
+            if pipe is not self.pipeline:
+                return Gst.FlowReturn.OK        # the old clip, after the new one has taken over
+            self._feeder = pipe
+        src = self._relay_src
+        if src is not None:
+            buf = sample.get_buffer().copy()    # shares the picture memory; the relay restamps it
+            buf.pts = buf.dts = Gst.CLOCK_TIME_NONE
+            src.emit("push-buffer", buf)
+        return Gst.FlowReturn.OK
 
     def _on_message(self, bus, msg):
         if self.stopped:
