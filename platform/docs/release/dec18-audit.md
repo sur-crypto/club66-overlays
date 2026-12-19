@@ -2110,3 +2110,11 @@ Engineering: Adrian Laurent. Director's decisions in session.
   `starting-red.mp4` replaced (SHA-256 150b92d8…4fa6, `assets-tonight/starting-red-seven.mp4`); the pinned build's own
   files are untouched. One restart while private, 23:33Z: 6df17d7, 30 fps, red, seven sets, card every 120 s, next
   Starting soon. Backup `engine.env.pre-seven-*`. Revert after the show: remove `--assets` and restart.
+- **Intermission without Cori's line** (Director, 18 Dec, option 1): the station loop runs continuously and is not
+  restarted when it airs, so in the 17-39 s gaps her line could start or stop mid-sentence (about 1 in 3 over the
+  night). `assets-show/loop-red.mp4` replaced by the same picture (frame difference 0.00) with the music bed only
+  (`assets-tonight/loop-red-novoice.mp4`, SHA-256 65c26997…9443). Level: the engine sets the loop's gain from the
+  standard `loop.mp4` (-28.5 LUFS, +1.1 dB), so the bed was built at -29.1 LUFS and airs at about -28 LUFS, as
+  before (a first build at -37 LUFS would have aired about 8 dB quieter; replaced before air). Restarts while
+  private at 00:17Z and 00:34Z: 6df17d7, 30 fps, red, seven sets, next Starting soon. Voiced copy kept at
+  `/var/tmp/c66-render/loop-red-with-voice.mp4`. Cori stays on Starting soon (seven-artist line) and the end screen.
