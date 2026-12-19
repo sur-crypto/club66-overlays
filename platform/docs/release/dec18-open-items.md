@@ -98,7 +98,7 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   only if a slot has two artists.
 - **Safe-zone and timing sheet** for the graphics package: done 19 Dec, `docs/design/package/safe-zones-and-timing.md`.
 - **Editable sources:** HTML sources and builders are in the repository; no Figma source.
-- **After the show:** square and vertical social formats, Mixcloud cover templates.
+- **After the show:** square and vertical social formats; Mixcloud cover template drafted 19 Dec (`docs/design/package/mixcloud-cover.html`, white and red, awaiting the Director).
 
 ## After the show (deferred or future)
 - **Distribution:**
