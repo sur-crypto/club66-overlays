@@ -32,6 +32,16 @@ def test_fatal_stall_exits_even_when_shutdown_blocks():
     assert "exiting now" in p.stderr
 
 
+def test_the_emergency_exit_is_armed_before_the_diagnostics():
+    """Marcus, 19 Dec: diagnostics that hang must not stop the exit. Here they never return."""
+    child = CHILD.replace("w._log_pipeline_states = lambda: Worker._log_pipeline_states(w)",
+                          "w._log_pipeline_states = lambda: time.sleep(60)")
+    t = time.monotonic()
+    p = subprocess.run([sys.executable, "-c", child], cwd=Path(__file__).resolve().parents[1] / "engine",
+                       capture_output=True, text=True, timeout=30)
+    assert p.returncode == 1 and time.monotonic() - t < 15
+
+
 def test_a_second_fatal_does_not_start_another_timer():
     from types import SimpleNamespace
     from club66_engine.playout import Worker

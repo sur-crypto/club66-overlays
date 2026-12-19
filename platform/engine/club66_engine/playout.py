@@ -494,9 +494,16 @@ class VisualPlayer(Source):
         self._relay = None          # appsrc ! intervideosink: the only writer of the shared picture
         self._relay_src = None
         self._feeder = None         # the clip pipeline whose frames the relay passes on
+        self.clip_last = 0.0        # last frame from the clip on the picture (before the relay)
+        self._relay_since = 0.0     # when the current relay was started
+        self._relay_restarts: list[float] = []
+        self.relay_failed = False   # recovery given up: the supervisor keeps the picture on its fallback
 
     RETIRE_AFTER_FIRST_FRAME_MS = 120   # the new clip has written a few frames before the old one lets go
     RETIRE_FALLBACK_MS = 3000           # a new clip that never starts: the old one still stops
+    RELAY_STALE_S = 2.0                 # clip frames arriving but none leaving the relay for this long: relay broken
+    RELAY_RETRIES, RELAY_RETRY_WINDOW_S = 3, 600.0   # at most this many relay restarts in this window, then give up
+    RELAY_QUEUE_BUFFERS = 3             # frames the relay may hold; older frames are dropped, memory stays bounded
 
     def play(self, asset: str | None, path: Path | None) -> None:
         if asset == self.asset and self.pipeline is not None:
@@ -507,6 +514,8 @@ class VisualPlayer(Source):
         old, self.pipeline = self.pipeline, None
         self.asset, self.path = asset, path
         self._errors = 0
+        if self.relay_failed:
+            self._relay_stop()      # a given-up relay stays down until the visuals are taken off and on again
         if asset and path:
             v, _ = _sinks(VISUAL_PLAYER)
             v = v.replace(f'intervideosink channel="{VISUAL_PLAYER}"', "appsink name=relay sync=true max-buffers=2 drop=true emit-signals=true")
@@ -514,7 +523,7 @@ class VisualPlayer(Source):
             # it would also stop the loop: a clip without sound would never let that sink finish.)
             self.description = (
                 f"uridecodebin uri={path.resolve().as_uri()} caps=\"video/x-raw(ANY)\" expose-all-streams=false name=d "
-                f"d. ! queue ! identity name=vtap ! {v}")
+                f"d. ! queue ! identity name=ctap ! {v}")
             self.started_at = time.monotonic()
             self.start()
             # A clip change is not a lost signal: the new clip gets the usual grace period to
@@ -527,6 +536,7 @@ class VisualPlayer(Source):
             self._retire(old)
         if not (asset and path):
             self._relay_stop()          # visuals off: the shared picture is cleared, as before
+            self.relay_failed, self._relay_restarts = False, []
             self.stopped = True
             self.last_video = self.last_audio = 0.0
             self.thumb = self.pv = None
@@ -551,7 +561,7 @@ class VisualPlayer(Source):
             GLib.timeout_add(self.RETIRE_AFTER_FIRST_FRAME_MS, retire)
             return Gst.PadProbeReturn.REMOVE
 
-        tap = self.pipeline.get_by_name("vtap") if self.pipeline is not None else None
+        tap = self.pipeline.get_by_name("ctap") if self.pipeline is not None else None
         if tap is None:
             retire()
             return
@@ -566,6 +576,9 @@ class VisualPlayer(Source):
             if sink is not None:
                 pipe = self.pipeline
                 sink.connect("new-sample", lambda appsink: self._forward(pipe, appsink))
+            tap = self.pipeline.get_by_name("ctap")
+            if tap is not None:
+                tap.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._mark("clip_last"))
 
     def stop(self) -> None:
         super().stop()
@@ -573,18 +586,46 @@ class VisualPlayer(Source):
         self.asset = self.path = None
 
     def _relay_start(self) -> None:
-        if self._relay is not None:
+        if self._relay is not None or self.relay_failed:
             return
+        # last_video (what the supervisor's stale-picture check reads) is stamped where frames LEAVE the relay, so a
+        # broken relay looks like a lost picture: the supervisor moves the picture to its fallback; sound is untouched.
         self._relay = Gst.parse_launch(
-            f"appsrc name=rsrc is-live=true format=time caps=\"{BUS_VIDEO}\" max-bytes=0 ! "
+            f"appsrc name=rsrc is-live=true format=time caps=\"{BUS_VIDEO}\" max-bytes=0 "
+            f"max-buffers={self.RELAY_QUEUE_BUFFERS} leaky-type=downstream block=false ! identity name=vtap ! "
             f"intervideosink channel=\"{VISUAL_PLAYER}\" sync=false async=false")
         self._relay_src = self._relay.get_by_name("rsrc")
+        self._relay.get_by_name("vtap").get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._mark("last_video"))
+        self._relay_since = time.monotonic()
         self._relay.set_state(Gst.State.PLAYING)
 
-    def _relay_stop(self) -> None:
-        relay, self._relay, self._relay_src, self._feeder = self._relay, None, None, None
+    def _relay_stop(self, keep_feeder: bool = False) -> None:
+        relay, self._relay, self._relay_src = self._relay, None, None
+        if not keep_feeder:
+            self._feeder = None
         if relay is not None:
             relay.set_state(Gst.State.NULL)
+
+    def check_relay(self, now: float) -> str | None:
+        """Called by the supervisor's watchdog. Restarts a relay that has stopped passing frames while its clip is
+        still delivering them, at most RELAY_RETRIES times in RELAY_RETRY_WINDOW_S. Never after a kill or with the
+        visuals off. Returns a message for the operator when it acts or gives up, else None."""
+        if self.stopped or self._relay is None or not self.asset or self.relay_failed:
+            return None
+        clip_ok = self.clip_last and now - self.clip_last < 1.0
+        relay_quiet = now - max(self.last_video, self._relay_since) > self.RELAY_STALE_S
+        if not (clip_ok and relay_quiet):
+            return None
+        self._relay_restarts = [t for t in self._relay_restarts if now - t < self.RELAY_RETRY_WINDOW_S]
+        if len(self._relay_restarts) >= self.RELAY_RETRIES:
+            self.relay_failed = True
+            self._relay_stop()
+            return (f"visual relay failed {self.RELAY_RETRIES} times in {self.RELAY_RETRY_WINDOW_S / 60:.0f} min: "
+                    f"visuals held on the fallback picture; sound unaffected")
+        self._relay_restarts.append(now)
+        self._relay_stop(keep_feeder=True)
+        self._relay_start()
+        return f"visual relay passed no frames for {self.RELAY_STALE_S:g} s: restarted ({len(self._relay_restarts)} of {self.RELAY_RETRIES})"
 
     def _forward(self, pipe, appsink):
         """A clip's frame: passed on if that clip is the one on the picture. The new clip takes over at its first frame;
@@ -1797,22 +1838,25 @@ class Worker:
         """The programme output is broken: exit so the service manager restarts the engine on safe output."""
         if self.fatal is None:
             self.fatal = reason
-            log.critical("%s; exiting so the engine is restarted on the safe slate", reason)
-            self._log_pipeline_states()
-            faulthandler.dump_traceback(file=sys.stderr, all_threads=True)    # where each thread was when it stalled
-            GLib.idle_add(self._loop.quit)
-            # Shutting a stalled pipeline down can block for good (CI, 18-19 Dec: the engine logged this line and never
-            # exited, so nothing restarted it). The service manager can only restart a process that ends: make sure it does.
+            # The emergency exit is armed first: shutting a stalled pipeline down can block for good (CI, 18-19 Dec:
+            # the engine logged its exit and never exited, so nothing restarted it), and so can the diagnostics below.
+            # The service manager can only restart a process that ends. (Marcus, 19 Dec: arm it before anything else.)
             t = threading.Timer(self.FATAL_EXIT_S, self._force_exit)
             t.daemon = True
             t.start()
+            log.critical("%s; exiting so the engine is restarted on the safe slate", reason)
+            GLib.idle_add(self._loop.quit)
+            faulthandler.dump_traceback(file=sys.stderr, all_threads=True)    # where each thread was when it stalled
+            self._log_pipeline_states()       # get_state(0) never waits, but it comes after the timer all the same
 
     FATAL_EXIT_S = 10.0
 
     def _force_exit(self):
-        log.critical("shutdown did not finish within %.0f s; exiting now", self.FATAL_EXIT_S)
-        faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
-        logging.shutdown()
+        # Nothing here may block: no logging (its handlers take locks a stuck thread may hold), one raw write, then exit.
+        try:
+            os.write(2, b"CRITICAL shutdown did not finish within the limit; exiting now\n")
+        except OSError:
+            pass
         os._exit(1)
 
     def _log_pipeline_states(self):
@@ -2432,6 +2476,12 @@ class Worker:
             return False
         t = os.times()
         self._cpu.append((now, t.user + t.system))
+        msg = self.player.check_relay(now)
+        if msg:
+            log.warning("%s", msg)
+            self._alert("visual-relay", True, "visuals", "critical" if self.player.relay_failed else "warning", msg)
+        elif "visual-relay" in self.alerts and not self.player.relay_failed and (not self.player.asset or now - self.player.last_video < 1.0):
+            self._alert("visual-relay", False)
         self._visual_tick()
         if self.delay is not None and self.programme.preview:
             self._preview_ring.append((now, self.programme.preview))
