@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install or update the CLUB66 engine on an Ubuntu 24.04 VM. Run with sudo. Safe to re-run.
-#   sudo bash /opt/club66/platform/infra/gcp/install.sh [branch]
+#   sudo bash /opt/club66/platform/infra/gcp/install.sh [branch | full 40-character commit SHA]
 set -euo pipefail
 BRANCH="${1:-claude/club66-broadcast-platform-npwhhj}"
 REPO="https://github.com/sur-crypto/club66-overlays"
@@ -10,11 +10,15 @@ export DEBIAN_FRONTEND=noninteractive
 #    so package lists and steps always match the code being installed.
 if [ -z "${CLUB66_INSTALL_UPDATED:-}" ]; then
   command -v git >/dev/null || { apt-get update -qq; apt-get install -y -qq --no-install-recommends git ca-certificates; }
-  if [ -d /opt/club66/.git ]; then
-    git -C /opt/club66 fetch -q origin "$BRANCH"
-    git -C /opt/club66 checkout -q -f -B "$BRANCH" FETCH_HEAD
+  [ -d /opt/club66/.git ] || git clone -q --no-checkout "$REPO" /opt/club66
+  git -C /opt/club66 fetch -q origin "$BRANCH"
+  if [[ "$BRANCH" =~ ^[0-9a-f]{40}$ ]]; then
+    # A pinned deploy: check the commit out detached, and stop unless exactly that commit is now in place.
+    # (Before 19 Dec this made a local branch named after the commit.)
+    git -C /opt/club66 checkout -q -f --detach FETCH_HEAD
+    [ "$(git -C /opt/club66 rev-parse HEAD)" = "$BRANCH" ] || { echo "install: checked-out commit is not $BRANCH" >&2; exit 1; }
   else
-    git clone -q --branch "$BRANCH" "$REPO" /opt/club66
+    git -C /opt/club66 checkout -q -f -B "$BRANCH" FETCH_HEAD
   fi
   CLUB66_INSTALL_UPDATED=1 exec bash /opt/club66/platform/infra/gcp/install.sh "$BRANCH"
 fi
