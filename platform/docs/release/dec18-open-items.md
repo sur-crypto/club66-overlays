@@ -96,7 +96,7 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   the red look is chosen.
 - **b2b / multi-artist card layout:** not built. Names come from the running order as entered. Needed on the 18th
   only if a slot has two artists.
-- **Safe-zone and timing sheet** for the graphics package: to write (engineering).
+- **Safe-zone and timing sheet** for the graphics package: done 19 Dec, `docs/design/package/safe-zones-and-timing.md`.
 - **Editable sources:** HTML sources and builders are in the repository; no Figma source.
 - **After the show:** square and vertical social formats, Mixcloud cover templates.
 
@@ -121,7 +121,7 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   - F-06 picture fades;
   - A-10 Continuity page cosmetics.
 - **Ops hygiene:**
-  - `install.sh` deploys detached (no branch named after a commit);
+  - `install.sh` deploys detached (no branch named after a commit): done 19 Dec (0752699);
   - keyless least-privilege engineering access;
   - staff intake: an expiring link for connection settings, and a required note of how rights and consent were
     obtained off-portal.
