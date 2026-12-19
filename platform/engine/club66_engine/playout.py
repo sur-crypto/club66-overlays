@@ -486,10 +486,16 @@ class VisualPlayer(Source):
         self.on_failure = lambda asset, reason: None
         self._errors = 0
 
+    RETIRE_AFTER_FIRST_FRAME_MS = 120   # the new clip has written a few frames before the old one lets go
+    RETIRE_FALLBACK_MS = 3000           # a new clip that never starts: the old one still stops
+
     def play(self, asset: str | None, path: Path | None) -> None:
         if asset == self.asset and self.pipeline is not None:
             return
-        super().stop()
+        # Make before break (19 Dec): stopping the old clip first cleared the shared picture, and the programme showed
+        # black for 4-6 frames until the new clip's first frame. The old clip now keeps running until the new one
+        # has delivered frames, then stops.
+        old, self.pipeline = self.pipeline, None
         self.asset, self.path = asset, path
         self._errors = 0
         if asset and path:
@@ -504,6 +510,42 @@ class VisualPlayer(Source):
             # A clip change is not a lost signal: the new clip gets the usual grace period to
             # deliver its first frame before the watchdog may treat the player as stale.
             self.last_video = time.monotonic()
+            if old is not None:
+                self._retire_when_new_plays(old)
+                return
+        if old is not None:
+            self._retire(old)
+        if not (asset and path):
+            self.stopped = True
+            self.last_video = self.last_audio = 0.0
+            self.thumb = self.pv = None
+
+    @staticmethod
+    def _retire(pipe) -> bool:
+        if pipe is not None:
+            pipe.get_bus().remove_signal_watch()
+            pipe.set_state(Gst.State.NULL)
+        return False
+
+    def _retire_when_new_plays(self, old) -> None:
+        done = {"retired": False}
+
+        def retire():
+            if not done["retired"]:
+                done["retired"] = True
+                self._retire(old)
+            return False
+
+        def first_frame(pad, info):
+            GLib.timeout_add(self.RETIRE_AFTER_FIRST_FRAME_MS, retire)
+            return Gst.PadProbeReturn.REMOVE
+
+        tap = self.pipeline.get_by_name("vtap") if self.pipeline is not None else None
+        if tap is None:
+            retire()
+            return
+        tap.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, first_frame)
+        GLib.timeout_add(self.RETIRE_FALLBACK_MS, retire)
 
     def start(self) -> None:
         if self.asset and self.path:
@@ -516,6 +558,8 @@ class VisualPlayer(Source):
     def _on_message(self, bus, msg):
         if self.stopped:
             return
+        if self.pipeline is None or bus is not self.pipeline.get_bus():
+            return          # the clip being retired: its end or errors no longer concern the player
         if msg.type == Gst.MessageType.ERROR:
             self._errors += 1
             if self._errors >= 3:      # a clip that will not play is taken out, not retried for ever
