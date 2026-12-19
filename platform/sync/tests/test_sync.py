@@ -931,8 +931,8 @@ def test_all_recorded_evening_is_ordinary_programming(lenv):
     assert [g["contribution"] for g in got] == ["exclusive_recorded", "archive_recorded", "exclusive_recorded"]
     rows(pg, "UPDATE event SET publish_state = 'published', approved_at = now(), public_slug = 'rec' RETURNING 1")
     prog = TestClient(client.app).get("/public/v1/events/rec").json()["programme"]["music"]
-    assert [(p_["name"], p_["format"]) for p_ in prog] == [("Starting soon", None), ("Guest A", "Recorded"),
-                                                           ("Guest B", "Archive"), ("Guest C", "Recorded")]   # no "Live" on a station screen
+    assert [(p_["name"], p_["format"]) for p_ in prog] == [("Guest A", "Recorded"), ("Guest B", "Archive"),
+                                                           ("Guest C", "Recorded")]   # station screens are not sets (18 Dec)
     assert "file:" not in str(prog)                                                    # never the input
 
 

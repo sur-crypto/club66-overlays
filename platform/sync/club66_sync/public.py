@@ -128,12 +128,13 @@ def add_public_routes(app, h) -> None:
                          "WHERE s.event_id = %s AND s.status = 'planned' ORDER BY s.starts_at", (ev["id"],)).fetchall()
         lanes = {"music": [], "visual": []}
         for r in rows:
+            if r["source"].startswith("station:"):
+                continue   # station screens (Starting soon, intermissions, the end screen) are not sets (18 Dec)
             lanes[r["lane"]].append({"name": r["name"] or "CLUB66", "starts_at": _iso(r["starts_at"]), "ends_at": _iso(r["ends_at"]),
                                      "started_at": _iso(r["actual_start"]), "link": r["link"],
                                      # How it is delivered, never which input: Live / Recorded / Archive (Venue addendum 06).
-                                     # A station screen (Starting soon, loops) is not a set: no delivery label.
                                      "format": PUBLIC_LABEL[r["contribution"] or infer_contribution(r["source"])]
-                                               if r["lane"] == "music" and not r["source"].startswith("station:") else None})
+                                               if r["lane"] == "music" else None})
         return lanes
 
     def current_state() -> str:
