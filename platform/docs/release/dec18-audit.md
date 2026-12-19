@@ -2118,3 +2118,27 @@ Engineering: Adrian Laurent. Director's decisions in session.
   before (a first build at -37 LUFS would have aired about 8 dB quieter; replaced before air). Restarts while
   private at 00:17Z and 00:34Z: 6df17d7, 30 fps, red, seven sets, next Starting soon. Voiced copy kept at
   `/var/tmp/c66-render/loop-red-with-voice.mp4`. Cori stays on Starting soon (seven-artist line) and the end screen.
+
+## 57. Show night, 18 Dec: what ran and what changed live
+
+- **Timeline:** public 18:30:03 PT (Director's GO recorded 13:40); Starting soon with the seven-artist line; seven sets
+  started on time (19:00, 19:59:30, 21:02, 22:03, 23:01:30, 00:02, 01:07:30), each file played in full, the
+  intermission bed covering each early file end; "Thank you" 02:10:38; recording off 02:20:39, Mixcloud off 02:20:40,
+  Twitch private 02:21:05. No alerts; engine warnings: one stale-video note during the go-public restart (still
+  private). Twitch and Mixcloud connected all night (about 4.4-5.0 Mbit/s).
+- **Live fixes during the show (Director's word each time, no restart):** Up next named "Intermission" once (19:54);
+  the intermission and end slots' titles cleared in the portal at 19:58, so Up next names the next artist (verified
+  20:57, 21:58, 22:56, 23:57). Loops 30 s -> 60 -> 90 -> 120 s. TWO YEARS band twice. Fosfora loops out (murmur, then
+  aurora, drift, genesis). New Envato loops loaded (Club66 Two Year project; certificates to be recorded): night
+  skies, LA skylines, beach waves, light trails, tunnels, red neon arch; each photosafe-checked (under 3 flashes/s;
+  the two LA traffic clips failed at 5.6 and 3.2 and went in only slowed to 0.4x, 2.0 and 1.1), converted to
+  1080p30, loop joins smoothed; new clips weighted double, abstracts single. Blue moon loop out.
+- **Recording:** `programme-20261219-022935.flv` (16,875,007,119 bytes, 7 h 51 min) and its segments file copied to
+  `gs://club66-broadcast-28540-archive/2026-12-18-two-years/` (sizes verified); the server copy kept until deletion is
+  authorized. Per-set cuts (`c66 archive-cut`) pending artist archive permission.
+- **Post-show (Sat 19 Dec, 09:40 PT):** GO retired (`/var/tmp/c66-director-go-2026-12-18`); default look Line;
+  `--assets` removed (the build's own station screens next start); show server stopped (TERMINATED). Portal server runs.
+- **Open:** speaker-feed check margin (CI 2.25 s vs 2 s); card scrim lighter (red look); card length 30 s default;
+  intermission slots written without titles by `fit_timetable.py`; public API to leave out station rows; station
+  loop restarts per take (so Cori can return to the intermission); Booth GPU and transitions; next-clip preload;
+  Envato certificates for tonight's downloads; thaw updates.
