@@ -84,8 +84,8 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   - #1 Smart VJ: active.
   - #3 audience signups and reminders: needs a rebase. Only if the Director wants signups before the 18th.
   - #9 upstream visual evaluation: undecided.
-- **CI speaker test:** intermittent (2.25 s against a 2.0 s room-start limit, twice; one restart hang). Diagnostics
-  in 23f282a. No check relaxed.
+- **CI speaker test:** room-start limit set to 3 s (d0e9731). The restart hang was a real engine bug, fixed 19 Dec
+  (0d8b9cc): output sinks behind the Stop valve waited forever for a first buffer. Awaiting Sophia's review.
 
 ## Design open (on-air checklist, `docs/design/onair-checklist.md`)
 - **D-01 / D-09:** the Director approves one direction across all surfaces, then signs off the deployed design.
