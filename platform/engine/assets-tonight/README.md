@@ -9,5 +9,5 @@ line differs. On the show engine it is served from a copy of the deployed assets
 
 The station loop runs continuously and is not restarted when it comes on air, so in 17-39 s gaps Cori's line could
 start or stop mid-sentence (about 1 in 3 over the night). Director: option 1, the music bed only. Picture identical to
-`assets/loop-red.mp4` (frame difference 0.00); the bed at -37.0 LUFS, so the engine's leveller (+9 dB ceiling on its
-gain) puts it on air at about -28 LUFS, as before. Served as `/var/lib/club66/assets-show/loop-red.mp4`.
+`assets/loop-red.mp4` (frame difference 0.00); the bed at -29.1 LUFS: the engine sets the station loop's gain from the standard
+`loop.mp4` (+1.1 dB, voiced), so the bed airs at about -28 LUFS, as before. Served as `/var/lib/club66/assets-show/loop-red.mp4`.
