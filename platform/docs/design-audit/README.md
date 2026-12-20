@@ -76,3 +76,8 @@ focus not shown 0; console errors 0; no sideways scroll or 200% reflow failure; 
 Final for the development batch (after the final review's fixes): 66 captures; axe 0; text under 12 px 6 (Event
 Studio's miniature preview); targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst
 layout shift 0.023. The last 13 captures were re-taken after the time-format fix and merged in; no stale screenshots.
+
+Round 2 (automation, conditional tabs, phone round): 66 captures; axe 0; text under 12 px 3 (Event Studio's miniature
+preview); targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift
+0.023. Folded sections and tab panels start folded from the first frame (the page head marks phones before drawing),
+which removed a 0.358 jump on Event Studio and 0.038 on the signup detail found in this run.

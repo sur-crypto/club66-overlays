@@ -172,6 +172,8 @@
                              text-decoration:none; white-space:nowrap; }
   .dtabs button[aria-selected="true"], .atabs a[aria-current] { color:var(--text-main); border-bottom-color:var(--text-main); }
   .dtabs .n { font-family:var(--font-mono); font-size:12px; color:var(--text-date); }
+  html.js .detail > [data-tab]:not(.tab-on) { display:none; }   /* tab panels start hidden: no jump when the tabs are built */
+  .dtabs:empty { min-height:45px; } html:not(.js) .dtabs:empty { display:none; }
   .date-echo { display:block; min-height:1.4em; margin-top:4px; font-family:var(--font-mono); font-size:13px; color:var(--text-dim); }
   .lead-local { display:flex; flex-direction:column; } .lead-local > .local { order:-1; font-size:15px; margin:0 0 2px; }
   .lead-local > .local + .pt, .lead-local .pt { color:var(--text-dim); font-size:14px; }
@@ -392,6 +394,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 </script>
 {% block head %}{% endblock %}
+<script>document.documentElement.classList.add('js');if(window.matchMedia&&matchMedia('(max-width:640px)').matches)document.documentElement.classList.add('fold-phone')</script>
 </head>
 <body>
 <div class="wrap {% block wrapclass %}{% endblock %}">
@@ -477,7 +480,7 @@ document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('.detail').forEach(function (d) {
     var panels = [].slice.call(d.querySelectorAll(':scope > [data-tab]'));
     if (!panels.length) return;
-    var head = d.querySelector(':scope > header'), bar = document.createElement('div');
+    var head = d.querySelector(':scope > header'), bar = d.querySelector(':scope > .dtabs') || document.createElement('div');
     bar.className = 'dtabs'; bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Signup sections');
     var overview = [].slice.call(d.children).filter(function (el) {
       return el !== head && !el.hasAttribute('data-tab') && !el.matches('.back, .notice, .dtabs') && el.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_PRECEDING;
@@ -491,14 +494,15 @@ document.addEventListener('DOMContentLoaded', function () {
       bar.appendChild(b); return b;
     });
     function show(i) {
-      tabs.forEach(function (t, j) { t[1].forEach(function (el) { el.hidden = j !== i; }); buttons[j].setAttribute('aria-selected', j === i ? 'true' : 'false'); buttons[j].tabIndex = j === i ? 0 : -1; });
+      tabs.forEach(function (t, j) { t[1].forEach(function (el) { if (el.hasAttribute('data-tab')) el.classList.toggle('tab-on', j === i); else el.hidden = j !== i; });
+        buttons[j].setAttribute('aria-selected', j === i ? 'true' : 'false'); buttons[j].tabIndex = j === i ? 0 : -1; });
     }
     bar.addEventListener('keydown', function (e) {
       var i = buttons.indexOf(document.activeElement); if (i < 0) return;
       var k = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null; if (k === null) return;
       k = (k + buttons.length) % buttons.length; show(k); buttons[k].focus(); e.preventDefault();
     });
-    head.after(bar);
+    if (!bar.parentNode) head.after(bar);
     var want = 0, h = location.hash.slice(1);
     tabs.forEach(function (t, i) { t[1].forEach(function (el) { if (h && (el.id === h || el.querySelector('#' + CSS.escape(h)))) want = i; }); });
     show(want);

@@ -260,6 +260,7 @@
           {% if r.social_link %} · <a href="{{ r.social_link }}" rel="noopener noreferrer" target="_blank">profile<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>{% endif %}</p></div>
       <span class="status s-{{ r.status }}"><span class="dot"></span>{{ STATUS[r.status] }}</span>
     </header>
+    <div class="dtabs" role="tablist" aria-label="Signup sections"></div>{# filled by the page script; its place is kept from the first frame #}
 
     <form class="own" method="post" action="/staff/registrations/{{ r.id }}/owner">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/staff{{ back }}">

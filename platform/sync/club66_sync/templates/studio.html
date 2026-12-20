@@ -33,6 +33,8 @@
   @media (max-width:640px) {
     .cols { gap:0; } .cols > section, .regpanel { margin:0; padding:0; border:0; }
     .jump { display:none; }   /* the folded list is the section list on a phone */
+    /* Folded from the first frame (the head marks phones before anything is drawn): no jump on load. */
+    html.fold-phone .js-fold > :not(h2):not(.fold-open) { display:none; }
     h2:has(> .fold) { margin:0; border-top:1px solid var(--line); }   /* folded sections: a tight list, not 90 px gaps */
     h2:has(> .fold[aria-expanded="true"]) { margin-bottom:8px; }
   }
@@ -65,7 +67,7 @@
    leaving with something unsaved (re-score 4, 20 Dec). #}
 <nav class="jump" aria-label="Event Studio sections"><a href="#details">Details</a><a href="#flyer-h">Flyer</a><a href="#poster-h">Poster</a><a href="#onair">On air</a><a href="#graphics-h">Graphics</a><a href="#registration">Signup</a><a href="#history">History</a></nav>
 <div class="cols">
-<section id="details">
+<section id="details" class="js-fold">
   <h2>Event details</h2>
   <form method="post" action="/staff/events/{{ ev.slug }}" class="card">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
@@ -126,7 +128,7 @@
   </div>
 </section>
 
-<section id="onair">
+<section id="onair" class="js-fold">
   <h2>On-air preview</h2>
   {% set pv = preview or {'label': default_spec.card_label, 'sub': 'Club66 · ' ~ (ev.series or 'Sessions') ~ ' · club66.tv', 'accent': accents.ink, 'intermission': default_spec.intermission} %}
   <div class="frame" aria-label="Preview of the artist card over the programme">
@@ -183,7 +185,7 @@
 </section>
 </div>
 
-<section id="registration" class="regpanel" aria-labelledby="reg-h">
+<section id="registration" class="regpanel js-fold" aria-labelledby="reg-h">
   <h2 id="reg-h">Signup</h2>
   {% set listed = ev.registration_state == 'open' and ev.reply_by > now and ev.starts_at > now %}
   <p class="small">{% if listed %}Listed on <a href="/join" target="_blank" rel="noopener">sync.club66.tv/join<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> and taking signups at
@@ -216,8 +218,10 @@
   </div>{% endif %}
 </section>
 
+<section class="js-fold">
 <h2 id="history">History</h2>
 <ol class="hist">{% for h in ev.history | reverse %}<li><span class="tnum">{{ h.at | iso_pt }}</span> · {{ h.by.split('@')[0] }} · {{ h.what }}</li>{% else %}<li class="small">No changes recorded yet.</li>{% endfor %}</ol>
+</section>
 
 <script>
   // The preview card's name shrinks until it fits, as the engine's card does (it does not cut names short).
@@ -238,7 +242,7 @@
       while (n && n.tagName !== 'H2' && !n.querySelector('h2')) { parts.push(n); n = n.nextElementSibling; }
       var b = document.createElement('button'); b.type = 'button'; b.className = 'fold'; b.setAttribute('aria-expanded', 'false');
       b.textContent = h.textContent; h.textContent = ''; h.appendChild(b);
-      var f = { h: h, b: b, parts: parts, set: function (open) { parts.forEach(function (el) { el.hidden = !open; }); b.setAttribute('aria-expanded', open ? 'true' : 'false'); } };
+      var f = { h: h, b: b, parts: parts, set: function (open) { parts.forEach(function (el) { el.classList.toggle('fold-open', open); }); b.setAttribute('aria-expanded', open ? 'true' : 'false'); } };
       b.addEventListener('click', function () { f.set(b.getAttribute('aria-expanded') !== 'true'); });
       return f;
     });
