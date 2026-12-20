@@ -9,16 +9,20 @@
   .sn-head { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:baseline; margin:0 0 8px; color:var(--ink-2); }
   .sn-head strong { font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); }
   .sn-head a { display:inline-block; min-height:24px; padding:2px 0; }   /* 24 px targets */
+  .sn-now { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 24px; margin:18px 0 0; padding:14px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .sn-now .big { font-family:var(--font-mono); font-size:32px; line-height:1; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:.02em; }
+  .sn-now .nx { font-size:14px; color:var(--ink-2); } .sn-now .nx b { font-weight:400; color:var(--ink); }
   .sn-clock { font-family:var(--font-mono); font-variant-numeric:tabular-nums; color:var(--ink); }
   .sn-engine.ok { color:var(--green); } .sn-engine.off { color:var(--ink-3); } .sn-engine.stopped { color:var(--amber); }
   .lanes { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:32px; margin-top:26px; }
   @media (max-width:1000px) { .lanes { grid-template-columns:1fr; } }
   .rundown { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
-  .rundown > li { display:grid; grid-template-columns:9.5em minmax(0, 1fr); gap:4px 16px; padding:12px 4px; border-bottom:1px solid var(--line); }
+  .rundown > li { display:grid; grid-template-columns:9.5em minmax(0, 1fr); gap:4px 16px; padding:12px 4px 12px 12px; border-bottom:1px solid var(--line);
+                  border-left:2px solid transparent; }   /* every row the same box, so the columns line up (final review) */
   @media (max-width:560px) { .rundown > li { grid-template-columns:1fr; } }
   .rundown > li.ended { opacity:.55; }
-  .rundown > li.now { border-left:2px solid var(--ink); padding-left:12px; background:#101010; }
-  .rundown > li.next { border-left:2px solid var(--line-2); padding-left:12px; }
+  .rundown > li.now { border-left-color:var(--ink); background:#101010; }
+  .rundown > li.next { border-left-color:var(--line-2); }
   .rundown .sn-when { font-family:var(--font-mono); font-size:14px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
   .rundown .tag { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); margin-top:2px; }
   .rundown li.now .tag { color:var(--ink); }
@@ -42,9 +46,13 @@
 <p>No show yet. <a href="/staff/programme">Programme</a> makes one.</p>
 {% else %}
 <p class="sn-head"><strong>{{ ev.title }}</strong> <span>{{ ev.starts_at | pt }}</span>
-  <span>Now <span class="sn-clock" id="sn-clock">{{ now | pt_time }}</span> Pacific</span>
   <span class="sn-engine {{ ('stopped' if t.on_air and t.on_air.stopped else 'ok') if t else 'off' }}" id="sn-engine">{{ ('Output stopped' if t.on_air and t.on_air.stopped else 'Engine reporting') if t else 'Engine not reporting' }}</span>
   <a href="/staff/resources#master-control">Master Control</a> <a href="/staff/emergency">Emergency page</a></p>
+<div class="sn-now" aria-label="Clock and next changes">
+  <span><span class="big" id="sn-clock">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>
+  {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}{% set nx = rows | selectattr('slot.lane', 'equalto', lane) | selectattr('next') | first %}
+  <span class="nx" data-next="{{ nx.slot.starts_at | iso if nx else '' }}">{{ title }} next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% else %}nothing{% endif %}</span>{% endfor %}
+</div>
 {% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/show?event={{ e.slug }}">{{ e.starts_at | day_pt }} · {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 
 {% set cue_label = {'connect': 'Connect', 'soundcheck': 'Soundcheck', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
@@ -88,7 +96,15 @@
   // Connection and cue state every 3 seconds, and the clock; the rundown itself only changes on Programme.
   (function () {
     var ev = {{ ev.slug | tojson }}, clock = document.getElementById('sn-clock'), eng = document.getElementById('sn-engine');
-    function tick() { try { clock.textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }); } catch (e) {} }
+    function tick() {
+      try { clock.textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }); } catch (e) {}
+      document.querySelectorAll('[data-next]').forEach(function (n) {           // "in 1 h 05 min", "in 4 min", "in 40 s"
+        var at = n.getAttribute('data-next'), out = n.querySelector('.in'); if (!at || !out) return;
+        var s = Math.round((new Date(at) - new Date()) / 1000);
+        out.textContent = s <= 0 ? '(due now)' : s < 120 ? '(in ' + s + ' s)' : s < 7200 ? '(in ' + Math.round(s / 60) + ' min)'
+          : '(in ' + Math.floor(s / 3600) + ' h ' + String(Math.round((s % 3600) / 60)).padStart(2, '0') + ' min)';
+      });
+    }
     async function poll() {
       var s; try { s = await (await fetch('/staff/show/state.json?event=' + encodeURIComponent(ev), { cache: 'no-store' })).json(); } catch (e) { return; }
       eng.textContent = s.engine ? (s.stopped ? 'Output stopped' : 'Engine reporting') : 'Engine not reporting';
@@ -100,7 +116,7 @@
         if (c && a.cue) c.textContent = c.textContent.split(' · ')[0] + (a.cue.acked ? ' · acknowledged' : (a.cue.needs_ack ? ' · waiting for them' : ''));
       });
     }
-    tick(); setInterval(tick, 15000); setInterval(poll, 3000);
+    tick(); setInterval(tick, 1000); setInterval(poll, 3000);
   })();
 </script>
 {% endif %}

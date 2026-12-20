@@ -7,6 +7,7 @@
   .gr .v { color:var(--ink); text-align:right; }
   .gr .ok { color:var(--green); } .gr .warn { color:var(--amber); } .gr .bad { color:var(--red); }
   .mcap { margin:0 0 4px; }
+  .gr-who { color:var(--text-main); margin:0; } .gr-when { margin:4px 0 0; }
   .gr-closed { color:var(--text-main); font-size:15px; margin:14px 0 0; } .gr-closed .local:not(:empty) { display:block; margin-top:2px; }
   .meter { height:8px; background:#111; border:1px solid var(--line); margin:4px 0 6px; position:relative; overflow:hidden; }
   .meter i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--green) 0 70%, var(--amber) 85%, var(--red) 97%); background-size:var(--w, 300px) 100%; transition:width .2s; }
@@ -20,7 +21,10 @@
 {% block body %}
 <span class="label">{{ reg.title }}</span>
 <h1>Green room</h1>
-<p>{{ reg.stage_name }}{% if slots %}{% for s in slots %} · {{ 'your visuals' if s.lane == 'visual' else 'your set' }} {{ pt_span(s.starts_at, s.ends_at) }}<span class="local" data-utc="{{ s.starts_at | iso }}" data-utc-end="{{ s.ends_at | iso }}"></span>{% endfor %}{% elif reg.slot_starts_at %} · your {{ 'slot' if vj else 'set' }} {{ reg.slot_starts_at | pt }}<span class="local" data-utc="{{ reg.slot_starts_at | iso }}"></span>{% endif %}</p>
+<p class="gr-who">{{ reg.stage_name }}</p>
+{# Own time first, Pacific beneath, as on Your page (final review: the order flipped between pages). #}
+{% if slots %}{% for s in slots %}<p class="gr-when lead-local"><span class="pt">{{ 'Your visuals' if s.lane == 'visual' else 'Your set' }}: {{ pt_span(s.starts_at, s.ends_at) }}</span><span class="local" data-utc="{{ s.starts_at | iso }}" data-utc-end="{{ s.ends_at | iso }}"></span></p>{% endfor %}
+{% elif reg.slot_starts_at %}<p class="gr-when lead-local"><span class="pt">Your {{ 'slot' if vj else 'set' }}: {{ reg.slot_starts_at | pt }}</span><span class="local" data-utc="{{ reg.slot_starts_at | iso }}"></span></p>{% endif %}
 {% if vj %}<p class="small">You're on visuals: we carry the picture you send and the music comes from the artist on air. Any sound in your stream is dropped.</p>{% endif %}
 
 <div id="cue" class="cue" hidden>

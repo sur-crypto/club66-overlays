@@ -46,7 +46,7 @@
   {% set sl = slots.get(r.id) %}
   {% if r.status == 'confirmed' and sl %}
   <p class="me-when lead-local"><span class="pt">{{ 'Your visuals' if r.format in vj_formats else 'Your set' }}: {{ pt_span(sl.starts_at, sl.ends_at) }}</span><span class="local" data-utc="{{ sl.starts_at | iso }}" data-utc-end="{{ sl.ends_at | iso }}"></span></p>
-  {% if with_whom.get(r.id) %}<p class="small me-with">Music in your slot: {% for m in with_whom[r.id] %}{% set f = [m.starts_at, sl.starts_at] | max %}{% set t = [m.ends_at, sl.ends_at] | min %}{{ m.name }} {{ pt_times(f, t) }}{% if m.ends_at > sl.ends_at %} (their set goes on to {{ m.ends_at | pt_time }}){% endif %}{% if m.starts_at < sl.starts_at %} (their set started at {{ m.starts_at | pt_time }}){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
+  {% if with_whom.get(r.id) %}<p class="small me-with">Music in your slot (Pacific): {% for m in with_whom[r.id] %}{% set f = [m.starts_at, sl.starts_at] | max %}{% set t = [m.ends_at, sl.ends_at] | min %}{{ m.name }} {{ pt_times(f, t) }}{% if m.ends_at > sl.ends_at %} (their set goes on to {{ m.ends_at | pt_time }}){% endif %}{% if m.starts_at < sl.starts_at %} (their set started at {{ m.starts_at | pt_time }}){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
   {% elif r.status == 'confirmed' and r.slot_starts_at %}
   <p class="me-when lead-local"><span class="pt">{{ 'Your visuals' if r.format in vj_formats else 'Your set' }}: {{ r.slot_starts_at | pt }}</span><span class="local" data-utc="{{ r.slot_starts_at | iso }}"></span></p>
   {% else %}

@@ -2612,7 +2612,7 @@ def test_vj_home_names_the_music_they_play_with(lenv):
     from datetime import timedelta as td
     line = page.split('class="small me-with">')[1].split("</p>")[0]
     # Only the part of each set inside the VJ's 90 minutes, and a set that goes on afterwards says so (re-score 4).
-    assert line.startswith("Music in your slot: Guest A " + pt_times(t0, t0 + td(minutes=60)))
+    assert line.startswith("Music in your slot (Pacific): Guest A " + pt_times(t0, t0 + td(minutes=60)))
     assert "Guest B " + pt_times(t0 + td(minutes=60), t0 + td(minutes=90)) + " (their set goes on to" in line
     assert "Later" not in line and "whole slot" not in page
 

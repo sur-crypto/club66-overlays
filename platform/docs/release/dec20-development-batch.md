@@ -1,0 +1,97 @@
+# Development batch, 20 December 2026: portal UX, photosensitivity, privacy
+
+Engineering: Adrian Laurent. Branch `claude/club66-broadcast-platform-npwhhj`; club66.tv changes as patches in
+`docs/club66tv-dev/` (not pushed to the club66tv repository, so nothing can deploy). **Development only: nothing here
+is deployed or published.** The Director's instruction (20 Dec): "Keep all changes in development. No publication to
+club66.tv."
+
+## What is in it
+
+| Area | Change | Commits |
+|---|---|---|
+| club66.tv | Terms 03A, the reviewed final text; a warning before the live picture (CONTINUE / AUDIO ONLY / MORE INFO), no Twitch script or picture until a choice; audio-only mode (picture covered, Twitch audio rendition, animations and transitions off, chat and archive video hidden, one tap to sound); reduced motion respected; the loader no longer flickers 10 times a second | patches 0002, 0004 |
+| club66.tv | Privacy notice draft matching the portal (01, 02, new 02B, 04, 05) | patch 0003 |
+| Portal: staff | Show night (both lanes, now and next with countdowns, live status every 3 s, cues only in the artist's window, refused on the server outside it); Event Studio section bar and unsaved-changes guard; programme end time; checked milestones say how they got their status; one filter component; dates echoed in one format; engine names in words; page names match the menu; phone strips keep the chosen item in view and fade only real edges | cac0c88, a17f780, final fixes |
+| Portal: artists | Own time first with the whole range; green room leads with when it opens, status panel when open, meter only with signal; one filled main button per page; signup optional fields grouped; approved file shows one verdict; readiness checklist; VJ sees the music in their slot | f00771e, 0df7547, c0cb0bd |
+| Privacy in code | Deletion on request (`python3 -m club66_sync.forget --email … [--apply]`); housekeeping (old sign-in links and sessions, idle rate-limit keys); access log without secrets; 30-day journal (server setup); whole-broadcast recording rule (off unless set); the green-room sentence follows the setting | 5612ba9, 5e7ba8c |
+
+Tests: portal 115 pass; engine and tools 250 pass. club66.tv: browser checks with the station and Twitch stubbed
+(`docs/club66tv-dev/shots/`), all passing.
+
+## Independent scores (new reviewer each time; screenshots and code only)
+
+| Review | Artist portal | Staff pages |
+|---|---|---|
+| Before the UX work | 57 | 47 |
+| Re-score 2 | 76 | 58 |
+| Re-score 3 | 72.5 | 58.5 |
+| Re-score 4 | 70 | 60 |
+| Final (this batch) | 73 | 63 |
+
+Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
+so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
+are not re-scored.
+
+## Fixed after the final review
+
+Audit record contradicted the Show night fix (report numbers now from the re-run; stale screenshots removed); Show
+night rows aligned, a large clock and each lane's next change with a countdown; one set of verbs for tests and
+soundchecks; the next-step button says where it goes; Event Studio's preview shrinks long names to fit as the engine
+does; phone strips fade only an edge with more beyond it; the signup deadline says "end of day Pacific"; own-time
+ranges share AM/PM and never break inside a time; the VJ music line names its zone; the green room puts own time first.
+club66.tv: one tap to sound, early presses not lost, focus to the warning on SHOW VIDEO, 12 px and 44 px buttons,
+new-tab mark, honest audio-only wording, no autoplay under reduced motion.
+
+## Outstanding (not done)
+
+1. No human usability sessions, screen reader, WebKit or Firefox runs.
+2. Programme has no live states: no now-line, conflict, absent or extended marks; editing is in the list below the
+   timeline (design audit finding 3). Master Control has no programme clock (finding 1).
+3. Owner and status fields on Tracker and Signups save by reloading the page (focus is lost; WCAG 3.2.2 risk).
+4. Event Studio is still one long page with separate saves (now with a section bar and an unsaved-changes guard).
+5. Two places edit the running order (Signups and Programme) and two make the next show (Event Studio and Programme).
+6. Tracker and Event Studio are very long on phones.
+7. Audit captures are resting states: no form errors, saved notices, upload in progress, connected or on-air green
+   room, More menu or Find palette.
+8. Brand tokens: the warm off-white ink in `base.html` is overridden by pure white; one should go (Director's call).
+9. club66.tv countdown assumes "last Saturday, 4 PM Pacific"; the portal's cadence is "second-to-last Friday, 7 PM";
+   the station API's next event overrides it when published.
+10. club66.tv logo renders clipped in the test browser on `main` too: check on the live site.
+11. Audio-only relies on Twitch offering an audio-only rendition; checked with a stub, not against Twitch itself.
+12. Retention for signups and files of past shows is not set (kept until deletion is asked for).
+13. Deletion on request is a command-line tool, not a staff page.
+
+## Before release: legal review
+
+1. **Terms 03A / PHOTOSENSITIVITY**: the reviewed final text (patch 0002).
+2. **The pre-playback warning wording** ("This transmission may contain flashing lights, strobe effects and rapidly
+   changing visual patterns.") and the audio-only panel ("The picture is hidden and animations are off.").
+3. **Privacy notice draft** (patch 0003): 01 what the artist portal collects; 02 storage in the United States
+   (Oregon) — a transfer question for European artists; 30-day server log; 02B the whole-broadcast recording kept up
+   to 30 days; 04 the service providers named; 05 a reply within one month, Mixcloud removal included.
+4. **The signup line** "By signing up you accept the CLUB66 terms. Privacy says what we keep and why." (sign-in-wrap
+   wording; there is no tick box).
+5. **A VJ's name and email entered by someone else** (the musician), and the invitation email to them.
+6. **The audience list imported from club66.tv forms** as confirmed, without a new confirmation email.
+7. **Staff alert emails** carry an artist's email, city and VJ details through the email provider (Resend):
+   keep, or send a link only.
+8. **Twitch and Mixcloud Live may keep their own recording** of the stream ("store past broadcasts"): outside the
+   30-day rule; check the settings and say so in 02B if they stay on.
+
+## Before release: the Director's approval
+
+1. **Merge and deploy club66.tv** patches 0002–0004 (after legal sign-off). Patch 0001 is superseded by 0002's text.
+2. **Switch on the recording rule** (`ARCHIVE_PROGRAMME_DAYS=30` when running `infra/gcp/bootstrap.sh`, and
+   `SYNC_ARCHIVE_PROGRAMME_DAYS=30` for the portal). It deletes whole-broadcast recordings and their segment logs 30
+   days after upload, including TWO YEARS' if the archive was on (about 18 January). Without it, privacy 02B is untrue
+   and the green room says the recording is kept.
+3. **Deploy the portal** at a pinned commit, with the usual checks. It includes the access-log redaction,
+   housekeeping (it deletes sign-in links and sessions older than 30 days on its first run), Show night and every page
+   change above.
+4. **Apply the 30-day journal limit** on the portal server (in `infra/gcp/sync/bootstrap-sync.sh`; on the existing
+   server it needs to be run there once). It deletes journal entries older than 30 days.
+5. **Who may run deletion on request** (`club66_sync.forget`), and how a request reaches them.
+6. **Design choices made under "do everything"** that change the look or the habit: the artist's own time first
+   with Pacific second; one filled button for a page's main action (club66.tv's buttons are all outlined); signup's
+   optional fields behind "More about you"; Show night in the staff menu (for directors, Publishing moves to More).
+7. **Retention for past shows' signups and files** (none is set).

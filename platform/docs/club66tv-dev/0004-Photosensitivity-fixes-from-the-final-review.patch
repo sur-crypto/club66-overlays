@@ -1,0 +1,155 @@
+From 034477dabb1cb3b09f2906746988a3518c6b191b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 20:18:33 +0000
+Subject: [PATCH] Photosensitivity: fixes from the final review
+
+- AUDIO ONLY starts the sound with the same tap; LISTEN and AUDIO ONLY wait for
+  the player to be ready instead of doing nothing when pressed early.
+- SHOW VIDEO puts focus on CONTINUE in the warning.
+- MORE INFO shows the new-tab mark and says "(opens in a new tab)".
+- Warning buttons 12 px text, 44 px tall on every screen; the AUDIO ONLY and
+  CHAT switches 12 px.
+- Audio-only panel says what it does: "The picture is hidden and animations
+  are off."
+- Archive videos do not autoplay for people who ask for reduced motion either;
+  they get controls and the poster.
+
+Chromium with stubs: all earlier checks pass; one tap to sound with a slow
+player (1.5 s); focus on CONTINUE; reduced motion gives controls, no autoplay.
+
+Development only: not pushed, not deployed.
+
+Engineering: Adrian Laurent
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Jp7RiXS15k7pGdfbSjqBdY
+---
+ index.html |  4 ++--
+ script.js  | 21 +++++++++++++++------
+ style.css  |  7 ++++---
+ 3 files changed, 21 insertions(+), 11 deletions(-)
+
+diff --git a/index.html b/index.html
+index 846f215..91ce10b 100644
+--- a/index.html
++++ b/index.html
+@@ -198,12 +198,12 @@
+           <div class="c66-pw" id="c66Warn" role="group" aria-labelledby="c66WarnH" hidden>
+             <p class="c66-pw__h" id="c66WarnH">PHOTOSENSITIVITY WARNING</p>
+             <p class="c66-pw__t">This transmission may contain flashing lights, strobe effects and rapidly changing visual patterns.</p>
+-            <div class="c66-pw__a"><button type="button" id="c66WarnGo">CONTINUE</button><button type="button" id="c66WarnAudio">AUDIO ONLY</button><a href="terms.html#photosensitivity" target="_blank" rel="noopener">MORE INFO</a></div>
++            <div class="c66-pw__a"><button type="button" id="c66WarnGo">CONTINUE</button><button type="button" id="c66WarnAudio">AUDIO ONLY</button><a href="terms.html#photosensitivity" target="_blank" rel="noopener">MORE INFO<svg aria-hidden="true" focusable="false" width="0.85em" height="0.85em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-0.04em;margin-left:4px"><path d="M3 13 13 3M5 3h8v8"/></svg><span class="c66-vh"> (opens in a new tab)</span></a></div>
+           </div>
+           <!-- Audio only: the whole programme without the picture; nothing on the page moves. -->
+           <div class="c66-pw c66-pw--audio" id="c66AudioCover" role="group" aria-labelledby="c66AudioH" hidden>
+             <p class="c66-pw__h" id="c66AudioH">AUDIO ONLY</p>
+-            <p class="c66-pw__t">The picture is hidden and nothing on this page moves.</p>
++            <p class="c66-pw__t">The picture is hidden and animations are off.</p>
+             <div class="c66-pw__a"><button type="button" id="c66AudioListen">LISTEN</button><button type="button" id="c66AudioShow">SHOW VIDEO</button></div>
+           </div>
+         </div>
+diff --git a/script.js b/script.js
+index 1f6548e..d16288d 100644
+--- a/script.js
++++ b/script.js
+@@ -377,8 +377,10 @@ function c66InitBroadcast() {
+     audioBtn?.setAttribute('aria-pressed', audioOnly() ? 'true' : 'false');
+     if (audioBtn) audioBtn.hidden = !stageOn;
+   }
++  let twitchReady = false, pendingUnmute = false;
+   function unmuteLive() {
+     if (!twitchPlayer || !c66EmbedsAllowed()) return false;
++    if (!twitchReady) { pendingUnmute = true; return true; }      // as soon as the player is ready
+     const player = twitchPlayer.getPlayer();
+     if (!player) return false;
+     emitLive(); liveAudio = true; player.setMuted(false); player.setVolume(0.8); player.play(); unmuteBtn?.classList.add('hidden');
+@@ -387,9 +389,13 @@ function c66InitBroadcast() {
+   document.getElementById('c66WarnGo')?.addEventListener('click', () => {
+     store('session', 'c66-pw', '1'); setAudioOnly(false); tryInitTwitch();
+   });
+-  document.getElementById('c66WarnAudio')?.addEventListener('click', () => { setAudioOnly(true); tryInitTwitch(); });
+-  document.getElementById('c66AudioListen')?.addEventListener('click', () => { if (!unmuteLive()) tryInitTwitch(); });
+-  document.getElementById('c66AudioShow')?.addEventListener('click', () => { setAudioOnly(false); if (pictureAllowed()) tryInitTwitch(); });
++  // AUDIO ONLY starts the sound too: one tap to listen (final review: it took two, and LISTEN could do nothing).
++  document.getElementById('c66WarnAudio')?.addEventListener('click', () => { setAudioOnly(true); pendingUnmute = true; tryInitTwitch(); unmuteLive(); });
++  document.getElementById('c66AudioListen')?.addEventListener('click', () => { pendingUnmute = true; tryInitTwitch(); unmuteLive(); });
++  document.getElementById('c66AudioShow')?.addEventListener('click', () => {
++    setAudioOnly(false);
++    if (pictureAllowed()) tryInitTwitch(); else document.getElementById('c66WarnGo')?.focus();   // the warning, with focus on it
++  });
+   audioBtn?.addEventListener('click', () => setAudioOnly(!audioOnly()));
+   const stageAllowed = () => verifiedState === 'live' || verifiedState === 'interrupted' || (stageEstablished && ['starting','unknown',null].includes(verifiedState));
+ 
+@@ -410,7 +416,9 @@ function c66InitBroadcast() {
+     twitchPlayer.addEventListener(Twitch.Embed.VIDEO_READY, () => {
+       if (twitchPlayer !== currentPlayer || !c66EmbedsAllowed()) return;
+       unmuteBtn?.removeAttribute('disabled');
++      twitchReady = true;
+       if (audioOnly()) preferAudioRendition();
++      if (pendingUnmute) { pendingUnmute = false; unmuteLive(); }
+     });
+     twitchPlayer.addEventListener(Twitch.Player.ONLINE, () => {
+       if (twitchPlayer !== currentPlayer || popup.hidden || !c66EmbedsAllowed()) return;
+@@ -543,7 +551,7 @@ function c66InitBroadcast() {
+   function teardownTwitch() {
+     try { twitchPlayer?.getPlayer()?.pause(); } catch {}
+     twitchContainer?.replaceChildren(); chat?.replaceChildren();
+-    twitchPlayer = null; liveAudio = false; unmuteBtn?.classList.remove('hidden');
++    twitchPlayer = null; liveAudio = false; twitchReady = false; unmuteBtn?.classList.remove('hidden');
+     unmuteBtn?.setAttribute('disabled','');
+   }
+   window.addEventListener('c66:consent', () => {
+@@ -1775,15 +1783,16 @@ function getEmbed(item, sync) {
+   
+   if (item.type === 'VIDEO') {
+     const still = document.documentElement.classList.contains('c66-audio-only');
++    const calm = still || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+     return `<div class="visual-embed">
+       <video 
+         src="${esc(safeUrl(item.videoUrl))}" 
+         poster="${esc(safeUrl(item.cover))}" 
+         playsinline 
+-        ${still ? '' : 'autoplay'} 
++        ${calm ? 'controls' : 'autoplay'} 
+         muted 
+         loop 
+-        preload="${still ? 'none' : 'auto'}"
++        preload="${calm ? 'none' : 'auto'}"
+         style="width:100%; background:#000; outline:none;"> 
+       </video>
+       <img class="c66-still" src="${esc(safeUrl(item.cover))}" alt="Still from the video (audio only: video hidden)" loading="lazy">
+diff --git a/style.css b/style.css
+index 31e14a0..4ca85f7 100644
+--- a/style.css
++++ b/style.css
+@@ -3103,17 +3103,18 @@ body.track-detail-open #frameSub { font:400 var(--station-meta-size)/1.35 var(--
+ .c66-pw > :first-child { margin-top: auto; } .c66-pw > :last-child { margin-bottom: auto; }   /* centred, never clipped on a short stage */
+ .c66-pw[hidden] { display: none; }
+ .c66-pw__h { font: 12px/1.4 var(--font-mono, monospace); letter-spacing: 3px; text-transform: uppercase; margin: 0; }
++.c66-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+ .c66-pw__t { max-width: 34em; font-size: 14px; line-height: 1.5; margin: 0; color: var(--text-main); text-transform: none; letter-spacing: normal; }
+ .c66-pw__a { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+ .c66-pw__a button, .c66-pw__a a {
+   display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; cursor: pointer;
+-  font: 11px/1 var(--font-mono, monospace); letter-spacing: 2px; text-transform: uppercase; text-decoration: none;
++  font: 12px/1 var(--font-mono, monospace); letter-spacing: 2px; text-transform: uppercase; text-decoration: none;
+   color: var(--text-main); background: transparent; border: 1px solid var(--text-main); border-radius: 0;
+ }
+ .c66-pw__a button:hover, .c66-pw__a a:hover { background: var(--text-main); color: var(--modal-inner, #000); }
+ .c66-pw__a button:focus-visible, .c66-pw__a a:focus-visible { outline: 2px solid var(--text-main); outline-offset: 3px; }
+ .c66-pw__a a { border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
+-#c66-live #c66AudioOnly { font-size: 10px; letter-spacing: 1px; }   /* as CHAT beside it */
++#c66-live #c66AudioOnly, #c66-live #c66LiveTheater { font-size: 12px; letter-spacing: 1px; min-height: 32px; }   /* readable safety control; CHAT matches it */
+ #c66-live #c66AudioOnly[aria-pressed="true"] { background: var(--text-main); color: var(--modal-inner, #000); }
+ 
+ /* Audio only stops every moving visual on the page: animations and transitions everywhere, the grain, the archive's
+@@ -3140,5 +3141,5 @@ html.c66-audio-only .c66-video-hidden {
+   .c66-pw__h { font-size: 11px; letter-spacing: 2px; }
+   .c66-pw__t { font-size: 13px; line-height: 1.4; }
+   .c66-pw__a { gap: 6px; margin-top: 2px; }
+-  .c66-pw__a button, .c66-pw__a a { min-height: 40px; padding: 0 10px; font-size: 10px; letter-spacing: 1px; }
++  .c66-pw__a button, .c66-pw__a a { min-height: 44px; padding: 0 10px; font-size: 12px; letter-spacing: 1px; }
+ }
+-- 
+2.43.0
+

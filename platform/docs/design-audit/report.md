@@ -44,9 +44,9 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 | Operations | Signup detail | one signup chosen | 390 | 0 | 0 | 0 | 16 | 0 | 0 |  |  | 0 | [staff-detail](shots/staff-detail-390.jpg) |
 | Operations | Signup detail | one signup chosen | 1280 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [staff-detail](shots/staff-detail-1280.jpg) |
 | Operations | Signups: search | search 'house' | 1280 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [staff-search](shots/staff-search-1280.jpg) |
-| Operations | Show night | rundown, live artists, cues closed | 390 | 0 | 0 | 2 | 18 | 0 | 0 |  |  | 0 | [show](shots/show-390.jpg) |
-| Operations | Show night | rundown, live artists, cues closed | 1280 | 0 | 0 | 2 | 25 | 0 | 0 |  | ok | 0 | [show](shots/show-1280.jpg) |
-| Operations | Show night | rundown, live artists, cues closed | 1440 | 0 | 0 | 2 | 25 | 0 | 0 |  | ok | 0 | [show](shots/show-1440.jpg) |
+| Operations | Show night | rundown, live artists, cues closed | 390 | 0 | 0 | 0 | 18 | 0 | 0 |  |  | 0 | [show](shots/show-390.jpg) |
+| Operations | Show night | rundown, live artists, cues closed | 1280 | 0 | 0 | 0 | 25 | 0 | 0 |  | ok | 0 | [show](shots/show-1280.jpg) |
+| Operations | Show night | rundown, live artists, cues closed | 1440 | 0 | 0 | 0 | 25 | 0 | 0 |  | ok | 0 | [show](shots/show-1440.jpg) |
 | Operations | Today (role home) | next show, milestones | 390 | 0 | 0 | 0 | 29 | 0 | 0 |  |  | 0 | [today](shots/today-390.jpg) |
 | Operations | Today (role home) | next show, milestones | 1280 | 0 | 0 | 0 | 36 | 0 | 0 |  | ok | 0 | [today](shots/today-1280.jpg) |
 | Operations | Today (role home) | next show, milestones | 1920 | 0 | 0 | 0 | 36 | 0 | 0 |  | ok | 0 | [today](shots/today-1920.jpg) |
@@ -118,8 +118,8 @@ long-task time is shown as a hint only.
 | Signup detail | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 520 | 0 | 0 | 4 | 50 |
 | Signup detail | 1280 | desktop: unthrottled | 128 | 0 | 0 | 4 | 97 |
 | Signups: search | 1280 | desktop: unthrottled | 128 | 0 | 0 | 4 | 115 |
-| Show night | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 516 | 0 | 3 | 4 | 50 |
-| Show night | 1280 | desktop: unthrottled | 84 | 0 | 0 | 4 | 69 |
+| Show night | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 496 | 0 | 0 | 4 | 50 |
+| Show night | 1280 | desktop: unthrottled | 92 | 0 | 0 | 4 | 92 |
 | Today (role home) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 460 | 0 | 0 | 4 | 93 |
 | Today (role home) | 1280 | desktop: unthrottled | 104 | 0 | 0 | 4 | 93 |
 | Tracker | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 484 | 0.005 | 0 | 4 | 50 |

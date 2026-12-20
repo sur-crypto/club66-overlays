@@ -24,12 +24,14 @@
   @media (max-width:640px) {
     /* Phones: the first signup within the first screen and a half (staff UX review, 20 Dec: it started ~950px down).
        Links and queues are one row each that scrolls sideways; filters and Search share a row. */
-    .evacts { display:flex; flex-wrap:nowrap; gap:0 18px; overflow-x:auto; font-size:14px; margin:6px 0 2px; scrollbar-width:none;
-              -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent); mask-image:linear-gradient(90deg, #000 88%, transparent); }
+    .evacts { display:flex; flex-wrap:nowrap; gap:0 18px; overflow-x:auto; font-size:14px; margin:6px 0 2px; scrollbar-width:none; }
     .evacts::-webkit-scrollbar { display:none; }
     .evacts a { min-height:44px; flex:none; white-space:nowrap; }
-    .queues { flex-wrap:nowrap; overflow-x:auto; gap:8px; border-bottom:0; margin:10px 0 12px; scrollbar-width:none;
-              -webkit-mask-image:linear-gradient(90deg, #000 90%, transparent); mask-image:linear-gradient(90deg, #000 90%, transparent); }   /* it scrolls: say so */
+    .queues { flex-wrap:nowrap; overflow-x:auto; gap:8px; border-bottom:0; margin:10px 0 12px; scrollbar-width:none; }
+    /* Fade only an edge that has more beyond it (final review: a fixed fade dimmed the chosen tab at the end). */
+    .queues.more-r, .evacts.more-r { -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent); mask-image:linear-gradient(90deg, #000 88%, transparent); }
+    .queues.more-l:not(.more-r), .evacts.more-l:not(.more-r) { -webkit-mask-image:linear-gradient(270deg, #000 88%, transparent); mask-image:linear-gradient(270deg, #000 88%, transparent); }
+    .queues.more-l.more-r, .evacts.more-l.more-r { -webkit-mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
     .queues::-webkit-scrollbar { display:none; }
     .queues .q { flex:none; white-space:nowrap; }
     .queues .q { flex-direction:row; align-items:baseline; gap:8px; padding:0 12px; min-height:40px; align-items:center;
@@ -324,9 +326,9 @@
         {% elif r.format in recorded and not files %}
           <p>Recording not received yet{% if ev.recordings_due %}; due {{ ev.recordings_due | day_pt }}{% endif %}.</p>
         {% elif r.format in live_formats and not r.ingest_input %}
-          <p>Give {{ r.stage_name }} a live input below so they can connect.</p><a class="btn sm" href="#live">Live connection</a>
+          <p>Give {{ r.stage_name }} a live input below so they can connect.</p><a class="btn sm" href="#live">Choose their input</a>
         {% elif r.format in live_formats and r.soundcheck != 'passed' %}
-          <p>Run a connection test and mark the soundcheck.</p><a class="btn sm" href="#live">Live connection</a>
+          <p>Open a 2-hour test, then mark the soundcheck passed.</p><a class="btn sm" href="#live">Go to the test</a>
         {% else %}
           <p>Ready for the show: {{ r.slot_starts_at | pt }}.</p>
         {% endif %}
@@ -440,8 +442,8 @@
         {% for sid in inputs_for(r.format) %}{% set name = inputs[sid] %}<button class="btn sm {{ '' if r.ingest_input == sid else 'ghost' }}" name="action" value="input:{{ sid }}" type="submit"{% if r.ingest_input == sid %} aria-pressed="true"{% endif %}>{{ name }}</button>{% endfor %}
         {% if r.ingest_input %}
           {% if r.test_until and ls and ls.window == 'test' %}<button class="btn sm ghost" name="action" value="test_end" type="submit">End test</button>
-          {% else %}<button class="btn sm ghost" name="action" value="test" type="submit">Open test (2 h){% if r.test_requested_at %} · requested{% endif %}</button>{% endif %}
-          <button class="btn sm {{ '' if r.soundcheck == 'passed' else 'ghost' }}" name="action" value="soundcheck:{{ 'reset' if r.soundcheck == 'passed' else 'passed' }}" type="submit">Soundcheck {{ 'passed' if r.soundcheck == 'passed' else 'OK?' }}</button>
+          {% else %}<button class="btn sm ghost" name="action" value="test" type="submit">Open a 2-hour test{% if r.test_requested_at %} · asked for{% endif %}</button>{% endif %}
+          <button class="btn sm {{ '' if r.soundcheck == 'passed' else 'ghost' }}" name="action" value="soundcheck:{{ 'reset' if r.soundcheck == 'passed' else 'passed' }}" type="submit">{{ 'Undo soundcheck passed' if r.soundcheck == 'passed' else 'Mark soundcheck passed' }}</button>
           <button class="btn sm danger" name="action" value="newcode" type="submit" onclick="return confirm('Give this artist a new code? The old one stops working at once.')">New code</button>
         {% endif %}
       </form>

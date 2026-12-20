@@ -340,9 +340,17 @@ document.addEventListener('DOMContentLoaded', function () {
     if (isNaN(d)) return;
     var here = ''; try { here = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (x) {}
     if (here === 'America/Los_Angeles' || here === 'US/Pacific') return;
-    var t = function (x, zone) { var o = { hour: 'numeric', minute: '2-digit' }; if (zone) o.timeZoneName = 'short'; return x.toLocaleTimeString(undefined, o); };
+    // One AM/PM when both ends share it ("3:00–4:00 AM UTC"), and no line break inside a time (final review).
+    var parts = function (x, zone) { var o = { hour: 'numeric', minute: '2-digit' }; if (zone) o.timeZoneName = 'short';
+                                     return new Intl.DateTimeFormat(undefined, o).formatToParts(x); };
+    var period = function (ps) { for (var i = 0; i < ps.length; i++) if (ps[i].type === 'dayPeriod') return ps[i].value; return ''; };
+    var join = function (ps, drop) { return ps.filter(function (p) { return !(drop && p.type === 'dayPeriod'); })
+                                             .map(function (p) { return p.value; }).join('').trim(); };
+    var range;
+    if (e && !isNaN(e)) { var a = parts(d), b = parts(e, true); range = join(a, period(a) && period(a) === period(b)) + '\u2060–\u2060' + join(b); }
+    else range = join(parts(d, true));
     el.textContent = 'Your time: ' + d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ', '
-      + (e && !isNaN(e) ? t(d) + '–' + t(e, true) : t(d, true));
+      + range.replace(/[ \u202f]/g, '\u00a0');
   }
   if (window.MutationObserver) {
     window.c66Watch = new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) {
@@ -439,6 +447,10 @@ document.addEventListener('DOMContentLoaded', function () {
     var on = strip.querySelector('.on, [aria-current], [aria-pressed="true"]');
     if (on && strip.scrollWidth > strip.clientWidth + 1 && getComputedStyle(strip).position !== 'static')
       strip.scrollLeft = Math.max(0, on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2);
+    // Which edges still have more beyond them (the fade marks only those).
+    var edges = function () { strip.classList.toggle('more-r', strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2);
+                              strip.classList.toggle('more-l', strip.scrollLeft > 2); };
+    edges(); strip.addEventListener('scroll', edges, { passive: true }); window.addEventListener('resize', edges);
   });
   // Native date fields show the browser's order (12/24/2026 in a US browser); echo the date the portal's way beside
   // each one, so a date reads the same everywhere (re-score 4, 20 Dec).
