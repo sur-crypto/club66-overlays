@@ -11,7 +11,7 @@
 <style>
   /* Foundation tokens (design audit 2026-12): --ink-3 is the faintest text allowed and still meets 4.5:1 on
      --panel; type never goes below --t-xs (12px); figures that change (times, levels) are tabular. */
-  :root { --bg:#060606; --panel:#0d0d0d; --ink:#e9e4da; --ink-2:rgba(233,228,218,.72); --ink-3:rgba(233,228,218,.58);
+  :root { --track:.06em; --bg:#060606; --panel:#0d0d0d; --ink:#e9e4da; --ink-2:rgba(233,228,218,.72); --ink-3:rgba(233,228,218,.58);
           --t-xs:12px; --t-s:13.5px; --t-m:16px; --track-caps:.16em; --focus:#e9e4da;
           --line:rgba(233,228,218,.10); --line-2:rgba(233,228,218,.22); --red:#e5484d; --green:#4cc38a; --amber:#e6a23c;
           --font:'Helvetica Neue','Inter',Helvetica,Arial,sans-serif; }   /* the CLUB66 typeface first; Inter (self-hosted, OFL) only where it is missing */
@@ -29,8 +29,8 @@
   header.top > a, header.top nav a { display:inline-flex; align-items:center; min-height:44px; min-width:44px; padding:0 4px; }
   header.top nav a { justify-content:center; }
   .label { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
-  h1 { font-size:30px; font-weight:300; letter-spacing:.14em; text-transform:uppercase; line-height:1.15; margin:10px 0 14px; }
-  h2 { font-size:var(--t-xs); font-weight:400; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-2); margin:36px 0 14px; }
+  h1 { font-size:30px; font-weight:400; letter-spacing:var(--track); text-transform:uppercase; line-height:1.15; margin:10px 0 14px; }
+  h2 { font-size:var(--t-xs); font-weight:400; letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-2); margin:36px 0 14px; }
   p { color:var(--ink-2); margin:0 0 12px; }
   .when { border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:16px 0; margin:22px 0 30px; display:grid; gap:10px; }
   .when div { display:flex; justify-content:space-between; gap:16px; }
@@ -56,7 +56,7 @@
   input[type=file] { display:block; width:100%; min-height:50px; padding:8px; border:1px dashed var(--line-2); border-radius:2px;
                     background:#121212; color:var(--ink-2); font:inherit; font-size:15px; cursor:pointer; }
   input[type=file]::file-selector-button { min-height:34px; margin-right:12px; padding:0 14px; border:1px solid var(--ink-2); background:transparent;
-                    color:var(--ink); font:inherit; font-size:13px; letter-spacing:.12em; text-transform:uppercase; cursor:pointer; }
+                    color:var(--ink); font:inherit; font-size:13px; letter-spacing:var(--track); text-transform:uppercase; cursor:pointer; }
   input[type=file]:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
   /* Standalone links (not inside a sentence) get a full-height row to tap: WCAG 2.5.8, 44px house minimum. */
   .links, ul.next { display:flex; flex-wrap:wrap; gap:0 22px; list-style:none; margin:0 0 12px; padding:0; }
@@ -83,10 +83,10 @@
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
   .err { color:#f2b8ba; font-size:13px; margin-top:6px; }
   .btn { display:inline-flex; align-items:center; justify-content:center; min-height:50px; padding:0 22px; border:1px solid var(--ink);
-         background:var(--ink); color:#0a0a0a; font:inherit; font-size:var(--t-xs); letter-spacing:.2em; text-transform:uppercase;
+         background:var(--ink); color:#0a0a0a; font:inherit; font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase;
          cursor:pointer; text-decoration:none; width:100%; }
   .btn.ghost { background:transparent; color:var(--ink); border-color:var(--line-2); }
-  .btn.sm { min-height:36px; font-size:var(--t-xs); padding:0 12px; width:auto; letter-spacing:.12em; }
+  .btn.sm { min-height:36px; font-size:var(--t-xs); padding:0 12px; width:auto; letter-spacing:var(--track); }
   .btn.danger { background:transparent; border-color:rgba(229,72,77,.6); color:#f2b8ba; }
   .card { border:1px solid var(--line); background:var(--panel); padding:20px; margin-bottom:16px; }
   .status { display:inline-flex; align-items:center; gap:8px; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); }
@@ -214,7 +214,7 @@
   dialog.pal ul { list-style:none; margin:0; padding:6px 0; max-height:56vh; overflow:auto; }
   dialog.pal li { display:flex; gap:12px; align-items:baseline; padding:10px 16px; min-height:44px; cursor:pointer; }
   dialog.pal li[aria-selected="true"] { background:#1d1d1d; box-shadow:inset 2px 0 0 var(--ink); }
-  dialog.pal li .k { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-3); width:64px; flex:none; }
+  dialog.pal li .k { font-size:11px; letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); width:64px; flex:none; }
   dialog.pal li .d { color:var(--ink-3); font-size:13px; margin-left:auto; }
   dialog.pal .hint { padding:8px 16px 12px; margin:0; border-top:1px solid var(--line); }
   .errsum { border:2px solid var(--red); background:rgba(229,72,77,.08); padding:16px 18px; margin:0 0 26px; outline:none; }

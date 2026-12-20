@@ -5,7 +5,7 @@
   .em { display:grid; gap:12px; margin:18px 0 8px; }
   .em .emb + .emb { margin-top:6px; }   /* keep Stop clear of its neighbours */
   .emb { min-height:64px; border:1px solid var(--line-2); background:transparent; color:var(--ink); font:inherit; font-size:13px;
-         letter-spacing:.26em; text-transform:uppercase; cursor:pointer; }
+         letter-spacing:var(--track); text-transform:uppercase; cursor:pointer; }
   .emb.stop { background:#8f1d21; border-color:var(--red); color:#fff; min-height:84px; font-size:15px; }
   .emb.armed { background:var(--red); border-color:var(--red); color:#fff; }
   .emack { min-height:3em; margin:4px 0 6px; font-size:15px; color:var(--ink); }   /* space kept: nothing below moves */

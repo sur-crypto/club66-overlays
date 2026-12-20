@@ -30,7 +30,7 @@ e66ae4c is unchanged and still carries the original graphics.
 | 15 | Editable source assets, engine-ready exports, documented timing and safe zones (DD §07) | PARTIAL | HTML sources and builders in the repo; timing in README. No Figma source; safe-zone sheet still to be written. |
 | 16 | Square and vertical social formats, Mixcloud cover templates (DD §07) | NOT DONE | After the show. |
 | 17 | Font, imagery and motion licensing (DD §05) | PASS / PENDING | Inter (OFL), JetBrains Mono (OFL); Helvetica Neue licence is the Director's decision; open-source tools cleared by Sophia (§22). |
-| 18 | Director approves one direction across all surfaces (D-01); signs off the deployed design (D-09) | PENDING | The Director picks the card look (Line, Glass or Type). Master Control and portal not yet restyled to it. |
+| 18 | Director approves one direction across all surfaces (D-01); signs off the deployed design (D-09) | PARTIAL | Looks chosen: Red for the anniversary, Line otherwise (Director, 18–19 Dec). Master Control, Multiview and the portal now follow the site's type (20 Dec): caps tracked .06em, as club66.tv's 0.5–1px, instead of .14–.5em; no light weights. Event Studio's on-air card preview is unchanged. Design audit: accessibility results identical before and after. D-09 sign-off pending. |
 | 19 | Design changes must not change routing, rights, safety or healthy output (DD §08, UX §06) | PASS | Default-off behaviours; exclusions for stop, kill, slate and emergency; tests: 48 engine + 3 portal. A new candidate must pass sizing before air. |
 
 ## Open items from this audit
