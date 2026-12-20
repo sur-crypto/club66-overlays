@@ -139,9 +139,16 @@
   p { font-size:14px; color:var(--text-dim); }
   .small, .hint { font-size:13px; letter-spacing:0; color:var(--text-date); }   /* [a11y] 11px tracked */
   .local, .tnum, time, .status, .rv, .f, .tm, .count, .date, .tc { font-family:var(--font-mono); letter-spacing:1px; }
-  .local { font-size:12px; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); }   /* [a11y] 10px */
+  .local { font-size:14px; letter-spacing:0; text-transform:none; color:var(--text-main); }   /* the artist's own time: read, not small print */
+  .local:empty { display:none; }
+  .lead-local { display:flex; flex-direction:column; } .lead-local > .local { order:-1; font-size:15px; margin:0 0 2px; }
+  .lead-local > .local + .pt, .lead-local .pt { color:var(--text-dim); font-size:14px; }
   .when { border-color:var(--line-color); }
   .when .label { font-size:12px; } .when .v { font-size:14px; }
+  /* Label column and value column, values left-aligned like /join (re-score 4: right-aligned values wrapped raggedly). */
+  .when div { display:grid; grid-template-columns:8.5em minmax(0, 1fr); justify-content:start; gap:12px; }
+  .when .v { text-align:left; }
+  @media (max-width:420px) { .when div { grid-template-columns:1fr; gap:2px; } }
   label.l, dl.kv dt { font-size:12px; font-weight:400; letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--text-date); }
   label.l { color:var(--text-dim); }   /* a field's label reads before its hint */
   label.l .small { font-size:inherit; letter-spacing:inherit; text-transform:inherit; }   /* "(optional)" in its label's type (design pass, 20 Dec) */
@@ -178,6 +185,15 @@
          font-size:12px; letter-spacing:.08em; font-weight:400; }
   .btn:hover { background:var(--card-hover); text-decoration:none; }
   .btn.ghost { border-color:var(--line-2); color:var(--text-dim); } .btn.ghost:hover { color:var(--text-main); }
+  /* The one main action of a page, filled (re-score 4, 20 Dec: the main button looked like every other); every other
+     button stays outlined, as on club66.tv. */
+  .btn.primary { background:var(--text-main); color:#000; border-color:var(--text-main); }
+  .btn.primary:hover { background:#fff; border-color:#fff; color:#000; }
+  details.opt { margin:6px 0 22px; border-top:1px solid var(--line-color); border-bottom:1px solid var(--line-color); }
+  details.opt > summary { cursor:pointer; min-height:48px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; color:var(--text-main); list-style:none; }
+  details.opt > summary::-webkit-details-marker { display:none; }
+  details.opt > summary::before { content:"+"; width:16px; color:var(--text-date); } details.opt[open] > summary::before { content:"–"; }
+  details.opt[open] > summary { margin-bottom:6px; }
   .btn.sm { min-height:36px; font-size:12px; letter-spacing:.08em; }
   .btn.danger { border-color:rgba(229,72,77,.6); color:#f2b8ba; }
   .card { background:var(--card-bg); border:1px solid var(--line-color); }
@@ -315,11 +331,17 @@ document.addEventListener('DOMContentLoaded', function () {
 <script>
   // Show every [data-utc] time in the visitor's own time zone as well, filled in as the page is read so the
   // extra line is there at first paint (a slow phone paints the page in pieces; filling it at the end made content jump).
+  // Own time first (re-score 4, 20 Dec): the whole span when the page knows the end, nothing extra for someone who
+  // is on Pacific time already (the CLUB66 line is their time).
   function c66Local(el) {
     if (el.textContent) return;
-    var d = new Date(el.getAttribute('data-utc'));
+    var d = new Date(el.getAttribute('data-utc')), endAt = el.getAttribute('data-utc-end'), e = endAt ? new Date(endAt) : null;
     if (isNaN(d)) return;
-    el.textContent = 'Your time: ' + d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });   // short: one line on a phone
+    var here = ''; try { here = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (x) {}
+    if (here === 'America/Los_Angeles' || here === 'US/Pacific') return;
+    var t = function (x, zone) { var o = { hour: 'numeric', minute: '2-digit' }; if (zone) o.timeZoneName = 'short'; return x.toLocaleTimeString(undefined, o); };
+    el.textContent = 'Your time: ' + d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ', '
+      + (e && !isNaN(e) ? t(d) + '–' + t(e, true) : t(d, true));
   }
   if (window.MutationObserver) {
     window.c66Watch = new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) {

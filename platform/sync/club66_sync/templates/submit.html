@@ -52,7 +52,8 @@
     {% if redo %}
       <p class="small" style="color:var(--amber)">{% if have.review_note %}{{ have.review_note }}{% elif have.check_problems %}{{ have.check_problems | join(' ') }}{% else %}It didn't pass our checks.{% endif %}</p>
     {% elif have and have.check_status == 'warn' %}
-      <p class="small">{{ 'A suggestion, nothing you have to do: ' if approved else 'Our check noticed: ' }}{{ have.check_problems | join(' ') }}</p>
+      {% if approved %}<p class="small tip">Tip for next time, nothing to change now: {{ have.check_problems | join(' ') }}</p>
+      {% else %}<p class="small">Our check noticed: {{ have.check_problems | join(' ') }}</p>{% endif %}
     {% elif have and have.check_status == 'ok' and not approved %}
       <p class="small">Checked: no technical problems found{% if have.check_facts and have.check_facts.duration_s %} · {{ (have.check_facts.duration_s / 60) | round | int }} min{% endif %}. We'll confirm it soon.</p>
     {% elif have and not have.check_status %}
@@ -62,9 +63,9 @@
       <p class="small">You allowed: {{ ((['playing it in this show'] if have.rights_live else []) + (['a private archive copy'] if have.rights_archive else []) + (['publishing after the show'] if have.rights_publish else [])) | join(' · ') or 'nothing yet' }}.</p>
     {% endif %}
   </div>
-  <p class="small"{% if have %} style="margin-top:14px"{% endif %}>{{ hint }}</p>
+  {% if not have or redo %}<p class="small"{% if have %} style="margin-top:14px"{% endif %}>{{ hint }}</p>{% endif %}
   {% if storage_ready and open_for_files %}
-  {% if have and not redo %}<details class="replace"><summary>Replace this file</summary>{% endif %}
+  {% if have and not redo %}<details class="replace"><summary>Replace this file</summary><p class="small">{{ hint }}</p>{% endif %}
   {% if assisted %}
   <div class="field"><label class="l">Permission evidence (written authorization / reference)<textarea class="permission-evidence" maxlength="2000" rows="3" required></textarea></label></div>
   <div class="field"><label class="l">Asset provenance (contributor and source)<input class="asset-provenance" maxlength="500" required></label></div>
@@ -109,7 +110,7 @@
 </form>
 {% endif %}
 
-<a class="btn ghost" href="{{ '/staff?event=' ~ reg.slug ~ '&sel=' ~ reg.id if assisted else '/me' }}" style="margin-top:10px">{{ 'Back to signup' if assisted else 'Back to your page' }}</a>
+{% if assisted %}<a class="btn ghost" href="/staff?event={{ reg.slug }}&sel={{ reg.id }}" style="margin-top:10px">{{ 'Back to signup' if assisted else 'Back to your page' }}</a>{% endif %}{# artists have Your page in the header #}
 
 <script>
 (function () {

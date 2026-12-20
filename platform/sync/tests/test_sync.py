@@ -811,14 +811,18 @@ def test_connection_test_window_cues_and_acknowledgement(lenv):
     tok = csrf(s, "/staff")
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
     assert telemetry(client, {}).json()["grants"] == {}                 # registered, no slot, no test: closed
-    assert "Ask for a connection test" in client.get(f"/me/registrations/{rid}/live").text
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "Ask for a connection test" in page
+    # Window closed: one line says so first, and the all-"waiting" status panel is held back until it opens.
+    assert 'id="gr-closed">' in page and 'id="grcard" hidden' in page
     client.post(f"/me/registrations/{rid}/live/test-request", data={"csrf": csrf(client, "/me")})
     assert len(mails(outbox, STAFF, "Connection test requested")) == 1
     page = client.get(f"/me/registrations/{rid}/live").text           # the page says the request went through, after a reload too
     assert "You asked for a test on" in page and "Ask again" in page and "Ask for a connection test" not in page
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert len(mails(outbox, "kerri@example.com", "connection test is open")) == 1
-    assert "Your test is open until" in client.get(f"/me/registrations/{rid}/live").text
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "Your test is open until" in page and 'id="grcard" hidden' not in page and 'id="gr-closed" hidden' in page
     g = telemetry(client, {}).json()["grants"]["live/artist-b"]
     assert len(g) == 1 and g[0]["until"] - datetime.now(timezone.utc).timestamp() > 7000
     assert "9002" in client.get(f"/me/registrations/{rid}/live").text

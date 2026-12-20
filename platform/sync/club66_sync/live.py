@@ -219,7 +219,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         code = code_for(reg) if reg["ingest_input"] else None
         server = (f"srt://{h.engine_host}:{INPUTS[reg['ingest_input']]}?streamid={code}&passphrase={h.passphrase}"
                   f"&pbkeylen=16&latency=200000") if code and h.engine_host and h.passphrase else None
-        return h.render(request, "live.html", reg=reg, server=server, live=live_status(reg), slots=slots,
+        now_ = datetime.now(timezone.utc)
+        opens = min((w[0] for w in windows(reg, now_) if w[0] > now_), default=None)
+        return h.render(request, "live.html", reg=reg, server=server, live=live_status(reg), slots=slots, opens=opens,
                         vj=reg["format"] == "vj_live",
                         input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions",
                         now=datetime.now(timezone.utc))

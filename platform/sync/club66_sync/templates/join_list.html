@@ -35,7 +35,7 @@ Signing up is not a booking: we confirm slots by email, and you can change or wi
     <h2>{{ e.title }}</h2>
     {% if e.subtitle %}<p class="sub">{{ e.subtitle }}</p>{% endif %}
     <dl>
-      <dt>When</dt><dd>{{ e.starts_at | pt }}<span class="local" data-utc="{{ e.starts_at | iso }}"></span></dd>
+      <dt>When</dt><dd class="lead-local"><span class="pt">{{ e.starts_at | pt }}</span><span class="local" data-utc="{{ e.starts_at | iso }}"></span></dd>
       <dt>Sign up by</dt><dd>{{ e.reply_by | day_pt }} <span class="small">(Pacific)</span></dd>
       {% if e.recordings_due %}<dt>Files due</dt><dd>{{ e.recordings_due | day_pt }} <span class="small">(for recorded sets)</span></dd>{% endif %}
       <dt>Sets</dt><dd>{{ e.default_set_minutes }} minutes, longer if there's room</dd>
@@ -45,7 +45,7 @@ Signing up is not a booking: we confirm slots by email, and you can change or wi
       <p class="status s-{{ mine[e.id] }} mine"><span class="dot"></span>You've signed up{{ ' (waiting for you to confirm your email)' if mine[e.id] == 'pending_verification' }}</p>
       <a class="btn ghost" href="/me">See or change it</a>
     {% else %}
-      <a class="btn" href="/join/{{ e.slug }}">Sign up for this session</a>
+      <a class="btn primary" href="/join/{{ e.slug }}">Sign up for this session</a>
     {% endif %}
   </li>
   {% endfor %}

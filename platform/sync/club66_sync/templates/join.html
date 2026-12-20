@@ -23,7 +23,7 @@
 {% endif %}
 
 <div class="when">
-  <div><span class="label">When</span><span class="v">{{ ev.starts_at | pt }}<span class="local" data-utc="{{ ev.starts_at | iso }}"></span></span></div>
+  <div><span class="label">When</span><span class="v lead-local"><span class="pt">{{ ev.starts_at | pt }}</span><span class="local" data-utc="{{ ev.starts_at | iso }}"></span></span></div>
   <div><span class="label">Sign up by</span><span class="v">{{ ev.reply_by | day_pt }}</span></div>
   {% if ev.recordings_due %}<div><span class="label">Files due</span><span class="v">{{ ev.recordings_due | day_pt }}</span></div>{% endif %}
   <div><span class="label">Set length</span><span class="v">{{ ev.default_set_minutes }} minutes, longer if there's room</span></div>
@@ -75,13 +75,6 @@
     {% if errors.email %}<div class="err" id="err-email">{{ errors.email }}</div>{% endif %}
   </div>
 
-  <div class="field">
-    <label class="l" for="city">City <span class="small">(optional)</span></label>
-    <input id="city" name="city" type="text" maxlength="80" autocomplete="address-level2"
-           value="{{ f.city or (p.city if p else '') }}">
-    <div class="hint">Where you're based. Times are shown in your own time zone either way.</div>
-    {% if errors.city %}<div class="err" id="err-city">{{ errors.city }}</div>{% endif %}
-  </div>
 
   <div class="field">
     <label class="l">What you'll contribute</label>
@@ -117,14 +110,6 @@
   </div>
   </div>
 
-  <div class="field">
-    <label class="l" for="genres">Genre or style <span class="small">(optional)</span></label>
-    {% set curg = f.genres if f.genres is defined and f.genres else ((p.genres | join(', ')) if p else '') %}
-    <input id="genres" name="genres" type="text" maxlength="400" placeholder="e.g. deep house, ambient" data-vj-placeholder="e.g. generative, film grain, monochrome"
-           value="{{ curg }}">
-    <div class="hint">Anything goes. It helps us match music and visuals; it never limits who plays.</div>
-    {% if errors.genres %}<div class="err" id="err-genres">{{ errors.genres }}</div>{% endif %}
-  </div>
 
   {# Only formats without their own picture are asked about visuals; "I'll send my own visuals" had nowhere to send
      them, so it is offered only to a signup that already chose it (artist UX review, 20 Dec). #}
@@ -162,6 +147,30 @@
     {% if errors.requested_minutes %}<div class="err" id="err-requested_minutes">{{ errors.requested_minutes }}</div>{% endif %}
   </div>
 
+
+
+
+  {# The optional fields in one place, closed unless something is in them, so the form is the questions that matter
+     (re-score 4, 20 Dec: about 2,500 px and 13 fields on a phone). #}
+  {% set has_more = f.city or f.genres or f.social_link or f.availability or f.notes or errors.city or errors.genres or errors.social_link or errors.notes
+                    or (p and (p.city or p.genres or p.social_link or p.availability or p.notes)) %}
+  <details class="opt"{{ ' open' if has_more }}>
+    <summary>More about you <span class="small">(optional: city, style, link, availability, a note)</span></summary>
+  <div class="field">
+    <label class="l" for="city">City <span class="small">(optional)</span></label>
+    <input id="city" name="city" type="text" maxlength="80" autocomplete="address-level2"
+           value="{{ f.city or (p.city if p else '') }}">
+    <div class="hint">Where you're based. Times are shown in your own time zone either way.</div>
+    {% if errors.city %}<div class="err" id="err-city">{{ errors.city }}</div>{% endif %}
+  </div>
+  <div class="field">
+    <label class="l" for="genres">Genre or style <span class="small">(optional)</span></label>
+    {% set curg = f.genres if f.genres is defined and f.genres else ((p.genres | join(', ')) if p else '') %}
+    <input id="genres" name="genres" type="text" maxlength="400" placeholder="e.g. deep house, ambient" data-vj-placeholder="e.g. generative, film grain, monochrome"
+           value="{{ curg }}">
+    <div class="hint">Anything goes. It helps us match music and visuals; it never limits who plays.</div>
+    {% if errors.genres %}<div class="err" id="err-genres">{{ errors.genres }}</div>{% endif %}
+  </div>
   <div class="field" data-role="music">
     <label class="l" for="social_link">Link <span class="small">(optional)</span></label>
     <input id="social_link" name="social_link" type="url" maxlength="200" placeholder="https://"
@@ -169,25 +178,28 @@
     <div class="hint">Instagram, SoundCloud, Mixcloud or your site.</div>
     {% if errors.social_link %}<div class="err" id="err-social_link">{{ errors.social_link }}</div>{% endif %}
   </div>
-
   <div class="field">
     <label class="l" for="availability">Availability <span class="small">(optional)</span></label>
     <input id="availability" name="availability" type="text" maxlength="300" placeholder="e.g. anytime, or after 8 PM"
            value="{{ f.availability or (p.availability if p else '') }}">
   </div>
-
   <div class="field">
     <label class="l" for="notes">Anything else <span class="small">(optional)</span></label>
     <textarea id="notes" name="notes" maxlength="1000">{{ f.notes or (p.notes if p else '') }}</textarea>
     {% if errors.notes %}<div class="err" id="err-notes">{{ errors.notes }}</div>{% endif %}
   </div>
+  </details>
 
-  <button class="btn" type="submit">{{ 'Save changes' if p and p.event_id == ev.id else 'Sign up' }}</button>
+  <button class="btn primary" type="submit">{{ 'Save changes' if p and p.event_id == ev.id else 'Sign up' }}</button>
   <p class="small" style="margin-top:14px">Signing up isn't a booking yet. We'll confirm your slot by email.</p>
   {# Where the rules live, next to the button that commits to them (re-score, 20 Dec: no terms or privacy link anywhere). #}
   <p class="small">By signing up you accept the <a href="https://club66.tv/terms" target="_blank" rel="noopener">CLUB66 terms<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>.
     <a href="https://club66.tv/privacy" target="_blank" rel="noopener">Privacy<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> says what we keep and why.</p>
 </form>
+<script>
+// An optional field the browser rejects opens its section, so the message is never hidden.
+document.addEventListener('invalid', function (e) { var d = e.target.closest && e.target.closest('details'); if (d) d.open = true; }, true);
+</script>
 <script>
 (function () {
   var box = document.getElementById('vj');

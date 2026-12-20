@@ -7,6 +7,7 @@
   .gr .v { color:var(--ink); text-align:right; }
   .gr .ok { color:var(--green); } .gr .warn { color:var(--amber); } .gr .bad { color:var(--red); }
   .mcap { margin:0 0 4px; }
+  .gr-closed { color:var(--text-main); font-size:15px; margin:14px 0 0; } .gr-closed .local:not(:empty) { display:block; margin-top:2px; }
   .meter { height:8px; background:#111; border:1px solid var(--line); margin:4px 0 6px; position:relative; overflow:hidden; }
   .meter i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--green) 0 70%, var(--amber) 85%, var(--red) 97%); background-size:var(--w, 300px) 100%; transition:width .2s; }
   .cue { border:1px solid var(--ink); padding:18px; margin:0 0 18px; display:flex; gap:14px; align-items:center; justify-content:space-between; }
@@ -19,7 +20,7 @@
 {% block body %}
 <span class="label">{{ reg.title }}</span>
 <h1>Green room</h1>
-<p>{{ reg.stage_name }}{% if slots %}{% for s in slots %} · {{ 'your visuals' if s.lane == 'visual' else 'your set' }} {{ pt_span(s.starts_at, s.ends_at) }}<span class="local" data-utc="{{ s.starts_at | iso }}"></span>{% endfor %}{% elif reg.slot_starts_at %} · your {{ 'slot' if vj else 'set' }} {{ reg.slot_starts_at | pt }}<span class="local" data-utc="{{ reg.slot_starts_at | iso }}"></span>{% endif %}</p>
+<p>{{ reg.stage_name }}{% if slots %}{% for s in slots %} · {{ 'your visuals' if s.lane == 'visual' else 'your set' }} {{ pt_span(s.starts_at, s.ends_at) }}<span class="local" data-utc="{{ s.starts_at | iso }}" data-utc-end="{{ s.ends_at | iso }}"></span>{% endfor %}{% elif reg.slot_starts_at %} · your {{ 'slot' if vj else 'set' }} {{ reg.slot_starts_at | pt }}<span class="local" data-utc="{{ reg.slot_starts_at | iso }}"></span>{% endif %}</p>
 {% if vj %}<p class="small">You're on visuals: we carry the picture you send and the music comes from the artist on air. Any sound in your stream is dropped.</p>{% endif %}
 
 <div id="cue" class="cue" hidden>
@@ -27,13 +28,17 @@
   <button class="btn" id="ack" hidden>Got it</button>
 </div>
 
-<div class="card gr">
+{# Before the window opens the page leads with when it opens and what to do; the status panel, all "waiting", comes
+   back the moment the window opens or they connect (re-score 4, 20 Dec). #}
+{% set closed = server and not (live.window or live.connected) %}
+{% if server %}<p class="gr-closed" id="gr-closed"{% if not closed %} hidden{% endif %}>Your connection {{ ('opens ' ~ (opens | pt)) if opens else 'is not open yet' }}. Until then: ask for a test and set up OBS below.{% if opens %}<span class="local" data-utc="{{ opens | iso }}"></span>{% endif %}</p>{% endif %}
+<div class="card gr" id="grcard"{% if closed %} hidden{% endif %}>
   <div class="row"><span class="label">Connection</span><span class="v" id="conn">—</span></div>
   <div class="row"><span class="label">Picture</span><span class="v" id="pic">—</span></div>
   {% if vj %}<div class="row"><span class="label">Sound</span><span class="v">Not used: picture only</span></div>
   {% else %}<div class="row"><span class="label">Sound</span><span class="v" id="snd">—</span></div>
-  <div class="meter" role="img" aria-label="Your sound level"><i id="lvl"></i></div>
-  <div class="mcap small">Your level. Keep it out of the red.</div>{% endif %}
+  <div class="meter" id="meter" role="img" aria-label="Your sound level" hidden><i id="lvl"></i></div>
+  <div class="mcap small" id="mcap" hidden>Your level. Keep it out of the red.</div>{% endif %}
   <div class="row"><span class="label">Link</span><span class="v" id="link">—</span></div>
   <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
 </div>
@@ -55,7 +60,7 @@
     <p class="small">A staff member opens a two-hour window for you: you stream from OBS and see here what we receive. Best a few days before the show.</p>
     <form method="post" action="/me/registrations/{{ reg.id }}/live/test-request">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn" type="submit">Ask for a connection test</button>
+      <button class="btn primary" type="submit">Ask for a connection test</button>
     </form>
   {% endif %}
 </section>
@@ -94,7 +99,6 @@
   <p class="small" style="margin-top:12px">Both are optional and you can change them any time. Without the first, your {{ 'visuals are' if vj else 'set is' }} not kept.</p>
   <button class="btn sm" type="submit" style="margin-top:10px">Save</button>
 </form>
-<a class="btn ghost" href="/me" style="margin-top:12px">Back to your page</a>
 
 <script>
 (function () {
@@ -120,6 +124,8 @@
     show(s);
   }
   function show(s) {
+    const card = $('grcard'), closedLine = $('gr-closed');
+    if (card && closedLine && (s.window || s.connected)) { card.hidden = false; closedLine.hidden = true; }
     if (!s.engine) { set('conn', 'Studio offline right now', 'warn'); }
     else if (s.connected && s.receiving) set('conn', 'Connected · we receive you', 'ok');
     else if (s.connected) set('conn', VJ ? 'Connected · waiting for picture' : 'Connected · waiting for picture and sound', 'warn');
@@ -132,6 +138,7 @@
     if (!VJ) {
     set('snd', s.audio_ok ? (lv == null ? 'Receiving' : (lv > -3 ? `${lv.toFixed(0)} dB · too hot` : lv < -40 ? `${lv.toFixed(0)} dB · very quiet` : `${lv.toFixed(0)} dB · good`)) : (s.connected ? 'No sound' : 'Waiting'),
         s.audio_ok ? (lv != null && (lv > -3 || lv < -40) ? 'warn' : 'ok') : (s.connected ? 'warn' : ''));
+    $('meter').hidden = $('mcap').hidden = lv == null;      // the meter only with a signal
     const m = $('lvl'); m.parentElement.style.setProperty('--w', m.parentElement.clientWidth + 'px');
     m.style.width = lv == null ? '0' : Math.max(0, Math.min(100, (lv + 60) / 60 * 100)) + '%';
     }
