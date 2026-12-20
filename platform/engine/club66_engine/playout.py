@@ -2963,6 +2963,9 @@ def _handler(worker: Worker):
                 boot = json.dumps({"token": worker.operator_token}).replace("<", "\\u003c")
                 html = (Path(__file__).resolve().parent / "vj_engine.html").read_text().replace("__C66_BOOT__", boot)
                 return self._raw(200, html.encode(), "text/html; charset=utf-8")
+            if path.startswith("/vj/source/") and path.endswith(".jpg") and worker.vj is not None:
+                jpg = worker.vj.source_jpeg(urllib.parse.unquote(path[len("/vj/source/"):-len(".jpg")]))
+                return self._raw(200, jpg, "image/jpeg") if jpg is not None else self._send(503, {"error":"thumbnail unavailable"})
             if path in ("/vj/preview.jpg", "/vj/composite.jpg") and worker.vj is not None:
                 jpg = worker.vj.jpeg("preview" if "preview" in path else "programme")
                 return self._raw(200, jpg, "image/jpeg") if jpg is not None else self._send(503, {"error":"preview busy"})

@@ -16,6 +16,7 @@ import time
 import numpy as np
 from PIL import Image
 from .vj_lab import Booth
+from .vj_compositor import rgb
 from .vj_beat import LiveBeat
 from .vj_flash import FlashGate
 
@@ -230,6 +231,7 @@ class Bridge:
         self._session=uuid.uuid4().hex
         self._requests=OrderedDict()
         self._jpeg_gate=threading.BoundedSemaphore(1)
+        self._thumb_gate=threading.BoundedSemaphore(1)   # source thumbnails: their own gate, never ahead of the previews
         self.generation=0
         self._bus=None
         self._accept_after=float('inf')
@@ -515,6 +517,23 @@ class Bridge:
             st["session"]=self._session;st["revision"]=self._revision
             st["ready"]=self.ready(time.monotonic()) if hasattr(self.source,"last_video") else False
             return st
+
+    def source_jpeg(self,name):
+        """A small still of one booth source (what a layer would show), for choosing by sight (design pass, 20 Dec).
+        Read-only: the booth's own source_frame, so clip rights apply as in a render. Only names the booth offers;
+        never queued behind another render; none in GL mode (its sources are shaders)."""
+        if self.gl is not None or name not in self.booth.sources: return None
+        if not self._thumb_gate.acquire(blocking=False): return None
+        try:
+            try:
+                frame=self.booth.source_frame(name,self.booth.now()-self.booth.started)
+                frame=(rgb(frame)[...,:3]*255+.5).astype(np.uint8)   # generators give 0–1 floats, clips 8-bit: as the compositor reads them
+            except (RuntimeError,KeyError,ValueError,TypeError):return None
+            img=Image.fromarray(frame);img.thumbnail((192,108))
+            b=io.BytesIO();img.save(b,format="JPEG",quality=78)
+            return b.getvalue()
+        finally:
+            self._thumb_gate.release()
 
     def jpeg(self,which):
         # Never queue HTTP render work behind another render or the real-time renderer.
