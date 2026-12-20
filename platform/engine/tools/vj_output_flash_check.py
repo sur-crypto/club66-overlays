@@ -3,9 +3,14 @@
     PYTHONPATH=. python3 tools/vj_output_flash_check.py      (from platform/engine)
 
 A recorded set whose picture flickers at 6 Hz (12 changes a second) is taken as the picture, with a 4 s safety delay.
-The monitor must trip within two seconds, move the picture to safe, replace what the delay still holds, raise a
-critical alert and latch the booth, while the music selection stays as it was. An operator's Reset black clears the
-alert. The booth's own gate never sees this source: this is the programme-level check (graphics included).
+Run twice, once per flash policy (CLUB66_FLASH_POLICY):
+  block  the monitor must trip within two seconds, move the picture to safe, replace what the delay still holds,
+         raise a critical alert and latch the booth, while the music selection stays as it was. An operator's Reset
+         black clears the alert.
+  warn   (the default; Director, 20 Dec) nothing is cut: the flickering picture stays on air, the delay is not
+         replaced, the booth is not latched; a warning appears within two seconds and clears by itself once the
+         picture has been calm for 15 s.
+The booth's own gate never sees this source: this is the programme-level check (graphics included).
 """
 import json
 import os
@@ -21,6 +26,11 @@ from pathlib import Path
 
 
 def main() -> None:
+    for policy in ("block", "warn"):
+        check(policy)
+
+
+def check(policy: str) -> None:
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         flicker, calm, rec, log = root / "flicker.mp4", root / "calm.wav", root / "out.flv", root / "engine.log"
@@ -33,7 +43,7 @@ def main() -> None:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
         token, url = "fixture-token", f"http://127.0.0.1:{port}"
-        env = {**os.environ, "CLUB66_OPERATOR_TOKEN": token}
+        env = {**os.environ, "CLUB66_OPERATOR_TOKEN": token, "CLUB66_FLASH_POLICY": policy}
         for k in ("CLUB66_OUTPUT_2", "CLUB66_OUTPUT_3", "CLUB66_PORTAL_URL", "CLUB66_DESTINATION_ID", "CLUB66_ARCHIVE_DIR",
                   "CLUB66_VISUALS"):
             env.pop(k, None)
@@ -86,6 +96,24 @@ def main() -> None:
                 assert post("/command", {"op": "select_video", "source": "file:flicker"})[0] == 200
                 tripped = wait(lambda s: any(a["key"] == "output_flash" for a in s["alerts"]), 6)
                 took = time.monotonic() - t0
+                if policy == "warn":
+                    alert = next(a for a in tripped["alerts"] if a["key"] == "output_flash")
+                    time.sleep(5)
+                    later = get()
+                    trips = later["smart_vj"]["output_flash"]["trips_recent"]
+                    res = {"warned_after_s": round(took, 2), "level": alert["level"], "video_now": later["engine"]["video_bus"],
+                           "dumps": later["programme"]["delay"].get("dumps", 0) - dumps_before,
+                           "booth_black": later["smart_vj"]["black"], "action": trips[-1].get("action") if trips else None,
+                           "message": alert["message"][:120]}
+                    print("OUTPUT_FLASH_WARN", json.dumps(res), flush=True)
+                    assert took < 3.0 and alert["level"] == "warning", res
+                    assert res["video_now"] == "file:flicker" and res["dumps"] == 0 and not res["booth_black"], res
+                    assert res["action"] == "warned" and "nothing was cut" in alert["message"], res
+                    assert post("/command", {"op": "select_video", "source": "file:calm"})[0] in (200, 409)
+                    assert post("/command", {"op": "cut_video"})[0] == 200          # a calm picture: the slate
+                    wait(lambda s: not any(a["key"] == "output_flash" for a in s["alerts"]), 25)
+                    print("OUTPUT_FLASH_PASS warn", flush=True)
+                    return
                 after = wait(lambda s: s["engine"]["video_bus"] != "file:flicker", 3)
                 trips = after["smart_vj"]["output_flash"]["trips_recent"]
                 res = {"tripped_after_s": round(took, 2), "video_now": after["engine"]["video_bus"],
@@ -99,7 +127,7 @@ def main() -> None:
                 assert post("/vj/command", {"op": "reset_black"})[0] == 200
                 cleared = wait(lambda s: not any(a["key"] == "output_flash" for a in s["alerts"]), 4)
                 assert not cleared["smart_vj"]["black"]
-                print("OUTPUT_FLASH_PASS", flush=True)
+                print("OUTPUT_FLASH_PASS block", flush=True)
             finally:
                 if proc.poll() is None:
                     try:

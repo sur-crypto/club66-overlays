@@ -7,17 +7,31 @@ a 4x4 grid; no cell may exceed 3 flashes in any one second. Saturated red is cou
 (changes of at least 0.20 in red where one side is saturated red, under the same limit), following the WCAG 2.3.1
 red-flash idea.
 
-check() returns a reason when the frame would break the limit. The caller must not send that frame: the booth then
-latches a fault and the engine falls back to safe picture with the music unchanged. The gate has no override.
+Policy (Director, 20 Dec: blocking strobes is excessive for music-led programming; a warning on the club66.tv event
+page suffices). CLUB66_FLASH_POLICY, default "warn":
+  warn   every frame is still measured; a frame over the limit is let through and counted as a warning (status shows
+         it, the engine raises a warning in Master Control). Nothing is withheld, latched or cut.
+  block  check() returns a reason when the frame would break the limit. The caller must not send that frame: the
+         booth then latches a fault and the engine falls back to safe picture with the music unchanged.
 It is a conservative heuristic, not a compliance certification (ITU-R BT.1702 assessment remains a release item).
 """
 from __future__ import annotations
 
+import os
 from collections import deque
 
 import numpy as np
 
 GRID = 4
+POLICIES = ("warn", "block")
+
+
+def flash_policy() -> str:
+    """The engine's flash policy (CLUB66_FLASH_POLICY): "warn" (default) or "block"."""
+    p = os.environ.get("CLUB66_FLASH_POLICY", "warn")
+    if p not in POLICIES:
+        raise ValueError(f"CLUB66_FLASH_POLICY={p!r}: warn or block")
+    return p
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
 
@@ -50,7 +64,12 @@ class _Cell:
 
 class FlashGate:
     def __init__(self, fps: float = 30.0, max_flashes: float = 3.0, threshold: float = 0.10,
-                 red_threshold: float = 0.20, window_s: float = 1.0):
+                 red_threshold: float = 0.20, window_s: float = 1.0, policy: str = "block"):
+        if policy not in POLICIES:
+            raise ValueError(f"flash policy {policy!r}")
+        self.policy = policy
+        self.warnings = 0           # warn: episodes over the limit (at most one counted per window)
+        self.last_warning, self.last_warning_t = None, None
         self.fps, self.max_turns = float(fps), int(2 * max_flashes)
         self.threshold, self.red_threshold, self.window = threshold, red_threshold, window_s
         self.luma = [_Cell() for _ in range(GRID * GRID)]
@@ -98,8 +117,13 @@ class FlashGate:
                 n = len(cell.times) + (1 if turn else 0)
                 self.worst = max(self.worst, n / 2 / self.window)
                 if turn and n > self.max_turns:
-                    self.trips += 1
-                    return f"{kind}: {n / 2:.1f} in one second in a screen area (limit {self.max_turns / 2:.0f})"
+                    reason = f"{kind}: {n / 2:.1f} in one second in a screen area (limit {self.max_turns / 2:.0f})"
+                    if self.policy == "block":
+                        self.trips += 1
+                        return reason
+                    if self.last_warning_t is None or t - self.last_warning_t >= self.window:
+                        self.warnings += 1
+                    self.last_warning, self.last_warning_t = reason, t       # warn: measured, let through
                 plan.append((cell, turn, ext, direction))
         for cell, turn, ext, direction in plan:             # only a frame that passes changes the history
             cell.ext, cell.direction = ext, direction
@@ -110,4 +134,5 @@ class FlashGate:
 
     def status(self) -> dict:
         return {"rule": "4x4 cells, opposing changes >= 0.10 (red >= 0.20), max 3 flashes in any second",
-                "frames": self.frames, "trips": self.trips, "worst_per_s": round(self.worst, 2)}
+                "policy": self.policy, "frames": self.frames, "trips": self.trips, "warnings": self.warnings,
+                "last_warning": self.last_warning, "worst_per_s": round(self.worst, 2)}

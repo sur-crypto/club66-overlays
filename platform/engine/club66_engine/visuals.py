@@ -94,6 +94,8 @@ class Asset:
     sha256: str | None
     ready: bool = False            # set by verify(): file present and checksum matches
     problem: str = ""
+    flash_check: str = ""          # the photosensitivity measurement, as recorded at admission
+    flash_policy: str = "block"    # set by the library: "warn" lets a measured flashing clip play (Director, 20 Dec)
 
     def eligibility(self, destination: str, now: datetime) -> str | None:
         """None if the asset may go on air on this destination now; otherwise the reason it may not."""
@@ -102,7 +104,10 @@ class Asset:
         if not self.ready:
             return self.problem or "not technically ready"
         if not self.photosensitive_safe:
-            return "not cleared as photosensitive-safe"
+            if self.flash_policy != "warn":
+                return "not cleared as photosensitive-safe"
+            if not self.flash_check:
+                return "no flash measurement recorded"
         if "live" not in self.uses:
             return "no live-use permission"
         for d in destination.split("+"):          # every destination the programme goes to
@@ -145,7 +150,10 @@ class Selection:
 
 
 class Library:
-    def __init__(self, path: Path | None):
+    def __init__(self, path: Path | None, flash_policy: str = "warn"):
+        if flash_policy not in ("warn", "block"):
+            raise ValueError(f"flash policy {flash_policy!r}: warn or block")
+        self.flash_policy = flash_policy
         self.path = path
         self.assets: dict[str, Asset] = {}
         self.collections: dict[str, dict] = {}
@@ -191,7 +199,8 @@ class Library:
                     photosensitive_safe=a.get("photosensitive_safe") is True, approved=a.get("approved") is True,
                     artists=_tags(a.get("artists")), uses=_tags(rights.get("uses")),
                     destinations=_tags(rights.get("destinations")), expires=_parse_time(rights.get("expires")),
-                    sha256=a.get("sha256"))
+                    sha256=a.get("sha256"), flash_check=str(a.get("photosensitive_check") or ""),
+                    flash_policy=self.flash_policy)
             self.collections = {cid: {"label": c.get("label", cid), "items": [i for i in c.get("items", [])],
                                       "shuffle": bool(c.get("shuffle"))}
                                 for cid, c in doc.get("collections", {}).items()}

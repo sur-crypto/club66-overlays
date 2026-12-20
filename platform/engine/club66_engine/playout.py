@@ -1384,8 +1384,9 @@ class Worker:
             self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid, gl=vj_gl)
             self.programme.on_audio_transition = self.vj.reset_audio
             threading.Thread(target=self._load_vj_grids, name="vj-grids", daemon=True).start()
-            from .vj_flash import FlashGate
-            self._out_flash = FlashGate(fps=FPS)
+            from .vj_flash import FlashGate, flash_policy
+            self._out_flash = FlashGate(fps=FPS, policy=flash_policy())
+            self._out_flash_warned = None       # warn policy: the last warning raised, and when
             self._out_flash_trips: list[dict] = []
             self._out_flash_armed = True
             self.vj.on_reset = lambda: self._alert("output_flash", False)
@@ -1469,7 +1470,7 @@ class Worker:
             safetap.connect("new-sample", lambda sink: (self.delay.push_safe(sink.emit("pull-sample")), Gst.FlowReturn.OK)[1])
         # Visual programming: library, selector and a log of why each clip was chosen.
         self.destination_id = destination_id
-        self.library = Library(visuals)
+        self.library = Library(visuals, os.environ.get("CLUB66_FLASH_POLICY", "warn"))     # Director, 20 Dec: warn
         self._verified_at = time.monotonic()
         self.selector = Selector(self.library, destination_id)
         self.visual_log: collections.deque = collections.deque(maxlen=40)
@@ -1830,7 +1831,33 @@ class Worker:
         if reason and self._out_flash_armed:
             self._out_flash_armed = False
             GLib.idle_add(self._output_flash_trip, reason)
+        elif self._out_flash.policy == "warn" and self._out_flash.last_warning_t is not None \
+                and self._out_flash.last_warning_t != self._out_flash_warned:
+            self._out_flash_warned = self._out_flash.last_warning_t
+            GLib.idle_add(self._output_flash_warn, self._out_flash.last_warning)
         return Gst.FlowReturn.OK
+
+    def _output_flash_warn(self, reason: str):
+        """Warn policy (Director, 20 Dec): the programme is flashing over 3/s. Nothing is cut: a warning in Master Control
+        while it lasts (cleared after 15 s without), and a record. The event page carries the viewers' warning."""
+        now = time.time()
+        if not self._out_flash_trips or self._out_flash_trips[-1].get("action") != "warned" or now - self._out_flash_trips[-1]["at"] > 15:
+            self._out_flash_trips.append({"at": now, "reason": reason, "video": self.engine.state.video_bus, "action": "warned"})
+            del self._out_flash_trips[:-20]
+            log.info("output flashing (warn policy, nothing cut): %s on %s", reason, self.engine.state.video_bus)
+        else:
+            self._out_flash_trips[-1]["last"] = now
+        self._alert("output_flash", True, "output_flash", "warning", f"Flashing on air: {reason}. Flash policy is warn: "
+                    "nothing was cut; the event page carries the warning")
+        self._out_flash_last = time.monotonic()
+        GLib.timeout_add_seconds(16, self._output_flash_quiet)
+        return False
+
+    def _output_flash_quiet(self):
+        if time.monotonic() - getattr(self, "_out_flash_last", 0) >= 15 and "output_flash" in self.alerts \
+                and self.alerts["output_flash"]["level"] == "warning":
+            self._alert("output_flash", False)
+        return False
 
     def _output_flash_trip(self, reason: str):
         """The finished programme broke the flash limit. Within the engine's own (non-privileged) powers: picture to

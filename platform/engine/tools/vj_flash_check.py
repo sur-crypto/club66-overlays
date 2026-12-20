@@ -93,10 +93,90 @@ class Gate(unittest.TestCase):
             FlashGate(FPS).check(np.zeros((H, W), np.uint8))
 
 
+class WarnPolicy(unittest.TestCase):
+    """Director, 20 Dec: a warning suffices for music-led programming. Under "warn" nothing is withheld; every frame
+    is still measured and the episodes over the limit are counted."""
+
+    def test_strobe_passes_measured_and_counted(self):
+        g = FlashGate(FPS, policy="warn")
+        burst = alternate(solid(0), solid(255), 3, 2)                          # 5 flashes a second for 2 s
+        frames = burst + [solid(0)] * (2 * FPS) + burst                       # two bursts, 2 s apart
+        n, r = run(g, frames)
+        self.assertIsNone(r)
+        self.assertEqual(n, len(frames))
+        st = g.status()
+        self.assertEqual(st["policy"], "warn")
+        self.assertGreaterEqual(st["worst_per_s"], 4.5)
+        self.assertEqual(st["warnings"], 2)                                    # one per episode, not per frame
+        self.assertEqual(st["trips"], 0)
+        self.assertIn("in one second", st["last_warning"])
+
+    def test_policy_from_the_environment_defaults_to_warn(self):
+        import os
+        from unittest import mock
+        from club66_engine.vj_flash import flash_policy
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CLUB66_FLASH_POLICY", None)
+            self.assertEqual(flash_policy(), "warn")
+        with mock.patch.dict(os.environ, {"CLUB66_FLASH_POLICY": "block"}):
+            self.assertEqual(flash_policy(), "block")
+        with mock.patch.dict(os.environ, {"CLUB66_FLASH_POLICY": "off"}):
+            with self.assertRaises(ValueError):
+                flash_policy()
+        with self.assertRaises(ValueError):
+            FlashGate(FPS, policy="off")
+
+
+def _bridge(app):
+    import types
+    from club66_engine.vj_bridge import Bridge
+
+    class Pipe:
+        def get_by_name(self, n): return app
+
+    class Src:
+        def __init__(self):
+            import threading
+            self.pipeline_lock, self.pipeline, self.stopped = threading.RLock(), Pipe(), False
+
+    class Sink:
+        def connect(self, *a): pass
+
+    class Prog:
+        pipeline = types.SimpleNamespace(get_by_name=lambda n: Sink())
+    Gst = types.SimpleNamespace(Buffer=types.SimpleNamespace(new_wrapped=lambda d: d), FlowReturn=types.SimpleNamespace(OK=0))
+    return Bridge(Src(), Prog()), Gst
+
+
+class BridgeWarnPolicyPushesEveryFrame(unittest.TestCase):
+    def test_strobe_is_sent_and_counted(self):
+        import os
+        from unittest import mock
+
+        class App:
+            def __init__(self): self.pushes = 0
+            def emit(self, *a): self.pushes += 1; return 0
+        app = App()
+        with mock.patch.dict(os.environ, {"CLUB66_FLASH_POLICY": "warn"}):
+            b, Gst = _bridge(app)
+        frames = iter(alternate(solid(0), solid(255), 3, 4))
+        b.booth.frame = lambda which: next(frames)
+        for _ in range(2 * FPS):
+            b.render_once(Gst)
+        self.assertIsNone(b.error)
+        self.assertEqual(app.pushes, 2 * FPS)
+        self.assertGreaterEqual(b.flash.warnings, 1)
+
+
 class BridgeWithholdsUnsafeFrames(unittest.TestCase):
-    """In the engine bridge a withheld frame is never pushed: the booth latches a fault (safe-picture fallback)."""
+    """Flash policy "block": in the engine bridge a withheld frame is never pushed: the booth latches a fault
+    (safe-picture fallback)."""
 
     def test_render_latches_and_pushes_nothing(self):
+        import os
+        from unittest import mock
+        mock.patch.dict(os.environ, {"CLUB66_FLASH_POLICY": "block"}).start()
+        self.addCleanup(mock.patch.stopall)
         import types
         from club66_engine.vj_bridge import Bridge
 

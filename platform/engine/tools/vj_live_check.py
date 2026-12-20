@@ -214,7 +214,7 @@ def engine_smoke():
         with socket.socket() as sock:
             sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
         token="fixture-token";url=f"http://127.0.0.1:{port}"
-        env={**os.environ,"CLUB66_OPERATOR_TOKEN":token}
+        env={**os.environ,"CLUB66_OPERATOR_TOKEN":token,"CLUB66_FLASH_POLICY":"block"}   # this run proves the blocking path; warn: vj_flash_check, vj_output_flash_check
         for key in ("CLUB66_OUTPUT_2","CLUB66_OUTPUT_3","CLUB66_PORTAL_URL","CLUB66_DESTINATION_ID","CLUB66_ARCHIVE_DIR","CLUB66_VISUALS"):env.pop(key,None)
         cmd=[sys.executable,"-m","club66_engine.playout","--smart-vj","--smart-vj-library",str(manifest),"--smart-vj-clip","fixture","--output",str(output),"--assets","","--state-dir","","--file",f"pulse={wav}","--file",f"pulse126={wav2}","--port",str(port),"--preset","ultrafast","--video-kbps","1500","--delay-seconds","0"]
         gl=os.environ.get("C66_VJ_GL")     # e.g. 640x360: the same test with the GL renderer (vj_glbooth)

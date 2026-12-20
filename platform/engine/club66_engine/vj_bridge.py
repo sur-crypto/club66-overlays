@@ -18,7 +18,7 @@ from PIL import Image
 from .vj_lab import Booth
 from .vj_compositor import rgb
 from .vj_beat import LiveBeat
-from .vj_flash import FlashGate
+from .vj_flash import FlashGate, flash_policy
 
 BOOTH_ID="visual:booth"
 RATE=16000
@@ -217,7 +217,7 @@ class Bridge:
         self.source=source;self.programme=programme
         self.gl=gl                  # vj_glbooth.GLRenderer: the programme picture is rendered in GL (staging, opt-in)
         self.grid_for=grid_for      # bus -> GridClock or None (analysed grid of a prerecorded set)
-        self.flash=FlashGate(fps=FPS)   # every composite frame is checked before it is sent; no override
+        self.flash=FlashGate(fps=FPS,policy=flash_policy())   # every composite frame is measured before it is sent; "block" withholds, "warn" counts
         self.on_reset=None              # set by the engine: an operator's explicit Reset black also clears its alert
         self.booth=EngineBooth(clips=clips)
         self.pcm=queue.Queue(maxsize=8)
