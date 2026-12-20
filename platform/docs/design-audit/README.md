@@ -90,3 +90,7 @@ Round 3 (after the re-score that followed round 2): one full run, published whol
 (`interact.json`, `AUDIT_INTERACT=1`; `shots/show-row-pressed-1280.jpg` is a Show night row just after a keyboard press):
 66 captures; axe 0; text under 12 px 3 (Event Studio's miniature preview); targets 0; focus not shown 0; console errors
 0; no sideways scroll or reflow failure; worst layout shift 0.023; interaction checks 12 of 12.
+
+Round 4: one full run, published whole: 66 captures; axe 0; text under 12 px 3 (Event Studio's miniature preview);
+targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; interaction checks 15 of 15
+(Show night, and the Tracker saving a status in place with focus kept).

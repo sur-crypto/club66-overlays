@@ -55,6 +55,21 @@
   "detail": ""
  },
  {
+  "name": "Tracker: a status change saves in place",
+  "ok": true,
+  "detail": "Saved"
+ },
+ {
+  "name": "Tracker: focus stays on the field",
+  "ok": true,
+  "detail": "status"
+ },
+ {
+  "name": "Tracker: the change is kept",
+  "ok": true,
+  "detail": ""
+ },
+ {
   "name": "no console errors",
   "ok": true,
   "detail": ""

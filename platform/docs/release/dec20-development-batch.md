@@ -45,6 +45,7 @@ fix; all clean.
 | Final (this batch) | 73 | 63 |
 | Round 2 review | 73.5 | 59 |
 | Re-score after the round-2 fixes | 70.5 | 57.5 |
+| Round 3 review | 74.5 | 64 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -208,3 +209,34 @@ database behind (85 were, 3.5 GB).
 
 1. **The green room's promise**: "you can change it any time: if your set is already published and you change your
    mind, we take it down." Staff are emailed and Publishing marks the set; removal itself is by hand.
+
+## Round 4: what the round-3 review found
+
+A new reviewer scored **artist 74.5, staff 64** (the highest staff score so far) and found these, all fixed in
+773311b:
+
+| Found | Fixed |
+|---|---|
+| Opening a sign-in link used it up, so mail scanners made the artist's first click say "Link expired"; an expired staff link led to the artists' sign-in | The link shows Continue and is used only when it is pressed; an expired staff link leads to staff sign-in |
+| An expired confirmation link said "sign up again" | It offers a new link in place (at most one an hour) |
+| A confirmed artist could change format and set length until showtime, unreviewed | The confirmed set stands; the change is a request, emailed to staff and logged |
+| A withdrawn or declined artist's slot stayed on the running order as a normal row | Flagged on Show night, on Programme and under Today's Needs attention |
+| Round 3's milestone dates could fall on show day, after go / no-go (a regression) | Never after go / no-go |
+| Show night's countdown could say "in 2 h 60 min" | Rounded once |
+| Green room cues were silent | Read aloud and shown in the tab title (no sound: it could reach the stream through OBS) |
+| The green room's opening time led with Pacific | Own time first |
+| Owner, status and due fields reloaded the page on change; show pickers changed page on selection (WCAG 3.2.2) | Fields save in place with a note beside them, keeping focus; pickers have a button |
+| Today said "Engine reporting" in green while the output was the safe slate | Today names the output |
+| Publishing's labels were not tied to their fields | Tied |
+
+### Round 4: the Director's approval before release
+
+1. **Sign-in by Continue button**: one more press for everyone signing in by email link.
+2. **A confirmed artist's change of format or length becomes a request** to staff instead of a change.
+
+### Still open after round 4
+
+Today's four readiness views; Event Studio's menu entry and seven saves; the two running-order editors; the
+Tracker's desktop grid; captures of live states (cues open, connected, on air, form errors, upload progress) and phone
+captures of Team, Publishing, Partners and Audience; Publishing's archive path; the polish list in round 3; the
+off-white ink token (the Director's call).
