@@ -63,7 +63,7 @@ input[type=checkbox]:checked{background:var(--ink);border-color:var(--ink)}input
 #queued{font-size:13px;color:var(--amber);min-width:9ch}
 /* layers */
 #layers{display:grid;gap:8px}
-.layer{display:grid;grid-template-columns:70px repeat(4,minmax(0,1fr)) repeat(4,minmax(0,1fr)) 70px;gap:8px 12px;align-items:end;padding:12px;border:1px solid var(--line);background:var(--panel)}
+.layer{display:grid;grid-template-columns:70px 96px repeat(4,minmax(0,1fr)) repeat(4,minmax(0,1fr)) 70px;gap:8px 12px;align-items:end;padding:12px;border:1px solid var(--line);background:var(--panel)}
 .layer strong{font-weight:400;font-family:var(--mono);font-size:13px;align-self:center}
 .layer label{display:grid;gap:6px}.layer select{width:100%}
 /* scenes */
@@ -81,12 +81,14 @@ input[type=checkbox]:checked{background:var(--ink);border-color:var(--ink)}input
 #allow:disabled,#reset:disabled{display:none}}   /* phone: second-press controls appear when they can act */
 .kbd{font-family:var(--mono);font-size:12px;color:var(--ink-3);border:1px solid var(--line-2);padding:1px 4px;margin-left:6px;text-transform:none;letter-spacing:0}
 @media (hover:none){.kbd{display:none}}
-.strip{display:flex;gap:14px;align-items:start;flex-wrap:wrap}.strip .seg button{min-width:48px}
-.thumbs{display:flex;gap:8px;flex-wrap:wrap;flex:1}
-.thumbs button{display:grid;gap:4px;padding:0;border:1px solid var(--line-2);background:#000;width:144px;min-height:0;text-align:left;text-transform:none;letter-spacing:0}
-.thumbs img{display:block;width:100%;aspect-ratio:16/9;background:#000}.thumbs span{font-size:12px;padding:0 6px 6px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.thumbs button.in{border-color:rgba(70,167,88,.8)}.thumbs button.in span{color:var(--ink)}
-@media (max-width:640px){.thumbs button{width:calc(50% - 4px)}}
+.layer{position:relative}
+.lthumb{width:96px;padding:0;border:1px solid var(--line-2);background:#000;min-height:0;align-self:center}.lthumb img{display:block;width:100%;aspect-ratio:16/9}
+.lthumb[aria-expanded=true]{border-color:var(--ink)}
+.picker{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding-top:6px;border-top:1px solid var(--line)}
+.picker button{display:grid;gap:4px;padding:0;border:1px solid var(--line-2);background:#000;width:132px;min-height:0;text-align:left;text-transform:none;letter-spacing:0}
+.picker img{display:block;width:100%;aspect-ratio:16/9}.picker span{font-size:12px;padding:0 6px 6px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.picker button.cur{border-color:rgba(70,167,88,.8)}.picker button.cur span{color:var(--ink)}
+@media (max-width:640px){.picker button{width:calc(50% - 4px)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
 <header class="top"><div class="brand"><b>CLUB66</b>Visual booth</div><span class="pill stage">Staging · local recording only</span><span class="pill" id="airpill">Off programme</span><span class="pill" id="flashpill">Flash gate</span><span class="sp"></span><a href="/console">Master Control ↗</a></header>
@@ -105,7 +107,6 @@ input[type=checkbox]:checked{background:var(--ink);border-color:var(--ink)}input
  <div class="sg"><span class="lbl">Transition</span><div class="seg" id="fade-seg" role="group" aria-label="Transition"></div><select id="fade" hidden aria-hidden="true"><option value="0">Cut</option><option value="0.5">0.5 s dissolve</option><option value="1">1 s dissolve</option><option value="2">2 s dissolve</option><option value="4">4 s dissolve</option><option value="8">8 s dissolve</option></select></div>
  <div class="go"><span id="queued" role="status"></span><button id="cancel" title="Cancel the queued take (Esc)">Cancel</button><button class="primary" id="take" title="Take scene (T)">Take scene <span class="kbd">T</span></button></div>
 </section>
-<h2>Sources</h2><div class="strip"><div class="seg" id="tgt" role="group" aria-label="Load into layer"><button type="button" data-l="0">L1</button><button type="button" data-l="1" class="on">L2</button><button type="button" data-l="2">L3</button></div><div class="thumbs" id="thumbs"></div></div>
 <h2>Layers · bottom to top</h2><div id="layers"></div><p id="revision" class="note" role="status"></p>
 <h2>Scenes · this session</h2><div class="controls"><label><span class="lbl">Scene name</span><input id="name" maxlength="40" placeholder="Scene name"></label><button id="save">Save preview</button><label><span class="lbl">Saved scenes</span><select id="scenes"></select></label><button id="recall">Recall to preview</button></div>
 <p class="note">Edits change the preview only. Take scene puts the preview in Booth out; Send to programme puts Booth out on air through the engine's own picture switch, without changing sound. Live auto tempo gives the next beat only: use Set BPM and Downbeat for bars. Not approved for public output. Emergency Stop stays in Master Control.</p>
@@ -163,25 +164,31 @@ function frame(now){
     else{cells.forEach(e=>e.classList.remove('on'));$('barpos').textContent='No tempo'}}
   requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-// Sources by sight (Resolume's clip grid, scaled down): pick a layer, then a source; it loads into that layer of the
-// preview through the layer's own Source control, so drafts, revisions and refusals work exactly as before.
-let tgt=1, built='';
-for(const b of $('tgt').children)b.onclick=()=>{tgt=Number(b.dataset.l);for(const x of $('tgt').children)x.classList.toggle('on',x===b)};
+// Library browser in the layer rows (Smart VJ addendum §05: layer rows with source; library browser). Each row shows
+// its source as a picture; pressing it lists every booth source as a picture for that layer only. Choosing one sets
+// the row's own Source control, so drafts, revisions and refusals work exactly as before.
+const still=n=>'/vj/source/'+encodeURIComponent(n)+'.jpg?t='+Date.now();
 function label(n){return n.startsWith('clip:')?n.slice(5).replace(/^c66-/,'').replace(/-/g,' '):n}
-function thumbs(){
-  if(!state||!state.sources)return;
-  const key=state.sources.join('|');
-  if(key!==built){built=key;$('thumbs').replaceChildren(...state.sources.map(n=>{const b=document.createElement('button');b.type='button';b.dataset.src=n;
-    b.title='Load '+label(n)+' into the selected layer';b.innerHTML='<img alt=""><span></span>';b.querySelector('span').textContent=label(n);
-    b.onclick=()=>{const row=$('layers').querySelectorAll('.layer')[tgt];const sel=row&&row.querySelector('select');
-      if(sel&&!sel.disabled&&sel.value!==n){sel.value=n;sel.dispatchEvent(new Event('change'))}};return b}));
-    [...$('thumbs').children].forEach((b,i)=>setTimeout(()=>{const img=b.querySelector('img');if(!img.naturalWidth)img.src='/vj/source/'+encodeURIComponent(b.dataset.src)+'.jpg?t='+Date.now()},250*i))}   // first fill quickly, in turn
-  const inPv=new Set((state.preview||[]).filter(l=>l.enabled).map(l=>l.source));
-  for(const b of $('thumbs').children)b.classList.toggle('in',inPv.has(b.dataset.src));
+function decorate(){
+  for(const row of $('layers').querySelectorAll('.layer')){
+    if(row.querySelector('.lthumb'))continue;
+    const sel=row.querySelector('select'); if(!sel)continue;
+    const b=document.createElement('button');b.type='button';b.className='lthumb';b.setAttribute('aria-expanded','false');
+    b.title='Choose this layer\'s source by picture';b.innerHTML='<img alt="">';b.querySelector('img').src=still(sel.value);
+    b.setAttribute('aria-label','Source: '+label(sel.value)+'. Choose by picture');
+    b.onclick=()=>{const open=row.querySelector('.picker');if(open){open.remove();b.setAttribute('aria-expanded','false');return}
+      const pk=document.createElement('div');pk.className='picker';pk.setAttribute('role','group');pk.setAttribute('aria-label','Sources');
+      for(const n of (state&&state.sources)||[]){const o=document.createElement('button');o.type='button';o.dataset.src=n;o.className=n===sel.value?'cur':'';
+        o.innerHTML='<img alt=""><span></span>';o.querySelector('span').textContent=label(n);o.querySelector('img').src=still(n);
+        o.onclick=()=>{if(!sel.disabled&&sel.value!==n){sel.value=n;sel.dispatchEvent(new Event('change'))}};pk.append(o)}
+      row.append(pk);b.setAttribute('aria-expanded','true')};
+    row.insertBefore(b,row.children[1]);
+  }
 }
+new MutationObserver(decorate).observe($('layers'),{childList:true});decorate();
 let ti=0;
-setInterval(()=>{thumbs();const bs=$('thumbs').children;if(!bs.length||document.hidden)return;   // one still every 0.8 s, in turn
-  const b=bs[ti++%bs.length],img=b.querySelector('img');img.src='/vj/source/'+encodeURIComponent(b.dataset.src)+'.jpg?t='+Date.now()},800);
+setInterval(()=>{if(document.hidden)return;const imgs=[...document.querySelectorAll('.lthumb img, .picker img')];if(!imgs.length)return;   // one still every 0.6 s, in turn
+  const img=imgs[ti++%imgs.length], btn=img.closest('button'), n=btn.dataset.src||btn.closest('.layer').querySelector('select').value;img.src=still(n)},600);
 // Keys, as in Resolume / VDMX: Space taps tempo, T takes the scene, Esc cancels a queued take. Never Kill, Black,
 // Allow, Reset or programme routing (as in Master Control, no key acts on air). Ignored while typing or with a modifier.
 document.addEventListener('keydown',e=>{
