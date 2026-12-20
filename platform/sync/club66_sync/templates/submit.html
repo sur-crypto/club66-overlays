@@ -84,8 +84,11 @@
     <label class="choice"><input type="checkbox" class="r" name="rights_publish"><span>CLUB66 may publish it after the show, with my name and tracklist. <span class="small">(optional)</span></span></label>
   </div>
   {% endif %}
-  <label class="btn ghost pick" style="width:100%;margin-top:6px">{{ 'Choose the new file' if have else 'Choose file' }}
-    <input type="file" accept="{{ types[kind] | join(',') }}" hidden></label>
+  {# A real button opens the file chooser: a hidden file input inside a label could not be reached by keyboard
+     (WCAG 2.1.1; round-2 review, 20 Dec). The reason it is not ready yet is shown, not only in a tooltip. #}
+  <button type="button" class="btn ghost pick" style="width:100%;margin-top:6px">{{ 'Choose the new file' if have else 'Choose file' }}</button>
+  <p class="small pick-hint" hidden>Tick the box above first.</p>
+  <input type="file" accept="{{ types[kind] | join(',') }}" hidden tabindex="-1">
   {% if have and not redo %}</details>{% endif %}
   <div class="prog" hidden>
     <div class="pname small"></div>
@@ -148,10 +151,16 @@
     const need = card.querySelector(ASSISTED ? 'input.r[name=staff_attestation]' : (kind === 'recording' ? 'input.r[name=rights_live]' : null));
     if (need) {
       const pick = card.querySelector('.pick');
+      const hint = card.querySelector('.pick-hint');
       const gate = () => { input.disabled = !need.checked; pick.classList.toggle('off', !need.checked);
-                           pick.title = need.checked ? '' : 'Tick the box above first'; };
+                           pick.setAttribute('aria-disabled', need.checked ? 'false' : 'true'); if (hint) hint.hidden = need.checked; };
       need.addEventListener('change', gate); gate();
     }
+    const opener = card.querySelector('.pick');
+    if (opener) opener.addEventListener('click', () => {
+      if (input.disabled) { const h = card.querySelector('.pick-hint'); if (h) { h.hidden = false; } return; }
+      input.click();
+    });
     const prog = card.querySelector('.prog'), bar = card.querySelector('.bar i'), pstat = card.querySelector('.pstat'),
           pname = card.querySelector('.pname'), err = card.querySelector('.uerr');
     const showErr = (m) => { err.textContent = m; err.hidden = !m; };

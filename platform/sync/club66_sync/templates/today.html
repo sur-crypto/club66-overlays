@@ -87,7 +87,8 @@
   {% set _ = rows.append((q.campaigns_pending, plural(q.campaigns_pending, 'partner campaign to approve', 'partner campaigns to approve'), '/staff/partners', 'partner campaigns')) %}
 {% endif %}
 {% if 'broadcast' in roles and ev %}
-  {% set _ = rows.append((q.no_soundcheck, plural(q.no_soundcheck, 'live artist without a soundcheck', 'live artists without a soundcheck') ~ ' · ' ~ q.live ~ ' live ' ~ plural(q.live, 'input', 'inputs') ~ ' booked', '/staff?event=' ~ ev.slug ~ '&view=live', 'soundchecks')) %}
+  {% set near = days is defined and days <= 2 %}
+  {% set _ = rows.append((q.no_soundcheck if near else 0, plural(q.no_soundcheck, 'live artist has not passed a soundcheck', 'live artists have not passed a soundcheck') ~ ' · remind them on Signups', '/staff?event=' ~ ev.slug ~ '&view=live', 'soundchecks' ~ ((' (' ~ q.no_soundcheck ~ ' still to test themselves)') if q.no_soundcheck and not near else ''))) %}
 {% endif %}
 {% if 'visuals' in roles %}{% set _ = rows.append((q.clips_to_review, plural(q.clips_to_review, 'acquired clip to review', 'acquired clips to review'), '/staff/visuals', 'clips')) %}{% endif %}
 {% if 'partnerships' in roles %}{% set _ = rows.append((q.placements_unverified, plural(q.placements_unverified, 'placement not verified', 'placements not verified'), '/staff/partners', 'placements')) %}{% endif %}

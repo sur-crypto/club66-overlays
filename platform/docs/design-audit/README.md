@@ -81,3 +81,7 @@ Round 2 (automation, conditional tabs, phone round): 66 captures; axe 0; text un
 preview); targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift
 0.023. Folded sections and tab panels start folded from the first frame (the page head marks phones before drawing),
 which removed a 0.358 jump on Event Studio and 0.038 on the signup detail found in this run.
+
+After the round-2 review's fixes: one full run, published whole (report, data and screenshots from the same run):
+66 captures; axe 0; text under 12 px 3 (Event Studio's miniature preview); targets 0; focus not shown 0; console errors
+0; no sideways scroll or reflow failure; worst layout shift 0.023. The Files page's chooser is now a tab stop.

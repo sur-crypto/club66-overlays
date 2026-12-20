@@ -45,7 +45,7 @@ MILESTONES = [
     ("files", 7, "programming", "Recorded sets received and checked", "Clear Files to check; chase anything missing"),
     ("visuals", 5, "visuals", "Visuals cleared for the show", "Review acquired clips; check VJ imagery clearance"),
     ("partners", 3, "partnerships", "Partner placements verified, or none this show", "Verify placements or mark none"),
-    ("tests", 2, "broadcast", "Connection tests and soundchecks", "Open a test for every live artist; mark soundchecks"),
+    ("tests", 2, "broadcast", "Connection tests and soundchecks", "Artists test themselves; remind anyone not passed by now"),
     ("gonogo", 1, "director", "Rehearsal and go / no-go", "Run the rehearsal; record the go / no-go decision"),
     ("show", 0, "broadcast", "Show", "Master Control open; Emergency page open on a phone"),
     ("archive", -1, "programming", "Archive and publishing", "Check permissions; publish the sets cleared for it"),

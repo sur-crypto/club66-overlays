@@ -4,7 +4,7 @@ Each confirmed live artist gets their own stream code for the input staff assign
 The code is derived (HMAC) from the engine-link secret, the registration and a generation
 number, so nothing reusable is stored; a new generation withdraws the old code at once.
 The engine receives only SHA-256 hashes with the windows in which each code works:
-- a connection test window that staff open (2 hours), and
+- a connection test window (2 hours) the artist opens from the green room, or staff do, and
 - the show window: 2 hours before the artist's slot until 30 minutes after it ends. When staff have
   planned the contributor on the programme (music or visual lane), the window runs from 2 hours before
   their first planned slot to 30 minutes after their last; otherwise from the confirmed slot time.
@@ -448,6 +448,16 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          [f"{reg['stage_name']}, your connection test for {reg['title']} is open for the next 2 hours.",
                           "Open your green room for the OBS settings, then start streaming: you'll see what we receive."],
                          ("Open your green room", f"{h.base_url}/login"), rid)
+            elif kind == "remind" and reg["email"]:
+                h.notify(c, f"test-remind:{rid}:{int(time.time() // 86400)}", "test_remind", reg["email"],
+                         f"Run your CLUB66 connection test", "Your connection test",
+                         [f"{reg['stage_name']}, your connection test for {reg['title']} takes a few minutes.",
+                          "Open your green room, set up OBS with the steps there and start your test: your "
+                          + ("picture check" if reg["format"] == "vj_live" else "soundcheck") + " passes by itself."],
+                         ("Open your green room", f"{h.base_url}/login"), rid)
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,'reminded them to run their connection test')",
+                          (v["email"], f"registration:{rid}"))
+                done = "Reminder sent"
             elif kind == "test_end":
                 c.execute("UPDATE event_registration SET test_until = NULL WHERE id = %s", (rid,))
             elif kind == "soundcheck":
@@ -555,7 +565,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         return {"text": text, "cls": cls, "cue": cue}
 
     @app.get("/staff/show")
-    def show_night(request: Request, event: str = "", done: str = ""):
+    def show_night(request: Request, event: str = "", done: str = "", part: str = ""):
         if not h.staff_viewer(request):
             return RedirectResponse("/login?staff_login=true", status_code=303)
         with h.db() as c:
@@ -563,7 +573,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             rows = show_rows(c, ev) if ev else []
             evs = c.execute("SELECT slug, title, starts_at FROM event ORDER BY starts_at DESC LIMIT 12").fetchall()
         t = fresh_telemetry()
-        return h.render(request, "show.html", ev=ev, evs=evs, rows=rows, states={str(r["reg"]["id"]): show_state_of(r) for r in rows if r["live"]},
+        return h.render(request, "_show_live.html" if part == "live" and ev else "show.html", ev=ev, evs=evs, rows=rows, states={str(r["reg"]["id"]): show_state_of(r) for r in rows if r["live"]},
                         t=t, now=datetime.now(timezone.utc), done=done[:120], cue_texts=CUES)
 
     @app.post("/staff/show/auto-cues")

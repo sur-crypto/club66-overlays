@@ -1,0 +1,52 @@
+{# The part of Show night that refreshes itself every few seconds (round-2 review: it went stale). #}
+<div class="sn-now" aria-label="Clock and next changes">
+  <span><span class="big" id="sn-clock">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>
+  {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}{% set nx = rows | selectattr('slot.lane', 'equalto', lane) | selectattr('next') | first %}
+  <span class="nx" data-next="{{ nx.slot.starts_at | iso if nx else '' }}">{{ title }} next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% else %}nothing{% endif %}</span>{% endfor %}
+</div>
+<form class="sn-auto" method="post" action="/staff/show/auto-cues">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="on" value="{{ '0' if ev.auto_cues else '1' }}">
+  <span class="{{ 'on' if ev.auto_cues else 'off' }}">Automatic cues {{ 'on' if ev.auto_cues else 'off' }}</span>
+  <span class="small">{{ 'from the running order; a cue you send stands for 2 min' if ev.auto_cues else 'send cues by hand below' }}</span>
+  <button class="btn sm ghost" type="submit">{{ 'Turn off' if ev.auto_cues else 'Turn on' }}</button>
+</form>
+
+
+{% set cue_label = {'connect': 'Connect', 'soundcheck': 'Soundcheck', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
+<div class="lanes">
+{% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}
+<section aria-labelledby="lane-{{ lane }}">
+  <h2 id="lane-{{ lane }}">{{ title }}</h2>
+  {% set mine = rows | selectattr('slot.lane', 'equalto', lane) | list %}
+  {% if mine %}
+  <ol class="rundown">
+    {% for r in mine %}{% set sl = r.slot %}
+    <li id="r-{{ r.reg.id if r.reg else sl.id }}" class="{{ 'now' if r.now }}{{ ' next' if r.next }}{{ ' ended' if r.ended }}">
+      <div class="sn-when">{{ pt_times(sl.starts_at, sl.ends_at) }}<span class="tag">{{ 'On now' if r.now else ('Next' if r.next else ('Done' if r.ended else '')) }}</span></div>
+      <div>
+        <span class="who">{{ r.name }}</span><span class="how">{{ r.how }}</span>
+        {% if r.live %}{% set stt = states[r.reg.id | string] %}
+        <div class="st {{ stt.cls }}" data-state="{{ r.reg.id }}">{{ stt.text }}</div>
+        {% set chk = 'Picture check' if r.reg.format == 'vj_live' else 'Soundcheck' %}
+        <div class="facts">{{ chk }} {{ 'passed' if r.reg.soundcheck == 'passed' else 'not done' }}{% if r.window == 'test' %} · test open{% elif r.reg.test_requested_at and r.reg.soundcheck != 'passed' %} · test asked for {{ r.reg.test_requested_at | day_pt }}{% endif %}{% if stt.cue %} · <span data-cue="{{ r.reg.id }}">cue: {{ cue_label.get(stt.cue.name, stt.cue.name) }}{{ ' (automatic)' if stt.cue.auto }}{{ ' · acknowledged' if stt.cue.acked else (' · waiting for them' if stt.cue.needs_ack else '') }}</span>{% endif %}</div>
+        <form class="cues" method="post" action="/staff/registrations/{{ r.reg.id }}/live" aria-label="Cue {{ r.name }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="show">
+          {% if r.cues_open %}
+            {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}{% if name == 'on_air' %}<span class="gap"></span>{% endif %}<button class="btn sm {{ '' if r.reg.cue == name else 'ghost' }}" name="action" value="cue:{{ name }}" type="submit"{% if r.reg.cue == name %} aria-pressed="true"{% endif %}>{{ cue_label[name] }}</button>{% if name == 'on_air' %}<span class="gap"></span>{% endif %}{% endfor %}
+            {% if r.reg.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear cue</button>{% endif %}
+          {% else %}
+            <span class="note">Cues from {{ r.opens_at | pt_time if r.opens_at else 'their test' }}.</span>
+          {% endif %}
+          {# Tests and soundchecks run themselves now (artists start tests; the system passes soundchecks): staff
+             overrides stay, as quiet links. #}
+          {% if r.reg.ingest_input %}<span class="ovr">{% if not r.cues_open and r.reg.soundcheck != 'passed' %}<button class="linkbtn" name="action" value="test" type="submit">Open a test for them</button>{% endif %}<button class="linkbtn" name="action" value="soundcheck:{{ 'reset' if r.reg.soundcheck == 'passed' else 'passed' }}" type="submit">{{ ('Undo ' ~ chk | lower) if r.reg.soundcheck == 'passed' else ('Pass ' ~ chk | lower ~ ' by hand') }}</button></span>{% endif %}
+        </form>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}<p class="lane-empty small">Nothing planned on this lane. <a href="/staff/programme?event={{ ev.slug }}">Programme</a></p>{% endif %}
+</section>
+{% endfor %}
+</div>

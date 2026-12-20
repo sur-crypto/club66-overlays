@@ -51,18 +51,18 @@
   <div class="meter" id="meter" role="img" aria-label="Your sound level" hidden><i id="lvl"></i></div>
   <div class="mcap small" id="mcap" hidden>Your level. Keep it out of the red.</div>{% endif %}
   <div class="row"><span class="label">Link</span><span class="v" id="link">—</span></div>
-  <div class="row"><span class="label">Soundcheck</span><span class="v" id="sc">{{ 'Passed' if reg.soundcheck == 'passed' else '—' }}</span></div>
+  <div class="row"><span class="label">{{ 'Picture check' if vj else 'Soundcheck' }}</span><span class="v" id="sc">{{ 'Passed' if reg.soundcheck == 'passed' else '—' }}</span></div>
   <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
 </div>
 
 {% macro test_controls() %}
   {% if test_flag == 'busy' %}<div class="notice" role="status" style="border-color:var(--amber)">Your input is in use by another artist{% if busy_until %} until {{ busy_until | pt_time }} Pacific{% endif %}. Start your test after that, or ask us for help below.</div>{% endif %}
   {% if test_flag == 'limit' %}<div class="notice" role="status">That's three tests today. Ask us below if you need another.</div>{% endif %}
-  {% if reg.soundcheck == 'passed' %}<p class="sc-ok">✓ Soundcheck passed. You're set for the night; test again any time.</p>{% endif %}
+  {% if reg.soundcheck == 'passed' %}<p class="sc-ok">✓ {{ 'Picture check' if vj else 'Soundcheck' }} passed. You're set for the night; test again any time.</p>{% endif %}
   {% if reg.test_until and reg.test_until > now %}
-    <div class="notice" role="status">Your test is open until {{ reg.test_until | pt_time }} Pacific<span class="local" data-utc="{{ reg.test_until | iso }}"></span>. Start streaming from OBS with the settings below{% if reg.soundcheck != 'passed' %}: your soundcheck passes by itself after a minute of steady {{ 'picture' if vj else ('picture and sound' if reg.format == 'live_av_set' else 'sound') }}{% endif %}.</div>
+    <div class="notice" role="status">Your test is open until {{ reg.test_until | pt_time }} Pacific<span class="local" data-utc="{{ reg.test_until | iso }}"></span>. Start streaming from OBS with the settings above{% if reg.soundcheck != 'passed' %}: your {{ 'picture check' if vj else 'soundcheck' }} passes by itself after a minute of steady {{ 'picture' if vj else ('picture and sound' if reg.format == 'live_av_set' else 'sound') }}{% endif %}.</div>
   {% else %}
-    <p class="small">Opens a two-hour window now: stream from OBS with the settings below and see here what we receive. {% if reg.soundcheck != 'passed' %}Your soundcheck passes by itself after a minute of steady {{ 'picture' if vj else ('picture and sound' if reg.format == 'live_av_set' else 'sound') }}.{% endif %}</p>
+    <p class="small">Opens a two-hour window now: stream from OBS with the settings above and see here what we receive. {% if reg.soundcheck != 'passed' %}Your {{ 'picture check' if vj else 'soundcheck' }} passes by itself after a minute of steady {{ 'picture' if vj else ('picture and sound' if reg.format == 'live_av_set' else 'sound') }}.{% endif %}</p>
     <form method="post" action="/me/registrations/{{ reg.id }}/live/test-start">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <button class="btn {{ 'ghost' if reg.soundcheck == 'passed' else 'primary' }}" type="submit">{{ 'Test again' if reg.soundcheck == 'passed' else 'Start a connection test' }}</button>

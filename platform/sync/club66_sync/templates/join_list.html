@@ -31,7 +31,7 @@ Signing up is not a booking: we confirm slots by email, and you can change or wi
 <ul class="sess" aria-label="Sessions open for signup">
   {% for e in evs %}
   <li>
-    <div class="date"><span class="day">{{ e.starts_at | pt_dom }}</span><span class="mon">{{ e.starts_at | pt_mon }}</span></div>
+    <div class="date"><span class="day">{{ e.starts_at | pt_dom }}</span><span class="mon">{{ e.starts_at | pt_mon }} · Pacific</span></div>{# the big date is Pacific; the artist's own is under When (round-2 review) #}
     <h2>{{ e.title }}</h2>
     {% if e.subtitle %}<p class="sub">{{ e.subtitle }}</p>{% endif %}
     <dl>

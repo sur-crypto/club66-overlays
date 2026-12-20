@@ -233,9 +233,10 @@ def next_step(r, sb: dict) -> dict:
             now = datetime.now(timezone.utc)
             if r.get("test_until") and r["test_until"] > now:
                 return {"text": "Your connection test is open now: start streaming from OBS.", "href": f"{own}/live", "label": "Open the green room"}
-            return {"text": "Set up OBS and run your connection test: it takes a few minutes, and your soundcheck passes by itself.",
+            return {"text": "Set up OBS and run your connection test: it takes a few minutes, and your "
+                            + ("picture check" if vj else "soundcheck") + " passes by itself.",
                     "href": f"{own}/live", "label": "Open the green room"}
-        return {"text": "Soundcheck passed. On the night, connect from the green room when it opens.",
+        return {"text": ("Picture check" if vj else "Soundcheck") + " passed. On the night, connect from the green room when it opens.",
                 "href": f"{own}/live", "label": "Open the green room"}
     return {"text": "You're confirmed."}
 
@@ -262,14 +263,15 @@ def checklist(r, sb: dict, now: datetime) -> list[tuple]:
             out.append(("done" if r.get("tracklist") else "todo", "Tracklist",
                         f"{len(r['tracklist'])} tracks" if r.get("tracklist") else "not added yet", "files"))
     if r["format"] in LIVE_FORMATS:
+        chk = "Picture check" if vj else "Soundcheck"         # a VJ sends no sound (round-2 review)
         if not r.get("ingest_input"):
             out.append(("todo", "Connection", "we'll set it up before the show", "live"))
         elif r.get("soundcheck") == "passed":
-            out.append(("done", "Soundcheck", "passed", "live"))
+            out.append(("done", chk, "passed", "live"))
         elif r.get("test_until") and r["test_until"] > now:
-            out.append(("todo", "Soundcheck", f"test open until {r['test_until'].astimezone(PT).strftime('%-I:%M %p')} Pacific: stream to pass", "live"))
+            out.append(("todo", chk, f"test open until {r['test_until'].astimezone(PT).strftime('%-I:%M %p')} Pacific: stream to pass", "live"))
         else:
-            out.append(("todo", "Soundcheck", "start a test in your green room", "live"))
+            out.append(("todo", chk, "start a test in your green room", "live"))
         if r.get("live_permissions_at"):
             out.append(("done", "After the show", "keep and publish" if r.get("live_publish_ok") else
                         "keep, don't publish" if r.get("live_archive_ok") else "don't keep", "live"))

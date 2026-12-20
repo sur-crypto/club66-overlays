@@ -81,7 +81,11 @@
           outCls = oa.stopped || safeOnly ? 'warn' : (s.engine ? 'bad' : 'bad');
     set('out', outText, outCls);
     set('out-top', outText, outCls);
-    set('bus', s.engine ? `${oa.video || '—'} · ${oa.audio || '—'}` : '—');
+    // Sources in words, as on the staff pages (round-2 review: "safe:slate · safe:silence" was shown raw).
+    const words = (x) => ({ 'safe:slate': 'safe slate', 'safe:silence': 'silence', 'live/artist-a': 'live input A', 'live/artist-b': 'live input B',
+                            'live/vj-a': 'VJ input A', 'live/vj-b': 'VJ input B', 'visual:auto': 'automatic visuals' })[x]
+                          || (String(x || '').startsWith('file:') ? 'recorded set' : String(x || '').startsWith('visual:collection:') ? 'loops: ' + String(x).split(':')[2] : (x || '—'));
+    set('bus', s.engine ? `picture: ${words(oa.video)} · sound: ${words(oa.audio)}` : '—');
     const l = s.last;
     set('last', l ? `${l.op.replace(/_/g, ' ')} · ${l.acked_at ? (l.accepted ? 'confirmed by the engine' : 'refused: ' + (l.reason || '')) : 'waiting for the engine…'}` : 'none',
         l ? (l.acked_at ? (l.accepted ? 'ok' : 'bad') : 'warn') : '');

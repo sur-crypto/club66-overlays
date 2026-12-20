@@ -27,7 +27,8 @@
     .evacts { display:flex; flex-wrap:nowrap; gap:0 18px; overflow-x:auto; font-size:14px; margin:6px 0 2px; scrollbar-width:none; }
     .evacts::-webkit-scrollbar { display:none; }
     .evacts a { min-height:44px; flex:none; white-space:nowrap; }
-    .queues { flex-wrap:nowrap; overflow-x:auto; gap:8px; border-bottom:0; margin:10px 0 12px; scrollbar-width:none; }
+    /* Phones: every queue in view, wrapped, counts first (round-2 review: the strip hid To review off-screen). */
+    .queues { flex-wrap:wrap; overflow:visible; gap:6px; border-bottom:0; margin:10px 0 12px; }
     /* Fade only an edge that has more beyond it (final review: a fixed fade dimmed the chosen tab at the end). */
     .queues.more-r, .evacts.more-r { -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent); mask-image:linear-gradient(90deg, #000 88%, transparent); }
     .queues.more-l:not(.more-r), .evacts.more-l:not(.more-r) { -webkit-mask-image:linear-gradient(270deg, #000 88%, transparent); mask-image:linear-gradient(270deg, #000 88%, transparent); }
@@ -143,6 +144,7 @@
     .split.picked .detail { display:block; } .detail .back { display:inline-flex; align-items:center; min-height:44px; }
     .split.picked ~ script + style { display:none; }
   }
+  .linkbtn { background:none; border:0; padding:0 4px; min-height:44px; font:inherit; font-size:14px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:var(--ink-2); }
 </style>
 {% endblock %}
 {% block body %}
@@ -327,9 +329,11 @@
         {% elif r.format in recorded and not files %}
           <p>Recording not received yet{% if ev.recordings_due %}; due {{ ev.recordings_due | day_pt }}{% endif %}.</p>
         {% elif r.format in live_formats and not r.ingest_input %}
-          <p>Give {{ r.stage_name }} a live input below so they can connect.</p><a class="btn sm" href="#live">Choose their input</a>
+          <p>{{ r.stage_name }} gets a live input when you confirm them.{% if r.status == 'confirmed' %} None was free: choose one below.{% endif %}</p>{% if r.status == 'confirmed' %}<a class="btn sm" href="#live">Choose their input</a>{% endif %}
         {% elif r.format in live_formats and r.soundcheck != 'passed' %}
-          <p>Open a 2-hour test, then mark the soundcheck passed.</p><a class="btn sm" href="#live">Go to the test</a>
+          {% set chk = 'picture check' if r.format == 'vj_live' else 'soundcheck' %}
+          <p>Waiting for {{ r.stage_name }}'s connection test: they run it from their green room and the {{ chk }} passes by itself.{% if r.test_requested_at %} They asked us for help on {{ r.test_requested_at | day_pt }}.{% endif %}</p>
+          <form method="post" action="/staff/registrations/{{ r.id }}/live" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" name="action" value="remind" type="submit">Remind them</button></form>
         {% else %}
           <p>Ready for the show: {{ r.slot_starts_at | pt }}.</p>
         {% endif %}
@@ -443,8 +447,8 @@
         {% for sid in inputs_for(r.format) %}{% set name = inputs[sid] %}<button class="btn sm {{ '' if r.ingest_input == sid else 'ghost' }}" name="action" value="input:{{ sid }}" type="submit"{% if r.ingest_input == sid %} aria-pressed="true"{% endif %}>{{ name }}</button>{% endfor %}
         {% if r.ingest_input %}
           {% if r.test_until and ls and ls.window == 'test' %}<button class="btn sm ghost" name="action" value="test_end" type="submit">End test</button>
-          {% else %}<button class="btn sm ghost" name="action" value="test" type="submit">Open a 2-hour test{% if r.test_requested_at %} · asked for{% endif %}</button>{% endif %}
-          <button class="btn sm {{ '' if r.soundcheck == 'passed' else 'ghost' }}" name="action" value="soundcheck:{{ 'reset' if r.soundcheck == 'passed' else 'passed' }}" type="submit">{{ 'Undo soundcheck passed' if r.soundcheck == 'passed' else 'Mark soundcheck passed' }}</button>
+          {% else %}<button class="linkbtn" name="action" value="test" type="submit">Open a test for them{% if r.test_requested_at %} (they asked for help){% endif %}</button>{% endif %}
+          {% set chk = 'picture check' if r.format == 'vj_live' else 'soundcheck' %}<button class="linkbtn" name="action" value="soundcheck:{{ 'reset' if r.soundcheck == 'passed' else 'passed' }}" type="submit">{{ ('Undo ' ~ chk) if r.soundcheck == 'passed' else ('Pass ' ~ chk ~ ' by hand') }}</button>
           <button class="btn sm danger" name="action" value="newcode" type="submit" onclick="return confirm('Give this artist a new code? The old one stops working at once.')">New code</button>
         {% endif %}
       </form>

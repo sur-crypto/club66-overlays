@@ -2793,6 +2793,8 @@ def test_cues_follow_the_running_order(lenv):
     cue = lambda: rows(pg, "SELECT cue, cue_by FROM event_registration WHERE id=%s", rid)[0]
     telemetry(client, {})
     assert cue() == {"cue": "standby", "cue_by": "system"}                          # 5 minutes out
+    part = s.get("/staff/show?event=2026-12-18&part=live").text                     # what Show night refetches every 5 s
+    assert "cue: Standby (automatic)" in part and "<!DOCTYPE" not in part and "On now" not in part
     h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
     on_air = {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "live/artist-b", "stopped": False},
               "inputs": {"live/artist-b": {"audio_live": True, "level_db": [-12]}}}
@@ -2826,3 +2828,30 @@ def test_confirming_a_live_artist_gives_them_an_input(lenv):
     assert rows(pg, "SELECT ingest_input FROM event_registration WHERE id=%s", rid)[0]["ingest_input"] == "live/artist-a"
     m = mails(outbox, "kerri@example.com", "Confirmed")
     assert m and "run your connection test there" in json.dumps(m[-1])
+
+
+
+def test_staff_remind_an_artist_and_vjs_get_a_picture_check(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now()+interval '3 days' WHERE id=%s RETURNING 1", rid)
+    page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Waiting for Kerri Chandler" in page and 'value="remind"' in page and "Mark soundcheck passed" not in page
+    r = s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "remind"}, follow_redirects=False)
+    assert "Reminder%20sent" in r.headers["location"]
+    assert len(mails(outbox, "kerri@example.com", "Run your CLUB66 connection test")) == 1
+    assert "reminded them to run their connection test" in [x["what"] for x in rows(pg, "SELECT what FROM staff_activity WHERE subject=%s", f"registration:{rid}")]
+    rows(pg, "UPDATE event_registration SET format='vj_live', ingest_input='live/vj-a' WHERE id=%s RETURNING 1", rid)
+    room = client.get(f"/me/registrations/{rid}/live").text
+    assert "picture check passes by itself" in room and "soundcheck passes by itself" not in room
+
+
+def test_file_chooser_is_a_real_button(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    page = client.get(f"/me/registrations/{rid}/submit").text
+    assert '<button type="button" class="btn ghost pick"' in page and 'tabindex="-1"' in page and "Tick the box above first." in page
