@@ -2582,8 +2582,9 @@ def test_artist_home_shows_where_they_are(lenv):
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now()+interval '2 days' WHERE id=%s RETURNING id", rid)
     check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
     page = check()
-    assert "Connection details" in page and "in your green room" in page and "start a test in your green room" in page
-    assert "not answered (optional)" in page
+    assert "start a test in your green room" in page and "Connection details" not in page and ">Slot<" not in page   # only real steps
+    assert 'class="optional"' in page and "recording: your choice" in page                                    # optional, not a to-do
+    assert f'href="/me/registrations/{rid}/live"' in page                                                    # each row goes where it is done
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert "test open until" in check() and "open now" in client.get("/me").text
     client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": csrf(client, "/me"), "archive": "1"})
@@ -2631,7 +2632,7 @@ def test_show_night_screen_and_cues_only_in_the_window(lenv):
              "(%s,'visual',%s,%s + interval '1 hour','visual:collection:calm','Calm loops','t') RETURNING 1", ev["id"], start, start)
     page = s.get("/staff/show?event=2026-12-18").text
     assert "Show night" in page and "Kerri Chandler" in page and "Live · Input B" in page and "Calm loops" in page
-    assert "Cues open at" in page and 'value="cue:standby"' not in page                 # days before: no cue buttons
+    assert "Cues from" in page and 'value="cue:standby"' not in page                    # days before: no cue buttons
     assert "visual:collection" not in page and "live/artist-b" not in page               # no engine names
     # A cue sent outside the window is refused, and says why.
     r = s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:standby", "back": "show"}, follow_redirects=False)

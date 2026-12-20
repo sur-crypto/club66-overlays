@@ -20,6 +20,7 @@
 {% block body %}
 <span class="label">{{ reg.title }}</span>
 <h1>{{ 'Staff-assisted files' if assisted else 'Your files' }}</h1>
+{% if not assisted %}{% set tab = "files" %}{% include "_artist_tabs.html" %}{% endif %}
 {% if assisted %}<div class="notice">Record actual contributor permission. Uploading does not approve the file; a separate reviewer must approve rights.</div>{% endif %}
 <p>{{ reg.stage_name }} · {{ formats[reg.format] }}{% if reg.format in recorded and reg.recordings_due %} · due {{ reg.recordings_due | day_pt }}{% endif %}</p>
 {% if saved == 'tracklist' %}<div class="notice">Tracklist saved.</div>{% endif %}
@@ -103,7 +104,7 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="field" style="margin-bottom:12px">
     <label class="l" for="tracklist">One track per line</label>
-    <textarea id="tracklist" name="tracklist" rows="9" maxlength="20000" placeholder="00:00 Artist - Title [Label]&#10;05:42 Artist - Title [Label]">{{ reg.tracklist_text or '' }}</textarea>
+    <textarea id="tracklist" name="tracklist" rows="4" maxlength="20000" data-grow placeholder="00:00 Artist - Title [Label]&#10;05:42 Artist - Title [Label]">{{ reg.tracklist_text or '' }}</textarea>
     <div class="hint">Start times help us credit every track. Label is optional. Unreleased? Write "unreleased".</div>
   </div>
   <button class="btn" type="submit">Save tracklist</button>
@@ -223,5 +224,12 @@
     });
   }
 })();
+</script>
+<script>
+  // The tracklist box starts small and grows with what is in it (Director's phone round, 20 Dec).
+  document.querySelectorAll('textarea[data-grow]').forEach(function (t) {
+    var fit = function () { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 640) + 'px'; };
+    t.addEventListener('input', fit); fit();
+  });
 </script>
 {% endblock %}

@@ -406,7 +406,7 @@
     {% endif %}</p>
     {% set files = subs.get(r.id, []) %}
     {% if files %}
-    <section id="files" aria-labelledby="f-h"><h3 id="f-h">Files</h3>
+    <section id="files" data-tab="Files" aria-labelledby="f-h"><h3 id="f-h">Files</h3>
       {% for f in files %}
       <div class="sub">
         <a class="file" href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }}<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>
@@ -435,7 +435,7 @@
     {% endif %}
 
     {% if r.format in live_formats and r.status in ('confirmed', 'registered') %}
-    <section id="live" aria-labelledby="l-h"><h3 id="l-h">Live connection{% if ls %} · {{ 'on air' if ls.on_air else ('receiving' if ls.receiving else ('connected' if ls.connected else 'not connected')) }}{% endif %}</h3>
+    <section id="live" data-tab="Live" aria-labelledby="l-h"><h3 id="l-h">Live connection{% if ls %} · {{ 'on air' if ls.on_air else ('receiving' if ls.receiving else ('connected' if ls.connected else 'not connected')) }}{% endif %}</h3>
       <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <span class="rv">Input</span>
@@ -470,7 +470,7 @@
     </section>
     {% endif %}
 
-    <section aria-labelledby="a-h"><h3 id="a-h">Activity</h3>
+    <section id="activity" data-tab="Activity" aria-labelledby="a-h"><h3 id="a-h">Activity</h3>
       {% if activity %}<ol class="act-log">{% for a in activity %}<li><span class="small">{{ a.at | day_pt }} {{ a.at | pt_time }}</span> {{ a.what }}{% if a.actor != 'email' %} <span class="small">· {{ a.actor.split('@')[0] }}</span>{% endif %}</li>{% endfor %}</ol>
       {% else %}<p class="small">Nothing yet. Signed up {{ r.created_at | day_pt }}.</p>{% endif %}
     </section>

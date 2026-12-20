@@ -22,11 +22,14 @@
   .me-out { margin-top:10px; padding-top:10px; border-top:1px solid var(--line-color); }
   .me-with { margin:4px 0 0; }
   .me-check { list-style:none; margin:16px 0 0; padding:0; border-top:1px solid var(--line-color); font-size:14px; }
-  .me-check li { display:grid; grid-template-columns:18px minmax(0, 11em) minmax(0, 1fr); gap:10px; padding:8px 0; border-bottom:1px solid var(--line-color); }
+  .me-check li { border-bottom:1px solid var(--line-color); }
+  .me-check li a { display:grid; grid-template-columns:18px minmax(0, 9em) minmax(0, 1fr); gap:10px; align-items:baseline; min-height:44px; padding:10px 0; text-decoration:none; color:inherit; }
+  .me-check li a:hover .it { text-decoration:underline; }
   .me-check .mk { color:var(--text-date); } .me-check .done .mk { color:var(--green); }
   .me-check .it { color:var(--text-dim); } .me-check .st { color:var(--text-main); } .me-check .done .st { color:var(--text-dim); }
+  .me-check .optional .st, .me-check .optional .mk { color:var(--text-date); }
   /* Phones: item and state share a line when they fit, and wrap under the item, not under the mark, when not. */
-  @media (max-width:480px) { .me-check li { display:flex; flex-wrap:wrap; gap:2px 10px; position:relative; padding-left:28px; }
+  @media (max-width:480px) { .me-check li a { display:flex; flex-wrap:wrap; gap:2px 10px; position:relative; padding-left:28px; }
                              .me-check .mk { position:absolute; left:0; } }
 </style>
 <p class="small">Signed in as {{ email }}</p>
@@ -60,7 +63,7 @@
   </div>
   {% if checks[r.id] %}
   <ul class="me-check" aria-label="Where you are for this show">
-    {% for done, item, state in checks[r.id] %}<li class="{{ 'done' if done else 'todo' }}"><span class="mk" aria-hidden="true">{{ '✓' if done else '○' }}</span><span class="it">{{ item }}</span><span class="st">{{ state }}</span><span class="sr">{{ ' (done)' if done else ' (to do)' }}</span></li>{% endfor %}
+    {% for st, item, detail, page in checks[r.id] %}<li class="{{ st }}"><a href="/me/registrations/{{ r.id }}/{{ 'submit' if page == 'files' else 'live' }}"><span class="mk" aria-hidden="true">{{ '✓' if st == 'done' else ('–' if st == 'optional' else '○') }}</span><span class="it">{{ item }}</span><span class="st">{{ detail }}</span><span class="sr">{{ {'done': ' (done)', 'todo': ' (to do)', 'optional': ' (optional)'}[st] }}</span></a></li>{% endfor %}
   </ul>
   {% endif %}
 

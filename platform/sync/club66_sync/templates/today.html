@@ -21,10 +21,19 @@
   .ms .m-done .mt { color:var(--ink-2); }
   .cols { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; }
   .state { display:flex; flex-wrap:wrap; gap:4px 18px; margin:0 0 30px; color:var(--ink-2); }
+  @media (max-width:640px) { .cols { gap:0; } .state { margin-bottom:12px; } .show { margin-top:26px; } }
   .state .late { color:var(--amber); } .state .ok { color:var(--green); } .state a.ok { color:var(--ink-2); }
   .state > a, .state > span > a { display:inline-block; min-height:24px; padding:2px 0; }   /* 24 px targets (WCAG 2.5.8) */
   .clear { color:var(--ink-3); margin-top:12px; }
   @media (min-width:1100px) { .ms { grid-template-columns:repeat(var(--cols, 6), minmax(0, 1fr)); } }   /* two even rows, no orphan */
+  /* Phones: the timeline as one line per milestone (Director's phone round, 20 Dec: Today was 2,000 px). */
+  @media (max-width:640px) {
+    .ms { grid-template-columns:1fr; }
+    .ms li { border-right:0; }
+    .ms a { display:grid; grid-template-columns:3.6em minmax(0, 1fr) auto; align-items:baseline; gap:2px 10px; min-height:44px; padding:10px 14px; }
+    .ms .who { display:none; } .ms .ms-st { text-align:right; }
+    .ms li.m-done { display:none; }   /* done milestones fold away on a phone; the heading counts them */
+  }
   @media (max-width:900px) { .cols { grid-template-columns:1fr; } }
   .work, .att { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
   .work li, .att li { border-bottom:1px solid var(--line); }
@@ -115,7 +124,8 @@
 
 {% if ev %}
 <section class="show" aria-labelledby="tl-h">
-  <h2 id="tl-h">Show timeline</h2>
+  {% set ndone = milestones | selectattr('status', 'equalto', 'done') | list | length %}
+  <h2 id="tl-h">Show timeline{% if ndone %} <span class="small tl-done">· {{ ndone }} done</span>{% endif %}</h2>
   <ol class="ms" aria-label="Milestones" style="--cols:{{ ((milestones | length) / 2) | round(0, 'ceil') | int }}">
     {% for m in milestones %}
     {% set late = m.status != 'done' and m.due_at < now %}

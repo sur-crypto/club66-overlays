@@ -22,6 +22,8 @@
   .tt tr.s-done .ttl { color:var(--ink-3); text-decoration:line-through; }
   .tt tr.late .ttl::after { content:' · late'; color:var(--amber); font-size:13px; }
   .tt select, .tt input[type=date] { min-height:44px; font-size:14px; padding:8px 10px; width:auto; min-width:150px; }
+  .tt .tsum, .tt .tedit, .tt .tna { display:none; } .tt .tsum { font-size:13px; color:var(--ink-2); margin:2px 0 0; }
+  .linkbtn { background:none; border:0; padding:0; font:inherit; font-size:14px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:inherit; }
   .tt .edit summary { cursor:pointer; color:var(--ink-2); font-size:13px; padding:4px 0; min-height:24px; }
   .tt .edit form { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; margin-top:6px; }
   .tt .edit input { min-width:260px; }
@@ -31,7 +33,21 @@
   .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
   @media (max-width:760px) { .grid3 { grid-template-columns:1fr; }
     .tt, .tt tbody, .tt tr, .tt td { display:block; } .tt thead { display:none; }
-    .tt tr { border:1px solid var(--line); margin-bottom:12px; padding:6px 0; } .tt td { border:0; padding:6px 12px; } }
+    /* Phones: one summary line per task; owner, date and status behind Edit (Director, 20 Dec: the Tracker was
+       3,740 px, every row three open controls). */
+    .tt tr:not(.open) td:not(.task) { display:none; }
+    .tt tr.open td:not(.task) { display:inline-block; padding-top:0; }
+    .tt .tsum, .tt .tedit { display:block; } .tt .late-d { display:none; }
+    /* about 90 px a task: a plain row, the T-minus beside the title, one meta line, the next action as text */
+    .tt tr { border:0; border-bottom:1px solid var(--line); margin:0; padding:8px 0; position:relative; }
+    .tt td.task { padding-left:0; }
+    .tt td.task { display:block; padding:0 52px 0 0; }
+    .tt .tm { display:inline; margin-right:8px; } .tt .ttl { display:inline; }
+    .tt td.task > .small { display:none; }
+    .tt .tedit { position:absolute; top:2px; right:0; min-height:44px; min-width:44px; text-align:right; }
+    .tt tr:not(.open) .edit { display:none; }
+    .tt .tna { display:block; font-size:13px; color:var(--ink-3); margin:2px 0 0; } .tt tr.open .tna { display:none; }
+    .tt td { border:0; padding:6px 12px; } }
   .auto-note { display:block; margin-top:4px; }
 </style>
 {% endblock %}
@@ -62,6 +78,7 @@
   <button class="btn sm ghost" type="submit">Add any missing show milestones</button></form>
 {% endif %}
 
+{% set many_shows = rows | map(attribute='event_title') | reject('none') | unique | list | length > 1 %}
 <table class="tt">
   <thead><tr><th scope="col">Task</th><th scope="col">Owner</th><th scope="col">Due</th><th scope="col">Status</th></tr></thead>
   <tbody>
@@ -71,6 +88,10 @@
       {% if t.t_minus is not none %}<span class="tm">{{ 'T−' ~ t.t_minus if t.t_minus > 0 else ('Show' if t.t_minus == 0 else 'T+' ~ (-t.t_minus)) }}</span>{% endif %}
       <span class="ttl">{{ t.title }}</span>
       {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}</span>{% endif %}
+      {% set owner = (people | selectattr('email', 'equalto', t.owner_email) | map(attribute='name') | first) if t.owner_email else '' %}
+      <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or 'No owner' }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · {{ dict(statuses)[t.status] }}{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
+      {% if t.next_action %}<p class="tna">{{ t.next_action }}</p>{% endif %}
+      <button class="tedit linkbtn" type="button" aria-expanded="false">Edit</button>
       <details class="edit"><summary>{{ t.next_action or 'Add the next action' }}</summary>
         <form method="post" action="/staff/tasks/{{ t.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request_path }}">
@@ -90,7 +111,7 @@
         <input type="hidden" name="back" value="{{ request_path }}">
         <label class="sr" for="d-{{ t.id }}">Due date for {{ t.title }}</label>
         <input type="date" id="d-{{ t.id }}" name="due" value="{{ t.due_at | pt_date if t.due_at else '' }}">
-        {% if late %}<span class="small warn">Late</span>{% endif %}<noscript><button class="btn sm ghost">Set</button></noscript></form></td>
+        {% if late %}<span class="small warn late-d">Late</span>{% endif %}<noscript><button class="btn sm ghost">Set</button></noscript></form></td>
     <td><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="back" value="{{ request_path }}">
         <label class="sr" for="s-{{ t.id }}">Status of {{ t.title }}</label><select id="s-{{ t.id }}" name="status">{% for k, label in statuses %}<option value="{{ k }}"{{ ' selected' if t.status == k }}>{{ label }}</option>{% endfor %}</select>
@@ -100,7 +121,7 @@
         {% if t.milestone in auto %}<span class="small auto-note">{{ 'Done by its check' if t.status == 'done' and t.updated_by == 'system' else ('Done by hand' if t.status == 'done' else 'Turns Done by itself when its check passes') }}</span>{% endif %}</form></td>
   </tr>
   {% else %}
-  <tr><td colspan="4">Nothing here.{% if ev %} Use “Add any missing show milestones” to start this show's checklist.{% endif %}</td></tr>
+  <tr><td colspan="4" class="task">Nothing here.{% if ev %} Use “Add any missing show milestones” to start this show's checklist.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -135,5 +156,9 @@
       el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (el.value !== was && ok()) send(el.form); } });
     });
   })();
+  document.querySelectorAll('.tedit').forEach(function (b) {
+    b.addEventListener('click', function () { var tr = b.closest('tr'), open = tr.classList.toggle('open');
+      b.setAttribute('aria-expanded', open ? 'true' : 'false'); b.textContent = open ? 'Done' : 'Edit'; });
+  });
 </script>
 {% endblock %}

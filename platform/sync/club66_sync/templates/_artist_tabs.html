@@ -1,0 +1,10 @@
+{# The pages for one show, as tabs: only those that apply to this artist (Director, 20 Dec: "conditional tabs"). #}
+{% set at_files = reg.status in ('registered', 'confirmed', 'waitlist') %}
+{% set at_live = reg.format in live_formats and (reg.status == 'confirmed' or reg.ingest_input) %}
+{% if at_files and at_live %}
+<nav class="atabs" aria-label="{{ reg.title }}">
+  <a href="/me">Your page</a>
+  <a href="/me/registrations/{{ reg.id }}/submit"{% if tab == 'files' %} aria-current="page"{% endif %}>{{ 'Backup file' if reg.format in live_formats else 'Files' }}</a>
+  <a href="/me/registrations/{{ reg.id }}/live"{% if tab == 'live' %} aria-current="page"{% endif %}>Green room</a>
+</nav>
+{% endif %}

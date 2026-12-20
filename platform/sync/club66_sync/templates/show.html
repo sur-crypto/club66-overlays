@@ -36,6 +36,15 @@
   .cues { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
   .cues .btn.sm { min-height:40px; }
   .cues .gap { width:10px; }
+  .cues .ovr { flex-basis:100%; font-size:13px; color:var(--ink-3); }
+  .linkbtn { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:var(--ink-2); }
+  @media (max-width:560px) {
+    .cues { gap:6px; } .cues .note { flex-basis:100%; }
+    .cues .btn.sm { flex:1 1 calc(50% - 6px); padding:0 6px; min-height:44px; } .cues .gap { display:none; }
+    .rundown > li { padding:10px 4px 10px 10px; gap:2px 12px; }
+    .rundown .st, .rundown .facts { display:inline; } .rundown .st::after { content:" · "; color:var(--ink-3); }
+    .cues .note, .cues .ovr { flex-basis:auto; } .cues { margin-top:2px; row-gap:0; }
+  }
   .cues .note { font-size:13px; color:var(--ink-3); }
   .lane-empty { color:var(--ink-3); }
 </style>
@@ -58,7 +67,7 @@
 <form class="sn-auto" method="post" action="/staff/show/auto-cues">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="on" value="{{ '0' if ev.auto_cues else '1' }}">
   <span class="{{ 'on' if ev.auto_cues else 'off' }}">Automatic cues {{ 'on' if ev.auto_cues else 'off' }}</span>
-  <span class="small">{{ 'The running order sends Connect, Standby, 60 s, On air (when they are), 5 min, Wrap and Complete. A cue you send stands for two minutes.' if ev.auto_cues else 'Send cues by hand below.' }}</span>
+  <span class="small">{{ 'from the running order; a cue you send stands for 2 min' if ev.auto_cues else 'send cues by hand below' }}</span>
   <button class="btn sm ghost" type="submit">{{ 'Turn off' if ev.auto_cues else 'Turn on' }}</button>
 </form>
 {% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/show?event={{ e.slug }}">{{ e.starts_at | day_pt }} · {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
@@ -85,10 +94,11 @@
             {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}{% if name == 'on_air' %}<span class="gap"></span>{% endif %}<button class="btn sm {{ '' if r.reg.cue == name else 'ghost' }}" name="action" value="cue:{{ name }}" type="submit"{% if r.reg.cue == name %} aria-pressed="true"{% endif %}>{{ cue_label[name] }}</button>{% if name == 'on_air' %}<span class="gap"></span>{% endif %}{% endfor %}
             {% if r.reg.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear cue</button>{% endif %}
           {% else %}
-            <span class="note">Cues open {{ ('at ' ~ (r.opens_at | pt_time) ~ ', two hours before their set') if r.opens_at else 'with a connection test' }}.</span>
-            {% if r.reg.ingest_input and r.reg.soundcheck != 'passed' %}<button class="btn sm ghost" name="action" value="test" type="submit">Open a 2-hour test</button>{% endif %}
+            <span class="note">Cues from {{ r.opens_at | pt_time if r.opens_at else 'their test' }}.</span>
           {% endif %}
-          {% if r.reg.ingest_input %}<button class="btn sm ghost" name="action" value="soundcheck:{{ 'reset' if r.reg.soundcheck == 'passed' else 'passed' }}" type="submit">{{ 'Undo soundcheck passed' if r.reg.soundcheck == 'passed' else 'Mark soundcheck passed' }}</button>{% endif %}
+          {# Tests and soundchecks run themselves now (artists start tests; the system passes soundchecks): staff
+             overrides stay, as quiet links. #}
+          {% if r.reg.ingest_input %}<span class="ovr">{% if not r.cues_open and r.reg.soundcheck != 'passed' %}<button class="linkbtn" name="action" value="test" type="submit">Open a test for them</button> · {% endif %}<button class="linkbtn" name="action" value="soundcheck:{{ 'reset' if r.reg.soundcheck == 'passed' else 'passed' }}" type="submit">{{ 'Undo soundcheck' if r.reg.soundcheck == 'passed' else 'Pass soundcheck by hand' }}</button></span>{% endif %}
         </form>
         {% endif %}
       </div>

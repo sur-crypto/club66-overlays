@@ -240,38 +240,41 @@ def next_step(r, sb: dict) -> dict:
     return {"text": "You're confirmed."}
 
 
-def checklist(r, sb: dict, now: datetime) -> list[tuple[bool, str, str]]:
-    """What a confirmed artist has done and what is left, as (done, item, state), worked out from the record. Shown
-    under the next step so the next step is never the only clue (re-score 3, 20 Dec: "no readiness view")."""
+def checklist(r, sb: dict, now: datetime) -> list[tuple]:
+    """What a confirmed artist still has to do, and what is done, as (state, item, detail, page): state is "done",
+    "todo" or "optional"; page is where it is done ("files" or "live"). Only real steps: being confirmed is the badge,
+    and having connection details is not an achievement (Director's round, 20 Dec)."""
     from .live import LIVE_FORMATS
     if r["status"] != "confirmed":
         return []
-    vj, out = r["format"] in VJ_FORMATS, [(True, "Slot", "confirmed")]
+    vj, out = r["format"] in VJ_FORMATS, []
     if r["format"] in RECORDED:
         up, what = sb.get("recording"), ("Video" if vj else "Recording")
         if not up:
-            out.append((False, what, "not sent yet" + (f", due {fmt_day_pt(r['recordings_due'])}" if r.get("recordings_due") else "")))
+            out.append(("todo", what, "not sent yet" + (f", due {fmt_day_pt(r['recordings_due'])}" if r.get("recordings_due") else ""), "files"))
         elif up["technical_status"] == "rejected" or up.get("check_status") == "fail":
-            out.append((False, what, "needs a new version"))
+            out.append(("todo", what, "needs a new version", "files"))
         elif up["technical_status"] == "approved" and up["rights_status"] == "approved":
-            out.append((True, what, "approved"))
+            out.append(("done", what, "approved", "files"))
         else:
-            out.append((False, what, "received, we're checking it"))
+            out.append(("todo", what, "received, we're checking it", "files"))
         if not vj:
-            out.append((bool(r.get("tracklist")), "Tracklist", f"{len(r['tracklist'])} tracks" if r.get("tracklist") else "not added yet"))
+            out.append(("done" if r.get("tracklist") else "todo", "Tracklist",
+                        f"{len(r['tracklist'])} tracks" if r.get("tracklist") else "not added yet", "files"))
     if r["format"] in LIVE_FORMATS:
-        out.append((bool(r.get("ingest_input")), "Connection details", "in your green room" if r.get("ingest_input") else "we'll send them before the show"))
-        if r.get("soundcheck") == "passed":
-            out.append((True, "Soundcheck", "passed"))
+        if not r.get("ingest_input"):
+            out.append(("todo", "Connection", "we'll set it up before the show", "live"))
+        elif r.get("soundcheck") == "passed":
+            out.append(("done", "Soundcheck", "passed", "live"))
         elif r.get("test_until") and r["test_until"] > now:
-            out.append((False, "Soundcheck", f"test open until {r['test_until'].astimezone(PT).strftime('%-I:%M %p')} Pacific: stream to pass"))
+            out.append(("todo", "Soundcheck", f"test open until {r['test_until'].astimezone(PT).strftime('%-I:%M %p')} Pacific: stream to pass", "live"))
         else:
-            out.append((False, "Soundcheck", "start a test in your green room"))
+            out.append(("todo", "Soundcheck", "start a test in your green room", "live"))
         if r.get("live_permissions_at"):
-            out.append((True, "Recording after the show", "keep and publish" if r.get("live_publish_ok") else
-                        "keep, don't publish" if r.get("live_archive_ok") else "don't keep"))
+            out.append(("done", "After the show", "keep and publish" if r.get("live_publish_ok") else
+                        "keep, don't publish" if r.get("live_archive_ok") else "don't keep", "live"))
         else:
-            out.append((False, "Recording after the show", "not answered (optional)"))
+            out.append(("optional", "After the show", "recording: your choice, any time", "live"))
     return out
 
 
@@ -358,6 +361,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.globals["days_between"] = days_between
     env.globals["archive_programme_days"] = archive_programme_days
     env.filters["source_label"] = source_label
+    env.filters["day_short"] = lambda d: d.astimezone(PT).strftime("%a %-d %b") if d else ""   # "Thu 10 Dec", for tight rows
     # A stored ISO timestamp (event history) as staff read dates: "Sun 20 Dec 2026, 9:41 AM" Pacific.
     env.filters["iso_pt"] = lambda v: (lambda d: d.astimezone(PT).strftime("%a %-d %b %Y, %-I:%M %p"))(
         datetime.fromisoformat(str(v).replace("Z", "+00:00"))) if v else ""

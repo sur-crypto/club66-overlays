@@ -27,6 +27,15 @@
   .jump a { flex:none; display:inline-flex; align-items:center; min-height:44px; white-space:nowrap; }
   section[id], h2[id] { scroll-margin-top:56px; }
   .dirty-note { color:var(--amber); font-size:13px; margin-left:10px; }
+  h2 .fold { all:unset; display:flex; align-items:center; justify-content:space-between; width:100%; min-height:48px; cursor:pointer; }
+  h2 .fold::after { content:"+"; color:var(--ink-3); font-size:16px; } h2 .fold[aria-expanded="true"]::after { content:"–"; }
+  h2 .fold:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+  @media (max-width:640px) {
+    .cols { gap:0; } .cols > section, .regpanel { margin:0; padding:0; border:0; }
+    .jump { display:none; }   /* the folded list is the section list on a phone */
+    h2:has(> .fold) { margin:0; border-top:1px solid var(--line); }   /* folded sections: a tight list, not 90 px gaps */
+    h2:has(> .fold[aria-expanded="true"]) { margin-bottom:8px; }
+  }
   .regpanel legend { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; } .interest { margin-top:16px; }
 </style>
 {% endblock %}
@@ -216,6 +225,31 @@
     var size = parseFloat(getComputedStyle(n).fontSize), max = n.parentElement.clientWidth - 8;
     while (n.scrollWidth > max && size > 8) { size -= 0.5; n.style.fontSize = size + 'px'; }
   });
+</script>
+<script>
+  // Phones: each section folds under its heading, closed but for the one you are in (Director, 20 Dec: Event Studio
+  // was 6,300 px on a phone). The section bar and links open what they point at.
+  (function () {
+    if (!window.matchMedia || !matchMedia('(max-width:640px)').matches) return;
+    var jump = document.querySelector('.jump'); if (!jump) return;
+    var heads = [].slice.call(document.querySelectorAll('h2')).filter(function (h) { return jump.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING; });
+    var folds = heads.map(function (h) {
+      var parts = [], n = h.nextElementSibling;
+      while (n && n.tagName !== 'H2' && !n.querySelector('h2')) { parts.push(n); n = n.nextElementSibling; }
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'fold'; b.setAttribute('aria-expanded', 'false');
+      b.textContent = h.textContent; h.textContent = ''; h.appendChild(b);
+      var f = { h: h, b: b, parts: parts, set: function (open) { parts.forEach(function (el) { el.hidden = !open; }); b.setAttribute('aria-expanded', open ? 'true' : 'false'); } };
+      b.addEventListener('click', function () { f.set(b.getAttribute('aria-expanded') !== 'true'); });
+      return f;
+    });
+    function openFor(id) {
+      var el = id && document.getElementById(id); if (!el) return false;
+      return folds.some(function (f) { if (f.h === el || f.h.closest('[id]') === el || f.parts.some(function (p) { return p === el || p.contains(el); }) || el.contains(f.h)) { f.set(true); return true; } return false; });
+    }
+    folds.forEach(function (f) { f.set(false); });
+    openFor(location.hash.slice(1));     // everything folded: a list of sections to choose from, unless a link points in
+    jump.querySelectorAll('a[href^="#"]').forEach(function (a) { a.addEventListener('click', function () { openFor(a.getAttribute('href').slice(1)); }); });
+  })();
 </script>
 <script>
   // Unsaved changes: mark the form's Save, and ask before leaving the page.

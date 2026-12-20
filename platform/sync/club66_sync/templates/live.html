@@ -15,8 +15,11 @@
   .cue.air { border-color:var(--red); background:rgba(229,72,77,.12); }
   .cue-text { font-size:18px; letter-spacing:.04em; }
   .copy { display:flex; gap:8px; } .copy input { font-family:monospace; font-size:12px; }
+  .obs { list-style:decimal; padding:16px 18px 16px 40px; display:grid; gap:12px; font-size:14px; color:var(--text-dim); }
+  .obs b { color:var(--text-main); font-weight:400; } .obs .copy { margin-top:8px; } .obs li::marker { color:var(--text-date); font-family:var(--font-mono); }
   .test { margin:22px 0 8px; } .test .notice { margin:0 0 10px; }
   .sc-ok { color:var(--green); margin:0 0 10px; }
+  .obs .test { margin:10px 0 0; } details.after { margin-top:26px; } details.after > summary .small { margin-left:4px; }
   .test .help { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
   .linkbtn { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:14px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:inherit; } .gr .v .local { text-align:right; }
 </style>
@@ -24,6 +27,7 @@
 {% block body %}
 <span class="label">{{ reg.title }}</span>
 <h1>Green room</h1>
+{% set tab = "live" %}{% include "_artist_tabs.html" %}
 <p class="gr-who">{{ reg.stage_name }}</p>
 {# Own time first, Pacific beneath, as on Your page (final review: the order flipped between pages). #}
 {% if slots %}{% for s in slots %}<p class="gr-when lead-local"><span class="pt">{{ 'Your visuals' if s.lane == 'visual' else 'Your set' }}: {{ pt_span(s.starts_at, s.ends_at) }}</span><span class="local" data-utc="{{ s.starts_at | iso }}" data-utc-end="{{ s.ends_at | iso }}"></span></p>{% endfor %}
@@ -51,12 +55,7 @@
   <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
 </div>
 
-{% if server or can_self_test %}
-{# Self-serve (Director, 20 Dec: "can't a lot of this be system automated rather than person"): the artist opens their
-   own two-hour test when their input is free, and the soundcheck passes by itself after a minute of steady signal.
-   Staff help stays one tap away. #}
-<section class="test" aria-labelledby="test-h">
-  <h2 id="test-h">Connection test</h2>
+{% macro test_controls() %}
   {% if test_flag == 'busy' %}<div class="notice" role="status" style="border-color:var(--amber)">Your input is in use by another artist{% if busy_until %} until {{ busy_until | pt_time }} Pacific{% endif %}. Start your test after that, or ask us for help below.</div>{% endif %}
   {% if test_flag == 'limit' %}<div class="notice" role="status">That's three tests today. Ask us below if you need another.</div>{% endif %}
   {% if reg.soundcheck == 'passed' %}<p class="sc-ok">✓ Soundcheck passed. You're set for the night; test again any time.</p>{% endif %}
@@ -74,7 +73,11 @@
     <span class="small">{% if reg.test_requested_at %}You asked us for help on {{ reg.test_requested_at | day_pt }}; we'll be in touch.{% else %}Stuck?{% endif %}</span>
     <button class="linkbtn" type="submit">{{ 'Ask again' if reg.test_requested_at else 'Ask us for help' }}</button>
   </form>
-</section>
+{% endmacro %}
+{% if can_self_test and not server %}
+<section class="test" aria-labelledby="test-h">
+  <h2 id="test-h">Connection test</h2>
+{{ test_controls() }}</section>
 {% endif %}
 
 {% if not reg.ingest_input %}
@@ -82,24 +85,22 @@
 {% elif not server %}
   <div class="notice">Your connection details will appear here shortly.</div>
 {% else %}
-<h2>OBS settings</h2>
-<div class="card">
-  <p class="small">OBS 28 or newer. Settings &gt; Stream: Service <b>Custom</b>, Server below, Stream Key empty. This code is only yours: please don't share it.</p>
-  <div class="field">
-    <label class="l" for="srv">Server address</label>
-    <div class="copy"><input type="text" id="srv" readonly value="{{ server }}"><button class="btn sm ghost" type="button" id="copy">Copy</button></div>
-  </div>
-  <dl class="kv">
-    <dt>Output</dt><dd>1920 × 1080, 30 fps (1280 × 720 is fine)</dd>
-    <dt>Video</dt><dd>x264, CBR 4500 kbps, keyframe interval 2 s</dd>
-    {% if vj %}<dt>Audio</dt><dd>Not needed; anything you send is dropped. Resolume, TouchDesigner and VDMX can send through OBS (Syphon, Spout or NDI).</dd>
-    {% else %}<dt>Audio</dt><dd>AAC, 48 kHz stereo, 160 kbps or more</dd>
-    <dt>Sound</dt><dd>Line out from your mixer; no microphone, no system sounds. Keep your peaks below the red.</dd>{% endif %}
-  </dl>
-  <p class="small">It connects during your connection test, and from two hours before your {{ 'first slot' if vj else 'set' }}. {% if reg.format == 'live_audio_set' %}No camera needed: we add the visuals.{% endif %}</p>
-</div>
+<h2>Get set up</h2>
+{# Steps in the order you do them, instead of a list of settings (Director's phone round, 20 Dec). #}
+<ol class="obs card">
+  <li><b>Settings → Stream:</b> Service <b>Custom</b>, Stream Key left empty. OBS 28 or newer.</li>
+  <li><label for="srv"><b>Server:</b> paste this. It's yours only; please don't share it.</label>
+    <div class="copy"><input type="text" id="srv" readonly value="{{ server }}"><button class="btn sm ghost" type="button" id="copy">Copy</button></div></li>
+  <li><b>Settings → Output and Video:</b> x264, CBR 4500 kbps, keyframe every 2 s; 1920 × 1080 at 30 fps (1280 × 720 is fine).</li>
+  {% if vj %}<li><b>Sound:</b> not needed; anything you send is dropped. Resolume, TouchDesigner and VDMX send through OBS (Syphon, Spout or NDI).</li>
+  {% else %}<li><b>Settings → Audio:</b> AAC, 48 kHz stereo, 160 kbps or more. Line out from your mixer; no microphone or system sounds.{% if reg.format == 'live_audio_set' %} No camera needed: we add the visuals.{% endif %}</li>{% endif %}
+  <li id="test-h"><b>Run your connection test,</b> then Start Streaming in OBS. On the night, stream from two hours before your {{ 'first slot' if vj else 'set' }}.
+    <div class="test">{{ test_controls() }}</div></li>
+</ol>
 {% endif %}
-<h2>After the show</h2>
+{% set rec_answer = ('keep and publish' if reg.live_publish_ok else ("keep, don't publish" if reg.live_archive_ok else "don't keep")) if reg.live_permissions_at else 'not answered' %}
+<details class="opt after"{{ ' open' if request_saved }}>
+<summary>After the show <span class="small">(optional) · recording: {{ rec_answer }}</span></summary>
 <form method="post" action="/me/registrations/{{ reg.id }}/live/permissions" class="card">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if request_saved %}<div class="notice">Saved.</div>{% endif %}
@@ -108,8 +109,9 @@
     <label class="choice"><input type="checkbox" name="publish" value="1" {{ 'checked' if reg.live_publish_ok }}><span>CLUB66 may publish it after the show{{ ', credited to me as VJ' if vj else ' (for example on Mixcloud), with my name and tracklist' }}.</span></label>
   </div>
   <p class="small" style="margin-top:12px">Both are optional and you can change them any time. Without the first, we keep no copy of your {{ 'visuals' if vj else 'set' }} on its own{% if archive_programme_days %}, and the private recording of the whole show is deleted within {{ archive_programme_days }} days{% else %}; the private recording of the whole show is kept{% endif %}.</p>{# Privacy inventory, 20 Dec: the sentence said "not kept" while the whole-show recording was kept; it now follows the setting. #}
-  <button class="btn sm" type="submit" style="margin-top:10px">Save</button>
+  <button class="btn" type="submit" style="margin-top:10px">Save</button>
 </form>
+</details>
 
 <script>
 (function () {
