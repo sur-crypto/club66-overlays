@@ -43,10 +43,51 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+
+FLASH_POLICIES = ("warn", "block")
+FLASH_LIMIT = 3.0                          # flashes per second in any screen area (WCAG 2.3.1 general flash idea)
+_FLASH_RE = re.compile(r"max ([0-9]+(?:\.[0-9]+)?) flashes/s")
+
+
+def flash_policy() -> str:
+    """The engine's flash policy, from CLUB66_FLASH_POLICY: "warn" (the Director's decision, D-016) or "block".
+    One reader for every part of the engine; anything else stops the engine at start with this message."""
+    p = os.environ.get("CLUB66_FLASH_POLICY", "warn").strip().lower()
+    if p not in FLASH_POLICIES:
+        raise ValueError(f"CLUB66_FLASH_POLICY={os.environ.get('CLUB66_FLASH_POLICY')!r}: use warn or block")
+    return p
+
+
+def flashes_per_s(entry: dict) -> float | None:
+    """The measured flash rate of a library entry: its number if recorded, else read from the measurement text."""
+    v = entry.get("flashes_per_s")
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+        return float(v)
+    m = _FLASH_RE.search(str(entry.get("photosensitive_check") or ""))
+    return float(m.group(1)) if m else None
+
+
+def flash_reason(safe: bool, rate: float | None, policy: str) -> str | None:
+    """Why the flash rules stop a clip, or None. "warn" relaxes only the flash limit (D-016)."""
+    if safe:
+        return None
+    if policy == "warn":
+        if rate is None:
+            return "no flash measurement recorded"
+        if rate >= FLASH_LIMIT:
+            return None
+    return "not cleared as photosensitive-safe"
+
+
+def approvable(entry: dict, policy: str) -> bool:
+    return flash_reason(entry.get("photosensitive_safe") is True, flashes_per_s(entry), policy) is None
+
 
 DEFAULT_WEIGHTS = {
     "prefer": 3.0,       # overlap with the artist's (or programme's) preferred descriptors
@@ -96,6 +137,7 @@ class Asset:
     problem: str = ""
     flash_check: str = ""          # the photosensitivity measurement, as recorded at admission
     flash_policy: str = "block"    # set by the library: "warn" lets a measured flashing clip play (Director, 20 Dec)
+    flashes_per_s: float | None = None   # measured rate (None: never measured)
 
     def eligibility(self, destination: str, now: datetime) -> str | None:
         """None if the asset may go on air on this destination now; otherwise the reason it may not."""
@@ -103,11 +145,9 @@ class Asset:
             return "not approved"
         if not self.ready:
             return self.problem or "not technically ready"
-        if not self.photosensitive_safe:
-            if self.flash_policy != "warn":
-                return "not cleared as photosensitive-safe"
-            if not self.flash_check:
-                return "no flash measurement recorded"
+        why = flash_reason(self.photosensitive_safe, self.flashes_per_s, self.flash_policy)
+        if why:
+            return why
         if "live" not in self.uses:
             return "no live-use permission"
         for d in destination.split("+"):          # every destination the programme goes to
@@ -150,7 +190,7 @@ class Selection:
 
 
 class Library:
-    def __init__(self, path: Path | None, flash_policy: str = "warn"):
+    def __init__(self, path: Path | None, flash_policy: str = "block"):
         if flash_policy not in ("warn", "block"):
             raise ValueError(f"flash policy {flash_policy!r}: warn or block")
         self.flash_policy = flash_policy
@@ -200,7 +240,7 @@ class Library:
                     artists=_tags(a.get("artists")), uses=_tags(rights.get("uses")),
                     destinations=_tags(rights.get("destinations")), expires=_parse_time(rights.get("expires")),
                     sha256=a.get("sha256"), flash_check=str(a.get("photosensitive_check") or ""),
-                    flash_policy=self.flash_policy)
+                    flash_policy=self.flash_policy, flashes_per_s=flashes_per_s(a))
             self.collections = {cid: {"label": c.get("label", cid), "items": [i for i in c.get("items", [])],
                                       "shuffle": bool(c.get("shuffle"))}
                                 for cid, c in doc.get("collections", {}).items()}

@@ -27,11 +27,11 @@ POLICIES = ("warn", "block")
 
 
 def flash_policy() -> str:
-    """The engine's flash policy (CLUB66_FLASH_POLICY): "warn" (default) or "block"."""
-    p = os.environ.get("CLUB66_FLASH_POLICY", "warn")
-    if p not in POLICIES:
-        raise ValueError(f"CLUB66_FLASH_POLICY={p!r}: warn or block")
-    return p
+    """The engine's flash policy (CLUB66_FLASH_POLICY): one reader, in visuals.py."""
+    from .visuals import flash_policy as read
+    return read()
+
+
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
 

@@ -424,7 +424,9 @@ class Worker:
             "energy": round(min(1.0, 0.3 + m["motion"] * 0.7), 2), "motion": m["motion"],
             # Under 3 flashes per second in every area (WCAG 2.3.1 general flash); brightness recorded, not capped.
             "photosensitive_safe": m["flashes_per_s"] < 3.0, "photosensitive_check": summary(m),
-            "approved": auto, "artists": [], "pinned": False, "cached": True,
+            "flashes_per_s": m["flashes_per_s"],
+            # A standing grant approves ordinary clips; a flashing one always waits for a person (D-016).
+            "approved": auto and m["flashes_per_s"] < 3.0, "artists": [], "pinned": False, "cached": True,
             # The engine needs an expiry (fail closed). Open-ended creator grants are trusted until the source's next
             # rights recheck; if nobody re-verifies the grant by then, the clip stops being eligible.
             "rights": {"uses": grant["uses"], "destinations": grant["destinations"],

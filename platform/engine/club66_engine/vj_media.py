@@ -11,7 +11,7 @@ import json
 import math
 import subprocess
 import numpy as np
-from .visuals import Library
+from .visuals import Library, flash_policy
 from .signal import W,H
 
 FPS=15
@@ -61,7 +61,7 @@ class ClipBank:
                 self._pins["clip:"+aid]=self._fingerprint(path)
                 self.credit_records["clip:"+aid]={"credit":entry["credit"],"evidence":rights["evidence"],
                     "sha256":entry.get("sha256"),"credit_mode":rights["credit_mode"]}
-        self.library=Library(manifest)
+        self.library=Library(manifest,flash_policy())     # D-016: the engine's policy, never a default
         for aid in ids:
             a=self.library.assets.get(aid)
             if not a or a.eligibility(destination,datetime.now(timezone.utc)):

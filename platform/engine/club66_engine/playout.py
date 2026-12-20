@@ -50,7 +50,7 @@ from gi.repository import GLib, Gst  # noqa: E402
 
 from .state import (SAFE_AUDIO, SAFE_VIDEO, VISUAL_PLAYER, Ack, Command, Engine, Mode, Op, Origin,  # noqa: E402
                     Output, VisualMode)
-from .visuals import Library, Selection, Selector  # noqa: E402
+from .visuals import Library, Selection, Selector, flash_policy  # noqa: E402
 from .link import IngestGate, PortalLink  # noqa: E402
 from .delay import DelayLine, tag_info, VIDEO as FLV_VIDEO  # noqa: E402
 from .archive import Archive  # noqa: E402
@@ -1261,6 +1261,9 @@ def _sample_bytes(sample) -> tuple[bytes, bool]:
             buf.unmap(info)
 
 
+LEVELS = {"info": 0, "warning": 1, "critical": 2}
+
+
 class Worker:
     # Absence of media data, not silence: quiet music still produces buffers.
     # Level-based silence detection (with a longer, configurable threshold) is Gate II.
@@ -1282,6 +1285,7 @@ class Worker:
                  archive_dir: Path | None = None, video_kbps: int = 4500, audio_kbps: int = 256,
                  extra_outputs: list[tuple[str, str, str]] = (), peak_red_last: int = 0, vj_clips=None, vj_gl=None,
                  vj_broadcast: bool = False):
+        self.flash_policy = flash_policy()      # D-016: warn (default) or block; one reader, passed everywhere (set first)
         self.vj = None
         smart_vj = any(s.sid == SMART_VJ for s in sources)
         if vj_clips is not None and (not smart_vj or (archive_dir and not vj_broadcast)):
@@ -1384,9 +1388,12 @@ class Worker:
             self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid, gl=vj_gl)
             self.programme.on_audio_transition = self.vj.reset_audio
             threading.Thread(target=self._load_vj_grids, name="vj-grids", daemon=True).start()
-            from .vj_flash import FlashGate, flash_policy
-            self._out_flash = FlashGate(fps=FPS, policy=flash_policy())
-            self._out_flash_warned = None       # warn policy: the last warning raised, and when
+            from .vj_flash import FlashGate
+            self._out_flash = FlashGate(fps=FPS, policy=self.flash_policy)
+            self._out_flash_warned = None       # warn policy: the last warning seen (frame time)
+            self._out_flash_sent = 0.0          # when a warning was last handed to the main loop (at most once a second)
+            self._out_flash_last = 0.0          # when the programme last flashed over the limit
+            self._out_flash_quiet_id = None     # the one timer that clears the warning after 15 s calm
             self._out_flash_trips: list[dict] = []
             self._out_flash_armed = True
             self.vj.on_reset = lambda: self._alert("output_flash", False)
@@ -1470,7 +1477,7 @@ class Worker:
             safetap.connect("new-sample", lambda sink: (self.delay.push_safe(sink.emit("pull-sample")), Gst.FlowReturn.OK)[1])
         # Visual programming: library, selector and a log of why each clip was chosen.
         self.destination_id = destination_id
-        self.library = Library(visuals, os.environ.get("CLUB66_FLASH_POLICY", "warn"))     # Director, 20 Dec: warn
+        self.library = Library(visuals, self.flash_policy)
         self._verified_at = time.monotonic()
         self.selector = Selector(self.library, destination_id)
         self.visual_log: collections.deque = collections.deque(maxlen=40)
@@ -1834,28 +1841,36 @@ class Worker:
         elif self._out_flash.policy == "warn" and self._out_flash.last_warning_t is not None \
                 and self._out_flash.last_warning_t != self._out_flash_warned:
             self._out_flash_warned = self._out_flash.last_warning_t
-            GLib.idle_add(self._output_flash_warn, self._out_flash.last_warning)
+            self._out_flash_last = time.monotonic()
+            if self._out_flash_last - self._out_flash_sent >= 1.0:        # streaming thread: one hand-off a second
+                self._out_flash_sent = self._out_flash_last
+                GLib.idle_add(self._output_flash_warn, self._out_flash.last_warning)
         return Gst.FlowReturn.OK
 
     def _output_flash_warn(self, reason: str):
-        """Warn policy (Director, 20 Dec): the programme is flashing over 3/s. Nothing is cut: a warning in Master Control
-        while it lasts (cleared after 15 s without), and a record. The event page carries the viewers' warning."""
+        """Warn policy (D-016): the programme is flashing over 3/s. Nothing is cut: a warning in Master Control while it
+        lasts (cleared after 15 s calm by one timer), and one record per episode. The event page carries the
+        viewers' warning."""
         now = time.time()
-        if not self._out_flash_trips or self._out_flash_trips[-1].get("action") != "warned" or now - self._out_flash_trips[-1]["at"] > 15:
-            self._out_flash_trips.append({"at": now, "reason": reason, "video": self.engine.state.video_bus, "action": "warned"})
+        last = self._out_flash_trips[-1] if self._out_flash_trips else None
+        if last and last.get("action") == "warned" and now - last.get("last", last["at"]) <= 15:
+            self._out_flash_trips[-1] = {**last, "last": now}        # a new dict: /state may be serialising the old one
+        else:
+            self._out_flash_trips.append({"at": now, "last": now, "reason": reason, "video": self.engine.state.video_bus,
+                                          "action": "warned"})
             del self._out_flash_trips[:-20]
             log.info("output flashing (warn policy, nothing cut): %s on %s", reason, self.engine.state.video_bus)
-        else:
-            self._out_flash_trips[-1]["last"] = now
         self._alert("output_flash", True, "output_flash", "warning", f"Flashing on air: {reason}. Flash policy is warn: "
                     "nothing was cut; the event page carries the warning")
-        self._out_flash_last = time.monotonic()
-        GLib.timeout_add_seconds(16, self._output_flash_quiet)
+        if self._out_flash_quiet_id is None:
+            self._out_flash_quiet_id = GLib.timeout_add_seconds(1, self._output_flash_quiet)
         return False
 
     def _output_flash_quiet(self):
-        if time.monotonic() - getattr(self, "_out_flash_last", 0) >= 15 and "output_flash" in self.alerts \
-                and self.alerts["output_flash"]["level"] == "warning":
+        if time.monotonic() - self._out_flash_last < 15:
+            return True                                                # still flashing recently: check again in 1 s
+        self._out_flash_quiet_id = None
+        if "output_flash" in self.alerts and self.alerts["output_flash"]["level"] == "warning":
             self._alert("output_flash", False)
         return False
 
@@ -2620,12 +2635,15 @@ class Worker:
         tl.applied["visual"] = vkey
 
     # -- signal quality (spec 07): frozen picture, sustained silence, lost destination
-    def _alert(self, key: str, on: bool, kind: str = "", level: str = "warning", message: str = ""):
+    def _alert(self, key: str, on: bool, kind: str = "", level: str = "warning", message: str = ""):  # noqa: D401
         if on and key not in self.alerts:
             self.alerts[key] = {"kind": kind, "level": level, "message": message, "since": time.time()}
             log.warning("ALERT %s: %s", kind, message)
         elif on:
-            self.alerts[key]["message"] = message
+            a = self.alerts[key]
+            a["message"] = message
+            if LEVELS.get(level, 0) > LEVELS.get(a["level"], 0):     # an alert can rise (warning -> critical), never fall
+                a["level"] = level
         elif not on and key in self.alerts:
             log.info("alert cleared: %s", self.alerts.pop(key)["message"])
 
@@ -3417,6 +3435,10 @@ def main(argv=None):
     p.add_argument("--extra-output-label", action="append", default=[], metavar="LABEL",
                    help="label for CLUB66_OUTPUT_2, _3 (default from the address, e.g. Mixcloud)")
     args = p.parse_args(argv)
+    try:
+        flash_policy()                  # a mistyped CLUB66_FLASH_POLICY stops here, with the reason, before anything starts
+    except ValueError as e:
+        p.error(str(e))
     if args.smart_vj and not args.smart_vj_broadcast and ("://" in args.output or extra_outputs(args.extra_output_label) or args.portal_url or args.destination_id not in (None, "recording")):
         p.error("--smart-vj requires local file output, recording rights and no portal or extra output")
 
