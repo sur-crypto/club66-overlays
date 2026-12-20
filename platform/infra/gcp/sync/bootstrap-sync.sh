@@ -93,6 +93,11 @@ for i in $(seq 1 30); do remote true >/dev/null 2>&1 && break; sleep 10; done
 say "Install portal"
 remote "set -e
 sudo apt-get update -qq && sudo apt-get install -y -qq git >/dev/null
+# The server log (journal) holds visitors' IP addresses and the pages they asked for: keep 30 days, as the privacy
+# notice says (privacy inventory, 20 Dec 2026). Sign-in secrets are already kept out of it by the portal.
+sudo mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nMaxRetentionSec=30day\n' | sudo tee /etc/systemd/journald.conf.d/club66-retention.conf >/dev/null
+sudo systemctl restart systemd-journald
 sudo test -d /opt/club66/.git || sudo git clone -q --branch '$BRANCH' '$REPO' /opt/club66
 sudo bash /opt/club66/platform/infra/gcp/sync/install-sync.sh '$BRANCH' '$STAFF' '$BUCKET' '$SUBS' '$ENGINE_HOST'"
 

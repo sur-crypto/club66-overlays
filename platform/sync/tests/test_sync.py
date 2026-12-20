@@ -2647,3 +2647,75 @@ def test_show_night_screen_and_cues_only_in_the_window(lenv):
     assert st["artists"][rid]["cue"] == {"name": "standby", "acked": False, "needs_ack": True}
     assert client.get("/staff/show", follow_redirects=False).status_code == 303          # artists: no
     assert 'href="/staff/show"' in s.get("/staff/today").text                            # in the staff menu
+
+
+def test_forget_removes_one_persons_data_and_nothing_else(senv):
+    """Deletion on request (privacy notice 05): all of it in one transaction, their files after; others untouched."""
+    import psycopg
+    from psycopg.rows import dict_row
+    from club66_sync import forget
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    data = b"\x89PNG" + bytes(2000)
+    r, tok = start(client, rid, kind="artwork", filename="cover.png", size=len(data))
+    up = r.json(); upload_chunks(client, up["url"], data, 1024)
+    assert client.post(f"/me/uploads/{up['id']}/complete", headers={"x-csrf": tok}).json() == {"ok": True}
+    obj = rows(pg, "SELECT object_name FROM upload")[0]["object_name"]
+    assert (store.root / obj).exists()
+    signup(client, email="other@example.com", name="Other Artist")                    # someone else, who named them as VJ
+    rows(pg, "UPDATE event_registration SET vj_name = 'Kerri', vj_email = 'KERRI@example.com' WHERE email = 'other@example.com' RETURNING 1")
+    ev = rows(pg, "SELECT id, starts_at FROM event WHERE slug = '2026-12-18'")[0]
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',%s,%s + interval '1 hour','file:kerri-chandler',%s,'t') RETURNING 1", ev["id"], ev["starts_at"], ev["starts_at"], rid)
+    rows(pg, "INSERT INTO invite_interest (email, consent_evidence) VALUES ('kerri@example.com', 'test') RETURNING 1")
+    rows(pg, "INSERT INTO subscriber (email, source, consent_evidence) VALUES ('Kerri@Example.com', 'test', 'test') RETURNING 1")
+    with psycopg.connect(pg, row_factory=dict_row) as c:
+        p = forget.plan(c, "Kerri@example.com")
+    assert [s["name"] for s in p["signups"]] == ["Kerri Chandler"] and p["files"] == [obj]
+    assert (p["interest_list"], p["audience_list"], p["named_as_vj_by_others"], p["programme_slots_unlinked"]) == (1, 1, 1, 1)
+    assert rows(pg, "SELECT count(*) AS n FROM event_registration WHERE email = 'kerri@example.com'")[0]["n"] == 1   # plan changes nothing
+    with psycopg.connect(pg, row_factory=dict_row) as c:
+        with c.transaction():
+            done = forget.apply(c, "kerri@example.com")
+    assert forget.remove_files(store, done["files"]) == [] and not (store.root / obj).exists()
+    n = lambda sql: rows(pg, sql)[0]["n"]
+    for sql in ("SELECT count(*) AS n FROM event_registration WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM upload",
+                "SELECT count(*) AS n FROM artist WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM email_token WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM web_session WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM notification WHERE lower(to_email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM invite_interest WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM subscriber WHERE lower(email) = 'kerri@example.com'",
+                f"SELECT count(*) AS n FROM staff_activity WHERE subject = 'registration:{rid}'"):
+        assert n(sql) == 0, sql
+    other = rows(pg, "SELECT vj_name, vj_email, status FROM event_registration WHERE email = 'other@example.com'")[0]
+    assert other["vj_name"] is None and other["vj_email"] is None                       # the other signup stays
+    slot = rows(pg, "SELECT registration_id, title FROM programme_slot")[0]
+    assert slot == {"registration_id": None, "title": "Removed on request"}             # the past running order stays
+    assert client.get("/me", follow_redirects=False).status_code == 303                 # their session is gone too
+
+
+def test_housekeeping_drops_old_links_and_sessions(env):
+    client, outbox, pg = env
+    signup(client)
+    rows(pg, "INSERT INTO email_token (token_hash, purpose, email, expires_at, used_at) VALUES "
+             "('\\x01', 'artist_login', 'a@x.test', now() - interval '40 days', now() - interval '40 days'), "
+             "('\\x02', 'artist_login', 'b@x.test', now() - interval '41 days', NULL) RETURNING 1")
+    rows(pg, "INSERT INTO web_session (token_hash, kind, email, expires_at) VALUES ('\\x03', 'artist', 'a@x.test', now() - interval '31 days') RETURNING 1")
+    before = rows(pg, "SELECT count(*) AS n FROM email_token")[0]["n"]
+    r = client.app.state.housekeeping()
+    assert r["links"] == 2 and r["sessions"] == 1
+    assert rows(pg, "SELECT count(*) AS n FROM email_token")[0]["n"] == before - 2      # the fresh signup link stays
+
+
+def test_recording_sentence_follows_the_archive_setting(lenv):
+    """The green room never says "not kept" while the whole-show recording is kept (privacy inventory, 20 Dec)."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "the private recording of the whole show is kept" in page and "Privacy inventory" not in page
+    client.app.state.templates.globals["archive_programme_days"] = 30                   # the Director's rule switched on
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "the private recording of the whole show is deleted within 30 days" in page and "is kept" not in page

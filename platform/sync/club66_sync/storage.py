@@ -80,6 +80,19 @@ class GCSStorage:
         return {"size": int(d["size"]), "md5": d.get("md5Hash"), "crc32c": d.get("crc32c"),
                 "content_type": d.get("contentType")}
 
+    def delete(self, name: str) -> bool:
+        """Remove an object (deletion on request). True when gone, including when it was already gone."""
+        req = urllib.request.Request(
+            f"{self.API}/storage/v1/b/{self.bucket}/o/{urllib.parse.quote(name, safe='')}", method="DELETE",
+            headers={"Authorization": "Bearer " + self._auth()})
+        try:
+            with urllib.request.urlopen(req, timeout=15):
+                return True
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return True
+            raise StorageError(f"could not delete: HTTP {e.code}") from None
+
     def _bucket_object(self, name: str) -> tuple[str, str]:
         if name.startswith("gs://"):
             bucket, _, obj = name[5:].partition("/")
@@ -175,6 +188,10 @@ class LocalStorage:
 
     def reader(self, name: str) -> tuple[str, None]:
         return str(self.path(name)), None
+
+    def delete(self, name: str) -> bool:
+        self.path(name).unlink(missing_ok=True)
+        return True
 
     def staff_url(self, name: str) -> str:
         return f"{self.base_url}/staff/dev-file/{urllib.parse.quote(name)}"

@@ -8,8 +8,11 @@ any branch to that repository can start a Netlify build.
 |---|---|
 | `0001-…` | Terms 03A, first draft (superseded by 0002's text) |
 | `0002-…` | Terms 03A, the reviewed final text; warning before the live picture (CONTINUE / AUDIO ONLY / MORE INFO); audio-only mode that stops every moving visual on the page |
+| `0003-…` | Privacy notice: what the artist portal holds, storage and 30-day logs, new 02B broadcast and archive, providers, deletion on request (draft for legal review) |
 
 Base: `sur-crypto/club66tv` branch `claude/mixcloud-start-2959` (commit `8b3a68b`). To apply in a checkout of that
 branch: `git am <path to this folder>/*.patch`.
 
-Release needs: legal sign-off on 03A and the warning text; the Director's go to merge and deploy.
+Release needs: legal sign-off on 03A, the warning text and the privacy notice; the Director's go to merge and deploy;
+and, before the privacy text goes live, the whole-broadcast recording rule switched on (ARCHIVE_PROGRAMME_DAYS=30 in
+`platform/infra/gcp/bootstrap.sh`, SYNC_ARCHIVE_PROGRAMME_DAYS=30 for the portal) and the portal update deployed.

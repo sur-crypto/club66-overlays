@@ -90,6 +90,16 @@ have gcloud storage buckets describe "gs://$ARCHIVE_BUCKET" || gcloud storage bu
   --location="$REGION" --uniform-bucket-level-access --public-access-prevention
 gcloud storage buckets add-iam-policy-binding "gs://$ARCHIVE_BUCKET" --member="serviceAccount:$SA" \
   --role=roles/storage.objectAdmin >/dev/null && echo "archive bucket: gs://$ARCHIVE_BUCKET (private)"
+# The whole-broadcast recording holds sets of artists who did not allow keeping theirs. With ARCHIVE_PROGRAMME_DAYS
+# set (the Director's decision, recommended 30), the bucket deletes those programme recordings that many days after
+# upload; cut sets of artists who allowed it are not touched. Unset, nothing changes (privacy inventory, 20 Dec 2026).
+if [ -n "${ARCHIVE_PROGRAMME_DAYS:-}" ]; then
+  case "$ARCHIVE_PROGRAMME_DAYS" in ''|*[!0-9]*) echo "ARCHIVE_PROGRAMME_DAYS must be a number of days" >&2; exit 1 ;; esac
+  printf '{"rule":[{"action":{"type":"Delete"},"condition":{"age":%s,"matchesPrefix":["programme-"],"matchesSuffix":[".flv",".segments.jsonl"]}}]}\n' \
+    "$ARCHIVE_PROGRAMME_DAYS" > /tmp/c66-archive-lifecycle.json
+  gcloud storage buckets update "gs://$ARCHIVE_BUCKET" --lifecycle-file=/tmp/c66-archive-lifecycle.json >/dev/null \
+    && echo "archive bucket: whole-broadcast recordings deleted after $ARCHIVE_PROGRAMME_DAYS days"
+fi
 
 # ---------------------------------------------------------------- network
 say "Network"

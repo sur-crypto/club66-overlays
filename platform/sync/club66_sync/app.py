@@ -172,6 +172,23 @@ class RateLimiter:
             q.append(now)
             return True
 
+    def prune(self, older_than_s: float = 86400) -> int:
+        """Forget keys (addresses and emails) with no hit in the last day; they were kept until a restart before."""
+        now = time.monotonic()
+        with self._lock:
+            gone = [k for k, q in self._hits.items() if not q or now - q[-1] > older_than_s]
+            for k in gone:
+                del self._hits[k]
+        return len(gone)
+
+
+def housekeeping(c) -> dict:
+    """Personal data the portal no longer needs (privacy notice, 20 Dec): sign-in and confirmation links 30 days
+    after they were used or expired, and sign-in sessions 30 days after they expired."""
+    t = c.execute("DELETE FROM email_token WHERE coalesce(used_at, expires_at) < now() - interval '30 days'").rowcount
+    s = c.execute("DELETE FROM web_session WHERE expires_at < now() - interval '30 days'").rowcount
+    return {"links": t, "sessions": s}
+
 
 def fmt_pt(dt: datetime | None) -> str:
     if dt is None:
@@ -324,10 +341,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                publish_interval_s: float = 0, mixcloud_max_per_artist: int = 0,
                public_origins: tuple[str, ...] = ("https://club66.tv", "https://www.club66.tv"),
                reminder_interval_s: float = 0, staff_resources: tuple[tuple[str, str], ...] = (),
-               director_emails: tuple[str, ...] = ()) -> FastAPI:
+               director_emails: tuple[str, ...] = (), housekeeping_interval_s: float = 0,
+               archive_programme_days: int | None = None) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     install_log_redaction()
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
+    app_env = env                                    # tests and tools read the template settings through app.state
     env.filters["pt"] = fmt_pt
     env.filters["day_pt"] = fmt_day_pt
     # Query string from the current filters with some values changed (links keep search and filters as they are).
@@ -342,6 +361,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.filters["bytes"] = fmt_bytes
     env.filters["pt_time"] = lambda d: d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") if d else ""
     env.globals["days_between"] = days_between
+    env.globals["archive_programme_days"] = archive_programme_days
     env.filters["source_label"] = source_label
     # A stored ISO timestamp (event history) as staff read dates: "Sun 20 Dec 2026, 9:41 AM" Pacific.
     env.filters["iso_pt"] = lambda v: (lambda d: d.astimezone(PT).strftime("%a %-d %b %Y, %-I:%M %p"))(
@@ -1124,7 +1144,25 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             done += 1
         return done
 
+    app.state.templates = app_env
     app.state.run_checks = run_pending_checks
+    def run_housekeeping() -> dict:
+        with db() as c:
+            r = housekeeping(c)
+        r["rate_limit_keys"] = limiter.prune()
+        return r
+    app.state.housekeeping = run_housekeeping
+    if housekeeping_interval_s:
+        @app.on_event("startup")
+        def _start_housekeeping():
+            def loop():
+                while True:
+                    try:
+                        app.state.housekeeping()
+                    except Exception as e:        # keep the portal serving whatever happens here
+                        print(f"housekeeping: {e}", flush=True)
+                    time.sleep(housekeeping_interval_s)
+            threading.Thread(target=loop, daemon=True, name="housekeeping").start()
     if check_interval_s and storage is not None:
         @app.on_event("startup")
         def _start_checker():
@@ -1795,6 +1833,9 @@ def app_from_env() -> FastAPI:
         staff_resources=tuple(tuple(x.split("|", 1)) for x in os.environ.get("SYNC_STAFF_RESOURCES", "").split(";") if "|" in x),
         # Who may approve partner campaigns and marks (the director); none set = nothing can be approved.
         director_emails=tuple(os.environ.get("SYNC_DIRECTOR_EMAILS", "").split(",")),
+        housekeeping_interval_s=float(os.environ.get("SYNC_HOUSEKEEPING_S", "21600")),
+        # The same number as the archive bucket's rule (infra/gcp/bootstrap.sh ARCHIVE_PROGRAMME_DAYS); unset = kept.
+        archive_programme_days=int(os.environ["SYNC_ARCHIVE_PROGRAMME_DAYS"]) if os.environ.get("SYNC_ARCHIVE_PROGRAMME_DAYS", "").isdigit() else None,
     )
 
 

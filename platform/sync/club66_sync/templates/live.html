@@ -96,7 +96,7 @@
     <label class="choice"><input type="checkbox" name="archive" value="1" {{ 'checked' if reg.live_archive_ok }}><span>CLUB66 may keep a private recording of my {{ 'visuals' if vj else 'set' }}.</span></label>
     <label class="choice"><input type="checkbox" name="publish" value="1" {{ 'checked' if reg.live_publish_ok }}><span>CLUB66 may publish it after the show{{ ', credited to me as VJ' if vj else ' (for example on Mixcloud), with my name and tracklist' }}.</span></label>
   </div>
-  <p class="small" style="margin-top:12px">Both are optional and you can change them any time. Without the first, your {{ 'visuals are' if vj else 'set is' }} not kept.</p>
+  <p class="small" style="margin-top:12px">Both are optional and you can change them any time. Without the first, we keep no copy of your {{ 'visuals' if vj else 'set' }} on its own{% if archive_programme_days %}, and the private recording of the whole show is deleted within {{ archive_programme_days }} days{% else %}; the private recording of the whole show is kept{% endif %}.</p>{# Privacy inventory, 20 Dec: the sentence said "not kept" while the whole-show recording was kept; it now follows the setting. #}
   <button class="btn sm" type="submit" style="margin-top:10px">Save</button>
 </form>
 
