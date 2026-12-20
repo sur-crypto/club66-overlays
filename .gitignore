@@ -6,3 +6,10 @@ platform/engine/assets/visuals/clips/*
 platform/engine/assets/visuals/previews/
 platform/engine/assets/visuals/acquisition.jsonl
 platform/engine/assets/visuals/discovery.json
+# Engine-written working files beside a visual library (lock, live rotation settings and their backups, upload
+# quarantine): server state, never repository content.
+platform/engine/assets/visuals/*.lock
+platform/engine/assets/visuals/rotation.json
+platform/engine/assets/visuals/rotation-backups/
+platform/engine/assets/visuals/intake/
+platform/engine/assets/visuals/*.bak-*

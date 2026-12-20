@@ -444,7 +444,9 @@ class Worker:
             "energy": round(min(1.0, 0.3 + m["motion"] * 0.7), 2), "motion": m["motion"],
             # Under 3 flashes per second in every area (WCAG 2.3.1 general flash); brightness recorded, not capped.
             "photosensitive_safe": m["flashes_per_s"] < 3.0, "photosensitive_check": summary(m),
-            "approved": auto, "artists": [], "pinned": False, "cached": True,
+            "flashes_per_s": m["flashes_per_s"],
+            # A standing grant approves ordinary clips; a flashing one always waits for a person (D-016).
+            "approved": auto and m["flashes_per_s"] < 3.0, "artists": [], "pinned": False, "cached": True,
             # The engine needs an expiry (fail closed). Open-ended creator grants are trusted until the source's next
             # rights recheck; if nobody re-verifies the grant by then, the clip stops being eligible.
             "rights": {"uses": grant["uses"], "destinations": grant["destinations"],
@@ -454,7 +456,8 @@ class Worker:
                        "credit_required": grant.get("credit_required", False)},
             "provenance": {"source": src["id"], "item": item["id"], "delivery": item["url"], "member": f.name,
                            "source_sha256": raw_sha, "download_sha256": facts["sha256"], "fetched_at": now_iso(),
-                           "original": info, "approval": f"standing grant approved by {standing['approved_by']}" if auto else "awaiting review"},
+                           "original": info, "approval": f"standing grant approved by {standing['approved_by']}"
+                           if auto and m["flashes_per_s"] < 3.0 else "awaiting review"},
             "fingerprint": fp, "last_used": time.time()}
         entry = man.doc["assets"][aid]
         Manifest.update(self.lib_path, lambda doc: doc["assets"].__setitem__(aid, entry))
@@ -619,10 +622,13 @@ def check_upload_meta(meta: dict, today: datetime | None = None) -> dict:
 
 
 def admit_upload(library: Path, file: Path, meta: dict, actor: str, destinations: list[str], name: str = "",
-                 progress=lambda state: None, flash_policy: str = "block") -> dict:
+                 progress=lambda state: None, flash_policy: str | None = None) -> dict:
     """An uploaded loop through the same admission as an acquired clip: probe, normalise, duplicate checks,
     photosensitivity, a library entry that waits for review. Returns what happened; raises Refused."""
     meta = check_upload_meta(meta)
+    if flash_policy is None:
+        from .visuals import flash_policy as engine_policy
+        flash_policy = engine_policy()
     base = library.parent
     clips = base / "clips"
     clips.mkdir(exist_ok=True)
@@ -653,7 +659,7 @@ def admit_upload(library: Path, file: Path, meta: dict, actor: str, destinations
             "creator": meta["creator"], "credit": f"Visuals: {meta['creator']}" if meta["source"] == "director" else f"Footage: {meta['creator']}",
             "duration_s": dur, "descriptors": sorted(set(meta["tags"] + derive_tags(m, info))), "genres": [],
             "energy": round(min(1.0, 0.3 + m["motion"] * 0.7), 2), "motion": m["motion"],
-            "photosensitive_safe": safe, "photosensitive_check": summary(m),
+            "photosensitive_safe": safe, "photosensitive_check": summary(m), "flashes_per_s": m["flashes_per_s"],
             "approved": False, "artists": [], "pinned": False, "cached": True,
             "rights": {"uses": meta["uses"], "destinations": destinations, "expires": meta["expires"],
                        "evidence": meta["evidence"]},
@@ -693,7 +699,7 @@ def run_upload_job(library: Path, job: Path) -> dict:
         os.replace(t, job)
     try:
         r = admit_upload(library, upload, j["meta"], j.get("actor", "operator"), j["destinations"], j.get("name", ""),
-                         progress=lambda st: save(state="running", step=st), flash_policy=j.get("flash_policy", "block"))
+                         progress=lambda st: save(state="running", step=st), flash_policy=j.get("flash_policy"))
         msg = {"review": "ready for review" + (f" · flashing {r['flashes_per_s']:.1f}/s: warning applies" if r.get("flashing") else ""),
                "unsafe": "recorded but can never play: " + r.get("flash", ""),
                "duplicate": "already in the library as " + str(r.get("of"))}[r["result"]]
@@ -707,9 +713,51 @@ def run_upload_job(library: Path, job: Path) -> dict:
     return j
 
 
+def remeasure(library: Path, apply: bool = False, log=print) -> list[dict]:
+    """Measure every clip in the library again with the current analysis (worst one-second window over the whole
+    clip, saturated red included; peer review, 20 Dec) and record the result: photosensitive_check, flashes_per_s
+    and photosensitive_safe (under 3 flashes/s; CLUB66's own generated clips, which have no provenance, also keep
+    their brightness cap). Approval, rights and files are untouched. Dry run unless apply; library.json is backed up
+    first. Run between shows: it reads every clip in full."""
+    from .photosafe import analyse, summary
+    doc = Manifest(library).doc
+    results, changes = {}, []
+    for aid, a in sorted(doc["assets"].items()):
+        f = library.parent / str(a.get("file", ""))
+        if not a.get("file") or not f.exists():
+            continue
+        try:
+            m = analyse(f)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            log(f"  {aid}: not measured ({e})")
+            continue
+        safe = m["flashes_per_s"] < 3.0 and (bool(a.get("provenance")) or m["peak"] <= 0.62)
+        results[aid] = {"photosensitive_check": summary(m) + f" (re-measured {now_iso()[:10]})",
+                        "flashes_per_s": m["flashes_per_s"], "photosensitive_safe": safe}
+        was = a.get("photosensitive_safe") is True
+        line = {"asset": aid, "before": a.get("photosensitive_check"), "flashes_per_s": m["flashes_per_s"],
+                "mean_flashes_per_s": m["mean_flashes_per_s"], "safe_before": was, "safe_now": safe}
+        changes.append(line)
+        flag = "" if was == safe else ("  NOW OVER THE LIMIT" if was else "  now under the limit")
+        log(f"  {aid}: {m['flashes_per_s']:.2f}/s worst second (whole-clip average {m['mean_flashes_per_s']:.2f}){flag}")
+    if apply and results:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        shutil.copy2(library, library.with_name(f"{library.name}.bak-remeasure-{stamp}"))
+
+        def put(d):
+            for aid, r in results.items():
+                if aid in d["assets"]:
+                    d["assets"][aid].update(r)
+        Manifest.update(library, put)
+        audit(library.parent, {"result": "remeasured", "assets": len(results),
+                               "now_over_limit": [c["asset"] for c in changes if c["safe_before"] and not c["safe_now"]]})
+    return changes
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="CLUB66 remote visual acquisition")
-    p.add_argument("command", choices=["run", "status", "intake", "upload"])
+    p.add_argument("command", choices=["run", "status", "intake", "upload", "remeasure"])
+    p.add_argument("--apply", action="store_true", help="remeasure: write the new measurements (default: show them only)")
     p.add_argument("--job", help="upload: the job file the engine wrote beside the quarantined upload")
     p.add_argument("--item")
     p.add_argument("--file", help="intake: the creator-approved pack or clip")
@@ -722,6 +770,11 @@ def main(argv=None):
     lib = Path(a.library).resolve()
     if a.command == "status":
         print(json.dumps(status(lib), indent=2))
+        return
+    if a.command == "remeasure":
+        ch = remeasure(lib, a.apply)
+        print(f"{len(ch)} clips measured; {sum(1 for c in ch if c['safe_before'] and not c['safe_now'])} now over the limit; "
+              + ("written" if a.apply else "dry run: add --apply"))
         return
     if a.command == "upload":
         print(json.dumps(run_upload_job(lib, Path(a.job))))

@@ -79,14 +79,14 @@ def test_an_upload_waits_for_review_with_its_rights_recorded(lib, tmp_path):
 
 
 @needs_ffmpeg
-def test_a_flashing_loop_is_recorded_and_can_never_play(lib, tmp_path):
+def test_flash_policy_block_a_flashing_loop_is_recorded_and_can_never_play(lib, tmp_path):
     f = clip(tmp_path / "strobe.mp4", "color=c=white:s=640x360,geq=lum='if(mod(N,2),255,0)':cb=128:cr=128")
-    r = admit_upload(lib, f, meta(), "Master Control", ["twitch"], f.name)
+    r = admit_upload(lib, f, meta(), "Master Control", ["twitch"], f.name, flash_policy="block")
     a = Manifest(lib).doc["assets"][r["asset"]]
     assert r["result"] == "unsafe" and a["photosensitive_safe"] is False and a["approved"] is False
     assert "not approvable" in a["provenance"]["approval"]
     from club66_engine.visuals import Library
-    L = Library(lib)
+    L = Library(lib, "block")
     assert L.assets[r["asset"]].eligibility("twitch", TODAY) is not None
 
 
@@ -161,3 +161,71 @@ def test_flash_policy_warn_a_flashing_loop_waits_for_review_marked_flashing(lib,
     from club66_engine.visuals import Library
     L = Library(lib, "warn")
     assert L.assets[j["asset"]].eligibility("twitch", TODAY) is None and L.assets[j["asset"]].flashing
+
+
+@needs_ffmpeg
+def test_a_standing_grant_never_approves_a_flashing_clip(lib, tmp_path):
+    """Finding from the engineering peer review: under warn a standing-approved strobe would have aired unseen."""
+    (tmp_path / "sources.json").write_text(json.dumps({"sources": []}))
+    w = acquire.Worker(lib, budget_bytes=10 ** 9, engine_state_url=None)
+    src = {"id": "fx", "creator": "Fixture", "grant": {"uses": ["live"], "destinations": ["twitch"], "statement": "ok",
+                                                       "url": "https://example.com/grant", "checked": "2026-12-01",
+                                                       "expires": "2029-01-01T00:00:00Z"},
+           "standing_approval": {"approved_by": "Sophia", "items": ["pack"]}}
+    item = {"id": "pack", "url": "https://example.com/pack.zip"}
+    calm = clip(tmp_path / "calm.mp4", "testsrc2=s=640x360")
+    strobe = clip(tmp_path / "strobe.mp4", "color=c=white:s=640x360,geq=lum='if(mod(N,2),255,0)':cb=128:cr=128")
+    for f in (calm, strobe):
+        assert w.add_clip(src, item, f, {"sha256": "x"}) == "added"
+    doc = Manifest(lib).doc["assets"]
+    assert doc["fx-calm"]["approved"] is True and doc["fx-calm"]["provenance"]["approval"].startswith("standing grant")
+    assert doc["fx-strobe"]["approved"] is False and doc["fx-strobe"]["provenance"]["approval"] == "awaiting review"
+    assert doc["fx-strobe"]["flashes_per_s"] >= 3.0
+
+
+@needs_ffmpeg
+def test_a_job_without_a_recorded_policy_follows_the_engine(lib, tmp_path, monkeypatch):
+    monkeypatch.setenv("CLUB66_FLASH_POLICY", "warn")
+    intake = tmp_path / "intake"
+    intake.mkdir()
+    shutil.copy(clip(tmp_path / "s.mp4", "color=c=white:s=640x360,geq=lum='if(mod(N,2),255,0)':cb=128:cr=128"), intake / "old.upload")
+    (intake / "old.json").write_text(json.dumps({"id": "old", "name": "s.mp4", "meta": meta(), "actor": "op",
+                                                 "destinations": ["twitch"], "state": "queued"}))
+    j = run_upload_job(lib, intake / "old.json")
+    assert j["state"] == "review" and j["flashing"] is True
+
+
+@needs_ffmpeg
+def test_a_short_burst_of_strobing_in_a_longer_loop_is_caught(tmp_path):
+    """Standards peer review, 20 Dec: the rate was averaged over the clip, so a 6 s burst at 8 Hz in a 30 s loop read
+    1.6/s and passed. Now the worst one-second window counts, and saturated red is counted on its own."""
+    from club66_engine.photosafe import analyse
+    burst = clip(tmp_path / "burst.mp4", "color=c=gray:s=320x180:r=30:d=30,format=gray,"
+                                         "geq=lum='if(between(T\\,10\\,16)\\,255*mod(floor(T*16)\\,2)\\,128)'", seconds=30)
+    m = analyse(burst)
+    assert m["mean_flashes_per_s"] < 3.0 <= m["flashes_per_s"] and m["seconds"] == 30.0
+    import numpy as np
+    frames = b"".join(np.full((180, 320, 3), (255, 0, 0) if (i // 4) % 2 == 0 else (0, 76, 0), np.uint8).tobytes()
+                      for i in range(120))
+    red = tmp_path / "red.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "320x180", "-r", "30", "-i", "-",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv444p", str(red)], input=frames, check=True)
+    m = analyse(red)
+    assert m["luma_flashes_per_s"] < 3.0 <= m["red_flashes_per_s"] == m["flashes_per_s"]
+
+
+@needs_ffmpeg
+def test_remeasure_corrects_old_averaged_measurements(lib, tmp_path):
+    (tmp_path / "clips").mkdir()
+    f = clip(tmp_path / "clips" / "burst.mp4",
+             "color=c=gray:s=320x180:r=30:d=30,format=gray,geq=lum='if(between(T\\,10\\,16)\\,255*mod(floor(T*16)\\,2)\\,128)'",
+             seconds=30)
+    lib.write_text(json.dumps({"assets": {"show-burst": {"file": "clips/burst.mp4", "sha256": acquire.sha256(f), "approved": True,
+        "photosensitive_safe": True, "photosensitive_check": "max 1.63 flashes/s in any grid cell", "provenance": {"source": "director"},
+        "rights": {"uses": ["live"], "destinations": ["twitch"], "expires": "2029-01-01T00:00:00Z"}}}}))
+    dry = acquire.remeasure(lib, apply=False, log=lambda *_: None)
+    assert dry[0]["safe_before"] and not dry[0]["safe_now"] and Manifest(lib).doc["assets"]["show-burst"]["photosensitive_safe"]
+    acquire.remeasure(lib, apply=True, log=lambda *_: None)
+    a = Manifest(lib).doc["assets"]["show-burst"]
+    assert a["photosensitive_safe"] is False and a["flashes_per_s"] >= 3.0 and a["approved"] is True
+    assert len(list(tmp_path.glob("library.json.bak-remeasure-*"))) == 1

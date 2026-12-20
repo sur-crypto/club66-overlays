@@ -28,10 +28,10 @@ PT = ZoneInfo("America/Los_Angeles")
 WINDOW = timedelta(hours=4)
 PUBLIC_EVENT_COLS = ("id, slug, public_slug, title, subtitle, series, edition, description, starts_at, ends_at, display_tz, "
                      "published_at, flyer_version, flyer_w, flyer_h")
-BASE = ["https://sync.club66.tv"]
+BASE = ["https://sync.club66.tv"]          # set from the portal's own address when the routes are added
 # Director, 20 Dec: CLUB66 is music-led and its pictures can include strobes (loops, artists' own cameras and stage
 # lights); the engine warns rather than blocks, and the event page says so before anyone presses Watch.
-PHOTOSENSITIVITY = "Contains flashing lights and strobe effects."          # set from the portal's own address when the routes are added
+PHOTOSENSITIVITY = "Contains flashing lights and strobe effects."
 
 
 def _iso(d):

@@ -40,11 +40,12 @@ Rules:
 - Eligibility first, always: approved, technically ready (file present, checksum
   matches), flashes measured, cleared for live use on this destination and not
   expired. Unknown or missing rights fail closed. Nothing outside the pool plays.
-- Flashing (Director, 20 Dec: blocking strobes is excessive for music-led programming; a
-  warning on the club66.tv event page suffices): with the flash policy "warn" (the
-  default) a clip measured at 3 flashes/s or more may play once approved, and is marked
-  flashing wherever it is shown. A clip with no measurement never plays. "block" keeps
-  the earlier rule: only clips under 3 flashes/s.
+- Flashing (Director, 20 Dec, D-016: blocking strobes is excessive for music-led programming;
+  a warning suffices): with the flash policy "warn" (CLUB66_FLASH_POLICY, the engine's
+  default; read by flash_policy()) a clip measured at 3 flashes/s or more may play once a
+  person approves it, and is marked flashing wherever it is shown. Only the flash limit is
+  relaxed: a clip never measured, or refused for anything else, still never plays. "block"
+  (and a Library built without a policy) keeps the earlier rule.
 - Then operator locks (handled by the engine state), artist exclusions, the
   programme's prohibited categories and motion limits.
 - Approved artist-specific visuals take precedence for that artist.
@@ -64,6 +65,7 @@ import hashlib
 import json
 import os
 import random
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -81,6 +83,46 @@ RECENT = 6               # how many recent clips repeat avoidance looks back ove
 HISTORY = 50             # "not yet shown" means not in this many recent turns
 LONG_HISTORY = 400       # turns a weighted share is measured over
 FLASH_POLICIES = ("warn", "block")
+FLASH_LIMIT = 3.0                          # flashes per second in any screen area (WCAG 2.3.1 general flash idea)
+_FLASH_RE = re.compile(r"max ([0-9]+(?:\.[0-9]+)?) flashes/s")
+
+
+def flash_policy() -> str:
+    """The engine's flash policy, from CLUB66_FLASH_POLICY: "warn" (the Director's decision, D-016) or "block".
+    One reader for every part of the engine; anything else stops the engine at start with this message."""
+    p = os.environ.get("CLUB66_FLASH_POLICY", "warn").strip().lower()
+    if p not in FLASH_POLICIES:
+        raise ValueError(f"CLUB66_FLASH_POLICY={os.environ.get('CLUB66_FLASH_POLICY')!r}: use warn or block")
+    return p
+
+
+def flashes_per_s(entry: dict) -> float | None:
+    """The measured flash rate of a library entry: its number if recorded, else read from the measurement text
+    ("max 4.88 flashes/s ..."). None when there is no measurement: such a clip never plays."""
+    v = entry.get("flashes_per_s")
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+        return float(v)
+    m = _FLASH_RE.search(str(entry.get("photosensitive_check") or ""))
+    return float(m.group(1)) if m else None
+
+
+def flash_reason(safe: bool, rate: float | None, policy: str) -> str | None:
+    """Why the flash rules stop a clip, or None. A clip recorded as safe plays under either policy. "warn" relaxes only
+    the flash limit: a clip measured at FLASH_LIMIT or more may play; one refused for anything else (CLUB66's own
+    brightness cap, say: then its rate is under the limit) or never measured stays refused."""
+    if safe:
+        return None
+    if policy == "warn":
+        if rate is None:
+            return "no flash measurement recorded"
+        if rate >= FLASH_LIMIT:
+            return None
+    return "not cleared as photosensitive-safe"
+
+
+def approvable(entry: dict, policy: str) -> bool:
+    """Whether a person may approve this entry under the policy (shown to Master Control and the portal)."""
+    return flash_reason(entry.get("photosensitive_safe") is True, flashes_per_s(entry), policy) is None
 DWELL_STEPS = tuple(range(30, 301, 30))    # dwell the operator can set live: 30 s to 5 min in 30 s steps
 WEIGHTS = (1, 2, 3)                        # how often a clip comes up, relative to a clip that scores the same
 
@@ -123,6 +165,7 @@ class Asset:
     source: str = ""               # provenance: who supplied it (director, envato, pexels, an acquired source...)
     licence: str = ""              # provenance: licence or certificate reference, if recorded
     flash_policy: str = "block"    # set by the library: "warn" lets a measured flashing clip play
+    flashes_per_s: float | None = None   # measured rate (None: never measured)
     weight: int = 1                # from rotation.json: 1, 2 or 3
     out: bool = False              # from rotation.json: taken out of rotation (automation never picks it)
 
@@ -132,11 +175,9 @@ class Asset:
             return "not approved"
         if not self.ready:
             return self.problem or "not technically ready"
-        if not self.photosensitive_safe:
-            if self.flash_policy != "warn":
-                return "not cleared as photosensitive-safe"
-            if not self.flash_check:
-                return "no flash measurement recorded"
+        why = flash_reason(self.photosensitive_safe, self.flashes_per_s, self.flash_policy)
+        if why:
+            return why
         if "live" not in self.uses:
             return "no live-use permission"
         for d in destination.split("+"):          # every destination the programme goes to
@@ -150,8 +191,8 @@ class Asset:
 
     @property
     def flashing(self) -> bool:
-        """Measured at 3 flashes/s or more."""
-        return not self.photosensitive_safe and bool(self.flash_check)
+        """Measured at the flash limit (3 flashes/s) or more."""
+        return self.flashes_per_s is not None and self.flashes_per_s >= FLASH_LIMIT
 
     def public(self) -> dict:
         return {"id": self.id, "title": self.title, "creator": self.creator, "credit": self.credit,
@@ -231,7 +272,7 @@ class RotationFile:
 
 
 class Library:
-    def __init__(self, path: Path | None, flash_policy: str = "warn"):
+    def __init__(self, path: Path | None, flash_policy: str = "block"):
         if flash_policy not in FLASH_POLICIES:
             raise ValueError(f"flash policy {flash_policy!r}: warn or block")
         self.flash_policy = flash_policy
@@ -289,7 +330,8 @@ class Library:
                     destinations=_tags(rights.get("destinations")), expires=_parse_time(rights.get("expires")),
                     sha256=a.get("sha256"), flash_check=str(a.get("photosensitive_check") or ""),
                     source=str((a.get("provenance") or {}).get("source") or ""),
-                    licence=str((a.get("provenance") or {}).get("licence") or ""), flash_policy=self.flash_policy)
+                    licence=str((a.get("provenance") or {}).get("licence") or ""), flash_policy=self.flash_policy,
+                    flashes_per_s=flashes_per_s(a))
             self.collections = {cid: {"label": c.get("label", cid), "items": [i for i in c.get("items", [])],
                                       "shuffle": bool(c.get("shuffle"))}
                                 for cid, c in doc.get("collections", {}).items()}

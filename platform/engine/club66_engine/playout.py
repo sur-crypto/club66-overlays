@@ -52,7 +52,7 @@ from gi.repository import GLib, Gst  # noqa: E402
 
 from .state import (SAFE_AUDIO, SAFE_VIDEO, VISUAL_PLAYER, Ack, Command, Engine, Mode, Op, Origin,  # noqa: E402
                     Output, VisualMode)
-from .visuals import DWELL_STEPS, WEIGHTS, Library, Refused, Selection, Selector  # noqa: E402
+from .visuals import DWELL_STEPS, WEIGHTS, Library, Refused, Selection, Selector, approvable, flash_policy  # noqa: E402
 from .link import IngestGate, PortalLink  # noqa: E402
 from .delay import DelayLine, tag_info, VIDEO as FLV_VIDEO  # noqa: E402
 from .archive import Archive  # noqa: E402
@@ -1529,7 +1529,7 @@ class Worker:
             safetap.connect("new-sample", lambda sink: (self.delay.push_safe(sink.emit("pull-sample")), Gst.FlowReturn.OK)[1])
         # Visual programming: library, selector and a log of why each clip was chosen.
         self.destination_id = destination_id
-        self.flash_policy = os.environ.get("CLUB66_FLASH_POLICY", "warn")     # Director, 20 Dec: warn, not block
+        self.flash_policy = flash_policy()      # D-016: warn (default) or block; one reader, passed everywhere
         self.library = Library(visuals, self.flash_policy)
         self._verified_at = time.monotonic()
         self.selector = Selector(self.library, destination_id)
@@ -1642,8 +1642,7 @@ class Worker:
                                  "duration_s": a.get("duration_s"), "descriptors": a.get("descriptors", [])[:12],
                                  "photosensitive_safe": a.get("photosensitive_safe") is True,
                                  "photosensitive_check": a.get("photosensitive_check"),
-                                 "approvable": a.get("photosensitive_safe") is True
-                                 or (self.flash_policy == "warn" and bool(a.get("photosensitive_check"))),
+                                 "approvable": approvable(a, self.flash_policy),
                                  "evidence": ((a.get("rights") or {}).get("evidence") or "")[:600],
                                  "sha256": (a.get("sha256") or "")[:16], "source": pv.get("source"), "item": pv.get("item"),
                                  "approved": a.get("approved") is True, "rejected": a.get("rejected") is True,
@@ -3241,8 +3240,7 @@ def _handler(worker: Worker):
                 items = [{"id": aid, "title": a.get("title"), "creator": a.get("creator"), "credit": a.get("credit"),
                           "duration_s": a.get("duration_s"), "descriptors": a.get("descriptors", []),
                           "photosensitive_safe": a.get("photosensitive_safe"), "photosensitive_check": a.get("photosensitive_check"),
-                          "approvable": a.get("photosensitive_safe") is True
-                          or (worker.flash_policy == "warn" and bool(a.get("photosensitive_check"))),
+                          "approvable": approvable(a, worker.flash_policy),
                           "evidence": (a.get("rights") or {}).get("evidence"), "sha256": a.get("sha256"),
                           "provenance": a.get("provenance"), "approved": a.get("approved"), "rejected": a.get("rejected", False),
                           "cached": a.get("cached", True)}
@@ -3629,6 +3627,10 @@ def main(argv=None):
     p.add_argument("--extra-output-label", action="append", default=[], metavar="LABEL",
                    help="label for CLUB66_OUTPUT_2, _3 (default from the address, e.g. Mixcloud)")
     args = p.parse_args(argv)
+    try:
+        flash_policy()                  # a mistyped CLUB66_FLASH_POLICY stops here, with the reason, before anything starts
+    except ValueError as e:
+        p.error(str(e))
 
     token = os.environ.get("CLUB66_OPERATOR_TOKEN")
     if not token:

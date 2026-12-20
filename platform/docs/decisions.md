@@ -113,8 +113,15 @@ CLUB66_FLASH_POLICY, default `warn`:
   lasts (cleared after 15 s calm) and records it. Nothing is cut, the safety delay is not replaced, the booth is
   not latched.
 - Viewers: club66.tv event page (`/live/<slug>`) says "Contains flashing lights and strobe effects." before Watch;
-  the public API carries the same line (`photosensitivity`). Twitch shows its own site-wide photosensitive seizure
-  warning (legal.twitch.com/legal/seizure-warning); no Twitch rule against flashing content was found.
+  the public API carries the same line (`photosensitivity`). Correction (standards peer review, 20 Dec): Twitch's
+  seizure warning is a page in its legal and accessibility section, not something shown before a stream, and
+  Twitch's content labels have no flashing label. Viewers who arrive on Twitch or Mixcloud directly, or join
+  mid-show, do not see the event page; an on-stream notice is under review with the Director.
+- Measurement (fixed 20 Dec, standards peer review): the rate is now the worst one-second window over the whole clip
+  (it was a cell's flashes divided by the first 60 s, so a short burst averaged out), with saturated red counted on
+  its own as in the booth's gate. Clips measured before are re-measured with `acquire remeasure`.
+- Only the flash limit is relaxed: a clip never measured, or refused for anything else (CLUB66's brightness cap),
+  stays refused; a standing grant never approves a flashing clip (engineering peer review, 20 Dec).
 `block` keeps the earlier behaviour exactly (no clip at 3/s or more; booth withholds and latches; output monitor
 cuts to the station loop and replaces the delay) and stays tested. The operator's Kill is unchanged and is the
 answer to anything clearly harmful. Engineering note: this lowers protection for photosensitive viewers to a
