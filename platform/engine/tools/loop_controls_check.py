@@ -7,7 +7,7 @@ endpoint exactly as the console does and checks what the engine confirms:
   auth, 30 s dwell steps, out of rotation (and off the Next queue at once), never chosen while out, weight, undo,
   audit and archive records, library.json untouched, backups, survives a restart, damaged settings file, on-air time.
 
-    python3 tools/loop_controls_check.py [--keep DIR]
+    python3 tools/loop_controls_check.py [--keep DIR] [--browser]
 
 Prints one line per check and exits non-zero on the first failure. Needs GStreamer (as the engine does).
 """
@@ -110,6 +110,7 @@ def wait(pred, timeout=5.0):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--keep", help="work directory to keep (default: a temporary one, removed)")
+    ap.add_argument("--browser", action="store_true", help="also drive the library view in Chromium (needs node + playwright)")
     a = ap.parse_args(argv)
     work = Path(a.keep or tempfile.mkdtemp(prefix="c66-loops-"))
     work.mkdir(parents=True, exist_ok=True)
@@ -211,6 +212,12 @@ def main(argv=None):
         (work / "visuals" / "rotation.json").write_text(good)
         v = wait(lambda: not (st := eng.state()["visuals"])["rotation_error"] and st, 4)
         ok("repaired file: picked up again", bool(v) and v["dwell_s"] == 60)
+
+        if a.browser:
+            r = subprocess.run(["node", str(Path(__file__).with_name("loop_library_browser.cjs")), f"http://127.0.0.1:{eng.port}",
+                               str(work)], capture_output=True, text=True, timeout=180)
+            print(r.stdout.rstrip())
+            ok("library view in Chromium", r.returncode == 0, r.stderr.strip()[-300:])
 
         eng.post("/archive/stop", {})
         seg = [json.loads(l) for f in (work / "archive").glob("*.segments.jsonl") for l in f.read_text().splitlines() if l]

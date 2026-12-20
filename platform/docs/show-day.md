@@ -63,6 +63,29 @@ Go only if all are true:
 
 No-go means: start on the station loop, fix, and re-check; or postpone, and tell artists through Programming.
 
+## Changing the loop programme during a show
+
+Master Control → **Loop library**. One row per clip, in name order. Each press shows "confirmed by the engine" in the
+Last command line, and the row changes only when the engine has made the change. Nothing here can change a clip's
+rights, approval or flash check, or make a blocked clip play. No shell edits during a show (Transmission Runbook §04).
+
+| You want | Press | What happens |
+|---|---|---|
+| Longer or shorter turns | **Each clip −30 s / +30 s** (30 s to 5 min) | Applies now. If the clip on screen has already run longer than the new time, the next clip comes up within a second. |
+| Take a clip out | **Out** on its row | Automation stops choosing it. If it is on screen, it finishes its turn (**Skip** moves on now); if it was next, a new next is chosen at the change. It stays cleared: **Cue** still plays it. The last cleared clip in rotation cannot be taken out. |
+| Put it back | **In** | Back in rotation from the next change. |
+| See a clip more | **2×** or **3×** | Comes up about twice (three times) as often as a clip like it. Six other clips always play before it repeats, so with fewer than about 10 clips in rotation the effect is small. |
+| Reverse the last change | **Undo · …** (names the change) | Reverses the most recent change from any console, through the same checks. Press again for the one before. |
+| Play one now | **Cue** on its row | On the visuals player at once; visuals switch to Manual (press **Auto** to hand back). |
+
+Filled buttons are the exceptions (Out, 2×, 3×), so a glance down the list shows what was changed. Every change is in
+**Changes** (time, who, before → after), in the operator log, and in the archive's segment log.
+
+If an amber line says **rotation settings unreadable**: every cleared clip is in at 1× with the library's dwell, and
+changes are refused until engineering repairs `rotation.json` on the server. The programme keeps running.
+
+New loops go through the admission checks (flash, rights, checksum, approval), never straight onto the server.
+
 ## When something goes wrong
 
 First action within 10 seconds. The engine already does the automatic part (shown in the middle column).

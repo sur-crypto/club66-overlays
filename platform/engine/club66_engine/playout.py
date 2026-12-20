@@ -1538,6 +1538,7 @@ class Worker:
         self._last_on_air: dict[str, float] = {}
         self._air_tick = time.monotonic()
         self._air_since = time.time()
+        self._still_lock = threading.Lock()
         self.player.on_failure = self._visual_failed
         self._failed_assets: dict[str, str] = {}
         self._visual_retry_at = 0.0
@@ -2946,6 +2947,32 @@ class Worker:
             "airtime_since": self._air_since,
         }
 
+    def still(self, aid: str) -> bytes | None:
+        """A still of a library clip for the library view, made once from the verified file (middle frame, 320 px,
+        at lowest CPU priority, one at a time) and kept beside the library under its checksum, so a replaced file
+        gets a new still. Stays on the server with the clips; served only on the control port."""
+        a = self.library.assets.get(aid)
+        if a is None or not a.ready or not a.sha256 or not self.library.path:
+            return None
+        out = self.library.path.parent / "previews" / f"still-{a.sha256[:16]}.jpg"
+        with self._still_lock:
+            if not out.exists():
+                import subprocess
+                tmp = out.with_name(out.stem + ".tmp.jpg")
+                try:
+                    out.parent.mkdir(exist_ok=True)
+                    subprocess.run(["nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-threads", "1",
+                                    "-ss", f"{max(0.0, a.duration_s / 2):.2f}", "-i", str(a.path), "-frames:v", "1",
+                                    "-vf", "scale=320:-2", str(tmp)], capture_output=True, timeout=20)
+                    if tmp.exists() and tmp.stat().st_size:
+                        os.replace(tmp, out)
+                except (OSError, subprocess.SubprocessError) as e:
+                    log.warning("still for %s not made: %s", aid, e)
+            try:
+                return out.read_bytes()
+            except OSError:
+                return None
+
     def _asset_row(self, aid, a) -> dict:
         return {"id": aid, "title": a.title, "credit": a.credit, "blocked": self._ineligible(aid),
                 "out": a.out, "weight": a.weight, "duration_s": a.duration_s, "source": a.source,
@@ -3115,7 +3142,8 @@ def _handler(worker: Worker):
                 f = worker.library.path.parent / "previews" / f"{aid}.jpg"
                 if re.fullmatch(r"[a-z0-9-]{1,90}", aid) and f.exists():
                     return self._raw(200, f.read_bytes(), "image/jpeg")
-                return self._send(404, {"error": "no preview"})
+                jpg = worker.still(aid)          # any other library clip: a still made from its verified file
+                return self._raw(200, jpg, "image/jpeg") if jpg else self._send(404, {"error": "no preview"})
             if path == "/logo.png" and worker.assets and (worker.assets / "logo.png").exists():
                 return self._raw(200, (worker.assets / "logo.png").read_bytes(), "image/png")
             self._send(404, {"error": "not found"})

@@ -171,7 +171,7 @@
   .sig-cust[hidden] { display: none; }
   .sig-cust { display: flex; gap: 8px; align-items: center; } .sig-cust input[type=color] { width: 44px; height: 40px; border: 1px solid var(--line-2); background: none; padding: 2px; }
   .sig-st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sig { margin-top: 14px; display: grid; gap: 8px; } .sig input[type=range] { width: 100%; accent-color: var(--ink); }
+  .sig { margin-top: 14px; display: grid; gap: 8px; } .sig input[type=range] { width: 100%; height: 24px; accent-color: var(--ink); }   /* 24 px target (WCAG 2.5.8) */
   .hint { font-size: 12px; color: var(--ink-3); line-height: 1.5; }
 
   /* Sources */
@@ -258,7 +258,7 @@
   .cn .v.warn { color: var(--amber); }
   .pkg-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.6; }
   .pkg-log { list-style: none; font-size: 12px; color: var(--ink-3); margin-top: 6px; height: 6.4em; overflow: hidden; font-variant-numeric: tabular-nums; }
-  .chip .k { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; opacity: 0.82; margin-right: 6px; }
+  .chip .k { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); margin-right: 6px; }   /* was opacity .82: 4.3:1, under AA */
   .status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-3); margin-top: 3px; }
   .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); flex: none; }
   .status.ok .dot { background: var(--green); }
@@ -339,6 +339,52 @@
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast.bad { border-color: var(--red); }
 
+  /* Loop library: live programming of the cleared pool (show-night record, 18 Dec, action 3). A media-pool list,
+     as in a vision mixer: stable order (by name), fixed height, one row per clip; the row's state is what the
+     engine confirmed, never the button press. */
+  .library { grid-column: 1; }
+  .lib-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .dwell { display: flex; align-items: center; gap: 8px; }
+  .dwell .label { margin-right: 4px; }
+  .dw-v { font-family: var(--mono); font-size: 15px; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+  .btn.step { min-width: 64px; padding: 0 10px; text-transform: none; }
+  .lib-bar .spacer { flex: 1; }
+  .lib-f { display: inline-grid; grid-template-columns: repeat(3, auto); }
+  .lib-f button { padding: 0 12px; }
+  #lib-undo { max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 34px; }
+  .lib-err { padding: 10px 16px; color: var(--amber); background: rgba(230,162,60,0.10); border-bottom: 1px solid rgba(230,162,60,0.5); font-size: 12px; }
+  .lib-cols, .lr { display: grid; grid-template-columns: 96px minmax(0, 1fr) 64px 84px 108px 126px 64px; gap: 14px; align-items: center; padding: 8px 16px; }
+  .lib-cols { padding-top: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .lib-cols span { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+  .lib-list { height: 520px; overflow-y: auto; }
+  .lr { border-bottom: 1px solid var(--line); min-height: 70px; }
+  .lr-still { width: 96px; aspect-ratio: 16/9; object-fit: cover; background: #000; display: block; border: 1px solid var(--line); }
+  .lr.now .lr-still { border-color: var(--ink-2); } .lr.now.air .lr-still { border: 2px solid var(--red); }
+  .lr-t { min-width: 0; }
+  .lr-t .v { font-size: 14px; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lr-t .c { font-size: 12px; color: var(--ink-3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lr .warn { color: var(--amber); }
+  .lr-tag { display: inline-block; margin-left: 8px; padding: 1px 6px; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; border: 1px solid var(--line-2); color: var(--ink-2); vertical-align: 1px; }
+  .lr-tag.air { background: var(--red-fill); border-color: var(--red-fill); color: #fff; }
+  .lr .num { font-family: var(--mono); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .lr .num small { display: block; font-size: 12px; color: var(--ink-3); }
+  .lr .seg { min-width: 0; } .lr .seg button { min-height: 32px; padding: 0 4px; }
+  .lr .rot { grid-template-columns: 1fr 1fr; } .lr .wt { grid-template-columns: repeat(var(--n, 3), 1fr); }
+  /* Show the exceptions: the usual setting (In, 1x) is marked quietly; Out and 2x/3x are filled, so a scan down the
+     list finds what was changed. */
+  .lr .seg button.on { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink-2); }
+  .lr .seg button.on.x { background: var(--ink); color: #0a0a0a; box-shadow: none; }
+  .lr .cue { border-color: transparent; color: var(--ink-2); }
+  .lr .cue:hover:not(:disabled), .lr .cue:focus-visible { border-color: var(--line-2); color: var(--ink); }
+  .lr .seg button:disabled { cursor: progress; }
+  .lr.out .lr-t .v, .lr.out .num { color: var(--ink-3); }
+  .lr.out .lr-still { opacity: 0.4; }
+  .lr.blocked .lr-still { opacity: 0.25; }
+  .lr .btn.sm { min-height: 32px; padding: 0 10px; }
+  .lib-empty { padding: 24px 16px; color: var(--ink-3); font-size: 12px; }
+  .lib-log summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; padding: 0 16px; }
+  .lib-log td.why { color: var(--ink-3); }
+
   @media (max-width: 1100px) {
     .pgm-wrap { grid-template-columns: minmax(0, 1fr) 84px; }
     .pv-col { grid-column: 1 / -1; grid-row: 2; }
@@ -362,6 +408,16 @@
     .grid { grid-template-columns: 1fr; gap: 10px; padding: 12px; }   /* one card per row: names and state legible (component review, 20 Dec) */
     .vis-wrap { grid-template-columns: 1fr; padding: 12px; }
     td { padding: 7px 10px; }
+    /* Phones: three short lines per clip (picture and name; flash and on-air time; the controls). */
+    .lib-cols { display: none; }
+    .lr { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "s t t t" "f f a a" "r r w c"; gap: 8px 10px; padding: 10px 12px; }
+    .library .sec-head { flex-wrap: wrap; }
+    .lr-still { width: 72px; grid-area: s; } .lr-t { grid-area: t; } .lr .fl { grid-area: f; } .lr .air-t { grid-area: a; text-align: right; }
+    .lr .rot { grid-area: r; } .lr .wt { grid-area: w; } .lr .cue { grid-area: c; }
+    .lr .num small { display: inline; margin-left: 6px; }
+    .lr .seg button { min-height: 44px; } .lr .btn.sm { min-height: 44px; }
+    .lib-list { height: 60vh; }
+    .lib-bar { padding: 12px; } .btn.step { min-height: 44px; }
     body { padding-bottom: 84px; }
     .dock { display: grid; grid-template-columns: 1fr; position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: rgba(6,6,6,0.96); border-top: 1px solid var(--line-2); z-index: 30; }
     .dock .stop { min-height: 52px; }
@@ -587,6 +643,26 @@
     </div>
   </section>
 
+  <section class="library" id="lib">
+    <div class="sec-head"><span class="label">Loop library</span><span class="label" id="lib-sum"></span></div>
+    <div class="lib-bar">
+      <div class="dwell" role="group" aria-label="How long each clip stays on screen">
+        <span class="label">Each clip</span>
+        <button class="btn step" id="dw-down" title="30 seconds shorter, from now">−30 s</button>
+        <span class="dw-v" id="dw-v" aria-live="polite">—</span>
+        <button class="btn step" id="dw-up" title="30 seconds longer, from now">+30 s</button>
+        <span class="hint" id="dw-src"></span>
+      </div>
+      <span class="spacer"></span>
+      <div class="seg lib-f" role="group" aria-label="Show"><button data-libf="all" class="on" aria-pressed="true">All</button><button data-libf="in" aria-pressed="false">In rotation</button><button data-libf="out" aria-pressed="false">Out</button></div>
+      <button class="btn" id="lib-undo" disabled>Undo</button>
+    </div>
+    <div class="lib-err" id="lib-err" role="alert" hidden></div>
+    <div class="lib-cols" aria-hidden="true"><span></span><span>Clip · source</span><span>Flash</span><span id="lib-air-h">On air</span><span>Rotation</span><span>How often</span><span></span></div>
+    <div class="lib-list" id="lib-list" role="list" aria-label="Loops in the library"></div>
+    <details class="lib-log" id="lib-logw"><summary class="label">Changes</summary><table><tbody id="lib-log"></tbody></table></details>
+  </section>
+
   <section class="review" id="review" hidden>
     <div class="sec-head"><span class="label">Acquired visuals · review</span><span class="label" id="rv-count"></span></div>
     <div class="sec-body">
@@ -615,7 +691,8 @@ const OPS = { set_transition: 'Transition', trim: 'Level trim', take_source: 'Ta
   kill_source: 'Kill', reauthorize_source: 'Allow again', stop_all_output: 'Stop all output', resume: 'Resume',
   dump_delay: 'Dump', set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name',
   visual_mode: 'Visuals mode', visual_collection: 'Collection', visual_hold: 'Hold visuals', visual_release: 'Release visuals',
-  visual_skip: 'Skip clip', visual_cue: 'Cue clip', visual_play: 'Clip', visual_block: 'Clip removed' };
+  visual_skip: 'Skip clip', visual_cue: 'Cue clip', visual_play: 'Clip', visual_block: 'Clip removed',
+  visual_rotation: 'Rotation', visual_weight: 'How often', visual_dwell: 'Each clip', visual_undo: 'Undo' };
 const VMODE = { auto: 'Auto', curated: 'Curated', manual: 'Manual' };
 const ORDER = { live: 0, file: 1, station: 2, safe: 3 };
 const STATION_ORDER = { 'station:starting': 0, 'station:loop': 1, 'station:end': 2 };
@@ -630,6 +707,7 @@ function toast(msg, bad) {
 // in the Last command line; never inferred from the button press (no optimistic on-air state).
 const CMDS = [];
 function cmdLabel(c) {
+  if (c.op === 'library') return c.text;
   if (c.op === 'set_artist') return c.value ? `Artist name: ${c.value}` : 'Artist name cleared';
   if (c.op === 'visual_mode') return (OPS[c.op] || c.op) + ' · ' + (VMODE[c.value] || c.value);
   if (c.op === 'visual_cue') return (OPS[c.op] || c.op) + ' · ' + clipName(c.value);
@@ -991,6 +1069,7 @@ function render() {
   $('gfx-clear').disabled = !e.graphics.length;
 
   renderVisuals(e, stopped);
+  renderLibrary(e, stopped);
 
   // Sources
   const grid = $('grid');
@@ -1129,6 +1208,111 @@ function renderVisuals(e, stopped) {
     c.classList.toggle('on', e.visual_current === c.dataset.id); c.disabled = killed || stopped || !a || !!a.blocked;
   }
 }
+
+// ---- Loop library (live programming of the cleared pool)
+const LIBOPS = { visual_rotation: 1, visual_weight: 1, visual_dwell: 1, visual_undo: 1 };
+let LIBF = 'all', LIBBUSY = false;
+const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+const hm24 = t => new Date(t * 1000).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' });
+function libChange(c) {     // one change, in words: "Moon · out", "Moon · 2×", "Each clip · 1:30 → 2:00"
+  let k = c.op.replace('visual_', '');
+  if (k === 'undo') k = !c.asset ? 'dwell' : typeof c.after === 'number' ? 'weight' : 'rotation';
+  if (k === 'dwell') return 'Each clip · ' + mmss(c.before) + ' → ' + mmss(c.after);
+  return clipName(c.asset) + ' · ' + (k === 'weight' ? c.after + '×' : c.after === 'out' ? 'out' : 'in');
+}
+function flashOf(a) { const m = /max ([\d.]+) flashes/.exec(a.flash || ''); return m ? +m[1] : null; }
+function sourceText(a) {
+  const src = { director: "Director's loop", envato: 'Envato', pexels: 'Pexels' }[a.source] || a.source || '';
+  const lic = a.licence ? ' · ' + esc(a.licence) : a.source === 'envato' ? ' · <span class="warn">licence code not recorded</span>' : '';
+  return (src ? esc(src) + lic + ' · ' : '') + esc(a.credit || '');
+}
+async function libSend(body, text) {
+  if (LIBBUSY) return;
+  LIBBUSY = true;
+  const c = { op: 'library', text, at: Date.now(), state: 'sending' };
+  CMDS.push(c); if (CMDS.length > 50) CMDS.shift(); showCmds();
+  for (const b of document.querySelectorAll('#lib .lr button, #dw-down, #dw-up, #lib-undo')) b.disabled = true;
+  try {
+    const r = await fetch('/visuals/library', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
+                                                body: JSON.stringify({ ...body, actor: 'Master Control' }) });
+    const b = await r.json(); c.done = Date.now();
+    if (b.ok) c.state = 'confirmed'; else { c.state = 'refused'; c.reason = b.error; toast('Refused: ' + text + ' · ' + (b.error || ''), true); }
+  } catch (e) { c.state = 'failed'; c.reason = 'engine not responding'; toast('Engine not responding', true); }
+  LIBBUSY = false; showCmds(); await refresh();
+}
+function renderLibrary(e, stopped) {
+  const v = S.visuals, steps = v.dwell_steps || [], cur = v.dwell_s;
+  const onair = e.video_bus === 'visual:player' && !stopped;
+  const inRot = v.assets.filter(a => !a.out && !a.blocked).length, out = v.assets.filter(a => a.out).length, blocked = v.assets.filter(a => a.blocked).length;
+  $('lib-sum').textContent = `${inRot} in rotation · ${out} out` + (blocked ? ` · ${blocked} cannot play` : '');
+  $('lib-sum').title = 'On-air times count from ' + hm24(v.airtime_since) + ', when the engine started';
+  $('dw-v').textContent = cur ? mmss(cur) : '—';
+  const down = steps.filter(x => x < cur).pop(), up = steps.find(x => x > cur);
+  $('dw-down').disabled = LIBBUSY || down == null; $('dw-up').disabled = LIBBUSY || up == null;
+  $('dw-down').dataset.v = down ?? ''; $('dw-up').dataset.v = up ?? '';
+  $('dw-src').textContent = v.dwell_set_by === 'operator' ? 'set here' : 'library setting';
+  const err = v.rotation_error || ''; $('lib-err').hidden = !err; $('lib-err').textContent = err;
+  const u = v.undo, ub = $('lib-undo');
+  ub.disabled = LIBBUSY || !u || !!err;
+  ub.textContent = u ? 'Undo · ' + libChange(u) : 'Undo';
+  ub.title = u ? `Undo change ${u.n} (${hm24(Date.parse(u.at) / 1000)}, ${u.actor})` : 'Nothing to undo';
+  $('lib-air-h').title = 'Time on air since the engine started at ' + hm24(v.airtime_since);
+  // Rows: built once per set of clips, then patched in place (no flicker, focus kept).
+  const list = $('lib-list'), sig = v.assets.map(a => a.id).join('|');
+  if (list.dataset.sig !== sig) {
+    list.dataset.sig = sig; list.textContent = '';
+    if (!v.assets.length) list.innerHTML = '<p class="lib-empty">No clips in the library.</p>';
+    for (const a of [...v.assets].sort((x, y) => x.title.localeCompare(y.title))) {
+      const r = document.createElement('div'); r.className = 'lr'; r.dataset.id = a.id; r.setAttribute('role', 'listitem');
+      r.innerHTML = `<img class="lr-still" alt="" loading="lazy" src="/visuals/preview/${encodeURIComponent(a.id)}.jpg">
+        <div class="lr-t"><div class="v"><span class="n"></span><span class="tags"></span></div><div class="c"></div></div>
+        <div class="num fl"></div><div class="num air-t"></div>
+        <div class="seg rot" role="group"><button data-v="in">In</button><button data-v="out">Out</button></div>
+        <div class="seg wt" role="group" style="--n: ${(v.weights || [1]).length}">${(v.weights || [1]).map(w => `<button data-v="${w}">${w}×</button>`).join('')}</div>
+        <button class="btn sm cue">Cue</button>`;
+      r.querySelector('.lr-still').onerror = ev => { ev.target.style.visibility = 'hidden'; };
+      r.querySelector('.n').textContent = a.title;
+      r.querySelector('.rot').setAttribute('aria-label', 'Rotation: ' + a.title);
+      r.querySelector('.wt').setAttribute('aria-label', 'How often: ' + a.title);
+      for (const b of r.querySelectorAll('.rot button')) b.onclick = () => libSend({ op: 'rotation', id: a.id, value: b.dataset.v }, `${a.title} · ${b.dataset.v === 'out' ? 'out of rotation' : 'back in'}`);
+      for (const b of r.querySelectorAll('.wt button')) b.onclick = () => libSend({ op: 'weight', id: a.id, value: +b.dataset.v }, `${a.title} · ${b.dataset.v}×`);
+      r.querySelector('.cue').onclick = () => send('visual_cue', null, a.id);
+      list.appendChild(r);
+    }
+  }
+  for (const r of list.children) {
+    const a = v.assets.find(x => x.id === r.dataset.id); if (!a) continue;
+    const now = e.visual_current === a.id, next = e.visual_next === a.id && e.visual_mode !== 'manual' && !e.visual_hold;
+    r.className = 'lr' + (a.out ? ' out' : '') + (a.blocked ? ' blocked' : '') + (now ? ' now' : '') + (now && onair ? ' air' : '');
+    r.hidden = (LIBF === 'in' && (a.out || a.blocked)) || (LIBF === 'out' && !a.out);
+    const tags = (now ? `<span class="lr-tag${onair ? ' air' : ''}">${onair ? 'On air' : 'Now'}</span>` : '') + (next ? '<span class="lr-tag">Next</span>' : '');
+    const t = r.querySelector('.tags'); if (t.innerHTML !== tags) t.innerHTML = tags;
+    const c = r.querySelector('.c'), ct = a.blocked ? `<span class="warn">Cannot play: ${esc(a.blocked)}</span>` : sourceText(a);
+    if (c.innerHTML !== ct) c.innerHTML = ct;
+    const f = flashOf(a), fl = r.querySelector('.fl');
+    fl.innerHTML = f == null ? '—' : `<span class="${f >= 2.5 ? 'warn' : ''}">${f.toFixed(2)}/s</span>`;
+    fl.title = (a.flash || 'No flash measurement recorded') + (f != null && f >= 2.5 ? ' · close to the 3/s limit' : '');
+    const air = a.on_air_s ? (a.on_air_s < 60 ? a.on_air_s + ' s' : Math.round(a.on_air_s / 60) + ' min') : '—';
+    r.querySelector('.air-t').innerHTML = air + (a.last_on_air ? `<small>last ${hm24(a.last_on_air)}</small>` : '');
+    for (const b of r.querySelectorAll('.rot button')) { const on = (b.dataset.v === 'out') === a.out; b.classList.toggle('on', on); b.classList.toggle('x', on && a.out); b.setAttribute('aria-pressed', on); b.disabled = LIBBUSY || !!err; }
+    for (const b of r.querySelectorAll('.wt button')) { const on = +b.dataset.v === a.weight; b.classList.toggle('on', on); b.classList.toggle('x', on && a.weight > 1); b.setAttribute('aria-pressed', on); b.disabled = LIBBUSY || !!err; }
+    const cue = r.querySelector('.cue'); cue.disabled = v.killed || stopped || !!a.blocked || now;
+    cue.title = a.blocked ? 'Cannot play: ' + a.blocked : now ? 'Already on the visuals player' : 'Play this clip now · switches visuals to Manual';
+  }
+  const log = $('lib-log'), rows = [...(v.changes || [])].reverse();
+  const html = rows.map(c => `<tr><td class="t">${hm24(Date.parse(c.at) / 1000)}</td><td>${c.undo_of ? 'Undo · ' : ''}${esc(libChange(c))}</td><td>${esc(c.actor)}</td><td class="why">${esc(c.reason || '')}</td></tr>`).join('')
+    || '<tr><td class="t">—</td><td>No changes yet</td><td></td><td></td></tr>';
+  if (log.innerHTML !== html) log.innerHTML = html;
+  $('lib-logw').querySelector('summary').textContent = 'Changes' + (rows.length ? ' · ' + rows.length : '');
+}
+$('dw-down').onclick = () => libSend({ op: 'dwell', value: +$('dw-down').dataset.v }, 'Each clip · ' + mmss(+$('dw-down').dataset.v));
+$('dw-up').onclick = () => libSend({ op: 'dwell', value: +$('dw-up').dataset.v }, 'Each clip · ' + mmss(+$('dw-up').dataset.v));
+$('lib-undo').onclick = () => S.visuals.undo && libSend({ op: 'undo' }, 'Undo · ' + libChange(S.visuals.undo));
+for (const b of document.querySelectorAll('[data-libf]')) b.onclick = () => {
+  LIBF = b.dataset.libf;
+  for (const x of document.querySelectorAll('[data-libf]')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
+  if (S) renderLibrary(S.engine, S.engine.output === 'stopped_latched');
+};
 
 function meter(id, rms, peak) {
   const pct = (db) => Math.max(0, Math.min(100, (db + 60) / 60 * 100));
@@ -1320,7 +1504,7 @@ async function logLoop() {
     $('log').innerHTML = rows.map(x => {
       const t = new Date(x.at * 1000).toLocaleTimeString([], { hour12: false });
       const raw = x.source && S && S.sources[x.source] ? S.sources[x.source].label : x.source;
-      const target = x.op.startsWith('visual') ? (x.op === 'visual_mode' ? VMODE[x.value] || x.value : x.value ? clipName(x.value) : '') :
+      const target = x.op in LIBOPS ? libChange(x) : x.op.startsWith('visual') ? (x.op === 'visual_mode' ? VMODE[x.value] || x.value : x.value ? clipName(x.value) : '') :
         x.op === 'set_transition' ? (x.value ? `dip ${x.value / 1000} s` : 'cut') :
         x.op === 'set_artist' ? `${raw} = ${x.value || '(cleared)'}` : x.source ? label(x.source) : x.op.startsWith('graphic') ? (x.value ? gname(x.value) : 'all') : (x.value || '');
       const who = x.origin === 'supervisor' ? (x.why || 'automatic') : x.origin === 'operator' ? x.actor : x.origin;
