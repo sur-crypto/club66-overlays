@@ -111,3 +111,25 @@ new-tab mark, honest audio-only wording, no autoplay under reduced motion.
    with Pacific second; one filled button for a page's main action (club66.tv's buttons are all outlined); signup's
    optional fields behind "More about you"; Show night in the staff menu (for directors, Publishing moves to More).
 7. **Retention for past shows' signups and files** (none is set).
+
+## Round 2 (Director: "conditional tabs", "the audio check freedom", "can't a lot of this be system automated", "yes round table")
+
+| Area | Change |
+|---|---|
+| Signup | Tiles instead of stacked radio boxes; "Live" or "Recorded" first, then only the 2–3 formats that fit; set length as one row of tiles (2,040 → 1,729 px on a phone) |
+| Audio check | Artists start their own two-hour connection test from the green room when their input is free (three a day); the soundcheck passes by itself after 60 s of steady picture and sound peaking between −40 and −1 dB; staff can still set or undo it |
+| Cues | Sent by the running order: Please connect, Standby (10 min), 60 s, You're on air (when the engine has them on air), 5 min left, Wrap, Complete; forward only; a person's cue stands two minutes; per show on Show night, on by default |
+| Inputs | Confirming a live artist gives them an input by itself, never one another artist needs at the same time |
+| Tabs | Signup detail: Overview, Files, Live, Activity, only when they apply; artist pages for a show: only the tabs that apply |
+| Phones (390 px) | Tracker 3,740 → 1,611; Event Studio 6,288 → 984; Today 2,012 → 1,606; Show night 1,851 → 1,661; green room 1,743 → 1,364; signup detail 1,660 → 1,324; Files 1,375 → 1,236; artist home 1,017 → 995 |
+
+Database: `db/025_auto_cues.sql` (event.auto_cues, event_registration.cue_by), with its rollback; `migrate.sh` lists it.
+
+### Round 2: the Director's approval before release
+
+1. **Automatic cues on by default** for every show (switchable per show on Show night).
+2. **Artists opening their own connection tests** (three a day, only on a free input), and **soundchecks passing by
+   themselves** at 60 s of steady signal, peaks −40 to −1 dB: the thresholds are an engineering proposal.
+3. **Inputs given automatically** on confirmation (staff can change them).
+4. **The signup's new look** (tiles, live or recorded first).
+5. **The database change** (`025_auto_cues.sql`) runs with the portal deployment.
