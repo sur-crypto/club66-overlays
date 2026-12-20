@@ -51,7 +51,7 @@ from gi.repository import GLib, Gst  # noqa: E402
 
 from .state import (SAFE_AUDIO, SAFE_VIDEO, VISUAL_PLAYER, Ack, Command, Engine, Mode, Op, Origin,  # noqa: E402
                     Output, VisualMode)
-from .visuals import Library, Selection, Selector  # noqa: E402
+from .visuals import DWELL_STEPS, WEIGHTS, Library, Refused, Selection, Selector  # noqa: E402
 from .link import IngestGate, PortalLink  # noqa: E402
 from .delay import DelayLine, tag_info, VIDEO as FLV_VIDEO  # noqa: E402
 from .archive import Archive  # noqa: E402
@@ -1532,6 +1532,12 @@ class Worker:
         self._verified_at = time.monotonic()
         self.selector = Selector(self.library, destination_id)
         self.visual_log: collections.deque = collections.deque(maxlen=40)
+        # On-air time per clip since the engine started (programme picture = the visual player, output on), for the
+        # operator's library view. The archive's segment log stays the record.
+        self._airtime: collections.Counter = collections.Counter()
+        self._last_on_air: dict[str, float] = {}
+        self._air_tick = time.monotonic()
+        self._air_since = time.time()
         self.player.on_failure = self._visual_failed
         self._failed_assets: dict[str, str] = {}
         self._visual_retry_at = 0.0
@@ -2418,7 +2424,8 @@ class Worker:
                 pick = self.selector.fallback(now, pick.reasons, avoid)
             nxt = self.selector.from_collection(s.visual_collection, now, {pick.asset} - {None}, advance=False)
         else:
-            if s.visual_next and not self._ineligible(s.visual_next) and s.visual_next not in avoid:
+            if s.visual_next and not self._ineligible(s.visual_next) and s.visual_next not in avoid \
+                    and not getattr(self.library.assets.get(s.visual_next), "out", False):
                 pick = Selection(s.visual_next, ["queued next"])
             else:
                 pick = self.selector.choose(artist, now, s.visual_current, avoid)
@@ -2438,7 +2445,18 @@ class Worker:
         self._failed_assets[asset] = reason
         self.submit(self._sup(Op.VISUAL_BLOCK, None, reason, value=asset))
 
+    def _count_airtime(self):
+        now = time.monotonic()
+        dt, self._air_tick = min(now - self._air_tick, 2.0), now
+        s = self.engine.state
+        aid = s.visual_current
+        if aid and aid == self.player.asset and s.video_bus == VISUAL_PLAYER and s.output is Output.ON \
+                and VISUAL_PLAYER not in s.killed_sources:
+            self._airtime[aid] += dt
+            self._last_on_air[aid] = time.time()
+
     def _visual_tick(self):
+        self._count_airtime()
         if self.library.changed():
             self.library.load()
             self._failed_assets.clear()
@@ -2817,6 +2835,35 @@ class Worker:
                            "value": ms, "accepted": True, "reason": ""})
         return True
 
+    def visual_edit(self, op: str, asset: str | None, value, actor: str = "operator", reason: str = "") -> dict:
+        """The operator's live loop programming (Master Control, Library): dwell, in/out of rotation, weight, undo.
+        Runs on the main loop. Writes only rotation.json (visuals.Library.edit), so it can never change rights,
+        approval or a flash check, and never makes an ineligible clip playable. Applies at once; audited and
+        logged in the archive like any other show command. Raises Refused with the reason."""
+        now = self.selector.now()
+        if op == "undo":
+            change = self.library.undo(actor, self.destination_id, now)
+        else:
+            change = self.library.edit(op, asset, value, actor, reason, self.destination_id, now)
+        if change.get("unchanged"):
+            return change
+        s = self.engine.state
+        rec = {"op": "visual_" + ("undo" if op == "undo" else change["op"]), "asset": change["asset"],
+               "before": change["before"], "after": change["after"], "n": change["n"], "undo_of": change.get("undo_of")}
+        self.audit.append({"at": time.time(), "origin": "operator", "actor": actor, "source": None,
+                           "value": rec["after"], "accepted": True, "reason": "", "why": change.get("reason", ""), **rec})
+        del self.audit[:-500]
+        if self.archive is not None and self.archive.on:
+            self.archive.event({"event": "visual_library", "actor": actor, "reason": change.get("reason", ""), **rec})
+        log.info("visual library: %s %s %s -> %s by %s%s", rec["op"], change["asset"] or "", change["before"],
+                 change["after"], actor, f" ({change['reason']})" if change.get("reason") else "")
+        # A clip taken out while queued next comes off the queue now, so Master Control never shows a next clip
+        # that will not play; the next one is chosen at the change.
+        a = self.library.assets.get(change["asset"] or "")
+        if a is not None and a.out and s.visual_next == a.id:
+            self.submit(self._sup(Op.VISUAL_BLOCK, None, "taken out of rotation by the operator", value=a.id))
+        return change
+
     def set_clean(self, on: bool, actor: str = "console") -> None:
         self.programme.clean = bool(on)
         self.programme.apply(self.engine.state)
@@ -2887,11 +2934,24 @@ class Worker:
             "collections": [{"id": cid, "label": c["label"], "items": len(c["items"]), "shuffle": c["shuffle"]}
                             for cid, c in lib.collections.items()],
             "default_collection": lib.default_collection,
-            # Every clip with its readiness, so the operator sees why something cannot play.
-            "assets": [{"id": aid, "title": a.title, "credit": a.credit, "blocked": self._ineligible(aid)}
-                       for aid, a in sorted(lib.assets.items())],
+            # Every clip with its readiness, so the operator sees why something cannot play, and its rotation settings.
+            "assets": [self._asset_row(aid, a) for aid, a in sorted(lib.assets.items())],
             "log": list(self.visual_log)[-12:],
+            "dwell_set_by": lib.dwell_set_by,
+            "dwell_steps": list(DWELL_STEPS),
+            "weights": list(WEIGHTS),
+            "rotation_error": lib.rotation_error,
+            "undo": lib.undoable() and next((c for c in reversed(lib.changes(200)) if c["n"] == lib.undoable()["n"]), None),
+            "changes": lib.changes(12),
+            "airtime_since": self._air_since,
         }
+
+    def _asset_row(self, aid, a) -> dict:
+        return {"id": aid, "title": a.title, "credit": a.credit, "blocked": self._ineligible(aid),
+                "out": a.out, "weight": a.weight, "duration_s": a.duration_s, "source": a.source,
+                "licence": a.licence, "flash": a.flash_check, "flash_safe": a.photosensitive_safe,
+                "expires": a.expires.isoformat() if a.expires else None,
+                "on_air_s": round(self._airtime.get(aid, 0.0)), "last_on_air": self._last_on_air.get(aid)}
 
     def run(self, port: int):
         for s in self.sources.values():
@@ -3126,6 +3186,37 @@ def _handler(worker: Worker):
                 done.wait(5)
                 return self._send(200 if result.get("ok") else 409,
                                   {"ok": bool(result.get("ok")), "output": worker.relay.status()})
+            if self.path == "/visuals/library":
+                # Live loop programming from Master Control: {"op": "dwell"|"rotation"|"weight"|"undo", "id", "value",
+                # "reason", "actor"}. Applied on the main loop, between visual ticks.
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                    if not isinstance(body, dict):
+                        raise ValueError
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                done, res = threading.Event(), {}
+                def go():
+                    try:
+                        aid = body.get("id")
+                        res["change"] = worker.visual_edit(str(body.get("op", "")), None if aid is None else str(aid)[:200],
+                                                           body.get("value"),
+                                                           str(body.get("actor") or "operator")[:60], str(body.get("reason") or "")[:200])
+                    except Refused as e:
+                        res["error"] = str(e)
+                    except (OSError, ValueError, TypeError) as e:
+                        log.exception("visual library edit failed")
+                        res["error"] = f"not saved: {e}"
+                    done.set()
+                    return False
+                GLib.idle_add(go)
+                if not done.wait(5):
+                    return self._send(503, {"ok": False, "error": "engine busy: not confirmed, check the library view"})
+                if "error" in res:
+                    return self._send(409, {"ok": False, "error": res["error"]})
+                return self._send(200, {"ok": True, "change": res["change"]})
             if self.path == "/visuals/signal":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
