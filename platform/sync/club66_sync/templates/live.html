@@ -6,6 +6,7 @@
   .gr .row:last-child { border-bottom:0; }
   .gr .v { color:var(--ink); text-align:right; }
   .gr .ok { color:var(--green); } .gr .warn { color:var(--amber); } .gr .bad { color:var(--red); }
+  .mcap { margin:0 0 4px; }
   .meter { height:8px; background:#111; border:1px solid var(--line); margin:4px 0 6px; position:relative; overflow:hidden; }
   .meter i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--green) 0 70%, var(--amber) 85%, var(--red) 97%); background-size:var(--w, 300px) 100%; transition:width .2s; }
   .cue { border:1px solid var(--ink); padding:18px; margin:0 0 18px; display:flex; gap:14px; align-items:center; justify-content:space-between; }
@@ -17,7 +18,7 @@
 {% block body %}
 <span class="label">{{ reg.title }}</span>
 <h1>Green room</h1>
-<p>{{ reg.stage_name }}{% if slots %}{% for s in slots %} · {{ 'your visuals' if s.lane == 'visual' else 'your set' }} {{ s.starts_at | pt }}–{{ s.ends_at | pt_time }}<span class="local" data-utc="{{ s.starts_at | iso }}"></span>{% endfor %}{% elif reg.slot_starts_at %} · your {{ 'slot' if vj else 'set' }} {{ reg.slot_starts_at | pt }}<span class="local" data-utc="{{ reg.slot_starts_at | iso }}"></span>{% endif %}</p>
+<p>{{ reg.stage_name }}{% if slots %}{% for s in slots %} · {{ 'your visuals' if s.lane == 'visual' else 'your set' }} {{ pt_span(s.starts_at, s.ends_at) }}<span class="local" data-utc="{{ s.starts_at | iso }}"></span>{% endfor %}{% elif reg.slot_starts_at %} · your {{ 'slot' if vj else 'set' }} {{ reg.slot_starts_at | pt }}<span class="local" data-utc="{{ reg.slot_starts_at | iso }}"></span>{% endif %}</p>
 {% if vj %}<p class="small">You're on visuals: we carry the picture you send and the music comes from the artist on air. Any sound in your stream is dropped.</p>{% endif %}
 
 <div id="cue" class="cue" hidden>
@@ -30,7 +31,8 @@
   <div class="row"><span class="label">Picture</span><span class="v" id="pic">—</span></div>
   {% if vj %}<div class="row"><span class="label">Sound</span><span class="v">Not used: picture only</span></div>
   {% else %}<div class="row"><span class="label">Sound</span><span class="v" id="snd">—</span></div>
-  <div class="meter"><i id="lvl"></i></div>{% endif %}
+  <div class="meter" role="img" aria-label="Your sound level"><i id="lvl"></i></div>
+  <div class="mcap small">Your level. Keep it out of the red.</div>{% endif %}
   <div class="row"><span class="label">Link</span><span class="v small" id="link">—</span></div>
   <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
 </div>
@@ -69,7 +71,7 @@
     <label class="choice"><input type="checkbox" name="archive" value="1" {{ 'checked' if reg.live_archive_ok }}><span>CLUB66 may keep a private recording of my {{ 'visuals' if vj else 'set' }}.</span></label>
     <label class="choice"><input type="checkbox" name="publish" value="1" {{ 'checked' if reg.live_publish_ok }}><span>CLUB66 may publish it after the show{{ ', credited to me as VJ' if vj else ' (for example on Mixcloud), with my name and tracklist' }}.</span></label>
   </div>
-  <p class="small">Both are optional and you can change them any time. Without the first, your set is not kept.</p>
+  <p class="small" style="margin-top:12px">Both are optional and you can change them any time. Without the first, your set is not kept.</p>
   <button class="btn sm" type="submit" style="margin-top:10px">Save</button>
 </form>
 <a class="btn ghost" href="/me" style="margin-top:12px">Back to your page</a>

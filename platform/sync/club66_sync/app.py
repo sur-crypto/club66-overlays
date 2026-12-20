@@ -102,6 +102,16 @@ def parse_tracklist(text: str) -> tuple[list[dict], list[str]]:
     return rows, bad
 
 
+def pt_span(a, b) -> str:
+    """A set's time as people say it: "Friday 18 December 2026, 7:00–8:00 PM PST" (one zone, at the end), or
+    "…, 11:30 PM–12:30 AM PST" across midnight or noon. Design pass, 20 Dec: was "7:00 PM PST–8 PM"."""
+    a, b = a.astimezone(PT), b.astimezone(PT)
+    day = a.strftime("%A %-d %B %Y")
+    t = lambda d, ap: d.strftime("%-I:%M") + (d.strftime(" %p") if ap else "")
+    same = a.strftime("%p") == b.strftime("%p")
+    return f"{day}, {t(a, not same)}–{t(b, True)} {b.strftime('%Z')}"
+
+
 def fmt_bytes(n: int) -> str:
     for unit in ("bytes", "KB", "MB", "GB"):
         if n < 1024 or unit == "GB":
@@ -190,6 +200,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.globals.update(visuals=VISUALS, recorded=RECORDED, max_genres=MAX_GENRES, vj_formats=VJ_FORMATS, formats=FORMATS)
     env.filters["bytes"] = fmt_bytes
     env.filters["pt_time"] = lambda d: d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") if d else ""
+    env.globals["pt_span"] = pt_span
     env.filters["ts_pt"] = lambda t: datetime.fromtimestamp(t, PT).strftime("%-I:%M").replace(":00", "") + \
         datetime.fromtimestamp(t, PT).strftime(" %p").lower()
     connect_src = " ".join(["'self'", *(storage.upload_hosts if storage else [])])
