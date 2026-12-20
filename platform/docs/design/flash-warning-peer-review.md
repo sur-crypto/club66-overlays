@@ -6,7 +6,7 @@
 | Reviewed | D-016 as committed (main `ae53ec9`, booth line `9353eb8`) and a proposed on-stream notice |
 | Reviewers | Three independent reviews, each given the code and the Director's words, not Engineering's conclusions: standards and risk; engineering; on-air design |
 | Engineering | Adrian Laurent |
-| Status | Defects fixed (main `e185097`, booth line `b12d0db`); four decisions for the Director (section 3); Sophia Weiss's review before any deployment |
+| Status | Defects fixed (main `e185097`, booth line `b12d0db`); the Director's four decisions in section 3; Sophia Weiss's review before any deployment |
 
 ## 1. What the reviews found, and what was done
 
@@ -44,6 +44,12 @@ Not changed: the booth thumbnail route logs a broken pipe when a browser closes 
   decision 1, icons and colour.
 
 ## 3. Decisions for the Director
+
+Answered 20 Dec: (1) "wtc" was a typo for "etc": no content notes. (2) Saturated red warns like any flashing.
+(3) No on-stream notice: "i prefer baked into the portal not on screen if the distribution channels already address
+this issue"; section 2 is not built. Engineering's note: per finding 6, Twitch and Mixcloud do not show a flashing
+warning on a stream, so the club66.tv event page is the only viewer-facing warning. (4) Nothing added to Twitch or
+Mixcloud. The questions as asked:
 
 1. What "wtc" meant (content notes for sensitive footage are held until then).
 2. Whether library loops keep "warn" (as decided) or go back to the limit with a per-clip override you approve, with

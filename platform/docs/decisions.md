@@ -126,3 +126,10 @@ CLUB66_FLASH_POLICY, default `warn`:
 cuts to the station loop and replaces the delay) and stays tested. The operator's Kill is unchanged and is the
 answer to anything clearly harmful. Engineering note: this lowers protection for photosensitive viewers to a
 warning; recorded at the Director's instruction for Sophia Weiss's review before any deployment.
+
+- Director's decisions on the peer review (20 Dec, recorded in docs/design/flash-warning-peer-review.md): "wtc" was a
+  typo for "etc" (no content notes); saturated red warns like any flashing (not stopped); no on-stream notice: "i
+  prefer baked into the portal not on screen if the distribution channels already address this issue"; nothing added
+  to the Twitch title or panel or the Mixcloud description. Engineering's note for that condition: the review found
+  neither Twitch nor Mixcloud shows a flashing warning before or during a stream (Twitch's is a legal page), so the
+  event page is the only viewer-facing warning; viewers arriving on Twitch or Mixcloud directly do not see one.
