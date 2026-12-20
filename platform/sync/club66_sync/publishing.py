@@ -334,18 +334,26 @@ def add_publishing_routes(app, h) -> None:
         if not staff_only(request):
             return _redirect("/login?staff_login=true")
         with h.db() as c:
-            ready = c.execute(
+            recs = c.execute(
                 "SELECT u.id, u.filename, u.version, u.technical_status, u.rights_status, u.rights_publish, r.stage_name, "
                 "e.title AS event_title, (SELECT d.id FROM delivery d WHERE d.upload_id = u.id AND d.status <> 'withdrawn' LIMIT 1) AS delivery_id "
                 "FROM upload u JOIN event_registration r ON r.id = u.registration_id JOIN event e ON e.id = r.event_id "
-                "WHERE u.kind = 'recording' AND u.status = 'received' ORDER BY e.starts_at DESC, r.stage_name").fetchall()
+                "WHERE u.kind = 'recording' AND u.status = 'received' AND r.status = 'confirmed' "
+                "AND u.technical_status <> 'rejected' AND u.rights_status <> 'rejected' "
+                "ORDER BY e.starts_at DESC, r.stage_name").fetchall()
             live = c.execute("SELECT r.id, r.stage_name, r.live_archive_ok, r.live_publish_ok, e.title AS event_title FROM event_registration r "
                              "JOIN event e ON e.id = r.event_id WHERE r.format IN ('live_av_set', 'live_audio_set') "
                              "AND r.status = 'confirmed' ORDER BY e.starts_at DESC, r.stage_name").fetchall()
-            deliveries = c.execute("SELECT d.*, r.stage_name FROM delivery d JOIN event_registration r ON r.id = d.registration_id "
+            deliveries = c.execute("SELECT d.*, r.stage_name, CASE WHEN d.source_kind = 'archive' THEN r.live_archive_ok AND r.live_publish_ok "
+                                   "ELSE coalesce(u.rights_publish, false) END AS allowed FROM delivery d "
+                                   "JOIN event_registration r ON r.id = d.registration_id LEFT JOIN upload u ON u.id = d.upload_id "
                                    "ORDER BY d.created_at DESC LIMIT 200").fetchall()
-        return h.render(request, "publishing.html", ready=ready, live=live, deliveries=deliveries, automated=mc.automated,
-                        account=mc.account)
+        # Re-score after round 2: "Approved recordings" listed a waitlisted artist's rejected file with a "Prepare
+        # draft" button. Ready means both checks approved and the artist's permission; the rest say what is missing;
+        # rejected files and artists not confirmed are not listed.
+        ok = lambda u: u["technical_status"] == "approved" and u["rights_status"] == "approved" and u["rights_publish"]
+        return h.render(request, "publishing.html", ready=[u for u in recs if ok(u)], waiting=[u for u in recs if not ok(u)],
+                        live=live, deliveries=deliveries, automated=mc.automated, account=mc.account)
 
     @app.post("/staff/publishing/new")
     def new_delivery(request: Request, csrf: str = Form(""), upload_id: str = Form(""), registration_id: str = Form(""),
@@ -477,17 +485,35 @@ def add_publishing_routes(app, h) -> None:
 
     # ---------------------------------------------------------------- artist
     @app.post("/me/registrations/{rid}/live/permissions")
-    def live_permissions(request: Request, rid: str, csrf: str = Form(""), archive: str = Form(""), publish: str = Form("")):
+    def live_permissions(request: Request, rid: str, csrf: str = Form(""), rec: str = Form(""), archive: str = Form(""),
+                         publish: str = Form("")):
         v = h.viewer(request)
         if not v or v["kind"] != "artist" or not h.csrf_ok(request, csrf) or not re.fullmatch(r"[0-9a-f-]{36}", rid):
             return _redirect("/login")
-        keep, pub = archive == "1", publish == "1" and archive == "1"
+        # One choice of three (re-score after round 2: ticking "publish" without "keep" was saved as "don't keep",
+        # silently). Pages opened before the change still send the two boxes.
+        if rec not in ("none", "keep", "publish"):
+            rec = "publish" if archive == "1" and publish == "1" else "keep" if archive == "1" else "none"
+        keep, pub = rec != "none", rec == "publish"
         with h.db() as c:
             done = c.execute("UPDATE event_registration SET live_archive_ok = %s, live_publish_ok = %s, live_permissions_at = now() "
                              "WHERE id = %s AND lower(email) = lower(%s) AND (NOT staff_coordinated OR verified_at IS NOT NULL) "
-                             "RETURNING id", (keep, pub, rid, v["email"])).fetchone()
+                             "RETURNING id, stage_name", (keep, pub, rid, v["email"])).fetchone()
             if done:
                 c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
                           (v["email"], f"registration:{rid}", "artist set recording: " + ("keep and publish" if pub else
                                                                                          "keep, don't publish" if keep else "don't keep")))
+                # The answer can change any time. A set not yet out is blocked at upload; one already published has
+                # to be taken down by a person: tell staff, and Publishing marks it.
+                if not pub:
+                    for d in c.execute("SELECT id, url FROM delivery WHERE registration_id = %s AND source_kind = 'archive' "
+                                       "AND status = 'published'", (rid,)).fetchall():
+                        c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES ('system',%s,%s)",
+                                  (f"registration:{rid}", "published live set needs taking down: the artist withdrew permission"))
+                        for s_ in sorted(h.staff):
+                            h.notify(c, f"takedown:{d['id']}:{s_}", "staff_takedown", s_, f"Take down: {done['stage_name']}",
+                                     "Permission withdrawn",
+                                     [f"{done['stage_name']} no longer allows their live set to be published. It is on Mixcloud now:",
+                                      d["url"] or "(no link recorded)", "Take it down there, then mark it withdrawn in Publishing."],
+                                     ("Open in Publishing", f"{h.base_url}/staff/deliveries/{d['id']}"), rid)
         return _redirect(f"/me/registrations/{rid}/live?saved=permissions")

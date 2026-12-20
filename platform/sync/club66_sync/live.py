@@ -346,7 +346,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         busy_until = datetime.fromtimestamp(int(until), timezone.utc) if until.isdigit() else None
         return h.render(request, "live.html", reg=reg, server=server, live=live_status(reg), slots=slots, opens=opens,
                         test_flag=test, busy_until=busy_until, can_self_test=reg["status"] == "confirmed" or bool(reg["ingest_input"]),
-                        vj=reg["format"] == "vj_live",
+                        vj=reg["format"] == "vj_live", sound_floor=SOUND_FLOOR_DB, sound_ceil=SOUND_CEIL_DB,
                         input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions",
                         now=datetime.now(timezone.utc))
 

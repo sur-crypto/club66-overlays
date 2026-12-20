@@ -1651,7 +1651,7 @@ def test_archive_permissions_page_is_readable(lenv):
     slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
     s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": slot})
     page = s.get("/staff/archive").text
-    assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not yet: counts as No" in page and "Live artists can change their answer until the show" in page
+    assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not yet: counts as No" in page and "Artists can change their answer any time" in page
     assert "/staff/archive?event=2026-12-18" in s.get("/staff").text
 
 
@@ -2714,11 +2714,51 @@ def test_recording_sentence_follows_the_archive_setting(lenv):
     client, outbox, pg = lenv
     rid = verified(client, outbox, fmt="live_audio_set")
     page = client.get(f"/me/registrations/{rid}/live").text
-    assert "the private recording of the whole show is kept" in page and "Privacy inventory" not in page
+    assert "The private recording of the whole show is kept" in page and "Privacy inventory" not in page
     client.app.state.templates.globals["archive_programme_days"] = 30                   # the Director's rule switched on
     page = client.get(f"/me/registrations/{rid}/live").text
-    assert "the private recording of the whole show is deleted within 30 days" in page and "is kept" not in page
+    assert "The private recording of the whole show is deleted within 30 days" in page and "show is kept" not in page
 
+
+
+def test_recording_choice_is_one_of_three_and_a_withdrawal_reaches_staff(lenv):
+    """Re-score after round 2: "publish" ticked without "keep" was saved as "don't keep" without a word."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert page.count('name="rec"') == 3 and 'name="publish"' not in page
+    tok = csrf(client, f"/me/registrations/{rid}/live")
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": tok, "rec": "publish"})
+    assert rows(pg, "SELECT live_archive_ok, live_publish_ok FROM event_registration WHERE id=%s", rid)[0] == {"live_archive_ok": True, "live_publish_ok": True}
+    assert 'value="publish" checked' in client.get(f"/me/registrations/{rid}/live").text
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": tok, "archive": "1"})       # a page from before
+    assert rows(pg, "SELECT live_publish_ok FROM event_registration WHERE id=%s", rid)[0]["live_publish_ok"] is False
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": tok, "rec": "publish"})
+    rows(pg, "INSERT INTO delivery (registration_id, destination, source_kind, archive_object, title, status, url, created_by) VALUES "
+             "(%s,'mixcloud','archive','gs://b/sets/x.m4a','Set','published','https://www.mixcloud.com/club66/set/','t') RETURNING id", rid)
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": tok, "rec": "keep"})
+    assert mails(outbox, STAFF, "Take down: Kerri Chandler")
+    s = staff_of(client, outbox)
+    assert "The artist withdrew permission: take it down" in s.get("/staff/publishing").text
+
+
+def test_publishing_lists_only_files_that_can_be_published(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day' WHERE id=%s RETURNING 1", rid)
+    up = ("INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+          "rights_status, rights_live, rights_archive, rights_publish, rights_declared_at, completed_at) VALUES "
+          "(%s,'recording',%s,%s,%s,'audio/wav',1000,'received',%s,%s,true,true,%s,now(),now()) RETURNING id")
+    rows(pg, up, rid, 1, "o/1", "good.wav", "approved", "approved", True)
+    rows(pg, up, rid, 2, "o/2", "pending.wav", "approved", "pending", True)
+    rows(pg, up, rid, 3, "o/3", "rejected.wav", "rejected", "pending", True)
+    page = s.get("/staff/publishing").text
+    ready, rest = page.split("Not ready yet")
+    assert "good.wav" in ready and "pending.wav" not in ready and "pending.wav" in rest and "rights pending" in rest
+    assert "rejected.wav" not in page and "Approved recordings" not in page
+    assert '<option value="" selected disabled>Choose a live set</option>' in page
 
 
 def test_artists_run_their_own_test_and_inputs_are_not_shared(lenv):

@@ -145,6 +145,7 @@
   /* Tiles: short choices side by side instead of a stack of boxes with radio circles (Director, 20 Dec: the signup
      was "so exhaustive" on a phone). The radio stays a real radio, laid invisibly over its whole tile: it takes the
      click, arrow keys and focus ring, and draws the chosen outline itself; the text sits beneath it. */
+  .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }   /* read aloud, not shown */
   .tiles { display:grid; grid-template-columns:repeat(var(--cols, 2), minmax(0, 1fr)); gap:8px; border:0; padding:0; margin:0; }
   .tiles.t3 { --cols:3; } .tiles.t5 { --cols:5; }
   .tile { position:relative; display:flex; flex-direction:column; justify-content:center; gap:2px; min-height:60px; padding:10px 24px 10px 12px;

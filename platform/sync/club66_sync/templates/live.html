@@ -10,7 +10,9 @@
   .gr-who { color:var(--text-main); margin:0; } .gr-when { margin:4px 0 0; }
   .gr-closed { color:var(--text-main); font-size:15px; margin:14px 0 0; } .gr-closed .local:not(:empty) { display:block; margin-top:2px; }
   .meter { height:8px; background:#111; border:1px solid var(--line); margin:4px 0 6px; position:relative; overflow:hidden; }
-  .meter i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--green) 0 70%, var(--amber) 85%, var(--red) 97%); background-size:var(--w, 300px) 100%; transition:width .2s; }
+  /* The meter shows -60 to 0 dB; amber from -6, red above the soundcheck's ceiling (-1 dB: 98.3%), the same numbers the
+     soundcheck passes (re-score after round 2: the meter said "too hot" from -3 while the soundcheck passed to -1). */
+  .meter i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--green) 0 88%, var(--amber) 90% 98%, var(--red) 98.4%); background-size:var(--w, 300px) 100%; transition:width .2s; }
   .cue { border:1px solid var(--ink); padding:18px; margin:0 0 18px; display:flex; gap:14px; align-items:center; justify-content:space-between; }
   .cue.air { border-color:var(--red); background:rgba(229,72,77,.12); }
   .cue-text { font-size:18px; letter-spacing:.04em; }
@@ -22,6 +24,7 @@
   .obs .test { margin:10px 0 0; } details.after { margin-top:26px; } details.after > summary .small { margin-left:4px; }
   .test .help { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
   .linkbtn { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:14px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:inherit; } .gr .v .local { text-align:right; }
+  .recq { border:0; padding:0; margin:0; min-width:0; } .recq legend { padding:0; margin-bottom:8px; }
 </style>
 {% endblock %}
 {% block body %}
@@ -49,7 +52,7 @@
   {% if vj %}<div class="row"><span class="label">Sound</span><span class="v">Not used: picture only</span></div>
   {% else %}<div class="row"><span class="label">Sound</span><span class="v" id="snd">—</span></div>
   <div class="meter" id="meter" role="img" aria-label="Your sound level" hidden><i id="lvl"></i></div>
-  <div class="mcap small" id="mcap" hidden>Your level. Keep it out of the red.</div>{% endif %}
+  <div class="mcap small" id="mcap" hidden>Your level. Peaks between {{ sound_floor | int }} and {{ sound_ceil | int }} dB pass the soundcheck: keep them out of the red.</div>{% endif %}
   <div class="row"><span class="label">Link</span><span class="v" id="link">—</span></div>
   <div class="row"><span class="label">{{ 'Picture check' if vj else 'Soundcheck' }}</span><span class="v" id="sc">{{ 'Passed' if reg.soundcheck == 'passed' else '—' }}</span></div>
   <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
@@ -104,11 +107,18 @@
 <form method="post" action="/me/registrations/{{ reg.id }}/live/permissions" class="card">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if request_saved %}<div class="notice">Saved.</div>{% endif %}
-  <div class="choices">
-    <label class="choice"><input type="checkbox" name="archive" value="1" {{ 'checked' if reg.live_archive_ok }}><span>CLUB66 may keep a private recording of my {{ 'visuals' if vj else 'set' }}.</span></label>
-    <label class="choice"><input type="checkbox" name="publish" value="1" {{ 'checked' if reg.live_publish_ok }}><span>CLUB66 may publish it after the show{{ ', credited to me as VJ' if vj else ' (for example on Mixcloud), with my name and tracklist' }}.</span></label>
-  </div>
-  <p class="small" style="margin-top:12px">Both are optional and you can change them any time. Without the first, we keep no copy of your {{ 'visuals' if vj else 'set' }} on its own{% if archive_programme_days %}, and the private recording of the whole show is deleted within {{ archive_programme_days }} days{% else %}; the private recording of the whole show is kept{% endif %}.</p>{# Privacy inventory, 20 Dec: the sentence said "not kept" while the whole-show recording was kept; it now follows the setting. #}
+  {# One choice of three (re-score after round 2: two boxes let "publish" be ticked without "keep", and the server
+     saved that as "don't keep" without a word). #}
+  {% set cur = ('publish' if reg.live_publish_ok else ('keep' if reg.live_archive_ok else 'none')) if reg.live_permissions_at else '' %}
+  <fieldset class="recq">
+    <legend class="l">A recording of your {{ 'visuals' if vj else 'set' }}</legend>
+    <div class="tiles t3">
+      <label class="tile"><input type="radio" name="rec" value="none" {{ 'checked' if cur == 'none' }}><span class="tt">Don't keep</span><span class="ts">No copy of your {{ 'visuals' if vj else 'set' }} on its own</span></label>
+      <label class="tile"><input type="radio" name="rec" value="keep" {{ 'checked' if cur == 'keep' }}><span class="tt">Keep private</span><span class="ts">For CLUB66's archive only</span></label>
+      <label class="tile"><input type="radio" name="rec" value="publish" {{ 'checked' if cur == 'publish' }}><span class="tt">Keep and publish</span><span class="ts">{{ 'Credited to you as VJ' if vj else 'For example on Mixcloud, with your name and tracklist' }}</span></label>
+    </div>
+  </fieldset>
+  <p class="small" style="margin-top:12px">Optional, and you can change it any time: if your {{ 'visuals are' if vj else 'set is' }} already published and you change your mind, we take {{ 'them' if vj else 'it' }} down. {% if archive_programme_days %}The private recording of the whole show is deleted within {{ archive_programme_days }} days.{% else %}The private recording of the whole show is kept.{% endif %}</p>{# Privacy inventory, 20 Dec: the sentence follows the setting. #}
   <button class="btn" type="submit" style="margin-top:10px">Save</button>
 </form>
 </details>
@@ -149,8 +159,9 @@
         s.video ? 'ok' : (s.connected ? 'warn' : ''));
     const lv = s.level_db && s.level_db.length ? Math.max(...s.level_db) : null;
     if (!VJ) {
-    set('snd', s.audio_ok ? (lv == null ? 'Receiving' : (lv > -3 ? `${lv.toFixed(0)} dB · too hot` : lv < -40 ? `${lv.toFixed(0)} dB · very quiet` : `${lv.toFixed(0)} dB · good`)) : (s.connected ? 'No sound' : 'Waiting'),
-        s.audio_ok ? (lv != null && (lv > -3 || lv < -40) ? 'warn' : 'ok') : (s.connected ? 'warn' : ''));
+    const CEIL = {{ sound_ceil }}, FLOOR = {{ sound_floor }};   // the soundcheck's own limits
+    set('snd', s.audio_ok ? (lv == null ? 'Receiving' : (lv > CEIL ? `${lv.toFixed(0)} dB · too hot` : lv < FLOOR ? `${lv.toFixed(0)} dB · very quiet` : `${lv.toFixed(0)} dB · good`)) : (s.connected ? 'No sound' : 'Waiting'),
+        s.audio_ok ? (lv != null && (lv > CEIL || lv < FLOOR) ? 'warn' : 'ok') : (s.connected ? 'warn' : ''));
     $('meter').hidden = $('mcap').hidden = lv == null;      // the meter only with a signal
     const m = $('lvl'); m.parentElement.style.setProperty('--w', m.parentElement.clientWidth + 'px');
     m.style.width = lv == null ? '0' : Math.max(0, Math.min(100, (lv + 60) / 60 * 100)) + '%';

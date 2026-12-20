@@ -17,29 +17,43 @@
 <p>{% if automated %}Automatic upload is on for the {{ account or 'CLUB66' }} account. Anything it cannot do goes to the operator path.{% else %}Automatic upload is off (no Mixcloud access token stored): releases use the operator path, where you upload on Mixcloud and paste the link back.{% endif %}
  · <a href="/staff">Signups</a></p>
 
-<h2>Approved recordings</h2>
+<h2>Ready to publish</h2>
 <table>
-  <thead><tr><th>Artist</th><th>File</th><th>Ready?</th><th></th></tr></thead>
+  <thead><tr><th>Artist</th><th>File</th><th></th></tr></thead>
   <tbody>
   {% for u in ready %}
   <tr><td class="name">{{ u.stage_name }}<div class="small">{{ u.event_title }}</div></td>
     <td>{{ u.filename }} <span class="small">v{{ u.version }}</span></td>
-    {# Ready only with both checks approved and the artist's permission. Otherwise what is missing shows amber and the
-       button says it makes a draft (release stays blocked on the server); it looked the same on every row (design pass, 20 Dec). #}
-    {% set ok = u.technical_status == 'approved' and u.rights_status == 'approved' and u.rights_publish %}
-    <td class="small" style="color:{{ 'var(--ink-2)' if ok else 'var(--amber)' }}">Sound {{ u.technical_status }} · rights {{ u.rights_status }} · {{ 'artist allows publishing' if u.rights_publish else 'artist has not allowed publishing' }}</td>
     <td>{% if u.delivery_id %}<a class="btn sm ghost" href="/staff/deliveries/{{ u.delivery_id }}">Open</a>
         {% else %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm{{ '' if ok else ' ghost' }}" type="submit"{% if not ok %} title="A draft can be prepared now; it can be released once sound and rights are approved and the artist allows it"{% endif %}>{{ 'Prepare' if ok else 'Prepare draft' }}</button></form>{% endif %}</td></tr>
-  {% else %}<tr><td colspan="4">No recordings yet.</td></tr>{% endfor %}
+        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm" type="submit">Prepare</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="3">Nothing ready: a recording is ready once its sound and rights are approved and the artist allows publishing.</td></tr>{% endfor %}
   </tbody>
 </table>
+{% if waiting %}
+<details class="opt" style="margin-top:14px"><summary>Not ready yet ({{ waiting | length }})</summary>
+<table>
+  <thead><tr><th>Artist</th><th>File</th><th>Missing</th><th></th></tr></thead>
+  <tbody>
+  {% for u in waiting %}
+  <tr><td class="name">{{ u.stage_name }}<div class="small">{{ u.event_title }}</div></td>
+    <td>{{ u.filename }} <span class="small">v{{ u.version }}</span></td>
+    <td class="small" style="color:var(--amber)">{{ [('sound check ' ~ u.technical_status) if u.technical_status != 'approved', ('rights ' ~ u.rights_status) if u.rights_status != 'approved', 'artist has not allowed publishing' if not u.rights_publish] | select | join(' · ') }}</td>
+    {# A draft can be prepared now; the server refuses to release it until everything is approved. #}
+    <td>{% if u.delivery_id %}<a class="btn sm ghost" href="/staff/deliveries/{{ u.delivery_id }}">Open</a>
+        {% else %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm ghost" type="submit" style="white-space:nowrap">Prepare draft</button></form>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</details>
+{% endif %}
 
 <h2>Archived live sets</h2>
 <form method="post" action="/staff/publishing/new" class="act" style="gap:10px;flex-wrap:wrap;display:flex;align-items:flex-end">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="field" style="min-width:220px;margin:0"><label class="l">Artist</label>
-    <select name="registration_id" aria-label="Live set to publish">{% for r in live %}<option value="{{ r.id }}">{{ r.stage_name }} · {{ r.event_title }}{{ '' if r.live_publish_ok else ' (no publish permission)' }}</option>{% endfor %}</select></div>
+    <select name="registration_id" aria-label="Live set to publish" required><option value="" selected disabled>Choose a live set</option>{% for r in live %}<option value="{{ r.id }}"{% if not (r.live_archive_ok and r.live_publish_ok) %} disabled{% endif %}>{{ r.stage_name }} · {{ r.event_title }}{{ '' if r.live_archive_ok and r.live_publish_ok else ' (no publish permission)' }}</option>{% endfor %}</select></div>
   <div class="field" style="flex:1;min-width:280px;margin:0"><label class="l">Set file in the archive bucket</label>
     <input type="text" name="archive_object" placeholder="gs://…-archive/sets/programme-…-01-artist.m4a"></div>
   <button class="btn sm" type="submit">Prepare</button>
@@ -53,7 +67,8 @@
   {% for d in deliveries %}
   <tr><td class="name">{{ d.stage_name }}</td><td>{{ d.title }}</td>
     <td><span class="pubst pub-{{ d.status }}">{{ d.status | replace('_', ' ') }}</span>{% if d.url %}<div class="small"><a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.url }}</a></div>{% endif %}
-      {% if d.error %}<div class="small" style="color:var(--amber)">{{ d.error }}</div>{% endif %}</td>
+      {% if d.error %}<div class="small" style="color:var(--amber)">{{ d.error }}</div>{% endif %}
+      {% if d.status == 'published' and not d.allowed %}<div class="small" style="color:var(--amber)">The artist withdrew permission: take it down on Mixcloud, then mark it withdrawn.</div>{% endif %}</td>
     <td><a class="btn sm ghost" href="/staff/deliveries/{{ d.id }}">Open</a></td></tr>
   {% else %}<tr><td colspan="4">Nothing prepared yet.</td></tr>{% endfor %}
   </tbody>
