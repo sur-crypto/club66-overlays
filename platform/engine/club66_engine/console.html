@@ -169,15 +169,37 @@
   #grid:empty { min-height: 560px; }   /* room for two rows of inputs before the first state arrives: no jump */
   .clock, .review { grid-column: 1; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 16px; }
+  /* Source card (component review, 20 Dec). Anatomy: state strip, picture, title, one status line, the name field,
+     the main row, then the secondary row (Cue, Kill), which sits in the same place on every card.
+     State is the strip. On air: solid red with what is on air; preview: a green tag and the green ring; killed: a red
+     outline tag and a dimmed picture. Nothing is drawn over the picture. */
   .src { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
-  .src.pgm { border-color: rgba(229,72,77,0.7); }
+  .src.air { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
   .src.pv { border-color: rgba(70,167,88,0.8); box-shadow: inset 0 0 0 1px rgba(70,167,88,0.8); }
+  .src.air.pv { box-shadow: inset 0 0 0 1px var(--red), inset 0 0 0 3px rgba(70,167,88,0.8); }
+  .src .sstate { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-bottom: 1px solid var(--line);
+                font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; }
+  .src .sstate .kn { font-family: var(--mono); color: var(--ink-2); }
+  .src .sstate .kind { overflow: hidden; text-overflow: ellipsis; }
+  .src .sstate .tag { margin-left: auto; flex: none; }
+  .src.air .sstate { background: var(--red-fill); color: #fff; border-bottom-color: var(--red-fill); }
+  .src.air .sstate .kn { color: #fff; }
+  .src.air .sstate .kind { display: none; }   /* on air, the tag says what matters; the type would be cut short */
+  .src .sstate .tag.pv { color: #fff; border: 1px solid rgba(70,167,88,0.9); padding: 1px 6px; }
+  .src .sstate .tag.killed { color: #f2b8ba; border: 1px solid var(--red); padding: 1px 6px; }
+  .src.killed .thumb img { opacity: 0.4; }
+  .src .thumb .hov { position: absolute; left: 8px; bottom: 8px; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase;
+                     color: #fff; background: rgba(0,0,0,0.7); padding: 2px 6px; opacity: 0; transition: opacity 120ms; pointer-events: none; }
+  .src .thumb:hover .hov, .src .thumb:focus-within .hov { opacity: 1; }
+  .src.pv .thumb .hov { display: none; }
   .src .thumb { cursor: pointer; }
   .src .pvsel { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; border: 0; cursor: pointer; }
   .src .pvsel:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
-  .src .key { position: absolute; right: 8px; bottom: 8px; font-size: 12px; color: var(--ink-2); background: rgba(0,0,0,0.7); padding: 1px 6px; border-radius: 2px; }
   .badge.p { border: 1px solid rgba(70,167,88,0.9); color: #fff; background: rgba(0,0,0,0.55); }
-  .src .cmd { height: 18px; font-size: 12px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+  .src .line { height: 18px; margin-top: 3px; }   /* one line: health, or a command's progress while there is one */
+  .src .line .status { margin-top: 0; }
+  .src .cmd { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+  .src .cmd:empty { display: none; } .src .cmd:not(:empty) + .status, .src .line:has(.cmd:not(:empty)) .status { display: none; }
   .src .cmd.sending, .src .cmd.stale { color: var(--amber); } .src .cmd.confirmed { color: var(--green); }
   .src .cmd.refused, .src .cmd.failed { color: #f2b8ba; }
   .src .thumb { position: relative; aspect-ratio: 16/9; background: #000; }
@@ -188,7 +210,7 @@
   .badge.v { background: var(--red-fill); color: #fff; }
   .badge.a { border: 1px solid var(--red); color: #fff; background: rgba(0,0,0,0.55); }
   .src .meta { padding: 10px 12px 4px; }
-  .src .name { font-size: 13px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .src .name { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .artist { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .artist input { flex: 1; min-width: 0; height: 30px; background: transparent; border: 0; border-bottom: 1px solid var(--line-2);
     color: var(--ink); font: inherit; font-size: 13px; letter-spacing: 0.06em; padding: 0 2px; }
@@ -227,17 +249,28 @@
   .status.ok .dot { background: var(--green); }
   .status.warn { color: var(--amber); } .status.warn .dot { background: var(--amber); }
   .status.bad { color: #f2b8ba; } .status.bad .dot { background: var(--red); }
-  .src .actions { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; padding: 10px 12px 12px; margin-top: auto; }
-  .src .actions .btn { min-height: 32px; padding: 0 6px; font-size: 12px; letter-spacing: var(--track); }
+  /* Main row: every button outlined; Take is set apart by width and weight, not fill (white fill means "selected"
+     everywhere else in this console). A button fills red while that route is on air from this card. */
+  .src .actions { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; padding: 10px 12px 0; margin-top: auto; }
+  .src .actions .btn { min-height: 40px; padding: 0 6px; font-size: 12px; letter-spacing: var(--track); }
+  .src .actions .btn.primary { background: transparent; color: var(--ink); border-color: var(--ink); font-weight: 500; }
+  .src .actions .btn.primary:hover:not(:disabled) { background: rgba(255,255,255,0.08); }
+  .src .actions .btn.lit, .src .actions .btn.primary.lit { background: var(--red-fill); border-color: var(--red-fill); color: #fff; }
   .src .actions.two { grid-template-columns: 1fr 1fr; }
-  .src .more { padding: 0 12px 12px; }
-  /* Cue and Kill stacked, full width: side by side they wrapped to three lines on a phone, a cramped pair to press
-     on air. Kill is the bottom row on every card (live cards already did this). Design pass, 20 Dec. */
-  .src .more.two-more { display: grid; grid-template-columns: 1fr; gap: 6px; }
-  /* A picture-only feed: the button full width, its note under it (the note was squeezed to three lines beside it). */
-  .src .actions:has(.po) { grid-template-columns: 1fr; }
-  .src .actions .po { text-align: center; }
-  .src .more.two-more .btn { min-height: 32px; padding: 0 6px; font-size: 12px; letter-spacing: var(--track); }
+  .src .actions.one { grid-template-columns: 1fr; }
+  /* Secondary row, the same height on every card so main rows line up across the grid: Cue (or nothing), then Kill,
+     always bottom right, with clear space above it. */
+  .src .more { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 12px 12px; min-height: 54px; }
+  .src .more .btn { min-height: 32px; padding: 0 6px; font-size: 12px; letter-spacing: var(--track); }
+  .src .more .kill-slot { grid-column: 2; }
+  @media (pointer: coarse) { .src .actions .btn { min-height: 44px; } .src .more .btn { min-height: 44px; } .src .more { min-height: 66px; } }
+  /* Phone: one card per row, picture on the left, title and state beside it, full-width rows under. */
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: 1fr; }
+    .src { display: grid; grid-template-columns: 132px minmax(0, 1fr); grid-template-areas: "state state" "thumb meta" "actions actions" "more more"; }
+    .src .sstate { grid-area: state; } .src .thumb { grid-area: thumb; margin: 10px 0 0 12px; align-self: start; }
+    .src .meta { grid-area: meta; padding-top: 10px; } .src .actions { grid-area: actions; } .src .more { grid-area: more; }
+  }
   /* Phone: Stop always within reach */
   .dock { display: none; }
 
@@ -308,9 +341,7 @@
     .pv-col, .src .key { display: none; }     /* phones: direct source buttons; no full switcher on a phone */
     .strip { padding: 0 14px; }
     .meter { width: 14px; min-height: 150px; }
-    .grid { grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; }
-    .src .actions { grid-template-columns: 1fr 1fr; }
-    .src .actions .primary { grid-column: 1 / -1; }
+    .grid { grid-template-columns: 1fr; gap: 10px; padding: 12px; }   /* one card per row: names and state legible (component review, 20 Dec) */
     .vis-wrap { grid-template-columns: 1fr; padding: 12px; }
     td { padding: 7px 10px; }
     body { padding-bottom: 84px; }
@@ -801,22 +832,30 @@ function health(id, s, e) {
   return ['ok', 'Ready'];
 }
 
+function kindLabel(s) {
+  const port = (/port (\d+)/.exec(s.label || '') || [])[1];
+  if (s.kind === 'live') return (s.has_audio === false ? 'Picture only' : 'Live') + (port ? ' · ' + port : '');
+  if (s.kind === 'file') return 'Recorded';
+  if (s.kind === 'station') return 'Station screen';
+  if (s.kind === 'safe') return 'Safe slate';
+  return s.kind || '';
+}
 function buildCard(id, s) {
   const el = document.createElement('div'); el.className = 'src';
   const safe = s.kind === 'safe';
   el.innerHTML = `
-    <div class="thumb"><img alt=""><div class="none">No picture</div><div class="badges"></div><button class="pvsel" type="button"></button><span class="key"></span></div>
-    <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="status"><span class="dot"></span><span class="st"></span></div><div class="cmd" aria-live="polite"></div>
+    <div class="sstate"><span class="kn"></span><span class="kind">${esc(kindLabel(s))}</span><span class="tag"></span></div>
+    <div class="thumb"><img alt=""><div class="none">No picture</div><button class="pvsel" type="button"></button><span class="hov"></span></div>
+    <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="line"><div class="cmd" aria-live="polite"></div><div class="status"><span class="dot"></span><span class="st"></span></div></div>
       ${s.can_name ? '<label class="artist"><input type="text" maxlength="80" placeholder="Artist name" aria-label="Artist name for ' + esc(s.label) + '"><span class="saved">Saved</span></label>' : ''}</div>
-    <div class="actions${safe || (s.kind === 'file' && !s.has_video) || s.has_audio === false ? ' two' : ''}">${safe
+    <div class="actions${safe || (s.kind === 'file' && !s.has_video) ? ' two' : s.has_audio === false ? ' one' : ''}">${safe
       ? '<button class="btn" data-a="cut">Cut to slate</button><button class="btn" data-a="mute">Silence</button>'
       : s.kind === 'file' && !s.has_video
       ? '<button class="btn primary" data-a="withvis" title="Its sound, with the visuals as the picture">Play with visuals</button><button class="btn" data-a="audio">Sound</button>'
       : s.has_audio === false
-      ? '<button class="btn primary" data-a="video" title="Cut this VJ feed to the picture; the sound stays as it is">Picture</button><span class="po">Picture only · no sound</span>'
+      ? '<button class="btn primary" data-a="video" title="Cut this feed to the picture; the sound stays as it is (this input has no sound)">Picture</button>'
       : '<button class="btn primary" data-a="take">Take</button><button class="btn" data-a="video">Picture</button><button class="btn" data-a="audio">Sound</button>'}</div>
-    ${s.kind === 'live' ? '<div class="more"><button class="btn danger block" data-a="kill">Kill</button></div>' : ''}
-    ${s.kind === 'file' ? '<div class="more two-more"><button class="btn" data-a="cue" title="Back to the start, ready to play">Cue from start</button><button class="btn danger" data-a="kill">Kill</button></div>' : ''}`;
+    <div class="more">${s.kind === 'file' ? '<button class="btn" data-a="cue" title="Cue from the start: back to the beginning, ready to play">Cue</button>' : ''}${s.kind === 'live' || s.kind === 'file' ? '<button class="btn danger kill-slot" data-a="kill">Kill</button>' : ''}</div>`;
   el.querySelector('.name').textContent = s.label;
   el.querySelector('.pvsel').onclick = () => setPreview(id);
   const inp = el.querySelector('.artist input');
@@ -937,18 +976,24 @@ function render() {
   for (const id of ids) {
     const s = S.sources[id], el = cards[id], killed = e.killed_sources.includes(id);
     const onV = sourceOf(e.video_bus) === id, onA = sourceOf(e.audio_bus) === id;
-    el.classList.toggle('pgm', onV);
+    el.classList.toggle('pgm', onV); el.classList.toggle('air', onV || onA); el.classList.toggle('killed', killed);
     if (s.can_name) {
-      el.querySelector('.name').textContent = s.artist || s.label;
-      el.querySelector('.tech').textContent = s.artist ? s.label : 'No artist name yet';
+      el.querySelector('.name').textContent = s.artist || (s.label || '').replace(/\s*\(port[^)]*\)/, '');
+      el.querySelector('.tech').textContent = s.artist ? (s.label || '').replace(/\s*\(port[^)]*\)/, '') : '';
       const inp = el.querySelector('.artist input');
       if (document.activeElement !== inp) inp.value = s.artist || '';
     }
     el.classList.toggle('pv', PV === id);
-    el.querySelector('.badges').innerHTML = (onV ? '<span class="badge v">Picture</span>' : '') + (onA ? '<span class="badge a">Sound</span>' : '') +
-      (PV === id ? '<span class="badge p">Preview</span>' : '');
+    const tag = el.querySelector('.tag');
+    const air = onV && onA ? 'On air · picture + sound' : onV ? 'On air · picture' : onA ? 'On air · sound' : '';
+    tag.textContent = killed ? 'Killed' : air || (PV === id ? 'Preview' : '');
+    tag.className = 'tag ' + (killed ? 'killed' : !air && PV === id ? 'pv' : '');
+    for (const [a, lit] of [['take', onV && onA], ['video', onV], ['audio', onA], ['withvis', onA], ['cut', onV], ['mute', onA]]) {
+      const b = el.querySelector(`.actions [data-a="${a}"]`); if (b) b.classList.toggle('lit', !!lit);
+    }
     const n = ids.indexOf(id) + 1, pb = el.querySelector('.pvsel');
-    el.querySelector('.key').textContent = n <= 9 ? n : '';
+    el.querySelector('.kn').textContent = n <= 9 ? n : '';
+    el.querySelector('.hov').textContent = 'Preview' + (n <= 9 ? ' · ' + n : '');
     pb.setAttribute('aria-label', `Preview ${s.artist || s.label}${n <= 9 ? ' (key ' + n + ')' : ''}`); pb.setAttribute('aria-pressed', PV === id);
     const cm = lastCmdFor(id), cl = el.querySelector('.cmd');
     const ctext = cm ? cmdText(cm, true) : '';
@@ -962,7 +1007,7 @@ function render() {
     const k = el.querySelector('[data-a="kill"], [data-a="reauth"]');
     if (k && !k.dataset.armed) {
       k.dataset.a = killed ? 'reauth' : 'kill'; k.textContent = killed ? 'Allow again' : 'Kill';
-      k.className = 'btn ' + (k.parentElement.classList.contains('two-more') ? '' : 'block ') + (killed ? '' : 'danger');
+      k.className = 'btn kill-slot ' + (killed ? '' : 'danger');
     }
   }
 }
