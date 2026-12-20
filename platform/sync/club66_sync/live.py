@@ -47,6 +47,10 @@ TEST_WINDOW = timedelta(hours=2)
 SOUNDCHECK_HOLD_S = 60
 SOUND_FLOOR_DB, SOUND_CEIL_DB = -40.0, -1.0
 SELF_TESTS_PER_DAY = 3
+# Cues from the running order, in order; the system only ever moves an artist forward through them, and leaves a
+# cue a person sent alone for MANUAL_HOLD (Director, 20 Dec).
+CUE_ORDER = {"connect": 1, "soundcheck": 1, "standby": 2, "60s": 3, "on_air": 4, "extend": 4.5, "5min": 5, "wrap": 6, "complete": 7}
+MANUAL_HOLD = timedelta(minutes=2)
 NEEDS_PICTURE = {"live_av_set", "vj_live"}
 NEEDS_SOUND = {"live_av_set", "live_audio_set"}
 BEFORE_SLOT, AFTER_SLOT = timedelta(hours=2), timedelta(minutes=30)
@@ -175,6 +179,53 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             if rid not in seen:
                 state["good_since"].pop(rid, None)
 
+    def desired_cue(reg, now: datetime, ls: dict) -> str | None:
+        """The cue the running order calls for now: by the slot's times, and On air when the engine has them on air."""
+        start, end = reg.get("prog_start"), reg.get("prog_end")
+        if not start or not end:
+            return None
+        if now >= end:
+            return "complete"
+        if now >= end - timedelta(seconds=60):
+            return "wrap"
+        if now >= end - timedelta(minutes=5):
+            return "5min"
+        if ls.get("on_air"):
+            return "on_air"
+        if now >= start - timedelta(seconds=60):
+            return "60s"
+        if now >= start - timedelta(minutes=10):
+            return "standby"
+        if now >= start - BEFORE_SLOT and not ls.get("connected"):
+            return "connect"
+        return None
+
+    def auto_cues(c) -> int:
+        """Send each confirmed live artist the cue their slot calls for, on shows with automatic cues on."""
+        now = datetime.now(timezone.utc)
+        sent = 0
+        for reg in c.execute("SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON e.id = r.event_id "
+                             "WHERE r.format = ANY(%s) AND r.status = 'confirmed' AND r.ingest_input IS NOT NULL AND e.auto_cues "
+                             "AND e.starts_at BETWEEN now() - interval '1 day' AND now() + interval '1 day'",
+                             (list(LIVE_FORMATS),)).fetchall():
+            if reg["prog_end"] and now >= reg["prog_end"] + timedelta(minutes=30):
+                continue                                   # long over: leave it be
+            want = desired_cue(reg, now, live_status(reg))
+            have = reg["cue"]
+            if not want or want == have:
+                continue
+            if have and reg["cue_by"] != "system" and reg["cue_at"] and now - reg["cue_at"] < MANUAL_HOLD:
+                continue                                   # a person just sent one
+            if have and CUE_ORDER.get(want, 0) <= CUE_ORDER.get(have, 0):
+                continue                                   # never backwards
+            if want == "complete" and not have:
+                continue                                   # nothing was ever cued: no "thank you" out of the blue
+            c.execute("UPDATE event_registration SET cue = %s, cue_at = now(), cue_ack_at = NULL, cue_by = 'system' WHERE id = %s",
+                      (want, reg["id"]))
+            sent += 1
+        return sent
+    app.state.auto_cues = auto_cues
+
     def fresh_telemetry():
         t = state["telemetry"]
         return t if t and time.time() - state["at"] < TELEMETRY_FRESH_S else None
@@ -219,10 +270,11 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             return JSONResponse({"error": "bad request"}, 400)
         state["telemetry"], state["at"] = body, time.time()
         with h.db() as c:
-            try:
-                soundcheck_watch(c)
-            except Exception as e:                    # never let it stop the engine's report
-                print(f"soundcheck watch: {e}", flush=True)
+            for job in (soundcheck_watch, auto_cues):
+                try:
+                    job(c)
+                except Exception as e:                # never let it stop the engine's report
+                    print(f"{job.__name__}: {e}", flush=True)
             for a in body.get("alerts") or []:          # engine alerts reach staff once each (spec 07)
                 if a.get("level") == "critical" or time.time() - float(a.get("since", time.time())) > 60:
                     for s_ in sorted(h.staff):
@@ -404,8 +456,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             elif kind == "newcode":
                 c.execute("UPDATE event_registration SET ingest_generation = ingest_generation + 1 WHERE id = %s", (rid,))
             elif kind == "cue" and arg in CUES:
-                c.execute("UPDATE event_registration SET cue = %s, cue_at = now(), cue_ack_at = NULL WHERE id = %s",
-                          (arg, rid))
+                c.execute("UPDATE event_registration SET cue = %s, cue_at = now(), cue_ack_at = NULL, cue_by = %s WHERE id = %s",
+                          (arg, v["email"], rid))
             elif kind == "cue_clear":
                 c.execute("UPDATE event_registration SET cue = NULL, cue_at = NULL, cue_ack_at = NULL WHERE id = %s", (rid,))
         if back == "show":
@@ -498,7 +550,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         reg = r["reg"]
         cue = None
         if reg and reg["cue"]:
-            cue = {"name": reg["cue"], "acked": bool(reg["cue_ack_at"]), "needs_ack": CUES.get(reg["cue"], ("", False))[1]}
+            cue = {"name": reg["cue"], "acked": bool(reg["cue_ack_at"]), "needs_ack": CUES.get(reg["cue"], ("", False))[1],
+                   "auto": reg.get("cue_by") == "system"}
         return {"text": text, "cls": cls, "cue": cue}
 
     @app.get("/staff/show")
@@ -512,6 +565,18 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         t = fresh_telemetry()
         return h.render(request, "show.html", ev=ev, evs=evs, rows=rows, states={str(r["reg"]["id"]): show_state_of(r) for r in rows if r["live"]},
                         t=t, now=datetime.now(timezone.utc), done=done[:120], cue_texts=CUES)
+
+    @app.post("/staff/show/auto-cues")
+    def show_auto_cues(request: Request, csrf: str = Form(""), event: str = Form(""), on: str = Form("")):
+        v = h.staff_viewer(request)
+        if not v or not h.csrf_ok(request, csrf):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        with h.db() as c:
+            c.execute("UPDATE event SET auto_cues = %s WHERE slug = %s", (on == "1", event))
+            c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                      (v["email"], f"event:{event}", "automatic cues " + ("on" if on == "1" else "off")))
+        return RedirectResponse(f"/staff/show?event={urllib.parse.quote(event)}&done=" + urllib.parse.quote(
+            "Automatic cues on" if on == "1" else "Automatic cues off: cues are sent by hand"), status_code=303)
 
     @app.get("/staff/show/state.json")
     def show_night_state(request: Request, event: str = ""):

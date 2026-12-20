@@ -51,7 +51,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -744,9 +744,8 @@ def test_live_artist_gets_own_code_windows_and_green_room(lenv):
     tok = csrf(s, "/staff")
     slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": slot})
-    # No input yet: no code, nothing for the engine.
-    assert "streamid=" not in client.get(f"/me/registrations/{rid}/live").text
-    assert telemetry(client, {"inputs": {}}).json()["grants"] == {}
+    # Confirming gives them an input by itself (Director, 20 Dec); staff can still change it.
+    assert rows(pg, "SELECT ingest_input FROM event_registration WHERE id=%s", rid)[0]["ingest_input"] == "live/artist-a"
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})
     page = client.get(f"/me/registrations/{rid}/live").text
     code = code_in(page)
@@ -1197,8 +1196,9 @@ def test_vj_gets_only_vj_inputs_and_a_window_from_the_programme(lenv):
     later = (datetime.now(timezone.utc) + timedelta(hours=5)).astimezone(PT_ZONE)
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": later.strftime("%Y-%m-%dT%H:%M")})
     assert "visuals start" in mails(outbox, "lumen@example.com", "Confirmed")[0]["text"]
-    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})   # a musician's input
-    assert rows(pg, "SELECT ingest_input FROM event_registration")[0]["ingest_input"] is None
+    assert rows(pg, "SELECT ingest_input FROM event_registration")[0]["ingest_input"] == "live/vj-a"   # given on confirming
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})   # a musician's input: refused
+    assert rows(pg, "SELECT ingest_input FROM event_registration")[0]["ingest_input"] == "live/vj-a"
     staff_page = s.get("/staff").text
     assert "VJ A" in staff_page and f'value="input:live/artist-a"' not in staff_page.split(f'id="r-{rid}"')[1].split("</tr>")[0]
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/vj-a"})
@@ -2642,7 +2642,7 @@ def test_show_night_screen_and_cues_only_in_the_window(lenv):
     assert 'value="cue:standby"' in s.get("/staff/show?event=2026-12-18").text
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:standby", "back": "show"})
     st = s.get("/staff/show/state.json?event=2026-12-18").json()
-    assert st["artists"][rid]["cue"] == {"name": "standby", "acked": False, "needs_ack": True}
+    assert st["artists"][rid]["cue"] == {"name": "standby", "acked": False, "needs_ack": True, "auto": False}
     assert client.get("/staff/show", follow_redirects=False).status_code == 303          # artists: no
     assert 'href="/staff/show"' in s.get("/staff/today").text                            # in the staff menu
 
@@ -2773,3 +2773,55 @@ def test_soundcheck_passes_by_itself_on_steady_signal(lenv, monkeypatch):
     acts = [x["what"] for x in rows(pg, "SELECT what FROM staff_activity WHERE subject=%s", f"registration:{rid}")]
     assert any(a.startswith("soundcheck passed by the system: sound peaking -14 dB") for a in acts)
     assert "Soundcheck passed" in client.get(f"/me/registrations/{rid}/live").text
+
+
+
+def test_cues_follow_the_running_order(lenv):
+    """Automatic cues (Director, 20 Dec): by the slot's times and the engine's on-air report; forward only; a person's
+    cue stands for two minutes; switched off per show."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event SET starts_at = now() + interval '1 hour' WHERE id=%s RETURNING 1", ev["id"])
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at = now() + interval '5 minutes' WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '5 minutes',now() + interval '65 minutes','live/artist-b',%s,'t') RETURNING id", ev["id"], rid)
+    cue = lambda: rows(pg, "SELECT cue, cue_by FROM event_registration WHERE id=%s", rid)[0]
+    telemetry(client, {})
+    assert cue() == {"cue": "standby", "cue_by": "system"}                          # 5 minutes out
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    on_air = {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "live/artist-b", "stopped": False},
+              "inputs": {"live/artist-b": {"audio_live": True, "level_db": [-12]}}}
+    telemetry(client, on_air)
+    assert cue()["cue"] == "on_air"                                                  # the engine has them on air
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:extend"})
+    rows(pg, "UPDATE programme_slot SET starts_at = now() - interval '30 minutes', ends_at = now() + interval '3 minutes' "
+             "WHERE registration_id=%s RETURNING 1", rid)                             # on air for half an hour; extended to end in 3
+    telemetry(client, on_air)
+    assert cue() == {"cue": "extend", "cue_by": STAFF}                               # a person's cue stands for 2 minutes
+    rows(pg, "UPDATE event_registration SET cue_at = now() - interval '3 minutes' WHERE id=%s RETURNING 1", rid)
+    telemetry(client, on_air)
+    assert cue()["cue"] == "5min"                                                    # then the new end time leads
+    rows(pg, "UPDATE programme_slot SET ends_at = now() + interval '30 minutes' WHERE registration_id=%s RETURNING 1", rid)
+    telemetry(client, on_air)
+    assert cue()["cue"] == "5min"                                                    # never backwards
+    s.post("/staff/show/auto-cues", data={"csrf": tok, "event": "2026-12-18", "on": "0"})
+    rows(pg, "UPDATE programme_slot SET ends_at = now() - interval '1 minute' WHERE registration_id=%s RETURNING 1", rid)
+    telemetry(client, on_air)
+    assert cue()["cue"] == "5min"                                                    # switched off: nothing sent
+    assert "Automatic cues off" in s.get("/staff/show?event=2026-12-18").text
+
+
+
+def test_confirming_a_live_artist_gives_them_an_input(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    slot = (datetime.now(timezone.utc) + timedelta(days=2)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": slot})
+    assert rows(pg, "SELECT ingest_input FROM event_registration WHERE id=%s", rid)[0]["ingest_input"] == "live/artist-a"
+    m = mails(outbox, "kerri@example.com", "Confirmed")
+    assert m and "run your connection test there" in json.dumps(m[-1])

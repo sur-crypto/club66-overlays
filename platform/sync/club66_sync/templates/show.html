@@ -12,6 +12,8 @@
   .sn-now { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 24px; margin:18px 0 0; padding:14px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
   .sn-now .big { font-family:var(--font-mono); font-size:32px; line-height:1; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:.02em; }
   .sn-now .nx { font-size:14px; color:var(--ink-2); } .sn-now .nx b { font-weight:400; color:var(--ink); }
+  .sn-auto { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin:12px 0 0; }
+  .sn-auto .on { color:var(--green); } .sn-auto .off { color:var(--amber); }
   .sn-clock { font-family:var(--font-mono); font-variant-numeric:tabular-nums; color:var(--ink); }
   .sn-engine.ok { color:var(--green); } .sn-engine.off { color:var(--ink-3); } .sn-engine.stopped { color:var(--amber); }
   .lanes { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:32px; margin-top:26px; }
@@ -53,6 +55,12 @@
   {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}{% set nx = rows | selectattr('slot.lane', 'equalto', lane) | selectattr('next') | first %}
   <span class="nx" data-next="{{ nx.slot.starts_at | iso if nx else '' }}">{{ title }} next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% else %}nothing{% endif %}</span>{% endfor %}
 </div>
+<form class="sn-auto" method="post" action="/staff/show/auto-cues">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="on" value="{{ '0' if ev.auto_cues else '1' }}">
+  <span class="{{ 'on' if ev.auto_cues else 'off' }}">Automatic cues {{ 'on' if ev.auto_cues else 'off' }}</span>
+  <span class="small">{{ 'The running order sends Connect, Standby, 60 s, On air (when they are), 5 min, Wrap and Complete. A cue you send stands for two minutes.' if ev.auto_cues else 'Send cues by hand below.' }}</span>
+  <button class="btn sm ghost" type="submit">{{ 'Turn off' if ev.auto_cues else 'Turn on' }}</button>
+</form>
 {% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/show?event={{ e.slug }}">{{ e.starts_at | day_pt }} · {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 
 {% set cue_label = {'connect': 'Connect', 'soundcheck': 'Soundcheck', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
@@ -70,7 +78,7 @@
         <span class="who">{{ r.name }}</span><span class="how">{{ r.how }}</span>
         {% if r.live %}{% set stt = states[r.reg.id | string] %}
         <div class="st {{ stt.cls }}" data-state="{{ r.reg.id }}">{{ stt.text }}</div>
-        <div class="facts">Soundcheck {{ 'passed' if r.reg.soundcheck == 'passed' else 'not done' }}{% if r.window == 'test' %} · test open{% elif r.reg.test_requested_at and r.reg.soundcheck != 'passed' %} · test asked for {{ r.reg.test_requested_at | day_pt }}{% endif %}{% if stt.cue %} · <span data-cue="{{ r.reg.id }}">cue: {{ cue_label.get(stt.cue.name, stt.cue.name) }}{{ ' · acknowledged' if stt.cue.acked else (' · waiting for them' if stt.cue.needs_ack else '') }}</span>{% endif %}</div>
+        <div class="facts">Soundcheck {{ 'passed' if r.reg.soundcheck == 'passed' else 'not done' }}{% if r.window == 'test' %} · test open{% elif r.reg.test_requested_at and r.reg.soundcheck != 'passed' %} · test asked for {{ r.reg.test_requested_at | day_pt }}{% endif %}{% if stt.cue %} · <span data-cue="{{ r.reg.id }}">cue: {{ cue_label.get(stt.cue.name, stt.cue.name) }}{{ ' (automatic)' if stt.cue.auto }}{{ ' · acknowledged' if stt.cue.acked else (' · waiting for them' if stt.cue.needs_ack else '') }}</span>{% endif %}</div>
         <form class="cues" method="post" action="/staff/registrations/{{ r.reg.id }}/live" aria-label="Cue {{ r.name }}">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="show">
           {% if r.cues_open %}

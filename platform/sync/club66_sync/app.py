@@ -1712,11 +1712,15 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                           "WHERE id=%s", (slot_at, note, rid))
                 c.execute("UPDATE artist SET stage = 'confirmed' WHERE id = %s AND stage IN ('discovered','contacted','interested')",
                           (reg["artist_id"],))
+                from .live import LIVE_FORMATS, PROG
+                if reg["format"] in LIVE_FORMATS and not reg["ingest_input"] and hasattr(app.state, "assign_input"):
+                    fresh = c.execute("SELECT r.*, " + PROG + "FROM event_registration r WHERE r.id = %s", (rid,)).fetchone()
+                    app.state.assign_input(c, fresh)              # an input of their own, no staff step (Director, 20 Dec)
                 vj = reg["format"] in VJ_FORMATS
                 prep = (("Send your video" if vj else "Send your recording") + " by " + fmt_day_pt(reg["recordings_due"])
                         + " (end of day Pacific)."
                         if reg["format"] in RECORDED and reg["recordings_due"] else
-                        "We'll send streaming settings and book a short connection test with you."
+                        "Your green room has your streaming settings: run your connection test there any time before the show."
                         + (" Your feed is picture only; the music comes from the artist on air." if vj else ""))
                 sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
                        f"Confirmed: {reg['title']}, {fmt_pt(slot_at)}", "You're confirmed",
