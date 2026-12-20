@@ -1286,8 +1286,16 @@ def test_flyer_upload_replace_and_public_use(lenv):
     assert s.get("/staff/events/2026-12-18/flyer.jpg").headers["content-type"] == "image/jpeg"
     # Not public until the event is.
     assert anon.get("/public/v1/events/2026-12-18/flyer.jpg").status_code == 404
+    # The signup link's preview shows the flyer only while signup is open (or once published): a lineup poster
+    # used as the flyer must not leak from the date-like address of a closed, unpublished event.
+    flyer = bytes(rows(pg, "SELECT flyer_share FROM event WHERE slug = '2026-12-18'")[0]["flyer_share"])
+    assert anon.get("/join/2026-12-18/share.jpg").content == flyer                     # signup open: the flyer
+    rows(pg, "UPDATE event SET registration_state = 'closed' WHERE slug = '2026-12-18' RETURNING id")
+    closed = anon.get("/join/2026-12-18/share.jpg")
+    assert closed.status_code == 200 and closed.content != flyer                       # the plain CLUB66 card
     studio_post(s, "2026-12-18", action="save", title="TWO YEARS", public_slug="two-years", starts=sd("2026-12-18T19:00"))
     studio_post(s, "2026-12-18", action="approve"); studio_post(s, "2026-12-18", action="publish")
+    assert anon.get("/join/2026-12-18/share.jpg").content == flyer                     # published: the flyer again
     ev = anon.get("/public/v1/events").json()
     e = ev["events"][0]
     assert e["image"].endswith("/public/v1/events/two-years/flyer.jpg?v=1") and e["share_image"].endswith("share.jpg?v=1")
@@ -2511,3 +2519,21 @@ def test_programme_template_copies_layout_into_new_and_existing_shows(lenv):
     assert rows(pg, "SELECT count(*) AS n FROM programme_slot WHERE event_id=%s AND status='planned'", nx["id"])[0]["n"] == 1
     assert "Programme template" in s.get(f"/staff/programme?event={nx['slug']}").text
 
+
+def test_access_log_never_keeps_one_time_link_secrets():
+    """uvicorn writes every request path to the journal; sign-in, confirmation and unsubscribe secrets must not be."""
+    import logging
+    from club66_sync.app import RedactSecrets, install_log_redaction
+    f = RedactSecrets()
+    def path(p):
+        r = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', ("1.2.3.4:5", "GET", p, "1.1", 200), None)
+        assert f.filter(r)
+        return r.args[2]
+    assert path("/verify/abcDEF_123-x") == "/verify/[token]"
+    assert path("/session/abcDEF?next=/me") == "/session/[token]?next=/me"
+    assert path("/join/interest/confirm/1b2c/tokTOK") == "/join/interest/confirm/1b2c/[token]"
+    assert path("/s/unsubscribe/5/tok") == "/s/unsubscribe/5/[token]" and path("/s/confirm/5/tok") == "/s/confirm/5/[token]"
+    assert path("/staff/search.json?q=kerri@example.com") == "/staff/search.json?[search]"
+    assert path("/join/2026-12-18") == "/join/2026-12-18" and path("/me") == "/me"          # everything else as it was
+    install_log_redaction(); install_log_redaction()
+    assert sum(isinstance(x, RedactSecrets) for x in logging.getLogger("uvicorn.access").filters) == 1

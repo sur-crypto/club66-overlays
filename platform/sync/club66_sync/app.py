@@ -22,6 +22,7 @@ import collections
 import csv
 import hashlib
 import io
+import logging
 import os
 import re
 import secrets
@@ -215,6 +216,30 @@ def fmt_day_pt(dt: datetime) -> str:
     return dt.astimezone(PT).strftime("%A %-d %B")
 
 
+# One-time links carry their secret in the path, and uvicorn's access log writes every path to the journal. Keep
+# the route and drop the secret; staff search terms (names, emails) go too (privacy inventory, 20 Dec).
+_SECRET_IN_PATH = re.compile(r"^(/verify/|/session/|/join/interest/[a-z]+/[^/?#]+/|/s/(?:confirm|unsubscribe)/[^/?#]+/)[^/?#]+")
+_SEARCH_QUERY = re.compile(r"^(/staff/search\.json)\?.*$")
+
+
+class RedactSecrets(logging.Filter):
+    """For the "uvicorn.access" logger: its record args are (client, method, path with query, http version, status)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        a = record.args
+        if isinstance(a, tuple) and len(a) >= 3 and isinstance(a[2], str):
+            path = _SEARCH_QUERY.sub(r"\1?[search]", _SECRET_IN_PATH.sub(r"\1[token]", a[2]))
+            if path != a[2]:
+                record.args = (*a[:2], path, *a[3:])
+        return True
+
+
+def install_log_redaction() -> None:
+    lg = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, RedactSecrets) for f in lg.filters):
+        lg.addFilter(RedactSecrets())
+
+
 def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                secure_cookies: bool = True, signup_limit: tuple[int, int] = (8, 3600), storage=None,
                check_interval_s: float = 0, link_token: str | None = None, engine_host: str | None = None,
@@ -225,6 +250,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                reminder_interval_s: float = 0, staff_resources: tuple[tuple[str, str], ...] = (),
                director_emails: tuple[str, ...] = ()) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
+    install_log_redaction()
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["pt"] = fmt_pt
     env.filters["day_pt"] = fmt_day_pt
@@ -370,13 +396,17 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
 
     @app.get("/join/{slug}/share.jpg")
     def join_share(slug: str):
-        """Link preview for a signup link: the event's flyer once there is one, else a CLUB66 card with the date."""
+        """Link preview for a signup link: the event's flyer once there is one, else a CLUB66 card with the date.
+
+        The flyer only while the signup is open or the event is published: a flyer can be the lineup poster, with
+        confirmed artists' names, and must not be reachable from a guessable, date-like address before the event
+        is public (privacy inventory, 20 Dec). Otherwise the card shows what the signup page itself shows."""
         from .share_image import share_card
         with db() as c:
-            ev = c.execute("SELECT title, starts_at, flyer_share FROM event WHERE slug = %s", (slug,)).fetchone()
+            ev = event_by_slug(c, slug)
         if not ev:
             return Response(status_code=404)
-        if ev["flyer_share"]:
+        if ev["flyer_share"] and (open_for_signup(ev) or ev["publish_state"] == "published"):
             return Response(bytes(ev["flyer_share"]), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=600"})
         when = ev["starts_at"].astimezone(ZoneInfo("America/Los_Angeles")).strftime("%a %d.%m.%Y · %H:%M PT")
         return Response(share_card(ev["title"], "Artist signup", when), media_type="image/jpeg",
