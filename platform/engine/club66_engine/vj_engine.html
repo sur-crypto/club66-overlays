@@ -1,15 +1,109 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CLUB66 Visual Booth — Engine Staging</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101010;color:#ededed;font:14px Helvetica,Arial,sans-serif}main{max-width:1280px;margin:auto;padding:20px}header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #393939;padding-bottom:14px}h1{font-size:20px;font-weight:500;margin:0}h2{font-size:12px;letter-spacing:.08em;font-weight:500;margin:16px 0 10px}.note,small{color:#aaa}button,select,input{background:#202020;border:1px solid #555;color:#eee;font:inherit;border-radius:3px;padding:8px;min-height:40px}button{cursor:pointer}button:hover{background:#333}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #a8c9ff;outline-offset:2px}button.primary{background:#eee;color:#111}.danger{border-color:#ca6464;color:#f6a1a1}button:disabled{opacity:.5;cursor:default}.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}.view{border:1px solid #414141}.view img{display:block;width:100%;aspect-ratio:16/9;background:black}.tally{display:flex;justify-content:space-between;padding:9px 12px;font-size:12px}.pv{color:#9fd4af}.pg{color:#f8a0a0}.controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:12px 0}.controls label,.layer label{display:grid;gap:4px;color:#aaa;font-size:12px}.layer{display:grid;grid-template-columns:64px repeat(9,minmax(78px,1fr));align-items:end;gap:10px;border-bottom:1px solid #333;padding:12px 0}.layer input[type=range]{width:100%}.layer input[type=checkbox]{min-height:auto;width:18px;height:18px}.beat{display:flex;gap:5px}.beat span{width:12px;height:12px;border:1px solid #777;border-radius:50%}.beat span.on{background:#f2f2f2}#status{min-height:24px;color:#bcbcbc}#bpm{width:88px}@media(max-width:760px){main{padding:12px}.layer{grid-template-columns:repeat(2,minmax(0,1fr))}.views{grid-template-columns:1fr}.controls{align-items:stretch}}
+/* Visual Booth in the CLUB66 system (north-star review against Resolume / VDMX, 20 Dec): Master Control's tokens,
+   square controls, mono figures; red only for programme and danger, green for preview, amber for warnings.
+   Layout: monitors, transport (beat, tempo), launch (quantise, transition, Take scene), layers, scenes, and a rail
+   that keeps programme and safety actions apart and always in reach. Every id and all behaviour are unchanged. */
+:root{--bg:#050505;--panel:#0a0a0a;--panel-2:#111;--ink:#fff;--ink-2:rgba(255,255,255,.6);--ink-3:rgba(255,255,255,.48);--line:rgba(255,255,255,.1);--line-2:rgba(255,255,255,.18);
+--red:#e5484d;--red-fill:#c4262d;--green:#46a758;--amber:#e6a23c;--font:'Helvetica Neue','Inter',Helvetica,Arial,sans-serif;--mono:'JetBrains Mono','SF Mono',Menlo,monospace;--track:.06em}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+main{max-width:1440px;margin:auto;padding:0 24px 120px}
+.lbl,h2,.vlabel,label>span.cap,.layer label{font-size:12px;letter-spacing:var(--track);text-transform:uppercase;color:var(--ink-3);font-weight:400}
+h2{margin:26px 0 10px}
+.mono,#clock,#bpm,#queued,#barpos{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.note,small{color:var(--ink-3);font-size:12px}
+button,select,input{background:transparent;border:1px solid var(--line-2);color:var(--ink);font:inherit;font-size:12px;letter-spacing:var(--track);text-transform:uppercase;border-radius:0;padding:0 12px;min-height:40px}
+input[type=number],input:not([type]),input[type=text]{text-transform:none;letter-spacing:0;font-size:14px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button.primary{border-color:var(--ink);font-weight:500}
+button.danger{border-color:var(--red);color:#f2b8ba}
+button[aria-pressed=true]{background:var(--ink);color:#000;border-color:var(--ink)}
+select{appearance:none;-webkit-appearance:none;padding-right:28px;background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);background-position:calc(100% - 13px) 52%,calc(100% - 8px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+select option{background:#111}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;min-height:28px;border:0;padding:0;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--line-2)}input[type=range]::-moz-range-track{height:2px;background:var(--line-2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:22px;background:var(--ink);border:0;margin-top:-10px}input[type=range]::-moz-range-thumb{width:14px;height:22px;background:var(--ink);border:0;border-radius:0}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:22px;height:22px;min-height:22px;padding:0;border:1.5px solid var(--ink-2);display:inline-grid;place-content:center;cursor:pointer}
+input[type=checkbox]:checked{background:var(--ink);border-color:var(--ink)}input[type=checkbox]:checked::before{content:"";width:10px;height:5px;border-left:2px solid #000;border-bottom:2px solid #000;transform:rotate(-45deg);margin-top:-3px}
+/* top bar */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 0;background:rgba(5,5,5,.97);border-bottom:1px solid var(--line)}
+.brand{font-size:12px;letter-spacing:var(--track);text-transform:uppercase}.brand b{font-weight:500;margin-right:10px}
+.pill{display:inline-flex;align-items:center;height:26px;padding:0 10px;border:1px solid var(--line-2);font-size:12px;letter-spacing:var(--track);text-transform:uppercase;color:var(--ink-2);white-space:nowrap}
+.pill.stage{border-color:var(--amber);color:var(--amber)}.pill.air{background:var(--red-fill);border-color:var(--red-fill);color:#fff}.pill.warn{border-color:var(--amber);color:var(--amber)}
+.top .sp{flex:1}.top a{color:var(--ink-2);font-size:12px;letter-spacing:var(--track);text-transform:uppercase}
+/* monitors: preview and booth out large, programme small */
+.views{display:grid;grid-template-columns:1fr 1fr .62fr;gap:14px;margin-top:18px;align-items:start}
+.view{min-width:0}.vbar{display:flex;justify-content:space-between;gap:8px;height:28px;align-items:center}
+.vlabel{color:var(--ink)}.vbar .sub{font-size:12px;color:var(--ink-3)}
+.view img{display:block;width:100%;aspect-ratio:16/9;background:#000;border:2px solid var(--line-2)}
+.view.pvw .vlabel{color:var(--green)}.view.pvw img{border-color:rgba(70,167,88,.8)}
+.view.pgm.air .vlabel{color:#fff;background:var(--red-fill);padding:2px 8px}.view.pgm.air img{border-color:var(--red)}
+#credits{margin:6px 0 0;padding:0}
+/* transport */
+.transport{display:grid;grid-template-columns:auto 1fr;gap:10px 20px;align-items:center;margin-top:22px;padding:16px;border:1px solid var(--line);background:var(--panel)}
+.cells{display:grid;grid-template-columns:repeat(4,34px);gap:4px}.cells i{display:block;height:34px;border:1px solid var(--line-2)}
+.cells i.on{background:var(--ink);border-color:var(--ink)}.cells i.on:first-child{background:var(--red-fill);border-color:var(--red-fill)}
+#barpos{font-size:13px;color:var(--ink-2);margin-top:6px;letter-spacing:.04em}
+.tempo{display:flex;flex-wrap:wrap;gap:6px;align-items:end}
+.tempo label{display:grid;gap:4px}.tempo #bpm{width:96px;font-size:18px;min-height:44px}
+#tap{min-width:110px;min-height:44px;font-size:13px;border-color:var(--ink)}
+#early,#late{min-width:44px;padding:0 8px}
+.tinfo{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:12px;color:var(--ink-2)}
+#warning{color:var(--amber)}#smartinfo{color:var(--ink-2)}
+.beat{display:none}
+/* launch */
+.launch{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:end;margin-top:14px;padding:16px;border:1px solid var(--line);background:var(--panel)}
+.sg{display:grid;gap:6px}.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line-2)}
+.seg button{border:0;border-right:1px solid var(--line-2);min-width:44px;min-height:36px;padding:0 10px}.seg button:last-child{border-right:0}
+.seg button.on{background:var(--ink);color:#000}
+.launch .go{display:flex;gap:8px;align-items:center;margin-left:auto}
+#take{min-width:150px;min-height:48px;font-size:13px}
+#queued{font-size:13px;color:var(--amber);min-width:9ch}
+/* layers */
+#layers{display:grid;gap:8px}
+.layer{display:grid;grid-template-columns:70px repeat(4,minmax(0,1fr)) repeat(4,minmax(0,1fr)) 70px;gap:8px 12px;align-items:end;padding:12px;border:1px solid var(--line);background:var(--panel)}
+.layer strong{font-weight:400;font-family:var(--mono);font-size:13px;align-self:center}
+.layer label{display:grid;gap:6px}.layer select{width:100%}
+/* scenes */
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.controls label{display:grid;gap:6px}
+#status{min-height:20px;color:var(--ink-2);font-size:13px;font-family:var(--mono)}
+/* rail: programme and safety apart, always in reach */
+.rail{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;gap:28px;flex-wrap:wrap;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(5,5,5,.97);border-top:1px solid var(--line-2)}
+.grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.grp .lbl{margin-right:4px}
+.grp.safety{padding-left:28px;border-left:1px solid var(--line-2)}
+.rail button{min-height:44px}
+@media (max-width:1100px){.views{grid-template-columns:1fr 1fr}.view.pgm{grid-column:1/-1;max-width:420px}.layer{grid-template-columns:60px repeat(4,minmax(0,1fr))}.layer>label:nth-of-type(n+5){grid-column:span 1}}
+@media (max-width:640px){.top{position:static}main{padding:0 12px 140px}.views{grid-template-columns:1fr}.view.pgm{max-width:none}.transport{grid-template-columns:1fr}
+.layer{grid-template-columns:1fr 1fr}.layer strong{grid-column:1/-1}.launch .go{margin-left:0;width:100%}#take{flex:1}
+.rail{justify-content:stretch;gap:6px}.grp,.grp.safety{width:100%;padding-left:0;border-left:0}.grp button{flex:1;padding:0 6px}.grp .lbl{display:none}
+#allow:disabled,#reset:disabled{display:none}}   /* phone: second-press controls appear when they can act */
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
-<header><h1>CLUB66 / Visual Booth</h1><span class="note">ENGINE STAGING · APPROVED LOCAL CLIPS / SYNTHETIC · LOCAL RECORDING ONLY</span></header>
-<div class="views"><div class="view"><div class="tally"><span class="pv">PREVIEW</span><span>Layer composite</span></div><img id="pv" alt="Preview composite"></div><div class="view"><div class="tally"><span>COMMITTED BOOTH</span><span>Before routing</span></div><img id="cb" alt="Committed booth composite"><p id="credits" class="note" style="padding:0 12px" aria-live="polite"></p></div><div class="view"><div class="tally"><span class="pg">ENCODED PATH PREVIEW</span><span id="tally">Not on programme</span></div><img id="pg" alt="Encoded path preview (pre-delay)"></div></div>
-<div class="controls"><label>Quantization<select id="quant"><option value="0">Instant</option><option value="1">Next beat</option><option value="4">1 bar</option><option value="8">2 bars</option><option value="16">4 bars</option><option value="32">8 bars</option><option value="64">16 bars</option><option value="128">32 bars</option></select></label><label>Transition<select id="fade"><option value="0">Cut</option><option value="0.5">0.5 s dissolve</option><option value="1">1 s dissolve</option><option value="2">2 s dissolve</option><option value="4">4 s dissolve</option><option value="8">8 s dissolve</option></select></label><button class="primary" id="take">TAKE SCENE</button><button class="primary" id="route">TAKE BOOTH PICTURE</button><button id="slate">Cut to slate</button><button id="cancel">Cancel queued take</button><button class="danger" id="black">Booth black</button><button class="danger" id="kill">KILL BOOTH SOURCE</button><button id="allow" disabled>Allow booth again</button><button id="reset" disabled>Reset black</button><span id="queued" role="status"></span></div>
-<h2>TEMPO / LIVE ESTIMATE OR MANUAL GRID</h2><div class="controls"><label>BPM<input id="bpm" type="number" min="40" max="240" step=".1" value="120"></label><button id="smart" aria-pressed="false">Smart VJ</button><span id="smartinfo" role="status"></span><button id="auto">Live auto tempo</button><button id="tempo">Set manual BPM</button><button id="tap">Tap tempo</button><button id="downbeat">Mark downbeat</button><button id="early">− 10 ms</button><button id="late">+ 10 ms</button><div class="beat" id="beats" aria-label="Beat in bar"><span></span><span></span><span></span><span></span></div><span id="clock"></span><span id="warning" role="status"></span></div>
-<h2>CREATIVE LAYERS / BOTTOM TO TOP</h2><div id="layers"></div><p id="revision" class="note" role="status"></p><small>Edits affect candidate scene only. TAKE SCENE changes the committed booth composite; TAKE BOOTH PICTURE routes that composite through the existing engine picture selector without changing sound. Live estimate supports next beat only; use the manual grid and mark downbeat for bars. Not approved for public output. Emergency Stop remains in Master Control.</small>
-<h2>SCENES / SESSION ONLY</h2><div class="controls"><label>Scene name<input id="name" maxlength="40" placeholder="Scene name"></label><button id="save">Save preview</button><label>Saved scenes<select id="scenes"></select></label><button id="recall">Recall to preview</button></div><p id="status" role="status"></p><p><a href="/console" style="color:#ddd">Return to Master Control / emergency controls</a></p>
-</main><script>
+<header class="top"><div class="brand"><b>CLUB66</b>Visual booth</div><span class="pill stage">Staging · local recording only</span><span class="pill" id="airpill">Off programme</span><span class="pill" id="flashpill">Flash gate</span><span class="sp"></span><a href="/console">Master Control ↗</a></header>
+<div class="views">
+ <div class="view pvw"><div class="vbar"><span class="vlabel">Preview</span><span class="sub">Next scene</span></div><img id="pv" alt="Preview: the next scene"></div>
+ <div class="view out"><div class="vbar"><span class="vlabel">Booth out</span><span class="sub">The booth's picture, before routing</span></div><img id="cb" alt="Booth out: the committed scene"><p id="credits" class="note" aria-live="polite"></p></div>
+ <div class="view pgm"><div class="vbar"><span class="vlabel">Programme</span><span class="sub" id="tally">Not on programme</span></div><img id="pg" alt="Programme, before the safety delay"></div>
+</div>
+<section class="transport" aria-label="Tempo">
+ <div><div class="cells" id="beatcells" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div id="barpos">—</div><div class="beat" id="beats" aria-label="Beat in bar"><span></span><span></span><span></span><span></span></div></div>
+ <div class="tempo"><label><span class="lbl">BPM</span><input id="bpm" type="number" min="40" max="240" step=".1" value="120"></label><button id="tap">Tap</button><button id="tempo">Set BPM</button><button id="downbeat">Downbeat</button><button id="early" title="Grid 10 ms earlier">−10 ms</button><button id="late" title="Grid 10 ms later">+10 ms</button><button id="auto">Live auto tempo</button><button id="smart" aria-pressed="false">Smart VJ</button></div>
+ <div class="tinfo"><span id="clock"></span><span id="warning" role="status"></span><span id="smartinfo" role="status"></span></div>
+</section>
+<section class="launch" aria-label="Launch">
+ <div class="sg"><span class="lbl">Launch on</span><div class="seg" id="quant-seg" role="group" aria-label="Launch on"></div><select id="quant" hidden aria-hidden="true"><option value="0">Instant</option><option value="1">Next beat</option><option value="4">1 bar</option><option value="8">2 bars</option><option value="16">4 bars</option><option value="32">8 bars</option><option value="64">16 bars</option><option value="128">32 bars</option></select></div>
+ <div class="sg"><span class="lbl">Transition</span><div class="seg" id="fade-seg" role="group" aria-label="Transition"></div><select id="fade" hidden aria-hidden="true"><option value="0">Cut</option><option value="0.5">0.5 s dissolve</option><option value="1">1 s dissolve</option><option value="2">2 s dissolve</option><option value="4">4 s dissolve</option><option value="8">8 s dissolve</option></select></div>
+ <div class="go"><span id="queued" role="status"></span><button id="cancel">Cancel</button><button class="primary" id="take">Take scene</button></div>
+</section>
+<h2>Layers · bottom to top</h2><div id="layers"></div><p id="revision" class="note" role="status"></p>
+<h2>Scenes · this session</h2><div class="controls"><label><span class="lbl">Scene name</span><input id="name" maxlength="40" placeholder="Scene name"></label><button id="save">Save preview</button><label><span class="lbl">Saved scenes</span><select id="scenes"></select></label><button id="recall">Recall to preview</button></div>
+<p class="note">Edits change the preview only. Take scene puts the preview in Booth out; Send to programme puts Booth out on air through the engine's own picture switch, without changing sound. Live auto tempo gives the next beat only: use Set BPM and Downbeat for bars. Not approved for public output. Emergency Stop stays in Master Control.</p>
+<p id="status" role="status"></p>
+</main>
+<div class="rail"><div class="grp" role="group" aria-label="Programme"><span class="lbl">Programme</span><button id="route">Send to programme</button><button id="slate">Cut to slate</button></div><div class="grp safety" role="group" aria-label="Safety"><span class="lbl">Safety</span><button class="danger" id="black">Booth black</button><button class="danger" id="kill">Kill booth</button><button id="allow" disabled>Allow booth again</button><button id="reset" disabled>Reset black</button></div></div>
+<script>
 'use strict';
 const C66=__C66_BOOT__;
 let engine=null, armed=null, armedUntil=0, lastLatch='';
@@ -34,4 +128,37 @@ $('smart').onclick=()=>action('smart',{on:!(state.smart&&state.smart.on)});$('au
 async function poll(){if(!busy){try{show(await get())}catch(e){$('status').textContent=e.message}}setTimeout(poll,document.hidden?2000:300)}
 function images(){for(const [id,path] of [['pv','/vj/preview.jpg'],['cb','/vj/composite.jpg'],['pg','/preview.jpg']]){const img=$(id);function next(delay=200){setTimeout(()=>{if(document.hidden){next(1500);return}img.src=path+'?t='+Date.now()},delay)}img.onload=()=>next();img.onerror=()=>next(750);next()}}
 get().then(s=>{show(s,true);poll();images()}).catch(e=>{$('status').textContent=e.message});
+</script>
+<script>
+// Booth presentation (design pass, 20 Dec): reads the same state the booth script keeps (state, engine) and the same
+// controls; sends nothing of its own. One-tap quantise and transition (the selects stay the source of truth), a beat
+// display that moves between polls, and the programme and flash-gate indicators.
+(()=>{
+const $=id=>document.getElementById(id);
+function segFor(selId,segId,short){const sel=$(selId),seg=$(segId);
+  for(const o of sel.options){const b=document.createElement('button');b.type='button';b.textContent=short(o.textContent,o.value);b.title=o.textContent;b.dataset.v=o.value;
+    b.onclick=()=>{sel.value=o.value;sel.dispatchEvent(new Event('change'));mark()};seg.append(b)}
+  const mark=()=>{for(const b of seg.children){const on=b.dataset.v===sel.value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}};mark()}
+segFor('quant','quant-seg',(t,v)=>v==='0'?'Now':v==='1'?'Beat':t);
+segFor('fade','fade-seg',(t,v)=>v==='0'?'Cut':String(Number(v))+' s');
+let lastBeat=null,lastAt=0;
+function frame(now){
+  const s=state, cells=[...$('beatcells').children];
+  if(s&&s.clock){const c=s.clock;
+    if(s.auto_tempo){const lb=s.live_beat||{};cells.forEach((e,i)=>e.classList.toggle('on',!!lb.locked&&i===0&&(lb.phase||0)<.35));
+      $('barpos').textContent=lb.locked?'Live · '+Math.round((lb.confidence||0)*100)+'%':'Live · listening'}
+    else if(c.bpm){if(c.beat!==lastBeat){lastBeat=c.beat;lastAt=now}
+      const ms=60000/c.bpm, ahead=Math.floor((now-lastAt)/ms), beat=((c.beat-1+ahead)%4+4)%4;
+      cells.forEach((e,i)=>e.classList.toggle('on',i===beat));
+      $('barpos').textContent='BAR '+String(c.bar??'—').padStart(2,'0')+' · '+(beat+1)+'/4'}
+    else{cells.forEach(e=>e.classList.remove('on'));$('barpos').textContent='No tempo'}}
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+setInterval(()=>{const t=$('tally').textContent, on=t==='BOOTH ON PROGRAMME';
+  document.querySelector('.view.pgm').classList.toggle('air',on);
+  const ap=$('airpill');ap.textContent=on?'On programme':t==='BOOTH KILLED'?'Booth killed':t==='OUTPUT STOPPED'?'Output stopped':t==='RENDER FAULT'?'Render fault':'Off programme';
+  ap.className='pill'+(on?' air':/KILLED|STOPPED|FAULT/.test(t)?' warn':'');
+  const fg=state&&state.flash_gate, fp=$('flashpill');
+  if(fg){fp.textContent='Flash '+fg.worst_per_s+'/s · limit 3';fp.className='pill'+(fg.worst_per_s>=2?' warn':'')}},250);
+})();
 </script></body></html>
