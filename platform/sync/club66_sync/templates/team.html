@@ -11,7 +11,18 @@
   .team td.c { text-align:center; } .team td input[type=text] { min-width:160px; }
   .team .choice-sm { display:inline-grid; place-items:center; min-width:44px; min-height:44px; cursor:pointer; }
   .team tr.gone { opacity:.6; }
-  @media (max-width:860px) { .team { display:block; overflow-x:auto; } }
+  /* Narrow screens and 200% zoom: one block per person, each role a labelled checkbox (it scrolled sideways). */
+  .rl { display:none; }
+  @media (max-width:860px) {
+    .team thead { display:none; }
+    .team, .team tbody, .team tr, .team th, .team td { display:block; }
+    .team tr { padding:12px 0; border-bottom:1px solid var(--line); }
+    .team th, .team td { border:0; padding:4px 0; }
+    .team td.c { display:inline-block; margin-right:14px; text-align:left; }
+    .team td.c .choice-sm { display:inline-flex; gap:8px; align-items:center; justify-content:flex-start; min-width:0; }
+    .rl { display:inline; font-size:13px; color:var(--ink-2); }
+    .team td input[type=text] { min-width:0; width:100%; }
+  }
 </style>
 {% endblock %}
 {% block body %}
@@ -37,7 +48,7 @@ Who is on staff at all is set on the server (sign-in allowlist).</p>
         <input type="text" id="n-{{ loop.index }}" name="{{ p.email }}:name" value="{{ p.name }}" maxlength="80"{{ ' disabled' if not can }}></td>
       {% for k, label in roles %}
       <td class="c"><label class="choice-sm"><input class="r" type="checkbox" name="{{ p.email }}:{{ k }}" value="1"{{ ' checked' if k in p.roles }}{{ ' disabled' if not can }}>
-        <span class="sr">{{ label }} for {{ p.email }}</span></label></td>
+        <span class="rl" aria-hidden="true">{{ label }}</span><span class="sr">{{ label }} for {{ p.email }}</span></label></td>
       {% endfor %}
     </tr>
     {% endfor %}
