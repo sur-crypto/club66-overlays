@@ -66,7 +66,8 @@ new-tab mark, honest audio-only wording, no autoplay under reduced motion.
 3. Owner and status fields on Tracker and Signups save by reloading the page (focus is lost; WCAG 3.2.2 risk).
 4. Event Studio is still one long page with separate saves (now with a section bar and an unsaved-changes guard).
 5. Two places edit the running order (Signups and Programme) and two make the next show (Event Studio and Programme).
-6. Tracker and Event Studio are very long on phones.
+6. ~~Tracker and Event Studio are very long on phones.~~ Done in round 2 (Tracker 3,740 → 1,611 px, Event Studio
+   6,288 → 984 px at 390 px wide).
 7. Audit captures are resting states: no form errors, saved notices, upload in progress, connected or on-air green
    room, More menu or Find palette.
 8. Brand tokens: the warm off-white ink in `base.html` is overridden by pure white; one should go (Director's call).
@@ -125,6 +126,24 @@ new-tab mark, honest audio-only wording, no autoplay under reduced motion.
 
 Database: `db/025_auto_cues.sql` (event.auto_cues, event_registration.cue_by), with its rollback; `migrate.sh` lists it.
 
+### Round 2: review and audit
+
+The round-2 independent review (a new reviewer; screenshots and code only) scored the **artist portal 73.5** and
+**staff pages 59**. Its findings, all fixed in 425c08b and after:
+
+| Finding | Fix |
+|---|---|
+| Show night went stale: automatic cues, On now / Next and cue buttons only changed on reload | Its live part (clock strip, cue switch, both rundowns) refetches from the server every 5 s, not while someone is using it; "Updated N s ago", with a warning after 20 s without an update |
+| Staff pages still asked people to do what the system now does | Signup detail waits for the artist's own test, with "Remind them" (emails the artist once a day at most, logged; a repeat or a failed send says so); test and soundcheck overrides are quiet links; the Tracker milestone says artists test themselves; Today lists missing soundchecks only from two days out |
+| The Files page's chooser could not be reached by keyboard (WCAG 2.1.1) | A real button opens the chooser; why it is not ready yet is shown as text, not a tooltip |
+| VJs were asked for a "soundcheck" | "Picture check" for VJs everywhere |
+| Small wording and layout faults | Show night's override links no longer leave a dangling "·"; the green room says the settings are "above"; /join's big date says Pacific; Signups' queue strip wraps on a phone so every queue shows; Emergency names sources in words; Partners explains approvals without contradicting Today |
+| The audit report's table was older than its screenshots | One whole run published (report, data and screenshots together) |
+
+Full audit after the fixes (66 captures, one run): axe 0 · text under 12 px 3 (Event Studio's miniature on-air
+preview) · targets under 24 px 0 · focus not shown 0 · console errors 0 · no sideways scroll or 200% reflow failure ·
+worst layout shift 0.023 (Master Control on a phone; Event Studio 0.011, was 0.358). Portal tests: 122 pass.
+
 ### Round 2: the Director's approval before release
 
 1. **Automatic cues on by default** for every show (switchable per show on Show night).
@@ -133,3 +152,5 @@ Database: `db/025_auto_cues.sql` (event.auto_cues, event_registration.cue_by), w
 3. **Inputs given automatically** on confirmation (staff can change them).
 4. **The signup's new look** (tiles, live or recorded first).
 5. **The database change** (`025_auto_cues.sql`) runs with the portal deployment.
+6. **The "Remind them" email** to an artist who has not run their test ("Run your CLUB66 connection test"); staff send it,
+   at most once a day per artist.

@@ -449,15 +449,22 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                           "Open your green room for the OBS settings, then start streaming: you'll see what we receive."],
                          ("Open your green room", f"{h.base_url}/login"), rid)
             elif kind == "remind" and reg["email"]:
-                h.notify(c, f"test-remind:{rid}:{int(time.time() // 86400)}", "test_remind", reg["email"],
-                         f"Run your CLUB66 connection test", "Your connection test",
+                key = f"test-remind:{rid}:{int(time.time() // 86400)}"
+                if c.execute("SELECT 1 FROM notification WHERE dedupe_key = %s AND status = 'sent'", (key,)).fetchone():
+                    kind, done = "", "Already reminded today: one reminder a day"
+            if kind == "remind" and reg["email"]:
+                sent = h.notify(c, key, "test_remind", reg["email"],
+                         "Run your CLUB66 connection test", "Your connection test",
                          [f"{reg['stage_name']}, your connection test for {reg['title']} takes a few minutes.",
                           "Open your green room, set up OBS with the steps there and start your test: your "
                           + ("picture check" if reg["format"] == "vj_live" else "soundcheck") + " passes by itself."],
                          ("Open your green room", f"{h.base_url}/login"), rid)
-                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,'reminded them to run their connection test')",
-                          (v["email"], f"registration:{rid}"))
-                done = "Reminder sent"
+                if sent:
+                    c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,'reminded them to run their connection test')",
+                              (v["email"], f"registration:{rid}"))
+                failed = not sent and c.execute("SELECT 1 FROM notification WHERE dedupe_key = %s AND status = 'failed'", (key,)).fetchone()
+                done = ("Reminder sent" if sent else "Reminder not sent: the email failed (see Email under Overview)" if failed
+                        else "Reminder not sent: they haven't confirmed their email address yet")
             elif kind == "test_end":
                 c.execute("UPDATE event_registration SET test_until = NULL WHERE id = %s", (rid,))
             elif kind == "soundcheck":

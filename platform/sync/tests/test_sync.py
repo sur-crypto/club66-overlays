@@ -2844,6 +2844,9 @@ def test_staff_remind_an_artist_and_vjs_get_a_picture_check(lenv):
     assert "Reminder%20sent" in r.headers["location"]
     assert len(mails(outbox, "kerri@example.com", "Run your CLUB66 connection test")) == 1
     assert "reminded them to run their connection test" in [x["what"] for x in rows(pg, "SELECT what FROM staff_activity WHERE subject=%s", f"registration:{rid}")]
+    again = s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "remind"}, follow_redirects=False)
+    assert "Already%20reminded%20today" in again.headers["location"]
+    assert len(mails(outbox, "kerri@example.com", "Run your CLUB66 connection test")) == 1
     rows(pg, "UPDATE event_registration SET format='vj_live', ingest_input='live/vj-a' WHERE id=%s RETURNING 1", rid)
     room = client.get(f"/me/registrations/{rid}/live").text
     assert "picture check passes by itself" in room and "soundcheck passes by itself" not in room
