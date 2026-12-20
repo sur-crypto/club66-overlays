@@ -41,6 +41,14 @@ def inputs_for(fmt: str) -> list[str]:
     """The inputs a contributor may be given: VJs only the picture-only VJ inputs, musicians only theirs."""
     return [i for i in INPUTS if (i in VJ_INPUTS) == (fmt == "vj_live")]
 TEST_WINDOW = timedelta(hours=2)
+# The system passes a soundcheck after this long of steady signal (Director, 20 Dec: "can't a lot of this be system
+# automated rather than person"): picture where the format sends one, sound where it sends sound, peaks between
+# SOUND_FLOOR_DB and SOUND_CEIL_DB. Staff can still set or undo it.
+SOUNDCHECK_HOLD_S = 60
+SOUND_FLOOR_DB, SOUND_CEIL_DB = -40.0, -1.0
+SELF_TESTS_PER_DAY = 3
+NEEDS_PICTURE = {"live_av_set", "vj_live"}
+NEEDS_SOUND = {"live_av_set", "live_audio_set"}
 BEFORE_SLOT, AFTER_SLOT = timedelta(hours=2), timedelta(minutes=30)
 CUES = {  # name: (artist-facing text, needs acknowledgement)
     "connect": ("Please connect now.", False),
@@ -89,7 +97,7 @@ def windows(reg, now: datetime) -> list[tuple[datetime, datetime, str]]:
 
 def add_live_routes(app, h: SimpleNamespace) -> None:
     """h: db, render, csrf_ok, viewer, staff_viewer, notify, base_url, staff, link_token, engine_host, passphrase."""
-    state = {"telemetry": None, "at": 0.0}
+    state = {"telemetry": None, "at": 0.0, "good_since": {}}
     app.state.live = state
 
     def code_for(reg) -> str | None:
@@ -119,6 +127,54 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          "AND cardinality(r.genres) > 0").fetchall()
         return {" ".join(r["stage_name"].lower().split()): {"genres": r["genres"]} for r in rows}
 
+    def conflict(c, reg, sid: str, start: datetime, end: datetime):
+        """When another artist's window on input `sid` overlaps [start, end), the end of that window; else None."""
+        now = datetime.now(timezone.utc)
+        ends = [w[1] for o in live_regs(c) if o["ingest_input"] == sid and o["id"] != reg["id"]
+                for w in windows(o, now) if w[0] < end and start < w[1]]
+        return max(ends) if ends else None
+
+    def assign_input(c, reg, start: datetime | None = None, end: datetime | None = None) -> str | None:
+        """Give a live artist the first input of their kind that no one else needs while theirs is in use (their show
+        window, and [start, end) if given): back-to-back live sets end up on different inputs. None when all are taken."""
+        now = datetime.now(timezone.utc)
+        spans = [(w[0], w[1]) for w in windows({**reg, "ingest_input": "x", "test_until": None}, now)] + ([(start, end)] if start else [])
+        for sid in inputs_for(reg["format"]):
+            if all(conflict(c, reg, sid, a, b) is None for a, b in spans):
+                c.execute("UPDATE event_registration SET ingest_input = %s WHERE id = %s", (sid, reg["id"]))
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES ('system', %s, %s)",
+                          (f"registration:{reg['id']}", f"input {INPUT_LABEL.get(sid, sid)} given automatically"))
+                return sid
+        return None
+    app.state.assign_input = assign_input
+
+    def soundcheck_watch(c) -> None:
+        """Pass a soundcheck by itself after SOUNDCHECK_HOLD_S of steady signal at a healthy level."""
+        now = time.time()
+        seen = set()
+        for reg in live_regs(c):
+            rid = str(reg["id"])
+            if reg["soundcheck"] == "passed":
+                continue
+            ls = live_status(reg)
+            lv = max(ls.get("level_db") or [-99.0]) if ls.get("level_db") else None
+            ok = bool(ls.get("connected") and (reg["format"] not in NEEDS_PICTURE or ls.get("video"))
+                      and (reg["format"] not in NEEDS_SOUND or (ls.get("audio_ok") and lv is not None and SOUND_FLOOR_DB <= lv <= SOUND_CEIL_DB)))
+            if not ok:
+                continue
+            seen.add(rid)
+            since = state["good_since"].setdefault(rid, now)
+            if now - since >= SOUNDCHECK_HOLD_S:
+                c.execute("UPDATE event_registration SET soundcheck = 'passed' WHERE id = %s AND soundcheck <> 'passed'", (reg["id"],))
+                what = "soundcheck passed by the system: " + ", ".join(
+                    x for x in (("picture " + f"{ls['video']['width']}×{ls['video']['height']}") if ls.get("video") else "",
+                                (f"sound peaking {lv:.0f} dB") if lv is not None and reg["format"] in NEEDS_SOUND else "") if x)
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES ('system', %s, %s)", (f"registration:{rid}", what))
+                state["good_since"].pop(rid, None)
+        for rid in list(state["good_since"]):
+            if rid not in seen:
+                state["good_since"].pop(rid, None)
+
     def fresh_telemetry():
         t = state["telemetry"]
         return t if t and time.time() - state["at"] < TELEMETRY_FRESH_S else None
@@ -129,7 +185,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         wins = windows(reg, now)
         active = [w for w in wins if w[0] <= now < w[1]]
         t = fresh_telemetry()
-        out = {"engine": bool(t), "window": active[0][2] if active else None,
+        since = state["good_since"].get(str(reg["id"]))
+        out = {"engine": bool(t), "window": active[0][2] if active else None, "soundcheck": reg.get("soundcheck"),
+               "checking_s": int(time.time() - since) if since else 0, "hold_s": SOUNDCHECK_HOLD_S,
                "opens_at": min((w[0] for w in wins if w[0] > now), default=None),
                "cue": None, "on_air": False, "receiving": False}
         if reg["cue"]:
@@ -161,6 +219,10 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             return JSONResponse({"error": "bad request"}, 400)
         state["telemetry"], state["at"] = body, time.time()
         with h.db() as c:
+            try:
+                soundcheck_watch(c)
+            except Exception as e:                    # never let it stop the engine's report
+                print(f"soundcheck watch: {e}", flush=True)
             for a in body.get("alerts") or []:          # engine alerts reach staff once each (spec 07)
                 if a.get("level") == "critical" or time.time() - float(a.get("since", time.time())) > 60:
                     for s_ in sorted(h.staff):
@@ -209,7 +271,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          (rid, v["email"], list(LIVE_FORMATS))).fetchone()
 
     @app.get("/me/registrations/{rid}/live")
-    def green_room(request: Request, rid: str, saved: str = ""):
+    def green_room(request: Request, rid: str, saved: str = "", test: str = "", until: str = ""):
         with h.db() as c:
             reg = own_live(c, request, rid)
             slots = c.execute("SELECT lane, starts_at, ends_at FROM programme_slot WHERE registration_id = %s "
@@ -221,7 +283,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                   f"&pbkeylen=16&latency=200000") if code and h.engine_host and h.passphrase else None
         now_ = datetime.now(timezone.utc)
         opens = min((w[0] for w in windows(reg, now_) if w[0] > now_), default=None)
+        busy_until = datetime.fromtimestamp(int(until), timezone.utc) if until.isdigit() else None
         return h.render(request, "live.html", reg=reg, server=server, live=live_status(reg), slots=slots, opens=opens,
+                        test_flag=test, busy_until=busy_until, can_self_test=reg["status"] == "confirmed" or bool(reg["ingest_input"]),
                         vj=reg["format"] == "vj_live",
                         input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions",
                         now=datetime.now(timezone.utc))
@@ -243,6 +307,35 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             if reg:
                 c.execute("UPDATE event_registration SET cue_ack_at = now() WHERE id = %s AND cue IS NOT NULL", (rid,))
         return JSONResponse({"ok": bool(reg)})
+
+    @app.post("/me/registrations/{rid}/live/test-start")
+    def self_test(request: Request, rid: str, csrf: str = Form("")):
+        """The artist opens their own two-hour connection test, when their input is free (no staff needed)."""
+        if not h.csrf_ok(request, csrf):
+            return RedirectResponse(f"/me/registrations/{rid}/live", status_code=303)
+        now = datetime.now(timezone.utc)
+        end = now + TEST_WINDOW
+        with h.db() as c:
+            reg = own_live(c, request, rid)
+            if not reg or reg["status"] not in ("registered", "confirmed"):
+                return RedirectResponse("/me", status_code=303)
+            started = c.execute("SELECT count(*) AS n FROM staff_activity WHERE subject = %s AND what = 'artist started a connection test' "
+                                "AND at > now() - interval '1 day'", (f"registration:{rid}",)).fetchone()["n"]
+            if started >= SELF_TESTS_PER_DAY:
+                return RedirectResponse(f"/me/registrations/{rid}/live?test=limit", status_code=303)
+            sid = reg["ingest_input"]
+            if sid:
+                busy = conflict(c, reg, sid, now, end)
+                if busy:
+                    free = assign_input(c, reg, now, end) if reg["status"] == "confirmed" and not reg["staff_coordinated"] else None
+                    if not free:
+                        return RedirectResponse(f"/me/registrations/{rid}/live?test=busy&until={int(busy.timestamp())}", status_code=303)
+            elif reg["status"] != "confirmed" or not assign_input(c, reg, now, end):
+                return RedirectResponse(f"/me/registrations/{rid}/live?test=busy", status_code=303)
+            c.execute("UPDATE event_registration SET test_until = %s WHERE id = %s", (end, rid))
+            c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,'artist started a connection test')",
+                      (reg["email"], f"registration:{rid}"))
+        return RedirectResponse(f"/me/registrations/{rid}/live?test=started", status_code=303)
 
     @app.post("/me/registrations/{rid}/live/test-request")
     def request_test(request: Request, rid: str, csrf: str = Form("")):

@@ -233,12 +233,9 @@ def next_step(r, sb: dict) -> dict:
             now = datetime.now(timezone.utc)
             if r.get("test_until") and r["test_until"] > now:
                 return {"text": "Your connection test is open now: start streaming from OBS.", "href": f"{own}/live", "label": "Open the green room"}
-            if r.get("test_requested_at"):
-                return {"text": f"You asked for a connection test on {fmt_day_pt(r['test_requested_at'])}. We'll email you when "
-                                "it opens; meanwhile set up OBS with the settings in your green room.", "href": f"{own}/live",
-                        "label": "Open the green room"}
-            return {"text": "Set up your stream and ask for a connection test.", "href": f"{own}/live", "label": "Open the green room"}
-        return {"text": "Connection test passed. On the night, connect from the green room when it opens.",
+            return {"text": "Set up OBS and run your connection test: it takes a few minutes, and your soundcheck passes by itself.",
+                    "href": f"{own}/live", "label": "Open the green room"}
+        return {"text": "Soundcheck passed. On the night, connect from the green room when it opens.",
                 "href": f"{own}/live", "label": "Open the green room"}
     return {"text": "You're confirmed."}
 
@@ -265,13 +262,11 @@ def checklist(r, sb: dict, now: datetime) -> list[tuple[bool, str, str]]:
     if r["format"] in LIVE_FORMATS:
         out.append((bool(r.get("ingest_input")), "Connection details", "in your green room" if r.get("ingest_input") else "we'll send them before the show"))
         if r.get("soundcheck") == "passed":
-            out.append((True, "Connection test", "passed"))
+            out.append((True, "Soundcheck", "passed"))
         elif r.get("test_until") and r["test_until"] > now:
-            out.append((False, "Connection test", f"open now, until {r['test_until'].astimezone(PT).strftime('%-I:%M %p')} Pacific"))
-        elif r.get("test_requested_at"):
-            out.append((False, "Connection test", f"asked for on {fmt_day_pt(r['test_requested_at'])}; we'll email you when it opens"))
+            out.append((False, "Soundcheck", f"test open until {r['test_until'].astimezone(PT).strftime('%-I:%M %p')} Pacific: stream to pass"))
         else:
-            out.append((False, "Connection test", "not asked for yet"))
+            out.append((False, "Soundcheck", "start a test in your green room"))
         if r.get("live_permissions_at"):
             out.append((True, "Recording after the show", "keep and publish" if r.get("live_publish_ok") else
                         "keep, don't publish" if r.get("live_archive_ok") else "don't keep"))

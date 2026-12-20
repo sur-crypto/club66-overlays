@@ -15,7 +15,10 @@
   .cue.air { border-color:var(--red); background:rgba(229,72,77,.12); }
   .cue-text { font-size:18px; letter-spacing:.04em; }
   .copy { display:flex; gap:8px; } .copy input { font-family:monospace; font-size:12px; }
-  .test { margin:22px 0 8px; } .test .notice { margin:0 0 10px; } .gr .v .local { text-align:right; }
+  .test { margin:22px 0 8px; } .test .notice { margin:0 0 10px; }
+  .sc-ok { color:var(--green); margin:0 0 10px; }
+  .test .help { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .linkbtn { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:14px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:inherit; } .gr .v .local { text-align:right; }
 </style>
 {% endblock %}
 {% block body %}
@@ -35,7 +38,7 @@
 {# Before the window opens the page leads with when it opens and what to do; the status panel, all "waiting", comes
    back the moment the window opens or they connect (re-score 4, 20 Dec). #}
 {% set closed = server and not (live.window or live.connected) %}
-{% if server %}<p class="gr-closed" id="gr-closed"{% if not closed %} hidden{% endif %}>Your connection {{ ('opens ' ~ (opens | pt)) if opens else 'is not open yet' }}. Until then: ask for a test and set up OBS below.{% if opens %}<span class="local" data-utc="{{ opens | iso }}"></span>{% endif %}</p>{% endif %}
+{% if server %}<p class="gr-closed" id="gr-closed"{% if not closed %} hidden{% endif %}>Your connection {{ ('opens ' ~ (opens | pt)) if opens else 'is not open yet' }}. Until then: set up OBS and run a connection test below.{% if opens %}<span class="local" data-utc="{{ opens | iso }}"></span>{% endif %}</p>{% endif %}
 <div class="card gr" id="grcard"{% if closed %} hidden{% endif %}>
   <div class="row"><span class="label">Connection</span><span class="v" id="conn">—</span></div>
   <div class="row"><span class="label">Picture</span><span class="v" id="pic">—</span></div>
@@ -44,29 +47,33 @@
   <div class="meter" id="meter" role="img" aria-label="Your sound level" hidden><i id="lvl"></i></div>
   <div class="mcap small" id="mcap" hidden>Your level. Keep it out of the red.</div>{% endif %}
   <div class="row"><span class="label">Link</span><span class="v" id="link">—</span></div>
+  <div class="row"><span class="label">Soundcheck</span><span class="v" id="sc">{{ 'Passed' if reg.soundcheck == 'passed' else '—' }}</span></div>
   <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
 </div>
 
-{% if server %}
-{# Up front and primary: a test is the one thing to do before the show (artist re-score, 20 Dec). The page used to say
-   nothing after the request; it now reads the request and the window from the record, so a reload still tells. #}
+{% if server or can_self_test %}
+{# Self-serve (Director, 20 Dec: "can't a lot of this be system automated rather than person"): the artist opens their
+   own two-hour test when their input is free, and the soundcheck passes by itself after a minute of steady signal.
+   Staff help stays one tap away. #}
 <section class="test" aria-labelledby="test-h">
   <h2 id="test-h">Connection test</h2>
+  {% if test_flag == 'busy' %}<div class="notice" role="status" style="border-color:var(--amber)">Your input is in use by another artist{% if busy_until %} until {{ busy_until | pt_time }} Pacific{% endif %}. Start your test after that, or ask us for help below.</div>{% endif %}
+  {% if test_flag == 'limit' %}<div class="notice" role="status">That's three tests today. Ask us below if you need another.</div>{% endif %}
+  {% if reg.soundcheck == 'passed' %}<p class="sc-ok">✓ Soundcheck passed. You're set for the night; test again any time.</p>{% endif %}
   {% if reg.test_until and reg.test_until > now %}
-    <div class="notice" role="status">Your test is open until {{ reg.test_until | pt_time }} Pacific<span class="local" data-utc="{{ reg.test_until | iso }}"></span>. Start streaming from OBS with the settings below: the panel above shows what we receive.</div>
-  {% elif reg.test_requested_at %}
-    <div class="notice" role="status">You asked for a test on {{ reg.test_requested_at | day_pt }}. We'll email you when a staff member opens your test; it stays open for two hours.</div>
-    <form method="post" action="/me/registrations/{{ reg.id }}/live/test-request">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn ghost sm" type="submit">Ask again</button>
-    </form>
+    <div class="notice" role="status">Your test is open until {{ reg.test_until | pt_time }} Pacific<span class="local" data-utc="{{ reg.test_until | iso }}"></span>. Start streaming from OBS with the settings below{% if reg.soundcheck != 'passed' %}: your soundcheck passes by itself after a minute of steady {{ 'picture' if vj else ('picture and sound' if reg.format == 'live_av_set' else 'sound') }}{% endif %}.</div>
   {% else %}
-    <p class="small">A staff member opens a two-hour window for you: you stream from OBS and see here what we receive. Best a few days before the show.</p>
-    <form method="post" action="/me/registrations/{{ reg.id }}/live/test-request">
+    <p class="small">Opens a two-hour window now: stream from OBS with the settings below and see here what we receive. {% if reg.soundcheck != 'passed' %}Your soundcheck passes by itself after a minute of steady {{ 'picture' if vj else ('picture and sound' if reg.format == 'live_av_set' else 'sound') }}.{% endif %}</p>
+    <form method="post" action="/me/registrations/{{ reg.id }}/live/test-start">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn primary" type="submit">Ask for a connection test</button>
+      <button class="btn {{ 'ghost' if reg.soundcheck == 'passed' else 'primary' }}" type="submit">{{ 'Test again' if reg.soundcheck == 'passed' else 'Start a connection test' }}</button>
     </form>
   {% endif %}
+  <form class="help" method="post" action="/me/registrations/{{ reg.id }}/live/test-request">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <span class="small">{% if reg.test_requested_at %}You asked us for help on {{ reg.test_requested_at | day_pt }}; we'll be in touch.{% else %}Stuck?{% endif %}</span>
+    <button class="linkbtn" type="submit">{{ 'Ask again' if reg.test_requested_at else 'Ask us for help' }}</button>
+  </form>
 </section>
 {% endif %}
 
@@ -147,6 +154,8 @@
     m.style.width = lv == null ? '0' : Math.max(0, Math.min(100, (lv + 60) / 60 * 100)) + '%';
     }
     set('link', s.srt && s.srt.rtt_ms != null ? `${Math.round(s.srt.rtt_ms)} ms round trip${s.srt.lost ? ' · ' + s.srt.lost + ' packets lost' : ''}` : 'Not connected', '');
+    set('sc', s.soundcheck === 'passed' ? 'Passed' : (s.checking_s > 0 ? `Listening: ${Math.min(s.checking_s, s.hold_s)} of ${s.hold_s} s` : (s.connected ? 'Waiting for steady signal' : (s.window ? 'Starts when we receive you' : '—'))),
+        s.soundcheck === 'passed' ? 'ok' : (s.checking_s > 0 ? 'warn' : ''));
     set('air', s.on_air ? 'ON AIR' : 'Not on air', s.on_air ? 'bad' : '');
     const cue = $('cue');
     if (s.cue) {

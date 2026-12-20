@@ -812,13 +812,13 @@ def test_connection_test_window_cues_and_acknowledgement(lenv):
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
     assert telemetry(client, {}).json()["grants"] == {}                 # registered, no slot, no test: closed
     page = client.get(f"/me/registrations/{rid}/live").text
-    assert "Ask for a connection test" in page
+    assert "Start a connection test" in page and "Ask us for help" in page
     # Window closed: one line says so first, and the all-"waiting" status panel is held back until it opens.
     assert 'id="gr-closed">' in page and 'id="grcard" hidden' in page
     client.post(f"/me/registrations/{rid}/live/test-request", data={"csrf": csrf(client, "/me")})
     assert len(mails(outbox, STAFF, "Connection test requested")) == 1
     page = client.get(f"/me/registrations/{rid}/live").text           # the page says the request went through, after a reload too
-    assert "You asked for a test on" in page and "Ask again" in page and "Ask for a connection test" not in page
+    assert "You asked us for help on" in page and "Ask again" in page
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert len(mails(outbox, "kerri@example.com", "connection test is open")) == 1
     page = client.get(f"/me/registrations/{rid}/live").text
@@ -2582,12 +2582,10 @@ def test_artist_home_shows_where_they_are(lenv):
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now()+interval '2 days' WHERE id=%s RETURNING id", rid)
     check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
     page = check()
-    assert "Connection details" in page and "in your green room" in page and "not asked for yet" in page
+    assert "Connection details" in page and "in your green room" in page and "start a test in your green room" in page
     assert "not answered (optional)" in page
-    client.post(f"/me/registrations/{rid}/live/test-request", data={"csrf": csrf(client, "/me")})
-    assert "asked for on" in check() and "You asked for a connection test on" in client.get("/me").text   # and the next step says so
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
-    assert "open now, until" in check()
+    assert "test open until" in check() and "open now" in client.get("/me").text
     client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": csrf(client, "/me"), "archive": "1"})
     assert "keep, don&#39;t publish" in check() or "keep, don't publish" in check()
     # Not confirmed: no checklist, just the next step.
@@ -2719,3 +2717,59 @@ def test_recording_sentence_follows_the_archive_setting(lenv):
     client.app.state.templates.globals["archive_programme_days"] = 30                   # the Director's rule switched on
     page = client.get(f"/me/registrations/{rid}/live").text
     assert "the private recording of the whole show is deleted within 30 days" in page and "is kept" not in page
+
+
+
+def test_artists_run_their_own_test_and_inputs_are_not_shared(lenv):
+    """Self-serve audio check (Director, 20 Dec): no staff needed, never on an input someone else is using."""
+    client, outbox, pg = lenv
+    other = TestClient(client.app); other.app.state.pg = pg                         # a second artist, signed in separately
+    b = verified(other, outbox, fmt="live_audio_set", email="other@example.com")
+    a = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    for rid in (a, b):
+        s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})   # both on B
+    r = client.post(f"/me/registrations/{a}/live/test-start", data={"csrf": csrf(client, "/me")}, follow_redirects=False)
+    assert r.headers["location"].endswith("test=started")
+    assert len(telemetry(client, {}).json()["grants"]["live/artist-b"]) == 1
+    assert "artist started a connection test" in [x["what"] for x in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s", f"registration:{a}")]
+    r = other.post(f"/me/registrations/{b}/live/test-start", data={"csrf": csrf(other, "/me")}, follow_redirects=False)
+    assert "test=busy&until=" in r.headers["location"]                              # B is in use: refused, says until when
+    assert "in use by another artist until" in other.get(r.headers["location"]).text
+    for _ in range(2):
+        client.post(f"/me/registrations/{a}/live/test-start", data={"csrf": csrf(client, "/me")})
+    r = client.post(f"/me/registrations/{a}/live/test-start", data={"csrf": csrf(client, "/me")}, follow_redirects=False)
+    assert r.headers["location"].endswith("test=limit")                             # three a day
+
+
+def test_confirmed_live_artists_get_an_input_by_themselves(lenv):
+    client, outbox, pg = lenv
+    a = verified(client, outbox, fmt="live_av_set")
+    start = rows(pg, "SELECT now() + interval '3 days' AS t")[0]["t"]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", start, a)
+    r = client.post(f"/me/registrations/{a}/live/test-start", data={"csrf": csrf(client, "/me")}, follow_redirects=False)
+    assert r.headers["location"].endswith("test=started")
+    assert rows(pg, "SELECT ingest_input FROM event_registration WHERE id=%s", a)[0]["ingest_input"] == "live/artist-a"
+    assert "input Input A given automatically" in [x["what"] for x in rows(pg, "SELECT what FROM staff_activity")]
+
+
+def test_soundcheck_passes_by_itself_on_steady_signal(lenv, monkeypatch):
+    from club66_sync import live
+    monkeypatch.setattr(live, "SOUNDCHECK_HOLD_S", 0)
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    client.post(f"/me/registrations/{rid}/live/test-start", data={"csrf": csrf(client, "/me")})
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    report = lambda lv: telemetry(client, {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "x", "stopped": False},
+                                           "inputs": {"live/artist-b": {"audio_live": True, "video_live": False, "level_db": [lv, lv - 3]}}})
+    report(-0.2); report(-0.2)                                                       # clipping: not passed
+    assert rows(pg, "SELECT soundcheck FROM event_registration WHERE id=%s", rid)[0]["soundcheck"] != "passed"
+    report(-14.0); report(-14.0)                                                     # healthy and steady
+    assert rows(pg, "SELECT soundcheck FROM event_registration WHERE id=%s", rid)[0]["soundcheck"] == "passed"
+    acts = [x["what"] for x in rows(pg, "SELECT what FROM staff_activity WHERE subject=%s", f"registration:{rid}")]
+    assert any(a.startswith("soundcheck passed by the system: sound peaking -14 dB") for a in acts)
+    assert "Soundcheck passed" in client.get(f"/me/registrations/{rid}/live").text
