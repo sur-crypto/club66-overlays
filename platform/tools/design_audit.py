@@ -204,7 +204,7 @@ for r in res:
     kb, z = r.get("keyboard") or {}, r.get("zoom200")
     lines.append(f"| {r['surface']} | {r['name']} | {r['state']} | {r['width']} | {len(r['axe'])} | {r['small_text_elements']} | "
                  f"{r['small_targets']} | {kb.get('stops', '')} | {len(kb.get('invisible', []))} | {len(kb.get('offscreen', []))} | "
-                 f"{'yes' if r['overflow_x'] else ''} | {('FAILS' if z['overflow_x'] else 'ok') if z else ''} | {len(r['js_errors'])} | [{r['id']}]({r['shot']}) |")
+                 f"{('yes: ' + ', '.join(r.get('overflow_by') or [])) if r['overflow_x'] else ''} | {('FAILS' if z['overflow_x'] else 'ok') if z else ''} | {len(r['js_errors'])} | [{r['id']}]({r['shot']}) |")
 lines += ["", "## Accessibility rules failed (axe-core, WCAG 2.2 A/AA)", "", "| Impact | Rule | Elements | Screens |", "|---|---|---|---|"]
 for rid_, x in sorted(rules.items(), key=lambda kv: (order.get(kv[1]["impact"], 9), -kv[1]["nodes"])):
     lines.append(f"| {x['impact']} | {x['help']} (`{rid_}`) | {x['nodes']} | {', '.join(sorted(x['pages']))} |")

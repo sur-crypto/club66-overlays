@@ -160,6 +160,15 @@ def set_slug(stage_name: str) -> str:
     return _SLUG_RUN.sub("-", stage_name.lower()).strip("-")
 
 
+def set_name(reg) -> str:
+    """The set name for an artist's new slot: set_slug(stage name), or, when the name has no a-z or 0-9 at all
+    ("東京", "Ψ"), "set-" and the first 12 hex digits of their signup id. The fallback never changes for that
+    signup, fits the loader's rule (tools/set_loader.py NAME) and cannot be a slug of a Latin name of the same
+    shape by accident in practice; a clash would still be refused as two sets sharing one file. Names that gave a
+    slug before give the same one now (staff UX re-score, 20 Dec: non-Latin names could not be placed at all)."""
+    return set_slug(reg["stage_name"]) or "set-" + str(reg["id"]).replace("-", "")[:12].lower()
+
+
 def slot_locked(slot, now) -> bool:
     """Started, completed and imminent slots are locked."""
     return (slot.get("actual_start") is not None or slot.get("actual_end") is not None
@@ -169,7 +178,7 @@ def slot_locked(slot, now) -> bool:
 def confirmation_source(reg) -> tuple[str | None, str | None]:
     """(source, problem) for an artist's music-lane slot placed from the confirmation step.
 
-    The same rules as the running order: a recorded set plays `file:<set_slug(stage name)>`, the name the engine
+    The same rules as the running order: a recorded set plays `file:<set_name(reg)>`, the name the engine
     loads it under; a live artist plays the live input staff gave them. Visual-lane slots stay on the Programme
     page."""
     if reg["format"] in VJ_FORMATS:
@@ -179,7 +188,7 @@ def confirmation_source(reg) -> tuple[str | None, str | None]:
             return reg["ingest_input"], None
         return None, (f"{reg['stage_name']} plays live and has no live input yet, so confirming leaves them out of the "
                       "running order. Give them an input under Live connection, then place them.")
-    src = f"file:{set_slug(reg['stage_name'])}"
+    src = f"file:{set_name(reg)}"
     if not valid_source("music", src):
         return None, (f"No engine source name can be made from “{reg['stage_name']}”, so confirming leaves them out of the "
                       "running order. Add their slot on the Programme page.")
@@ -387,7 +396,7 @@ def order_plan(event, regs, slots, start, gap, intermission, now, cancel_missing
     (after_position, minutes), position counted from 1; the intermission replaces the gap at that boundary.
 
     An artist who already has a planned music slot keeps that slot (its id, source and length); a new slot
-    plays `file:<set_slug(stage name)>` for the artist's requested minutes. Returns rows (one per artist:
+    plays `file:<set_name(reg)>` for the artist's requested minutes. Returns rows (one per artist:
     position, start, end, source, change new|moved|unchanged), cancelled slots, warnings and refusals. Any
     refusal means nothing may be saved.
     """
@@ -443,7 +452,7 @@ def order_plan(event, regs, slots, start, gap, intermission, now, cancel_missing
                                 f"({_pt(slot['starts_at'])} to {_pt(t)}).")
         else:
             length = timedelta(minutes=reg["requested_minutes"])
-            source = f"file:{set_slug(name)}"
+            source = f"file:{set_name(reg)}"
             change = "new"
             if not valid_source("music", source):
                 refusals.append(f"No source name can be made from “{name}”. Add their slot with its source on the "

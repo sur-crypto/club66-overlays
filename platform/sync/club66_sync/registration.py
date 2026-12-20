@@ -75,12 +75,12 @@ def add_registration_routes(app, h) -> None:
             row = c.execute("INSERT INTO invite_interest (email, consent_evidence) VALUES (%s, %s) ON CONFLICT ((lower(email))) "
                             "DO UPDATE SET status = CASE WHEN invite_interest.status = 'unsubscribed' THEN 'pending' ELSE invite_interest.status END "
                             "RETURNING id, status",
-                            (email, f"ticked 'Email me when CLUB66 opens registration for a future session' on /join, "
+                            (email, f"ticked 'Email me when CLUB66 opens signup for a future session' on /join, "
                                     f"{datetime.now(timezone.utc).isoformat()}")).fetchone()
             if row["status"] == "pending":
                 h.notify(c, f"interest-confirm:{row['id']}:{int(datetime.now().timestamp() // 3600)}", "interest_confirm", email,
                          "Confirm: tell me about future CLUB66 sessions", "Confirm your email",
-                         ["You asked CLUB66 to email you when registration opens for a future session.",
+                         ["You asked CLUB66 to email you when signup opens for a future session.",
                           "Confirm with the button below. We'll use this address for that and nothing else, and every email has a one-click way out.",
                           "If this wasn't you, ignore this email: nothing will be sent."],
                          ("Confirm", link(row["id"], "confirm")))
@@ -106,7 +106,7 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
             with h.db() as c:
                 c.execute("UPDATE invite_interest SET status = 'confirmed', confirmed_at = coalesce(confirmed_at, now()) "
                           "WHERE id = %s AND status = 'pending'", (iid,))
-            return page("Confirmed", ["We'll email you when registration opens for a future CLUB66 session. Nothing else."])
+            return page("Confirmed", ["We'll email you when signup opens for a future CLUB66 session. Nothing else."])
         return page("Stop these emails?", ["You'll get no more emails about future sessions."], "Unsubscribe")
 
     @app.post("/join/interest/unsubscribe/{iid}/{tok}")

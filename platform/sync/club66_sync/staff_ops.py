@@ -380,7 +380,7 @@ def add_staff_ops_routes(app, h) -> None:
                                 "href": f"/staff?event={r['slug']}&sel={r['id']}"})
                 for e in c.execute("SELECT slug, title, starts_at FROM event WHERE title ILIKE %s OR slug ILIKE %s ORDER BY starts_at DESC LIMIT 5",
                                    (like, like)).fetchall():
-                    out.append({"kind": "Event", "label": e["title"], "detail": e["starts_at"].strftime("%-d %b %Y"),
+                    out.append({"kind": "Event", "label": e["title"], "detail": _pt_short(e["starts_at"]),
                                 "href": f"/staff/events/{e['slug']}"})
                 for t in c.execute("SELECT id, title FROM staff_task WHERE title ILIKE %s AND status <> 'done' ORDER BY due_at NULLS LAST LIMIT 5",
                                    (like,)).fetchall():
@@ -389,6 +389,13 @@ def add_staff_ops_routes(app, h) -> None:
 
     app.state.ensure_milestones = ensure_milestones
     app.state.staff_roles_of = roles_of
+
+
+def _pt_short(d) -> str:
+    """Staff's short date, in Pacific like every other date on the portal: "Fri 18 Dec 2026". Search used the
+    stored UTC date, so a 7 PM show read as the next day (re-score follow-up, 20 Dec)."""
+    from zoneinfo import ZoneInfo
+    return d.astimezone(ZoneInfo("America/Los_Angeles")).strftime("%a %-d %b %Y")
 
 
 def _pt_date(s: str):

@@ -61,6 +61,15 @@ for (const r of routes) {
         const inline = el.tagName === 'A' && [...el.parentElement.childNodes].some(n => n !== el && n.nodeType === 3 && n.textContent.trim().length > 2);
         if (!t && !inline && (b.width < 24 || b.height < 24)) tiny.push((el.tagName + ' ' + (el.textContent || el.name || '').trim()).slice(0, 40));
       }
+      // Is this element (or, with self, its own content) cut off by a sideways scroller inside the window? An absolutely
+      // positioned box escapes a scroller unless its positioning box is inside it.
+      const clipped = (start, self) => { let cb = null;
+        for (let a = start, first = true; a && a !== document.body; a = a.parentElement, first = false) {
+          const cs = getComputedStyle(a);
+          if ((self || !first) && cs.overflowX !== 'visible' && a.getBoundingClientRect().right <= innerWidth + 1 && (!cb || a === cb || a.contains(cb))) return true;
+          if (!cb && (cs.position === 'absolute' || cs.position === 'fixed')) cb = cs.position === 'fixed' ? document.body : (a.offsetParent || document.body);
+        }
+        return false; };
       // Focus visibility: focus each control and compare outline/box-shadow/border with the unfocused style.
       const ctrls = [...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea')].filter(vis).slice(0, 60);
       for (const el of ctrls) {
@@ -74,6 +83,20 @@ for (const r of routes) {
       return { small_text_sizes: [...small].sort(), small_text_elements: smallCount, small_targets: tiny.length,
                small_target_samples: tiny.slice(0, 5), no_visible_focus: nofocus.length, no_focus_samples: nofocus.slice(0, 5),
                overflow_x: document.documentElement.scrollWidth > window.innerWidth + 1,
+               // Which elements stick out: the outermost ones whose right edge passes the window while their parent's does not.
+               overflow_by: document.documentElement.scrollWidth > window.innerWidth + 1 ? [...document.querySelectorAll('body *')].filter(el => {
+                 const r = el.getBoundingClientRect(); if (!r.width || r.right <= innerWidth + 1 || clipped(el, false)) return false;
+                 const p = el.parentElement;
+                 return p === document.body || p.getBoundingClientRect().right <= innerWidth + 1 || clipped(p, false);
+               }).slice(0, 6).map(el => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''} ${Math.round(el.getBoundingClientRect().right)}px`)
+                 .concat((() => {   // text that runs out of its own box (a long word or a no-wrap line) is not an element
+                   const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                   for (let n; (n = w.nextNode()) && out.length < 4;) {
+                     if (!n.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(n);
+                     const r = rg.getBoundingClientRect(); if (!r.width || r.right <= innerWidth + 1) continue;
+                     if (!clipped(n.parentElement, true)) out.push(`text in ${n.parentElement.tagName.toLowerCase()}${n.parentElement.className && typeof n.parentElement.className === 'string' ? '.' + n.parentElement.className.trim().split(/\s+/).join('.') : ''} "${n.textContent.trim().slice(0, 30)}" ${Math.round(r.right)}px`);
+                   }
+                   return out; })()) : [],
                title: document.title, h1: (document.querySelector('h1') || {}).textContent || null };
     });
     // Keyboard: tab through up to 40 stops; every stop must show focus and be scrolled into view.

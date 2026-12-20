@@ -372,7 +372,7 @@ def add_publishing_routes(app, h) -> None:
                 return _redirect(f"/staff/deliveries/{existing['id']}")
             art = c.execute("SELECT id FROM upload WHERE registration_id = %s AND kind = 'artwork' AND status = 'received' "
                             "ORDER BY version DESC LIMIT 1", (rid,)).fetchone()
-            when = reg["starts_at"].astimezone(timezone(timedelta(hours=-8))).strftime("%B %Y")
+            when = reg["starts_at"].astimezone(PT).strftime("%B %Y")          # Pacific with daylight time, not a fixed -8
             did = c.execute(
                 "INSERT INTO delivery (registration_id, destination, source_kind, upload_id, archive_object, artwork_upload_id, "
                 "title, description, tags, sections, created_by) VALUES (%s,'mixcloud',%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",

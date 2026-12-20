@@ -1,5 +1,86 @@
 [
  {
+  "id": "join-list",
+  "name": "Sessions open for registration (/join)",
+  "surface": "Artist Sync",
+  "state": "one session open",
+  "url": "/join",
+  "width": 375,
+  "status": 200,
+  "shot": "shots/join-list-375.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 10,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "perf": {
+   "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
+   "lcp_ms": 460,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 81
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Play on CLUB66 · sessions open for signup",
+  "h1": "Play on CLUB66"
+ },
+ {
+  "id": "join-list",
+  "name": "Sessions open for registration (/join)",
+  "surface": "Artist Sync",
+  "state": "one session open",
+  "url": "/join",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/join-list-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 10,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "perf": {
+   "profile": "desktop: unthrottled",
+   "lcp_ms": 104,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 78
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Play on CLUB66 · sessions open for signup",
+  "h1": "Play on CLUB66"
+ },
+ {
   "id": "join",
   "name": "Signup (musician)",
   "surface": "Artist Sync",
@@ -11,7 +92,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 14,
+   "stops": 21,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -20,12 +101,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 316,
+   "lcp_ms": 504,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 6,
-   "requests": 2,
-   "kb": 50
+   "blocking_ms": 11,
+   "requests": 4,
+   "kb": 46
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -34,6 +115,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "TWO YEARS · CLUB66 signup",
   "h1": "TWO YEARS"
  },
@@ -49,7 +131,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 14,
+   "stops": 21,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -64,6 +146,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "TWO YEARS · CLUB66 signup",
   "h1": "TWO YEARS"
  },
@@ -79,7 +162,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 14,
+   "stops": 21,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -94,6 +177,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "TWO YEARS · CLUB66 signup",
   "h1": "TWO YEARS"
  },
@@ -109,7 +193,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 14,
+   "stops": 21,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -121,12 +205,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 44,
+   "lcp_ms": 108,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 25
+   "requests": 4,
+   "kb": 86
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -135,6 +219,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "TWO YEARS · CLUB66 signup",
   "h1": "TWO YEARS"
  },
@@ -147,13 +232,10 @@
   "width": 390,
   "status": 400,
   "shot": "shots/verify-expired-390.jpg",
-  "js_errors": [
-   "console: Failed to load resource: the server responded with a status of 400 (Bad Request)",
-   "console: Failed to load resource: the server responded with a status of 400 (Bad Request)"
-  ],
+  "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 2,
+   "stops": 6,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -162,12 +244,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 288,
+   "lcp_ms": 472,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 41
+   "requests": 4,
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -176,6 +258,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Link expired · CLUB66",
   "h1": "Link expired"
  },
@@ -188,13 +271,10 @@
   "width": 390,
   "status": 400,
   "shot": "shots/session-expired-390.jpg",
-  "js_errors": [
-   "console: Failed to load resource: the server responded with a status of 400 (Bad Request)",
-   "console: Failed to load resource: the server responded with a status of 400 (Bad Request)"
-  ],
+  "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 2,
+   "stops": 6,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -203,12 +283,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 280,
+   "lcp_ms": 432,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 41
+   "requests": 4,
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -217,6 +297,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Link expired · CLUB66",
   "h1": "Link expired"
  },
@@ -229,13 +310,10 @@
   "width": 390,
   "status": 404,
   "shot": "shots/not-found-390.jpg",
-  "js_errors": [
-   "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
-   "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
-  ],
+  "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 4,
+   "stops": 8,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -244,12 +322,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 288,
+   "lcp_ms": 448,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 41
+   "requests": 4,
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -258,6 +336,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Page not found · CLUB66",
   "h1": "Page not found"
  },
@@ -266,14 +345,14 @@
   "name": "Signup (VJ invitation)",
   "surface": "Artist Sync",
   "state": "open, VJ role",
-  "url": "/join/2026-12-18?as=vj&n=a0955ffa-5ddf-4afd-a623-5e9d36e32f99",
+  "url": "/join/2026-12-18?as=vj&n=9b3a4218-9530-476e-a051-83aa3fd68914",
   "width": 390,
   "status": 200,
   "shot": "shots/join-vj-390.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 16,
+   "stops": 22,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -282,12 +361,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 344,
+   "lcp_ms": 568,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 5,
-   "requests": 2,
-   "kb": 50
+   "blocking_ms": 60,
+   "requests": 4,
+   "kb": 86
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -296,6 +375,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "TWO YEARS · CLUB66 signup",
   "h1": "TWO YEARS"
  },
@@ -304,14 +384,14 @@
   "name": "Signup (VJ invitation)",
   "surface": "Artist Sync",
   "state": "open, VJ role",
-  "url": "/join/2026-12-18?as=vj&n=a0955ffa-5ddf-4afd-a623-5e9d36e32f99",
+  "url": "/join/2026-12-18?as=vj&n=9b3a4218-9530-476e-a051-83aa3fd68914",
   "width": 1280,
   "status": 200,
   "shot": "shots/join-vj-1280.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 16,
+   "stops": 22,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -323,12 +403,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 68,
+   "lcp_ms": 100,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 26
+   "requests": 4,
+   "kb": 86
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -337,6 +417,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "TWO YEARS · CLUB66 signup",
   "h1": "TWO YEARS"
  },
@@ -352,7 +433,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 2,
+   "stops": 7,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -361,12 +442,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 336,
+   "lcp_ms": 472,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 13,
-   "requests": 2,
-   "kb": 42
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 79
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -375,6 +456,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "CLUB66 Sessions · CLUB66 signup",
   "h1": "CLUB66 Sessions"
  },
@@ -387,13 +469,10 @@
   "width": 390,
   "status": 404,
   "shot": "shots/join-404-390.jpg",
-  "js_errors": [
-   "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
-   "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
-  ],
+  "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 2,
+   "stops": 6,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -402,12 +481,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 276,
+   "lcp_ms": 420,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 41
+   "requests": 4,
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -416,6 +495,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Not found · CLUB66",
   "h1": "Not found"
  },
@@ -431,7 +511,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 4,
+   "stops": 6,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -440,12 +520,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 276,
+   "lcp_ms": 428,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 41
+   "requests": 4,
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -454,6 +534,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Sign in · CLUB66",
   "h1": "Sign in"
  },
@@ -469,7 +550,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 4,
+   "stops": 6,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -481,12 +562,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 32,
+   "lcp_ms": 40,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 26
+   "requests": 4,
+   "kb": 49
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -495,6 +576,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Sign in · CLUB66",
   "h1": "Sign in"
  },
@@ -510,7 +592,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 7,
+   "stops": 11,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -519,12 +601,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 328,
+   "lcp_ms": 476,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 42
+   "requests": 4,
+   "kb": 81
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -533,6 +615,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Your page · CLUB66",
   "h1": "Your page"
  },
@@ -548,7 +631,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 7,
+   "stops": 11,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -563,6 +646,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Your page · CLUB66",
   "h1": "Your page"
  },
@@ -578,7 +662,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 7,
+   "stops": 11,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -590,12 +674,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 68,
+   "lcp_ms": 72,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 17
+   "requests": 4,
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -604,6 +688,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Your page · CLUB66",
   "h1": "Your page"
  },
@@ -619,7 +704,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 6,
+   "stops": 10,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -628,12 +713,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 372,
+   "lcp_ms": 476,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 12,
-   "requests": 2,
-   "kb": 42
+   "blocking_ms": 14,
+   "requests": 4,
+   "kb": 81
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -642,6 +727,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Your page · CLUB66",
   "h1": "Your page"
  },
@@ -657,7 +743,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 7,
+   "stops": 11,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -666,12 +752,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 320,
+   "lcp_ms": 496,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 0,
-   "requests": 2,
-   "kb": 42
+   "blocking_ms": 19,
+   "requests": 4,
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -680,6 +766,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Your page · CLUB66",
   "h1": "Your page"
  },
@@ -688,14 +775,14 @@
   "name": "Files and tracklist",
   "surface": "Artist Sync",
   "state": "file received with warning",
-  "url": "/me/registrations/0196ffd5-3e78-4984-8851-0ba8f73ed0c7/submit",
+  "url": "/me/registrations/a51c96ac-fb09-449f-a247-4d275d4eafdf/submit",
   "width": 390,
   "status": 200,
   "shot": "shots/submit-390.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 9,
+   "stops": 10,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -704,11 +791,11 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 284,
+   "lcp_ms": 448,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
+   "requests": 4,
    "kb": 50
   },
   "small_text_sizes": [],
@@ -718,6 +805,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Your files · CLUB66",
   "h1": "Your files"
  },
@@ -726,14 +814,14 @@
   "name": "Files and tracklist",
   "surface": "Artist Sync",
   "state": "file received with warning",
-  "url": "/me/registrations/0196ffd5-3e78-4984-8851-0ba8f73ed0c7/submit",
+  "url": "/me/registrations/a51c96ac-fb09-449f-a247-4d275d4eafdf/submit",
   "width": 1280,
   "status": 200,
   "shot": "shots/submit-1280.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 9,
+   "stops": 10,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -745,12 +833,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 52,
+   "lcp_ms": 76,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 24
+   "requests": 4,
+   "kb": 86
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -759,6 +847,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Your files · CLUB66",
   "h1": "Your files"
  },
@@ -767,14 +856,14 @@
   "name": "Green room (musician)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/a0955ffa-5ddf-4afd-a623-5e9d36e32f99/live",
+  "url": "/me/registrations/9b3a4218-9530-476e-a051-83aa3fd68914/live",
   "width": 390,
   "status": 200,
   "shot": "shots/green-room-390.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 10,
+   "stops": 13,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -783,12 +872,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 360,
+   "lcp_ms": 520,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 0,
-   "requests": 3,
-   "kb": 48
+   "blocking_ms": 67,
+   "requests": 5,
+   "kb": 87
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -797,6 +886,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Green room · CLUB66",
   "h1": "Green room"
  },
@@ -805,14 +895,14 @@
   "name": "Green room (musician)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/a0955ffa-5ddf-4afd-a623-5e9d36e32f99/live",
+  "url": "/me/registrations/9b3a4218-9530-476e-a051-83aa3fd68914/live",
   "width": 1280,
   "status": 200,
   "shot": "shots/green-room-1280.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 10,
+   "stops": 13,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -824,12 +914,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 64,
+   "lcp_ms": 148,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 23
+   "requests": 5,
+   "kb": 83
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -838,6 +928,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Green room · CLUB66",
   "h1": "Green room"
  },
@@ -846,14 +937,14 @@
   "name": "Green room (VJ)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/3e3bc67f-443d-411b-90b5-9d72e17484dc/live",
+  "url": "/me/registrations/dec45221-74d1-46c7-89fe-089fb6aaa005/live",
   "width": 390,
   "status": 200,
   "shot": "shots/green-room-vj-390.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 10,
+   "stops": 13,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -862,14 +953,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 328,
-   "cls": 0.041,
-   "shifts": [
-    "0.041 DIV.card,DIV.row,DIV.row"
-   ],
-   "blocking_ms": 0,
-   "requests": 3,
-   "kb": 48
+   "lcp_ms": 532,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 33,
+   "requests": 5,
+   "kb": 87
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -878,6 +967,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Green room · CLUB66",
   "h1": "Green room"
  },
@@ -893,7 +983,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 4,
+   "stops": 6,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -902,12 +992,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 428,
+   "lcp_ms": 604,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 3,
-   "kb": 41
+   "requests": 5,
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -916,6 +1006,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Sign in · CLUB66",
   "h1": "Sign in"
  },
@@ -931,7 +1022,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 30,
+   "stops": 29,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -940,12 +1031,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 340,
+   "lcp_ms": 628,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 64
+   "requests": 4,
+   "kb": 50
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -954,6 +1045,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Signups · CLUB66 staff",
   "h1": "TWO YEARS"
  },
@@ -969,7 +1061,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 30,
+   "stops": 29,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -984,6 +1076,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Signups · CLUB66 staff",
   "h1": "TWO YEARS"
  },
@@ -999,7 +1092,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 30,
+   "stops": 36,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1011,12 +1104,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 84,
+   "lcp_ms": 192,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 38
+   "requests": 4,
+   "kb": 87
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1025,6 +1118,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Signups · CLUB66 staff",
   "h1": "TWO YEARS"
  },
@@ -1040,7 +1134,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 30,
+   "stops": 36,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1058,6 +1152,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Signups · CLUB66 staff",
   "h1": "TWO YEARS"
  },
@@ -1073,7 +1168,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 30,
+   "stops": 36,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1091,6 +1186,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Signups · CLUB66 staff",
   "h1": "TWO YEARS"
  },
@@ -1106,7 +1202,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 26,
+   "stops": 29,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1115,12 +1211,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 324,
+   "lcp_ms": 636,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 46
+   "requests": 4,
+   "kb": 50
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1129,6 +1225,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Signups · CLUB66 staff",
   "h1": "TWO YEARS"
  },
@@ -1144,7 +1241,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 26,
+   "stops": 36,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1156,12 +1253,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 68,
+   "lcp_ms": 164,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 21
+   "requests": 4,
+   "kb": 46
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1170,22 +1267,23 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Signups · CLUB66 staff",
   "h1": "TWO YEARS"
  },
  {
-  "id": "archive",
-  "name": "Archive permissions",
+  "id": "staff-detail",
+  "name": "Signup detail",
   "surface": "Operations",
-  "state": "confirmed artists",
-  "url": "/staff/archive",
+  "state": "one signup chosen",
+  "url": "/staff?sel=a51c96ac-fb09-449f-a247-4d275d4eafdf",
   "width": 390,
   "status": 200,
-  "shot": "shots/archive-390.jpg",
+  "shot": "shots/staff-detail-390.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 13,
+   "stops": 16,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1194,55 +1292,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 292,
-   "cls": 0.046,
-   "shifts": [
-    "0.046 TABLE.ap"
-   ],
-   "blocking_ms": 0,
-   "requests": 2,
-   "kb": 44
-  },
-  "small_text_sizes": [],
-  "small_text_elements": 0,
-  "small_targets": 0,
-  "small_target_samples": [],
-  "no_visible_focus": 0,
-  "no_focus_samples": [],
-  "overflow_x": false,
-  "title": "Archive permissions · CLUB66 staff",
-  "h1": "Archive permissions"
- },
- {
-  "id": "archive",
-  "name": "Archive permissions",
-  "surface": "Operations",
-  "state": "confirmed artists",
-  "url": "/staff/archive",
-  "width": 1280,
-  "status": 200,
-  "shot": "shots/archive-1280.jpg",
-  "js_errors": [],
-  "axe": [],
-  "keyboard": {
-   "stops": 13,
-   "invisible": [],
-   "offscreen": [],
-   "trapped": false,
-   "wrapped": false
-  },
-  "zoom200": {
-   "width": 640,
-   "overflow_x": false
-  },
-  "perf": {
-   "profile": "desktop: unthrottled",
-   "lcp_ms": 56,
+   "lcp_ms": 564,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 26
+   "requests": 4,
+   "kb": 50
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1251,141 +1306,23 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
-  "title": "Archive permissions · CLUB66 staff",
-  "h1": "Archive permissions"
- },
- {
-  "id": "visuals",
-  "name": "Visuals review",
-  "surface": "Operations",
-  "state": "engine reporting",
-  "url": "/staff/visuals",
-  "width": 390,
-  "status": 200,
-  "shot": "shots/visuals-390.jpg",
-  "js_errors": [],
-  "axe": [],
-  "keyboard": {
-   "stops": 11,
-   "invisible": [],
-   "offscreen": [],
-   "trapped": false,
-   "wrapped": false
-  },
-  "zoom200": null,
-  "perf": {
-   "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 284,
-   "cls": 0.004,
-   "shifts": [],
-   "blocking_ms": 0,
-   "requests": 2,
-   "kb": 43
-  },
-  "small_text_sizes": [],
-  "small_text_elements": 0,
-  "small_targets": 0,
-  "small_target_samples": [],
-  "no_visible_focus": 0,
-  "no_focus_samples": [],
-  "overflow_x": false,
-  "title": "Visuals review · CLUB66 staff",
-  "h1": "Acquired visuals"
- },
- {
-  "id": "visuals",
-  "name": "Visuals review",
-  "surface": "Operations",
-  "state": "engine reporting",
-  "url": "/staff/visuals",
-  "width": 1280,
-  "status": 200,
-  "shot": "shots/visuals-1280.jpg",
-  "js_errors": [],
-  "axe": [],
-  "keyboard": {
-   "stops": 11,
-   "invisible": [],
-   "offscreen": [],
-   "trapped": false,
-   "wrapped": false
-  },
-  "zoom200": {
-   "width": 640,
-   "overflow_x": false
-  },
-  "perf": {
-   "profile": "desktop: unthrottled",
-   "lcp_ms": 40,
-   "cls": 0,
-   "shifts": [],
-   "blocking_ms": 0,
-   "requests": 2,
-   "kb": 17
-  },
-  "small_text_sizes": [],
-  "small_text_elements": 0,
-  "small_targets": 0,
-  "small_target_samples": [],
-  "no_visible_focus": 0,
-  "no_focus_samples": [],
-  "overflow_x": false,
-  "title": "Visuals review · CLUB66 staff",
-  "h1": "Acquired visuals"
- },
- {
-  "id": "programme",
-  "name": "Two-lane programme",
-  "surface": "Operations",
-  "state": "planning, brief fixture",
-  "url": "/staff/programme",
-  "width": 390,
-  "status": 200,
-  "shot": "shots/programme-390.jpg",
-  "js_errors": [],
-  "axe": [],
-  "keyboard": {
-   "stops": 30,
-   "invisible": [],
-   "offscreen": [],
-   "trapped": false,
-   "wrapped": false
-  },
-  "zoom200": null,
-  "perf": {
-   "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 328,
-   "cls": 0.054,
-   "shifts": [
-    "0.05 DIV.cols,DIV.tl,DETAILS#slot-45e422bc-3c0a-4ad2-8252-cbe47cdd7b64.card"
-   ],
-   "blocking_ms": 0,
-   "requests": 2,
-   "kb": 66
-  },
-  "small_text_sizes": [],
-  "small_text_elements": 0,
-  "small_targets": 0,
-  "small_target_samples": [],
-  "no_visible_focus": 0,
-  "no_focus_samples": [],
-  "overflow_x": false,
-  "title": "Programme · CLUB66",
+  "overflow_by": [],
+  "title": "Ensemble Nocturne für Elektronische Klangforschung und Raumklang · Signups · CLUB66 staff",
   "h1": "TWO YEARS"
  },
  {
-  "id": "programme",
-  "name": "Two-lane programme",
+  "id": "staff-detail",
+  "name": "Signup detail",
   "surface": "Operations",
-  "state": "planning, brief fixture",
-  "url": "/staff/programme",
+  "state": "one signup chosen",
+  "url": "/staff?sel=a51c96ac-fb09-449f-a247-4d275d4eafdf",
   "width": 1280,
   "status": 200,
-  "shot": "shots/programme-1280.jpg",
+  "shot": "shots/staff-detail-1280.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 30,
+   "stops": 40,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1397,12 +1334,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 72,
+   "lcp_ms": 144,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 26
+   "requests": 4,
+   "kb": 118
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1411,22 +1348,146 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
-  "title": "Programme · CLUB66",
+  "overflow_by": [],
+  "title": "Ensemble Nocturne für Elektronische Klangforschung und Raumklang · Signups · CLUB66 staff",
   "h1": "TWO YEARS"
  },
  {
-  "id": "programme",
-  "name": "Two-lane programme",
+  "id": "staff-search",
+  "name": "Signups: search",
   "surface": "Operations",
-  "state": "planning, brief fixture",
-  "url": "/staff/programme",
+  "state": "search 'house'",
+  "url": "/staff?q=house",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/staff-search-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 40,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "perf": {
+   "profile": "desktop: unthrottled",
+   "lcp_ms": 144,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 24
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Signups · CLUB66 staff",
+  "h1": "TWO YEARS"
+ },
+ {
+  "id": "today",
+  "name": "Today (role home)",
+  "surface": "Operations",
+  "state": "next show, milestones",
+  "url": "/staff/today",
+  "width": 390,
+  "status": 200,
+  "shot": "shots/today-390.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 35,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "perf": {
+   "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
+   "lcp_ms": 516,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 50
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Today · CLUB66 staff",
+  "h1": "Today"
+ },
+ {
+  "id": "today",
+  "name": "Today (role home)",
+  "surface": "Operations",
+  "state": "next show, milestones",
+  "url": "/staff/today",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/today-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 40,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "perf": {
+   "profile": "desktop: unthrottled",
+   "lcp_ms": 112,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 89
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Today · CLUB66 staff",
+  "h1": "Today"
+ },
+ {
+  "id": "today",
+  "name": "Today (role home)",
+  "surface": "Operations",
+  "state": "next show, milestones",
+  "url": "/staff/today",
   "width": 1920,
   "status": 200,
-  "shot": "shots/programme-1920.jpg",
+  "shot": "shots/today-1920.jpg",
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 30,
+   "stops": 40,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1444,6 +1505,407 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
+  "title": "Today · CLUB66 staff",
+  "h1": "Today"
+ },
+ {
+  "id": "tasks",
+  "name": "Tracker",
+  "surface": "Operations",
+  "state": "show milestones",
+  "url": "/staff/tasks",
+  "width": 390,
+  "status": 200,
+  "shot": "shots/tasks-390.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 29,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "perf": {
+   "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
+   "lcp_ms": 516,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 50
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Tracker · CLUB66 staff",
+  "h1": "Tracker"
+ },
+ {
+  "id": "tasks",
+  "name": "Tracker",
+  "surface": "Operations",
+  "state": "show milestones",
+  "url": "/staff/tasks",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/tasks-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 32,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "perf": {
+   "profile": "desktop: unthrottled",
+   "lcp_ms": 112,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 109
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Tracker · CLUB66 staff",
+  "h1": "Tracker"
+ },
+ {
+  "id": "team",
+  "name": "Team and roles",
+  "surface": "Operations",
+  "state": "no roles yet",
+  "url": "/staff/team",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/team-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 23,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "perf": {
+   "profile": "desktop: unthrottled",
+   "lcp_ms": 88,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 84
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Team · CLUB66 staff",
+  "h1": "Team and roles"
+ },
+ {
+  "id": "archive",
+  "name": "Archive permissions",
+  "surface": "Operations",
+  "state": "confirmed artists",
+  "url": "/staff/archive",
+  "width": 390,
+  "status": 200,
+  "shot": "shots/archive-390.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 11,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "perf": {
+   "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
+   "lcp_ms": 444,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 86
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Archive permissions · CLUB66 staff",
+  "h1": "Archive permissions"
+ },
+ {
+  "id": "archive",
+  "name": "Archive permissions",
+  "surface": "Operations",
+  "state": "confirmed artists",
+  "url": "/staff/archive",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/archive-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 18,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "perf": {
+   "profile": "desktop: unthrottled",
+   "lcp_ms": 124,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 83
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Archive permissions · CLUB66 staff",
+  "h1": "Archive permissions"
+ },
+ {
+  "id": "visuals",
+  "name": "Visuals review",
+  "surface": "Operations",
+  "state": "engine reporting",
+  "url": "/staff/visuals",
+  "width": 390,
+  "status": 200,
+  "shot": "shots/visuals-390.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 17,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "perf": {
+   "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
+   "lcp_ms": 452,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 50
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Visuals review · CLUB66 staff",
+  "h1": "Visuals"
+ },
+ {
+  "id": "visuals",
+  "name": "Visuals review",
+  "surface": "Operations",
+  "state": "engine reporting",
+  "url": "/staff/visuals",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/visuals-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 24,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "perf": {
+   "profile": "desktop: unthrottled",
+   "lcp_ms": 100,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 84
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Visuals review · CLUB66 staff",
+  "h1": "Visuals"
+ },
+ {
+  "id": "programme",
+  "name": "Two-lane programme",
+  "surface": "Operations",
+  "state": "planning, brief fixture",
+  "url": "/staff/programme",
+  "width": 390,
+  "status": 200,
+  "shot": "shots/programme-390.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 33,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": null,
+  "perf": {
+   "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
+   "lcp_ms": 484,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 50
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Programme · CLUB66",
+  "h1": "TWO YEARS"
+ },
+ {
+  "id": "programme",
+  "name": "Two-lane programme",
+  "surface": "Operations",
+  "state": "planning, brief fixture",
+  "url": "/staff/programme",
+  "width": 1280,
+  "status": 200,
+  "shot": "shots/programme-1280.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 40,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 640,
+   "overflow_x": false
+  },
+  "perf": {
+   "profile": "desktop: unthrottled",
+   "lcp_ms": 144,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 0,
+   "requests": 4,
+   "kb": 46
+  },
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
+  "title": "Programme · CLUB66",
+  "h1": "TWO YEARS"
+ },
+ {
+  "id": "programme",
+  "name": "Two-lane programme",
+  "surface": "Operations",
+  "state": "planning, brief fixture",
+  "url": "/staff/programme",
+  "width": 1920,
+  "status": 200,
+  "shot": "shots/programme-1920.jpg",
+  "js_errors": [],
+  "axe": [],
+  "keyboard": {
+   "stops": 40,
+   "invisible": [],
+   "offscreen": [],
+   "trapped": false,
+   "wrapped": false
+  },
+  "zoom200": {
+   "width": 960,
+   "overflow_x": false
+  },
+  "perf": null,
+  "small_text_sizes": [],
+  "small_text_elements": 0,
+  "small_targets": 0,
+  "small_target_samples": [],
+  "no_visible_focus": 0,
+  "no_focus_samples": [],
+  "overflow_x": false,
+  "overflow_by": [],
   "title": "Programme · CLUB66",
   "h1": "TWO YEARS"
  },
@@ -1459,7 +1921,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 17,
+   "stops": 22,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1471,12 +1933,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 64,
+   "lcp_ms": 120,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 19
+   "requests": 4,
+   "kb": 83
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1485,8 +1947,9 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Publishing · CLUB66",
-  "h1": "Mixcloud"
+  "h1": "Publishing"
  },
  {
   "id": "emergency",
@@ -1500,7 +1963,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 14,
+   "stops": 12,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1509,14 +1972,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 312,
-   "cls": 0.091,
-   "shifts": [
-    "0.091 FORM.em,P,H1"
-   ],
+   "lcp_ms": 504,
+   "cls": 0,
+   "shifts": [],
    "blocking_ms": 0,
-   "requests": 4,
-   "kb": 47
+   "requests": 6,
+   "kb": 90
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1525,6 +1986,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Emergency · CLUB66",
   "h1": "Emergency"
  },
@@ -1540,7 +2002,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 14,
+   "stops": 19,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1552,12 +2014,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 80,
+   "lcp_ms": 84,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 4,
-   "kb": 26
+   "requests": 6,
+   "kb": 66
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1566,6 +2028,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Emergency · CLUB66",
   "h1": "Emergency"
  },
@@ -1590,14 +2053,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 280,
-   "cls": 0.051,
-   "shifts": [
-    "0.051 DIV.cols,DIV.st,DIV.field"
-   ],
-   "blocking_ms": 0,
-   "requests": 2,
-   "kb": 48
+   "lcp_ms": 540,
+   "cls": 0,
+   "shifts": [],
+   "blocking_ms": 6,
+   "requests": 5,
+   "kb": 153
   },
   "small_text_sizes": [
    "9px"
@@ -1608,6 +2069,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Event Studio · TWO YEARS · CLUB66",
   "h1": "TWO YEARS"
  },
@@ -1635,12 +2097,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 76,
+   "lcp_ms": 156,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 23
+   "requests": 5,
+   "kb": 242
   },
   "small_text_sizes": [
    "9px"
@@ -1651,6 +2113,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Event Studio · TWO YEARS · CLUB66",
   "h1": "TWO YEARS"
  },
@@ -1666,7 +2129,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 14,
+   "stops": 19,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1678,12 +2141,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 64,
+   "lcp_ms": 76,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 17
+   "requests": 4,
+   "kb": 46
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1692,8 +2155,9 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Audience notifications · CLUB66",
-  "h1": "Transmission notifications"
+  "h1": "Audience"
  },
  {
   "id": "partners",
@@ -1707,7 +2171,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 15,
+   "stops": 20,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1719,12 +2183,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 52,
+   "lcp_ms": 100,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 22
+   "requests": 4,
+   "kb": 86
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1733,8 +2197,9 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Partners · CLUB66",
-  "h1": "Partner marks"
+  "h1": "Partners"
  },
  {
   "id": "resources",
@@ -1748,7 +2213,7 @@
   "js_errors": [],
   "axe": [],
   "keyboard": {
-   "stops": 17,
+   "stops": 15,
    "invisible": [],
    "offscreen": [],
    "trapped": false,
@@ -1757,12 +2222,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 288,
+   "lcp_ms": 452,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 2,
-   "kb": 42
+   "requests": 4,
+   "kb": 83
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1771,6 +2236,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "Crew resources · CLUB66",
   "h1": "Crew resources"
  },
@@ -1795,12 +2261,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 644,
-   "cls": 0,
+   "lcp_ms": 432,
+   "cls": 0.01,
    "shifts": [],
-   "blocking_ms": 15,
-   "requests": 4,
-   "kb": 5
+   "blocking_ms": 0,
+   "requests": 5,
+   "kb": 29
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1809,6 +2275,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "CLUB66 — Friday Sessions · TWO YEARS",
   "h1": "TWO YEARS"
  },
@@ -1836,11 +2303,11 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 64,
-   "cls": 0,
+   "lcp_ms": 84,
+   "cls": 0.003,
    "shifts": [],
    "blocking_ms": 0,
-   "requests": 4,
+   "requests": 5,
    "kb": 6
   },
   "small_text_sizes": [],
@@ -1850,6 +2317,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "CLUB66 — Friday Sessions · TWO YEARS",
   "h1": "TWO YEARS"
  },
@@ -1877,14 +2345,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 100,
-   "cls": 0.02,
-   "shifts": [
-    "0.02 SECTION#clock.clock,DIV.pkg,SECTION"
-   ],
+   "lcp_ms": 80,
+   "cls": 0.009,
+   "shifts": [],
    "blocking_ms": 0,
-   "requests": 19,
-   "kb": 151
+   "requests": 28,
+   "kb": 316
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1893,6 +2359,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "CLUB66 · Master Control",
   "h1": null
  },
@@ -1926,6 +2393,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "CLUB66 · Master Control",
   "h1": null
  },
@@ -1959,6 +2427,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "CLUB66 · Master Control",
   "h1": null
  },
@@ -1983,12 +2452,14 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 804,
-   "cls": 0.004,
-   "shifts": [],
-   "blocking_ms": 2,
-   "requests": 17,
-   "kb": 90
+   "lcp_ms": 1432,
+   "cls": 0.023,
+   "shifts": [
+    "0.022 DIV,DIV,#text"
+   ],
+   "blocking_ms": 102,
+   "requests": 19,
+   "kb": 216
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1997,6 +2468,7 @@
   "no_visible_focus": 0,
   "no_focus_samples": [],
   "overflow_x": false,
+  "overflow_by": [],
   "title": "CLUB66 · Master Control",
   "h1": null
  }

@@ -184,6 +184,9 @@
 
   <button class="btn" type="submit">{{ 'Save changes' if p and p.event_id == ev.id else 'Sign up' }}</button>
   <p class="small" style="margin-top:14px">Signing up isn't a booking yet. We'll confirm your slot by email.</p>
+  {# Where the rules live, next to the button that commits to them (re-score, 20 Dec: no terms or privacy link anywhere). #}
+  <p class="small">By signing up you accept the <a href="https://club66.tv/terms" target="_blank" rel="noopener">CLUB66 terms<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>.
+    <a href="https://club66.tv/privacy" target="_blank" rel="noopener">Privacy<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> says what we keep and why.</p>
 </form>
 <script>
 (function () {

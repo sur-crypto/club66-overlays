@@ -13,6 +13,7 @@
   .cue.air { border-color:var(--red); background:rgba(229,72,77,.12); }
   .cue-text { font-size:18px; letter-spacing:.04em; }
   .copy { display:flex; gap:8px; } .copy input { font-family:monospace; font-size:12px; }
+  .test { margin:22px 0 8px; } .test .notice { margin:0 0 10px; } .gr .v .local { text-align:right; }
 </style>
 {% endblock %}
 {% block body %}
@@ -37,6 +38,29 @@
   <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
 </div>
 
+{% if server %}
+{# Up front and primary: a test is the one thing to do before the show (artist re-score, 20 Dec). The page used to say
+   nothing after the request; it now reads the request and the window from the record, so a reload still tells. #}
+<section class="test" aria-labelledby="test-h">
+  <h2 id="test-h">Connection test</h2>
+  {% if reg.test_until and reg.test_until > now %}
+    <div class="notice" role="status">Your test is open until {{ reg.test_until | pt_time }} Pacific<span class="local" data-utc="{{ reg.test_until | iso }}"></span>. Start streaming from OBS with the settings below: the panel above shows what we receive.</div>
+  {% elif reg.test_requested_at %}
+    <div class="notice" role="status">You asked for a test on {{ reg.test_requested_at | day_pt }}. We'll email you when a staff member opens your test; it stays open for two hours.</div>
+    <form method="post" action="/me/registrations/{{ reg.id }}/live/test-request">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn ghost sm" type="submit">Ask again</button>
+    </form>
+  {% else %}
+    <p class="small">A staff member opens a two-hour window for you: you stream from OBS and see here what we receive. Best a few days before the show.</p>
+    <form method="post" action="/me/registrations/{{ reg.id }}/live/test-request">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn" type="submit">Ask for a connection test</button>
+    </form>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if not reg.ingest_input %}
   <div class="notice">We'll set up your connection once your slot is confirmed.</div>
 {% elif not server %}
@@ -58,10 +82,6 @@
   </dl>
   <p class="small">It connects during your connection test, and from two hours before your {{ 'first slot' if vj else 'set' }}. {% if reg.format == 'live_audio_set' %}No camera needed: we add the visuals.{% endif %}</p>
 </div>
-<form method="post" action="/me/registrations/{{ reg.id }}/live/test-request">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button class="btn ghost" type="submit">Ask for a connection test</button>
-</form>
 {% endif %}
 <h2>After the show</h2>
 <form method="post" action="/me/registrations/{{ reg.id }}/live/permissions" class="card">
@@ -81,6 +101,14 @@
   const RID = {{ reg.id | string | tojson }}, CSRF = {{ csrf | tojson }}, VJ = {{ 'true' if vj else 'false' }};
   const $ = (id) => document.getElementById(id);
   const set = (id, text, cls) => { const e = $(id); e.textContent = text; e.className = 'v ' + (cls || ''); };
+  // Times as the rest of the site writes them: "Friday 18 December, 5:00 PM PST", and the artist's own time below
+  // when they are not on Pacific time (re-score, 20 Dec: the opening time had no date and one zone).
+  const PT = 'America/Los_Angeles';
+  const pacific = (iso) => { const p = {}; new Intl.DateTimeFormat('en-US', { timeZone: PT, weekday: 'long', day: 'numeric', month: 'long',
+      hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).formatToParts(new Date(iso)).forEach(x => p[x.type] = x.value);
+    return `${p.weekday} ${p.day} ${p.month}, ${p.hour}:${p.minute} ${p.dayPeriod} ${p.timeZoneName}`; };
+  const yours = (iso) => { let here = ''; try { here = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+    return here === PT ? '' : 'Your time: ' + new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); };
   const c = $('copy'); if (c) c.onclick = () => { $('srv').select(); navigator.clipboard && navigator.clipboard.writeText($('srv').value); c.textContent = 'Copied'; };
   $('ack').onclick = async () => {
     const f = new FormData(); f.append('csrf', CSRF);
@@ -96,7 +124,8 @@
     else if (s.connected && s.receiving) set('conn', 'Connected · we receive you', 'ok');
     else if (s.connected) set('conn', VJ ? 'Connected · waiting for picture' : 'Connected · waiting for picture and sound', 'warn');
     else if (s.window) set('conn', 'Not connected · open for you now', '');
-    else set('conn', s.opens_at ? 'Opens ' + new Date(s.opens_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Not open yet', '');
+    else { set('conn', s.opens_at ? 'Opens ' + pacific(s.opens_at) : 'Not open yet', '');
+           const own = s.opens_at && yours(s.opens_at); if (own) { const l = document.createElement('span'); l.className = 'local'; l.textContent = own; $('conn').append(l); } }
     set('pic', s.video ? `${s.video.width} × ${s.video.height} · ${Math.round(s.video.fps || 0)} fps` : (s.connected ? 'No picture' : '—'),
         s.video ? 'ok' : (s.connected ? 'warn' : ''));
     const lv = s.level_db && s.level_db.length ? Math.max(...s.level_db) : null;

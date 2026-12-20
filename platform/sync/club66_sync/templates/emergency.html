@@ -7,9 +7,11 @@
      only (staff UX review, 20 Dec). */
   .em-ctl { display:grid; gap:12px; margin:8px 0 8px; }
   .em-ctl .emb + .emb { margin-top:6px; }   /* keep Stop clear of its neighbours */
-  .tally { display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:12px 0; margin-top:10px;
+  /* Label above value, and room for two lines held from the first paint, so the engine's answer never moves the
+     buttons (re-score, 20 Dec: the value wrapped on arrival and the page shifted, CLS 0.128). */
+  .tally { display:grid; gap:4px; padding:10px 0; margin-top:10px; min-height:76px;
            border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-size:14px; }
-  .tally .v { text-align:right; letter-spacing:.06em; }
+  .tally .v { letter-spacing:.06em; min-height:2.6em; line-height:1.3; }
   .emb { min-height:64px; border:1px solid var(--line-2); background:transparent; color:var(--ink); font:inherit; font-size:13px;
          letter-spacing:var(--track); text-transform:uppercase; cursor:pointer; }
   .emb.stop { background:#8f1d21; border-color:var(--red); color:#fff; min-height:84px; font-size:15px; }

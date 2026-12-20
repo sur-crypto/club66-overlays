@@ -52,7 +52,7 @@
     {% if redo %}
       <p class="small" style="color:var(--amber)">{% if have.review_note %}{{ have.review_note }}{% elif have.check_problems %}{{ have.check_problems | join(' ') }}{% else %}It didn't pass our checks.{% endif %}</p>
     {% elif have and have.check_status == 'warn' %}
-      <p class="small">{{ 'Optional: ' if approved else 'Our check noticed: ' }}{{ have.check_problems | join(' ') }}</p>
+      <p class="small">{{ 'A suggestion, nothing you have to do: ' if approved else 'Our check noticed: ' }}{{ have.check_problems | join(' ') }}</p>
     {% elif have and have.check_status == 'ok' and not approved %}
       <p class="small">Checked: no technical problems found{% if have.check_facts and have.check_facts.duration_s %} · {{ (have.check_facts.duration_s / 60) | round | int }} min{% endif %}. We'll confirm it soon.</p>
     {% elif have and not have.check_status %}

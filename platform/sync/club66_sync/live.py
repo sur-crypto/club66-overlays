@@ -220,7 +220,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                   f"&pbkeylen=16&latency=200000") if code and h.engine_host and h.passphrase else None
         return h.render(request, "live.html", reg=reg, server=server, live=live_status(reg), slots=slots,
                         vj=reg["format"] == "vj_live",
-                        input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions")
+                        input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions",
+                        now=datetime.now(timezone.utc))
 
     @app.get("/me/registrations/{rid}/live/status")
     def green_room_status(request: Request, rid: str):

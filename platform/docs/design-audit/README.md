@@ -57,3 +57,10 @@ Fixed in the shared foundation (`templates/base.html` tokens, `console.html` tok
 Not yet captured: the public site (not built), the CRM, the media/visual library and sponsorship screens (not
 built), the upload in progress and the connected/on-air green room (they need live media; covered functionally by
 `live_check`). The capture route list grows as screens are built.
+
+## 20 December: after the artist and staff UX reviews
+
+63 captures. Axe 0; text under 12 px 4 (Event Studio's miniature on-air preview, deliberate); targets under 24 px 0;
+focus not shown 0; console errors 0; no sideways scroll at any width or at 200% zoom; worst layout shift 0.023.
+The report now names what causes sideways scrolling (elements, and text that runs out of its box, minus anything a
+scrolling strip clips). Judgement and the fixes behind these numbers: `docs/ux/scorecard-3.md`.

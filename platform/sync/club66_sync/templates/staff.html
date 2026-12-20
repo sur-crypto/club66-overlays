@@ -35,9 +35,10 @@
                  border:1px solid var(--line-2); margin:0; }
     .queues .q b { font-size:16px; font-weight:400; } .queues .q span { font-size:12px; }
     .queues .q.on { background:var(--ink); border-color:var(--ink); color:#000; } .queues .q.on b, .queues .q.on span { color:#000; }
-    .tool { display:grid; grid-template-columns:1fr 1fr auto; gap:8px; }
+    .tool { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto; gap:8px; }   /* minmax(0): a long option never widens the page */
     .tool input[type=search] { grid-column:1 / -1; min-height:48px; }
-    .tool select, .tool .btn { width:100%; min-height:48px; height:48px; }
+    .tool select, .tool .btn { width:100%; min-width:0; min-height:48px; height:48px; }
+    .evacts, .queues { max-width:100%; min-width:0; position:relative; }   /* clips the hidden labels inside them (see base) */
     .tool .btn { padding:0 14px; }
     .tool .clear { grid-column:1 / -1; }
     .count { padding-left:0; }

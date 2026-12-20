@@ -806,10 +806,14 @@ def test_connection_test_window_cues_and_acknowledgement(lenv):
     tok = csrf(s, "/staff")
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
     assert telemetry(client, {}).json()["grants"] == {}                 # registered, no slot, no test: closed
+    assert "Ask for a connection test" in client.get(f"/me/registrations/{rid}/live").text
     client.post(f"/me/registrations/{rid}/live/test-request", data={"csrf": csrf(client, "/me")})
     assert len(mails(outbox, STAFF, "Connection test requested")) == 1
+    page = client.get(f"/me/registrations/{rid}/live").text           # the page says the request went through, after a reload too
+    assert "You asked for a test on" in page and "Ask again" in page and "Ask for a connection test" not in page
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert len(mails(outbox, "kerri@example.com", "connection test is open")) == 1
+    assert "Your test is open until" in client.get(f"/me/registrations/{rid}/live").text
     g = telemetry(client, {}).json()["grants"]["live/artist-b"]
     assert len(g) == 1 and g[0]["until"] - datetime.now(timezone.utc).timestamp() > 7000
     assert "9002" in client.get(f"/me/registrations/{rid}/live").text
@@ -1706,6 +1710,12 @@ def test_signup_owner_and_palette_search(env):
     assert hit["label"] == "Kerri Chandler" and f"sel={rid}" in hit["href"]
     assert any(r["label"] == "Tracker" for r in s.get("/staff/search.json?q=track").json()["results"])
     assert client.get("/staff/search.json?q=kerri").status_code == 403              # artists cannot search staff data
+    # Event dates in Pacific: the show starts 03:00 UTC, which is the evening before on the West Coast.
+    from zoneinfo import ZoneInfo
+    ev = rows(pg, "SELECT title, starts_at FROM event")[0]
+    hit = next(r for r in s.get("/staff/search.json?q=" + ev["title"].split()[0]).json()["results"] if r["kind"] == "Event")
+    local = ev["starts_at"].astimezone(ZoneInfo("America/Los_Angeles"))
+    assert local.date() != ev["starts_at"].astimezone(timezone.utc).date() and hit["detail"] == local.strftime("%a %-d %b %Y")
 
 
 def test_signups_list_search_filters_next_step_and_activity(env):
@@ -1801,7 +1811,7 @@ def test_permanent_registration_calendar(env):
     assert r.headers["location"].startswith("/me")
     regs = rows(pg, "SELECT e.slug, r.status FROM event_registration r JOIN event e ON e.id = r.event_id ORDER BY e.starts_at")
     assert [(x["slug"], x["status"]) for x in regs] == [("2026-12-18", "registered"), ("2027-01-22", "registered")]
-    assert "You've registered" in client.get("/join").text
+    assert "You've signed up" in client.get("/join").text
     # No duplicate: applying again updates the same registration.
     client.post("/join/2027-01-22", data=dict(csrf=csrf(client, "/join/2027-01-22"), stage_name="Kerri C", email="kerri@example.com",
                 format="live_audio_set", requested_minutes="60"))
@@ -2500,3 +2510,4 @@ def test_programme_template_copies_layout_into_new_and_existing_shows(lenv):
     assert "overlap" in go()
     assert rows(pg, "SELECT count(*) AS n FROM programme_slot WHERE event_id=%s AND status='planned'", nx["id"])[0]["n"] == 1
     assert "Programme template" in s.get(f"/staff/programme?event={nx['slug']}").text
+

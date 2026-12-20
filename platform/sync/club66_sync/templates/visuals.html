@@ -71,6 +71,7 @@
 {% endfor %}
 </ol>
 {% else %}
+{% if rows | rejectattr('approved') | rejectattr('rejected') | list %}{# no clips to decide: no bulk bar (re-score, 20 Dec) #}
 <form id="bulk" method="post" action="/staff/visuals" class="bulk" aria-label="Several clips at once">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}">
   <span class="small" id="picked" aria-live="polite">Choose clips to approve or reject several at once.</span>
@@ -79,6 +80,7 @@
   {% if show == 'review' and rows | selectattr('may') | list %}
   <button class="btn sm ghost" name="all_safe" value="1" type="submit">Approve all {{ rows | selectattr('may') | list | length }} that can play</button>{% endif %}
 </form>
+{% endif %}
 
 <div class="vg">
 {% for r in rows %}

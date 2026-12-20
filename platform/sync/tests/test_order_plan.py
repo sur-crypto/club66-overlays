@@ -1,9 +1,11 @@
 """Running order from the staff page: the pure planner (programme.order_plan), no database."""
 
+import sys
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from club66_sync.programme import PT, order_plan, set_slug, valid_source
+from club66_sync.programme import PT, order_plan, set_name, set_slug, valid_source
 
 SHOW = datetime(2026, 12, 18, 19, 0, tzinfo=PT)          # 7 PM Pacific
 NOW = SHOW - timedelta(days=3)
@@ -74,8 +76,15 @@ def test_slug_rule_is_deterministic_and_valid():
     assert set_slug("A__B..C") == "a-b-c" and set_slug("2manydjs") == "2manydjs"
     assert set_slug("東京") == "" and set_slug("DJ A") == set_slug("dj-a") == "dj-a"
     assert valid_source("music", "file:" + set_slug("Kerri Chandler"))
-    p = plan([reg("東京")])
-    assert "No source name" in p["refusals"][0]
+    # A name with no a-z or 0-9 gets a set name from its signup id: placeable, stable, and loadable by the set loader.
+    tokyo = reg("東京")
+    p = plan([tokyo])
+    assert not p["refusals"] and p["rows"][0]["source"] == "file:set-" + str(tokyo["id"]).replace("-", "")[:12]
+    assert set_name(tokyo) == set_name(dict(tokyo)) and valid_source("music", p["rows"][0]["source"])
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+    import set_loader
+    assert set_loader.set_name(p["rows"][0]["source"]) == p["rows"][0]["source"][5:]
+    assert set_name(reg("Kerri Chandler")) == "kerri-chandler"                          # Latin names: unchanged
     p = plan([reg("DJ A"), reg("dj-a")])                                               # two sets, one file name
     assert any("file:dj-a" in m for m in p["refusals"])
 
