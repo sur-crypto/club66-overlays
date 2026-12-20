@@ -1151,6 +1151,9 @@ def test_event_studio_publishes_only_public_fields(lenv):
     assert "access-control-allow-origin" not in anon.get("/public/v1/events", headers={"Origin": "https://evil.example"}).headers
     page = anon.get("/live/two-years")
     assert page.status_code == 200 and 'og:title" content="CLUB66 — Friday Sessions · TWO YEARS &lt;b&gt;"' in page.text
+    # Photosensitivity warning on the event page and in the API (Director, 20 Dec: warn, not block).
+    assert '<p class="notice">Contains flashing lights and strobe effects.</p>' in page.text
+    assert anon.get("/public/v1/events/two-years").json()["photosensitivity"] == "Contains flashing lights and strobe effects."
     assert "<b>" not in page.text and "default-src 'none'" in page.headers["content-security-policy"]
     ics = anon.get("/public/v1/events/two-years.ics").text
     day = sd("2026-12-19").replace("-", "")
@@ -1485,7 +1488,7 @@ def test_visual_review_from_portal_relays_decisions_to_engine(lenv):
     assert reply["need_previews"] == ["nebmotion-birdwave", "fixture-strobe"] and reply["visual_decisions"] == []
     telemetry(client, {"visual_review": rev, "visual_previews": {"nebmotion-birdwave": jpg, "bad": "not-base64!"}})
     page = s.get("/staff/visuals").text
-    assert "Birdwave" in page and "Strobe" not in page.split('class="vg"')[1] and "Approve all 1 that passed" in page
+    assert "Birdwave" in page and "Strobe" not in page.split('class="vg"')[1] and "Approve all 1 that can play" in page
     assert "Failed flash check <b>1</b>" in page and "Flash check FAILED" in s.get("/staff/visuals?show=failed").text
     assert "Birdwave" not in s.get("/staff/visuals?show=all&q=strobe").text.split('class="vg"')[1]
     assert s.get("/staff/visuals/preview/nebmotion-birdwave.jpg").content.startswith(b"\xff\xd8\xff")
@@ -1503,6 +1506,15 @@ def test_visual_review_from_portal_relays_decisions_to_engine(lenv):
     # The engine confirms: nothing more is sent.
     telemetry(client, {"visual_review": rev, "visual_review_acks": [dec[0]["id"]]})
     assert telemetry(client, {"visual_review": rev}).json()["visual_decisions"] == []
+    # Flash policy "warn" on the engine (Director, 20 Dec): it reports the measured strobe as approvable; the portal
+    # shows it as flashing, lets it be approved and relays the decision.
+    rev[1]["approvable"] = True
+    telemetry(client, {"visual_review": rev})
+    page = s.get("/staff/visuals").text
+    assert "Flashing: may play" in page and "Failed flash check <b>0</b>" in page
+    s.post("/staff/visuals", data={"csrf": csrf(s, "/staff/visuals"), "asset": "fixture-strobe", "decision": "approve"})
+    dec = telemetry(client, {"visual_review": rev}).json()["visual_decisions"]
+    assert [(d["asset"], d["decision"]) for d in dec] == [("fixture-strobe", "approve")]
 
 
 def test_archive_permissions_page_is_readable(lenv):

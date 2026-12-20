@@ -1529,7 +1529,8 @@ class Worker:
             safetap.connect("new-sample", lambda sink: (self.delay.push_safe(sink.emit("pull-sample")), Gst.FlowReturn.OK)[1])
         # Visual programming: library, selector and a log of why each clip was chosen.
         self.destination_id = destination_id
-        self.library = Library(visuals)
+        self.flash_policy = os.environ.get("CLUB66_FLASH_POLICY", "warn")     # Director, 20 Dec: warn, not block
+        self.library = Library(visuals, self.flash_policy)
         self._verified_at = time.monotonic()
         self.selector = Selector(self.library, destination_id)
         self.visual_log: collections.deque = collections.deque(maxlen=40)
@@ -1641,6 +1642,8 @@ class Worker:
                                  "duration_s": a.get("duration_s"), "descriptors": a.get("descriptors", [])[:12],
                                  "photosensitive_safe": a.get("photosensitive_safe") is True,
                                  "photosensitive_check": a.get("photosensitive_check"),
+                                 "approvable": a.get("photosensitive_safe") is True
+                                 or (self.flash_policy == "warn" and bool(a.get("photosensitive_check"))),
                                  "evidence": ((a.get("rights") or {}).get("evidence") or "")[:600],
                                  "sha256": (a.get("sha256") or "")[:16], "source": pv.get("source"), "item": pv.get("item"),
                                  "approved": a.get("approved") is True, "rejected": a.get("rejected") is True,
@@ -2946,6 +2949,7 @@ class Worker:
             "assets": [self._asset_row(aid, a) for aid, a in sorted(lib.assets.items())],
             "log": list(self.visual_log)[-12:],
             "dwell_set_by": lib.dwell_set_by,
+            "flash_policy": lib.flash_policy,
             "dwell_steps": list(DWELL_STEPS),
             "weights": list(WEIGHTS),
             "rotation_error": lib.rotation_error,
@@ -3063,7 +3067,7 @@ class Worker:
         job = self._intake_dir / f"{jid}.json"
         dests = sorted({*self.destination_id.split("+"), "recording"} - {""})
         job.write_text(json.dumps({"id": jid, "name": Path(name).name[:120], "bytes": got, "meta": meta, "actor": actor,
-                                   "destinations": dests, "state": "queued", "step": "waiting to be checked",
+                                   "destinations": dests, "flash_policy": self.flash_policy, "state": "queued", "step": "waiting to be checked",
                                    "received": datetime.now().astimezone().isoformat(timespec="seconds")}))
         self._intake_q.put(job)
         return 202, {"ok": True, "job": jid}
@@ -3077,13 +3081,13 @@ class Worker:
                 d = json.loads(j.read_text())
             except (OSError, ValueError):
                 continue
-            out.append({k: d.get(k) for k in ("id", "name", "bytes", "state", "step", "asset", "seamless", "received", "actor")})
+            out.append({k: d.get(k) for k in ("id", "name", "bytes", "state", "step", "asset", "seamless", "flashing", "received", "actor")})
         return out
 
     def _asset_row(self, aid, a) -> dict:
         return {"id": aid, "title": a.title, "credit": a.credit, "blocked": self._ineligible(aid),
                 "out": a.out, "weight": a.weight, "duration_s": a.duration_s, "source": a.source,
-                "licence": a.licence, "flash": a.flash_check, "flash_safe": a.photosensitive_safe,
+                "licence": a.licence, "flash": a.flash_check, "flash_safe": a.photosensitive_safe, "flashing": a.flashing,
                 "expires": a.expires.isoformat() if a.expires else None,
                 "on_air_s": round(self._airtime.get(aid, 0.0)), "last_on_air": self._last_on_air.get(aid)}
 
@@ -3237,6 +3241,8 @@ def _handler(worker: Worker):
                 items = [{"id": aid, "title": a.get("title"), "creator": a.get("creator"), "credit": a.get("credit"),
                           "duration_s": a.get("duration_s"), "descriptors": a.get("descriptors", []),
                           "photosensitive_safe": a.get("photosensitive_safe"), "photosensitive_check": a.get("photosensitive_check"),
+                          "approvable": a.get("photosensitive_safe") is True
+                          or (worker.flash_policy == "warn" and bool(a.get("photosensitive_check"))),
                           "evidence": (a.get("rights") or {}).get("evidence"), "sha256": a.get("sha256"),
                           "provenance": a.get("provenance"), "approved": a.get("approved"), "rejected": a.get("rejected", False),
                           "cached": a.get("cached", True)}

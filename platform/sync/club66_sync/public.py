@@ -28,7 +28,10 @@ PT = ZoneInfo("America/Los_Angeles")
 WINDOW = timedelta(hours=4)
 PUBLIC_EVENT_COLS = ("id, slug, public_slug, title, subtitle, series, edition, description, starts_at, ends_at, display_tz, "
                      "published_at, flyer_version, flyer_w, flyer_h")
-BASE = ["https://sync.club66.tv"]          # set from the portal's own address when the routes are added
+BASE = ["https://sync.club66.tv"]
+# Director, 20 Dec: CLUB66 is music-led and its pictures can include strobes (loops, artists' own cameras and stage
+# lights); the engine warns rather than blocks, and the event page says so before anyone presses Watch.
+PHOTOSENSITIVITY = "Contains flashing lights and strobe effects."          # set from the portal's own address when the routes are added
 
 
 def _iso(d):
@@ -44,7 +47,7 @@ def event_public(ev) -> dict:
             "edition": ev["edition"], "description": ev["description"], "starts_at": _iso(ev["starts_at"]),
             "ends_at": _iso(_end(ev)), "timezone": ev["display_tz"],
             "url": f"https://club66.tv/live/{ev['public_slug']}", "calendar": f"/public/v1/events/{ev['public_slug']}.ics",
-            **flyer_urls(ev)}
+            "photosensitivity": PHOTOSENSITIVITY, **flyer_urls(ev)}
 
 
 def flyer_urls(ev) -> dict:
@@ -256,6 +259,7 @@ def add_public_routes(app, h) -> None:
 <p class="when" data-utc="{e(_iso(ev['starts_at']))}">{e(when)}</p>
 <p class="count" id="count" aria-live="off"></p>{flyer}
 <div id="now" class="now" hidden></div>
+<p class="notice">{e(PHOTOSENSITIVITY)}</p>
 <div class="acts"><a class="watch" id="watch" href="https://www.twitch.tv/club66tv" rel="noopener">Watch on Twitch</a>
 <a href="https://www.mixcloud.com/live/club66tv/" rel="noopener">Listen on Mixcloud</a>
 <a href="{e(h.base_url)}/public/v1/events/{e(ev['public_slug'])}.ics">Add to calendar</a>
@@ -338,6 +342,7 @@ h1{font-weight:300;font-size:clamp(30px,7vw,56px);letter-spacing:.1em;text-trans
 .count{margin-top:18px;font:15px/1.2 'JetBrains Mono',ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:tabular-nums}
 .flyer{display:block;width:100%;height:auto;max-width:540px;margin:28px 0 0;border:1px solid rgba(233,228,218,.15)}
 .now{margin:22px 0;border-left:2px solid #e9e4da;padding-left:14px}
+.notice{margin-top:22px;font-size:13px;color:rgba(233,228,218,.72)}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0}
 .acts a,.acts button{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border:1px solid rgba(233,228,218,.3);color:#e9e4da;background:none;font:inherit;font-size:13px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;cursor:pointer}
 .acts .watch{background:#e9e4da;color:#0a0a0a}

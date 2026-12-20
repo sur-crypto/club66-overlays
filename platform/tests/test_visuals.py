@@ -249,3 +249,20 @@ def test_portal_genre_tags_join_the_curated_profile(lib, tmp_path):
     assert L.profile_for("kerri chandler").genres == {"techno"}
     assert Selector(L, "twitch", seed=1).choose("Kerri Chandler", NOW).asset == "geo"
     assert Selector(L, "twitch", seed=1).choose("Honey Dijon", NOW).asset == "warm"
+
+
+def test_flash_policy_warn_lets_a_measured_flashing_clip_play_and_says_so(lib, tmp_path):
+    """Director, 20 Dec: blocking strobes is excessive for music-led programming; a warning on the event page
+    suffices. A clip with no measurement still never plays; "block" keeps the earlier rule."""
+    L = lib({"ok": asset("ok", tmp_path),
+             "strobe": asset("strobe", tmp_path, photosensitive_safe=False, photosensitive_check="max 4.88 flashes/s"),
+             "unmeasured": asset("unmeasured", tmp_path, photosensitive_safe=False)})
+    assert L.flash_policy == "warn"
+    assert set(L.eligible("twitch", NOW)) == {"ok", "strobe"}
+    assert L.assets["strobe"].flashing and not L.assets["ok"].flashing and not L.assets["unmeasured"].flashing
+    assert L.assets["unmeasured"].eligibility("twitch", NOW) == "no flash measurement recorded"
+    B = Library(tmp_path / "library.json", "block")
+    assert set(B.eligible("twitch", NOW)) == {"ok"}
+    assert B.assets["strobe"].eligibility("twitch", NOW) == "not cleared as photosensitive-safe"
+    with pytest.raises(ValueError):
+        Library(tmp_path / "library.json", "off")

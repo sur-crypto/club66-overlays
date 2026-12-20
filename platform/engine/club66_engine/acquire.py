@@ -619,7 +619,7 @@ def check_upload_meta(meta: dict, today: datetime | None = None) -> dict:
 
 
 def admit_upload(library: Path, file: Path, meta: dict, actor: str, destinations: list[str], name: str = "",
-                 progress=lambda state: None) -> dict:
+                 progress=lambda state: None, flash_policy: str = "block") -> dict:
     """An uploaded loop through the same admission as an acquired clip: probe, normalise, duplicate checks,
     photosensitivity, a library entry that waits for review. Returns what happened; raises Refused."""
     meta = check_upload_meta(meta)
@@ -661,7 +661,7 @@ def admit_upload(library: Path, file: Path, meta: dict, actor: str, destinations
                            **({"licence": meta["licence"]} if meta["licence"] else {}),
                            **({"source_url": meta["source_url"]} if meta["source_url"] else {}),
                            "source_sha256": raw_sha, "uploaded_at": now_iso(), "uploaded_by": actor[:60], "original": info,
-                           "approval": "awaiting review" if safe else "not approvable: photosensitivity limit"},
+                           "approval": "awaiting review" if safe or flash_policy == "warn" else "not approvable: photosensitivity limit"},
             "fingerprint": fp, "last_used": time.time()}
 
         def insert(doc):
@@ -676,8 +676,8 @@ def admit_upload(library: Path, file: Path, meta: dict, actor: str, destinations
         tmp.unlink(missing_ok=True)
     audit(base, {"source": meta["source"], "member": entry["provenance"]["item"], "result": "uploaded", "asset": aid,
                  "by": actor[:60], "sha256": out_sha, "photosensitive_safe": safe})
-    return {"result": "review" if safe else "unsafe", "asset": aid, "flash": summary(m),
-            "seamless": m["loop_seam"] < 0.03, "duration_s": dur}
+    return {"result": "review" if safe or flash_policy == "warn" else "unsafe", "asset": aid, "flash": summary(m),
+            "flashing": not safe, "flashes_per_s": m["flashes_per_s"], "seamless": m["loop_seam"] < 0.03, "duration_s": dur}
 
 
 def run_upload_job(library: Path, job: Path) -> dict:
@@ -693,10 +693,11 @@ def run_upload_job(library: Path, job: Path) -> dict:
         os.replace(t, job)
     try:
         r = admit_upload(library, upload, j["meta"], j.get("actor", "operator"), j["destinations"], j.get("name", ""),
-                         progress=lambda st: save(state="running", step=st))
-        msg = {"review": "ready for review", "unsafe": "recorded but can never play: " + r.get("flash", ""),
+                         progress=lambda st: save(state="running", step=st), flash_policy=j.get("flash_policy", "block"))
+        msg = {"review": "ready for review" + (f" · flashing {r['flashes_per_s']:.1f}/s: warning applies" if r.get("flashing") else ""),
+               "unsafe": "recorded but can never play: " + r.get("flash", ""),
                "duplicate": "already in the library as " + str(r.get("of"))}[r["result"]]
-        save(state=r["result"], step=msg, asset=r.get("asset") or r.get("of"), seamless=r.get("seamless"))
+        save(state=r["result"], step=msg, asset=r.get("asset") or r.get("of"), seamless=r.get("seamless"), flashing=r.get("flashing"))
     except Refused as e:
         save(state="refused", step=str(e))
     except (OSError, ValueError, subprocess.SubprocessError) as e:

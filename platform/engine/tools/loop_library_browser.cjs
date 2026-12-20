@@ -25,6 +25,7 @@ const ok = (label, cond, detail) => { console.log((cond ? 'PASS ' : 'FAIL ') + l
   const row = p.locator(`.lr[data-id="${target.id}"]`);
   const confirmed = async () => { await p.waitForFunction(() => /confirmed by the engine|refused|not sent/.test(document.getElementById('cmd-t').textContent), null, { timeout: 5000 });
                                   return (await p.locator('#cmd-t').textContent()).trim(); };
+  const refreshReviewNow = () => p.evaluate(() => refreshReview(true));
   const waitFor = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await p.waitForTimeout(150); } return false; };
 
   await row.scrollIntoViewIfNeeded();
@@ -92,16 +93,22 @@ const ok = (label, cond, detail) => { console.log((cond ? 'PASS ' : 'FAIL ') + l
     ok('Each file uploaded and checked on the server', done, jobs.map(j => `${j.name}: ${j.state}`).join(', '));
     await p.waitForTimeout(2000);
     const list = await p.locator('#la-jobs').textContent();
-    ok('The form shows each outcome', /ready for review below/.test(list) && /can never play/.test(list), list.slice(0, 160));
-    const good = jobs.find(j => j.state === 'review'), bad = jobs.find(j => j.state === 'unsafe');
-    ok('A clean loop waits for review; a flashing one can never play', !!good && !!bad);
+    ok('The form shows each outcome, flashing marked', /ready for review below/.test(list) && /flashing/.test(list), list.slice(0, 160));
+    const good = jobs.find(j => j.state === 'review' && !j.flashing), bad = jobs.find(j => j.state === 'review' && j.flashing);
+    ok('Both wait for review; the strobe is marked flashing (flash policy: warn)', !!good && !!bad);
     await p.waitForSelector('#review:not([hidden]) .rv', { timeout: 15000 });
     const rv = p.locator('.rv', { hasText: 'Director' }).filter({ hasText: good.asset.replace('loop-', '').split('-')[0] });
-    const strobe = p.locator('.rv', { hasText: 'FAILED' });
-    ok('Review: the flashing loop cannot be approved', await strobe.count() > 0 && await strobe.first().locator('button', { hasText: 'Approve' }).isDisabled());
+    const strobe = p.locator('.rv', { hasText: 'Flashing: may play' });
+    ok('Review: the flashing loop says so and can be approved', await strobe.count() > 0 && !(await strobe.first().locator('button', { hasText: 'Approve' }).isDisabled()));
     await rv.first().locator('button', { hasText: 'Approve' }).click();
     ok('Approved: in the library, in rotation, cleared to play', await waitFor(async () => {
       const a = (await state()).assets.find(x => x.id === good.asset); return a && !a.out && !a.blocked; }, 8000));
+    await p.waitForTimeout(500); await refreshReviewNow();
+    await p.locator('.rv', { hasText: 'Flashing: may play' }).first().locator('button', { hasText: 'Approve' }).click();
+    ok('Approved flashing loop: cleared to play and marked flashing', await waitFor(async () => {
+      const a = (await state()).assets.find(x => x.id === bad.asset); return a && !a.blocked && a.flashing; }, 8000));
+    ok('Library row shows the flash rate in amber', await waitFor(async () =>
+      (await p.locator(`.lr[data-id="${bad.asset}"] .fl .warn`).count()) === 1, 4000));
     ok('Approved: its row appears in the library', await waitFor(async () => await p.locator(`.lr[data-id="${good.asset}"]`).count() === 1, 4000));
     await p.locator('#lib').screenshot({ path: OUT + '/library-add-1440.png' });
     await p.click('#la-close');

@@ -84,7 +84,12 @@ Filled buttons are the exceptions (Out, 2×, 3×), so a glance down the list sho
 If an amber line says **rotation settings unreadable**: every cleared clip is in at 1× with the library's dwell, and
 changes are refused until engineering repairs `rotation.json` on the server. The programme keeps running.
 
-New loops go through the admission checks (flash, rights, checksum, approval), never straight onto the server.
+New loops go through the admission checks (format, duplicates, flash measurement, rights, approval), never straight
+onto the server: **Add loops** in the library.
+
+Flashing (decision D-016): a clip measured at 3 flashes a second or more can be approved and plays; its rate shows in
+amber. The club66.tv event page carries the viewers' warning. If the programme itself flashes (booth or an artist's
+camera), Master Control shows a warning and nothing is cut. For anything clearly harmful, **Kill** that source.
 
 ## When something goes wrong
 

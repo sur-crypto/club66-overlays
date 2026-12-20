@@ -99,3 +99,23 @@ with frames encoded 0.8 s after the dump (frames already in the compositor are
 the old picture), at a forced keyframe after its codec headers. Released
 timestamps are kept strictly increasing per stream. All outputs (Twitch or
 file) now go through one tap and output stage, with or without a delay.
+
+## D-016 Flashing: warn, not block (Director, 20 December 2026; supersedes the blocking part of D-012)
+The Director's decision: blocking strobes is excessive for music-led programming; a warning suffices, on the
+club66.tv event page only ("it's only going on Twitch and Mixcloud live ... wherever minimal as needed").
+CLUB66_FLASH_POLICY, default `warn`:
+- Measurement stays everywhere: every clip is measured at admission, and the Visual Booth and the output monitor
+  measure every frame. A clip with no measurement still never plays.
+- Loops: a clip measured at 3 flashes/s or more may be approved and play. It is marked flashing (amber rate) in the
+  loop library, Master Control's review and the portal's review. Nothing changes its approval automatically.
+- Visual Booth (booth line): frames over the limit are sent, counted as warnings, and shown on the flash pill.
+- Output monitor (booth line): when the programme flashes over the limit, Master Control shows a warning while it
+  lasts (cleared after 15 s calm) and records it. Nothing is cut, the safety delay is not replaced, the booth is
+  not latched.
+- Viewers: club66.tv event page (`/live/<slug>`) says "Contains flashing lights and strobe effects." before Watch;
+  the public API carries the same line (`photosensitivity`). Twitch shows its own site-wide photosensitive seizure
+  warning (legal.twitch.com/legal/seizure-warning); no Twitch rule against flashing content was found.
+`block` keeps the earlier behaviour exactly (no clip at 3/s or more; booth withholds and latches; output monitor
+cuts to the station loop and replaces the delay) and stays tested. The operator's Kill is unchanged and is the
+answer to anything clearly harmful. Engineering note: this lowers protection for photosensitive viewers to a
+warning; recorded at the Director's instruction for Sophia Weiss's review before any deployment.

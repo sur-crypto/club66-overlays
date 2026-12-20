@@ -76,8 +76,8 @@
   <span class="small" id="picked" aria-live="polite">Choose clips to approve or reject several at once.</span>
   <button class="btn sm" name="decision" value="approve" type="submit" disabled data-needs-pick>Approve chosen</button>
   <button class="btn sm danger" name="decision" value="reject" type="submit" disabled data-needs-pick>Reject chosen</button>
-  {% if show == 'review' and rows | selectattr('photosensitive_safe') | list %}
-  <button class="btn sm ghost" name="all_safe" value="1" type="submit">Approve all {{ rows | selectattr('photosensitive_safe') | list | length }} that passed the flash check</button>{% endif %}
+  {% if show == 'review' and rows | selectattr('may') | list %}
+  <button class="btn sm ghost" name="all_safe" value="1" type="submit">Approve all {{ rows | selectattr('may') | list | length }} that can play</button>{% endif %}
 </form>
 
 <div class="vg">
@@ -88,7 +88,9 @@
     <div class="vb">
       <h2>{{ r.title }}</h2>
       <p class="small">{{ r.credit }} · {{ r.duration_s | round(1) }} s · {{ r.descriptors | join(', ') }}</p>
-      <p class="small {{ 'ok' if r.photosensitive_safe else 'bad' }}">{{ 'Flash check passed' if r.photosensitive_safe else 'Flash check FAILED: can never play' }} · {{ r.photosensitive_check }}</p>
+      {% if r.photosensitive_safe %}<p class="small ok">Flash check passed · {{ r.photosensitive_check }}</p>
+      {% elif r.may %}<p class="small" style="color:var(--amber)">Flashing: may play; the event page carries the warning · {{ r.photosensitive_check }}</p>
+      {% else %}<p class="small bad">Flash check FAILED: can never play · {{ r.photosensitive_check }}</p>{% endif %}
       <details class="small"><summary>Licence and source</summary><p>{{ r.evidence }}</p><p>{{ r.source }} / {{ r.item }} · sha256 {{ r.sha256 }}…</p></details>
       {% if p %}<p class="small" style="color:var(--amber)">{{ p.decision | capitalize }} sent by {{ p.actor }}, waiting for the engine to confirm.</p>
       {% elif r.approved %}<p class="status s-confirmed"><span class="dot"></span>Approved</p><p class="small">{{ r.approval }}</p>
@@ -98,9 +100,9 @@
       {% if not r.approved and not r.rejected %}<label class="pick"><input class="r" type="checkbox" name="pick" value="{{ r.id }}" form="bulk"> Choose</label>{% endif %}
       <form method="post" action="/staff/visuals" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="asset" value="{{ r.id }}">
         <input type="hidden" name="back" value="{{ back }}">
-        {% if not r.approved and r.photosensitive_safe %}<button class="btn sm" name="decision" value="approve" type="submit">Approve</button>{% endif %}
+        {% if not r.approved and r.may %}<button class="btn sm" name="decision" value="approve" type="submit">Approve</button>{% endif %}
         {% if not r.rejected %}<button class="btn sm danger" name="decision" value="reject" type="submit">{{ 'Withdraw' if r.approved else 'Reject' }}</button>{% endif %}
-        {% if r.rejected and r.photosensitive_safe %}<button class="btn sm ghost" name="decision" value="approve" type="submit">Approve after all</button>{% endif %}
+        {% if r.rejected and r.may %}<button class="btn sm ghost" name="decision" value="approve" type="submit">Approve after all</button>{% endif %}
       </form>{% endif %}
     </div>
   </article>

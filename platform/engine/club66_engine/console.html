@@ -685,7 +685,7 @@
         <label class="la-f"><span class="label">Rights end</span><input type="date" id="la-exp"></label>
         <label class="la-f"><span class="label">Tags (optional)</span><input id="la-tags" maxlength="200" placeholder="city, night sky" autocomplete="off"></label>
       </div>
-      <p class="hint">Files go only to the show server. Each is converted, checked for duplicates and measured for flashes (under 3 a second), then waits under Review below: nothing plays until someone approves it. Checking runs at low priority and never slows the programme.</p>
+      <p class="hint">Files go only to the show server. Each is converted, checked for duplicates and measured for flashes, then waits under Review below: nothing plays until someone approves it. Checking runs at low priority and never slows the programme.</p>
       <div class="la-act"><button class="btn primary" id="la-go" type="submit">Upload and check</button><button class="btn" type="button" id="la-close">Close</button></div>
       <ol class="la-jobs" id="la-jobs" aria-live="polite"></ol>
     </form>
@@ -1276,7 +1276,8 @@ function renderLibrary(e, stopped) {
   const v = S.visuals, steps = v.dwell_steps || [], cur = v.dwell_s;
   const onair = e.video_bus === 'visual:player' && !stopped;
   const inRot = v.assets.filter(a => !a.out && !a.blocked).length, out = v.assets.filter(a => a.out).length, blocked = v.assets.filter(a => a.blocked).length;
-  $('lib-sum').textContent = `${inRot} in rotation · ${out} out` + (blocked ? ` · ${blocked} cannot play` : '');
+  const flashing = v.assets.filter(a => a.flashing && !a.blocked).length;
+  $('lib-sum').textContent = `${inRot} in rotation · ${out} out` + (flashing ? ` · ${flashing} flashing` : '') + (blocked ? ` · ${blocked} cannot play` : '');
   $('lib-sum').title = 'On-air times count from ' + hm24(v.airtime_since) + ', when the engine started';
   $('dw-v').textContent = cur ? mmss(cur) : '—';
   const down = steps.filter(x => x < cur).pop(), up = steps.find(x => x > cur);
@@ -1323,7 +1324,7 @@ function renderLibrary(e, stopped) {
     if (c.innerHTML !== ct) c.innerHTML = ct;
     const f = flashOf(a), fl = r.querySelector('.fl');
     fl.innerHTML = f == null ? '—' : `<span class="${f >= 2.5 ? 'warn' : ''}">${f.toFixed(2)}/s</span>`;
-    fl.title = (a.flash || 'No flash measurement recorded') + (f != null && f >= 2.5 ? ' · close to the 3/s limit' : '');
+    fl.title = (a.flash || 'No flash measurement recorded') + (a.flashing ? ' · flashing: the event page carries the warning' : f != null && f >= 2.5 ? ' · close to 3/s' : '');
     const air = a.on_air_s ? (a.on_air_s < 60 ? a.on_air_s + ' s' : Math.round(a.on_air_s / 60) + ' min') : '—';
     r.querySelector('.air-t').innerHTML = air + (a.last_on_air ? `<small>last ${hm24(a.last_on_air)}</small>` : '');
     for (const b of r.querySelectorAll('.rot button')) { const on = (b.dataset.v === 'out') === a.out; b.classList.toggle('on', on); b.classList.toggle('x', on && a.out); b.setAttribute('aria-pressed', on); b.disabled = LIBBUSY || !!err; }
@@ -1366,7 +1367,7 @@ for (const b of document.querySelectorAll('.la-src button')) b.onclick = () => {
 function laRender() {
   const rows = [...Object.values(LAUP), ...LAJOBS.slice().reverse()];
   const txt = j => j.pct != null ? `uploading ${j.pct}%` : j.state === 'queued' ? 'waiting to be checked' : j.state === 'running' ? (j.step || 'checking') + '…'
-    : j.state === 'review' ? 'ready for review below' + (j.seamless === false ? ' · jump at the loop point' : '') : j.step || j.state;
+    : j.state === 'review' ? 'ready for review below' + (j.flashing ? ' · flashing' : '') + (j.seamless === false ? ' · jump at the loop point' : '') : j.step || j.state;
   const cls = j => j.pct != null || j.state === 'queued' || j.state === 'running' ? 'busy' : j.state === 'review' ? 'review' : ['refused', 'failed', 'unsafe', 'upload'].includes(j.state) ? 'bad' : '';
   const html = rows.map(j => `<li class="${cls(j)}"><span class="nm">${esc(j.name)}</span><span class="st">${esc(txt(j))}</span></li>`).join('');
   if ($('la-jobs').innerHTML !== html) $('la-jobs').innerHTML = html;
@@ -1527,13 +1528,14 @@ async function refreshReview(force) {
     const line = (txt, cls) => { const p = document.createElement('div'); p.textContent = txt; if (cls) p.className = cls; t.appendChild(p); };
     line(c.title + ' · ' + Math.round(c.duration_s) + ' s', 'v');
     line(c.credit + ' · ' + (c.descriptors || []).join(', '), 'hint');
-    line((c.photosensitive_safe ? 'Photosensitivity: passed · ' : 'Photosensitivity: FAILED (never plays) · ') + (c.photosensitive_check || ''), c.photosensitive_safe ? 'hint' : 'hint warn');
+    const may = c.approvable ?? c.photosensitive_safe;
+    line((c.photosensitive_safe ? 'Flashes: under 3/s · ' : may ? 'Flashing: may play, the event page carries the warning · ' : 'Flashes: over the limit (never plays) · ') + (c.photosensitive_check || ''), c.photosensitive_safe ? 'hint' : 'hint warn');
     line('Grant: ' + (c.evidence || 'none recorded'), 'hint');
     line('From ' + c.provenance.source + ' / ' + c.provenance.item + ' · sha256 ' + (c.sha256 || '').slice(0, 12), 'hint mono');
     el.appendChild(t);
     const b = document.createElement('div'); b.className = 'rv-b';
     [['approve', 'Approve', 'btn primary'], ['reject', 'Reject', 'btn danger']].forEach(([dec, label, cls]) => {
-      const btn = document.createElement('button'); btn.className = cls; btn.textContent = label; btn.disabled = dec === 'approve' && !c.photosensitive_safe;
+      const btn = document.createElement('button'); btn.className = cls; btn.textContent = label; btn.disabled = dec === 'approve' && !may;
       btn.addEventListener('click', async () => {
         await fetch('/visuals/review', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
                                           body: JSON.stringify({ id: c.id, decision: dec, actor: 'operator' }) });

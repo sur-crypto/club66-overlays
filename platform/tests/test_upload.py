@@ -144,3 +144,20 @@ def test_concurrent_library_writes_are_never_lost(lib):
     for p in ps:
         p.join(60)
     assert len(Manifest(lib).doc["assets"]) == 120
+
+
+@needs_ffmpeg
+def test_flash_policy_warn_a_flashing_loop_waits_for_review_marked_flashing(lib, tmp_path):
+    intake = tmp_path / "intake"
+    intake.mkdir()
+    shutil.copy(clip(tmp_path / "s.mp4", "color=c=white:s=640x360,geq=lum='if(mod(N,2),255,0)':cb=128:cr=128"), intake / "s.upload")
+    (intake / "s.json").write_text(json.dumps({"id": "s", "name": "strobe.mp4", "meta": meta(), "actor": "op",
+                                               "destinations": ["twitch"], "flash_policy": "warn", "state": "queued"}))
+    j = run_upload_job(lib, intake / "s.json")
+    assert j["state"] == "review" and j["flashing"] is True and "warning applies" in j["step"]
+    a = Manifest(lib).doc["assets"][j["asset"]]
+    assert a["photosensitive_safe"] is False and a["approved"] is False and a["provenance"]["approval"] == "awaiting review"
+    assert acquire.review(lib, j["asset"], "approve", "Director")
+    from club66_engine.visuals import Library
+    L = Library(lib, "warn")
+    assert L.assets[j["asset"]].eligibility("twitch", TODAY) is None and L.assets[j["asset"]].flashing

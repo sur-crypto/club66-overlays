@@ -38,8 +38,13 @@ rotation.json can widen the pool: "in" and a weight only ever apply to clips tha
 
 Rules:
 - Eligibility first, always: approved, technically ready (file present, checksum
-  matches), photosensitive-safe, cleared for live use on this destination and not
+  matches), flashes measured, cleared for live use on this destination and not
   expired. Unknown or missing rights fail closed. Nothing outside the pool plays.
+- Flashing (Director, 20 Dec: blocking strobes is excessive for music-led programming; a
+  warning on the club66.tv event page suffices): with the flash policy "warn" (the
+  default) a clip measured at 3 flashes/s or more may play once approved, and is marked
+  flashing wherever it is shown. A clip with no measurement never plays. "block" keeps
+  the earlier rule: only clips under 3 flashes/s.
 - Then operator locks (handled by the engine state), artist exclusions, the
   programme's prohibited categories and motion limits.
 - Approved artist-specific visuals take precedence for that artist.
@@ -75,6 +80,7 @@ MIN_CONFIDENCE = 0.25    # below this share of the best possible score, use the 
 RECENT = 6               # how many recent clips repeat avoidance looks back over
 HISTORY = 50             # "not yet shown" means not in this many recent turns
 LONG_HISTORY = 400       # turns a weighted share is measured over
+FLASH_POLICIES = ("warn", "block")
 DWELL_STEPS = tuple(range(30, 301, 30))    # dwell the operator can set live: 30 s to 5 min in 30 s steps
 WEIGHTS = (1, 2, 3)                        # how often a clip comes up, relative to a clip that scores the same
 
@@ -116,6 +122,7 @@ class Asset:
     flash_check: str = ""          # the photosensitivity measurement, as recorded at admission
     source: str = ""               # provenance: who supplied it (director, envato, pexels, an acquired source...)
     licence: str = ""              # provenance: licence or certificate reference, if recorded
+    flash_policy: str = "block"    # set by the library: "warn" lets a measured flashing clip play
     weight: int = 1                # from rotation.json: 1, 2 or 3
     out: bool = False              # from rotation.json: taken out of rotation (automation never picks it)
 
@@ -126,7 +133,10 @@ class Asset:
         if not self.ready:
             return self.problem or "not technically ready"
         if not self.photosensitive_safe:
-            return "not cleared as photosensitive-safe"
+            if self.flash_policy != "warn":
+                return "not cleared as photosensitive-safe"
+            if not self.flash_check:
+                return "no flash measurement recorded"
         if "live" not in self.uses:
             return "no live-use permission"
         for d in destination.split("+"):          # every destination the programme goes to
@@ -137,6 +147,11 @@ class Asset:
         if now >= self.expires:
             return "rights expired"
         return None
+
+    @property
+    def flashing(self) -> bool:
+        """Measured at 3 flashes/s or more."""
+        return not self.photosensitive_safe and bool(self.flash_check)
 
     def public(self) -> dict:
         return {"id": self.id, "title": self.title, "creator": self.creator, "credit": self.credit,
@@ -216,7 +231,10 @@ class RotationFile:
 
 
 class Library:
-    def __init__(self, path: Path | None):
+    def __init__(self, path: Path | None, flash_policy: str = "warn"):
+        if flash_policy not in FLASH_POLICIES:
+            raise ValueError(f"flash policy {flash_policy!r}: warn or block")
+        self.flash_policy = flash_policy
         self.path = path
         self.assets: dict[str, Asset] = {}
         self.collections: dict[str, dict] = {}
@@ -271,7 +289,7 @@ class Library:
                     destinations=_tags(rights.get("destinations")), expires=_parse_time(rights.get("expires")),
                     sha256=a.get("sha256"), flash_check=str(a.get("photosensitive_check") or ""),
                     source=str((a.get("provenance") or {}).get("source") or ""),
-                    licence=str((a.get("provenance") or {}).get("licence") or ""))
+                    licence=str((a.get("provenance") or {}).get("licence") or ""), flash_policy=self.flash_policy)
             self.collections = {cid: {"label": c.get("label", cid), "items": [i for i in c.get("items", [])],
                                       "shuffle": bool(c.get("shuffle"))}
                                 for cid, c in doc.get("collections", {}).items()}
