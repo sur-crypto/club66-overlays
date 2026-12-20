@@ -334,6 +334,34 @@ def test_confirm_and_move_email_is_optional(lenv):
     assert len(sent) == 1 and "9:00 PM" in sent[0]["subject"]
 
 
+def test_confirming_never_double_books_and_suggests_the_first_free_time(lenv):
+    """Staff UX review, 20 Dec: the confirm form defaulted to the show start and only checked overlaps when the artist was
+    placed in the running order, so an artist could be emailed a time someone else already had."""
+    client, outbox, pg = lenv
+    a = verified(client, outbox, email="first@example.com")
+    b = verified(client, outbox, email="second@example.com")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{a}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T19:00"),
+                                              "email_choice": "1"})          # confirmed, not in the running order
+    r = s.post(f"/staff/registrations/{b}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T19:30"),
+                                                  "email_choice": "1", "email": "1"}, follow_redirects=False)
+    why = urllib.parse.unquote_plus(r.headers["location"])
+    assert "overlaps" in why and "nobody was emailed" in why
+    assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", b)[0]["status"] == "registered"
+    assert not mails(outbox, "second@example.com", "Confirmed")
+    page = s.get(f"/staff?sel={b}").text           # the form now offers the first free hour, not the show start
+    assert sd("2026-12-18T20:00")[:16] in page and "The first free 60 minutes" in page
+    # Without an email (a placeholder time, to be ordered in the running order panel) it goes through, and the
+    # result names the overlap so staff set the order before anyone is told a time.
+    r = s.post(f"/staff/registrations/{b}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T19:30"),
+                                                  "email_choice": "1"}, follow_redirects=False)
+    done = urllib.parse.unquote_plus(r.headers["location"])
+    assert "Note:" in done and "overlaps" in done and "set the order before emailing" in done
+    assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", b)[0]["status"] == "confirmed"
+    assert not mails(outbox, "second@example.com", "Confirmed")
+
+
 def test_unverified_signup_cannot_be_confirmed(env):
     client, outbox, pg = env
     signup(client)
@@ -2232,8 +2260,8 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     s = staff_of(client, outbox)
     tok = csrf(s, "/staff")
     pt = lambda d: d.strftime("%Y-%m-%dT%H:%M")
-    for rid in (a, b):
-        s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": pt(show)})
+    for rid in (a, b):   # a placeholder time for both, no email: the order is set in the panel below
+        s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": pt(show), "email_choice": "1"})
     slot(s, ev, "music", pt(show + timedelta(hours=2)), pt(show + timedelta(hours=3)), "live/artist-a", reg=a)
     slot(s, ev, "music", pt(show + timedelta(hours=3)), pt(show + timedelta(hours=4)), "file:guest")
     slot(s, ev, "visual", pt(show), pt(show + timedelta(hours=4)), "visual:auto")

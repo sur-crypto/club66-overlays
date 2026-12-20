@@ -1105,6 +1105,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         filtered = [r for r in regs if match(r)]
         qcount = {k: sum(1 for r in filtered if k in member[r["id"]]) for k, _ in QUEUES}
         view = view if view in dict(QUEUES) else "all"
+        if "view" not in request.query_params and not sel and qcount.get("review"):
+            view = "review"          # triage first: signups waiting for a decision (staff UX review, 20 Dec)
         shown = [r for r in filtered if view in member[r["id"]]]
         chosen = next((r for r in regs if str(r["id"]) == sel), None) if sel else None
         detail = chosen or (shown[0] if shown else None)
@@ -1121,9 +1123,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 activity.sort(key=lambda a: a["at"], reverse=True)
             names = {r["email"]: r["name"] for r in c.execute("SELECT email, name FROM staff_member").fetchall()}
             people = [{"email": e, "name": names.get(e) or e.split("@")[0]} for e in sorted(staff)]
+            suggest = None
             if detail:
-                from .programme import confirmation_view
+                from .programme import confirmation_view, first_free
                 placement = confirmation_view(c, detail)
+                if detail["status"] in ("registered", "waitlist") and ev:
+                    suggest = first_free(c, detail, ev["starts_at"], detail["requested_minutes"] or 60)
             # Running order panel: the show's music artists in order, to drag and preview (programme.order_plan).
             ro = order_panel(c, ev, request.query_params, app.state.staff_nav(me)["roles"]) if ev else None
         keep = {"event": ev["slug"] if ev else "", "view": view, "q": q.strip(), "kind": kind, "owner": owner}
@@ -1132,7 +1137,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                       detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me,
                       filtered=len(filtered) != len(regs), done=request.query_params.get("done"),
                       error=request.query_params.get("error"), ro=ro, placement=placement, durations=DURATIONS,
-                      refused=request.query_params.get("refused"),
+                      suggest=suggest, refused=request.query_params.get("refused"),
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
 
 
@@ -1432,7 +1437,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         sv = staff_viewer(request)
         if not sv or not csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
-        from .programme import place_music_slot, withdraw_slots
+        from .programme import booking_clash, place_music_slot, withdraw_slots
         def refused(reg, why):
             return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "refused": why}), status_code=303)
         may_schedule = bool(set(app.state.staff_nav(sv["email"])["roles"]) & {"director", "programming", "broadcast"})
@@ -1445,7 +1450,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 return RedirectResponse("/staff", status_code=303)       # unverified signups cannot be booked
             note = staff_note.strip()[:500] or None
             now = datetime.now(timezone.utc)
-            placed = None
+            placed, clash = None, None
             if action in ("confirm", "place"):
                 # Confirming (or moving) can also place the artist in the running order, in the same transaction:
                 # if the slot cannot be placed, nothing is saved and nobody is emailed.
@@ -1457,9 +1462,15 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 except ValueError:
                     return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&error=slot", status_code=303)
                 length = int(minutes) if minutes.isdigit() else reg["requested_minutes"]
+                if length not in DURATIONS and length != reg["requested_minutes"]:
+                    return refused(reg, "Choose one of the offered set lengths.")
+                # Every confirmation or placement, in the running order or not: never email a time someone else has.
+                # Without an email (a placeholder time, to be arranged in the running order panel) it goes through,
+                # and the overlap is named in the result.
+                clash = booking_clash(c, reg, slot_at, length)
+                if clash and (send_email or action == "place" or place == "1"):
+                    return refused(reg, clash)
                 if place == "1" or action == "place":
-                    if length not in DURATIONS:
-                        return refused(reg, "Choose one of the offered set lengths.")
                     if not may_schedule:
                         return refused(reg, "Placing artists in the running order needs the Director, Programming or "
                                             "Broadcast role. Untick “Place in the running order” to confirm only.")
@@ -1519,6 +1530,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         elif placed:
             done += (f". Running order: {fmt_pt(placed['start'])}, {(placed['end'] - placed['start']).seconds // 60} min, "
                      f"plays {placed['source']}" + (" (unchanged)" if placed["change"] == "unchanged" else ""))
+        if clash and action == "confirm":
+            done += ". Note: " + clash.split(". Choose")[0] + "; set the order before emailing anyone"
         return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "done": done}), status_code=303)
 
     @app.get("/staff/export.csv")

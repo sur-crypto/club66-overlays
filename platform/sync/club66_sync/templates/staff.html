@@ -17,8 +17,8 @@
   .queues .q span { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; }
   .queues .q.on { border-bottom-color:var(--ink); color:var(--ink); } .queues .q.hot b { color:var(--amber); }
   .tool { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 16px; }
-  .tool input[type=search] { flex:1 1 280px; min-height:44px; padding:10px 12px; font-size:15px; width:auto; display:block;
-                             background:#121212; border:1px solid var(--line-2); color:var(--ink); }
+  .tool input[type=search] { flex:1 1 280px; min-height:44px; padding:10px 0; font-size:15px; width:auto; display:block;
+                             background:transparent; border:0; border-bottom:1px solid var(--line-2); color:var(--ink); }   /* hairline, like the selects beside it */
   .tool select { width:auto; min-height:44px; padding:8px 36px 8px 12px; font-size:15px; }
   .tool .btn { min-height:44px; height:44px; }
   @media (max-width:640px) {
@@ -27,7 +27,7 @@
     .queues { flex-wrap:wrap; gap:8px; overflow:visible; border-bottom:0; margin:14px 0 16px; }
     .queues .q { flex-direction:row; align-items:baseline; gap:8px; padding:0 12px; min-height:40px; align-items:center;
                  border:1px solid var(--line-2); margin:0; }
-    .queues .q b { font-size:16px; font-weight:400; } .queues .q span { font-size:11px; }
+    .queues .q b { font-size:16px; font-weight:400; } .queues .q span { font-size:12px; }
     .queues .q.on { background:var(--ink); border-color:var(--ink); color:#000; } .queues .q.on b, .queues .q.on span { color:#000; }
     .tool { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
     .tool input[type=search] { grid-column:1 / -1; min-height:48px; }
@@ -52,7 +52,7 @@
   .list .who { display:grid; gap:2px; min-width:0; } .list .nm { color:var(--ink); font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .list .st { display:grid; justify-items:end; gap:3px; flex:none; text-align:right; }
   .list .status { font-size:12px; }
-  .flags { display:flex; gap:6px; } .f { font-size:11px; letter-spacing:.06em; }
+  .flags { display:flex; gap:6px; } .f { font-size:12px; letter-spacing:.06em; }
   .ro-slot { margin-top:14px; padding-top:10px; border-top:1px solid var(--line-2); }
   .ro-slot p { margin:4px 0; } .small.warn { color:var(--amber); }
   label.check { display:flex; gap:8px; align-items:center; margin:8px 0 4px; }
@@ -70,6 +70,7 @@
   .next .book { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; } .next .book .field { margin:0; min-width:240px; }
   .next .more { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; }
   .next .more summary { cursor:pointer; min-height:44px; display:flex; align-items:center; gap:12px; color:var(--ink-2); font-size:14px; list-style:none; }
+  .decide { display:flex; flex-wrap:wrap; gap:10px; align-items:center; } .decide .btn:not(.sm) { width:auto; flex:1 1 220px; }
   /* Same open/close marker as the running order panel, so it reads as a control, not a caption (design pass, 20 Dec). */
   .next .more summary::-webkit-details-marker { display:none; }
   .next .more summary::before { content:"+"; font-family:var(--font-mono); width:1em; }
@@ -112,7 +113,7 @@
   .ro-row .tm { font-family:var(--font-mono); letter-spacing:1px; font-size:12px; color:var(--ink-2); white-space:nowrap; text-align:right; }
   .ro-row .mv { display:flex; gap:4px; } .ro-row .mv .btn { min-width:44px; min-height:44px; padding:0 8px; }
   .ro-set .field { margin-bottom:14px; } .ro-set fieldset { border:0; padding:0; margin:0 0 14px; }
-  .ro-set legend { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); margin-bottom:6px; }
+  .ro-set legend { font-size:12px; font-weight:400; letter-spacing:.06em; text-transform:uppercase; color:var(--text-date); margin-bottom:6px; }
   .ro-set .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   .ro-set .choice { margin-bottom:14px; padding:10px 12px; min-height:48px; font-size:14px; }
   .ro-set .btn { margin-top:4px; }
@@ -276,7 +277,7 @@
 
     {% macro placing(r, id) %}{% if placement and placement.lane == 'music' %}
       <div class="field"><label class="l" for="len-{{ id }}">Set length</label>
-        <select id="len-{{ id }}" name="minutes">{% set cur = ((placement.slots[0].ends_at - placement.slots[0].starts_at).total_seconds() // 60) | int if placement.slots else r.requested_minutes %}{% for n in durations %}<option value="{{ n }}"{{ ' selected' if n == cur }}>{{ n }} min</option>{% endfor %}</select></div>
+        <select id="len-{{ id }}" name="minutes">{% set cur = ((placement.slots[0].ends_at - placement.slots[0].starts_at).total_seconds() // 60) | int if placement.slots else r.requested_minutes %}{% for n in (durations + [r.requested_minutes]) | unique | sort %}<option value="{{ n }}"{{ ' selected' if n == cur }}>{{ n }} min{{ ' (asked)' if n == r.requested_minutes }}</option>{% endfor %}</select></div>
       <label class="check"><input type="checkbox" name="place" value="1"{{ ' checked' if not placement.problem }}> Place in the running order</label>
       <p class="small">{% if placement.problem %}{{ placement.problem }}{% else %}Music lane · plays <code>{{ placement.source }}</code>{% if placement.source.startswith('file:') %} (the recorded set is loaded on the engine under this name){% endif %}. Refused, with nothing saved, if it overlaps another set.{% endif %}</p>
     {% endif %}{% endmacro %}
@@ -295,10 +296,15 @@
         <form method="post" action="/staff/registrations/{{ r.id }}" class="book">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <div class="field"><label class="l" for="slot">Slot start (Pacific)</label>
-            <input type="datetime-local" id="slot" name="slot" step="900" value="{{ (r.slot_starts_at or ev.starts_at) | pt_input }}"></div>
+            <input type="datetime-local" id="slot" name="slot" step="300" value="{{ (r.slot_starts_at or suggest or ev.starts_at) | pt_input }}">
+            {% if suggest and not r.slot_starts_at %}<p class="hint">The first free {{ r.requested_minutes }} minutes in the running order and among confirmed artists.</p>{% endif %}</div>
           {{ placing(r, 'book') }}
           {{ emailing(r) }}
-          <button class="btn" name="action" value="confirm" type="submit">{{ 'Confirm slot' if r.staff_coordinated and not r.verified_at else 'Confirm ' ~ r.stage_name }}</button>
+          <div class="decide">
+            <button class="btn" name="action" value="confirm" type="submit">{{ 'Confirm slot' if r.staff_coordinated and not r.verified_at else 'Confirm ' ~ r.stage_name }}</button>
+            {% if r.status != 'waitlist' %}<button class="btn sm ghost" name="action" value="waitlist" type="submit" formnovalidate>Waitlist</button>{% endif %}
+            <button class="btn sm danger" name="action" value="decline" type="submit" formnovalidate>Decline</button>
+          </div>
         </form>
         <p class="small" style="margin-top:12px">Availability: {{ r.availability or 'not given' }}</p>
       {% elif r.status == 'confirmed' %}
@@ -325,7 +331,7 @@
             <form method="post" action="/staff/registrations/{{ r.id }}" class="row">
               <input type="hidden" name="csrf" value="{{ csrf }}">
               <div class="field"><label class="l" for="len-place">Set length</label>
-                <select id="len-place" name="minutes">{% for n in durations %}<option value="{{ n }}"{{ ' selected' if n == r.requested_minutes }}>{{ n }} min</option>{% endfor %}</select></div>
+                <select id="len-place" name="minutes">{% for n in (durations + [r.requested_minutes]) | unique | sort %}<option value="{{ n }}"{{ ' selected' if n == r.requested_minutes }}>{{ n }} min{{ ' (asked)' if n == r.requested_minutes }}</option>{% endfor %}</select></div>
               <button class="btn sm" name="action" value="place" type="submit">Place at {{ r.slot_starts_at | pt }}</button>
             </form>
             <p class="small">Plays <code>{{ placement.source }}</code>. No email: the artist already has this time.</p>
@@ -350,8 +356,8 @@
           {% elif r.status in ('declined', 'withdrawn') %}
           <button class="btn sm ghost" name="action" value="registered" type="submit">Back to review</button>
           {% endif %}
-          {% if r.status not in ('waitlist', 'withdrawn') %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
-          {% if r.status not in ('declined', 'withdrawn') %}<button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>{% endif %}
+          {% if r.status not in ('waitlist', 'withdrawn', 'registered') %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
+          {% if r.status not in ('declined', 'withdrawn', 'registered', 'waitlist') %}<button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>{% endif %}
         </form>
         <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming or moving a slot emails the artist unless you untick “Email”; their page shows the time either way. Waitlist and decline do not email.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
       </details>{% endif %}

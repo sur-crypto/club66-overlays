@@ -43,12 +43,16 @@ import psycopg  # noqa: E402
 
 S = {}   # session cookies
 with psycopg.connect(DSN, autocommit=True) as c:
-    ev = c.execute("UPDATE event SET reply_by = now() + interval '4 days', series = 'Friday Sessions', edition = 1, "
-                   "publish_state = 'published', approved_at = now(), public_slug = 'two-years', "
-                   "description = 'Two years of CLUB66: music and moving image, live.' WHERE slug = '2026-12-18' RETURNING id").fetchone()[0]
+    # The show is always five days ahead of the audit run (signups close in three, files due in four), so every capture
+    # shows an upcoming show: with the seed's fixed date, runs after 18 Dec captured post-show states (UX review, 20 Dec).
+    ev, show_at = c.execute(
+        "UPDATE event SET starts_at = date_trunc('day', now()) + interval '5 days 3 hours', reply_by = now() + interval '3 days', "
+        "recordings_due = date_trunc('day', now()) + interval '4 days', series = 'Friday Sessions', edition = 1, "
+        "publish_state = 'published', approved_at = now(), public_slug = 'two-years', "
+        "description = 'Two years of CLUB66: music and moving image, live.' WHERE slug = '2026-12-18' RETURNING id, starts_at").fetchone()
     c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due, registration_open) VALUES "
               "('2026-11-20', 'CLUB66 Sessions', '2026-11-21 03:00+00', '2026-11-11 08:00+00', '2026-11-16 08:00+00', false)")
-    show = "timestamptz '2026-12-19 03:00+00'"
+    show = f"timestamptz '{show_at.isoformat()}'"
     regs = [  # email, name, format, minutes, status, offset min, input, genres, extra
         ("kerri@example.com", "Kerri Chandler", "live_av_set", 60, "confirmed", 0, "live/artist-a", ["deep house", "garage"], {"visuals": "own_vj", "vj_name": "Lumen", "vj_email": "lumen@example.com"}),
         ("aisha@example.com", "Aïsha Devi", "live_audio_set", 60, "confirmed", 60, "live/artist-b", ["experimental", "trance"], {}),

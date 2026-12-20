@@ -114,27 +114,33 @@
     /* the portal's working names, mapped onto the site's */
     --bg:var(--bg-color); --panel:var(--thumb-bg); --ink:var(--text-main); --ink-2:var(--text-dim); --ink-3:var(--text-date);
     --line:var(--line-color); --line-2:rgba(255,255,255,0.22); --font:var(--font-main); --focus:#ffffff;
-    --t-xs:11px; --t-s:13px; --track-caps:0.5px;
+    --t-xs:12px; --t-s:13px; --track-caps:.06em;          /* [a11y] the portal's 12px floor, as in Master Control (UX review, 20 Dec) */
   }
+  :root { color-scheme:dark; accent-color:#ffffff; }   /* native controls (date pickers, checkboxes) drawn for a dark page */
   html, body { background:var(--bg-color); color:var(--text-main); }
   body { font-size:15px; line-height:1.5; }                               /* [a11y] site body copy 11px caps; forms read at 15px */
+  /* Type scale (visual UX review, 20 Dec): the site's 9-13px caps made every page flat (titles the size of body text,
+     labels the faintest text on a form). [a11y] One scale, 12px floor: title 22, body 14, labels and section heads 12 caps,
+     hints 13 in sentence case (tracking only on capitals). */
   a { color:inherit; text-underline-offset:4px; }
   header.top { margin-bottom:44px; }
   header.top img { height:25px; width:25px; filter:brightness(0) invert(1); opacity:1; }
-  header.top nav a.label { font-size:11px; letter-spacing:.5px; color:var(--text-dim); text-decoration:none; }
+  header.top nav a.label { font-size:12px; letter-spacing:var(--track-caps); color:var(--text-dim); text-decoration:none; }
   header.top nav a.label:hover { color:var(--text-main); text-decoration:underline; }
-  .label { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); }     /* nav-header */
-  h1 { font-size:13px; font-weight:400; letter-spacing:.5px; text-transform:uppercase; line-height:1.4; margin:8px 0 10px; color:var(--text-main); }   /* h3 */
-  h2 { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); margin:40px 0 12px; }
-  p { font-size:13px; color:var(--text-dim); }
-  .small, .hint { font-size:11px; letter-spacing:.5px; color:var(--text-date); }
+  .label { font-size:12px; font-weight:400; letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--text-date); }     /* nav-header [a11y] 9px */
+  h1 { font-size:22px; font-weight:400; letter-spacing:.04em; text-transform:uppercase; line-height:1.2; margin:8px 0 14px; color:var(--text-main); }   /* [a11y] 13px */
+  h2 { font-size:12px; font-weight:400; letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--text-dim); margin:40px 0 12px; }   /* [a11y] 9px */
+  p { font-size:14px; color:var(--text-dim); }
+  .small, .hint { font-size:13px; letter-spacing:0; color:var(--text-date); }   /* [a11y] 11px tracked */
   .local, .tnum, time, .status, .rv, .f, .tm, .count, .date, .tc { font-family:var(--font-mono); letter-spacing:1px; }
-  .local { font-size:10px; text-transform:uppercase; color:var(--text-date); }
+  .local { font-size:12px; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); }   /* [a11y] 10px */
   .when { border-color:var(--line-color); }
-  .when .label { font-size:9px; } .when .v { font-size:13px; }
-  label.l, dl.kv dt { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); }
+  .when .label { font-size:12px; } .when .v { font-size:14px; }
+  label.l, dl.kv dt { font-size:12px; font-weight:400; letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--text-date); }
+  label.l { color:var(--text-dim); }   /* a field's label reads before its hint */
   label.l .small { font-size:inherit; letter-spacing:inherit; text-transform:inherit; }   /* "(optional)" in its label's type (design pass, 20 Dec) */
-  dl.kv { font-size:13px; } dl.kv dd { color:var(--text-main); }
+  dl.kv { font-size:14px; } dl.kv dd { color:var(--text-main); }
+  @media (max-width:480px) { dl.kv { grid-template-columns:1fr; gap:2px 0; } dl.kv dd { margin-bottom:10px; } }   /* phones: label above value */
   /* Inputs: the site's borderless field with a rule under it. */
   input[type=text], input[type=email], input[type=url], input[type=password], select, textarea, input[type=datetime-local],
   input[type=date], input[type=time], input[type=number], input[type=tel], input[type=search] {
@@ -146,11 +152,14 @@
   select option { background:#0a0a0a; }
   input:hover, select:hover, textarea:hover { border-color:var(--text-dim); }
   input:focus, select:focus, textarea:focus { border-color:var(--text-main); box-shadow:none; }
+  /* Keyboard focus on a hairline field: a 2px rule, not a 1px colour change (UX review, 20 Dec). */
+  html input:focus-visible, html select:focus-visible { box-shadow:inset 0 -2px 0 var(--text-main); }
+  html textarea:focus-visible { box-shadow:0 0 0 1px var(--text-main); }
   textarea { border:1px solid var(--line-2); padding:12px; }
   input::placeholder, textarea::placeholder { color:var(--text-date); }
   input[readonly] { background:transparent; color:var(--text-dim); }
   input[type=file] { background:transparent; border:1px solid var(--line-2); font-size:13px; }
-  input[type=file]::file-selector-button { border-color:var(--line-2); font-size:11px; letter-spacing:.5px; }
+  input[type=file]::file-selector-button { border-color:var(--line-2); font-size:12px; letter-spacing:var(--track-caps); }
   /* Choices: lines, no fill. */
   .choice { background:transparent; border:1px solid var(--line-color); border-radius:0; min-height:48px; padding:12px 14px; font-size:13px; }
   .choice:hover { background:var(--card-hover); border-color:var(--line-2); }
@@ -160,16 +169,16 @@
   .choice input[type=checkbox], input.r[type=checkbox] { border-radius:0; }
   /* Buttons: the site has no filled buttons; an outlined line with small caps, the primary one in full white. */
   .btn { background:transparent; color:var(--text-main); border:1px solid var(--text-main); border-radius:0; min-height:44px;
-         font-size:11px; letter-spacing:1px; font-weight:400; }
+         font-size:12px; letter-spacing:.08em; font-weight:400; }
   .btn:hover { background:var(--card-hover); text-decoration:none; }
   .btn.ghost { border-color:var(--line-2); color:var(--text-dim); } .btn.ghost:hover { color:var(--text-main); }
-  .btn.sm { min-height:36px; font-size:11px; letter-spacing:1px; }
+  .btn.sm { min-height:36px; font-size:12px; letter-spacing:.08em; }
   .btn.danger { border-color:rgba(229,72,77,.6); color:#f2b8ba; }
   .card { background:var(--card-bg); border:1px solid var(--line-color); }
-  .status { font-size:10px; letter-spacing:1px; color:var(--text-dim); }
+  .status { font-size:12px; letter-spacing:.06em; color:var(--text-dim); }
   .dot { width:6px; height:6px; }
   .notice { border-left:1px solid var(--text-main); font-size:13px; }
-  footer { font-family:var(--font-mono); font-size:10px; letter-spacing:1px; color:var(--text-date); }
+  footer { font-family:var(--font-mono); font-size:12px; letter-spacing:.5px; color:var(--text-date); }
   .errsum { border:1px solid var(--red); background:transparent; }
   .err { font-size:12px; }
 </style>
@@ -196,7 +205,7 @@
   .staffnav .menu a { display:flex; width:100%; border:0; margin:0; }
   .staffnav .menu a:hover { background:#1a1a1a; color:var(--ink); }
   .staffnav .find { background:none; border:0; border-bottom:2px solid transparent; font:inherit; font-size:var(--t-xs); cursor:pointer; gap:8px; }
-  .staffnav .find kbd { font:11px/1 monospace; letter-spacing:0; border:1px solid var(--line-2); padding:3px 5px; color:var(--ink-3); }
+  .staffnav .find kbd { font:12px/1 monospace; letter-spacing:0; border:1px solid var(--line-2); padding:3px 5px; color:var(--ink-3); }
   .staffnav .pmenu { display:none; }
   .staffnav .chev { display:inline-block; width:7px; height:7px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
                     transform:rotate(45deg) translateY(-3px); margin-left:10px; }
@@ -218,7 +227,7 @@
   dialog.pal ul { list-style:none; margin:0; padding:6px 0; max-height:56vh; overflow:auto; }
   dialog.pal li { display:flex; gap:12px; align-items:baseline; padding:10px 16px; min-height:44px; cursor:pointer; }
   dialog.pal li[aria-selected="true"] { background:#1d1d1d; box-shadow:inset 2px 0 0 var(--ink); }
-  dialog.pal li .k { font-size:11px; letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); width:64px; flex:none; }
+  dialog.pal li .k { font-size:12px; letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); width:64px; flex:none; }
   dialog.pal li .d { color:var(--ink-3); font-size:13px; margin-left:auto; }
   dialog.pal .hint { padding:8px 16px 12px; margin:0; border-top:1px solid var(--line); }
   .errsum { border:2px solid var(--red); background:rgba(229,72,77,.08); padding:16px 18px; margin:0 0 26px; outline:none; }

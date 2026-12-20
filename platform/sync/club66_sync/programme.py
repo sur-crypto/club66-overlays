@@ -177,12 +177,12 @@ def confirmation_source(reg) -> tuple[str | None, str | None]:
     if reg["format"] in LIVE_SIGNUPS:
         if reg.get("ingest_input"):
             return reg["ingest_input"], None
-        return None, (f"{reg['stage_name']} plays live and has no live input yet. Give them one under Live connection, "
-                      "or untick “Place in the running order”.")
+        return None, (f"{reg['stage_name']} plays live and has no live input yet, so confirming leaves them out of the "
+                      "running order. Give them an input under Live connection, then place them.")
     src = f"file:{set_slug(reg['stage_name'])}"
     if not valid_source("music", src):
-        return None, (f"No source name can be made from “{reg['stage_name']}”. Add their slot on the Programme page, "
-                      "or untick “Place in the running order”.")
+        return None, (f"No engine source name can be made from “{reg['stage_name']}”, so confirming leaves them out of the "
+                      "running order. Add their slot on the Programme page.")
     return src, None
 
 
@@ -307,6 +307,53 @@ def withdraw_slots(c, reg_id, actor: str, why: str, now: datetime) -> int:
                   (actor, json.dumps([{**entry, "what": "cancelled",
                    "from": [s["starts_at"].isoformat(), s["ends_at"].isoformat()]}]), s["id"]))
     return len(slots)
+
+
+def booking_clash(c, reg, start: datetime, minutes: int) -> str | None:
+    """Whether [start, start + minutes) collides with anyone else in the same lane: a planned slot in the running
+    order, or another confirmed artist whose time is not in the running order yet. Every confirmation is checked,
+    placed or not, so nobody is emailed a time someone else already has (staff UX review, 20 Dec)."""
+    lane = "visual" if reg["format"] in VJ_FORMATS else "music"
+    end = start + timedelta(minutes=minutes)
+    hit = c.execute("SELECT s.starts_at, s.ends_at, coalesce(s.title, r.stage_name, s.source) AS name FROM programme_slot s "
+                    "LEFT JOIN event_registration r ON r.id = s.registration_id WHERE s.event_id=%s AND s.lane=%s "
+                    "AND s.status='planned' AND s.registration_id IS DISTINCT FROM %s "
+                    "AND tstzrange(s.starts_at, s.ends_at) && tstzrange(%s, %s) ORDER BY s.starts_at LIMIT 1",
+                    (reg["event_id"], lane, reg["id"], start, end)).fetchone()
+    if not hit:
+        vj = [*VJ_FORMATS]
+        hit = c.execute("SELECT r.slot_starts_at AS starts_at, r.slot_starts_at + r.requested_minutes * interval '1 minute' "
+                        "AS ends_at, r.stage_name AS name FROM event_registration r WHERE r.event_id=%s AND r.id<>%s "
+                        "AND r.status='confirmed' AND r.slot_starts_at IS NOT NULL AND (r.format = ANY(%s)) = %s "
+                        "AND NOT EXISTS (SELECT 1 FROM programme_slot s WHERE s.registration_id=r.id AND s.status='planned') "
+                        "AND tstzrange(r.slot_starts_at, r.slot_starts_at + r.requested_minutes * interval '1 minute') "
+                        "&& tstzrange(%s, %s) ORDER BY r.slot_starts_at LIMIT 1",
+                        (reg["event_id"], reg["id"], vj, lane == "visual", start, end)).fetchone()
+    if not hit:
+        return None
+    return (f"{_pt(start)} to {end.astimezone(PT).strftime('%-I:%M %p')} overlaps {hit['name']} "
+            f"({_pt(hit['starts_at'])} to {hit['ends_at'].astimezone(PT).strftime('%-I:%M %p')}). Choose another time. "
+            "Nothing was saved and nobody was emailed.")
+
+
+def first_free(c, reg, show_start: datetime, minutes: int) -> datetime:
+    """The earliest start from the show's start where a set of this length fits in the artist's lane, around the
+    running order and other confirmed artists: the confirm form's default instead of the show start."""
+    lane = "visual" if reg["format"] in VJ_FORMATS else "music"
+    taken = c.execute("SELECT s.starts_at, s.ends_at FROM programme_slot s WHERE s.event_id=%s AND s.lane=%s "
+                      "AND s.status='planned' AND s.registration_id IS DISTINCT FROM %s "
+                      "UNION ALL SELECT r.slot_starts_at, r.slot_starts_at + r.requested_minutes * interval '1 minute' "
+                      "FROM event_registration r WHERE r.event_id=%s AND r.id<>%s AND r.status='confirmed' "
+                      "AND r.slot_starts_at IS NOT NULL AND (r.format = ANY(%s)) = %s "
+                      "AND NOT EXISTS (SELECT 1 FROM programme_slot s WHERE s.registration_id=r.id AND s.status='planned') "
+                      "ORDER BY 1", (reg["event_id"], lane, reg["id"], reg["event_id"], reg["id"], [*VJ_FORMATS],
+                                     lane == "visual")).fetchall()
+    at = show_start
+    for t in taken:
+        if at + timedelta(minutes=minutes) <= t["starts_at"]:
+            break
+        at = max(at, t["ends_at"])
+    return at
 
 
 def confirmation_view(c, reg) -> dict:

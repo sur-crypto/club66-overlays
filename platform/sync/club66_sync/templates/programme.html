@@ -107,7 +107,7 @@
       <label>Change<select name="operation"><option value="up">Move earlier</option><option value="down">Move later</option><option value="resize">Change duration</option></select></label>
       <label>Duration (for resize)<input name="minutes" type="number" min="5" max="360" value="60"></label>
       <label>Resize timing<select name="timing"><option value="keep">Keep following times</option><option value="ripple">Shift following slots</option></select></label>
-      <label>Reason<input name="why" required maxlength="200"></label>
+      <label>Reason<input type="text" name="why" required maxlength="200"></label>
       <div class="row"><button class="btn sm" name="action" value="preview">Preview revision</button></div>
       <p class="small">Started and imminent slots stay locked. The other lane is unchanged. No change is saved until confirmed.</p>
     </form>
