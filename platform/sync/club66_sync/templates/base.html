@@ -345,7 +345,7 @@ document.addEventListener('DOMContentLoaded', function () {
   {% macro cur(href) %}{% if path == href or (href not in ('/staff', '/staff/today') and path.startswith(href)) or (href == '/staff' and (path.startswith('/staff/events') or path.startswith('/staff/archive'))) %} aria-current="page"{% endif %}{% endmacro %}
   <nav class="staffnav" aria-label="Staff">
     <div class="main">{% for href, label in nav.main %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div>
-    {% set ns = namespace(cur='Menu') %}{% for href, label in nav.main + nav.more %}{% if cur(href) | trim %}{% set ns.cur = label %}{% endif %}{% endfor %}
+    {% set ns = namespace(cur='Emergency' if path == '/staff/emergency' else ('Find' if path.startswith('/staff/find') else 'Staff pages')) %}{% for href, label in nav.main + nav.more %}{% if cur(href) | trim %}{% set ns.cur = label %}{% endif %}{% endfor %}
     <details class="pmenu"><summary aria-label="Staff pages, now on {{ ns.cur }}"><span>{{ ns.cur }}</span><i class="chev" aria-hidden="true"></i></summary>
       <div class="menu">{% for href, label in nav.main + nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>
     {% if nav.more %}<details class="mored"><summary>More</summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}

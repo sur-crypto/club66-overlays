@@ -62,7 +62,7 @@
       <p class="small">You allowed: {{ ((['playing it in this show'] if have.rights_live else []) + (['a private archive copy'] if have.rights_archive else []) + (['publishing after the show'] if have.rights_publish else [])) | join(' · ') or 'nothing yet' }}.</p>
     {% endif %}
   </div>
-  <p class="small">{{ hint }}</p>
+  <p class="small"{% if have %} style="margin-top:14px"{% endif %}>{{ hint }}</p>
   {% if storage_ready and open_for_files %}
   {% if have and not redo %}<details class="replace"><summary>Replace this file</summary>{% endif %}
   {% if assisted %}
