@@ -75,7 +75,8 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 - **Smart VJ (challenger):**
   - Status: development merge on HOLD; production BLOCKED.
   - Done 13 Dec (audit 43): capacity and stall capture, offset calibration (-88 ms), clip manifest.
-  - Still to do: real-music timing on the mixes, Sophia's review.
+  - Real-music timing: done 20 Dec, all seven TWO YEARS sets pass (`smart-vj-real-music-timing.md`).
+  - Still to do: Sophia's review.
   - Known limits in GL mode: no blur; clips at 1x.
 - **Card left margin 4.2%:** a design note, not a fault. The Director decides whether to move it.
 - **California batches 009–011** (CC BY 2.0, credit required): admission review against Sophia's §22
