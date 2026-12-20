@@ -28,7 +28,8 @@
               -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent); mask-image:linear-gradient(90deg, #000 88%, transparent); }
     .evacts::-webkit-scrollbar { display:none; }
     .evacts a { min-height:44px; flex:none; white-space:nowrap; }
-    .queues { flex-wrap:nowrap; overflow-x:auto; gap:8px; border-bottom:0; margin:10px 0 12px; scrollbar-width:none; }
+    .queues { flex-wrap:nowrap; overflow-x:auto; gap:8px; border-bottom:0; margin:10px 0 12px; scrollbar-width:none;
+              -webkit-mask-image:linear-gradient(90deg, #000 90%, transparent); mask-image:linear-gradient(90deg, #000 90%, transparent); }   /* it scrolls: say so */
     .queues::-webkit-scrollbar { display:none; }
     .queues .q { flex:none; white-space:nowrap; }
     .queues .q { flex-direction:row; align-items:baseline; gap:8px; padding:0 12px; min-height:40px; align-items:center;
@@ -288,7 +289,7 @@
       <div class="field"><label class="l" for="len-{{ id }}">Set length</label>
         <select id="len-{{ id }}" name="minutes">{% set cur = ((placement.slots[0].ends_at - placement.slots[0].starts_at).total_seconds() // 60) | int if placement.slots else r.requested_minutes %}{% for n in (durations + [r.requested_minutes]) | unique | sort %}<option value="{{ n }}"{{ ' selected' if n == cur }}>{{ n }} min{{ ' (asked)' if n == r.requested_minutes }}</option>{% endfor %}</select></div>
       <label class="check"><input class="r" type="checkbox" name="place" value="1"{{ ' checked' if not placement.problem }}> Place in the running order</label>
-      <p class="small">{% if placement.problem %}{{ placement.problem }}{% else %}Music lane · plays <code>{{ placement.source }}</code>{% if placement.source.startswith('file:') %} (the recorded set is loaded on the engine under this name){% endif %}. Refused, with nothing saved, if it overlaps another set.{% endif %}</p>
+      <p class="small">{% if placement.problem %}{{ placement.problem }}{% else %}Music lane · plays <span title="{{ placement.source }}">{{ placement.source | source_label }}</span>. Refused, with nothing saved, if it overlaps another set.{% endif %}</p>
     {% endif %}{% endmacro %}
     {% macro emailing(r) %}{% if not (r.staff_coordinated and not r.verified_at) %}<input type="hidden" name="email_choice" value="1">
       <label class="check"><input class="r" type="checkbox" name="email" value="1" checked> Email {{ r.stage_name }} their time</label>{% endif %}{% endmacro %}
@@ -332,7 +333,7 @@
         {% if placement %}<div class="ro-slot" id="slot-in-order">
           <span class="label">Running order</span>
           {% for sl in placement.slots %}
-            <p>{{ sl.starts_at | pt }} · {{ ((sl.ends_at - sl.starts_at).total_seconds() // 60) | int }} min · {{ sl.lane }} lane · plays <code>{{ sl.source }}</code> · revision {{ sl.revision }}</p>
+            <p>{{ sl.starts_at | pt }} · {{ ((sl.ends_at - sl.starts_at).total_seconds() // 60) | int }} min · {{ sl.lane }} lane · plays <span title="{{ sl.source }}">{{ sl.source | source_label }}</span></p>
           {% else %}
             {% if placement.lane == 'music' %}
             <p>Not in the running order yet.</p>
@@ -343,7 +344,7 @@
                 <select id="len-place" name="minutes">{% for n in (durations + [r.requested_minutes]) | unique | sort %}<option value="{{ n }}"{{ ' selected' if n == r.requested_minutes }}>{{ n }} min{{ ' (asked)' if n == r.requested_minutes }}</option>{% endfor %}</select></div>
               <button class="btn sm" name="action" value="place" type="submit">Place at {{ r.slot_starts_at | pt }}</button>
             </form>
-            <p class="small">Plays <code>{{ placement.source }}</code>. No email: the artist already has this time.</p>
+            <p class="small">Plays <span title="{{ placement.source }}">{{ placement.source | source_label }}</span>. No email: the artist already has this time.</p>
             {% else %}<p class="small">{{ placement.problem }}</p>{% endif %}
             {% else %}<p class="small">{{ placement.problem }}</p>{% endif %}
           {% endfor %}

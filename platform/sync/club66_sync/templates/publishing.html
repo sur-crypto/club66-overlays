@@ -12,7 +12,7 @@
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · Mixcloud</span>
+<span class="label">Staff · publishing</span>
 <h1>Publishing</h1>
 <p>{% if automated %}Automatic upload is on for the {{ account or 'CLUB66' }} account. Anything it cannot do goes to the operator path.{% else %}Automatic upload is off (no Mixcloud access token stored): releases use the operator path, where you upload on Mixcloud and paste the link back.{% endif %}
  · <a href="/staff">Signups</a></p>
@@ -44,7 +44,7 @@
     <input type="text" name="archive_object" placeholder="gs://…-archive/sets/programme-…-01-artist.m4a"></div>
   <button class="btn sm" type="submit">Prepare</button>
 </form>
-<p class="small">From the manifest that engine/tools/archive_cut.py writes. Only sets of artists who allowed keeping and publishing can be released.</p>
+<p class="small">From the archive's list of cut sets. Only sets of artists who allowed keeping and publishing can be released.</p>
 
 <h2>Deliveries</h2>
 <table>

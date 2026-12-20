@@ -6,10 +6,12 @@
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .filters { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:8px 0 14px; }
   .filters select { width:auto; min-width:220px; }
-  .seg { display:inline-flex; border:1px solid var(--line-2); }
-  .seg a { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; text-decoration:none; color:var(--ink-2); font-size:14px; }
-  .seg a + a { border-left:1px solid var(--line-2); }
-  .seg a[aria-current] { background:var(--ink); color:#000; }
+  .seg { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; border:0; border-bottom:1px solid var(--line-2); position:relative; max-width:100%; }
+  .seg::-webkit-scrollbar { display:none; }
+  .seg a { flex:none; display:inline-flex; gap:8px; align-items:center; min-height:44px; padding:0 14px; text-decoration:none; color:var(--ink-2); font-size:14px;
+           border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
+  .seg a + a { border-left:0; }
+  .seg a[aria-current] { background:transparent; color:var(--ink); border-bottom-color:var(--ink); }
   form.inline { margin:0 0 16px; }
   .tt { width:100%; border-collapse:collapse; font-size:14px; }
   .tt th { text-align:left; font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 8px; border-bottom:1px solid var(--line-2); }
@@ -30,6 +32,7 @@
   @media (max-width:760px) { .grid3 { grid-template-columns:1fr; }
     .tt, .tt tbody, .tt tr, .tt td { display:block; } .tt thead { display:none; }
     .tt tr { border:1px solid var(--line); margin-bottom:12px; padding:6px 0; } .tt td { border:0; padding:6px 12px; } }
+  .auto-note { display:block; margin-top:4px; }
 </style>
 {% endblock %}
 {% block body %}
@@ -67,7 +70,7 @@
     <td class="task">
       {% if t.t_minus is not none %}<span class="tm">{{ 'T−' ~ t.t_minus if t.t_minus > 0 else ('Show' if t.t_minus == 0 else 'T+' ~ (-t.t_minus)) }}</span>{% endif %}
       <span class="ttl">{{ t.title }}</span>
-      {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}{% if t.milestone in auto %} · checked automatically{% endif %}</span>{% endif %}
+      {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}</span>{% endif %}
       <details class="edit"><summary>{{ t.next_action or 'Add the next action' }}</summary>
         <form method="post" action="/staff/tasks/{{ t.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request_path }}">
@@ -90,9 +93,11 @@
         {% if late %}<span class="small warn">Late</span>{% endif %}<noscript><button class="btn sm ghost">Set</button></noscript></form></td>
     <td><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="back" value="{{ request_path }}">
-        <label class="sr" for="s-{{ t.id }}">Status of {{ t.title }}</label>
-        <select id="s-{{ t.id }}" name="status">{% for k, label in statuses %}<option value="{{ k }}"{{ ' selected' if t.status == k }}>{{ label }}</option>{% endfor %}</select>
-        <noscript><button class="btn sm ghost">Set</button></noscript></form></td>
+        <label class="sr" for="s-{{ t.id }}">Status of {{ t.title }}</label><select id="s-{{ t.id }}" name="status">{% for k, label in statuses %}<option value="{{ k }}"{{ ' selected' if t.status == k }}>{{ label }}</option>{% endfor %}</select>
+        <noscript><button class="btn sm ghost">Set</button></noscript>
+        {# Say how the automatic part works, beside the status it drives (re-score 4: "checked automatically" sat
+           under the title, apart from a status that looked hand-set). #}
+        {% if t.milestone in auto %}<span class="small auto-note">{{ 'Done by its check' if t.status == 'done' and t.updated_by == 'system' else ('Done by hand' if t.status == 'done' else 'Turns Done by itself when its check passes') }}</span>{% endif %}</form></td>
   </tr>
   {% else %}
   <tr><td colspan="4">Nothing here.{% if ev %} Use “Add any missing show milestones” to start this show's checklist.{% endif %}</td></tr>

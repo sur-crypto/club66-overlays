@@ -141,6 +141,7 @@
   .local, .tnum, time, .status, .rv, .f, .tm, .count, .date, .tc { font-family:var(--font-mono); letter-spacing:1px; }
   .local { font-size:14px; letter-spacing:0; text-transform:none; color:var(--text-main); }   /* the artist's own time: read, not small print */
   .local:empty { display:none; }
+  .date-echo { display:block; min-height:1.4em; margin-top:4px; font-family:var(--font-mono); font-size:13px; color:var(--text-dim); }
   .lead-local { display:flex; flex-direction:column; } .lead-local > .local { order:-1; font-size:15px; margin:0 0 2px; }
   .lead-local > .local + .pt, .lead-local .pt { color:var(--text-dim); font-size:14px; }
   .when { border-color:var(--line-color); }
@@ -433,6 +434,23 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 <script>
   document.querySelectorAll('[data-utc]').forEach(c66Local);
+  // A sideways strip opens with its chosen item in view (re-score 4: on a phone the active filter sat off-screen).
+  document.querySelectorAll('.queues, .evacts, .seg, .jump').forEach(function (strip) {
+    var on = strip.querySelector('.on, [aria-current], [aria-pressed="true"]');
+    if (on && strip.scrollWidth > strip.clientWidth + 1 && getComputedStyle(strip).position !== 'static')
+      strip.scrollLeft = Math.max(0, on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2);
+  });
+  // Native date fields show the browser's order (12/24/2026 in a US browser); echo the date the portal's way beside
+  // each one, so a date reads the same everywhere (re-score 4, 20 Dec).
+  document.querySelectorAll('input[type=date], input[type=datetime-local]').forEach(function (el) {
+    var out = document.createElement('span'); out.className = 'date-echo'; out.setAttribute('aria-hidden', 'true'); el.after(out);
+    var upd = function () {
+      var v = el.value, d = v ? new Date(el.type === 'date' ? v + 'T12:00' : v) : null;
+      out.textContent = d && !isNaN(d) ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+        + (el.type === 'date' ? '' : ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) : '';
+    };
+    el.addEventListener('input', upd); el.addEventListener('change', upd); upd();
+  });
   if (window.c66Watch) c66Watch.disconnect();
   var tz = document.querySelector('input[name=tz]');
   if (tz && !tz.value) { try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} }

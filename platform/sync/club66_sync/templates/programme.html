@@ -15,6 +15,8 @@
   .lane-visual .blk { background:repeating-linear-gradient(135deg,#141414 0 6px,#181818 6px 12px); }
   .blk b { font-weight:400; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .blk span { font-size:var(--t-xs); color:var(--ink-3); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  /* A block too narrow for its time shows the name only; the time is in its title and the list below (re-score 4). */
+  .blk { container-type:inline-size; } @container (max-width:90px) { .blk span { display:none; } }
   .blk.on { border-color:var(--red); } .blk.on span { color:#f2b8ba; }
   .blk:focus { outline:2px solid var(--ink); }
   .playhead { position:absolute; top:22px; bottom:0; width:0; border-left:2px solid var(--red); margin-left:84px; }
@@ -83,8 +85,8 @@
     {% for s in slots if s.lane == lane %}
       {% set on = timeline and timeline[lane] and timeline[lane].current and timeline[lane].current.id == s.id | string %}
       <a href="#slot-{{ s.id }}" class="blk{{ ' on' if on }}" style="left:{{ (s.starts_at.timestamp() - t0) / w * 100 }}%;width:{{ (s.ends_at.timestamp() - s.starts_at.timestamp()) / w * 100 }}%"
-         title="{{ s.title or s.stage_name or s.source }} · {{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}">
-        <b>{{ s.title or s.stage_name or s.source }}</b><span>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}{{ ' · ON AIR' if on }}</span></a>
+         title="{{ s.title or s.stage_name or (s.source | source_label) }} · {{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}">
+        <b>{{ s.title or s.stage_name or (s.source | source_label) }}</b><span>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}{{ ' · ON AIR' if on }}</span></a>
     {% endfor %}
   </div>
   {% endfor %}
@@ -96,7 +98,7 @@
 <section>
   <h2>{{ name }}</h2>
   {% if timeline and timeline[lane] %}
-  <p class="small">Engine: {{ 'carrying ' ~ (timeline[lane].current.name or timeline[lane].current.source) if timeline[lane].current else 'nothing scheduled now' }}{% if timeline[lane].held %} · <b style="color:var(--amber)">held: {{ timeline[lane].held }}</b>{% endif %}</p>
+  <p class="small">Engine: {{ 'carrying ' ~ (timeline[lane].current.name or (timeline[lane].current.source | source_label)) if timeline[lane].current else 'nothing scheduled now' }}{% if timeline[lane].held %} · <b style="color:var(--amber)">held: {{ timeline[lane].held }}</b>{% endif %}</p>
   {% endif %}
   {% if slots | selectattr('lane','equalto',lane) | list %}
   <details class="card">
@@ -115,7 +117,7 @@
   {% endif %}
   {% for s in slots if s.lane == lane %}
   <details class="card slot" id="slot-{{ s.id }}">
-    <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }} <span class="small">{{ s.source }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
+    <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }} <span class="small" title="{{ s.source }}">{{ s.source | source_label }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
     {% if s.actual_start or s.actual_end or s.starts_at <= now %}<p class="small">Started / completed slot: locked for routine editing.</p>{% else %}{{ slot_form(s, lane) }}{% endif %}
   </details>
   {% else %}<p class="small">No {{ 'music' if lane == 'music' else 'visual' }} slots yet.{% if lane == 'visual' %} Gaps use the music artist's camera, or CLUB66's automatic visuals.{% endif %}</p>{% endfor %}

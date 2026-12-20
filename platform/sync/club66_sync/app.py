@@ -263,6 +263,25 @@ def checklist(r, sb: dict, now: datetime) -> list[tuple[bool, str, str]]:
     return out
 
 
+def source_label(src: str | None) -> str:
+    """What a programme source is, in words, for staff pages (re-score 4, 20 Dec: engine names such as
+    "visual:collection:calm" and "file:set-…" were the main text). The engine name stays in a title attribute."""
+    s = str(src or "")
+    names = {"live/artist-a": "Live input A", "live/artist-b": "Live input B", "live/vj-a": "VJ input A", "live/vj-b": "VJ input B",
+             "visual:auto": "Automatic visuals", "safe": "Safe slate", "station:loop": "Station loop", "station:starting": "Starting screen"}
+    if s in names:
+        return names[s]
+    if s.startswith("file:"):
+        return "Recorded set"
+    if s.startswith("visual:collection:"):
+        return "Loops: " + s.split(":", 2)[2].replace("-", " ").replace("_", " ")
+    if s.startswith("station:"):
+        return "Station: " + s.split(":", 1)[1].replace("-", " ")
+    if s.startswith("visual:"):
+        return "Visuals: " + s.split(":", 1)[1].replace("-", " ")
+    return s or "No source"
+
+
 def days_between(a: datetime, b: datetime) -> int:
     """Calendar days from a to b as people count them in Pacific: Thursday is "in 4 days" from Sunday whatever the
     hour (re-score 3, 20 Dec: rounding fractional days up said "in 5 days" while the T−5 milestone was late)."""
@@ -323,6 +342,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.filters["bytes"] = fmt_bytes
     env.filters["pt_time"] = lambda d: d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") if d else ""
     env.globals["days_between"] = days_between
+    env.filters["source_label"] = source_label
+    # A stored ISO timestamp (event history) as staff read dates: "Sun 20 Dec 2026, 9:41 AM" Pacific.
+    env.filters["iso_pt"] = lambda v: (lambda d: d.astimezone(PT).strftime("%a %-d %b %Y, %-I:%M %p"))(
+        datetime.fromisoformat(str(v).replace("Z", "+00:00"))) if v else ""
     env.globals["pt_span"] = pt_span
     env.globals["pt_times"] = pt_times
     env.filters["ts_pt"] = lambda t: datetime.fromtimestamp(t, PT).strftime("%-I:%M").replace(":00", "") + \

@@ -131,8 +131,7 @@
   </ol>
   {% if readiness %}
   <details class="ready">
-    <summary><span class="label">Transmission readiness</span>
-      {% if open_items %}<span class="open">{{ open_items | length }} of 8 planning checks open:</span> {{ open_items | join(', ') }}{% else %}<span class="done">All 8 planning checks met</span>{% endif %}</summary>
+    <summary><span class="label">Transmission readiness</span> {{ ('open: ' ~ open_items | join(', ')) if open_items else 'all met' }}</summary>
     <p class="small" id="ready-detail">Planning checks only — actual staged files, destination rights, engine acknowledgments and live rehearsal must be verified separately. This is not a go/no-go clearance.</p>
     <dl class="kv">
     {% for key,label in [('publish','Public event'),('lineup','Lineup'),('graphics','Graphics'),('files','Recorded sets'),('tests','Live soundchecks')] %}

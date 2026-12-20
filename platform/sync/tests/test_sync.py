@@ -274,7 +274,7 @@ def test_confirmation_places_moves_and_withdraws_the_running_order_slot(lenv):
     assert len(mails(outbox, "kerri@example.com", "Confirmed")) == 1
     assert "running order: created" in rows(pg, "SELECT what FROM staff_activity ORDER BY id DESC LIMIT 1")[0]["what"]
     page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
-    assert "Running order" in page and "plays <code>file:kerri-chandler</code>" in page and "revision 1" in page
+    assert "Running order" in page and 'plays <span title="file:kerri-chandler">Recorded set</span>' in page                 # words first, engine name on hover
     # an overlapping confirmation is refused whole: not confirmed, no slot, no email
     r = act(other, action="confirm", slot=sd("2026-12-18T20:30"), minutes="60", place="1")
     assert "refused" in r.headers["location"]

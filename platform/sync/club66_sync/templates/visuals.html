@@ -16,12 +16,14 @@
   .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .vf { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:6px 0 14px; }
-  .vf .seg { display:inline-flex; border:1px solid var(--line-2); flex-wrap:wrap; }
-  .vf .seg a { display:inline-flex; gap:8px; align-items:center; min-height:44px; padding:0 14px; text-decoration:none; color:var(--ink-2); font-size:14px; }
-  .vf .seg a + a { border-left:1px solid var(--line-2); }
-  .vf .seg a[aria-current] { background:var(--ink); color:#000; }
+  .vf .seg { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; border:0; border-bottom:1px solid var(--line-2); position:relative; max-width:100%; }
+  .vf .seg::-webkit-scrollbar { display:none; }
+  .vf .seg a { flex:none; display:inline-flex; gap:8px; align-items:center; min-height:44px; padding:0 14px; text-decoration:none; color:var(--ink-2); font-size:14px;
+           border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
+  .vf .seg a + a { border-left:0; }
+  .vf .seg a[aria-current] { background:transparent; color:var(--ink); border-bottom-color:var(--ink); }
   .vf .seg b { font-weight:400; font-variant-numeric:tabular-nums; }
-  .vf input[type=search] { flex:1 1 240px; min-height:44px; padding:10px 12px; background:#121212; border:1px solid var(--line-2); color:var(--ink); font-size:15px; }
+  .vf input[type=search] { flex:1 1 240px; min-height:44px; padding:10px 0; background:transparent; border:0; border-bottom:1px solid var(--field-line); color:var(--ink); font-size:15px; }   /* the hairline field, as on Signups */
   .bulk { position:sticky; top:0; z-index:5; display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 0; background:var(--bg); border-bottom:1px solid var(--line); margin-bottom:14px; }
   .vc .pick { display:flex; gap:10px; align-items:center; min-height:44px; cursor:pointer; color:var(--ink-2); font-size:14px; }
   .vc.sel { border-color:var(--ink); }
@@ -31,7 +33,7 @@
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · acquired clips</span>
+<span class="label">Staff · visuals</span>
 <h1>Visuals</h1>
 <p>Clips the engine fetched from approved creator sources. Nothing plays until it is approved here, and approval never overrides the engine's flash, rights or destination checks. The clips themselves stay on the engine server.</p>
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}

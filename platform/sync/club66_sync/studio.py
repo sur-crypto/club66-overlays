@@ -153,6 +153,8 @@ def add_studio_routes(app, h) -> None:
             regs = c.execute("SELECT count(*) AS n FROM event_registration WHERE event_id = %s AND status <> 'pending_verification'",
                              (ev["id"],)).fetchone()["n"]
             poster_lineup = ev["poster_lineup"] if ev.get("poster_lineup") is not None else poster_default(c, ev)
+            prog_end = c.execute("SELECT max(ends_at) AS t FROM programme_slot WHERE event_id = %s AND status = 'planned'",
+                                 (ev["id"],)).fetchone()["t"]
         preview = None
         if current:
             spec = {**DEFAULT_SPEC, **current["spec"]}
@@ -165,6 +167,7 @@ def add_studio_routes(app, h) -> None:
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
         return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+                        prog_end=prog_end,
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
                         now=datetime.now(timezone.utc),

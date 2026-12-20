@@ -11,10 +11,10 @@
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · partner marks</span>
+<span class="label">Staff · partners</span>
 <h1>Partners</h1>
 <p>Everything here is off until a director approves the campaign (and the mark), production verifies the placement, and it is switched on, inside its window. Transmissions run with no partner at all.</p>
-{% if not directors_configured %}<div class="notice" style="border-color:var(--amber)">No director is configured (SYNC_DIRECTOR_EMAILS), so nothing can be approved.</div>{% endif %}
+{% if not directors_configured %}<div class="notice" style="border-color:var(--amber)">No director is set up yet, so nothing can be approved. Engineering adds directors in the portal's settings.</div>{% endif %}
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 <p class="links"><a href="/staff/partners/report.csv">Delivery report (CSV)</a></p>
 
