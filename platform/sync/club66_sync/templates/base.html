@@ -383,7 +383,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var range;
     if (e && !isNaN(e)) { var a = parts(d), b = parts(e, true); range = join(a, period(a) && period(a) === period(b)) + '\u2060–\u2060' + join(b); }
     else range = join(parts(d, true));
-    el.textContent = 'Your time: ' + d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ', '
+    el.textContent = 'Your time: ' + d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', '   // day first, as every date here (re-score after round 2)
       + range.replace(/[ \u202f]/g, '\u00a0');
   }
   if (window.MutationObserver) {

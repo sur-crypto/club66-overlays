@@ -73,7 +73,7 @@
 
   <div class="me-links">
     {% if live_ok and not (n.href or '').endswith('/live') %}<a href="/me/registrations/{{ r.id }}/live">Green room</a>{% endif %}
-    {% if r.status in submit_statuses and not (n.href or '').endswith('/submit') %}<a href="/me/registrations/{{ r.id }}/submit">{{ 'Files' if r.format in vj_formats else 'Files and tracklist' }}</a>{% endif %}
+    {% if r.status in submit_statuses and not (n.href or '').endswith('/submit') %}<a href="/me/registrations/{{ r.id }}/submit">Files</a>{% endif %}
     {% if r.status != 'withdrawn' %}<a href="/join/{{ r.slug }}">Change details</a>{% endif %}
   </div>
 

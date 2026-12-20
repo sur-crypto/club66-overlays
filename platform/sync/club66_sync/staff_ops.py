@@ -45,12 +45,24 @@ MILESTONES = [
     ("files", 7, "programming", "Recorded sets received and checked", "Clear Files to check; chase anything missing"),
     ("visuals", 5, "visuals", "Visuals cleared for the show", "Review acquired clips; check VJ imagery clearance"),
     ("partners", 3, "partnerships", "Partner placements verified, or none this show", "Verify placements or mark none"),
-    ("tests", 2, "broadcast", "Connection tests and soundchecks", "Artists test themselves; remind anyone not passed by now"),
+    ("tests", 2, "broadcast", "Connection tests, soundchecks and picture checks", "Artists test themselves; remind anyone not passed by now"),
     ("gonogo", 1, "director", "Rehearsal and go / no-go", "Run the rehearsal; record the go / no-go decision"),
-    ("show", 0, "broadcast", "Show", "Master Control open; Emergency page open on a phone"),
+    ("show", 0, "broadcast", "Master Control and Emergency page open", "Master Control open; Emergency page open on a phone"),
     ("archive", -1, "programming", "Archive and publishing", "Check permissions; publish the sets cleared for it"),
     ("report", -2, "director", "Edition report", "What aired, incidents, audience, what to change next time"),
 ]
+# Milestones dated from the show's own deadlines rather than a fixed count of days (re-score after round 2: the line-up
+# was due at T-14 and files at T-7 while new shows close signups at T-9 and want files at T-4, so both were always late).
+FROM_DEADLINE = {"lineup": ("reply_by", timedelta(days=2)), "files": ("recordings_due", timedelta(days=1))}
+
+
+def milestone_due(ev, key: str, days: int) -> datetime:
+    col = FROM_DEADLINE.get(key)
+    if col and ev.get(col[0]):
+        return min(ev[col[0]] + col[1], ev["starts_at"])
+    return ev["starts_at"] - timedelta(days=days)
+
+
 STATUSES = [("todo", "To do"), ("doing", "Doing"), ("blocked", "Blocked"), ("done", "Done")]
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}$")
 
@@ -111,11 +123,16 @@ def add_staff_ops_routes(app, h) -> None:
     def ensure_milestones(c, ev, actor) -> int:
         made = 0
         for key, days, role, title, nxt in MILESTONES:
-            due = ev["starts_at"] - timedelta(days=days)
+            due = milestone_due(ev, key, days)
+            t_minus = round((ev["starts_at"] - due).total_seconds() / 86400) if key in FROM_DEADLINE else days
             cur = c.execute("INSERT INTO staff_task (event_id, title, next_action, owner_email, role, due_at, milestone, t_minus, created_by) "
                             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (event_id, milestone) DO NOTHING RETURNING id",
-                            (ev["id"], title, nxt, default_owner(c, role), role, due, key, days, actor))
+                            (ev["id"], title, nxt, default_owner(c, role), role, due, key, t_minus, actor))
             made += cur.rowcount
+            if key in FROM_DEADLINE:                       # follow the show's deadlines when they change, not a hand date
+                c.execute("UPDATE staff_task SET due_at = %s, t_minus = %s WHERE event_id = %s AND milestone = %s "
+                          "AND NOT due_by_hand AND status <> 'done' AND due_at IS DISTINCT FROM %s",
+                          (due, t_minus, ev["id"], key, due))
         if made:
             log(c, actor, f"event:{ev['id']}", f"added {made} show milestones")
         return made
@@ -145,7 +162,7 @@ def add_staff_ops_routes(app, h) -> None:
         out["files"] = (f"{len(rec)} recorded {'set' if len(rec) == 1 else 'sets'} approved" if rec else "no recorded sets") \
             if all(r["id"] in good for r in rec) else None
         live = [r for r in confirmed if r["format"] in LIVE_FORMATS]
-        out["tests"] = (f"{len(live)} soundcheck{'s' if len(live) != 1 else ''} passed" if live else "no live inputs booked") \
+        out["tests"] = (f"{len(live)} live {'check' if len(live) == 1 else 'checks'} passed (soundchecks and picture checks)" if live else "no live inputs booked") \
             if all(r["ingest_input"] and r["soundcheck"] == "passed" for r in live) else None
         if not out["lineup"]:            # "nothing to check" only counts once the line-up is settled
             out["files"] = out["tests"] = None
@@ -301,7 +318,7 @@ def add_staff_ops_routes(app, h) -> None:
             if due != "-":
                 d = _pt_date(due)
                 if d != t["due_at"]:
-                    c.execute("UPDATE staff_task SET due_at = %s WHERE id = %s", (d, tid)); changes.append("due date")
+                    c.execute("UPDATE staff_task SET due_at = %s, due_by_hand = true WHERE id = %s", (d, tid)); changes.append("due date")
             if next_action != "-" and next_action.strip() != (t["next_action"] or ""):
                 c.execute("UPDATE staff_task SET next_action = %s WHERE id = %s", (next_action.strip()[:300] or None, tid)); changes.append("next action")
             if changes:

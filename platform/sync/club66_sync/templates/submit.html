@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Your files · CLUB66{% endblock %}
+{% block title %}Files · CLUB66{% endblock %}
 {% block head %}
 <style>
   .have-text { color:var(--text-main); font-size:14px; margin:6px 0 8px; word-break:break-word; }
@@ -19,7 +19,7 @@
 {% endblock %}
 {% block body %}
 <span class="label">{{ reg.title }}</span>
-<h1>{{ 'Staff-assisted files' if assisted else 'Your files' }}</h1>
+<h1>{{ 'Staff-assisted files' if assisted else 'Files' }}</h1>
 {% if not assisted %}{% set tab = "files" %}{% include "_artist_tabs.html" %}{% endif %}
 {% if assisted %}<div class="notice">Record actual contributor permission. Uploading does not approve the file; a separate reviewer must approve rights.</div>{% endif %}
 <p>{{ reg.stage_name }} · {{ formats[reg.format] }}{% if reg.format in recorded and reg.recordings_due %} · due {{ reg.recordings_due | day_pt }}{% endif %}</p>

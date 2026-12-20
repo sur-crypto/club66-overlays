@@ -59,7 +59,7 @@
 {% set late_ms = milestones | rejectattr('status', 'equalto', 'done') | selectattr('due_at', 'lt', now) | list %}
 {% if readiness %}
   {% set open_items = [] %}
-  {% for key, label in [('publish','public event'),('lineup','lineup'),('graphics','graphics'),('files','recorded sets'),('tests','live soundchecks')] if not readiness.checks[key] %}{% set _ = open_items.append(label) %}{% endfor %}
+  {% for key, label in [('publish','public event'),('lineup','lineup'),('graphics','graphics'),('files','recorded sets'),('tests','live checks')] if not readiness.checks[key] %}{% set _ = open_items.append(label) %}{% endfor %}
   {% if not readiness.policy_revision %}{% set _ = open_items.append('continuity') %}{% endif %}
   {% if readiness.standby_current < readiness.standby_total or not readiness.standby_total %}{% set _ = open_items.append('standby') %}{% endif %}
   {% if not readiness.rehearsal_done %}{% set _ = open_items.append('rehearsal') %}{% endif %}
@@ -88,7 +88,7 @@
 {% endif %}
 {% if 'broadcast' in roles and ev %}
   {% set near = days is defined and days <= 2 %}
-  {% set _ = rows.append((q.no_soundcheck if near else 0, plural(q.no_soundcheck, 'live artist has not passed a soundcheck', 'live artists have not passed a soundcheck') ~ ' · remind them on Signups', '/staff?event=' ~ ev.slug ~ '&view=live', 'soundchecks' ~ ((' (' ~ q.no_soundcheck ~ ' still to test themselves)') if q.no_soundcheck and not near else ''))) %}
+  {% set _ = rows.append((q.no_soundcheck if near else 0, plural(q.no_soundcheck, 'live artist has not passed their soundcheck or picture check', 'live artists have not passed their soundcheck or picture check') ~ ' · remind them on Signups', '/staff?event=' ~ ev.slug ~ '&view=live', 'live checks' ~ ((' (' ~ q.no_soundcheck ~ ' still to test themselves)') if q.no_soundcheck and not near else ''))) %}
 {% endif %}
 {% if 'visuals' in roles %}{% set _ = rows.append((q.clips_to_review, plural(q.clips_to_review, 'acquired clip to review', 'acquired clips to review'), '/staff/visuals', 'clips')) %}{% endif %}
 {% if 'partnerships' in roles %}{% set _ = rows.append((q.placements_unverified, plural(q.placements_unverified, 'placement not verified', 'placements not verified'), '/staff/partners', 'placements')) %}{% endif %}
@@ -145,7 +145,7 @@
     <summary><span class="label">Transmission readiness</span> {{ ('open: ' ~ open_items | join(', ')) if open_items else 'all met' }}</summary>
     <p class="small" id="ready-detail">Planning checks only — actual staged files, destination rights, engine acknowledgments and live rehearsal must be verified separately. This is not a go/no-go clearance.</p>
     <dl class="kv">
-    {% for key,label in [('publish','Public event'),('lineup','Lineup'),('graphics','Graphics'),('files','Recorded sets'),('tests','Live soundchecks')] %}
+    {% for key,label in [('publish','Public event'),('lineup','Lineup'),('graphics','Graphics'),('files','Recorded sets'),('tests','Live checks')] %}
       <dt>{{ label }}</dt><dd>{{ readiness.checks[key] or 'Needs attention' }}</dd>
     {% endfor %}
     <dt>Programme</dt><dd>{{ readiness.planned }} planned music slots · <a href="/staff/programme?event={{ ev.slug }}">Review</a></dd>

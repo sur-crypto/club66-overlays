@@ -225,9 +225,18 @@
 
 <script>
   // The preview card's name shrinks until it fits, as the engine's card does (it does not cut names short).
-  document.querySelectorAll('.ac-n').forEach(function (n) {
-    var size = parseFloat(getComputedStyle(n).fontSize), max = n.parentElement.clientWidth - 8;
-    while (n.scrollWidth > max && size > 8) { size -= 0.5; n.style.fontSize = size + 'px'; }
+  // Re-score after round 2: it measured the card with its padding, so names were still cut ("KLANGFORSCHUN"), and on a
+  // phone it ran while the section was folded (no width) and shrank the name to nothing. Now it measures the name's own
+  // box, and fits again whenever the preview gets or changes its size.
+  function fitName(n) {
+    n.style.fontSize = '';
+    if (!n.clientWidth) return;                                   // folded: fit when it opens
+    var size = parseFloat(getComputedStyle(n).fontSize);
+    while (n.scrollWidth > n.clientWidth && size > 8) { size -= 0.5; n.style.fontSize = size + 'px'; }
+  }
+  document.querySelectorAll('.frame').forEach(function (f) {
+    var n = f.querySelector('.ac-n'); if (!n) return;
+    if (window.ResizeObserver) new ResizeObserver(function () { fitName(n); }).observe(f); else fitName(n);
   });
 </script>
 <script>

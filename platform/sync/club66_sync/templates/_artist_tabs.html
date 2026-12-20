@@ -4,7 +4,7 @@
 {% if at_files and at_live %}
 <nav class="atabs" aria-label="{{ reg.title }}">
   <a href="/me">Your page</a>
-  <a href="/me/registrations/{{ reg.id }}/submit"{% if tab == 'files' %} aria-current="page"{% endif %}>{{ 'Backup file' if reg.format in live_formats else 'Files' }}</a>
+  <a href="/me/registrations/{{ reg.id }}/submit"{% if tab == 'files' %} aria-current="page"{% endif %}>Files</a>
   <a href="/me/registrations/{{ reg.id }}/live"{% if tab == 'live' %} aria-current="page"{% endif %}>Green room</a>
 </nav>
 {% endif %}

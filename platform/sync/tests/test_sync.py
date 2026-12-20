@@ -51,7 +51,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -1692,19 +1692,29 @@ def test_tracker_milestones_owner_and_activity(env):
     s = _staff_client(client.app, outbox, STAFF)
     s.get("/staff/today")                                                          # the next show gets its milestones
     ms = rows(pg, "SELECT milestone, t_minus, due_at, status FROM staff_task ORDER BY t_minus DESC")
-    assert [m["milestone"] for m in ms][:3] == ["publish", "lineup", "graphics"] and len(ms) == 11
-    ev = rows(pg, "SELECT starts_at FROM event WHERE slug = '2026-12-18'")[0]
-    assert next(m for m in ms if m["milestone"] == "show")["due_at"] == ev["starts_at"]
+    assert ms[0]["milestone"] == "publish" and len(ms) == 11
+    ev = rows(pg, "SELECT id, starts_at, reply_by, recordings_due FROM event WHERE slug = '2026-12-18'")[0]
+    due = {m["milestone"]: m["due_at"] for m in ms}
+    assert due["show"] == ev["starts_at"]
+    # Re-score after round 2: line-up and files follow the show's own deadlines, not T-14 and T-7.
+    assert due["lineup"] == min(ev["reply_by"] + timedelta(days=2), ev["starts_at"])
+    assert due["files"] == min(ev["recordings_due"] + timedelta(days=1), ev["starts_at"])
+    rows(pg, "UPDATE event SET recordings_due = recordings_due - interval '1 day' WHERE id = %s RETURNING 1", ev["id"])
     s.get("/staff/today")
     assert len(rows(pg, "SELECT id FROM staff_task")) == 11                         # never duplicated
+    assert rows(pg, "SELECT due_at FROM staff_task WHERE milestone = 'files'")[0]["due_at"] == due["files"] - timedelta(days=1)
     tid = rows(pg, "SELECT id FROM staff_task WHERE milestone = 'lineup'")[0]["id"]
+    s.post(f"/staff/tasks/{tid}", data={"csrf": csrf(s, "/staff/tasks"), "due": "2026-12-10", "back": "/staff/tasks"})
+    rows(pg, "UPDATE event SET reply_by = reply_by - interval '1 day' WHERE id = %s RETURNING 1", ev["id"])
+    s.get("/staff/today")
+    assert rows(pg, "SELECT due_at FROM staff_task WHERE id = %s", tid)[0]["due_at"].astimezone(timezone.utc).date().isoformat() == "2026-12-11"   # a hand date stays
     tok = csrf(s, "/staff/tasks")
     s.post(f"/staff/tasks/{tid}", data={"csrf": tok, "owner": STAFF, "back": "/staff/tasks"})
     s.post(f"/staff/tasks/{tid}", data={"csrf": tok, "status": "blocked", "next_action": "Waiting on two replies", "back": "/staff/tasks"})
     t = rows(pg, "SELECT owner_email, status, next_action, updated_by FROM staff_task WHERE id = %s", tid)[0]
     assert (t["owner_email"], t["status"], t["next_action"], t["updated_by"]) == (STAFF, "blocked", "Waiting on two replies", STAFF)
     acts = [a["what"] for a in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s ORDER BY id", f"task:{tid}")]
-    assert acts == [f"owner {STAFF}", "status Blocked, next action"]
+    assert acts == ["due date", f"owner {STAFF}", "status Blocked, next action"]
     assert "Line-up confirmed" in s.get("/staff/tasks?who=me").text
     assert "Line-up confirmed" in s.get("/staff/today").text                       # Your work
     assert "Line-up confirmed" in s.get("/staff/tasks?show=blocked").text
