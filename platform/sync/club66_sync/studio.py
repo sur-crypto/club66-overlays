@@ -66,6 +66,16 @@ VARS = re.compile(r"\{(title|series|edition|date)\}")
 EVENT_WINDOW = timedelta(hours=4)          # when an event has no end time
 
 
+def free_public_slug(c, slug: str, event_id=None) -> str:
+    """The event's own slug as its public link, or the next free variant. club66.tv ignores an event without a link,
+    and its share page and subscriber reminders need one, so every event gets one when it is created or published."""
+    out, n = slug, 1
+    while c.execute("SELECT 1 FROM event WHERE public_slug = %s AND id IS DISTINCT FROM %s::uuid", (out, event_id)).fetchone():
+        n += 1
+        out = f"{slug}-{n}"
+    return out
+
+
 def clean_spec(form: dict) -> tuple[dict, list[str]]:
     """Validate a package spec. Plain text only; unknown template variables are refused."""
     errs, out = [], {}
@@ -153,6 +163,7 @@ def add_studio_routes(app, h) -> None:
             regs = c.execute("SELECT count(*) AS n FROM event_registration WHERE event_id = %s AND status <> 'pending_verification'",
                              (ev["id"],)).fetchone()["n"]
             poster_lineup = ev["poster_lineup"] if ev.get("poster_lineup") is not None else poster_default(c, ev)
+            public_slug = ev["public_slug"] or free_public_slug(c, ev["slug"], ev["id"])
         preview = None
         if current:
             spec = {**DEFAULT_SPEC, **current["spec"]}
@@ -164,7 +175,7 @@ def add_studio_routes(app, h) -> None:
         if on_air and on_air.get("id"):
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
-        return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+        return h.render(request, "studio.html", ev=ev, public_slug=public_slug, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
                         now=datetime.now(timezone.utc),
@@ -284,7 +295,7 @@ def add_studio_routes(app, h) -> None:
                     e = datetime.fromisoformat(ends).replace(tzinfo=PT) if ends else None
                 except ValueError:
                     return back(slug, "Check the start and end.")
-                ps = (public_slug or ev["public_slug"]).strip().lower()
+                ps = (public_slug or ev["public_slug"] or free_public_slug(c, ev["slug"], ev["id"])).strip().lower()
                 if not SLUG.match(ps):
                     return back(slug, "Public link: lowercase letters, digits and hyphens.")
                 if e and e <= s:
@@ -317,7 +328,8 @@ def add_studio_routes(app, h) -> None:
                 c.execute("UPDATE event SET publish_state='approved', approved_by=%s, approved_at=now() WHERE id=%s", (v["email"], ev["id"]))
                 log(c, ev["id"], v["email"], "approved")
             elif action == "publish" and ev["publish_state"] == "approved":
-                c.execute("UPDATE event SET publish_state='published', published_at=now() WHERE id=%s", (ev["id"],))
+                c.execute("UPDATE event SET publish_state='published', published_at=now(), public_slug=%s WHERE id=%s",
+                          (ev["public_slug"] or free_public_slug(c, ev["slug"], ev["id"]), ev["id"]))
                 log(c, ev["id"], v["email"], "published")
             elif action == "withdraw" and ev["publish_state"] in ("approved", "published"):
                 c.execute("UPDATE event SET publish_state='withdrawn' WHERE id=%s", (ev["id"],))

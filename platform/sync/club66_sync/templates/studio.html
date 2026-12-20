@@ -61,8 +61,8 @@
       <div class="field"><label class="l" for="starts">Starts (Pacific)</label><input id="starts" name="starts" type="datetime-local" step="300" value="{{ ev.starts_at | pt_input }}"></div>
       <div class="field"><label class="l" for="ends">Ends (Pacific)</label><input id="ends" name="ends" type="datetime-local" step="300" value="{{ ev.ends_at | pt_input if ev.ends_at else '' }}"></div>
     </div>
-    <div class="field"><label class="l" for="public_slug">Public link</label><input id="public_slug" name="public_slug" type="text" maxlength="61" value="{{ ev.public_slug }}">
-      <div class="hint">club66.tv/live/{{ ev.public_slug }}. Changing the time or the link takes the event back to draft.</div></div>
+    <div class="field"><label class="l" for="public_slug">Public link</label><input id="public_slug" name="public_slug" type="text" maxlength="61" value="{{ public_slug }}">
+      <div class="hint">club66.tv/live/{{ public_slug }}. Changing the time or the link takes the event back to draft.</div></div>
     <div class="field"><label class="l" for="description">Description <span class="small">(public once published)</span></label><textarea id="description" name="description" maxlength="2000">{{ ev.description or '' }}</textarea></div>
     <div class="field"><label class="l" for="package">Graphics</label>
       <select id="package" name="package"><option value="">CLUB66 default</option>

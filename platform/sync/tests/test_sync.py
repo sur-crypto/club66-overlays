@@ -1270,6 +1270,29 @@ def test_event_studio_publishes_only_public_fields(lenv):
     assert len(rows(pg, "SELECT history FROM event WHERE slug = '2026-12-18'")[0]["history"]) >= 6
 
 
+def test_every_published_event_has_a_public_link(lenv):
+    """A show made with "Create next show" was published without a link: club66.tv ignored it (19 Dec 2026)."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    anon = TestClient(client.app)
+    r = s.post("/staff/events/next", data={"csrf": csrf(s, "/staff/programme"), "title": "Next"}, follow_redirects=False)
+    slug = r.headers["location"].split("event=")[1]
+    assert rows(pg, "SELECT public_slug FROM event WHERE slug = %s", slug)[0]["public_slug"] == slug
+    # Events made before the fix have no link: the field offers one, and publishing fills it in.
+    rows(pg, "UPDATE event SET public_slug = NULL WHERE slug = %s RETURNING 1", slug)
+    page = s.get(f"/staff/events/{slug}").text
+    assert f'name="public_slug" type="text" maxlength="61" value="{slug}"' in page and "/live/None" not in page
+    studio_post(s, slug, action="approve"); studio_post(s, slug, action="publish")
+    e = next(x for x in anon.get("/public/v1/events").json()["events"] if x["title"] == "Next")
+    assert e["slug"] == slug and e["url"] == f"https://club66.tv/live/{slug}"
+    assert anon.get(f"/live/{slug}").status_code == 200
+    # A link another event already uses is never taken.
+    rows(pg, "UPDATE event SET public_slug = NULL, publish_state = 'approved' WHERE slug = %s RETURNING 1", slug)
+    rows(pg, "UPDATE event SET public_slug = %s WHERE slug = '2026-12-18' RETURNING 1", slug)
+    studio_post(s, slug, action="publish")
+    assert rows(pg, "SELECT public_slug FROM event WHERE slug = %s", slug)[0]["public_slug"] == f"{slug}-2"
+
+
 def _png(w, h, color=(200, 30, 30)):
     import io
     from PIL import Image

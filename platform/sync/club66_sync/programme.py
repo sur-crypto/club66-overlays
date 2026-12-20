@@ -21,6 +21,8 @@ from fastapi import Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from urllib.parse import quote, urlencode
 
+from .studio import free_public_slug
+
 PT = ZoneInfo("America/Los_Angeles")
 UUID = re.compile(r"[0-9a-f-]{36}")
 VISUAL_SPECIAL = re.compile(r"^visual:(auto|signal|collection:[A-Za-z0-9_-]{1,40})$")
@@ -947,9 +949,9 @@ def add_programme_routes(app, h) -> None:
             slug = start.strftime("%Y-%m-%d")
             # New editions start with registration unpublished: staff open it in Event Studio when ready.
             prev = c.execute("SELECT * FROM event ORDER BY starts_at DESC LIMIT 1").fetchone()
-            new = c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s) "
+            new = c.execute("INSERT INTO event (slug, public_slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s, %s) "
                             "ON CONFLICT (slug) DO NOTHING RETURNING *",
-                            (slug, title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),
+                            (slug, free_public_slug(c, slug), title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),
                              day_end(start - timedelta(days=4)))).fetchone()
             if new and prev:                   # the new show starts with the latest show's programme layout
                 try:
