@@ -2,6 +2,14 @@
 {% block title %}Your files · CLUB66{% endblock %}
 {% block head %}
 <style>
+  .have-text { color:var(--text-main); font-size:14px; margin:6px 0 8px; word-break:break-word; }
+  .have .small { margin:6px 0 0; }
+  .replace { margin-top:16px; border-top:1px solid var(--line-color); }
+  .replace summary { cursor:pointer; min-height:44px; display:flex; align-items:center; font-size:12px; letter-spacing:var(--track-caps);
+                     text-transform:uppercase; color:var(--text-dim); list-style:none; }
+  .replace summary::-webkit-details-marker { display:none; }
+  .replace summary::before { content:"+"; width:18px; color:var(--text-date); } .replace[open] summary::before { content:"–"; }
+  .pick.off { opacity:.4; cursor:not-allowed; }
   .up .bar { height:3px; background:var(--line-2); margin:10px 0 8px; position:relative; overflow:hidden; }
   .up .bar i { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink); transition:width .3s; }
   .up .prog { margin-top:16px; }
@@ -34,24 +42,29 @@
 <h2>{{ title }}</h2>
 <div class="card up" data-kind="{{ kind }}" data-types="{{ types[kind] | join(',') }}" data-max="{{ max_bytes[kind] }}">
   {% set have = subs.get(kind) %}
+  {% set approved = have and have.technical_status == 'approved' and have.rights_status == 'approved' %}
+  {% set redo = have and (have.technical_status == 'rejected' or have.rights_status == 'rejected' or have.check_status == 'fail') %}
+  {# The file's state first, then its name in normal type, then anything to know (artist UX review, 20 Dec: an approved
+     file read "Approved" in small grey under an amber warning, its name in capitals, its permissions as empty boxes). #}
   <div class="have" {% if not have %}hidden{% endif %}>
-    <div class="status s-confirmed"><span class="dot"></span><span class="have-text">{% if have %}Received: {{ have.filename }} · {{ have.size_bytes | bytes }}{% endif %}</span></div>
-    {% if have and have.check_status in ('warn', 'fail') %}
-      <div class="small" style="margin-top:8px;color:{{ 'var(--red)' if have.check_status == 'fail' else 'var(--amber)' }}">Our automatic check found:
-        <ul style="margin:6px 0 0 18px;padding:0">{% for p in have.check_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
-    {% elif have and have.check_status == 'ok' %}
-      <p class="small" style="margin-top:8px">Checked: no technical problems found{% if have.check_facts and have.check_facts.duration_s %} · {{ (have.check_facts.duration_s / 60) | round | int }} min{% endif %}.</p>
+    <div class="status {{ 's-declined' if redo else 's-confirmed' }}"><span class="dot"></span><span class="have-state">{{ 'New version needed' if redo else ('Approved for the show' if approved else 'Received') }}</span></div>
+    <p class="have-text">{% if have %}{{ have.filename }} · {{ have.size_bytes | bytes }}{% endif %}</p>
+    {% if redo %}
+      <p class="small" style="color:var(--amber)">{% if have.review_note %}{{ have.review_note }}{% elif have.check_problems %}{{ have.check_problems | join(' ') }}{% else %}It didn't pass our checks.{% endif %}</p>
+    {% elif have and have.check_status == 'warn' %}
+      <p class="small">{{ 'Optional: ' if approved else 'Our check noticed: ' }}{{ have.check_problems | join(' ') }}</p>
+    {% elif have and have.check_status == 'ok' and not approved %}
+      <p class="small">Checked: no technical problems found{% if have.check_facts and have.check_facts.duration_s %} · {{ (have.check_facts.duration_s / 60) | round | int }} min{% endif %}. We'll confirm it soon.</p>
     {% elif have and not have.check_status %}
-      <p class="small" style="margin-top:8px">Checking it now; we'll email you if anything needs changing.</p>
+      <p class="small">Checking it now; we'll email you if anything needs changing.</p>
     {% endif %}
-    {% if have and (have.technical_status == 'rejected' or have.rights_status == 'rejected') %}
-      <p class="small" style="margin-top:8px;color:var(--amber)">We need a new version{% if have.review_note %}: {{ have.review_note }}{% endif %}</p>
-    {% elif have and have.technical_status == 'approved' and have.rights_status == 'approved' %}
-      <p class="small" style="margin-top:8px">Approved for the show.</p>
+    {% if have and kind == 'recording' and not assisted %}
+      <p class="small">You allowed: {{ ((['playing it in this show'] if have.rights_live else []) + (['a private archive copy'] if have.rights_archive else []) + (['publishing after the show'] if have.rights_publish else [])) | join(' · ') or 'nothing yet' }}.</p>
     {% endif %}
   </div>
   <p class="small">{{ hint }}</p>
   {% if storage_ready and open_for_files %}
+  {% if have and not redo %}<details class="replace"><summary>Replace this file</summary>{% endif %}
   {% if assisted %}
   <div class="field"><label class="l">Permission evidence (written authorization / reference)<textarea class="permission-evidence" maxlength="2000" rows="3" required></textarea></label></div>
   <div class="field"><label class="l">Asset provenance (contributor and source)<input class="asset-provenance" maxlength="500" required></label></div>
@@ -69,8 +82,9 @@
     <label class="choice"><input type="checkbox" class="r" name="rights_publish"><span>CLUB66 may publish it after the show, with my name and tracklist. <span class="small">(optional)</span></span></label>
   </div>
   {% endif %}
-  <label class="btn ghost pick" style="width:100%;margin-top:6px">{{ 'Choose a different file' if have else 'Choose file' }}
+  <label class="btn ghost pick" style="width:100%;margin-top:6px">{{ 'Choose the new file' if have else 'Choose file' }}
     <input type="file" accept="{{ types[kind] | join(',') }}" hidden></label>
+  {% if have and not redo %}</details>{% endif %}
   <div class="prog" hidden>
     <div class="pname small"></div>
     <div class="bar"><i></i></div>
@@ -128,6 +142,14 @@
   for (const card of document.querySelectorAll('.up')) {
     const kind = card.dataset.kind, input = card.querySelector('input[type=file]');
     if (!input) continue;
+    // The file picker opens only once the permission it needs is given: no error after the picker closes.
+    const need = card.querySelector(ASSISTED ? 'input.r[name=staff_attestation]' : (kind === 'recording' ? 'input.r[name=rights_live]' : null));
+    if (need) {
+      const pick = card.querySelector('.pick');
+      const gate = () => { input.disabled = !need.checked; pick.classList.toggle('off', !need.checked);
+                           pick.title = need.checked ? '' : 'Tick the box above first'; };
+      need.addEventListener('change', gate); gate();
+    }
     const prog = card.querySelector('.prog'), bar = card.querySelector('.bar i'), pstat = card.querySelector('.pstat'),
           pname = card.querySelector('.pname'), err = card.querySelector('.uerr');
     const showErr = (m) => { err.textContent = m; err.hidden = !m; };
@@ -188,7 +210,8 @@
         localStorage.removeItem(key);
         pstat.textContent = ASSISTED ? 'Received for technical and rights review.' : 'Received. We\'ve emailed you a receipt.';
         const have = card.querySelector('.have'); have.hidden = false;
-        have.querySelector('.have-text').textContent = 'Received: ' + f.name + ' · ' + fmt(f.size);
+        have.querySelector('.have-state').textContent = 'Received';
+        have.querySelector('.have-text').textContent = f.name + ' · ' + fmt(f.size);
       } catch (e) {
         showErr(e.message + '. Choose the same file again to carry on from where it stopped.');
         pstat.textContent = '';

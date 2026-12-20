@@ -172,6 +172,45 @@ def fmt_pt(dt: datetime | None) -> str:
     return d.strftime("%A %-d %B %Y, %-I:%M %p ") + ("PST" if d.dst() == timedelta(0) else "PDT")
 
 
+def next_step(r, sb: dict) -> dict:
+    """The one thing an artist should do next for this show, worked out from their state (artist UX review, 20 Dec:
+    the page listed nine equal rows and never said). text, and the main button (href, label) when there is one."""
+    from .live import LIVE_FORMATS
+    st, vj, own = r["status"], r["format"] in VJ_FORMATS, f"/me/registrations/{r['id']}"
+    if st == "pending_verification":
+        return {"text": "Confirm your email: open the link we sent you. It works once, for 48 hours."}
+    if st == "registered":
+        return {"text": "Nothing to do now. We'll email you when your slot is confirmed, with the time and what to prepare."}
+    if st == "waitlist":
+        return {"text": "You're on the waiting list. We'll email you if a slot opens."}
+    if st == "declined":
+        return {"text": "Not this time. Thank you for signing up."}
+    if st == "withdrawn":
+        return {"text": "You withdrew from this show.", "href": f"/join/{r['slug']}", "label": "Sign up again"}
+    if r["format"] in RECORDED:
+        what, up = ("video" if vj else "recording"), sb.get("recording")
+        due = f" by {fmt_day_pt(r['recordings_due'])} (end of day Pacific)" if r.get("recordings_due") else ""
+        if not up:
+            return {"text": f"Send your {what}{due}.", "href": f"{own}/submit", "label": f"Send your {what}"}
+        if up["technical_status"] == "rejected" or up.get("check_status") == "fail":
+            why = "; ".join(up.get("check_problems") or []) or "it didn't pass our checks"
+            return {"text": f"Your {what} needs a new version: {why}", "href": f"{own}/submit", "label": "Send a new version"}
+        if up["technical_status"] == "pending" or up["rights_status"] == "pending":
+            return {"text": f"We have your {what} and are checking it. We'll email you if anything needs changing."}
+        if not vj and not r.get("tracklist"):
+            return {"text": f"Your {what} is approved. Add your tracklist so we can credit every track.",
+                    "href": f"{own}/submit", "label": "Add your tracklist"}
+        return {"text": f"Nothing else needed: your {what} is approved for the show."}
+    if r["format"] in LIVE_FORMATS:
+        if not r.get("ingest_input"):
+            return {"text": "We'll send your connection details before the show. Nothing to do yet."}
+        if r.get("soundcheck") != "passed":
+            return {"text": "Set up your stream and ask for a connection test.", "href": f"{own}/live", "label": "Open the green room"}
+        return {"text": "Connection test passed. On the night, connect from the green room when it opens.",
+                "href": f"{own}/live", "label": "Open the green room"}
+    return {"text": "You're confirmed."}
+
+
 def fmt_day_pt(dt: datetime) -> str:
     return dt.astimezone(PT).strftime("%A %-d %B")
 
@@ -302,7 +341,14 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
 
     def open_for_signup(ev) -> bool:
-        return ev["registration_open"] and ev.get("registration_state", "open") == "open" and datetime.now(timezone.utc) <= ev["reply_by"]
+        now = datetime.now(timezone.utc)
+        return ev["registration_open"] and ev.get("registration_state", "open") == "open" and now <= ev["reply_by"] and now < ev["starts_at"]
+
+    def editing_own(ev, reg) -> bool:
+        """A signed-in artist changing their own, still active signup for this show: allowed after the signup deadline
+        (when artists are confirmed) until the show starts (artist UX review, 20 Dec: "Change details" said closed)."""
+        return bool(reg and reg["event_id"] == ev["id"] and reg["status"] in ("registered", "confirmed", "waitlist")
+                    and datetime.now(timezone.utc) < ev["starts_at"])
 
     def offered_formats(ev) -> dict:
         """The formats this event takes (staff choose per event; all by default)."""
@@ -386,8 +432,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             ({"role": "visual"} if request.query_params.get("as") == "vj" else {})
         if prefill and prefill["event_id"] != ev["id"] and prefill["format"] not in offered_formats(ev):
             prefill = {**prefill, "format": None}       # that format is not offered this time
-        return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=open_for_signup(ev),
-                      prefill=prefill, errors={}, form=form)
+        return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS,
+                      open=open_for_signup(ev) or editing_own(ev, prefill), prefill=prefill, errors={}, form=form)
 
     @app.post("/join/{slug}")
     def join_submit(request: Request, slug: str, csrf: str = Form(""), stage_name: str = Form(""),
@@ -411,7 +457,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             if not ev:
                 return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."],
                               action=("/join", "See sessions open for signup"))
-            if not open_for_signup(ev):
+            v0 = _viewer(request)
+            own = c.execute("SELECT * FROM event_registration WHERE event_id = %s AND lower(email) = lower(%s)",
+                            (ev["id"], v0["email"])).fetchone() if v0 and v0["kind"] == "artist" else None
+            if not open_for_signup(ev) and not (editing_own(ev, own) and own["email"].lower() == form["email"].lower()):
                 return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=False,
                               prefill=None, errors={}, form=form)
             if website:                       # honeypot field, hidden from people
@@ -544,9 +593,17 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         with db() as c:
             t = use_token(c, tok, "verify")
             if not t:
+                # Mail scanners often open a link before the person does: a used link for a signup that is already
+                # confirmed says so and offers sign-in, instead of "sign up again" (artist UX review, 20 Dec).
+                seen = c.execute("SELECT t.used_at, t.expires_at, r.verified_at FROM email_token t LEFT JOIN event_registration r "
+                                 "ON r.id = t.registration_id WHERE t.token_hash = %s AND t.purpose = 'verify'", (_hash(tok),)).fetchone()
+                if seen and seen["verified_at"]:
+                    return render(request, "message.html", 200, title="Already confirmed",
+                                  lines=["Your email is already confirmed: you're signed up.",
+                                         "Sign in to see your page or change your details."], action=("/login", "Sign in"))
                 return render(request, "message.html", 400, title="Link expired",
-                              lines=["This confirmation link has already been used or has expired.",
-                                     "Sign up again to get a new one."], action=("/join", "Sign up again"))
+                              lines=["This confirmation link has expired. Sign up again with the same email to get a new one; "
+                                     "your details are kept."], action=("/join", "See sessions open for signup"))
             reg = c.execute("SELECT r.*, e.title, e.starts_at, e.slug FROM event_registration r JOIN event e ON e.id = r.event_id "
                             "WHERE r.id = %s", (t["registration_id"],)).fetchone()
             if not reg or not reg["email"] or reg["email"].lower() != t["email"].lower():
@@ -656,8 +713,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                                    "AND status IN ('published', 'scheduled', 'queued', 'uploading', 'needs_operator')",
                                    ([r["id"] for r in regs],)).fetchall():
                     pubs[d["registration_id"]].append(d)
+        nexts = {r["id"]: next_step(r, subs[r["id"]]) for r in regs}
         return render(request, "me.html", regs=regs, formats=FORMATS, updated=updated, email=v["email"], subs=subs, pubs=pubs,
-                      submit_statuses=SUBMIT_STATUSES)
+                      submit_statuses=SUBMIT_STATUSES, nexts=nexts)
 
     @app.post("/me/registrations/{rid}/withdraw")
     def withdraw(request: Request, rid: str, csrf: str = Form("")):

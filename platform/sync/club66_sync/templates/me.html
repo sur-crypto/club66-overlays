@@ -1,62 +1,86 @@
 {% extends "base.html" %}
 {% block title %}Your page · CLUB66{% endblock %}
 {% block body %}
-<style>.linkbtn { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; }
-.danger-link { color:#f2b8ba; }</style>
-<span class="label">{{ email }}</span>
+<style>
+  .linkbtn { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:14px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:inherit; }
+  .danger-link { color:#f2b8ba; }
+  /* One card per show: the show and its status, the one next step with its button, then everything else quietly
+     (artist UX review, 20 Dec: nine equal rows and no next step). */
+  .me-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  .me-title { font-size:18px; letter-spacing:.04em; text-transform:uppercase; color:var(--text-main); margin:0; font-weight:400; }
+  .me-when { color:var(--text-main); margin:10px 0 0; font-size:15px; }
+  .me-next { border-left:1px solid var(--text-main); padding:2px 0 2px 14px; margin:20px 0 6px; }
+  .me-next p { color:var(--text-main); margin:6px 0 0; font-size:15px; }
+  .me-next .btn { margin-top:14px; }
+  .me-links { display:flex; flex-wrap:wrap; gap:0 22px; margin:14px 0 0; font-size:14px; }
+  .me-links a { display:inline-flex; align-items:center; min-height:44px; }
+  .me-more { margin-top:8px; border-top:1px solid var(--line-color); }
+  .me-more summary { cursor:pointer; min-height:44px; display:flex; align-items:center; font-size:12px; letter-spacing:var(--track-caps);
+                     text-transform:uppercase; color:var(--text-dim); list-style:none; }
+  .me-more summary::-webkit-details-marker { display:none; }
+  .me-more summary::before { content:"+"; width:18px; color:var(--text-date); } .me-more[open] summary::before { content:"–"; }
+  .me-out { margin-top:10px; padding-top:10px; border-top:1px solid var(--line-color); }
+</style>
+<p class="small">Signed in as {{ email }}</p>
 <h1>Your page</h1>
 {% if updated %}<div class="notice">Your details are saved.</div>{% endif %}
 {% set labels = {'pending_verification': 'Email not confirmed', 'registered': 'Signed up, awaiting confirmation',
                  'confirmed': 'Confirmed', 'waitlist': 'On the waiting list', 'declined': 'Not this time',
                  'withdrawn': 'Withdrawn'} %}
 {% for r in regs %}
-<div class="card">
-  <span class="label">{{ r.title }}</span>
-  <div class="status s-{{ r.status }}" style="margin:10px 0 4px"><span class="dot"></span>{{ labels[r.status] }}</div>
-  <dl class="kv">
-    {% if r.status == 'confirmed' and r.slot_starts_at %}
-      <dt>{{ 'Your slot' if r.format in vj_formats else 'Your set' }}</dt><dd>{{ r.slot_starts_at | pt }}<span class="local" data-utc="{{ r.slot_starts_at | iso }}"></span></dd>
-    {% else %}
-      <dt>Show</dt><dd>{{ r.starts_at | pt }}<span class="local" data-utc="{{ r.starts_at | iso }}"></span></dd>
-    {% endif %}
-    <dt>Name</dt><dd>{{ r.stage_name }}</dd>
-    <dt>Contributing</dt><dd>{{ formats[r.format] }}</dd>
-    <dt>Length</dt><dd>About {{ r.requested_minutes }} minutes</dd>
-    {% if r.format in vj_formats %}
-    {% if r.reel_link %}<dt>Reel</dt><dd>{{ r.reel_link }}</dd>{% endif %}
-    {% else %}
-    <dt>Visuals</dt><dd>{{ visuals[r.visuals] }}{% if r.visuals == 'own_vj' and r.vj_name %}: {{ r.vj_name }}{% endif %}</dd>
-    {% endif %}
-    {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
-    {% if r.format in recorded and r.recordings_due %}<dt>File due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
-    {% set sb = subs.get(r.id, {}) %}
-    {% if r.status in submit_statuses %}
-    <dt>{{ ('Video file' if r.format in vj_formats else 'Recording') if r.format in recorded else 'Backup' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Not added (optional)') }}</dd>
-    <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Not added (optional)' }}</dd>
-    {% if r.format not in vj_formats %}<dt>Tracklist</dt><dd>{{ (r.tracklist | length) ~ ' tracks' if r.tracklist else 'Not added yet' }}</dd>{% endif %}
-    {% endif %}
-  </dl>
+{% set n = nexts[r.id] %}{% set sb = subs.get(r.id, {}) %}
+{% set live_ok = r.format in live_formats and r.status == 'confirmed' %}
+<section class="card" aria-labelledby="t-{{ r.id }}">
+  <div class="me-head">
+    <h2 class="me-title" id="t-{{ r.id }}">{{ r.title }}</h2>
+    <span class="status s-{{ r.status }}"><span class="dot"></span>{{ labels[r.status] }}</span>
+  </div>
+  {% if r.status == 'confirmed' and r.slot_starts_at %}
+  <p class="me-when">{{ 'Your visuals' if r.format in vj_formats else 'Your set' }}: {{ r.slot_starts_at | pt }}<span class="local" data-utc="{{ r.slot_starts_at | iso }}"></span></p>
+  {% else %}
+  <p class="me-when">Show: {{ r.starts_at | pt }}<span class="local" data-utc="{{ r.starts_at | iso }}"></span></p>
+  {% endif %}
+
+  <div class="me-next">
+    <span class="label">Next</span>
+    <p>{{ n.text }}</p>
+    {% if n.href %}<a class="btn" href="{{ n.href }}">{{ n.label }}</a>{% endif %}
+  </div>
+
   {% for p in pubs.get(r.id, []) %}
-    <div class="notice" style="margin-top:10px">{% if p.status == 'published' %}Your set is published: <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.url }}</a>{% elif p.status == 'scheduled' and p.publish_at %}Your set is scheduled to be published {{ p.publish_at | pt }}.{% else %}Your set is being published.{% endif %}</div>
+    <div class="notice" style="margin-top:14px">{% if p.status == 'published' %}Your set is published: <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.url }}</a>{% elif p.status == 'scheduled' and p.publish_at %}Your set is scheduled to be published {{ p.publish_at | pt }}.{% else %}Your set is being published.{% endif %}</div>
   {% endfor %}
-  {% if r.status in submit_statuses %}
-  {% if r.format in live_formats and r.status == 'confirmed' %}
-  <a class="btn sm" href="/me/registrations/{{ r.id }}/live" style="margin-top:14px;margin-right:8px">Green room</a>
-  {% endif %}
-  <a class="btn sm{{ ' ghost' if r.format in live_formats and r.status == 'confirmed' else '' }}" href="/me/registrations/{{ r.id }}/submit" style="margin-top:14px">{{ ('Send your video' if r.format in vj_formats else 'Send your recording') if r.format in recorded and not sb.recording else ('Files' if r.format in vj_formats else 'Files and tracklist') }}</a>
-  {% endif %}
+
+  <div class="me-links">
+    {% if live_ok and not (n.href or '').endswith('/live') %}<a href="/me/registrations/{{ r.id }}/live">Green room</a>{% endif %}
+    {% if r.status in submit_statuses and not (n.href or '').endswith('/submit') %}<a href="/me/registrations/{{ r.id }}/submit">{{ 'Files' if r.format in vj_formats else 'Files and tracklist' }}</a>{% endif %}
+    {% if r.status != 'withdrawn' %}<a href="/join/{{ r.slug }}">Change details</a>{% endif %}
+  </div>
+
+  <details class="me-more">
+    <summary>Your signup</summary>
+    <dl class="kv">
+      <dt>Name</dt><dd>{{ r.stage_name }}</dd>
+      <dt>Contributing</dt><dd>{{ formats[r.format] }} · about {{ r.requested_minutes }} minutes</dd>
+      {% if r.format in vj_formats %}{% if r.reel_link %}<dt>Reel</dt><dd>{{ r.reel_link }}</dd>{% endif %}
+      {% else %}<dt>Visuals</dt><dd>{{ visuals[r.visuals] }}{% if r.visuals == 'own_vj' and r.vj_name %}: {{ r.vj_name }}{% endif %}</dd>{% endif %}
+      {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
+      {% if r.format in recorded and r.recordings_due %}<dt>Files due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
+      {% if r.status in submit_statuses %}
+      <dt>{{ ('Video file' if r.format in vj_formats else 'Recording') if r.format in recorded else 'Backup recording' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Not added (optional)') }}</dd>
+      <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Not added (optional)' }}</dd>
+      {% if r.format not in vj_formats %}<dt>Tracklist</dt><dd>{{ (r.tracklist | length) ~ ' tracks' if r.tracklist else 'Not added yet' }}</dd>{% endif %}
+      {% endif %}
+    </dl>
+  </details>
+
   {% if r.status != 'withdrawn' %}
-  <a class="btn sm ghost" href="/join/{{ r.slug }}" style="margin-top:10px">Change details</a>
-  {# Withdraw on its own, below a rule: it sat in one row with Change details (design pass, 20 Dec). #}
-  <form method="post" action="/me/registrations/{{ r.id }}/withdraw" onsubmit="return confirm('Withdraw from this show?');"
-        style="margin-top:22px; padding-top:14px; border-top:1px solid var(--line)">
+  <form class="me-out" method="post" action="/me/registrations/{{ r.id }}/withdraw" onsubmit="return confirm('Withdraw from this show?');">
     <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger-link" type="submit">Withdraw from this show</button>
   </form>
-  {% else %}
-  <a class="btn sm ghost" href="/join/{{ r.slug }}" style="margin-top:16px">Sign up again</a>
   {% endif %}
-</div>
+</section>
 {% else %}
-<p>You haven't signed up for anything yet.</p>
+<p>You haven't signed up for anything yet. <a href="/join">See the sessions open for signup</a>.</p>
 {% endfor %}
 {% endblock %}

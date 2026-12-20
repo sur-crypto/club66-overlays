@@ -151,9 +151,13 @@ def test_links_are_single_use_and_expire(env):
     signup(client)
     url = link(mails(outbox, "kerri@example.com")[0], "verify")
     assert "signed up" in client.get(url).text
-    assert "Link expired" in client.get(url).text                     # second use refused
-    rows(pg, "UPDATE email_token SET used_at = NULL, expires_at = now() - interval '1 minute' RETURNING 1")
-    assert "Link expired" in client.get(url).text                     # expired refused
+    again = client.get(url).text                                      # second use: refused, and says it's done already
+    assert "Already confirmed" in again and "signed up" in again
+    other = TestClient(client.app)                                    # never confirmed, link expired: a new one is needed
+    signup(other, email="late@example.com", name="Late")
+    url2 = link(mails(outbox, "late@example.com")[0], "verify")
+    rows(pg, "UPDATE email_token SET expires_at = now() - interval '1 minute' WHERE email = 'late@example.com' RETURNING 1")
+    assert "Link expired" in other.get(url2).text
 
 
 def test_duplicate_signup_is_one_registration_and_no_duplicate_mail(env):
@@ -362,6 +366,56 @@ def test_confirming_never_double_books_and_suggests_the_first_free_time(lenv):
     assert not mails(outbox, "second@example.com", "Confirmed")
 
 
+def test_artist_page_says_the_one_next_step():
+    """Artist UX review, 20 Dec: the page listed nine equal rows and never said what to do next."""
+    from club66_sync.app import next_step
+    base = {"id": "r1", "slug": "s", "format": "prerecorded_mix", "status": "confirmed", "recordings_due": None,
+            "tracklist": None, "ingest_input": None, "soundcheck": None}
+    assert next_step({**base, "status": "registered"}, {})["text"].startswith("Nothing to do now")
+    n = next_step(base, {})
+    assert n["label"] == "Send your recording" and n["href"] == "/me/registrations/r1/submit"
+    up = {"technical_status": "pending", "rights_status": "pending", "check_status": None, "check_problems": None}
+    assert next_step(base, {"recording": up})["text"].startswith("We have your recording")
+    ok = {**up, "technical_status": "approved", "rights_status": "approved", "check_status": "warn"}
+    assert next_step(base, {"recording": ok})["label"] == "Add your tracklist"
+    assert next_step({**base, "tracklist": [1]}, {"recording": ok})["text"].startswith("Nothing else needed")
+    bad = {**up, "technical_status": "rejected", "check_status": "fail", "check_problems": ["No sound found in this file."]}
+    assert "No sound found" in next_step(base, {"recording": bad})["text"]
+    live = {**base, "format": "live_av_set"}
+    assert "connection details" in next_step(live, {})["text"] and "href" not in next_step(live, {})
+    assert next_step({**live, "ingest_input": "live/artist-a"}, {})["label"] == "Open the green room"
+
+
+def test_artists_can_change_their_details_after_the_signup_deadline_until_the_show(lenv):
+    """Artist UX review, 20 Dec: "Change details" said signups were closed exactly when artists are being confirmed."""
+    client, outbox, pg = lenv
+    rows(pg, "UPDATE event SET starts_at = now() + interval '5 days' RETURNING 1")
+    verified(client, outbox, email="kerri@example.com")                  # the client is now signed in as Kerri
+    rows(pg, "UPDATE event SET reply_by = now() - interval '1 hour' RETURNING 1")
+    page = client.get("/join/2026-12-18").text
+    assert "is closed" not in page and 'value="Kerri Chandler"' in page
+    r = client.post("/join/2026-12-18", data=dict(csrf=csrf(client, "/join/2026-12-18"), stage_name="Kerri Chandler (DJ set)",
+                    email="kerri@example.com", city="Berlin", tz="Europe/Berlin", format="live_audio_set", requested_minutes="60",
+                    availability="any time", notes=""), follow_redirects=False)
+    assert r.headers["location"] == "/me?updated=1"
+    assert rows(pg, "SELECT stage_name FROM event_registration")[0]["stage_name"] == "Kerri Chandler (DJ set)"
+    other = TestClient(client.app)                                     # someone new cannot sign up after the deadline
+    assert "closed" in other.get("/join/2026-12-18").text
+    r = other.post("/join/2026-12-18", data=dict(csrf=csrf(other, "/login"), stage_name="Late", email="late@example.com",
+                   city="", tz="", format="live_audio_set", requested_minutes="60", availability="", notes=""))
+    assert "closed" in r.text
+    assert not rows(pg, "SELECT 1 FROM event_registration WHERE email = 'late@example.com'")
+
+
+def test_a_used_confirmation_link_says_already_confirmed(env):
+    client, outbox, pg = env
+    signup(client)
+    url = link(mails(outbox, "kerri@example.com")[0], "verify")
+    TestClient(client.app).get(url)                                    # a mail scanner opens it first
+    page = client.get(url).text
+    assert "Already confirmed" in page and "Sign up again" not in page and 'href="/login"' in page
+
+
 def test_unverified_signup_cannot_be_confirmed(env):
     client, outbox, pg = env
     signup(client)
@@ -417,7 +471,7 @@ def test_genres_visuals_and_vj_nomination_grant_nothing(env):
     staff_note, = mails(outbox, STAFF, "New signup")
     assert "nomination only, not approved" in staff_note["text"]
     me = client.get("/me").text
-    assert "I&#39;m bringing a VJ: Lumen" in me and "File due" in me      # original productions arrive as files
+    assert "I&#39;m bringing a VJ: Lumen" in me and "Files due" in me      # original productions arrive as files
     s = staff_client(client, outbox)
     assert "<dt>Nominated VJ</dt><dd>Lumen" in s.get("/staff").text
 
@@ -640,7 +694,7 @@ def test_uploads_are_checked_automatically(senv):
     assert "mono" in m["text"] and "intentional" in m["text"]
     assert len(mails(outbox, STAFF, "Check warn")) == 1
     page = client.get(f"/me/registrations/{rid}/submit").text
-    assert "Our automatic check found" in page and "mono" in page
+    assert "Our check noticed:" in page and "mono" in page
 
 
 # ------------------------------------------------------------------ live connections (spec 04)
