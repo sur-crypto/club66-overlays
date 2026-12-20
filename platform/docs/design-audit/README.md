@@ -68,3 +68,7 @@ scrolling strip clips). Judgement and the fixes behind these numbers: `docs/ux/s
 Part 7 (same day): 63 captures, the same clean result (axe 0, small targets 0, focus not shown 0, console errors 0, no
 sideways scroll or reflow failure, worst layout shift 0.023). Today and the artist homes were captured again after a
 spacing fix (8 captures, same checks, all clean); their screenshots are from that run.
+
+Development batch (Show night, artist and staff structure, privacy): 66 captures. Axe 0; text under 12 px 4 (Event
+Studio's miniature on-air preview); targets under 24 px 0 after the Show night header fix (its 3 captures re-taken);
+focus not shown 0; console errors 0; no sideways scroll or 200% reflow failure; worst layout shift 0.023.
