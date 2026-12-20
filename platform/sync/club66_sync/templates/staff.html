@@ -456,9 +456,11 @@
         {# Plain labels, and On air set apart in on-air red (design pass, 20 Dec: "60S" and "5MIN" were cryptic, and
            On air looked like any other cue). The values sent are unchanged. #}
         {% set cue_label = {'connect': 'Connect', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
+        {% if ls.window %}
         {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}<button class="btn sm {{ '' if r.cue == name else 'ghost' }}{{ ' cue-air' if name == 'on_air' }}" name="action" value="cue:{{ name }}" type="submit">{{ cue_label[name] }}</button>{% endfor %}
         {% if r.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear</button>
         <span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
+        {% else %}<span class="small">Cues open with a connection test or two hours before their set. On the night, use <a href="/staff/show?event={{ ev.slug if ev else '' }}#r-{{ r.id }}">Show night</a>.</span>{% endif %}
       </form>
       <p class="small">A cue is a message in their green room; it changes nothing on air. Taking them to air is in <a href="/staff/resources#master-control">Master Control</a>.</p>
       {% endif %}

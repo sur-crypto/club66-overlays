@@ -61,7 +61,7 @@
 <p class="next"><span class="label">Next show</span> <strong>{{ ev.title }}</strong>
   <span>{{ ev.starts_at | pt }} · {{ ('aired ' ~ ('today' if ago < 1 else ('yesterday' if ago == 1 else ago ~ ' days ago')) ~ ' · next: archive, publishing and the edition report') if aired else ('today' if days <= 0 else ('tomorrow' if days == 1 else 'in ' ~ days ~ ' days')) }}
   · {{ {'draft': 'not published yet', 'approved': 'approved, not published', 'published': 'published on club66.tv', 'withdrawn': 'withdrawn'}[ev.publish_state] }}
-  · <a href="/staff/events/{{ ev.slug }}">Event Studio</a></span></p>
+  · <a href="/staff/events/{{ ev.slug }}">Event Studio</a>{% if not aired and days <= 1 %} · <a href="/staff/show?event={{ ev.slug }}">Show night</a>{% endif %}</span></p>
 <p class="state">
   {% if late_ms %}<span><a class="late" href="#tl-h">{{ late_ms | length }} {{ plural(late_ms | length, 'milestone', 'milestones') }} late</a>: {{ late_ms | map(attribute='title') | join(', ') }}.</span>{% else %}<span class="ok">No milestone late.</span>{% endif %}
   {% if readiness %}<a href="#ready-detail" class="{{ 'late' if open_items else 'ok' }}">Readiness: {{ (open_items | length ~ ' of 8 planning checks open') if open_items else 'all 8 planning checks met' }}</a>{% endif %}

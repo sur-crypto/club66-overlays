@@ -24,6 +24,7 @@ import hmac
 import re
 import secrets
 import time
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -278,7 +279,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         return resp
 
     @app.post("/staff/registrations/{rid}/live")
-    def staff_live(request: Request, rid: str, csrf: str = Form(""), action: str = Form("")):
+    def staff_live(request: Request, rid: str, csrf: str = Form(""), action: str = Form(""), back: str = Form("")):
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf) or not re.fullmatch(r"[0-9a-f-]{36}", rid):
             return RedirectResponse("/login?staff_login=true", status_code=303)
@@ -288,6 +289,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             if not reg:
                 return RedirectResponse("/staff", status_code=303)
             kind, _, arg = action.partition(":")
+            done = "Saved"
+            if kind == "cue" and not any(w[0] <= datetime.now(timezone.utc) < w[1] for w in windows(reg, datetime.now(timezone.utc))):
+                kind, done = "", "Not sent: cues open with their test or two hours before their set"
             if kind == "input" and arg in inputs_for(reg["format"]):
                 c.execute("UPDATE event_registration SET ingest_input = %s WHERE id = %s", (arg, rid))
             elif kind == "test" and reg["ingest_input"]:
@@ -309,7 +313,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                           (arg, rid))
             elif kind == "cue_clear":
                 c.execute("UPDATE event_registration SET cue = NULL, cue_at = NULL, cue_ack_at = NULL WHERE id = %s", (rid,))
-        return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&done=Saved#live", status_code=303)
+        if back == "show":
+            return RedirectResponse(f"/staff/show?event={reg['slug']}&done={urllib.parse.quote(done)}#r-{rid}", status_code=303)
+        return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&done={urllib.parse.quote(done)}#live", status_code=303)
 
     # ---------------------------------------------------------------- emergency (independent of Master Control)
     @app.get("/staff/emergency")
@@ -344,6 +350,84 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         return JSONResponse({"engine": bool(t), "age_s": round(time.time() - state["at"], 1) if state["at"] else None,
                              "on_air": t and t.get("on_air"), "alerts": t and t.get("alerts"),
                              "last": last and {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in last.items()}})
+
+    # ---------------------------------------------------------------- show night (re-score 4, 20 Dec)
+    # One screen for the evening: both lanes in order, what is on now and next, each live artist's connection, test,
+    # soundcheck and cue, with the cue buttons only while that artist's window is open. Text only; no engine names.
+    def show_event(c, slug: str):
+        if slug:
+            return c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
+        return (c.execute("SELECT * FROM event WHERE starts_at > now() - interval '12 hours' ORDER BY starts_at LIMIT 1").fetchone()
+                or c.execute("SELECT * FROM event ORDER BY starts_at DESC LIMIT 1").fetchone())
+
+    def show_rows(c, ev):
+        regs = {r["id"]: r for r in c.execute(
+            "SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON e.id = r.event_id "
+            "WHERE r.event_id = %s", (ev["id"],)).fetchall()}
+        slots = c.execute("SELECT * FROM programme_slot WHERE event_id = %s AND status = 'planned' ORDER BY starts_at, lane",
+                          (ev["id"],)).fetchall()
+        now = datetime.now(timezone.utc)
+        rows = []
+        for sl in slots:
+            reg = regs.get(sl["registration_id"]) if sl["registration_id"] else None
+            live = bool(reg and reg["format"] in LIVE_FORMATS and reg["status"] == "confirmed")
+            wins = windows(reg, now) if live else []
+            open_ = next((w for w in wins if w[0] <= now < w[1]), None)
+            ended = sl["actual_end"] is not None or (sl["actual_start"] is None and sl["ends_at"] <= now)
+            rows.append({"slot": sl, "reg": reg, "live": live, "name": (reg["stage_name"] if reg else None) or sl["title"] or "Station",
+                         "how": ("Live · " + INPUT_LABEL.get(reg["ingest_input"], "no input yet") if live else
+                                 "Recorded set" if reg else "Station"),
+                         "ls": live_status(reg) if live else None, "cues_open": bool(open_), "window": open_[2] if open_ else None,
+                         "opens_at": min((w[0] for w in wins if w[0] > now), default=None), "ended": ended,
+                         "now": not ended and (sl["actual_start"] is not None or sl["starts_at"] <= now)})
+        for lane in ("music", "visual"):
+            nxt = next((r for r in rows if r["slot"]["lane"] == lane and not r["ended"] and not r["now"]), None)
+            if nxt:
+                nxt["next"] = True
+        return rows
+
+    def show_state_of(r) -> dict:
+        ls = r["ls"] or {}
+        if not ls.get("engine"):
+            text, cls = "Engine not reporting", ""
+        elif ls.get("on_air"):
+            text, cls = "On air", "air"
+        elif ls.get("receiving"):
+            text, cls = "Connected · receiving", "ok"
+        elif ls.get("connected"):
+            text, cls = "Connected · no picture or sound", "warn"
+        elif ls.get("window"):
+            text, cls = "Not connected · their window is open", "warn"
+        else:
+            text, cls = "Not connected", ""
+        reg = r["reg"]
+        cue = None
+        if reg and reg["cue"]:
+            cue = {"name": reg["cue"], "acked": bool(reg["cue_ack_at"]), "needs_ack": CUES.get(reg["cue"], ("", False))[1]}
+        return {"text": text, "cls": cls, "cue": cue}
+
+    @app.get("/staff/show")
+    def show_night(request: Request, event: str = "", done: str = ""):
+        if not h.staff_viewer(request):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        with h.db() as c:
+            ev = show_event(c, event)
+            rows = show_rows(c, ev) if ev else []
+            evs = c.execute("SELECT slug, title, starts_at FROM event ORDER BY starts_at DESC LIMIT 12").fetchall()
+        t = fresh_telemetry()
+        return h.render(request, "show.html", ev=ev, evs=evs, rows=rows, states={str(r["reg"]["id"]): show_state_of(r) for r in rows if r["live"]},
+                        t=t, now=datetime.now(timezone.utc), done=done[:120], cue_texts=CUES)
+
+    @app.get("/staff/show/state.json")
+    def show_night_state(request: Request, event: str = ""):
+        if not h.staff_viewer(request):
+            return JSONResponse({"error": "sign in"}, 403)
+        with h.db() as c:
+            ev = show_event(c, event)
+            rows = show_rows(c, ev) if ev else []
+        t = fresh_telemetry()
+        return JSONResponse({"engine": bool(t), "stopped": bool(t and t.get("on_air", {}).get("stopped")),
+                             "artists": {str(r["reg"]["id"]): show_state_of(r) for r in rows if r["live"]}})
 
     app.state.live_status = live_status
     app.state.fresh_telemetry = fresh_telemetry

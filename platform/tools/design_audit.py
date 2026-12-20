@@ -157,6 +157,7 @@ try:
         ("staff-review-queue", "Operations", "Signups: to review", "queue view", P + "/staff?view=review", S["staff"], [PHONE, LAPTOP]),
         ("staff-detail", "Operations", "Signup detail", "one signup chosen", P + f"/staff?sel={rid(nocturne)}", S["staff"], [PHONE, LAPTOP]),
         ("staff-search", "Operations", "Signups: search", "search 'house'", P + "/staff?q=house", S["staff"], [LAPTOP]),
+        ("show", "Operations", "Show night", "rundown, live artists, cues closed", P + "/staff/show", S["staff"], [PHONE, LAPTOP, WIDE]),
         ("today", "Operations", "Today (role home)", "next show, milestones", P + "/staff/today", S["staff"], [PHONE, LAPTOP, DESK]),
         ("tasks", "Operations", "Tracker", "show milestones", P + "/staff/tasks", S["staff"], [PHONE, LAPTOP]),
         ("team", "Operations", "Team and roles", "no roles yet", P + "/staff/team", S["staff"], [LAPTOP]),

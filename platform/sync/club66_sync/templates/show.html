@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Show night · CLUB66 staff{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block head %}
+<style>
+  /* One screen for the evening (re-score 4, 20 Dec): what is on now and next in both lanes, and each live artist's
+     connection, test, soundcheck and cue. Cues are messages to the artist's green room; nothing here changes the
+     output, so nothing here is red. */
+  .sn-head { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:baseline; margin:0 0 8px; color:var(--ink-2); }
+  .sn-head strong { font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); }
+  .sn-clock { font-family:var(--font-mono); font-variant-numeric:tabular-nums; color:var(--ink); }
+  .sn-engine.ok { color:var(--green); } .sn-engine.off { color:var(--ink-3); } .sn-engine.stopped { color:var(--amber); }
+  .lanes { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:32px; margin-top:26px; }
+  @media (max-width:1000px) { .lanes { grid-template-columns:1fr; } }
+  .rundown { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+  .rundown > li { display:grid; grid-template-columns:9.5em minmax(0, 1fr); gap:4px 16px; padding:12px 4px; border-bottom:1px solid var(--line); }
+  @media (max-width:560px) { .rundown > li { grid-template-columns:1fr; } }
+  .rundown > li.ended { opacity:.55; }
+  .rundown > li.now { border-left:2px solid var(--ink); padding-left:12px; background:#101010; }
+  .rundown > li.next { border-left:2px solid var(--line-2); padding-left:12px; }
+  .rundown .when { font-family:var(--font-mono); font-size:14px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+  .rundown .tag { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); margin-top:2px; }
+  .rundown li.now .tag { color:var(--ink); }
+  .rundown .who { color:var(--ink); font-size:15px; }
+  .rundown .how { color:var(--ink-3); font-size:13px; margin-left:8px; }
+  .rundown .st { font-size:14px; margin-top:4px; color:var(--ink-2); }
+  .rundown .st.ok { color:var(--green); } .rundown .st.warn { color:var(--amber); } .rundown .st.air { color:var(--ink); font-weight:500; }
+  .rundown .facts { font-size:13px; color:var(--ink-3); margin-top:2px; }
+  .cues { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
+  .cues .btn.sm { min-height:40px; }
+  .cues .gap { width:10px; }
+  .cues .note { font-size:13px; color:var(--ink-3); }
+  .lane-empty { color:var(--ink-3); }
+</style>
+{% endblock %}
+{% block body %}
+<span class="label">Staff · show night</span>
+<h1>Show night</h1>
+{% if done %}<div class="notice" role="status">{{ done }}</div>{% endif %}
+{% if not ev %}
+<p>No show yet. <a href="/staff/programme">Programme</a> makes one.</p>
+{% else %}
+<p class="sn-head"><strong>{{ ev.title }}</strong> <span>{{ ev.starts_at | pt }}</span>
+  <span>Now <span class="sn-clock" id="sn-clock">{{ now | pt_time }}</span> Pacific</span>
+  <span class="sn-engine {{ ('stopped' if t.on_air and t.on_air.stopped else 'ok') if t else 'off' }}" id="sn-engine">{{ ('Output stopped' if t.on_air and t.on_air.stopped else 'Engine reporting') if t else 'Engine not reporting' }}</span>
+  <a href="/staff/resources#master-control">Master Control</a> <a href="/staff/emergency">Emergency page</a></p>
+{% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/show?event={{ e.slug }}">{{ e.starts_at | day_pt }} · {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+
+{% set cue_label = {'connect': 'Connect', 'soundcheck': 'Soundcheck', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
+<div class="lanes">
+{% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}
+<section aria-labelledby="lane-{{ lane }}">
+  <h2 id="lane-{{ lane }}">{{ title }}</h2>
+  {% set mine = rows | selectattr('slot.lane', 'equalto', lane) | list %}
+  {% if mine %}
+  <ol class="rundown">
+    {% for r in mine %}{% set sl = r.slot %}
+    <li id="r-{{ r.reg.id if r.reg else sl.id }}" class="{{ 'now' if r.now }}{{ ' next' if r.next }}{{ ' ended' if r.ended }}">
+      <div class="when">{{ pt_times(sl.starts_at, sl.ends_at) }}<span class="tag">{{ 'On now' if r.now else ('Next' if r.next else ('Done' if r.ended else '')) }}</span></div>
+      <div>
+        <span class="who">{{ r.name }}</span><span class="how">{{ r.how }}</span>
+        {% if r.live %}{% set stt = states[r.reg.id | string] %}
+        <div class="st {{ stt.cls }}" data-state="{{ r.reg.id }}">{{ stt.text }}</div>
+        <div class="facts">Soundcheck {{ 'passed' if r.reg.soundcheck == 'passed' else 'not done' }}{% if r.window == 'test' %} · test open{% elif r.reg.test_requested_at and r.reg.soundcheck != 'passed' %} · test asked for {{ r.reg.test_requested_at | day_pt }}{% endif %}{% if stt.cue %} · <span data-cue="{{ r.reg.id }}">cue: {{ cue_label.get(stt.cue.name, stt.cue.name) }}{{ ' · acknowledged' if stt.cue.acked else (' · waiting for them' if stt.cue.needs_ack else '') }}</span>{% endif %}</div>
+        <form class="cues" method="post" action="/staff/registrations/{{ r.reg.id }}/live" aria-label="Cue {{ r.name }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="show">
+          {% if r.cues_open %}
+            {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}{% if name == 'on_air' %}<span class="gap"></span>{% endif %}<button class="btn sm {{ '' if r.reg.cue == name else 'ghost' }}" name="action" value="cue:{{ name }}" type="submit"{% if r.reg.cue == name %} aria-pressed="true"{% endif %}>{{ cue_label[name] }}</button>{% if name == 'on_air' %}<span class="gap"></span>{% endif %}{% endfor %}
+            {% if r.reg.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear cue</button>{% endif %}
+          {% else %}
+            <span class="note">Cues open {{ ('at ' ~ (r.opens_at | pt_time) ~ ', two hours before their set') if r.opens_at else 'with a connection test' }}.</span>
+            {% if r.reg.ingest_input and r.reg.soundcheck != 'passed' %}<button class="btn sm ghost" name="action" value="test" type="submit">Open a 2-hour test</button>{% endif %}
+          {% endif %}
+          {% if r.reg.ingest_input %}<button class="btn sm ghost" name="action" value="soundcheck:{{ 'reset' if r.reg.soundcheck == 'passed' else 'passed' }}" type="submit">{{ 'Undo soundcheck passed' if r.reg.soundcheck == 'passed' else 'Mark soundcheck passed' }}</button>{% endif %}
+        </form>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}<p class="lane-empty small">Nothing planned on this lane. <a href="/staff/programme?event={{ ev.slug }}">Programme</a></p>{% endif %}
+</section>
+{% endfor %}
+</div>
+<p class="small" style="margin-top:22px">A cue is a message in the artist's green room; it changes nothing on air. Taking them to air is in Master Control.</p>
+<script>
+  // Connection and cue state every 3 seconds, and the clock; the rundown itself only changes on Programme.
+  (function () {
+    var ev = {{ ev.slug | tojson }}, clock = document.getElementById('sn-clock'), eng = document.getElementById('sn-engine');
+    function tick() { try { clock.textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }); } catch (e) {} }
+    async function poll() {
+      var s; try { s = await (await fetch('/staff/show/state.json?event=' + encodeURIComponent(ev), { cache: 'no-store' })).json(); } catch (e) { return; }
+      eng.textContent = s.engine ? (s.stopped ? 'Output stopped' : 'Engine reporting') : 'Engine not reporting';
+      eng.className = 'sn-engine ' + (s.engine ? (s.stopped ? 'stopped' : 'ok') : 'off');
+      Object.keys(s.artists || {}).forEach(function (rid) {
+        var a = s.artists[rid], el = document.querySelector('[data-state="' + rid + '"]');
+        if (el) { el.textContent = a.text; el.className = 'st ' + a.cls; }
+        var c = document.querySelector('[data-cue="' + rid + '"]');
+        if (c && a.cue) c.textContent = c.textContent.split(' · ')[0] + (a.cue.acked ? ' · acknowledged' : (a.cue.needs_ack ? ' · waiting for them' : ''));
+      });
+    }
+    tick(); setInterval(tick, 15000); setInterval(poll, 3000);
+  })();
+</script>
+{% endif %}
+{% endblock %}

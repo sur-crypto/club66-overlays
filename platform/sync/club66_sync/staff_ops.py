@@ -24,6 +24,7 @@ PAGES = [
     ("/staff/today", "Today", set(ROLE_NAMES)),
     ("/staff", "Signups", {"director", "programming"}),
     ("/staff/programme", "Programme", {"director", "programming", "broadcast", "visuals"}),
+    ("/staff/show", "Show night", {"director", "programming", "broadcast"}),
     ("/staff/tasks", "Tracker", set(ROLE_NAMES)),
     ("/staff/visuals", "Visuals", {"visuals", "director"}),
     ("/staff/partners", "Partners", {"partnerships", "director"}),

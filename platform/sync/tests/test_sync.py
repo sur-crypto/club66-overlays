@@ -2611,3 +2611,35 @@ def test_vj_home_names_the_music_they_play_with(lenv):
     assert line.startswith("Music in your slot: Guest A " + pt_times(t0, t0 + td(minutes=60)))
     assert "Guest B " + pt_times(t0 + td(minutes=60), t0 + td(minutes=90)) + " (their set goes on to" in line
     assert "Later" not in line and "whole slot" not in page
+
+
+def test_show_night_screen_and_cues_only_in_the_window(lenv):
+    """One screen for the evening; cue buttons, and the cues themselves, only while the artist's window is open."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    start = rows(pg, "SELECT now() + interval '3 days' AS t")[0]["t"]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", start, rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',%s,%s + interval '1 hour','live/artist-b',%s,'t') RETURNING 1", ev["id"], start, start, rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+             "(%s,'visual',%s,%s + interval '1 hour','visual:collection:calm','Calm loops','t') RETURNING 1", ev["id"], start, start)
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert "Show night" in page and "Kerri Chandler" in page and "Live · Input B" in page and "Calm loops" in page
+    assert "Cues open at" in page and 'value="cue:standby"' not in page                 # days before: no cue buttons
+    assert "visual:collection" not in page and "live/artist-b" not in page               # no engine names
+    # A cue sent outside the window is refused, and says why.
+    r = s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:standby", "back": "show"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/staff/show?event=2026-12-18") and "Not%20sent" in r.headers["location"]
+    assert rows(pg, "SELECT cue FROM event_registration WHERE id=%s", rid)[0]["cue"] is None
+    # With a test open, the buttons are there and a cue goes through; the state feed reports it.
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test", "back": "show"})
+    assert 'value="cue:standby"' in s.get("/staff/show?event=2026-12-18").text
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:standby", "back": "show"})
+    st = s.get("/staff/show/state.json?event=2026-12-18").json()
+    assert st["artists"][rid]["cue"] == {"name": "standby", "acked": False, "needs_ack": True}
+    assert client.get("/staff/show", follow_redirects=False).status_code == 303          # artists: no
+    assert 'href="/staff/show"' in s.get("/staff/today").text                            # in the staff menu
