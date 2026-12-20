@@ -576,6 +576,7 @@ def test_recording_upload_resumes_and_is_received_once(senv):
     assert len(mails(outbox, "kerri@example.com", "We've got your recording")) == 1
     assert len(mails(outbox, STAFF, "New recording")) == 1
     assert "My Set (final).WAV" in client.get("/me").text
+    assert [r["what"] for r in rows(pg, "SELECT what FROM staff_activity")] == ["artist sent recording v1"]   # once, though completed twice
 
 
 def test_new_version_supersedes_and_staff_review_is_separate(senv):
@@ -665,6 +666,10 @@ def test_tracklist_parsing_and_saving(senv):
     reg = rows(pg, "SELECT tracklist, tracklist_text FROM event_registration")[0]
     assert reg["tracklist"] == [{"at": "00:00", "artist": "A", "title": "B", "label": None}]
     assert "1 tracks" in client.get("/me").text
+    # What the artist does shows in staff's Activity, not only what staff do for them (re-score 3, 20 Dec).
+    client.post(f"/me/registrations/{rid}/withdraw", data={"csrf": csrf(client, "/me")})
+    acts = [r["what"] for r in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s ORDER BY at", f"registration:{rid}")]
+    assert acts == ["artist updated tracklist", "artist withdrew"]
 
 
 def test_submit_page_csp_allows_only_storage(senv):
@@ -994,6 +999,8 @@ def test_live_set_permissions_feed_the_archive_cutter(penv):
     client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": csrf(client, "/me"), "publish": "1"})
     r = rows(pg, "SELECT live_archive_ok, live_publish_ok FROM event_registration")[0]
     assert r == {"live_archive_ok": False, "live_publish_ok": False}   # publishing needs keeping
+    assert [a["what"] for a in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s ORDER BY at", f"registration:{rid}")] == \
+        ["artist set recording: keep and publish", "artist set recording: don't keep"]
 
 
 
@@ -1672,7 +1679,8 @@ def test_roles_shape_navigation_without_locking_anyone_out(pg, tmp_path):
     assert 'href="/staff/partners"' in main and 'href="/staff"' not in main      # signups moved to More, not removed
     assert 'href="/staff"' in page.split('class="menu"')[1] and "Emergency" in page
     assert p.get("/staff").status_code == 200                                     # still reachable
-    assert "placements not verified" in page and "signups to review" not in page
+    att = page.split('id="att-h"')[1].split("</section>")[0]                          # zero counts fold into one line
+    assert "Nothing waiting: placements." in att and "signup" not in att
 
 
 def test_tracker_milestones_owner_and_activity(env):
@@ -2537,3 +2545,64 @@ def test_access_log_never_keeps_one_time_link_secrets():
     assert path("/join/2026-12-18") == "/join/2026-12-18" and path("/me") == "/me"          # everything else as it was
     install_log_redaction(); install_log_redaction()
     assert sum(isinstance(x, RedactSecrets) for x in logging.getLogger("uvicorn.access").filters) == 1
+
+
+def test_days_to_the_show_are_calendar_days_in_pacific():
+    from zoneinfo import ZoneInfo
+    from club66_sync.app import days_between
+    pt = ZoneInfo("America/Los_Angeles")
+    show = datetime(2026, 12, 24, 19, 0, tzinfo=pt)
+    assert days_between(datetime(2026, 12, 20, 10, 0, tzinfo=pt), show) == 4        # Sunday morning: Thursday is in 4 days
+    assert days_between(datetime(2026, 12, 20, 23, 59, tzinfo=pt), show) == 4
+    assert days_between(datetime(2026, 12, 24, 1, 0, tzinfo=pt), show) == 0          # the day itself: today
+    assert days_between(datetime(2026, 12, 21, 7, 0, tzinfo=timezone.utc), show) == 4 # 11 PM Sunday Pacific, in UTC
+
+
+def test_signed_out_artist_page_says_why_and_offers_signup(env):
+    client, outbox, pg = env
+    r = client.get("/me", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login?to=me"
+    page = client.get("/login?to=me").text
+    assert "Sign in to see your page" in page and 'href="/join"' in page
+    assert "Sign in to see your page" not in client.get("/login").text
+    assert 'href="/join"' not in client.get("/login?staff_login=true").text.split("<form")[1]   # staff: no artist signup
+
+
+def test_artist_home_shows_where_they_are(lenv):
+    """Confirmed artists see a short checklist from their record under the next step (re-score 3, 20 Dec)."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now()+interval '2 days' WHERE id=%s RETURNING id", rid)
+    check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
+    page = check()
+    assert "Connection details" in page and "in your green room" in page and "not asked for yet" in page
+    assert "not answered (optional)" in page
+    client.post(f"/me/registrations/{rid}/live/test-request", data={"csrf": csrf(client, "/me")})
+    assert "asked for on" in check() and "You asked for a connection test on" in client.get("/me").text   # and the next step says so
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
+    assert "open now, until" in check()
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": csrf(client, "/me"), "archive": "1"})
+    assert "keep, don&#39;t publish" in check() or "keep, don't publish" in check()
+    # Not confirmed: no checklist, just the next step.
+    rows(pg, "UPDATE event_registration SET status='registered' WHERE id=%s RETURNING id", rid)
+    assert 'class="me-check"' not in client.get("/me").text
+
+
+def test_vj_home_names_the_music_they_play_with(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event_registration SET format='vj_live', status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", ev["starts_at"], rid)
+    t0 = ev["starts_at"]
+    for title, a, b in (("Guest A", 0, 60), ("Guest B", 60, 120), ("Later", 150, 180)):
+        rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+                 "(%s,'music',%s + make_interval(mins => %s),%s + make_interval(mins => %s),'station:x',%s,'t') RETURNING 1",
+             ev["id"], t0, a, t0, b, title)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'visual',%s,%s + interval '90 minutes','live/vj-a',%s,'t') RETURNING 1", ev["id"], t0, t0, rid)
+    page = client.get("/me").text
+    assert "Your visuals: " in page and "With Guest A (" in page and "Guest B (" in page and "Later" not in page
+    assert "the music changes at the times shown" in page

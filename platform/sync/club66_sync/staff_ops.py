@@ -31,6 +31,9 @@ PAGES = [
     ("/staff/audience", "Audience", {"partnerships", "director"}),
     ("/staff/resources", "Crew", {"broadcast", "programming"}),
     ("/staff/team", "Team", {"director"}),
+    # Master Control is the engine's own console, opened through a Cloud Shell tunnel and never public; the entry
+    # says how to open it (re-score 3, 20 Dec: pages pointed to it and nothing led there).
+    ("/staff/resources#master-control", "Master Control", {"broadcast", "director"}),
 ]
 
 # T-minus milestones for a show (team brief). Days before the show; negative = after. Owner by role.

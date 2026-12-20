@@ -49,7 +49,7 @@ PT = ZoneInfo("America/Los_Angeles")
 FORMATS = {
     "live_av_set": "Live DJ set, on camera",
     "live_audio_set": "Live DJ set, audio only (we add the visuals)",
-    "prerecorded_mix": "Prerecorded mix (WAV or MP3)",
+    "prerecorded_mix": "Prerecorded mix (audio file)",
     "original_productions": "Original productions (your own music)",
     "cleared_av_performance": "Recorded audiovisual performance you're cleared to share",
     # Guest VJs (Visual Programming addendum 06): picture only, never sound.
@@ -206,10 +206,60 @@ def next_step(r, sb: dict) -> dict:
         if not r.get("ingest_input"):
             return {"text": "We'll send your connection details before the show. Nothing to do yet."}
         if r.get("soundcheck") != "passed":
+            now = datetime.now(timezone.utc)
+            if r.get("test_until") and r["test_until"] > now:
+                return {"text": "Your connection test is open now: start streaming from OBS.", "href": f"{own}/live", "label": "Open the green room"}
+            if r.get("test_requested_at"):
+                return {"text": f"You asked for a connection test on {fmt_day_pt(r['test_requested_at'])}. We'll email you when "
+                                "it opens; meanwhile set up OBS with the settings in your green room.", "href": f"{own}/live",
+                        "label": "Open the green room"}
             return {"text": "Set up your stream and ask for a connection test.", "href": f"{own}/live", "label": "Open the green room"}
         return {"text": "Connection test passed. On the night, connect from the green room when it opens.",
                 "href": f"{own}/live", "label": "Open the green room"}
     return {"text": "You're confirmed."}
+
+
+def checklist(r, sb: dict, now: datetime) -> list[tuple[bool, str, str]]:
+    """What a confirmed artist has done and what is left, as (done, item, state), worked out from the record. Shown
+    under the next step so the next step is never the only clue (re-score 3, 20 Dec: "no readiness view")."""
+    from .live import LIVE_FORMATS
+    if r["status"] != "confirmed":
+        return []
+    vj, out = r["format"] in VJ_FORMATS, [(True, "Slot", "confirmed")]
+    if r["format"] in RECORDED:
+        up, what = sb.get("recording"), ("Video" if vj else "Recording")
+        if not up:
+            out.append((False, what, "not sent yet" + (f", due {fmt_day_pt(r['recordings_due'])}" if r.get("recordings_due") else "")))
+        elif up["technical_status"] == "rejected" or up.get("check_status") == "fail":
+            out.append((False, what, "needs a new version"))
+        elif up["technical_status"] == "approved" and up["rights_status"] == "approved":
+            out.append((True, what, "approved"))
+        else:
+            out.append((False, what, "received, we're checking it"))
+        if not vj:
+            out.append((bool(r.get("tracklist")), "Tracklist", f"{len(r['tracklist'])} tracks" if r.get("tracklist") else "not added yet"))
+    if r["format"] in LIVE_FORMATS:
+        out.append((bool(r.get("ingest_input")), "Connection details", "in your green room" if r.get("ingest_input") else "we'll send them before the show"))
+        if r.get("soundcheck") == "passed":
+            out.append((True, "Connection test", "passed"))
+        elif r.get("test_until") and r["test_until"] > now:
+            out.append((False, "Connection test", f"open now, until {r['test_until'].astimezone(PT).strftime('%-I:%M %p')} Pacific"))
+        elif r.get("test_requested_at"):
+            out.append((False, "Connection test", f"asked for on {fmt_day_pt(r['test_requested_at'])}; we'll email you when it opens"))
+        else:
+            out.append((False, "Connection test", "not asked for yet"))
+        if r.get("live_permissions_at"):
+            out.append((True, "Recording after the show", "keep and publish" if r.get("live_publish_ok") else
+                        "keep, don't publish" if r.get("live_archive_ok") else "don't keep"))
+        else:
+            out.append((False, "Recording after the show", "not answered (optional)"))
+    return out
+
+
+def days_between(a: datetime, b: datetime) -> int:
+    """Calendar days from a to b as people count them in Pacific: Thursday is "in 4 days" from Sunday whatever the
+    hour (re-score 3, 20 Dec: rounding fractional days up said "in 5 days" while the T−5 milestone was late)."""
+    return (b.astimezone(PT).date() - a.astimezone(PT).date()).days
 
 
 def fmt_day_pt(dt: datetime) -> str:
@@ -265,6 +315,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.globals.update(visuals=VISUALS, recorded=RECORDED, max_genres=MAX_GENRES, vj_formats=VJ_FORMATS, formats=FORMATS)
     env.filters["bytes"] = fmt_bytes
     env.filters["pt_time"] = lambda d: d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") if d else ""
+    env.globals["days_between"] = days_between
     env.globals["pt_span"] = pt_span
     env.filters["ts_pt"] = lambda t: datetime.fromtimestamp(t, PT).strftime("%-I:%M").replace(":00", "") + \
         datetime.fromtimestamp(t, PT).strftime(" %p").lower()
@@ -678,8 +729,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
 
     # ------------------------------------------------------------------ artist sign-in and page
     @app.get("/login")
-    def login_form(request: Request, staff_login: bool = False):
-        return render(request, "login.html", staff_login=staff_login)
+    def login_form(request: Request, staff_login: bool = False, to: str = ""):
+        return render(request, "login.html", staff_login=staff_login, to_me=to == "me")
 
     @app.post("/login")
     def login_send(request: Request, csrf: str = Form(""), email: str = Form(""), staff_login: str = Form("")):
@@ -732,7 +783,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     def me(request: Request, updated: int = 0):
         v = _viewer(request)
         if not v or v["kind"] != "artist":
-            return RedirectResponse("/login", status_code=303)
+            return RedirectResponse("/login?to=me", status_code=303)
         with db() as c:
             regs = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
                              "JOIN event e ON e.id = r.event_id WHERE lower(r.email) = lower(%s) "
@@ -745,9 +796,26 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                                    "AND status IN ('published', 'scheduled', 'queued', 'uploading', 'needs_operator')",
                                    ([r["id"] for r in regs],)).fetchall():
                     pubs[d["registration_id"]].append(d)
+            # The set's real times from the running order, and for a VJ the musicians they play with.
+            slots, with_whom = {}, collections.defaultdict(list)
+            if regs:
+                for s_ in c.execute("SELECT registration_id, event_id, lane, starts_at, ends_at FROM programme_slot "
+                                    "WHERE registration_id = ANY(%s) AND status = 'planned' ORDER BY starts_at",
+                                    ([r["id"] for r in regs],)).fetchall():
+                    slots.setdefault(s_["registration_id"], s_)
+                for r in regs:
+                    s_ = slots.get(r["id"])
+                    if r["format"] in VJ_FORMATS and s_ and r["status"] == "confirmed":
+                        with_whom[r["id"]] = c.execute(
+                            "SELECT coalesce(g.stage_name, p.title) AS name, p.starts_at, p.ends_at FROM programme_slot p "
+                            "LEFT JOIN event_registration g ON g.id = p.registration_id WHERE p.event_id = %s AND p.lane = 'music' "
+                            "AND p.status = 'planned' AND p.starts_at < %s AND p.ends_at > %s ORDER BY p.starts_at",
+                            (s_["event_id"], s_["ends_at"], s_["starts_at"])).fetchall()
+        now = datetime.now(timezone.utc)
         nexts = {r["id"]: next_step(r, subs[r["id"]]) for r in regs}
+        checks = {r["id"]: checklist(r, subs[r["id"]], now) for r in regs}
         return render(request, "me.html", regs=regs, formats=FORMATS, updated=updated, email=v["email"], subs=subs, pubs=pubs,
-                      submit_statuses=SUBMIT_STATUSES, nexts=nexts)
+                      submit_statuses=SUBMIT_STATUSES, nexts=nexts, checks=checks, slots=slots, with_whom=with_whom)
 
     @app.post("/me/registrations/{rid}/withdraw")
     def withdraw(request: Request, rid: str, csrf: str = Form("")):
@@ -761,6 +829,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                             "AND status <> 'withdrawn' RETURNING id, stage_name",
                             (rid, v["email"])).fetchone()
             if reg:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (v["email"], f"registration:{rid}", "artist withdrew"))
                 for s in sorted(staff):
                     notify(c, f"staff-withdrawn:{rid}:{s}", "staff_withdrawn", s, f"Withdrawn: {reg['stage_name']}",
                            "Artist withdrew", [f"{reg['stage_name']} withdrew their signup."],
@@ -923,9 +993,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             c.execute("UPDATE upload SET status = 'received', md5 = %s, crc32c = %s, completed_at = now() "
                       "WHERE id = %s", (st.get("md5"), st.get("crc32c"), sid))
             what = "recording" if sub["kind"] == "recording" else "artwork"
-            if assisted:
-                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
-                          (v["email"], f"registration:{sub['rid']}", f"staff completed {what} upload v{sub['version']}"))
+            c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                      (v["email"] if assisted else sub["email"], f"registration:{sub['rid']}",
+                       f"staff completed {what} upload v{sub['version']}" if assisted else f"artist sent {what} v{sub['version']}"))
         with db() as c:
             notify(c, f"received:{sid}", "submission_receipt", sub["email"], f"We've got your {what}",
                    f"Your {what} arrived",
@@ -961,9 +1031,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 return RedirectResponse(f"{prefix}/registrations/{rid}/submit",status_code=303)
             c.execute("UPDATE event_registration SET tracklist_text = %s, tracklist = %s, tracklist_updated_at = now() "
                       "WHERE id = %s", (text or None, Jsonb(rows) if text else None, rid))
-            if assisted:
-                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
-                          (actor["email"], f"registration:{rid}", "staff updated tracklist"))
+            c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                      (actor["email"] if assisted else reg["email"], f"registration:{rid}",
+                       "staff updated tracklist" if assisted else "artist updated tracklist"))
         return RedirectResponse(f"{prefix}/registrations/{rid}/submit?saved=tracklist" + ("-partial" if bad else ""),
                                 status_code=303)
 

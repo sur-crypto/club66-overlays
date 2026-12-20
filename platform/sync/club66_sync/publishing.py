@@ -483,7 +483,11 @@ def add_publishing_routes(app, h) -> None:
             return _redirect("/login")
         keep, pub = archive == "1", publish == "1" and archive == "1"
         with h.db() as c:
-            c.execute("UPDATE event_registration SET live_archive_ok = %s, live_publish_ok = %s, live_permissions_at = now() "
-                      "WHERE id = %s AND lower(email) = lower(%s) AND (NOT staff_coordinated OR verified_at IS NOT NULL)",
-                      (keep, pub, rid, v["email"]))
+            done = c.execute("UPDATE event_registration SET live_archive_ok = %s, live_publish_ok = %s, live_permissions_at = now() "
+                             "WHERE id = %s AND lower(email) = lower(%s) AND (NOT staff_coordinated OR verified_at IS NOT NULL) "
+                             "RETURNING id", (keep, pub, rid, v["email"])).fetchone()
+            if done:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (v["email"], f"registration:{rid}", "artist set recording: " + ("keep and publish" if pub else
+                                                                                         "keep, don't publish" if keep else "don't keep")))
         return _redirect(f"/me/registrations/{rid}/live?saved=permissions")

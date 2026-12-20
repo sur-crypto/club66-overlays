@@ -45,7 +45,7 @@ Signing up is not a booking: we confirm slots by email, and you can change or wi
       <p class="status s-{{ mine[e.id] }} mine"><span class="dot"></span>You've signed up{{ ' (waiting for you to confirm your email)' if mine[e.id] == 'pending_verification' }}</p>
       <a class="btn ghost" href="/me">See or change it</a>
     {% else %}
-      <a class="btn" href="/join/{{ e.slug }}">Sign up for {{ e.title }}</a>
+      <a class="btn" href="/join/{{ e.slug }}">Sign up for this session</a>
     {% endif %}
   </li>
   {% endfor %}

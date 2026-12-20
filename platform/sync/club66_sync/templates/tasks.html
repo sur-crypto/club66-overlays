@@ -114,9 +114,21 @@
 </form></details>
 
 <script>
-  // Owner, due date and status save as soon as they change (each is its own small form; works without JS via Set).
-  document.querySelectorAll('form.auto select, form.auto input[type=date]').forEach(function (el) {
-    el.addEventListener('change', function () { el.form.submit(); });
-  });
+  // Owner and status save as soon as they change (each is its own small form; works without JS via Set). A date saves
+  // when you leave the field or press Enter: Chromium fires "change" on a half-typed year ("0002"), which used to save it
+  // (re-score 3, 20 Dec). The page comes back where it was.
+  (function () {
+    var KEY = 'c66-tasks-y';
+    try { var y = sessionStorage.getItem(KEY); if (y !== null) { sessionStorage.removeItem(KEY); window.scrollTo(0, +y); } } catch (e) {}
+    var going = false;                         // one save per page: Enter then leaving the field must not send twice
+    function send(form) { if (going) return; going = true; try { sessionStorage.setItem(KEY, String(window.scrollY)); } catch (e) {} form.submit(); }
+    document.querySelectorAll('form.auto select').forEach(function (el) { el.addEventListener('change', function () { send(el.form); }); });
+    document.querySelectorAll('form.auto input[type=date]').forEach(function (el) {
+      var was = el.value;
+      var ok = function () { return el.value === '' || (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && +el.value.slice(0, 4) >= 2000); };
+      el.addEventListener('blur', function () { if (el.value !== was && ok()) send(el.form); });
+      el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (el.value !== was && ok()) send(el.form); } });
+    });
+  })();
 </script>
 {% endblock %}

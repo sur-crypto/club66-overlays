@@ -153,7 +153,7 @@ try:
         ("green-room", "Artist Sync", "Green room (musician)", "engine up, not connected", P + f"/me/registrations/{rid('Kerri Chandler')}/live", S["artist"], [PHONE, LAPTOP]),
         ("green-room-vj", "Artist Sync", "Green room (VJ)", "engine up, not connected", P + f"/me/registrations/{rid('Lumen')}/live", S["vj"], [PHONE]),
         ("me-signed-out", "Artist Sync", "Artist home", "unauthorized (signed out)", P + "/me", None, [PHONE]),
-        ("staff", "Operations", "Signups and review", "mixed states", P + "/staff", S["staff"], [PHONE, TABLET, LAPTOP, WIDE, DESK]),
+        ("staff", "Operations", "Signups and review", "all signups, mixed states", P + "/staff?view=all", S["staff"], [PHONE, TABLET, LAPTOP, WIDE, DESK]),
         ("staff-review-queue", "Operations", "Signups: to review", "queue view", P + "/staff?view=review", S["staff"], [PHONE, LAPTOP]),
         ("staff-detail", "Operations", "Signup detail", "one signup chosen", P + f"/staff?sel={rid(nocturne)}", S["staff"], [PHONE, LAPTOP]),
         ("staff-search", "Operations", "Signups: search", "search 'house'", P + "/staff?q=house", S["staff"], [LAPTOP]),

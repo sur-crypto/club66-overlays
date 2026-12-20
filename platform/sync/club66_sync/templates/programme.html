@@ -130,7 +130,7 @@
 <form method="post" action="/staff/programme/template" class="card" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}">
   <label style="flex:1;min-width:220px" class="small">Copy the programme layout from
-    <select name="source_id">{% for e in evs if e.id != ev.id %}<option value="{{ e.id }}">{{ e.slug }} {{ e.title }}</option>{% endfor %}</select></label>
+    <select name="source_id">{% for e in evs if e.id != ev.id %}<option value="{{ e.id }}">{{ e.starts_at | day_pt }} · {{ e.title }}</option>{% endfor %}</select></label>
   <button class="btn sm" type="submit">Copy into {{ ev.title }}</button>
   <p class="small" style="flex-basis:100%">Copies Starting soon and the other slots with no artist, at the same times relative to the start, plus the show's length, series, set length, formats and graphics where this show has none. Artists are placed when they are confirmed.</p>
 </form>
@@ -143,7 +143,7 @@
   <button class="btn sm" type="submit">Create the next monthly show</button>
   <p class="small" style="flex-basis:100%">Second-to-last Friday of the month after the latest show, 7 PM Pacific; replies due 9 days before, recordings 4 days before. Signup opens at /join/&lt;date&gt;. It starts with the latest show's programme layout (Starting soon and the like).</p>
 </form>
-{% if evs | length > 1 %}<p class="small">Shows: {% for e in evs %}<a href="/staff/programme?event={{ e.slug }}">{{ e.slug }} {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if evs | length > 1 %}<p class="small">Shows: {% for e in evs %}<a href="/staff/programme?event={{ e.slug }}">{{ e.starts_at | day_pt }} · {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 
 
 

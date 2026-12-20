@@ -13,7 +13,7 @@
      --panel; type never goes below --t-xs (12px); figures that change (times, levels) are tabular. */
   :root { --track:.06em; --bg:#060606; --panel:#0d0d0d; --ink:#e9e4da; --ink-2:rgba(233,228,218,.72); --ink-3:rgba(233,228,218,.58);
           --t-xs:12px; --t-s:13.5px; --t-m:16px; --track-caps:.16em; --focus:#e9e4da;
-          --line:rgba(233,228,218,.10); --line-2:rgba(233,228,218,.22); --red:#e5484d; --green:#4cc38a; --amber:#e6a23c;
+          --line:rgba(233,228,218,.10); --line-2:rgba(233,228,218,.22); --field-line:rgba(233,228,218,.44); --red:#e5484d; --green:#4cc38a; --amber:#e6a23c;
           --font:'Helvetica Neue','Inter',Helvetica,Arial,sans-serif; }   /* the CLUB66 typeface first; Inter (self-hosted, OFL) only where it is missing */
   * { box-sizing:border-box; margin:0; padding:0; }
   html,body { background:var(--bg); color:var(--ink); font-family:var(--font); -webkit-font-smoothing:antialiased; }
@@ -64,7 +64,7 @@
   .links a, ul.next a { display:inline-flex; align-items:center; min-height:44px; }
   input[readonly] { color:var(--ink-2); background:#0d0d0d; }
   .choices { display:grid; gap:10px; }
-  .choice { display:flex; gap:14px; align-items:center; border:1px solid var(--line-2); padding:14px 16px; cursor:pointer;
+  .choice { display:flex; gap:14px; align-items:center; border:1px solid var(--field-line); padding:14px 16px; cursor:pointer;
             min-height:56px; border-radius:2px; background:#0f0f0f; transition:border-color .12s, background .12s; }
   .choice:hover { border-color:rgba(233,228,218,.4); }
   .choice input[type=radio], .choice input[type=checkbox], input.r[type=checkbox] {
@@ -114,7 +114,7 @@
     --font-main:'Helvetica Neue','Inter',Helvetica,Arial,sans-serif; --font-mono:'JetBrains Mono',ui-monospace,monospace;
     /* the portal's working names, mapped onto the site's */
     --bg:var(--bg-color); --panel:var(--thumb-bg); --ink:var(--text-main); --ink-2:var(--text-dim); --ink-3:var(--text-date);
-    --line:var(--line-color); --line-2:rgba(255,255,255,0.22); --font:var(--font-main); --focus:#ffffff;
+    --line:var(--line-color); --line-2:rgba(255,255,255,0.22); --field-line:rgba(255,255,255,0.42);   /* 3.9:1 on black (WCAG 1.4.11) */ --font:var(--font-main); --focus:#ffffff;
     --t-xs:12px; --t-s:13px; --track-caps:.06em;          /* [a11y] the portal's 12px floor, as in Master Control (UX review, 20 Dec) */
   }
   :root { color-scheme:dark; accent-color:#ffffff; }   /* native controls (date pickers, checkboxes) drawn for a dark page */
@@ -150,7 +150,7 @@
   /* Inputs: the site's borderless field with a rule under it. */
   input[type=text], input[type=email], input[type=url], input[type=password], select, textarea, input[type=datetime-local],
   input[type=date], input[type=time], input[type=number], input[type=tel], input[type=search] {
-    background:transparent; border:0; border-bottom:1px solid var(--line-2); border-radius:0; padding:12px 0; min-height:44px; font-size:15px; }
+    background:transparent; border:0; border-bottom:1px solid var(--field-line); border-radius:0; padding:12px 0; min-height:44px; font-size:15px; }
   /* The chevron again: "background:transparent" above wiped it, so selects read as static text (design pass, 20 Dec). */
   select { padding-right:28px; background-color:transparent; text-overflow:ellipsis;
            background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);
@@ -168,7 +168,7 @@
   input[type=file]::file-selector-button { border-color:var(--line-2); font-size:12px; letter-spacing:var(--track-caps); }
   /* Choices: lines, no fill. */
   .choice { background:transparent; border:1px solid var(--line-color); border-radius:0; min-height:48px; padding:12px 14px; font-size:13px; }
-  .choice:hover { background:var(--card-hover); border-color:var(--line-2); }
+  .choice:hover { background:var(--card-hover); border-color:rgba(255,255,255,.62); }
   .choice:has(input:checked) { background:var(--card-hover); border-color:var(--text-main); }
   .choice input[type=radio], .choice input[type=checkbox], input.r[type=checkbox] { width:16px; height:16px; border-width:1px; }
   .choice input[type=radio]::before { width:8px; height:8px; }
