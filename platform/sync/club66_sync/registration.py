@@ -141,6 +141,10 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
                 minutes = ev["default_set_minutes"]; errors.append("set length must be 15 to 240 minutes")
             if reply_by > ev["starts_at"]:
                 errors.append("the signup deadline must be before the show"); reply_by = ev["reply_by"]
+            if due and due > ev["starts_at"]:
+                errors.append("recorded files must be due before the show"); due = ev["recordings_due"]
+            elif due and due < reply_by:
+                errors.append("recorded files are due after signups close (artists are confirmed first)"); due = ev["recordings_due"]
             if state not in dict(STATES):
                 state = ev["registration_state"]
             if not fmts:

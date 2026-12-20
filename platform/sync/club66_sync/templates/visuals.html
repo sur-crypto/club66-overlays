@@ -31,8 +31,8 @@
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · visuals</span>
-<h1>Acquired visuals</h1>
+<span class="label">Staff · acquired clips</span>
+<h1>Visuals</h1>
 <p>Clips the engine fetched from approved creator sources. Nothing plays until it is approved here, and approval never overrides the engine's flash, rights or destination checks. The clips themselves stay on the engine server.</p>
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 {% if not engine %}<div class="notice" style="border-color:var(--amber)">The engine isn't reporting right now (it may be stopped). Start it to review clips; decisions made now are sent when it comes back.</div>{% endif %}
