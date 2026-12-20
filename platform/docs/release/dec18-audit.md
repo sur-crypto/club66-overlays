@@ -2142,3 +2142,13 @@ Engineering: Adrian Laurent. Director's decisions in session.
   intermission slots written without titles by `fit_timetable.py`; public API to leave out station rows; station
   loop restarts per take (so Cori can return to the intermission); Booth GPU and transitions; next-clip preload;
   Envato certificates for tonight's downloads; thaw updates.
+
+## 58. Show-night record written; corrections to §57 — 20 December
+
+Full record: `show-night-2026-12-18-record.md`. It covers how the loop programme works, every live change with its
+time and instruction, visual airtime per set from the engine's own segment log, a clip register with licence
+status, incidents, and what is met against the spec's record requirements. Companion: the visual airtime log CSV in
+Drive. Corrections to §57:
+- The slowed LA traffic clips loaded at 02:19:20, after "Thank you", and were on screen for 0 s.
+- No engineering checks ran from 00:34 to 02:19 (session outage); the server's timers ran the show.
+
