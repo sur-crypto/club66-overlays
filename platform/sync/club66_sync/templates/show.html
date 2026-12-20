@@ -16,7 +16,20 @@
   .sn-auto .on { color:var(--green); } .sn-auto .off { color:var(--amber); }
   .sn-upd { color:var(--ink-3); margin-top:8px; }
   .sn-clock { font-family:var(--font-mono); font-variant-numeric:tabular-nums; color:var(--ink); }
-  .sn-engine.ok { color:var(--green); } .sn-engine.off { color:var(--ink-3); } .sn-engine.stopped { color:var(--amber); }
+  /* The output as the engine reports it, in the Emergency page's words: a tally dot when on air, amber for the safe
+     slate or stopped, grey when unknown. */
+  .sn-out { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:14px 0 0; font-size:14px; color:var(--ink-2); }
+  .sn-out .k { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
+  .sn-out b { font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); }
+  .sn-out .dot { width:10px; height:10px; border-radius:50%; background:var(--red); flex:none; }
+  .sn-out.safe b, .sn-out.stopped b { color:var(--amber); } .sn-out.safe .dot { background:var(--amber); }
+  .sn-out.off b { color:var(--ink-3); }
+  .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .rowmsg { margin:6px 0 0; font-size:13px; color:var(--green); } .rowmsg.bad { color:var(--amber); }
+  .rundown .asked { margin-left:8px; font-size:12px; color:var(--amber); white-space:nowrap; }
+  .rundown .st.late { color:var(--amber); font-weight:500; }
+  .rundown .paused { color:var(--amber); }
+  .cues.sending { opacity:.6; }
   .lanes { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:32px; margin-top:26px; }
   @media (max-width:1000px) { .lanes { grid-template-columns:1fr; } }
   .rundown { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
@@ -58,17 +71,39 @@
 <p>No show yet. <a href="/staff/programme">Programme</a> makes one.</p>
 {% else %}
 <p class="sn-head"><strong>{{ ev.title }}</strong> <span>{{ ev.starts_at | pt }}</span>
-  <span class="sn-engine {{ ('stopped' if t.on_air and t.on_air.stopped else 'ok') if t else 'off' }}" id="sn-engine">{{ ('Output stopped' if t.on_air and t.on_air.stopped else 'Engine reporting') if t else 'Engine not reporting' }}</span>
   <a href="/staff/resources#master-control">Master Control</a> <a href="/staff/emergency">Emergency page</a></p>
 {% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/show?event={{ e.slug }}">{{ e.starts_at | day_pt }} · {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 <div id="live-part">{% include "_show_live.html" %}</div>
 <p class="small sn-upd" id="sn-upd" aria-live="off"></p>
+<p class="vh" id="sn-say" role="status" aria-live="polite"></p>
 <p class="small" style="margin-top:22px">A cue is a message in the artist's green room; it changes nothing on air. Taking them to air is in Master Control.</p>
 <script>
-  // Every 5 s the live part (clock strip, cue switch, both rundowns) comes again from the server, so cue names, On now /
-  // Next and open cue buttons are always the server's; not while someone is pressing or typing in it.
+  // Every 5 s the live part comes again from the server, so cues, On now / Next and the output are always the
+  // server's. Re-score after round 2: swapping the whole part could swallow a press (Safari does not focus a button
+  // on click) and reset a screen reader every 5 s. Now each block (output, clock strip, cue switch, every row) is
+  // replaced only when the server's copy of it changed, and never while the pointer or keyboard focus is in it or a
+  // cue from it is on its way; cues are sent without leaving the page and confirmed on their row and to screen
+  // readers; a change of who is next is announced, nothing else.
   (function () {
-    var ev = {{ ev.slug | tojson }}, part = document.getElementById('live-part'), upd = document.getElementById('sn-upd'), eng = document.getElementById('sn-engine'), last = Date.now();
+    var ev = {{ ev.slug | tojson }}, part = document.getElementById('live-part'), upd = document.getElementById('sn-upd'),
+        say = document.getElementById('sn-say'), last = Date.now(), hoverK = null, sending = {}, msgs = {}, prev = {}, nextSaid = null;
+    var keyed = function (root) { var m = {}; root.querySelectorAll('[data-k]').forEach(function (n) { m[n.getAttribute('data-k')] = n; }); return m; };
+    var outer = function (n) { var c = n.cloneNode(true); c.querySelectorAll('[data-k]').forEach(function (k) { k.replaceWith(document.createComment(k.getAttribute('data-k'))); }); return c.outerHTML; };
+    var nextNames = function (root) { return Array.prototype.map.call(root.querySelectorAll('[data-next]'), function (n) { return n.textContent.replace(/\s*\(.*\)\s*$/, '').trim(); }).join(' · '); };
+    function remember(root) { var m = keyed(root); Object.keys(m).forEach(function (k) { prev[k] = outer(m[k]); }); }
+    function busy(n) {
+      var k = n.getAttribute('data-k');
+      if (sending[k] || k === hoverK) return true;
+      if (n.contains(document.activeElement) && document.activeElement !== document.body) return true;
+      return Array.prototype.some.call(n.querySelectorAll('[data-k]'), function (c) { return busy(c); });
+    }
+    function showMsgs() {
+      Object.keys(msgs).forEach(function (k) {
+        var m = msgs[k], row = part.querySelector('[data-k="' + k + '"]');
+        if (Date.now() > m.until) { delete msgs[k]; if (row) { var o = row.querySelector('.rowmsg'); if (o) o.remove(); } return; }
+        if (row && !row.querySelector('.rowmsg')) { var p = document.createElement('p'); p.className = 'rowmsg' + (m.bad ? ' bad' : ''); p.textContent = m.text; var c = row.querySelector('.cues'); if (c) c.after(p); else row.appendChild(p); }
+      });
+    }
     function tick() {
       var clock = document.getElementById('sn-clock');
       try { clock.textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }); } catch (e) {}
@@ -81,20 +116,64 @@
       });
       var ago = Math.round((Date.now() - last) / 1000);
       upd.textContent = ago > 20 ? 'Not updated for ' + ago + ' s: check the connection' : 'Updated ' + (ago < 2 ? 'just now' : ago + ' s ago');
+      showMsgs();
     }
-    async function refresh() {
-      if (part.contains(document.activeElement) && document.activeElement !== document.body) return;
+    function apply(fresh, force) {
+      var cur = keyed(part), now = keyed(fresh);
+      Object.keys(now).forEach(function (k) {
+        var n = now[k], o = cur[k], html = outer(n);
+        if (!o || html === prev[k] || (busy(o) && k !== force)) return;
+        if (o.hasAttribute('data-rows') && o.getAttribute('data-rows') !== n.getAttribute('data-rows')) {
+          if (busy(o)) return;                                     // rows added, removed or moved: the whole lane
+          o.replaceWith(n); remember(n); return;
+        }
+        var kids = keyed(o);                                       // keep this block's own keyed children (rows) in place
+        n.querySelectorAll('[data-k]').forEach(function (c) { var mine = kids[c.getAttribute('data-k')]; if (mine) c.replaceWith(mine); });
+        var ae = document.activeElement, had = ae && ae !== document.body && o.contains(ae);
+        o.replaceWith(n); prev[k] = html;
+        if (had && !document.body.contains(ae)) {                  // the control pressed by keyboard: focus its successor
+          var same = ae.name ? n.querySelector('[name="' + ae.name + '"][value="' + (ae.value || '').replace(/"/g, '') + '"]') : null;
+          var was = Array.prototype.indexOf.call(o.querySelectorAll('button, a[href]'), ae), all = n.querySelectorAll('button, a[href]');
+          var to = same || all[Math.min(Math.max(was, 0), all.length - 1)];   // else the control in the same place
+          if (to) to.focus({ preventScroll: true });
+        }
+      });
+    }
+    async function refresh(force) {
       try {
         var r = await fetch('/staff/show?event=' + encodeURIComponent(ev) + '&part=live', { cache: 'no-store' });
         if (!r.ok) return;
-        var html = await r.text();
-        if (part.contains(document.activeElement) && document.activeElement !== document.body) return;
-        part.innerHTML = html; last = Date.now(); tick();
-        var s = await (await fetch('/staff/show/state.json?event=' + encodeURIComponent(ev), { cache: 'no-store' })).json();
-        eng.textContent = s.engine ? (s.stopped ? 'Output stopped' : 'Engine reporting') : 'Engine not reporting';
-        eng.className = 'sn-engine ' + (s.engine ? (s.stopped ? 'stopped' : 'ok') : 'off');
+        var t = document.createElement('template'); t.innerHTML = await r.text();
+        var fresh = document.createElement('div'); fresh.appendChild(t.content);
+        apply(fresh, force); last = Date.now(); tick();
+        var nx = nextNames(part);
+        if (nextSaid !== null && nx !== nextSaid) say.textContent = nx;   // announce only a change of who is next
+        nextSaid = nx;
       } catch (e) {}
     }
+    part.addEventListener('pointerover', function (e) { var n = e.target.closest('li[data-k], [data-k="auto"]'); hoverK = n ? n.getAttribute('data-k') : null; });
+    part.addEventListener('pointerleave', function () { hoverK = null; });
+    part.addEventListener('submit', async function (e) {
+      var f = e.target, b = e.submitter, holder = f.closest('[data-k]');
+      if (!b || !holder || !window.fetch) return;                  // no support: the form posts and the page reloads
+      e.preventDefault();
+      var k = holder.getAttribute('data-k'), who = holder.getAttribute('data-name') || 'Automatic cues', fd = new FormData(f);
+      if (sending[k]) return;                                    // one at a time per row; not disabled, so focus stays
+      if (b.name) fd.append(b.name, b.value);
+      sending[k] = true; f.classList.add('sending'); f.setAttribute('aria-busy', 'true');
+      var m;
+      try {
+        var r = await fetch(f.getAttribute('action'), { method: 'POST', body: fd, cache: 'no-store' });   // not f.action: a button is named action
+        var done = r.ok ? (new URL(r.url).searchParams.get('done') || 'Saved') : '';
+        m = r.ok ? { text: done, bad: /^Not /.test(done) } : { text: 'Not sent: the portal answered ' + r.status + '. Try again.', bad: true };
+      } catch (err) { m = { text: 'Not sent: the portal did not answer. Try again.', bad: true }; }
+      m.until = Date.now() + 8000; msgs[k] = m; say.textContent = who + ': ' + m.text;
+      delete sending[k];
+      var old = holder.querySelector('.rowmsg'); if (old) old.remove();
+      await refresh(k);
+      f.classList.remove('sending'); f.removeAttribute('aria-busy');
+    });
+    remember(part); nextSaid = nextNames(part);
     tick(); setInterval(tick, 1000); setInterval(refresh, 5000);
   })();
 </script>

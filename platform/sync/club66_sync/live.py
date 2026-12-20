@@ -180,24 +180,29 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                 state["good_since"].pop(rid, None)
 
     def desired_cue(reg, now: datetime, ls: dict) -> str | None:
-        """The cue the running order calls for now: by the slot's times, and On air when the engine has them on air."""
+        """The cue the running order calls for now: by the slot's times, and On air when the engine has them on air.
+        Re-score after round 2: nothing past Connect goes to an artist we are not receiving (they were told "Standby"
+        and "60 seconds to air" while not connected), and nobody on air is told their set is complete."""
         start, end = reg.get("prog_start"), reg.get("prog_end")
         if not start or not end:
             return None
+        on_air, connected = bool(ls.get("on_air")), bool(ls.get("connected") or ls.get("on_air"))
         if now >= end:
-            return "complete"
+            if on_air:
+                return "wrap"
+            return "complete" if CUE_ORDER.get(reg.get("cue") or "", 0) >= CUE_ORDER["standby"] else None
+        if not connected:
+            return "connect" if now >= start - BEFORE_SLOT else None
         if now >= end - timedelta(seconds=60):
             return "wrap"
         if now >= end - timedelta(minutes=5):
             return "5min"
-        if ls.get("on_air"):
+        if on_air:
             return "on_air"
         if now >= start - timedelta(seconds=60):
             return "60s"
         if now >= start - timedelta(minutes=10):
             return "standby"
-        if now >= start - BEFORE_SLOT and not ls.get("connected"):
-            return "connect"
         return None
 
     def auto_cues(c) -> int:
@@ -214,6 +219,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             have = reg["cue"]
             if not want or want == have:
                 continue
+            if have == "extend" and reg["cue_by"] != "system":
+                continue                                   # a person extended the set: the old end no longer holds, so
+                                                           # automatic cues wait for the next cue a person sends
             if have and reg["cue_by"] != "system" and reg["cue_at"] and now - reg["cue_at"] < MANUAL_HOLD:
                 continue                                   # a person just sent one
             if have and CUE_ORDER.get(want, 0) <= CUE_ORDER.get(have, 0):
@@ -525,6 +533,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                 or c.execute("SELECT * FROM event ORDER BY starts_at DESC LIMIT 1").fetchone())
 
     def show_rows(c, ev):
+        from .app import source_label                  # app imports this module: import at call time
         regs = {r["id"]: r for r in c.execute(
             "SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON e.id = r.event_id "
             "WHERE r.event_id = %s", (ev["id"],)).fetchall()}
@@ -540,7 +549,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             ended = sl["actual_end"] is not None or (sl["actual_start"] is None and sl["ends_at"] <= now)
             rows.append({"slot": sl, "reg": reg, "live": live, "name": (reg["stage_name"] if reg else None) or sl["title"] or "Station",
                          "how": ("Live · " + INPUT_LABEL.get(reg["ingest_input"], "no input yet") if live else
-                                 "Recorded set" if reg else "Station"),
+                                 source_label(sl["source"]) if sl["source"] else "Recorded set" if reg else "Station"),
+                         "asked": reg["requested_minutes"] if reg and reg["requested_minutes"] and abs(
+                             (sl["ends_at"] - sl["starts_at"]).total_seconds() / 60 - reg["requested_minutes"]) >= 10 else None,
                          "ls": live_status(reg) if live else None, "cues_open": bool(open_), "window": open_[2] if open_ else None,
                          "opens_at": min((w[0] for w in wins if w[0] > now), default=None), "ended": ended,
                          "now": not ended and (sl["actual_start"] is not None or sl["starts_at"] <= now)})
@@ -560,6 +571,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             text, cls = "Connected · receiving", "ok"
         elif ls.get("connected"):
             text, cls = "Connected · no picture or sound", "warn"
+        elif not r["ended"] and r["slot"]["starts_at"] - timedelta(minutes=10) <= datetime.now(timezone.utc):
+            text, cls = "Not connected", "warn late"       # their set is about to start, or has: say it loudly
         elif ls.get("window"):
             text, cls = "Not connected · their window is open", "warn"
         else:
@@ -568,8 +581,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         cue = None
         if reg and reg["cue"]:
             cue = {"name": reg["cue"], "acked": bool(reg["cue_ack_at"]), "needs_ack": CUES.get(reg["cue"], ("", False))[1],
-                   "auto": reg.get("cue_by") == "system"}
-        return {"text": text, "cls": cls, "cue": cue}
+                   "auto": reg.get("cue_by") == "system",
+                   "paused": reg["cue"] == "extend" and reg.get("cue_by") != "system"}
+        return {"text": text, "cls": cls, "cue": cue, "late": "late" in cls}
 
     @app.get("/staff/show")
     def show_night(request: Request, event: str = "", done: str = "", part: str = ""):

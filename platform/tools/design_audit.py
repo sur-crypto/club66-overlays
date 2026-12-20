@@ -2,6 +2,7 @@
 at phone and desktop sizes, with automated accessibility checks.
 
     python3 platform/tools/design_audit.py <work dir> <axe.min.js> [out dir]
+    (AUDIT_ONLY=id,id re-captures only those routes; AUDIT_INTERACT=1 also runs the interaction checks)
 
 Starts a throwaway PostgreSQL, the Artist Sync portal and the engine (linked), loads representative fixtures
 (varied genres, long and non-Latin names, unusual set lengths, two VJs, every booking state), signs in as a
@@ -176,6 +177,9 @@ try:
     ]
     routes = [{"id": i, "surface": s, "name": n, "state": st, "url": u, "cookie": ck, "viewports": vp, "settle_ms": 2500 if "master" in i else 700, "live": "master" in i or "green-room" in i or "emergency" in i or i == "share"}
               for i, s, n, st, u, ck, vp in R]
+    if os.environ.get("AUDIT_INTERACT"):           # interaction checks a still cannot show (tools/design_audit_interact.cjs)
+        ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT)]).returncode == 0
+        print("interaction checks:", "all passed" if ok else "FAILED (see interact.json)")
     (WORK / "routes.json").write_text(json.dumps(routes))
     subprocess.run(["node", str(ROOT / "tools" / "design_audit_shots.cjs"), str(WORK / "routes.json"), str(OUT), str(AXE)], check=True)
 finally:

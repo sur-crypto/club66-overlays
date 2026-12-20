@@ -2643,7 +2643,7 @@ def test_show_night_screen_and_cues_only_in_the_window(lenv):
     assert 'value="cue:standby"' in s.get("/staff/show?event=2026-12-18").text
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:standby", "back": "show"})
     st = s.get("/staff/show/state.json?event=2026-12-18").json()
-    assert st["artists"][rid]["cue"] == {"name": "standby", "acked": False, "needs_ack": True, "auto": False}
+    assert st["artists"][rid]["cue"] == {"name": "standby", "acked": False, "needs_ack": True, "auto": False, "paused": False}
     assert client.get("/staff/show", follow_redirects=False).status_code == 303          # artists: no
     assert 'href="/staff/show"' in s.get("/staff/today").text                            # in the staff menu
 
@@ -2779,7 +2779,8 @@ def test_soundcheck_passes_by_itself_on_steady_signal(lenv, monkeypatch):
 
 def test_cues_follow_the_running_order(lenv):
     """Automatic cues (Director, 20 Dec): by the slot's times and the engine's on-air report; forward only; a person's
-    cue stands for two minutes; switched off per show."""
+    cue stands for two minutes; switched off per show. Re-score after round 2: nothing past Connect while we are not
+    receiving them, Extend pauses the automation, and nobody on air is told their set is complete."""
     client, outbox, pg = lenv
     rid = verified(client, outbox, fmt="live_audio_set")
     s = staff_of(client, outbox)
@@ -2791,32 +2792,73 @@ def test_cues_follow_the_running_order(lenv):
     rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
              "(%s,'music',now() + interval '5 minutes',now() + interval '65 minutes','live/artist-b',%s,'t') RETURNING id", ev["id"], rid)
     cue = lambda: rows(pg, "SELECT cue, cue_by FROM event_registration WHERE id=%s", rid)[0]
-    telemetry(client, {})
-    assert cue() == {"cue": "standby", "cue_by": "system"}                          # 5 minutes out
-    part = s.get("/staff/show?event=2026-12-18&part=live").text                     # what Show night refetches every 5 s
-    assert "cue: Standby (automatic)" in part and "<!DOCTYPE" not in part and "On now" not in part
+    part = lambda: s.get("/staff/show?event=2026-12-18&part=live").text              # what Show night refetches
+    telemetry(client, {"on_air": {"video": "safe:slate", "audio": "safe:silence", "stopped": False}})
+    assert cue() == {"cue": "connect", "cue_by": "system"}                          # 5 min out, not connected: no Standby
+    p = part()
+    assert "cue: Connect (automatic)" in p and "<!DOCTYPE" not in p and "On now" not in p
+    assert 'class="st warn late"' in p and "cues wait at Connect" in p              # loud: their set is about to start
+    assert "<b>On air · safe slate and silence</b>" in p                             # the output, from the engine
     h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
-    on_air = {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "live/artist-b", "stopped": False},
-              "inputs": {"live/artist-b": {"audio_live": True, "level_db": [-12]}}}
+    inputs = {"live/artist-b": {"audio_live": True, "level_db": [-12]}}
+    connected = {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "safe:silence", "stopped": False}, "inputs": inputs}
+    on_air = {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "live/artist-b", "stopped": False}, "inputs": inputs}
+    telemetry(client, connected)
+    assert cue()["cue"] == "standby"                                                 # connected: now Standby
     telemetry(client, on_air)
     assert cue()["cue"] == "on_air"                                                  # the engine has them on air
-    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:extend"})
+    assert "sound: Kerri Chandler (Live input B)" in part()
     rows(pg, "UPDATE programme_slot SET starts_at = now() - interval '30 minutes', ends_at = now() + interval '3 minutes' "
-             "WHERE registration_id=%s RETURNING 1", rid)                             # on air for half an hour; extended to end in 3
+             "WHERE registration_id=%s RETURNING 1", rid)
     telemetry(client, on_air)
-    assert cue() == {"cue": "extend", "cue_by": STAFF}                               # a person's cue stands for 2 minutes
-    rows(pg, "UPDATE event_registration SET cue_at = now() - interval '3 minutes' WHERE id=%s RETURNING 1", rid)
-    telemetry(client, on_air)
-    assert cue()["cue"] == "5min"                                                    # then the new end time leads
+    assert cue() == {"cue": "5min", "cue_by": "system"}
     rows(pg, "UPDATE programme_slot SET ends_at = now() + interval '30 minutes' WHERE registration_id=%s RETURNING 1", rid)
     telemetry(client, on_air)
     assert cue()["cue"] == "5min"                                                    # never backwards
-    s.post("/staff/show/auto-cues", data={"csrf": tok, "event": "2026-12-18", "on": "0"})
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:extend"})
+    rows(pg, "UPDATE event_registration SET cue_at = now() - interval '10 minutes' WHERE id=%s RETURNING 1", rid)
     rows(pg, "UPDATE programme_slot SET ends_at = now() - interval '1 minute' WHERE registration_id=%s RETURNING 1", rid)
     telemetry(client, on_air)
-    assert cue()["cue"] == "5min"                                                    # switched off: nothing sent
+    assert cue() == {"cue": "extend", "cue_by": STAFF}                               # Extend pauses the automation...
+    assert "automatic cues paused after Extend" in part()
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:wrap"})
+    rows(pg, "UPDATE event_registration SET cue_at = now() - interval '3 minutes' WHERE id=%s RETURNING 1", rid)
+    telemetry(client, on_air)
+    assert cue()["cue"] == "wrap"                                                    # ...until a person cues; still on air:
+    s.post("/staff/show/auto-cues", data={"csrf": tok, "event": "2026-12-18", "on": "0"})   # never "complete" on air
+    telemetry(client, connected)
+    assert cue()["cue"] == "wrap"                                                    # switched off: nothing sent
     assert "Automatic cues off" in s.get("/staff/show?event=2026-12-18").text
+    s.post("/staff/show/auto-cues", data={"csrf": tok, "event": "2026-12-18", "on": "1"})
+    telemetry(client, connected)
+    assert cue() == {"cue": "complete", "cue_by": "system"}                          # off air after the end: complete
 
+
+def test_an_artist_who_never_connected_is_not_thanked(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": csrf(s, "/staff"), "action": "input:live/artist-a"})
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event SET starts_at = now() - interval '1 hour' WHERE id=%s RETURNING 1", ev["id"])
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() - interval '40 minutes', cue='connect', cue_by='system', cue_at=now() WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() - interval '40 minutes',now() - interval '1 minute','live/artist-a',%s,'t') RETURNING id", ev["id"], rid)
+    telemetry(client, {"on_air": {"video": "safe:slate", "audio": "safe:silence", "stopped": False}})
+    assert rows(pg, "SELECT cue FROM event_registration WHERE id=%s", rid)[0]["cue"] == "connect"
+
+
+def test_show_night_names_loops_and_flags_a_slot_longer_than_asked(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox)                                   # a non-live booking on a loops slot
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day', requested_minutes=90 WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'visual',now() + interval '1 day',now() + interval '1 day 125 minutes','visual:collection:calm',%s,'t') RETURNING id", ev["id"], rid)
+    p = s.get("/staff/show?event=2026-12-18").text
+    assert "Loops: calm" in p and "asked for 90 min" in p and "Recorded set" not in p
+    assert "<b>Unknown</b>" in p                                                    # no engine report: output unknown
 
 
 def test_confirming_a_live_artist_gives_them_an_input(lenv):

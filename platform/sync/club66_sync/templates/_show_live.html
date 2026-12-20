@@ -1,10 +1,25 @@
-{# The part of Show night that refreshes itself every few seconds (round-2 review: it went stale). #}
-<div class="sn-now" aria-label="Clock and next changes">
+{# The part of Show night that refreshes itself every few seconds (round-2 review: it went stale). Each block with a
+   data-k is updated on its own, so a row someone is using is never replaced under them. #}
+{# What is on air now, from the engine (re-score after round 2: Show night said "Engine reporting" in green while the
+   Emergency page said "ON AIR · SAFE SLATE AND SILENCE"). The words match the Emergency page. #}
+{% set oa = (t.on_air if t else none) or {} %}
+{% set live_rows = rows | selectattr('live') | list %}
+{% set who_v = live_rows | selectattr('reg.ingest_input', 'equalto', oa.video) | map(attribute='name') | first if oa.video else none %}
+{% set who_a = live_rows | selectattr('reg.ingest_input', 'equalto', oa.audio) | map(attribute='name') | first if oa.audio else none %}
+{% set safe_only = t and (oa.video or '').startswith('safe') and (oa.audio or 'safe').startswith('safe') %}
+<div class="sn-out {{ 'off' if not t else ('stopped' if oa.stopped else ('safe' if safe_only else 'air')) }}" data-k="out" role="group" aria-label="Output">
+  <span class="k">Output</span>
+  {% if not t %}<b>Unknown</b> <span>the engine is not reporting: check Master Control</span>
+  {% elif oa.stopped %}<b>Stopped</b> <span>nothing is going out</span>
+  {% else %}<span class="dot" aria-hidden="true"></span><b>{{ 'On air · safe slate and silence' if safe_only else 'On air' }}</b>
+  {% if not safe_only %}<span>picture: {{ who_v ~ ' (' ~ (oa.video | source_label) ~ ')' if who_v else oa.video | source_label }} · sound: {{ who_a ~ ' (' ~ (oa.audio | source_label) ~ ')' if who_a else oa.audio | source_label }}</span>{% endif %}{% endif %}
+</div>
+<div class="sn-now" aria-label="Clock and next changes" data-k="now">
   <span><span class="big" id="sn-clock">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>
   {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}{% set nx = rows | selectattr('slot.lane', 'equalto', lane) | selectattr('next') | first %}
   <span class="nx" data-next="{{ nx.slot.starts_at | iso if nx else '' }}">{{ title }} next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% else %}nothing{% endif %}</span>{% endfor %}
 </div>
-<form class="sn-auto" method="post" action="/staff/show/auto-cues">
+<form class="sn-auto" method="post" action="/staff/show/auto-cues" data-k="auto">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="on" value="{{ '0' if ev.auto_cues else '1' }}">
   <span class="{{ 'on' if ev.auto_cues else 'off' }}">Automatic cues {{ 'on' if ev.auto_cues else 'off' }}</span>
   <span class="small">{{ 'from the running order; a cue you send stands for 2 min' if ev.auto_cues else 'send cues by hand below' }}</span>
@@ -15,20 +30,20 @@
 {% set cue_label = {'connect': 'Connect', 'soundcheck': 'Soundcheck', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
 <div class="lanes">
 {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}
-<section aria-labelledby="lane-{{ lane }}">
+<section aria-labelledby="lane-{{ lane }}" data-k="lane-{{ lane }}" data-rows="{% for r in rows if r.slot.lane == lane %}{{ r.reg.id if r.reg else r.slot.id }} {% endfor %}">
   <h2 id="lane-{{ lane }}">{{ title }}</h2>
   {% set mine = rows | selectattr('slot.lane', 'equalto', lane) | list %}
   {% if mine %}
   <ol class="rundown">
     {% for r in mine %}{% set sl = r.slot %}
-    <li id="r-{{ r.reg.id if r.reg else sl.id }}" class="{{ 'now' if r.now }}{{ ' next' if r.next }}{{ ' ended' if r.ended }}">
+    <li id="r-{{ r.reg.id if r.reg else sl.id }}" data-k="r-{{ r.reg.id if r.reg else sl.id }}" data-name="{{ r.name }}" class="{{ 'now' if r.now }}{{ ' next' if r.next }}{{ ' ended' if r.ended }}">
       <div class="sn-when">{{ pt_times(sl.starts_at, sl.ends_at) }}<span class="tag">{{ 'On now' if r.now else ('Next' if r.next else ('Done' if r.ended else '')) }}</span></div>
       <div>
-        <span class="who">{{ r.name }}</span><span class="how">{{ r.how }}</span>
+        <span class="who">{{ r.name }}</span><span class="how">{{ r.how }}</span>{% if r.asked %}<span class="asked" title="The slot is {{ ((sl.ends_at - sl.starts_at).total_seconds() / 60) | round | int }} min">asked for {{ r.asked }} min</span>{% endif %}
         {% if r.live %}{% set stt = states[r.reg.id | string] %}
-        <div class="st {{ stt.cls }}" data-state="{{ r.reg.id }}">{{ stt.text }}</div>
+        <div class="st {{ stt.cls }}" data-state="{{ r.reg.id }}">{{ stt.text }}{% if stt.late %} · their set {{ 'started' if sl.starts_at <= now else 'starts' }} at {{ sl.starts_at | pt_time }}{% if ev.auto_cues %}; cues wait at Connect{% endif %}{% endif %}</div>
         {% set chk = 'Picture check' if r.reg.format == 'vj_live' else 'Soundcheck' %}
-        <div class="facts">{{ chk }} {{ 'passed' if r.reg.soundcheck == 'passed' else 'not done' }}{% if r.window == 'test' %} · test open{% elif r.reg.test_requested_at and r.reg.soundcheck != 'passed' %} · test asked for {{ r.reg.test_requested_at | day_pt }}{% endif %}{% if stt.cue %} · <span data-cue="{{ r.reg.id }}">cue: {{ cue_label.get(stt.cue.name, stt.cue.name) }}{{ ' (automatic)' if stt.cue.auto }}{{ ' · acknowledged' if stt.cue.acked else (' · waiting for them' if stt.cue.needs_ack else '') }}</span>{% endif %}</div>
+        <div class="facts">{{ chk }} {{ 'passed' if r.reg.soundcheck == 'passed' else 'not done' }}{% if r.window == 'test' %} · test open{% elif r.reg.test_requested_at and r.reg.soundcheck != 'passed' %} · test asked for {{ r.reg.test_requested_at | day_pt }}{% endif %}{% if stt.cue %} · <span data-cue="{{ r.reg.id }}">cue: {{ cue_label.get(stt.cue.name, stt.cue.name) }}{{ ' (automatic)' if stt.cue.auto }}{{ ' · acknowledged' if stt.cue.acked else (' · waiting for them' if stt.cue.needs_ack else '') }}</span>{% if stt.cue.paused and ev.auto_cues %} · <span class="paused">automatic cues paused after Extend: send Wrap when it's time</span>{% endif %}{% endif %}</div>
         <form class="cues" method="post" action="/staff/registrations/{{ r.reg.id }}/live" aria-label="Cue {{ r.name }}">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="show">
           {% if r.cues_open %}

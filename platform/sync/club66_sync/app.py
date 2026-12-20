@@ -285,7 +285,7 @@ def source_label(src: str | None) -> str:
     "visual:collection:calm" and "file:set-…" were the main text). The engine name stays in a title attribute."""
     s = str(src or "")
     names = {"live/artist-a": "Live input A", "live/artist-b": "Live input B", "live/vj-a": "VJ input A", "live/vj-b": "VJ input B",
-             "visual:auto": "Automatic visuals", "safe": "Safe slate", "station:loop": "Station loop", "station:starting": "Starting screen"}
+             "visual:auto": "Automatic visuals", "safe": "Safe slate", "safe:slate": "Safe slate", "safe:silence": "Silence", "station:loop": "Station loop", "station:starting": "Starting screen"}
     if s in names:
         return names[s]
     if s.startswith("file:"):
