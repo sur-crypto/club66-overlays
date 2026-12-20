@@ -69,7 +69,12 @@
   .next > .label { display:block; margin-bottom:8px; } .next p { color:var(--ink); }
   .next .book { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; } .next .book .field { margin:0; min-width:240px; }
   .next .more { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; }
-  .next .more summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:var(--ink-2); font-size:14px; }
+  .next .more summary { cursor:pointer; min-height:44px; display:flex; align-items:center; gap:12px; color:var(--ink-2); font-size:14px; list-style:none; }
+  /* Same open/close marker as the running order panel, so it reads as a control, not a caption (design pass, 20 Dec). */
+  .next .more summary::-webkit-details-marker { display:none; }
+  .next .more summary::before { content:"+"; font-family:var(--font-mono); width:1em; }
+  .next .more[open] summary::before { content:"\2013"; }
+  .next .more summary:hover { color:var(--ink); }
   .next .more .row { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; } .next .more .field { margin:0; }
   .detail h3 { font-size:var(--t-xs); font-weight:400; letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-2); margin:26px 0 10px; }
   .detail .kv dd .inl { display:inline; margin-left:6px; }

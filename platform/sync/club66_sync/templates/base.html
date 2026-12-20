@@ -133,6 +133,7 @@
   .when { border-color:var(--line-color); }
   .when .label { font-size:9px; } .when .v { font-size:13px; }
   label.l, dl.kv dt { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); }
+  label.l .small { font-size:inherit; letter-spacing:inherit; text-transform:inherit; }   /* "(optional)" in its label's type (design pass, 20 Dec) */
   dl.kv { font-size:13px; } dl.kv dd { color:var(--text-main); }
   /* Inputs: the site's borderless field with a rule under it. */
   input[type=text], input[type=email], input[type=url], input[type=password], select, textarea, input[type=datetime-local],
@@ -294,7 +295,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (el.textContent) return;
     var d = new Date(el.getAttribute('data-utc'));
     if (isNaN(d)) return;
-    el.textContent = 'Your time: ' + d.toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+    el.textContent = 'Your time: ' + d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });   // short: one line on a phone
   }
   if (window.MutationObserver) {
     window.c66Watch = new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) {

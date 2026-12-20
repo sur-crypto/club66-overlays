@@ -231,12 +231,22 @@
   .src .actions .btn { min-height: 32px; padding: 0 6px; font-size: 12px; letter-spacing: var(--track); }
   .src .actions.two { grid-template-columns: 1fr 1fr; }
   .src .more { padding: 0 12px 12px; }
-  .src .more.two-more { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  /* Cue and Kill stacked, full width: side by side they wrapped to three lines on a phone, a cramped pair to press
+     on air. Kill is the bottom row on every card (live cards already did this). Design pass, 20 Dec. */
+  .src .more.two-more { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  /* A picture-only feed: the button full width, its note under it (the note was squeezed to three lines beside it). */
+  .src .actions:has(.po) { grid-template-columns: 1fr; }
+  .src .actions .po { text-align: center; }
   .src .more.two-more .btn { min-height: 32px; padding: 0 6px; font-size: 12px; letter-spacing: var(--track); }
   /* Phone: Stop always within reach */
   .dock { display: none; }
 
   /* Graphics */
+  /* On-air look: each group's label sits clear of the control above it, so it reads as that group's heading; the
+     four "red for the last sets" choices on one row (Last 4 used to wrap alone). Design pass, 20 Dec. */
+  #looks > .hint { margin: 12px 0 6px; }
+  #looks > .hint:first-child { margin-top: 6px; }
+  #looks #peak { grid-template-columns: repeat(4, 1fr); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; height: 92px; overflow-y: auto; align-content: flex-start; }   /* fixed: cards arriving never push the panel (scrolls if many) */
   .chip { min-height: 32px; padding: 0 14px; border: 1px solid var(--line-2); background: transparent; border-radius: 999px; font-size: 12px; letter-spacing: 0.08em; cursor: pointer; color: var(--ink-2); }
   .chip:hover:not(:disabled) { border-color: var(--ink-2); }
@@ -440,7 +450,7 @@
           </div>
           <div class="hint" id="peak-hint">Red for the last sets</div>
           <div class="seg" role="group" aria-label="Turn red for the last sets of the night" id="peak">
-            <button class="btn" data-peak="0">Off</button><button class="btn" data-peak="2">Last 2</button><button class="btn" data-peak="3">Last 3</button><button class="btn" data-peak="4">Last 4</button>
+            <button class="btn" data-peak="0">Off</button><button class="btn" data-peak="2" aria-label="Last 2 sets">2</button><button class="btn" data-peak="3" aria-label="Last 3 sets">3</button><button class="btn" data-peak="4" aria-label="Last 4 sets">4</button>
           </div>
         </div>
         <div class="label">Next set <span class="hint" id="next-src"></span></div>

@@ -24,6 +24,7 @@
   .att a { display:flex; gap:14px; align-items:baseline; padding:10px 4px; text-decoration:none; color:var(--ink-2); min-height:44px; }
   .att b { font-family:var(--font-mono); font-size:15px; font-weight:400; min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-3); }
   .att li.hot b { color:var(--amber); } .att li.hot span { color:var(--ink); }
+  .att li:not(.hot) span { color:var(--ink-3); }   /* nothing to do: recede, so a real count stands out (design pass, 20 Dec) */
   .engine { margin-top:14px; } .engine.ok::before { content:'● '; color:var(--green); } .engine.off::before { content:'○ '; color:var(--ink-3); }
 </style>
 {% endblock %}
