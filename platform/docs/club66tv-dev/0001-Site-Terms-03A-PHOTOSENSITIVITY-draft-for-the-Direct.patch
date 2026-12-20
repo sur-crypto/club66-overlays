@@ -1,0 +1,44 @@
+From 8dffeac209887927c8e2239431d5e63b659231a2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 09:34:54 +0000
+Subject: [PATCH 1/2] Site Terms: 03A / PHOTOSENSITIVITY (draft for the
+ Director: flashing lights and strobe effects in transmissions)
+
+Engineering: Adrian Laurent
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Jp7RiXS15k7pGdfbSjqBdY
+---
+ terms.html | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/terms.html b/terms.html
+index 15b0e59..3564159 100644
+--- a/terms.html
++++ b/terms.html
+@@ -209,6 +209,8 @@
+       border-bottom:1px solid var(--text-main);
+     }
+ 
++    .section p + p{ margin-top:12px; }
++
+     ::selection{ background:var(--text-main); color:var(--bg-color); }
+   </style>
+ </head>
+@@ -250,6 +252,13 @@
+       <p>Event details are informational only. <strong>Lineups, set times, policies, and availability are subject to change</strong>. Entry is subject to venue capacity.</p>
+     </div>
+ 
++    <div class="section" id="photosensitivity">
++      <h2>03A / PHOTOSENSITIVITY</h2>
++      <p>CLUB66 transmissions are music-led and may contain <strong>flashing lights, strobe effects and fast-changing patterns</strong>, from our visuals and from artists’ own cameras and stage lighting. A small number of people may have seizures or other reactions to such images, including people with no history of epilepsy.</p>
++      <p>If you, or anyone watching with you, has photosensitive epilepsy or has had a seizure, speak to a doctor before watching. Stop watching at once and get medical advice if you notice dizziness, changes in vision, twitching of the eyes or face, jerking movements, disorientation, confusion or any loss of awareness.</p>
++      <p>To reduce the risk: watch in a well-lit room, sit back from the screen, use a smaller screen where you can, and take breaks.</p>
++    </div>
++
+     <div class="section">
+       <h2>04 / THIRD-PARTY SYSTEMS</h2>
+       <p>The Site may link to third-party platforms (ticketing, music players). CLUB66 is not responsible for third-party content.
+-- 
+2.43.0
+

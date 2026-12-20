@@ -1,0 +1,15 @@
+# club66.tv changes in development (not pushed, not deployed)
+
+The Director asked for these to stay in development, with no publication to club66.tv (20 December 2026). They live
+only as a local branch of `sur-crypto/club66tv` in the engineering workspace, and as these patch files, because pushing
+any branch to that repository can start a Netlify build.
+
+| Patch | What |
+|---|---|
+| `0001-…` | Terms 03A, first draft (superseded by 0002's text) |
+| `0002-…` | Terms 03A, the reviewed final text; warning before the live picture (CONTINUE / AUDIO ONLY / MORE INFO); audio-only mode that stops every moving visual on the page |
+
+Base: `sur-crypto/club66tv` branch `claude/mixcloud-start-2959` (commit `8b3a68b`). To apply in a checkout of that
+branch: `git am <path to this folder>/*.patch`.
+
+Release needs: legal sign-off on 03A and the warning text; the Director's go to merge and deploy.
