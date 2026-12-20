@@ -79,6 +79,8 @@ input[type=checkbox]:checked{background:var(--ink);border-color:var(--ink)}input
 .layer{grid-template-columns:1fr 1fr}.layer strong{grid-column:1/-1}.launch .go{margin-left:0;width:100%}#take{flex:1}
 .rail{justify-content:stretch;gap:6px}.grp,.grp.safety{width:100%;padding-left:0;border-left:0}.grp button{flex:1;padding:0 6px}.grp .lbl{display:none}
 #allow:disabled,#reset:disabled{display:none}}   /* phone: second-press controls appear when they can act */
+.kbd{font-family:var(--mono);font-size:12px;color:var(--ink-3);border:1px solid var(--line-2);padding:1px 4px;margin-left:6px;text-transform:none;letter-spacing:0}
+@media (hover:none){.kbd{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
 <header class="top"><div class="brand"><b>CLUB66</b>Visual booth</div><span class="pill stage">Staging · local recording only</span><span class="pill" id="airpill">Off programme</span><span class="pill" id="flashpill">Flash gate</span><span class="sp"></span><a href="/console">Master Control ↗</a></header>
@@ -89,13 +91,13 @@ input[type=checkbox]:checked{background:var(--ink);border-color:var(--ink)}input
 </div>
 <section class="transport" aria-label="Tempo">
  <div><div class="cells" id="beatcells" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div id="barpos">—</div><div class="beat" id="beats" aria-label="Beat in bar"><span></span><span></span><span></span><span></span></div></div>
- <div class="tempo"><label><span class="lbl">BPM</span><input id="bpm" type="number" min="40" max="240" step=".1" value="120"></label><button id="tap">Tap</button><button id="tempo">Set BPM</button><button id="downbeat">Downbeat</button><button id="early" title="Grid 10 ms earlier">−10 ms</button><button id="late" title="Grid 10 ms later">+10 ms</button><button id="auto">Live auto tempo</button><button id="smart" aria-pressed="false">Smart VJ</button></div>
+ <div class="tempo"><label><span class="lbl">BPM</span><input id="bpm" type="number" min="40" max="240" step=".1" value="120"></label><button id="tap" title="Tap tempo (Space)">Tap <span class="kbd">Space</span></button><button id="tempo">Set BPM</button><button id="downbeat">Downbeat</button><button id="early" title="Grid 10 ms earlier">−10 ms</button><button id="late" title="Grid 10 ms later">+10 ms</button><button id="auto">Live auto tempo</button><button id="smart" aria-pressed="false">Smart VJ</button></div>
  <div class="tinfo"><span id="clock"></span><span id="warning" role="status"></span><span id="smartinfo" role="status"></span></div>
 </section>
 <section class="launch" aria-label="Launch">
  <div class="sg"><span class="lbl">Launch on</span><div class="seg" id="quant-seg" role="group" aria-label="Launch on"></div><select id="quant" hidden aria-hidden="true"><option value="0">Instant</option><option value="1">Next beat</option><option value="4">1 bar</option><option value="8">2 bars</option><option value="16">4 bars</option><option value="32">8 bars</option><option value="64">16 bars</option><option value="128">32 bars</option></select></div>
  <div class="sg"><span class="lbl">Transition</span><div class="seg" id="fade-seg" role="group" aria-label="Transition"></div><select id="fade" hidden aria-hidden="true"><option value="0">Cut</option><option value="0.5">0.5 s dissolve</option><option value="1">1 s dissolve</option><option value="2">2 s dissolve</option><option value="4">4 s dissolve</option><option value="8">8 s dissolve</option></select></div>
- <div class="go"><span id="queued" role="status"></span><button id="cancel">Cancel</button><button class="primary" id="take">Take scene</button></div>
+ <div class="go"><span id="queued" role="status"></span><button id="cancel" title="Cancel the queued take (Esc)">Cancel</button><button class="primary" id="take" title="Take scene (T)">Take scene <span class="kbd">T</span></button></div>
 </section>
 <h2>Layers · bottom to top</h2><div id="layers"></div><p id="revision" class="note" role="status"></p>
 <h2>Scenes · this session</h2><div class="controls"><label><span class="lbl">Scene name</span><input id="name" maxlength="40" placeholder="Scene name"></label><button id="save">Save preview</button><label><span class="lbl">Saved scenes</span><select id="scenes"></select></label><button id="recall">Recall to preview</button></div>
@@ -154,6 +156,15 @@ function frame(now){
     else{cells.forEach(e=>e.classList.remove('on'));$('barpos').textContent='No tempo'}}
   requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
+// Keys, as in Resolume / VDMX: Space taps tempo, T takes the scene, Esc cancels a queued take. Never Kill, Black,
+// Allow, Reset or programme routing (as in Master Control, no key acts on air). Ignored while typing or with a modifier.
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+  const t=e.target, typing=t&&(t.tagName==='INPUT'&&t.type!=='range'&&t.type!=='checkbox'||t.tagName==='SELECT'||t.tagName==='TEXTAREA');
+  if(typing)return;
+  const press=id=>{const b=$(id);if(b&&!b.disabled){b.click();e.preventDefault()}};
+  if(e.code==='Space')press('tap');else if(e.key==='t'||e.key==='T')press('take');else if(e.key==='Escape')press('cancel');
+});
 setInterval(()=>{const t=$('tally').textContent, on=t==='BOOTH ON PROGRAMME';
   document.querySelector('.view.pgm').classList.toggle('air',on);
   const ap=$('airpill');ap.textContent=on?'On programme':t==='BOOTH KILLED'?'Booth killed':t==='OUTPUT STOPPED'?'Output stopped':t==='RENDER FAULT'?'Render fault':'Off programme';
