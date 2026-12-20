@@ -210,8 +210,9 @@
   .staffnav .chev { display:inline-block; width:7px; height:7px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
                     transform:rotate(45deg) translateY(-3px); margin-left:10px; }
   .staffnav details[open] .chev { transform:rotate(225deg) translate(-2px, -1px); }
-  /* Phones: one menu named after the page you're on, instead of a strip that hides most pages off the edge. */
-  @media (max-width:640px) {
+  /* Phones and tablets: one menu named after the page you're on, instead of a strip that hides pages off the edge
+     (900px: at 768 the strip clipped Partners and Publishing; staff UX review, 20 Dec). */
+  @media (max-width:900px) {
     .staffnav .find kbd { display:none; }
     .staffnav .main, .staffnav .mored { display:none; }
     .staffnav .pmenu { display:block; flex:1; }

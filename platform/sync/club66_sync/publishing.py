@@ -53,6 +53,29 @@ class Transient(Exception):
     pass
 
 
+# Who agreed to keep and publish a set: a live artist answers in the green room; a recorded set's rights were declared
+# with its upload. One reading for the archive page and the cutter's file (staff UX review, 20 Dec: the archive page
+# showed recorded artists as "No" though their upload allowed it, and the cutter would have withheld their sets).
+RECORDED = {"prerecorded_mix", "original_productions", "cleared_av_performance", "vj_recorded", "vj_collection"}   # as app.RECORDED
+PERMISSION_SQL = ("SELECT r.id, r.stage_name, r.format, r.live_archive_ok, r.live_publish_ok, r.live_permissions_at, "
+                  "u.rights_archive AS up_archive, u.rights_publish AS up_publish, u.rights_declared_at AS up_at "
+                  "FROM event_registration r JOIN event e ON e.id = r.event_id "
+                  "LEFT JOIN LATERAL (SELECT rights_archive, rights_publish, rights_declared_at FROM upload "
+                  "WHERE registration_id = r.id AND kind = 'recording' AND status = 'received' AND rights_status <> 'rejected' "
+                  "ORDER BY version DESC LIMIT 1) u ON true "
+                  "WHERE e.slug = %s AND r.status = 'confirmed' ORDER BY r.slot_starts_at NULLS LAST, r.stage_name")
+
+
+def permission(r) -> dict:
+    if r["format"] in RECORDED:
+        if r["up_at"] is None:
+            return {"keep": False, "publish": False, "answered": None, "how": "recording not received yet: counts as No"}
+        return {"keep": bool(r["up_archive"]), "publish": bool(r["up_publish"] and r["up_archive"]), "answered": r["up_at"],
+                "how": "with their upload"}
+    return {"keep": bool(r["live_archive_ok"]), "publish": bool(r["live_publish_ok"] and r["live_archive_ok"]),
+            "answered": r["live_permissions_at"], "how": "in their green room" if r["live_permissions_at"] else "not yet: counts as No"}
+
+
 def secs(at: str | None) -> int | None:
     if not at:
         return None
@@ -437,9 +460,8 @@ def add_publishing_routes(app, h) -> None:
         if not staff_only(request):
             return _redirect("/login?staff_login=true")
         with h.db() as c:
-            rows = c.execute("SELECT r.stage_name, r.live_archive_ok FROM event_registration r JOIN event e ON e.id = r.event_id "
-                             "WHERE e.slug = %s AND r.status = 'confirmed'", (event,)).fetchall()
-        return JSONResponse({r["stage_name"]: bool(r["live_archive_ok"]) for r in rows})
+            rows = c.execute(PERMISSION_SQL, (event,)).fetchall()
+        return JSONResponse({r["stage_name"]: permission(r)["keep"] for r in rows})
 
     @app.get("/staff/archive")
     def archive_page(request: Request, event: str = ""):
@@ -449,10 +471,9 @@ def add_publishing_routes(app, h) -> None:
         with h.db() as c:
             evs = c.execute("SELECT slug, title, starts_at FROM event ORDER BY starts_at DESC").fetchall()
             ev = next((e for e in evs if e["slug"] == event), evs[0] if evs else None)
-            rows = c.execute("SELECT r.stage_name, r.format, r.live_archive_ok, r.live_publish_ok, r.live_permissions_at "
-                             "FROM event_registration r JOIN event e ON e.id = r.event_id WHERE e.slug = %s AND r.status = 'confirmed' "
-                             "ORDER BY r.slot_starts_at NULLS LAST, r.stage_name", (ev["slug"],)).fetchall() if ev else []
-        return h.render(request, "archive.html", ev=ev, evs=evs, rows=rows)
+            rows = [{**r, **permission(r)} for r in c.execute(PERMISSION_SQL, (ev["slug"],)).fetchall()] if ev else []
+        ended = bool(ev and ev["starts_at"] < datetime.now(timezone.utc))
+        return h.render(request, "archive.html", ev=ev, evs=evs, rows=rows, ended=ended)
 
     # ---------------------------------------------------------------- artist
     @app.post("/me/registrations/{rid}/live/permissions")

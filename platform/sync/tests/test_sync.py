@@ -1545,6 +1545,26 @@ def test_visual_review_from_portal_relays_decisions_to_engine(lenv):
     assert [(d["asset"], d["decision"]) for d in dec] == [("fixture-strobe", "approve")]
 
 
+def test_a_recorded_sets_permissions_come_from_its_upload(lenv):
+    """Staff UX review, 20 Dec: the archive page and the cutter's file read only the green-room answers, so a recorded
+    set whose upload allowed keeping and publishing showed "No" and would have been withheld."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="prerecorded_mix", email="mix@example.com")
+    s = staff_of(client, outbox)
+    s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": sd("2026-12-18T21:00"),
+                                                "email_choice": "1"})
+    page = s.get("/staff/archive").text
+    assert "Recording not received yet: counts as No" in page
+    assert s.get("/staff/archive-permissions.json?event=2026-12-18").json() == {"Kerri Chandler": False}
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, "
+             "technical_status, rights_status, rights_live, rights_archive, rights_publish, rights_declared_at, completed_at) "
+             "VALUES (%s,'recording',1,'o/1','mix.wav','audio/wav',1000,'received','approved','approved',true,true,true,now(),now()) "
+             "RETURNING 1", rid)
+    page = s.get("/staff/archive").text
+    assert "with their upload" in page and page.count("s-confirmed") >= 2
+    assert s.get("/staff/archive-permissions.json?event=2026-12-18").json() == {"Kerri Chandler": True}
+
+
 def test_archive_permissions_page_is_readable(lenv):
     client, outbox, pg = lenv
     rid = verified(client, outbox, fmt="live_av_set")
@@ -1554,7 +1574,7 @@ def test_archive_permissions_page_is_readable(lenv):
     slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
     s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": slot})
     page = s.get("/staff/archive").text
-    assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not yet: counts as No" in page
+    assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not yet: counts as No" in page and "Live artists can change their answer until the show" in page
     assert "/staff/archive?event=2026-12-18" in s.get("/staff").text
 
 
@@ -2338,6 +2358,28 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     assert s.post(url + "/preview", data=form).status_code == 403
 
 
+def test_lineup_poster_wraps_long_names_keeps_them_whole_and_draws_every_script():
+    """Staff UX review, 20 Dec: one long name shrank the whole lineup and was still cut ("...UND RAUMK"), a Japanese name
+    drew as empty boxes, and accented capitals touched the line above."""
+    from pathlib import Path as P
+    from club66_sync import lineup_poster as lp
+    long = "Ensemble Nocturne für Elektronische Klangforschung und Raumklang"
+    tiers = lp.tiers_from_text(f"Kerri Chandler\nAïsha Devi\n\n{long}\n黒田卓也\n\nLumen")
+    assert tiers[1][0] == long                                         # whole: a stage name may be 80 characters
+    t1 = lp.MAX_T1
+    while t1 > 24 and not lp._fits(tiers, t1):
+        t1 -= 2
+    lines, _ = lp._layout(tiers, t1)
+    assert all(lp._width(line, size) <= lp.RIGHT - lp.LEFT for line, size, _ in lines)
+    assert " ".join(l for l, _, _ in lines if l in long.upper() or long.upper().find(l) >= 0).endswith("RAUMKLANG")
+    assert t1 >= 80                                                   # wrapping, not shrinking everything (was 24)
+    if any(P(f).exists() for f in lp.FALLBACKS[:1] + lp.FALLBACKS[2:]):     # a font with Japanese is installed
+        runs = lp._runs("黒田卓也", 60)
+        assert all(lp._covers(f, ch) for t, f in runs for ch in t)
+    assert lp.LEAD[0] >= 1.0
+    assert lp.lineup_poster("CLUB66 — TWO YEARS.", tiers, "25.12.2026").startswith(b"\xff\xd8")
+
+
 def test_lineup_poster_fills_from_programme_tiers_and_becomes_the_flyer(lenv):
     """Director, 12 Dec: a poster template modelled on TWO YEARS, filled from the programme, tiers set by staff."""
     import io
@@ -2366,12 +2408,13 @@ def test_lineup_poster_fills_from_programme_tiers_and_becomes_the_flyer(lenv):
     r = rows(pg, "SELECT flyer_version, flyer_w, flyer_h FROM event WHERE slug='2026-12-18'")[0]
     assert (r["flyer_version"], r["flyer_w"], r["flyer_h"]) == (1, 1080, 1350)
     assert "reset" in go(action="reset") and rows(pg, "SELECT poster_lineup FROM event WHERE slug='2026-12-18'")[0]["poster_lineup"] is None
-    # Long names shrink together until they fit the title-safe width.
+    # A long name wraps at a space within the title-safe width; the size holds while the block fits (UX review, 20 Dec).
     long = [["A VERY LONG HEADLINER NAME INDEED"], ["SUPPORT"]]
     t1 = MAX_T1
     while not _fits(long, t1):
         t1 -= 2
-    assert t1 < MAX_T1 and _layout(long, t1)[0][0][1] == t1
+    lines = _layout(long, t1)[0]
+    assert t1 == MAX_T1 and len([l for l in lines if l[1] == t1]) >= 2 and " ".join(l[0] for l in lines if l[1] == t1) == long[0][0]
 
 
 def test_programme_template_copies_layout_into_new_and_existing_shows(lenv):

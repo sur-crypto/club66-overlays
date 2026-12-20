@@ -15,15 +15,16 @@
 <span class="label">Staff · archive</span>
 <h1>Archive permissions</h1>
 {% if ev %}
-<p>{{ ev.title }} · {{ ev.starts_at | pt }}. After the show, only sets whose artist agreed are kept (private archive) or published. Artists choose in their green room and can change it any time before the show.</p>
+<p>{{ ev.title }} · {{ ev.starts_at | pt }}. Only sets whose artist agreed are kept (private archive) or published. Live artists choose in their green room; a recorded set's answer came with its upload.
+{% if ended %}The show has ended: these answers decide what is kept and published.{% else %}Live artists can change their answer until the show.{% endif %}</p>
 <table class="ap">
   <thead><tr><th>Artist</th><th>Keep a private recording</th><th>Publish after the show</th><th>Answered</th></tr></thead>
   <tbody>
   {% for r in rows %}
   <tr><td>{{ r.stage_name }}<div class="small">{{ formats[r.format] if formats else r.format }}</div></td>
-      <td><span class="status {{ 's-confirmed' if r.live_archive_ok else 's-declined' }}"><span class="dot"></span><span class="ml">Keep: </span>{{ 'Yes' if r.live_archive_ok else 'No' }}</span></td>
-      <td><span class="status {{ 's-confirmed' if r.live_publish_ok else 's-declined' }}"><span class="dot"></span><span class="ml">Publish: </span>{{ 'Yes' if r.live_publish_ok else 'No' }}</span></td>
-      <td class="small">{{ r.live_permissions_at | pt if r.live_permissions_at else 'Not yet: counts as No' }}</td></tr>
+      <td><span class="status {{ 's-confirmed' if r.keep else 's-declined' }}"><span class="dot"></span><span class="ml">Keep: </span>{{ 'Yes' if r.keep else 'No' }}</span></td>
+      <td><span class="status {{ 's-confirmed' if r.publish else 's-declined' }}"><span class="dot"></span><span class="ml">Publish: </span>{{ 'Yes' if r.publish else 'No' }}</span></td>
+      <td class="small">{% if r.answered %}{{ r.answered | pt }} · {{ r.how }}{% else %}{{ r.how[:1] | upper }}{{ r.how[1:] }}{% endif %}</td></tr>
   {% else %}
   <tr><td colspan="4" class="small">No confirmed artists for this show yet. Once artists are confirmed, their answers appear here; anyone who hasn't answered counts as No.</td></tr>
   {% endfor %}

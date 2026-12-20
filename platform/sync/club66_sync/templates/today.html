@@ -38,7 +38,8 @@
   <div class="show-head">
     <div><h2 id="show-h">Next show</h2>
       <p class="big">{{ ev.title }}</p>
-      <p>{{ ev.starts_at | pt }} · {{ 'today' if days <= 0 else ('tomorrow' if days == 1 else 'in ' ~ days ~ ' days') }}
+      {% set ago = ((now - ev.starts_at).total_seconds() / 86400) | round(0, 'floor') | int %}
+      <p>{{ ev.starts_at | pt }} · {{ ('aired ' ~ ('today' if ago < 1 else ('yesterday' if ago == 1 else ago ~ ' days ago')) ~ ' · next: archive, publishing and the edition report') if (now - ev.starts_at).total_seconds() > 43200 else ('today' if days <= 0 else ('tomorrow' if days == 1 else 'in ' ~ days ~ ' days')) }}
          · {{ {'draft': 'not published yet', 'approved': 'approved, not published', 'published': 'published on club66.tv', 'withdrawn': 'withdrawn'}[ev.publish_state] }}</p></div>
     <p class="links"><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff?event={{ ev.slug }}">Signups</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/staff/tasks?event={{ ev.slug }}">All tasks</a></p>
   </div>

@@ -1045,7 +1045,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         v = _viewer(request)
         return v if v and v["kind"] == "staff" and v["email"].lower() in staff else None
 
-    QUEUES = [("review", "To review"), ("files", "Files to check"), ("live", "Live tonight"), ("confirmed", "Confirmed"),
+    QUEUES = [("review", "To review"), ("files", "Files to check"), ("live", "Live sets"), ("confirmed", "Confirmed"),
               ("waiting", "Waiting"), ("out", "Out"), ("all", "All")]
 
     def queues_of(r, files) -> set[str]:

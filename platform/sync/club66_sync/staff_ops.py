@@ -169,7 +169,13 @@ def add_staff_ops_routes(app, h) -> None:
         now = datetime.now(timezone.utc)
         with h.db() as c:
             roles = roles_of(c, me)
-            ev = c.execute("SELECT * FROM event WHERE starts_at > now() - interval '12 hours' ORDER BY starts_at LIMIT 1").fetchone()
+            # The show staff are working on: a show stays here after it airs until its post-show milestones (archive and
+            # publishing, the edition report) are done, up to 14 days; otherwise the next show (staff UX review, 20 Dec:
+            # it dropped 12 h after the start, so the T+1 and T+2 milestones never appeared).
+            ev = c.execute("SELECT e.* FROM event e WHERE e.starts_at > now() - interval '12 hours' "
+                           "OR (e.starts_at > now() - interval '14 days' AND (e.starts_at > now() - interval '3 days' "
+                           "OR EXISTS (SELECT 1 FROM staff_task t WHERE t.event_id = e.id AND t.milestone IN ('archive', 'report') "
+                           "AND t.status <> 'done'))) ORDER BY e.starts_at LIMIT 1").fetchone()
             if ev:
                 ensure_milestones(c, ev, "system")
                 sync_milestones(c, ev)
