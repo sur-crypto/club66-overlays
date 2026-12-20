@@ -1,0 +1,62 @@
+[
+ {
+  "name": "refresh leaves the page in place",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "refresh replaces no unchanged row",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "update line shows",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "a press does not reload the page",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "the press is confirmed on its row",
+  "ok": true,
+  "detail": "Saved"
+ },
+ {
+  "name": "the press is announced",
+  "ok": true,
+  "detail": "Kerri Chandler: Saved"
+ },
+ {
+  "name": "the row shows the new state",
+  "ok": true,
+  "detail": "Pass soundcheck by hand → Undo soundcheck"
+ },
+ {
+  "name": "keyboard focus stays in the row",
+  "ok": true,
+  "detail": "BUTTON Undo soundcheck"
+ },
+ {
+  "name": "a second press undoes it",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "the switch changes in place",
+  "ok": true,
+  "detail": "Automatic cues: Automatic cues off: cues are sent by hand"
+ },
+ {
+  "name": "the switch is back as it was",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "no console errors",
+  "ok": true,
+  "detail": ""
+ }
+]

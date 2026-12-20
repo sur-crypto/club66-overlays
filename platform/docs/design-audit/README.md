@@ -85,3 +85,8 @@ which removed a 0.358 jump on Event Studio and 0.038 on the signup detail found 
 After the round-2 review's fixes: one full run, published whole (report, data and screenshots from the same run):
 66 captures; axe 0; text under 12 px 3 (Event Studio's miniature preview); targets 0; focus not shown 0; console errors
 0; no sideways scroll or reflow failure; worst layout shift 0.023. The Files page's chooser is now a tab stop.
+
+Round 3 (after the re-score that followed round 2): one full run, published whole, with the new interaction checks
+(`interact.json`, `AUDIT_INTERACT=1`; `shots/show-row-pressed-1280.jpg` is a Show night row just after a keyboard press):
+66 captures; axe 0; text under 12 px 3 (Event Studio's miniature preview); targets 0; focus not shown 0; console errors
+0; no sideways scroll or reflow failure; worst layout shift 0.023; interaction checks 12 of 12.

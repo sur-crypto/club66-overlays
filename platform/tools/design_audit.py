@@ -188,6 +188,8 @@ finally:
             p.terminate()
             p.wait(10)
     su(f"{PG}/pg_ctl -D {d}/data stop")
+    import shutil
+    shutil.rmtree(d, ignore_errors=True)            # the throwaway database (85 were left behind, 3.5 GB, before 20 Dec)
 
 # ---------------------------------------------------------------- report
 res = json.loads((OUT / "results.json").read_text())

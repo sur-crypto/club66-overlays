@@ -43,6 +43,8 @@ fix; all clean.
 | Re-score 3 | 72.5 | 58.5 |
 | Re-score 4 | 70 | 60 |
 | Final (this batch) | 73 | 63 |
+| Round 2 review | 73.5 | 59 |
+| Re-score after the round-2 fixes | 70.5 | 57.5 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -154,3 +156,55 @@ worst layout shift 0.023 (Master Control on a phone; Event Studio 0.011, was 0.3
 5. **The database change** (`025_auto_cues.sql`) runs with the portal deployment.
 6. **The "Remind them" email** to an artist who has not run their test ("Run your CLUB66 connection test"); staff send it,
    at most once a day per artist.
+
+## Round 3: what the re-score after round 2 found
+
+A new reviewer read the code behind the screens as well as the screenshots, and scored lower (**artist 70.5, staff
+57.5**). It found real faults, some of them on the night itself. Fixed in 1a8c462, b398e75 and 8d4599d:
+
+| Found | Fixed |
+|---|---|
+| Automatic cues sent "5 min" and "Wrap" two minutes after a manual Extend, against the old end time | Extend pauses automatic cues for that artist until a person sends another; the row says so |
+| Artists who were not connected were cued "Standby" and "60 seconds to air" | Nothing past Connect until we receive them; near their set Show night says "Not connected" in amber; nobody on air is told their set is complete; nobody who never connected is thanked |
+| Show night said "Engine reporting" while the output was the safe slate | An output line from the engine, in the Emergency page's words, naming whose input is on air |
+| Show night replaced its whole live part every 5 s: a press could be lost, a screen reader reset | Only blocks whose server copy changed are replaced, never the row under the pointer or keyboard focus; cue buttons send in place, are confirmed on their row and read aloud, and keep focus; who is next is read aloud when it changes |
+| Green room: ticking "publish" without "keep" was saved as "don't keep", silently | One choice of three tiles: Don't keep, Keep private, Keep and publish |
+| Two rules for changing that answer ("any time" and "until the show") | Any time: a set not yet out is held back at upload; a published one is flagged in Publishing to take down and staff are emailed |
+| The level meter said "too hot" from −3 dB; the soundcheck passed to −1 dB | One pair of limits (−40 to −1 dB) for both, stated under the meter |
+| Publishing's "Approved recordings" listed a rejected file of a waitlisted artist | "Ready to publish" and "Not ready yet" (with what is missing); rejected files and unconfirmed artists not listed; the live-set picker starts empty and cannot pick a set without permission |
+| Two milestones late by design (line-up at T−14, files at T−7; signups close at T−9, files due at T−4) | They follow the show's own deadlines and keep a date set by hand (`db/026`) |
+| Loops shown as "Recorded set" on Show night; a 125-min slot for a 90-min request unflagged | Named as loops; a slot 10+ min off the request is flagged |
+| Event Studio's preview cut long names ("KLANGFORSCHUN"); folded on a phone it would shrink them to nothing | Fits the name's own box, again whenever the preview is shown or resized |
+| Upload: the red dot stayed after a good replacement; errors and progress not announced; replacing an approved file sent it back for review without warning | All three fixed |
+| One page with four names; "Fri, Dec 25" above "Thursday 24 December" | "Files" everywhere; own time day first |
+| Today counted a VJ's picture check as a soundcheck; "Show / Show" | Fixed |
+
+New evidence: `tools/design_audit_interact.cjs` (run by the audit with `AUDIT_INTERACT=1`) drives Show night in a real
+browser: no reload, unchanged rows kept, a keyboard press confirmed on its row and read aloud with focus kept, undo,
+the cue switch, no console errors. Its first run caught a fault before it shipped: cue buttons posted to the wrong
+address, because the button's name, "action", hid the form's own. The audit also no longer leaves its throwaway
+database behind (85 were, 3.5 GB).
+
+### Still open from that review (structural, not started)
+
+1. Today has four views of readiness (needs attention, the timeline, planning checks, transmission readiness): keep
+   the timeline with its automatic checks and fold the rest in.
+2. Event Studio has no menu entry (it lights "Signups") and seven separate saves.
+3. Two running-order editors with different models (Signups and Programme).
+4. The Tracker on a desktop is a grid of open controls; the phone's read-only rows should be used there too.
+5. No captures yet of Show night with cues open, connected or on air, the green room connected or cued, form errors,
+   upload progress, or populated Visuals, Partners and deliveries; Team, Publishing, Partners and Audience have no
+   phone captures.
+6. Polish listed by the review: date formats on staff pages, one disclosure marker and one tab style, developer-note
+   intros on Team, Visuals, Partners, Crew and Archive, two token layers in `base.html`, the expired-link page.
+7. Publishing still asks for an archive set by its storage path rather than a list of cut sets.
+
+### Round 3: the Director's approval before release
+
+1. **The database change** `026_milestone_dates.sql` (with the portal deployment).
+2. **Automatic cues hold at Connect** for an artist who is not connected, and **pause after Extend**.
+
+### Round 3: legal review
+
+1. **The green room's promise**: "you can change it any time: if your set is already published and you change your
+   mind, we take it down." Staff are emailed and Publishing marks the set; removal itself is by hand.
