@@ -447,9 +447,9 @@ def staff_client(client, outbox):
 def test_contribution_types_are_destination_agnostic(env):
     client, _, _ = env
     page = client.get("/join/2026-12-18").text
-    for label in ("Live DJ set, on camera", "Live DJ set, audio only", "Prerecorded mix",
-                  "Original productions", "Recorded audiovisual performance"):
-        assert label in page
+    for value, label in (("live_av_set", "On camera"), ("live_audio_set", "Audio only"), ("prerecorded_mix", "DJ mix"),
+                         ("original_productions", "Your own music"), ("cleared_av_performance", "Audiovisual set")):
+        assert f'value="{value}"' in page and label in page                        # tiles: short titles (Director, 20 Dec)
     choices = page[page.index("What you'll contribute"):page.index('id="genres"')]
     for platform in ("Twitch", "Mixcloud"):     # artists choose a contribution, never a platform
         assert platform not in choices
@@ -1142,7 +1142,7 @@ def vj_signup(client, email="lumen@example.com", name="Lumen", fmt="vj_live", **
 def test_vj_signup_is_picture_only_and_needs_clearance(env):
     client, outbox, pg = env
     page = client.get("/join/2026-12-18?as=vj").text
-    assert 'value="visual" checked' in page and "Live VJ feed" in page and "Reel or portfolio" in page
+    assert 'value="visual" checked' in page and 'value="vj_live"' in page and "Picture only; we carry the music" in page and "Reel or portfolio" in page
     assert vj_signup(client, fmt="live_av_set").status_code == 422             # a VJ cannot pick a music type
     assert signup(client, fmt="vj_live").status_code == 422                    # nor a musician a VJ type
     r = vj_signup(client, rights_ok="")
