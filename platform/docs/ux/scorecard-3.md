@@ -10,7 +10,7 @@ reviewers given the screenshots and the code, not our conclusions); engineering 
 | Review 1 (two reviewers, 20 Dec, before fixes) | 57 | 47 |
 | Re-score after fix batches 1–5 (20 Dec) | 76 | 58 |
 | Re-score 3 after part 6 (new reviewer, 20 Dec) | 72.5 | 58.5 |
-| Re-score 4 after part 7 | pending | pending |
+| Re-score 4 after part 7 (new reviewer, 20 Dec) | 70 | 60 |
 
 The re-score credited the type scale, focus, phone layouts, the artist "next step" and the files page, and found two
 regressions that cost staff most of its gain: the Emergency page jumped on load, and Signups scrolled sideways on phones.
@@ -53,6 +53,27 @@ Re-score 3 used a new reviewer and found what the first two did not. Its must-fi
 
 Not done in part 7 (larger): a show-time rundown in Master Control with the cues; one filter component across pages;
 Event Studio's length on phones; the Tracker on phones.
+
+## Re-score 4: what it found and what is left
+
+Fixed at once (faults part 7 introduced): the VJ's music line listed whole sets and said "your visuals run the whole
+slot" beside a set that ran past it; it now shows only the part of each set inside the VJ's slot and says when a set
+goes on. The Master Control steps hung outside the margin. Also: the VJ green room said "your set", the link value was
+smaller than the other status values, and "Take off club66.tv" indented oddly when it wrapped.
+
+Each new reviewer finds different things; four reviews have put the artist portal at 76, 72.5, 70 and staff at 58,
+58.5, 60. What holds both down now is structure, not defects:
+
+| Item | Needs |
+|---|---|
+| A show-night view for staff: the current and next artist with their cues, cues only in the show window | New screen (or Master Control rundown): Director's go |
+| One progress model: milestones are the tasks, readiness checks are their evidence, status set automatically | Rework of Today and Tracker |
+| Event Studio in sections with one save bar and an unsaved-changes guard; end time from the programme | Rework of Event Studio |
+| Artist's own time first, Pacific second, one mono format with the full range | Director's call (the station runs on Pacific) |
+| Green room before the window opens: setup first, one status line, meter only with signal | Rework of the green room |
+| Signup form: optional fields behind "Add more"; one filled main button | A filled button departs from club66.tv's outlined buttons: Director's call |
+| One date formatter beside or instead of native date pickers (they show US order) | Component work |
+| Engine names (file:…, live/…) behind details; one name per page in nav and titles | Copy pass |
 
 ## Date and time conventions (one rule per audience)
 

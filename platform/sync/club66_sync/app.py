@@ -103,6 +103,13 @@ def parse_tracklist(text: str) -> tuple[list[dict], list[str]]:
     return rows, bad
 
 
+def pt_times(a, b) -> str:
+    """Just the times of a span, as pt_span writes them: "7:00–8:00 PM", "11:30 PM–12:30 AM"."""
+    a, b = a.astimezone(PT), b.astimezone(PT)
+    t = lambda d, ap: d.strftime("%-I:%M") + (d.strftime(" %p") if ap else "")
+    return f"{t(a, a.strftime('%p') != b.strftime('%p'))}–{t(b, True)}"
+
+
 def pt_span(a, b) -> str:
     """A set's time as people say it: "Friday 18 December 2026, 7:00–8:00 PM PST" (one zone, at the end), or
     "…, 11:30 PM–12:30 AM PST" across midnight or noon. Design pass, 20 Dec: was "7:00 PM PST–8 PM"."""
@@ -317,6 +324,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.filters["pt_time"] = lambda d: d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") if d else ""
     env.globals["days_between"] = days_between
     env.globals["pt_span"] = pt_span
+    env.globals["pt_times"] = pt_times
     env.filters["ts_pt"] = lambda t: datetime.fromtimestamp(t, PT).strftime("%-I:%M").replace(":00", "") + \
         datetime.fromtimestamp(t, PT).strftime(" %p").lower()
     connect_src = " ".join(["'self'", *(storage.upload_hosts if storage else [])])

@@ -34,7 +34,7 @@
   {% else %}<div class="row"><span class="label">Sound</span><span class="v" id="snd">—</span></div>
   <div class="meter" role="img" aria-label="Your sound level"><i id="lvl"></i></div>
   <div class="mcap small">Your level. Keep it out of the red.</div>{% endif %}
-  <div class="row"><span class="label">Link</span><span class="v small" id="link">—</span></div>
+  <div class="row"><span class="label">Link</span><span class="v" id="link">—</span></div>
   <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
 </div>
 
@@ -91,7 +91,7 @@
     <label class="choice"><input type="checkbox" name="archive" value="1" {{ 'checked' if reg.live_archive_ok }}><span>CLUB66 may keep a private recording of my {{ 'visuals' if vj else 'set' }}.</span></label>
     <label class="choice"><input type="checkbox" name="publish" value="1" {{ 'checked' if reg.live_publish_ok }}><span>CLUB66 may publish it after the show{{ ', credited to me as VJ' if vj else ' (for example on Mixcloud), with my name and tracklist' }}.</span></label>
   </div>
-  <p class="small" style="margin-top:12px">Both are optional and you can change them any time. Without the first, your set is not kept.</p>
+  <p class="small" style="margin-top:12px">Both are optional and you can change them any time. Without the first, your {{ 'visuals are' if vj else 'set is' }} not kept.</p>
   <button class="btn sm" type="submit" style="margin-top:10px">Save</button>
 </form>
 <a class="btn ghost" href="/me" style="margin-top:12px">Back to your page</a>
@@ -135,7 +135,7 @@
     const m = $('lvl'); m.parentElement.style.setProperty('--w', m.parentElement.clientWidth + 'px');
     m.style.width = lv == null ? '0' : Math.max(0, Math.min(100, (lv + 60) / 60 * 100)) + '%';
     }
-    set('link', s.srt && s.srt.rtt_ms != null ? `${Math.round(s.srt.rtt_ms)} ms round trip${s.srt.lost ? ' · ' + s.srt.lost + ' packets lost' : ''}` : 'Not connected', 'small');
+    set('link', s.srt && s.srt.rtt_ms != null ? `${Math.round(s.srt.rtt_ms)} ms round trip${s.srt.lost ? ' · ' + s.srt.lost + ' packets lost' : ''}` : 'Not connected', '');
     set('air', s.on_air ? 'ON AIR' : 'Not on air', s.on_air ? 'bad' : '');
     const cue = $('cue');
     if (s.cue) {

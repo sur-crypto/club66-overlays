@@ -149,7 +149,7 @@ try:
         ("me-live", "Artist Sync", "Artist home (live musician)", "confirmed", P + "/me", S["artist"], [SMALL, TABLET, LAPTOP]),
         ("me-recorded", "Artist Sync", "Artist home (recorded set)", "confirmed, file approved", P + "/me", S["recorded"], [PHONE]),
         ("me-vj", "Artist Sync", "Artist home (VJ)", "confirmed", P + "/me", S["vj"], [PHONE]),
-        ("submit", "Artist Sync", "Files and tracklist", "file received with warning", P + f"/me/registrations/{rid(nocturne)}/submit", S["recorded"], [PHONE, LAPTOP]),
+        ("submit", "Artist Sync", "Files and tracklist", "file approved, with a loudness suggestion", P + f"/me/registrations/{rid(nocturne)}/submit", S["recorded"], [PHONE, LAPTOP]),
         ("green-room", "Artist Sync", "Green room (musician)", "engine up, not connected", P + f"/me/registrations/{rid('Kerri Chandler')}/live", S["artist"], [PHONE, LAPTOP]),
         ("green-room-vj", "Artist Sync", "Green room (VJ)", "engine up, not connected", P + f"/me/registrations/{rid('Lumen')}/live", S["vj"], [PHONE]),
         ("me-signed-out", "Artist Sync", "Artist home", "unauthorized (signed out)", P + "/me", None, [PHONE]),

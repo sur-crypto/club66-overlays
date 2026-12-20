@@ -28,8 +28,8 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 | Artist Sync | Artist home (live musician) | confirmed | 1280 | 0 | 0 | 0 | 11 | 0 | 0 |  | ok | 0 | [me-live](shots/me-live-1280.jpg) |
 | Artist Sync | Artist home (recorded set) | confirmed, file approved | 390 | 0 | 0 | 0 | 10 | 0 | 0 |  |  | 0 | [me-recorded](shots/me-recorded-390.jpg) |
 | Artist Sync | Artist home (VJ) | confirmed | 390 | 0 | 0 | 0 | 11 | 0 | 0 |  |  | 0 | [me-vj](shots/me-vj-390.jpg) |
-| Artist Sync | Files and tracklist | file received with warning | 390 | 0 | 0 | 0 | 10 | 0 | 0 |  |  | 0 | [submit](shots/submit-390.jpg) |
-| Artist Sync | Files and tracklist | file received with warning | 1280 | 0 | 0 | 0 | 10 | 0 | 0 |  | ok | 0 | [submit](shots/submit-1280.jpg) |
+| Artist Sync | Files and tracklist | file approved, with a loudness suggestion | 390 | 0 | 0 | 0 | 10 | 0 | 0 |  |  | 0 | [submit](shots/submit-390.jpg) |
+| Artist Sync | Files and tracklist | file approved, with a loudness suggestion | 1280 | 0 | 0 | 0 | 10 | 0 | 0 |  | ok | 0 | [submit](shots/submit-1280.jpg) |
 | Artist Sync | Green room (musician) | engine up, not connected | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [green-room](shots/green-room-390.jpg) |
 | Artist Sync | Green room (musician) | engine up, not connected | 1280 | 0 | 0 | 0 | 13 | 0 | 0 |  | ok | 0 | [green-room](shots/green-room-1280.jpg) |
 | Artist Sync | Green room (VJ) | engine up, not connected | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [green-room-vj](shots/green-room-vj-390.jpg) |

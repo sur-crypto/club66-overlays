@@ -2604,5 +2604,10 @@ def test_vj_home_names_the_music_they_play_with(lenv):
     rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
              "(%s,'visual',%s,%s + interval '90 minutes','live/vj-a',%s,'t') RETURNING 1", ev["id"], t0, t0, rid)
     page = client.get("/me").text
-    assert "Your visuals: " in page and "With Guest A (" in page and "Guest B (" in page and "Later" not in page
-    assert "the music changes at the times shown" in page
+    from club66_sync.app import pt_times
+    from datetime import timedelta as td
+    line = page.split('class="small me-with">')[1].split("</p>")[0]
+    # Only the part of each set inside the VJ's 90 minutes, and a set that goes on afterwards says so (re-score 4).
+    assert line.startswith("Music in your slot: Guest A " + pt_times(t0, t0 + td(minutes=60)))
+    assert "Guest B " + pt_times(t0 + td(minutes=60), t0 + td(minutes=90)) + " (their set goes on to" in line
+    assert "Later" not in line and "whole slot" not in page
