@@ -35,6 +35,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 import urllib.parse
@@ -1539,6 +1540,12 @@ class Worker:
         self._air_tick = time.monotonic()
         self._air_since = time.time()
         self._still_lock = threading.Lock()
+        # Loops uploaded from Master Control: quarantined beside the library, admitted one at a time by a separate
+        # low-priority process (acquire.run_upload_job), then reviewed like any acquired clip.
+        self._intake_q: "queue.Queue[Path]" = __import__("queue").Queue()
+        self._intake_dir = (self.library.path.parent / "intake") if self.library.path else None
+        self._intake_recover()
+        threading.Thread(target=self._intake_loop, daemon=True, name="intake").start()
         self.player.on_failure = self._visual_failed
         self._failed_assets: dict[str, str] = {}
         self._visual_retry_at = 0.0
@@ -2973,6 +2980,106 @@ class Worker:
             except OSError:
                 return None
 
+    INTAKE_TIMEOUT_S = 1800
+
+    def _intake_recover(self):
+        """After a restart: an upload that was being received or checked is not resumed (it could be half there);
+        it is marked so Master Control says to send it again, and its file is removed."""
+        if not self._intake_dir or not self._intake_dir.exists():
+            return
+        for f in self._intake_dir.glob("*.part"):
+            f.unlink(missing_ok=True)
+        for j in self._intake_dir.glob("*.json"):
+            try:
+                d = json.loads(j.read_text())
+            except (OSError, ValueError):
+                continue
+            if d.get("state") in ("queued", "running"):
+                d.update(state="failed", step="interrupted by an engine restart: upload it again")
+                j.write_text(json.dumps(d))
+                j.with_suffix(".upload").unlink(missing_ok=True)
+
+    def _intake_loop(self):
+        import subprocess
+        while True:
+            job = self._intake_q.get()
+            try:
+                r = subprocess.run(["nice", "-n", "19", sys.executable, "-m", "club66_engine.acquire", "upload",
+                                    "--library", str(self.library.path), "--job", str(job)],
+                                   cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
+                                   timeout=self.INTAKE_TIMEOUT_S, env={**os.environ, "C66_FFMPEG_THREADS": "2"})
+                if r.returncode:
+                    raise RuntimeError((r.stderr or r.stdout).strip()[-200:])
+            except Exception as e:      # the job must end in a state the operator can see, whatever happened
+                log.warning("upload %s failed: %s", job.name, e)
+                try:
+                    d = json.loads(job.read_text())
+                    if d.get("state") in ("queued", "running"):
+                        d.update(state="failed", step=f"could not be checked: {str(e)[:160]}")
+                        job.write_text(json.dumps(d))
+                except (OSError, ValueError):
+                    pass
+                job.with_suffix(".upload").unlink(missing_ok=True)
+            try:
+                d = json.loads(job.read_text())
+                self.audit.append({"at": time.time(), "op": "visual_upload", "origin": "operator", "actor": d.get("actor", "operator"),
+                                   "source": None, "value": d.get("asset") or d.get("name"), "accepted": d.get("state") in ("review", "unsafe", "duplicate"),
+                                   "reason": d.get("step", "") if d.get("state") in ("refused", "failed") else "", "why": d.get("step", "")})
+            except (OSError, ValueError):
+                pass
+
+    def intake_receive(self, rfile, length: int, name: str, meta: dict, actor: str) -> tuple[int, dict]:
+        """Store an uploaded loop in quarantine and queue it for admission. Checks the details and the room on disk
+        before reading the file, and stops reading at the declared length."""
+        from .acquire import UPLOAD_MAX_BYTES, VIDEO_EXT, Refused as AcqRefused, check_upload_meta
+        if not self._intake_dir:
+            return 409, {"error": "no visual library"}
+        try:
+            check_upload_meta(meta)
+        except AcqRefused as e:
+            return 422, {"error": str(e)}
+        if Path(name).suffix.lower() not in VIDEO_EXT:
+            return 422, {"error": "send a video file (.mp4, .mov, .m4v, .webm, .mkv)"}
+        if not 0 < length <= UPLOAD_MAX_BYTES:
+            return 413, {"error": f"a loop file can be at most {UPLOAD_MAX_BYTES // 1024 ** 3} GB"}
+        self._intake_dir.mkdir(exist_ok=True)
+        free = shutil.disk_usage(self._intake_dir).free
+        if free < 3 * length + 5 * 1024 ** 3:
+            return 507, {"error": f"not enough room on the server ({free // 1024 ** 3} GB free)"}
+        jid = time.strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
+        part = self._intake_dir / f"{jid}.part"
+        got = 0
+        with part.open("wb") as f:
+            while got < length:
+                chunk = rfile.read(min(1 << 20, length - got))
+                if not chunk:
+                    break
+                f.write(chunk)
+                got += len(chunk)
+        if got != length:
+            part.unlink(missing_ok=True)
+            return 400, {"error": "the upload was cut off: send it again"}
+        os.replace(part, part.with_suffix(".upload"))
+        job = self._intake_dir / f"{jid}.json"
+        dests = sorted({*self.destination_id.split("+"), "recording"} - {""})
+        job.write_text(json.dumps({"id": jid, "name": Path(name).name[:120], "bytes": got, "meta": meta, "actor": actor,
+                                   "destinations": dests, "state": "queued", "step": "waiting to be checked",
+                                   "received": datetime.now().astimezone().isoformat(timespec="seconds")}))
+        self._intake_q.put(job)
+        return 202, {"ok": True, "job": jid}
+
+    def intake_jobs(self, n: int = 12) -> list[dict]:
+        if not self._intake_dir or not self._intake_dir.exists():
+            return []
+        out = []
+        for j in sorted(self._intake_dir.glob("*.json"))[-n:]:
+            try:
+                d = json.loads(j.read_text())
+            except (OSError, ValueError):
+                continue
+            out.append({k: d.get(k) for k in ("id", "name", "bytes", "state", "step", "asset", "seamless", "received", "actor")})
+        return out
+
     def _asset_row(self, aid, a) -> dict:
         return {"id": aid, "title": a.title, "credit": a.credit, "blocked": self._ineligible(aid),
                 "out": a.out, "weight": a.weight, "duration_s": a.duration_s, "source": a.source,
@@ -3118,6 +3225,8 @@ def _handler(worker: Worker):
                 if src and src.thumb:
                     return self._raw(200, src.thumb, "image/jpeg")
                 return self._send(404, {"error": "no thumbnail"})
+            if path == "/visuals/intake":
+                return self._send(200, {"jobs": worker.intake_jobs()})
             if path == "/visuals/review":
                 # Acquired clips awaiting review, with what an operator needs to decide (Remote Visual Sources 06).
                 lib = worker.library.path
@@ -3214,6 +3323,24 @@ def _handler(worker: Worker):
                 done.wait(5)
                 return self._send(200 if result.get("ok") else 409,
                                   {"ok": bool(result.get("ok")), "output": worker.relay.status()})
+            if self.path == "/visuals/intake":
+                # A loop file from Master Control: body = the file; X-C66-Name = its name; X-C66-Meta = base64url JSON
+                # of its details (source, creator, licence, source_url, expires, uses, tags, title).
+                if not self._authorized():
+                    self.close_connection = True
+                    return self._send(401, {"error": "unauthorized"})
+                import base64
+                try:
+                    meta = json.loads(base64.urlsafe_b64decode(self.headers.get("X-C66-Meta", "") + "=="))
+                    length = int(self.headers.get("Content-Length", 0))
+                except (ValueError, TypeError):
+                    self.close_connection = True
+                    return self._send(400, {"error": "bad request"})
+                code, body = worker.intake_receive(self.rfile, length, urllib.parse.unquote(self.headers.get("X-C66-Name", "upload.mp4")),
+                                                   meta if isinstance(meta, dict) else {}, "Master Control")
+                if code != 202:
+                    self.close_connection = True      # the body was not read: do not reuse this connection
+                return self._send(code, body)
             if self.path == "/visuals/library":
                 # Live loop programming from Master Control: {"op": "dwell"|"rotation"|"weight"|"undo", "id", "value",
                 # "reason", "actor"}. Applied on the main loop, between visual ticks.

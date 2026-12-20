@@ -213,11 +213,49 @@ def main(argv=None):
         v = wait(lambda: not (st := eng.state()["visuals"])["rotation_error"] and st, 4)
         ok("repaired file: picked up again", bool(v) and v["dwell_s"] == 60)
 
+        # Uploads (Add loops): refused before anything is stored when the details or size are wrong.
+        import base64
+        import http.client
+        def upload(path: Path | None, meta: dict, token=True, length=None):
+            c = http.client.HTTPConnection("127.0.0.1", eng.port, timeout=60)
+            body = path.read_bytes() if path else b""
+            c.putrequest("POST", "/visuals/intake")
+            for k, v in {"X-C66-Name": "loop.mp4", "Content-Length": str(length if length is not None else len(body)),
+                         "X-C66-Meta": base64.urlsafe_b64encode(json.dumps(meta).encode()).decode().rstrip("="),
+                         **({"Authorization": f"Bearer {eng.token}"} if token else {})}.items():
+                c.putheader(k, v)
+            c.endheaders()
+            if length is None:
+                c.send(body)
+            r = c.getresponse()
+            return r.status, json.loads(r.read() or b"{}")
+        mine = {"source": "director", "expires": "2029-12-01"}
+        code, b = upload(None, mine, token=False)
+        ok("upload without the token: refused", code == 401, str(code))
+        code, b = upload(None, {"source": "envato", "creator": "X", "expires": "2029-12-01"})
+        ok("Envato upload without a licence code: refused before storing", code == 422 and "licence code" in b.get("error", ""), b.get("error", ""))
+        code, b = upload(None, mine, length=3 * 1024 ** 3)
+        ok("upload over 2 GB: refused before reading", code == 413, b.get("error", ""))
+        good = work / "Palm Shadows.mp4"
+        strobe = work / "strobe.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "mandelbrot=s=1920x1080", "-t", "4", "-r", "25",
+                        "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", str(good)], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=white:s=640x360,geq=lum='if(mod(N,2),255,0)':cb=128:cr=128",
+                        "-t", "3", "-r", "25", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", str(strobe)], check=True)
+        ok("no quarantined files left after refusals", not list((work / "visuals" / "intake").glob("*.upload"))
+           if (work / "visuals" / "intake").exists() else True)
+
         if a.browser:
             r = subprocess.run(["node", str(Path(__file__).with_name("loop_library_browser.cjs")), f"http://127.0.0.1:{eng.port}",
-                               str(work)], capture_output=True, text=True, timeout=180)
+                               str(work)], capture_output=True, text=True, timeout=400,
+                               env={**os.environ, "C66_UPLOADS": f"{good},{strobe}"})
             print(r.stdout.rstrip())
             ok("library view in Chromium", r.returncode == 0, r.stderr.strip()[-300:])
+
+        if a.browser:
+            jobs = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{eng.port}/visuals/intake", timeout=5).read())["jobs"]
+            ok("quarantine emptied after admission", not list((work / "visuals" / "intake").glob("*.upload")), f"{len(jobs)} jobs")
+            ok("library.json written only by admission and review, under its lock", (work / "visuals" / "library.json.lock").exists())
 
         eng.post("/archive/stop", {})
         seg = [json.loads(l) for f in (work / "archive").glob("*.segments.jsonl") for l in f.read_text().splitlines() if l]

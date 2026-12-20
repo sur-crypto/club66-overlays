@@ -2,6 +2,7 @@
 
     python -m club66_engine.acquire run    --library assets/visuals/library.json [--source nebmotion] [--budget-gb 20]
     python -m club66_engine.acquire status --library assets/visuals/library.json
+    python -m club66_engine.acquire upload --library assets/visuals/library.json --job visuals/intake/<id>.json
 
 One worker, one registry (``sources.json`` beside the library), the existing library manifest. No new media
 database and no new router: acquired clips become entries in ``library.json`` that the engine's existing
@@ -19,6 +20,12 @@ probe -> normalise (H.264, max 1920x1080, 30 fps, source audio removed) -> check
 Cache: a byte budget over acquired clips; least recently used unpinned clips are evicted (file removed,
 entry kept as not cached, so it can be fetched again). Pinned: anything in a collection, marked pinned, or
 the engine's current and next clip. CLUB66's own clips are never touched.
+
+Uploads (show-night record, action 3): a loop the Director sends from Master Control (his own, or bought footage
+with its licence) goes through the same probe -> normalise -> dedupe -> photosensitivity -> library entry, with the
+creator, licence code and expiry the operator gave; it waits for review like any acquired clip. Its still is never
+sent to the portal (licensed footage stays on the server); the portal sees its facts only. Uploads have no source
+to fetch from again, so the cache budget never evicts them (nor anything else without a delivery URL).
 
 Adapters: direct_https (an authorised file or zip), dropbox_folder (creator-shared folder, ?dl=1),
 vimeo_download (creator-enabled original download), youtube_discovery (official Data API, metadata only,
@@ -197,7 +204,8 @@ def normalise(src: Path, dst: Path) -> None:
     """Engine-ready: H.264, fits 1920x1080 (never upscaled, padded to 16:9), 30 fps, source audio removed."""
     vf = ("scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,"
           "pad='max(iw,ceil(ih*16/9/2)*2)':'max(ih,ceil(iw*9/16/2)*2)':(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p")
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf,
+    threads = ["-threads", os.environ["C66_FFMPEG_THREADS"]] if os.environ.get("C66_FFMPEG_THREADS", "").isdigit() else []
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", *threads, "-i", str(src), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf,
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-movflags", "+faststart",
                         "-map_metadata", "-1", str(dst)], capture_output=True, text=True, timeout=LIMITS["normalise_timeout_s"])
     if r.returncode:
@@ -251,6 +259,18 @@ class Manifest:
 
     def acquired(self) -> dict:
         return {k: v for k, v in self.doc["assets"].items() if v.get("provenance")}
+
+    @staticmethod
+    def update(path: Path, fn) -> dict:
+        """Read-modify-write under an exclusive lock, on the file as it is now: the engine's intake, the acquisition
+        worker and review decisions can run at the same time without one silently undoing another's change."""
+        import fcntl
+        with open(path.with_name(path.name + ".lock"), "a") as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            man = Manifest(path)
+            result = fn(man.doc)
+            man.save()
+            return result
 
 
 def recheck_due(grant: dict, days: int) -> str:
@@ -436,9 +456,10 @@ class Worker:
                            "source_sha256": raw_sha, "download_sha256": facts["sha256"], "fetched_at": now_iso(),
                            "original": info, "approval": f"standing grant approved by {standing['approved_by']}" if auto else "awaiting review"},
             "fingerprint": fp, "last_used": time.time()}
-        man.save()
+        entry = man.doc["assets"][aid]
+        Manifest.update(self.lib_path, lambda doc: doc["assets"].__setitem__(aid, entry))
         audit(self.base, {"source": src["id"], "item": item["id"], "member": f.name, "result": "added", "asset": aid,
-                          "sha256": man.doc["assets"][aid]["sha256"], "photosensitive_safe": m["flashes_per_s"] < 3.0})
+                          "sha256": entry["sha256"], "photosensitive_safe": m["flashes_per_s"] < 3.0})
         return "added"
 
     # -- YouTube: discovery only, official API, metadata and preview links; never media
@@ -496,7 +517,9 @@ class Worker:
 
     def enforce_budget(self) -> int:
         man = Manifest(self.lib_path)
-        acq = {aid: a for aid, a in man.acquired().items() if a.get("cached") and (self.base / a["file"]).exists()}
+        # Only clips that can be fetched again from their source: never uploads or loops loaded by hand.
+        acq = {aid: a for aid, a in man.acquired().items() if a.get("cached") and (a.get("provenance") or {}).get("delivery")
+               and (self.base / a["file"]).exists()}
         used = sum((self.base / a["file"]).stat().st_size for a in acq.values())
         if used <= self.budget:
             return 0
@@ -509,10 +532,9 @@ class Worker:
             p = self.base / a["file"]
             used -= p.stat().st_size
             p.unlink()
-            man.doc["assets"][aid]["cached"] = False
+            Manifest.update(self.lib_path, lambda doc, aid=aid: doc["assets"].get(aid, {}).__setitem__("cached", False))
             evicted += 1
             audit(self.base, {"asset": aid, "result": "evicted", "why": "cache budget"})
-        man.save()
         return evicted
 
 
@@ -531,21 +553,163 @@ def status(library: Path) -> dict:
 
 def review(library: Path, aid: str, decision: str, actor: str) -> bool:
     """Approve or reject an acquired clip (operator review). Approval never bypasses eligibility rules."""
-    man = Manifest(library)
-    a = man.doc["assets"].get(aid)
-    if not a or not a.get("provenance") or decision not in ("approve", "reject"):
+    if decision not in ("approve", "reject"):
         return False
-    a["approved"] = decision == "approve"
-    a["rejected"] = decision == "reject"
-    a["provenance"]["approval"] = f"{decision}d by {actor} at {now_iso()}"
-    man.save()
+
+    def apply(doc):
+        a = doc["assets"].get(aid)
+        if not a or not a.get("provenance"):
+            return False
+        a["approved"] = decision == "approve"
+        a["rejected"] = decision == "reject"
+        a["provenance"]["approval"] = f"{decision}d by {actor} at {now_iso()}"
+        return True
+    if not Manifest.update(library, apply):
+        return False
     audit(library.parent, {"asset": aid, "result": decision, "by": actor})
     return True
 
 
+# ------------------------------------------------------------------ uploads from Master Control
+UPLOAD_SOURCES = {"director": "Director's own", "envato": "Envato", "pexels": "Pexels", "other": "Other"}
+UPLOAD_USES = ("live", "recording", "archive")
+UPLOAD_MAX_BYTES = 2 * 1024 ** 3
+
+
+def check_upload_meta(meta: dict, today: datetime | None = None) -> dict:
+    """What the operator says about an uploaded loop, checked before a byte is stored. The rights facts are recorded
+    as given (Envato: the true author and the item licence code, E15); a person still reviews the clip."""
+    from datetime import timedelta
+    if not isinstance(meta, dict):
+        raise Refused("missing details")
+    today = today or datetime.now(timezone.utc)
+    src = str(meta.get("source", ""))
+    if src not in UPLOAD_SOURCES:
+        raise Refused("choose where the loop comes from")
+    clean = lambda v, n: " ".join(str(v or "").split())[:n]
+    creator, licence, url = clean(meta.get("creator"), 80), clean(meta.get("licence"), 80), clean(meta.get("source_url"), 300)
+    if src == "director":
+        creator = creator or "CLUB66"
+    elif not creator:
+        raise Refused("the creator (the footage's real author) is required")
+    if src == "envato" and not licence:
+        raise Refused("the Envato licence code is required")
+    if url and not re.fullmatch(r"https://[^\s<>\"']+", url):
+        raise Refused("the source page must be an https:// address")
+    if src == "other" and not (licence or url):
+        raise Refused("for other footage, give the licence or the page that grants it")
+    try:
+        expires = datetime.fromisoformat(str(meta.get("expires", ""))[:10]).replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise Refused("give the date the rights end") from None
+    if not today < expires <= today + timedelta(days=3660):
+        raise Refused("the rights end date must be in the future (at most 10 years)")
+    uses = [u for u in UPLOAD_USES if u in (meta.get("uses") or UPLOAD_USES)]
+    if "live" not in uses:
+        raise Refused("a loop for the programme needs live use")
+    tags = sorted({t for t in (" ".join(str(x).lower().split())[:30] for x in (meta.get("tags") or [])[:8])
+                   if re.fullmatch(r"[a-z0-9][a-z0-9 -]*", t)})
+    title = clean(meta.get("title"), 80)
+    evidence = {"director": f"Director's original loop for CLUB66 ({creator})",
+                "envato": f"Envato licence {licence}: {creator}",
+                "pexels": f"Pexels licence (pexels.com/license): {creator}",
+                "other": f"{licence or 'licence at the source page'}: {creator}"}[src] + (f" · {url}" if url else "")
+    return {"source": src, "creator": creator, "licence": licence, "source_url": url, "title": title, "tags": tags,
+            "uses": uses, "expires": expires.strftime("%Y-%m-%dT00:00:00Z"), "evidence": evidence}
+
+
+def admit_upload(library: Path, file: Path, meta: dict, actor: str, destinations: list[str], name: str = "",
+                 progress=lambda state: None) -> dict:
+    """An uploaded loop through the same admission as an acquired clip: probe, normalise, duplicate checks,
+    photosensitivity, a library entry that waits for review. Returns what happened; raises Refused."""
+    meta = check_upload_meta(meta)
+    base = library.parent
+    clips = base / "clips"
+    clips.mkdir(exist_ok=True)
+    progress("checking the file")
+    info = probe(file)
+    raw_sha = sha256(file)
+    doc = Manifest(library).doc
+    for aid, a in doc["assets"].items():
+        if (a.get("provenance") or {}).get("source_sha256") == raw_sha:
+            return {"result": "duplicate", "of": aid}
+    stem = Path(name or file.name).stem
+    slug = re.sub(r"[^a-z0-9]+", "-", (meta["title"] or stem).lower()).strip("-")[:40] or "loop"
+    progress("converting to the engine's format")
+    tmp = clips / f".upload-{os.getpid()}-{slug}.mp4"
+    try:
+        normalise(file, tmp)
+        fp = fingerprint(tmp)
+        for aid, a in doc["assets"].items():
+            if same_picture(fp, a.get("fingerprint") or []):
+                return {"result": "duplicate", "of": aid}
+        progress("measuring flashes")
+        from .photosafe import analyse, summary
+        m = analyse(tmp)
+        safe = m["flashes_per_s"] < 3.0
+        out_sha, dur = sha256(tmp), round(probe(tmp)["duration_s"], 2)
+        entry = {
+            "file": None, "sha256": out_sha, "title": meta["title"] or stem.replace("_", " ")[:80],
+            "creator": meta["creator"], "credit": f"Visuals: {meta['creator']}" if meta["source"] == "director" else f"Footage: {meta['creator']}",
+            "duration_s": dur, "descriptors": sorted(set(meta["tags"] + derive_tags(m, info))), "genres": [],
+            "energy": round(min(1.0, 0.3 + m["motion"] * 0.7), 2), "motion": m["motion"],
+            "photosensitive_safe": safe, "photosensitive_check": summary(m),
+            "approved": False, "artists": [], "pinned": False, "cached": True,
+            "rights": {"uses": meta["uses"], "destinations": destinations, "expires": meta["expires"],
+                       "evidence": meta["evidence"]},
+            "provenance": {"source": meta["source"], "kind": "upload", "item": Path(name or file.name).name[:120],
+                           **({"licence": meta["licence"]} if meta["licence"] else {}),
+                           **({"source_url": meta["source_url"]} if meta["source_url"] else {}),
+                           "source_sha256": raw_sha, "uploaded_at": now_iso(), "uploaded_by": actor[:60], "original": info,
+                           "approval": "awaiting review" if safe else "not approvable: photosensitivity limit"},
+            "fingerprint": fp, "last_used": time.time()}
+
+        def insert(doc):
+            aid, n = f"loop-{slug}", 2
+            while aid in doc["assets"]:
+                aid, n = f"loop-{slug}-{n}", n + 1
+            os.replace(tmp, clips / f"{aid}.mp4")          # under the lock: the id and the file arrive together
+            doc["assets"][aid] = {**entry, "file": f"clips/{aid}.mp4"}
+            return aid
+        aid = Manifest.update(library, insert)
+    finally:
+        tmp.unlink(missing_ok=True)
+    audit(base, {"source": meta["source"], "member": entry["provenance"]["item"], "result": "uploaded", "asset": aid,
+                 "by": actor[:60], "sha256": out_sha, "photosensitive_safe": safe})
+    return {"result": "review" if safe else "unsafe", "asset": aid, "flash": summary(m),
+            "seamless": m["loop_seam"] < 0.03, "duration_s": dur}
+
+
+def run_upload_job(library: Path, job: Path) -> dict:
+    """One job file written by the engine (quarantined upload + details): admit it, record the outcome in the job
+    file, and always remove the quarantined upload."""
+    j = json.loads(job.read_text())
+    upload = job.with_suffix(".upload")
+
+    def save(**kw):
+        j.update(kw, updated=now_iso())
+        t = job.with_suffix(".tmp")
+        t.write_text(json.dumps(j))
+        os.replace(t, job)
+    try:
+        r = admit_upload(library, upload, j["meta"], j.get("actor", "operator"), j["destinations"], j.get("name", ""),
+                         progress=lambda st: save(state="running", step=st))
+        msg = {"review": "ready for review", "unsafe": "recorded but can never play: " + r.get("flash", ""),
+               "duplicate": "already in the library as " + str(r.get("of"))}[r["result"]]
+        save(state=r["result"], step=msg, asset=r.get("asset") or r.get("of"), seamless=r.get("seamless"))
+    except Refused as e:
+        save(state="refused", step=str(e))
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        save(state="failed", step=f"{type(e).__name__}: {str(e)[:160]}")
+    finally:
+        upload.unlink(missing_ok=True)
+    return j
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="CLUB66 remote visual acquisition")
-    p.add_argument("command", choices=["run", "status", "intake"])
+    p.add_argument("command", choices=["run", "status", "intake", "upload"])
+    p.add_argument("--job", help="upload: the job file the engine wrote beside the quarantined upload")
     p.add_argument("--item")
     p.add_argument("--file", help="intake: the creator-approved pack or clip")
     p.add_argument("--library", required=True)
@@ -557,6 +721,9 @@ def main(argv=None):
     lib = Path(a.library).resolve()
     if a.command == "status":
         print(json.dumps(status(lib), indent=2))
+        return
+    if a.command == "upload":
+        print(json.dumps(run_upload_job(lib, Path(a.job))))
         return
     w = Worker(lib, budget_bytes=int(a.budget_gb * 1024 ** 3), engine_state_url=a.engine, test_loopback=a.test_loopback)
     if a.command == "intake":

@@ -382,6 +382,20 @@
   .lr.blocked .lr-still { opacity: 0.25; }
   .lr .btn.sm { min-height: 32px; padding: 0 10px; }
   .lib-empty { padding: 24px 16px; color: var(--ink-3); font-size: 12px; }
+  /* Add loops: the show-night intake without a shell. Fields are the facts admission records (E15). */
+  .lib-add { padding: 14px 16px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 14px; background: var(--panel-2); }
+  .la-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 14px; align-items: end; }
+  .la-f { display: grid; gap: 6px; min-width: 0; }
+  .la-f input { min-height: 40px; background: transparent; color: var(--ink); border: 1px solid var(--line-2); padding: 0 10px; font: inherit; font-size: 13px; width: 100%; color-scheme: dark; }
+  .la-f input[type=file] { padding: 8px 10px; }
+  .la-f input::placeholder { color: var(--ink-3); }
+  .la-src { grid-template-columns: repeat(4, auto); } .la-src button { padding: 0 12px; min-height: 40px; }
+  .la-act { display: flex; gap: 10px; align-items: center; }
+  .la-jobs { list-style: none; display: grid; gap: 6px; font-size: 12px; }
+  .la-jobs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); color: var(--ink-2); }
+  .la-jobs .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+  .la-jobs .st { font-family: var(--mono); white-space: nowrap; }
+  .la-jobs .review .st { color: var(--green); } .la-jobs .bad .st { color: #f2b8ba; } .la-jobs .busy .st { color: var(--amber); }
   .lib-log summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; padding: 0 16px; }
   .lib-log td.why { color: var(--ink-3); }
 
@@ -418,6 +432,7 @@
     .lr .seg button { min-height: 44px; } .lr .btn.sm { min-height: 44px; }
     .lib-list { height: 60vh; }
     .lib-bar { padding: 12px; } .btn.step { min-height: 44px; }
+    .la-src { grid-template-columns: 1fr 1fr; } .lib-add { padding: 12px; }
     body { padding-bottom: 84px; }
     .dock { display: grid; grid-template-columns: 1fr; position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: rgba(6,6,6,0.96); border-top: 1px solid var(--line-2); z-index: 30; }
     .dock .stop { min-height: 52px; }
@@ -655,8 +670,25 @@
       </div>
       <span class="spacer"></span>
       <div class="seg lib-f" role="group" aria-label="Show"><button data-libf="all" class="on" aria-pressed="true">All</button><button data-libf="in" aria-pressed="false">In rotation</button><button data-libf="out" aria-pressed="false">Out</button></div>
+      <button class="btn" id="lib-addbtn" aria-expanded="false" aria-controls="lib-add">Add loops</button>
       <button class="btn" id="lib-undo" disabled>Undo</button>
     </div>
+    <form class="lib-add" id="lib-add" hidden>
+      <div class="la-row">
+        <label class="la-f"><span class="label">Loop files</span><input type="file" id="la-files" multiple accept=".mp4,.mov,.m4v,.webm,.mkv,video/mp4,video/quicktime"></label>
+        <div class="la-f"><span class="label" id="la-src-l">From</span><div class="seg la-src" role="group" aria-labelledby="la-src-l"><button type="button" data-src="director" class="on" aria-pressed="true">Director's own</button><button type="button" data-src="envato" aria-pressed="false">Envato</button><button type="button" data-src="pexels" aria-pressed="false">Pexels</button><button type="button" data-src="other" aria-pressed="false">Other</button></div></div>
+      </div>
+      <div class="la-row">
+        <label class="la-f" id="la-creator-w" hidden><span class="label">Creator (real author)</span><input id="la-creator" maxlength="80" autocomplete="off"></label>
+        <label class="la-f" id="la-lic-w" hidden><span class="label">Licence code</span><input id="la-lic" maxlength="80" autocomplete="off"></label>
+        <label class="la-f" id="la-url-w" hidden><span class="label">Source page</span><input id="la-url" type="url" maxlength="300" placeholder="https://" autocomplete="off"></label>
+        <label class="la-f"><span class="label">Rights end</span><input type="date" id="la-exp"></label>
+        <label class="la-f"><span class="label">Tags (optional)</span><input id="la-tags" maxlength="200" placeholder="city, night sky" autocomplete="off"></label>
+      </div>
+      <p class="hint">Files go only to the show server. Each is converted, checked for duplicates and measured for flashes (under 3 a second), then waits under Review below: nothing plays until someone approves it. Checking runs at low priority and never slows the programme.</p>
+      <div class="la-act"><button class="btn primary" id="la-go" type="submit">Upload and check</button><button class="btn" type="button" id="la-close">Close</button></div>
+      <ol class="la-jobs" id="la-jobs" aria-live="polite"></ol>
+    </form>
     <div class="lib-err" id="lib-err" role="alert" hidden></div>
     <div class="lib-cols" aria-hidden="true"><span></span><span>Clip · source</span><span>Flash</span><span id="lib-air-h">On air</span><span>Rotation</span><span>How often</span><span></span></div>
     <div class="lib-list" id="lib-list" role="list" aria-label="Loops in the library"></div>
@@ -692,7 +724,7 @@ const OPS = { set_transition: 'Transition', trim: 'Level trim', take_source: 'Ta
   dump_delay: 'Dump', set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name',
   visual_mode: 'Visuals mode', visual_collection: 'Collection', visual_hold: 'Hold visuals', visual_release: 'Release visuals',
   visual_skip: 'Skip clip', visual_cue: 'Cue clip', visual_play: 'Clip', visual_block: 'Clip removed',
-  visual_rotation: 'Rotation', visual_weight: 'How often', visual_dwell: 'Each clip', visual_undo: 'Undo' };
+  visual_rotation: 'Rotation', visual_weight: 'How often', visual_dwell: 'Each clip', visual_undo: 'Undo', visual_upload: 'Loop upload' };
 const VMODE = { auto: 'Auto', curated: 'Curated', manual: 'Manual' };
 const ORDER = { live: 0, file: 1, station: 2, safe: 3 };
 const STATION_ORDER = { 'station:starting': 0, 'station:loop': 1, 'station:end': 2 };
@@ -1312,6 +1344,71 @@ for (const b of document.querySelectorAll('[data-libf]')) b.onclick = () => {
   LIBF = b.dataset.libf;
   for (const x of document.querySelectorAll('[data-libf]')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
   if (S) renderLibrary(S.engine, S.engine.output === 'stopped_latched');
+};
+
+// ---- Add loops: upload to the show server, then admission and review
+let LASRC = 'director', LAJOBS = [], LAUP = {}, LAPOLL = null;
+const isoDay = d => d.toISOString().slice(0, 10);
+function laFields() {
+  $('la-creator-w').hidden = LASRC === 'director';
+  $('la-lic-w').hidden = LASRC !== 'envato' && LASRC !== 'other';
+  $('la-url-w').hidden = LASRC === 'director';
+  $('la-lic').required = LASRC === 'envato'; $('la-creator').required = LASRC !== 'director';
+  for (const b of document.querySelectorAll('.la-src button')) { const on = b.dataset.src === LASRC; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+}
+$('lib-addbtn').onclick = () => {
+  const f = $('lib-add'); f.hidden = !f.hidden; $('lib-addbtn').setAttribute('aria-expanded', !f.hidden);
+  if (!f.hidden) { if (!$('la-exp').value) { const d = new Date(); d.setFullYear(d.getFullYear() + 3); $('la-exp').value = isoDay(d); }
+                   $('la-exp').min = isoDay(new Date(Date.now() + 864e5)); laFields(); laPoll(); $('la-files').focus(); }
+};
+$('la-close').onclick = () => { $('lib-add').hidden = true; $('lib-addbtn').setAttribute('aria-expanded', false); $('lib-addbtn').focus(); };
+for (const b of document.querySelectorAll('.la-src button')) b.onclick = () => { LASRC = b.dataset.src; laFields(); };
+function laRender() {
+  const rows = [...Object.values(LAUP), ...LAJOBS.slice().reverse()];
+  const txt = j => j.pct != null ? `uploading ${j.pct}%` : j.state === 'queued' ? 'waiting to be checked' : j.state === 'running' ? (j.step || 'checking') + '…'
+    : j.state === 'review' ? 'ready for review below' + (j.seamless === false ? ' · jump at the loop point' : '') : j.step || j.state;
+  const cls = j => j.pct != null || j.state === 'queued' || j.state === 'running' ? 'busy' : j.state === 'review' ? 'review' : ['refused', 'failed', 'unsafe', 'upload'].includes(j.state) ? 'bad' : '';
+  const html = rows.map(j => `<li class="${cls(j)}"><span class="nm">${esc(j.name)}</span><span class="st">${esc(txt(j))}</span></li>`).join('');
+  if ($('la-jobs').innerHTML !== html) $('la-jobs').innerHTML = html;
+}
+async function laPoll() {
+  try { LAJOBS = (await (await fetch('/visuals/intake', { cache: 'no-store' })).json()).jobs || []; } catch (e) { return; }
+  laRender();
+  const busy = Object.values(LAUP).some(j => j.pct != null) || LAJOBS.some(j => j.state === 'queued' || j.state === 'running');
+  clearTimeout(LAPOLL);
+  if (busy || !$('lib-add').hidden) LAPOLL = setTimeout(laPoll, busy ? 1500 : 6000);
+  if (!busy && LAJOBS.some(j => j.state === 'review')) refreshReview(true);
+}
+function laUpload(file, meta, key) {
+  return new Promise(res => {
+    const x = new XMLHttpRequest(); x.open('POST', '/visuals/intake');
+    x.setRequestHeader('Authorization', 'Bearer ' + C66.token);
+    x.setRequestHeader('X-C66-Name', encodeURIComponent(file.name));
+    x.setRequestHeader('X-C66-Meta', btoa(unescape(encodeURIComponent(JSON.stringify(meta)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+    x.upload.onprogress = e => { if (e.lengthComputable) { LAUP[key].pct = Math.floor(e.loaded / e.total * 100); laRender(); } };
+    x.onload = () => { let b = {}; try { b = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status === 202) delete LAUP[key]; else { LAUP[key] = { name: file.name, state: 'upload', step: 'not uploaded: ' + (b.error || x.status) }; }
+      res(x.status === 202); };
+    x.onerror = () => { LAUP[key] = { name: file.name, state: 'upload', step: 'not uploaded: connection lost' }; res(false); };
+    x.send(file);
+  });
+}
+$('lib-add').onsubmit = async ev => {
+  ev.preventDefault();
+  const files = [...$('la-files').files];
+  if (!files.length) { toast('Choose one or more loop files', true); $('la-files').focus(); return; }
+  if (!$('lib-add').reportValidity()) return;
+  const meta = { source: LASRC, creator: $('la-creator').value, licence: $('la-lic').value, source_url: $('la-url').value,
+                 expires: $('la-exp').value, tags: $('la-tags').value.split(',').map(t => t.trim()).filter(Boolean) };
+  $('la-go').disabled = true;
+  for (const [i, f] of files.entries()) { LAUP['u' + Date.now() + i] = { name: f.name, pct: 0 }; }
+  laRender();
+  const keys = Object.keys(LAUP).slice(-files.length);
+  let sent = 0;
+  for (const [i, f] of files.entries()) { if (await laUpload(f, meta, keys[i])) sent++; laRender(); }
+  $('la-go').disabled = false; $('la-files').value = '';
+  toast(sent === files.length ? `${sent} loop${sent === 1 ? '' : 's'} sent for checking` : `${files.length - sent} not uploaded: see the list`, sent !== files.length);
+  laPoll();
 };
 
 function meter(id, rms, peak) {
