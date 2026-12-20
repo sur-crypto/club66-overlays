@@ -102,6 +102,7 @@
         var at = n.getAttribute('data-next'), out = n.querySelector('.in'); if (!at || !out) return;
         var s = Math.round((new Date(at) - new Date()) / 1000);
         out.textContent = s <= 0 ? '(due now)' : s < 120 ? '(in ' + s + ' s)' : s < 7200 ? '(in ' + Math.round(s / 60) + ' min)'
+          : s >= 172800 ? '(in ' + Math.round(s / 86400) + ' days)' : s >= 86400 ? '(tomorrow)'
           : '(in ' + Math.floor(s / 3600) + ' h ' + String(Math.round((s % 3600) / 60)).padStart(2, '0') + ' min)';
       });
     }

@@ -107,7 +107,7 @@ def pt_times(a, b) -> str:
     """Just the times of a span, as pt_span writes them: "7:00–8:00 PM", "11:30 PM–12:30 AM"."""
     a, b = a.astimezone(PT), b.astimezone(PT)
     t = lambda d, ap: d.strftime("%-I:%M") + (d.strftime(" %p") if ap else "")
-    return f"{t(a, a.strftime('%p') != b.strftime('%p'))}–{t(b, True)}"
+    return f"{t(a, a.strftime('%p') != b.strftime('%p'))}\u2060–\u2060{t(b, True)}".replace(" ", "\u00a0")   # never breaks inside a time
 
 
 def pt_span(a, b) -> str:
@@ -117,7 +117,7 @@ def pt_span(a, b) -> str:
     day = a.strftime("%A %-d %B %Y")
     t = lambda d, ap: d.strftime("%-I:%M") + (d.strftime(" %p") if ap else "")
     same = a.strftime("%p") == b.strftime("%p")
-    return f"{day}, {t(a, not same)}–{t(b, True)} {b.strftime('%Z')}"
+    return f"{day}, " + f"{t(a, not same)}\u2060–\u2060{t(b, True)} {b.strftime('%Z')}".replace(" ", "\u00a0")   # the times stay on one line
 
 
 def fmt_bytes(n: int) -> str:

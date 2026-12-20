@@ -72,3 +72,7 @@ spacing fix (8 captures, same checks, all clean); their screenshots are from tha
 Development batch (Show night, artist and staff structure, privacy): 66 captures. Axe 0; text under 12 px 4 (Event
 Studio's miniature on-air preview); targets under 24 px 0 after the Show night header fix (its 3 captures re-taken);
 focus not shown 0; console errors 0; no sideways scroll or 200% reflow failure; worst layout shift 0.023.
+
+Final for the development batch (after the final review's fixes): 66 captures; axe 0; text under 12 px 6 (Event
+Studio's miniature preview); targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst
+layout shift 0.023. The last 13 captures were re-taken after the time-format fix and merged in; no stale screenshots.

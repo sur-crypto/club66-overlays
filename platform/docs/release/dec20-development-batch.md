@@ -18,6 +18,22 @@ club66.tv."
 Tests: portal 115 pass; engine and tools 250 pass. club66.tv: browser checks with the station and Twitch stubbed
 (`docs/club66tv-dev/shots/`), all passing.
 
+## Final audit (66 captures, `docs/design-audit/report.md`)
+
+| Check | Before the UX work | Final |
+|---|---|---|
+| Axe rules failed (WCAG 2.2 A/AA) | 0 | 0 |
+| Text under 12 px | 2115 elements | 6, all in Event Studio's miniature on-air preview (names shrink to fit, as on air) |
+| Targets under 24 px | 6 | 0 |
+| Focus not shown | 11 | 0 |
+| Console errors | 8 | 0 |
+| Sideways scroll / 200% zoom reflow failures | 1 / 1 | 0 / 0 |
+| Worst layout shift | 0.128 | 0.023 (Master Control on a phone) |
+| Worst largest paint, throttled phone | — | 1.37 s (Master Control on a phone); portal pages 0.40–0.57 s |
+
+The last 13 captures (Show night, artist homes, green rooms, signup detail) were re-taken after the final time-format
+fix; all clean.
+
 ## Independent scores (new reviewer each time; screenshots and code only)
 
 | Review | Artist portal | Staff pages |
@@ -38,7 +54,7 @@ Audit record contradicted the Show night fix (report numbers now from the re-run
 night rows aligned, a large clock and each lane's next change with a countdown; one set of verbs for tests and
 soundchecks; the next-step button says where it goes; Event Studio's preview shrinks long names to fit as the engine
 does; phone strips fade only an edge with more beyond it; the signup deadline says "end of day Pacific"; own-time
-ranges share AM/PM and never break inside a time; the VJ music line names its zone; the green room puts own time first.
+ranges share AM/PM and never break inside a time; the VJ music line names its zone; the green room puts own time first; Pacific time ranges stay on one line; Show night counts down in days when the show is days away.
 club66.tv: one tap to sound, early presses not lost, focus to the warning on SHOW VIDEO, 12 px and 44 px buttons,
 new-tab mark, honest audio-only wording, no autoplay under reduced motion.
 
