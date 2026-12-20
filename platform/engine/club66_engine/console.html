@@ -204,7 +204,12 @@
   .src .pvsel { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; border: 0; cursor: pointer; }
   .src .pvsel:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
   .badge.p { border: 1px solid rgba(70,167,88,0.9); color: #fff; background: rgba(0,0,0,0.55); }
-  .src .line { height: 18px; margin-top: 3px; }   /* one line: health, or a command's progress while there is one */
+  .src .line { height: 18px; margin-top: 3px; }
+  .src .smeter { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; margin-top: 6px; height: 14px; }
+  .src .smeter::before { content: ""; grid-column: 1; grid-row: 1; height: 4px; background: #050505; border: 1px solid var(--line); }
+  .src .smeter i { grid-column: 1; grid-row: 1; height: 4px; width: 0; background: var(--green); transition: width 120ms linear; align-self: center; }
+  .src .smeter i.warm { background: var(--amber); } .src .smeter i.hot { background: var(--red); }
+  .src .smeter .db { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--ink-3); min-width: 6ch; text-align: right; }   /* one line: health, or a command's progress while there is one */
   .src .line .status { margin-top: 0; }
   .src .cmd { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
   .src .cmd:empty { display: none; } .src .cmd:not(:empty) + .status, .src .line:has(.cmd:not(:empty)) .status { display: none; }
@@ -860,7 +865,7 @@ function buildCard(id, s) {
   el.innerHTML = `
     <div class="sstate"><span class="kn"></span><span class="kind">${esc(kindLabel(s))}</span><span class="tag"></span></div>
     <div class="thumb"><img alt=""><div class="none">No picture</div><button class="pvsel" type="button"></button><span class="hov"></span></div>
-    <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="line"><div class="cmd" aria-live="polite"></div><div class="status"><span class="dot"></span><span class="st"></span></div></div>
+    <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="line"><div class="cmd" aria-live="polite"></div><div class="status"><span class="dot"></span><span class="st"></span></div></div>${s.kind === 'live' && s.has_audio !== false ? '<div class="smeter" role="img" aria-label="Input level"><i></i><b class="db"></b></div>' : ''}
       ${s.can_name ? '<label class="artist"><input type="text" maxlength="80" placeholder="Artist name" aria-label="Artist name for ' + esc(s.label) + '"><span class="saved">Saved</span></label>' : ''}</div>
     <div class="actions${safe || (s.kind === 'file' && !s.has_video) ? ' two' : s.has_audio === false ? ' one' : ''}">${safe
       ? '<button class="btn" data-a="cut">Cut to slate</button><button class="btn" data-a="mute">Silence</button>'
@@ -1013,6 +1018,15 @@ function render() {
     const ctext = cm ? cmdText(cm, true) : '';
     if (cl.textContent !== ctext) cl.textContent = ctext;
     cl.className = 'cmd ' + (cm ? cm.state : '');
+    const sm = el.querySelector('.smeter');
+    if (sm) {   // the input's own level, before it is taken: check an artist's sound first (north-star review, 20 Dec)
+      const lv = Array.isArray(s.level_db) && s.level_db.length ? Math.max(...s.level_db) : null;
+      const pct = lv === null ? 0 : Math.max(0, Math.min(100, (lv + 60) / 60 * 100));
+      const bar = sm.querySelector('i'); bar.style.width = pct + '%';
+      bar.className = lv === null ? '' : lv > -3 ? 'hot' : lv > -9 ? 'warm' : '';
+      sm.querySelector('.db').textContent = lv === null ? '—' : lv.toFixed(0) + ' dB';
+      sm.setAttribute('aria-label', 'Input level ' + (lv === null ? 'none' : lv.toFixed(0) + ' dB'));
+    }
     const [cls, text] = health(id, s, e);
     const st = el.querySelector('.status'); st.className = 'status ' + cls; st.querySelector('.st').textContent = text;
     el.querySelector('.thumb .none').style.display = s.thumb ? 'none' : '';
