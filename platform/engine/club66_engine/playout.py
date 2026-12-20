@@ -2751,6 +2751,7 @@ class Worker:
             "look": self._look_status(),
             "signal": self.signal_status(),
             "clean_picture": self.programme.clean,
+            "transition_ms": self.programme.fade_ms,
             "next_set": {**(self._next_info() or {}), "manual": bool(self.next_override), "ready": self.programme.next_ready},
             "event_graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
                          "auto_card_s": self.auto_card_s,
@@ -2797,6 +2798,24 @@ class Worker:
                            "source": oid, "value": None, "accepted": True, "reason": ""})
         log.warning("destination %s switched %s by %s", oid, "on" if on else "off", actor)
         return True, ""
+
+    TRANSITIONS = (0, 600, 1000)     # the operator's choices: cut, or a dip through black of 0.6 s or 1 s
+
+    def set_transition(self, ms: int, actor: str = "console") -> bool:
+        """Cut or dip for ordinary picture changes, chosen in Master Control (north-star review, 20 Dec: ATEM's CUT /
+        AUTO with a rate). It applies from the next change: a fade in progress keeps the timing it started with, and
+        emergency and protective changes always cut (Programme._switch_video). Remembered across restarts; audited."""
+        if ms not in self.TRANSITIONS:
+            return False
+        self.programme.fade_ms = ms
+        if self.state_dir:
+            try:
+                (self.state_dir / "transition-ms").write_text(str(ms))
+            except OSError:
+                pass
+        self.audit.append({"at": time.time(), "op": "set_transition", "origin": "operator", "actor": actor, "source": None,
+                           "value": ms, "accepted": True, "reason": ""})
+        return True
 
     def set_clean(self, on: bool, actor: str = "console") -> None:
         self.programme.clean = bool(on)
@@ -2891,6 +2910,12 @@ class Worker:
         if self.state_dir and (self.state_dir / "clean-picture").exists():
             self.programme.clean = True
             self.programme.apply(self.engine.state)
+        try:   # the operator's transition choice outlives a restart; the start-up setting is only the first default
+            saved = int((self.state_dir / "transition-ms").read_text()) if self.state_dir else None
+            if saved in self.TRANSITIONS:
+                self.programme.fade_ms = saved
+        except (OSError, ValueError):
+            pass
         GLib.idle_add(self._load_artists)
         GLib.idle_add(self._load_package)
         if self.archive is not None and self.state_dir and (self.state_dir / "archive-on").exists():
@@ -3121,6 +3146,19 @@ def _handler(worker: Worker):
                 GLib.idle_add(lambda: (worker.set_clean(on), done.set(), False)[2])
                 done.wait(5)
                 return self._send(200, {"ok": True, "clean_picture": worker.programme.clean})
+            if self.path == "/programme/transition":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    ms = int(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}").get("ms"))
+                except (ValueError, AttributeError, TypeError):
+                    return self._send(400, {"error": "bad json"})
+                done, ok = threading.Event(), []
+                GLib.idle_add(lambda: (ok.append(worker.set_transition(ms)), done.set(), False)[2])
+                done.wait(5)
+                if not (ok and ok[0]):
+                    return self._send(400, {"error": f"transition must be one of {list(worker.TRANSITIONS)} ms"})
+                return self._send(200, {"ok": True, "transition_ms": worker.programme.fade_ms})
             if self.path in ("/graphics/style", "/graphics/next", "/graphics/peak"):
                 # On-air look, red for the last N sets, or the operator's own "Next set" name (empty = follow the
                 # running order). Audited.

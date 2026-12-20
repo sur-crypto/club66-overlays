@@ -79,6 +79,8 @@
   .screen.pv { border-color: rgba(70,167,88,0.75); }
   .screen .tag.pvtag { background: rgba(0,0,0,0.85); color: var(--ink); border: 1px solid rgba(70,167,88,0.9); }
   .pv-bar { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+  .trans { display: flex; gap: 6px; align-items: center; } .trans .label { margin-right: 6px; }
+  .trans .btn[aria-pressed="true"] { background: var(--ink); color: #000; border-color: var(--ink); }
   .pv-name { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .btn.take { min-height: 44px; min-width: 120px; background: var(--ink); color: #000; border-color: var(--ink); font-size: 13px; letter-spacing: var(--track); }
   .btn.take:disabled { background: transparent; color: var(--ink-3); border-color: var(--line-2); }
@@ -404,6 +406,10 @@
           <div class="pv-name"><span class="label">Next</span> <span id="pv-name">Nothing in preview</span></div>
           <button class="btn take" id="btn-take" disabled title="Put the preview on programme (key T)">Take</button>
         </div>
+        <!-- Transition for ordinary picture changes, as on an ATEM (CUT / AUTO with a rate). Emergency and protective
+             changes always cut, whatever is chosen here. North-star review, 20 Dec. -->
+        <div class="trans" role="group" aria-label="Transition"><span class="label">Transition</span>
+          <button class="btn sm" data-tr="0" aria-pressed="false">Cut</button><button class="btn sm" data-tr="600" aria-pressed="false">Dip 0.6 s</button><button class="btn sm" data-tr="1000" aria-pressed="false">Dip 1 s</button></div>
       </div>
       <div class="screen" id="screen">
         <img id="pgm" alt="Programme output">
@@ -605,7 +611,7 @@ const C66 = __C66_BOOT__;
 const $ = (id) => document.getElementById(id);
 let S = null, lastOk = 0, cards = {};
 
-const OPS = { trim: 'Level trim', take_source: 'Take', take_preview: 'Take', preview_source: 'Preview', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
+const OPS = { set_transition: 'Transition', trim: 'Level trim', take_source: 'Take', take_preview: 'Take', preview_source: 'Preview', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
   kill_source: 'Kill', reauthorize_source: 'Allow again', stop_all_output: 'Stop all output', resume: 'Resume',
   dump_delay: 'Dump', set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name',
   visual_mode: 'Visuals mode', visual_collection: 'Collection', visual_hold: 'Hold visuals', visual_release: 'Release visuals',
@@ -1178,7 +1184,20 @@ function renderClock() {
   if (any) { const ph = document.createElement('div'); ph.className = 'ph'; ph.style.left = at(pc(now)); ph.setAttribute('aria-hidden', 'true'); lanes.appendChild(ph); }
 }
 
+function renderTransition() {
+  const ms = S && S.transition_ms;
+  for (const b of document.querySelectorAll('[data-tr]')) b.setAttribute('aria-pressed', String(Number(b.dataset.tr) === ms));
+}
+for (const b of document.querySelectorAll('[data-tr]')) b.onclick = async () => {
+  try {
+    const r = await fetch('/programme/transition', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ ms: Number(b.dataset.tr) }) });
+    const v = await r.json();
+    if (!r.ok) throw Error(v.error || 'Refused');
+    toast(v.transition_ms ? `Transition: dip through black, ${v.transition_ms / 1000} s` : 'Transition: cut'); refresh();
+  } catch (e) { toast(e.message === 'Failed to fetch' ? 'Engine not responding' : e.message, true); }
+};
 function renderClean() {
+  renderTransition();
   const on = !!S.clean_picture, b = $('clean-btn');
   b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'Clean picture: ON (nothing overlaid)' : 'Clean picture: off';
 }
@@ -1302,6 +1321,7 @@ async function logLoop() {
       const t = new Date(x.at * 1000).toLocaleTimeString([], { hour12: false });
       const raw = x.source && S && S.sources[x.source] ? S.sources[x.source].label : x.source;
       const target = x.op.startsWith('visual') ? (x.op === 'visual_mode' ? VMODE[x.value] || x.value : x.value ? clipName(x.value) : '') :
+        x.op === 'set_transition' ? (x.value ? `dip ${x.value / 1000} s` : 'cut') :
         x.op === 'set_artist' ? `${raw} = ${x.value || '(cleared)'}` : x.source ? label(x.source) : x.op.startsWith('graphic') ? (x.value ? gname(x.value) : 'all') : (x.value || '');
       const who = x.origin === 'supervisor' ? (x.why || 'automatic') : x.origin === 'operator' ? x.actor : x.origin;
       return `<tr><td class="t">${t}</td><td>${OPS[x.op] || x.op}${target ? ' · ' + esc(target) : ''}</td><td>${esc(who)}${x.reason && !x.accepted ? '' : ''}</td>
