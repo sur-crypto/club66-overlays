@@ -23,6 +23,7 @@
   .tnum, time, .when .v, dl.kv dd, .local { font-variant-numeric:tabular-nums; }
   .wrap { max-width:560px; margin:0 auto; padding:28px 22px 64px; }
   .wrap.wide { max-width:1180px; }
+  @media (min-width:1700px) { .wrap.wide { max-width:1560px; } }   /* wide control rooms: use the width (staff UX review, 20 Dec) */
   header.top { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:40px; }
   header.top img { height:38px; opacity:.92; }
   header.top nav { display:flex; gap:14px; align-items:center; }
@@ -127,6 +128,11 @@
   header.top img { height:25px; width:25px; filter:brightness(0) invert(1); opacity:1; }
   header.top nav a.label { font-size:12px; letter-spacing:var(--track-caps); color:var(--text-dim); text-decoration:none; }
   header.top nav a.label:hover { color:var(--text-main); text-decoration:underline; }
+  /* Sign out: a plain link like its neighbour, not the heaviest thing in the header (artist UX review, 20 Dec). */
+  header.top nav .signout { background:none; border:0; font:inherit; font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase;
+                            color:var(--text-dim); min-height:44px; padding:0 4px; cursor:pointer; }
+  header.top nav .signout:hover { color:var(--text-main); text-decoration:underline; text-underline-offset:4px; }
+  header.top nav a[aria-current] { color:var(--text-main); text-decoration:underline; text-underline-offset:4px; }
   .label { font-size:12px; font-weight:400; letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--text-date); }     /* nav-header [a11y] 9px */
   h1 { font-size:22px; font-weight:400; letter-spacing:.04em; text-transform:uppercase; line-height:1.2; margin:8px 0 14px; color:var(--text-main); }   /* [a11y] 13px */
   h2 { font-size:12px; font-weight:400; letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--text-dim); margin:40px 0 12px; }   /* [a11y] 9px */
@@ -326,9 +332,10 @@ document.addEventListener('DOMContentLoaded', function () {
     <a href="/" aria-label="CLUB66"><img src="/logo.png" alt="Club66"></a>
     <nav>
       {% if viewer %}
-        <a class="label" href="{{ '/staff' if viewer.kind == 'staff' else '/me' }}">{{ 'Staff' if viewer.kind == 'staff' else 'Your page' }}</a>
-        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm ghost" type="submit">Sign out</button></form>
-      {% else %}
+        {% set home = '/staff/today' if viewer.kind == 'staff' else '/me' %}
+        <a class="label" href="{{ home }}"{% if path == home %} aria-current="page"{% endif %}>{{ 'Staff' if viewer.kind == 'staff' else 'Your page' }}</a>
+        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="label signout" type="submit">Sign out</button></form>
+      {% elif path != '/login' %}
         <a class="label" href="/login">Sign in</a>
       {% endif %}
     </nav>

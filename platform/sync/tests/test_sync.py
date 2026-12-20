@@ -1775,7 +1775,7 @@ def test_permanent_registration_calendar(env):
                       "VALUES (%s, %s, now() + %s * interval '1 day', now() + %s * interval '1 day', %s, %s, %s)",
                       (slug, title, days, deadline_days, state, state == "open", fmts))
     page = client.get("/join").text
-    lst = page.split('aria-label="Sessions open for registration"')[1].split("</ul>")[0]
+    lst = page.split('aria-label="Sessions open for signup"')[1].split("</ul>")[0]
     assert all(t in lst for t in ("TWO YEARS", "JANUARY", "FEBRUARY")) and lst.index("TWO YEARS") < lst.index("JANUARY") < lst.index("FEBRUARY")
     assert not any(t in page for t in ("MARCH", "APRIL", "MAY", "DEADLINE PASSED"))       # unpublished, closed, withdrawn, past deadline
     assert 'data-utc=' in lst and "(Pacific)" in lst and 'href="/join/2027-01-22"' in lst
@@ -1812,7 +1812,7 @@ def test_future_invitation_list_is_its_own_consent(env):
     client, outbox, pg = env
     rows(pg, "UPDATE event SET registration_state = 'closed', registration_open = false RETURNING 1")
     page = client.get("/join").text
-    assert "No sessions are open for registration right now" in page
+    assert "No sessions are open for signup right now" in page
     tok = csrf(client, "/join")
     client.post("/join/interest", data={"csrf": tok, "email": "new@example.com"})                 # no consent tick: nothing
     assert not rows(pg, "SELECT id FROM invite_interest")
@@ -1830,7 +1830,7 @@ def test_future_invitation_list_is_its_own_consent(env):
     s = _staff_client(client.app, outbox, STAFF)
     for _ in range(2):
         s.post("/staff/events/2027-01-22/invite-interested", data={"csrf": csrf(s, "/staff/events/2027-01-22")})
-    inv = mails(outbox, "new@example.com", "Registration open: JANUARY")
+    inv = mails(outbox, "new@example.com", "Signup open: JANUARY")
     assert len(inv) == 1 and "Stop these emails" in inv[0]["text"]
 
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Play on CLUB66 · sessions open for registration{% endblock %}
+{% block title %}Play on CLUB66 · sessions open for signup{% endblock %}
 {% block head %}
 <style>
   .sess { list-style:none; margin:24px 0 0; padding:0; border-top:1px solid var(--line-2); }
@@ -22,13 +22,13 @@
 {% block body %}
 <span class="label">CLUB66 · music and moving image</span>
 <h1>Play on CLUB66</h1>
-<p>CLUB66 is an online station for music and moving image. These are the sessions open for registration now.
-Registering is not a booking: we confirm slots by email, and you can change or withdraw your registration any time.</p>
+<p>CLUB66 is an online station for music and moving image. These are the sessions open for signup now.
+Signing up is not a booking: we confirm slots by email, and you can change or withdraw your signup any time.</p>
 {% if viewer and viewer.kind == 'artist' %}<p class="small">Signed in as {{ viewer.email }}: your details are filled in from your profile when you apply. <a href="/me">Your page</a></p>
 {% elif not viewer %}<p class="small">Played with us before? <a href="/login">Sign in</a> and your details fill themselves in.</p>{% endif %}
 
 {% if evs %}
-<ul class="sess" aria-label="Sessions open for registration">
+<ul class="sess" aria-label="Sessions open for signup">
   {% for e in evs %}
   <li>
     <div class="date"><span class="day">{{ e.starts_at | pt_dom }}</span><span class="mon">{{ e.starts_at | pt_mon }}</span></div>
@@ -36,7 +36,7 @@ Registering is not a booking: we confirm slots by email, and you can change or w
     {% if e.subtitle %}<p class="sub">{{ e.subtitle }}</p>{% endif %}
     <dl>
       <dt>When</dt><dd>{{ e.starts_at | pt }}<span class="local" data-utc="{{ e.starts_at | iso }}"></span></dd>
-      <dt>Register by</dt><dd>{{ e.reply_by | day_pt }} <span class="small">(Pacific)</span></dd>
+      <dt>Sign up by</dt><dd>{{ e.reply_by | day_pt }} <span class="small">(Pacific)</span></dd>
       {% if e.recordings_due %}<dt>Files due</dt><dd>{{ e.recordings_due | day_pt }} <span class="small">(for recorded sets)</span></dd>{% endif %}
       <dt>Sets</dt><dd>{{ e.default_set_minutes }} minutes, longer if there's room</dd>
       {% for group, items in offered[e.id].items() if items %}<dt>{{ group }}</dt>{% set t = items | join(', ') %}<dd class="fm">{{ t[:1] | upper }}{{ t[1:] }}</dd>{% endfor %}
@@ -52,7 +52,7 @@ Registering is not a booking: we confirm slots by email, and you can change or w
 </ul>
 {% else %}
 <div class="empty" role="status">
-  <p><b>No sessions are open for registration right now.</b></p>
+  <p>No sessions are open for signup right now.</p>
   <p class="small">CLUB66 usually broadcasts on the second-to-last Friday of the month, 7 PM Pacific. Registration opens a few weeks before each session.</p>
 </div>
 {% endif %}

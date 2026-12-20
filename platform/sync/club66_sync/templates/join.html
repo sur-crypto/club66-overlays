@@ -11,7 +11,7 @@
 {% endblock %}
 {% block title %}{{ "Error: " if errors }}{{ ev.title }} · CLUB66 signup{% endblock %}
 {% block body %}
-<p class="links small"><a href="/join">← All sessions open for registration</a></p>
+<p class="links small"><a href="/join">← All sessions open for signup</a></p>
 {% if ev.slug == '2026-12-18' and not ev.description %}
 <span class="label">Online anniversary session</span>
 <h1>{{ ev.title }}</h1>
@@ -25,7 +25,7 @@
 <div class="when">
   <div><span class="label">When</span><span class="v">{{ ev.starts_at | pt }}<span class="local" data-utc="{{ ev.starts_at | iso }}"></span></span></div>
   <div><span class="label">Sign up by</span><span class="v">{{ ev.reply_by | day_pt }}</span></div>
-  {% if ev.recordings_due %}<div><span class="label">Recordings due</span><span class="v">{{ ev.recordings_due | day_pt }}</span></div>{% endif %}
+  {% if ev.recordings_due %}<div><span class="label">Files due</span><span class="v">{{ ev.recordings_due | day_pt }}</span></div>{% endif %}
   <div><span class="label">Set length</span><span class="v">{{ ev.default_set_minutes }} minutes, longer if there's room</span></div>
 </div>
 
@@ -76,10 +76,10 @@
   </div>
 
   <div class="field">
-    <label class="l" for="city">City</label>
+    <label class="l" for="city">City <span class="small">(optional)</span></label>
     <input id="city" name="city" type="text" maxlength="80" autocomplete="address-level2"
            value="{{ f.city or (p.city if p else '') }}">
-    <div class="hint">So we can show times in your time zone.</div>
+    <div class="hint">Where you're based. Times are shown in your own time zone either way.</div>
     {% if errors.city %}<div class="err" id="err-city">{{ errors.city }}</div>{% endif %}
   </div>
 
@@ -120,17 +120,19 @@
   <div class="field">
     <label class="l" for="genres">Genre or style <span class="small">(optional)</span></label>
     {% set curg = f.genres if f.genres is defined and f.genres else ((p.genres | join(', ')) if p else '') %}
-    <input id="genres" name="genres" type="text" maxlength="400" placeholder="e.g. deep house, ambient"
+    <input id="genres" name="genres" type="text" maxlength="400" placeholder="e.g. deep house, ambient" data-vj-placeholder="e.g. generative, film grain, monochrome"
            value="{{ curg }}">
     <div class="hint">Anything goes. It helps us match music and visuals; it never limits who plays.</div>
     {% if errors.genres %}<div class="err" id="err-genres">{{ errors.genres }}</div>{% endif %}
   </div>
 
-  <div class="field" data-role="music">
+  {# Only formats without their own picture are asked about visuals; "I'll send my own visuals" had nowhere to send
+     them, so it is offered only to a signup that already chose it (artist UX review, 20 Dec). #}
+  <div class="field" data-role="music" data-formats="live_av_set live_audio_set prerecorded_mix original_productions">
     <label class="l">Visuals</label>
     {% set curv = f.visuals or (p.visuals if p else 'club66') %}
     <div class="choices">
-      {% for key, text in visuals.items() %}
+      {% for key, text in visuals.items() if key != 'own_visuals' or curv == key %}
       <label class="choice"><input type="radio" name="visuals" value="{{ key }}" {% if curv == key %}checked{% endif %}><span>{{ text }}</span></label>
       {% endfor %}
     </div>
@@ -160,7 +162,7 @@
     {% if errors.requested_minutes %}<div class="err" id="err-requested_minutes">{{ errors.requested_minutes }}</div>{% endif %}
   </div>
 
-  <div class="field">
+  <div class="field" data-role="music">
     <label class="l" for="social_link">Link <span class="small">(optional)</span></label>
     <input id="social_link" name="social_link" type="url" maxlength="200" placeholder="https://"
            value="{{ f.social_link or (p.social_link if p else '') }}">
@@ -194,7 +196,19 @@
     document.querySelectorAll('[data-role]').forEach(function (el) { el.hidden = el.getAttribute('data-role') !== r; });
     var f = document.querySelector('input[name=format]:checked');
     if (f && f.closest('[data-role]').getAttribute('data-role') !== r) f.checked = false;
+    var g = document.getElementById('genres');
+    if (g) { g.dataset.musicPlaceholder = g.dataset.musicPlaceholder || g.placeholder; g.placeholder = r === 'visual' ? g.dataset.vjPlaceholder : g.dataset.musicPlaceholder; }
+    formats();
   }
+  // Fields that apply to some formats only (data-formats): shown once one of those formats is chosen.
+  function formats() {
+    var f = document.querySelector('input[name=format]:checked');
+    document.querySelectorAll('[data-formats]').forEach(function (el) {
+      if (el.hidden && el.getAttribute('data-role') && el.getAttribute('data-role') !== ((document.querySelector('input[name=role]:checked') || {}).value || 'music')) return;
+      el.hidden = !!(f && el.getAttribute('data-formats').split(' ').indexOf(f.value) < 0);
+    });
+  }
+  document.querySelectorAll('input[name=format]').forEach(function (r) { r.addEventListener('change', formats); });
   document.querySelectorAll('input[name=role]').forEach(function (r) { r.addEventListener('change', role); });
   role();
 })();

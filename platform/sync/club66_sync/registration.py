@@ -96,7 +96,7 @@ h1{{font-weight:300;letter-spacing:.1em;text-transform:uppercase;font-size:24px}
 button{{min-height:48px;padding:0 20px;background:#e9e4da;color:#0a0a0a;border:0;font:inherit;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}}
 a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}</style></head>
 <body><p style="letter-spacing:.3em;font-size:12px">CLUB66</p><h1>{title}</h1>{body}{form}
-<p><a href="/join">Sessions open for registration</a></p></body></html>""", status)
+<p><a href="/join">Sessions open for signup</a></p></body></html>""", status)
 
     @app.get("/join/interest/{purpose}/{iid}/{tok}")
     def interest_link(purpose: str, iid: str, tok: str):
@@ -172,8 +172,8 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
                     c.execute("INSERT INTO invite_interest_sent (interest_id, event_id, sent_by) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
                               (p["id"], ev["id"], v["email"]))
                     if h.notify(c, f"interest-invite:{p['id']}:{ev['id']}", "interest_invite", p["email"],
-                                f"Registration open: {ev['title']}", f"{ev['title']} is open for registration",
-                                [f"{ev['title']}: {h.fmt_pt(ev['starts_at'])}. Register by {h.fmt_day_pt(ev['reply_by'])} (Pacific).",
+                                f"Signup open: {ev['title']}", f"{ev['title']} is open for signup",
+                                [f"{ev['title']}: {h.fmt_pt(ev['starts_at'])}. Sign up by {h.fmt_day_pt(ev['reply_by'])} (Pacific).",
                                  "Registering is not a booking: we confirm slots by email.",
                                  f"You're getting this because you asked to hear about future CLUB66 sessions. Stop these emails: {link(p['id'], 'unsubscribe')}"],
                                 ("See the session and register", f"{h.base_url}/join"),

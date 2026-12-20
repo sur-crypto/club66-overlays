@@ -23,7 +23,10 @@ for (const r of routes) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
-    page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 160)); });
+    // An error page's own status (the 400 or 404 it is meant to return) is not a console error (UX review, 20 Dec).
+    page.on('console', m => { if (m.type() !== 'error') return;
+      if (/^Failed to load resource/.test(m.text()) && (m.location() || {}).url === r.url) return;
+      errors.push('console: ' + m.text().slice(0, 160)); });
     let status = 0;
     try {
       const resp = await page.goto(r.url, { waitUntil: r.live ? 'load' : 'networkidle', timeout: 20000 });

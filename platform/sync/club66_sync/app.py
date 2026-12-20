@@ -487,6 +487,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     errors["rights_ok"] = "We can only show imagery you made or are cleared to use."
             else:
                 form.update(reel_link="", visual_tools="", rights_ok=False)
+                if form["format"] == "cleared_av_performance":
+                    form.update(visuals="club66", vj_name="", vj_email="")      # it has its own picture: no visuals question
             tags = parse_genres(form["genres"])
             if len(tags) > MAX_GENRES or any(len(t) > 40 for t in tags):
                 errors["genres"] = f"Up to {MAX_GENRES} short tags, separated by commas."
@@ -1633,7 +1635,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         else:
             title, lines = "Something went wrong", ["Please try again in a moment."]
         return render(request, "message.html", exc.status_code, title=title, lines=lines,
-                      links=[("/me", "Your page"), ("https://club66.tv", "CLUB66.TV")])
+                      links=[("/join", "Sessions open for signup"), ("/me", "Your page"), ("https://club66.tv", "CLUB66.TV")])
 
     return app
 
