@@ -66,12 +66,12 @@
     <a href="?show={{ show }}&amp;who={{ k }}{% if ev %}&amp;event={{ ev.slug }}{% endif %}"{% if who == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
   </div>
   <label class="sr" for="f-ev">Show</label>
-  <select id="f-ev" name="event" onchange="this.form.submit()">
+  <select id="f-ev" name="event">
     <option value="">All shows</option>
     {% for e in evs %}<option value="{{ e.slug }}"{{ ' selected' if ev and ev.slug == e.slug }}>{{ e.title }} · {{ e.starts_at | day_pt }}</option>{% endfor %}
   </select>
   <input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="who" value="{{ who }}">
-  <noscript><button class="btn sm ghost" type="submit">Apply</button></noscript>
+  <button class="btn sm ghost" type="submit">Apply</button>{# a button, not on change (WCAG 3.2.2) #}
 </form>
 {% if ev %}
 <form method="post" action="/staff/events/{{ ev.slug }}/milestones" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
@@ -146,14 +146,14 @@
   (function () {
     var KEY = 'c66-tasks-y';
     try { var y = sessionStorage.getItem(KEY); if (y !== null) { sessionStorage.removeItem(KEY); window.scrollTo(0, +y); } } catch (e) {}
-    var going = false;                         // one save per page: Enter then leaving the field must not send twice
-    function send(form) { if (going) return; going = true; try { sessionStorage.setItem(KEY, String(window.scrollY)); } catch (e) {} form.submit(); }
-    document.querySelectorAll('form.auto select').forEach(function (el) { el.addEventListener('change', function () { send(el.form); }); });
+    // Saved in place beside the field (round-3 review: a reload lost focus, WCAG 3.2.2).
+    document.querySelectorAll('form.auto select').forEach(function (el) { el.addEventListener('change', function () { c66Save(el.form, el); }); });
     document.querySelectorAll('form.auto input[type=date]').forEach(function (el) {
       var was = el.value;
       var ok = function () { return el.value === '' || (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && +el.value.slice(0, 4) >= 2000); };
-      el.addEventListener('blur', function () { if (el.value !== was && ok()) send(el.form); });
-      el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (el.value !== was && ok()) send(el.form); } });
+      var go = function () { if (el.value !== was && ok()) { was = el.value; c66Save(el.form, el.nextElementSibling && el.nextElementSibling.classList.contains('date-echo') ? el.nextElementSibling : el, 0); } };
+      el.addEventListener('blur', go);
+      el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
     });
   })();
   document.querySelectorAll('.tedit').forEach(function (b) {

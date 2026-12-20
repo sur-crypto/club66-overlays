@@ -28,6 +28,7 @@
   .sf label { display:flex; flex-direction:column; font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); gap:4px; }
   .sf label input, .sf label select { font-size:14px; letter-spacing:0; text-transform:none; }
   .sf .row, .sf p { grid-column:1 / -1; } .sf .row { display:flex; gap:8px; }
+  .gone { color:var(--amber); font-style:normal; }
 </style>
 {% endblock %}
 {% block body %}
@@ -86,7 +87,7 @@
       {% set on = timeline and timeline[lane] and timeline[lane].current and timeline[lane].current.id == s.id | string %}
       <a href="#slot-{{ s.id }}" class="blk{{ ' on' if on }}" style="left:{{ (s.starts_at.timestamp() - t0) / w * 100 }}%;width:{{ (s.ends_at.timestamp() - s.starts_at.timestamp()) / w * 100 }}%"
          title="{{ s.title or s.stage_name or (s.source | source_label) }} · {{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}">
-        <b>{{ s.title or s.stage_name or (s.source | source_label) }}</b><span>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}{{ ' · ON AIR' if on }}</span></a>
+        <b>{{ s.title or s.stage_name or (s.source | source_label) }}</b><span>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}{{ ' · ON AIR' if on }}{% if s.registration_id and s.registration_status != 'confirmed' %}<em class="gone"> · {{ s.registration_status | replace('_', ' ') }}</em>{% endif %}</span></a>
     {% endfor %}
   </div>
   {% endfor %}
@@ -117,7 +118,7 @@
   {% endif %}
   {% for s in slots if s.lane == lane %}
   <details class="card slot" id="slot-{{ s.id }}">
-    <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }} <span class="small" title="{{ s.source }}">{{ s.source | source_label }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
+    <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }}{% if s.registration_id and s.registration_status != 'confirmed' %} <span class="gone">{{ s.registration_status | replace('_', ' ') }}: remove or replace this slot</span>{% endif %} <span class="small" title="{{ s.source }}">{{ s.source | source_label }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
     {% if s.actual_start or s.actual_end or s.starts_at <= now %}<p class="small">Started / completed slot: locked for routine editing.</p>{% else %}{{ slot_form(s, lane) }}{% endif %}
   </details>
   {% else %}<p class="small">No {{ 'music' if lane == 'music' else 'visual' }} slots yet.{% if lane == 'visual' %} Gaps use the music artist's camera, or CLUB66's automatic visuals.{% endif %}</p>{% endfor %}

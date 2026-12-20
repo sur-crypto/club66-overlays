@@ -644,7 +644,8 @@ def add_programme_routes(app, h) -> None:
         with h.db() as c:
             evs = c.execute("SELECT * FROM event ORDER BY starts_at DESC").fetchall()
             ev = next((e for e in evs if e["slug"] == event), evs[0] if evs else None)
-            slots = c.execute("SELECT s.*, r.stage_name FROM programme_slot s LEFT JOIN event_registration r ON r.id = s.registration_id "
+            slots = c.execute("SELECT s.*, r.stage_name, r.status AS registration_status FROM programme_slot s "
+                              "LEFT JOIN event_registration r ON r.id = s.registration_id "
                               "WHERE s.event_id = %s AND s.status = 'planned' ORDER BY s.starts_at", (ev["id"],)).fetchall() if ev else []
             people = c.execute("SELECT id, stage_name, format, visuals, ingest_input FROM event_registration WHERE event_id = %s "
                                "AND status IN ('confirmed', 'registered') ORDER BY stage_name", (ev["id"],)).fetchall() if ev else []

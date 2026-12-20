@@ -8,7 +8,7 @@
   .gr .ok { color:var(--green); } .gr .warn { color:var(--amber); } .gr .bad { color:var(--red); }
   .mcap { margin:0 0 4px; }
   .gr-who { color:var(--text-main); margin:0; } .gr-when { margin:4px 0 0; }
-  .gr-closed { color:var(--text-main); font-size:15px; margin:14px 0 0; } .gr-closed .local:not(:empty) { display:block; margin-top:2px; }
+  .gr-closed { color:var(--text-main); font-size:15px; margin:14px 0 0; } .gr-closed p { margin:0 0 6px; }
   .meter { height:8px; background:#111; border:1px solid var(--line); margin:4px 0 6px; position:relative; overflow:hidden; }
   /* The meter shows -60 to 0 dB; amber from -6, red above the soundcheck's ceiling (-1 dB: 98.3%), the same numbers the
      soundcheck passes (re-score after round 2: the meter said "too hot" from -3 while the soundcheck passed to -1). */
@@ -41,11 +41,19 @@
   <div class="cue-text"></div>
   <button class="btn" id="ack" hidden>Got it</button>
 </div>
+{# Cues are read aloud and shown in the tab's title, so an artist busy in OBS sees "Standby" (round-3 review: cues were
+   silent). No sound: musicians often capture desktop audio in OBS, and a tone would go out on air. #}
+<p class="vh" id="cue-say" role="alert"></p>
 
 {# Before the window opens the page leads with when it opens and what to do; the status panel, all "waiting", comes
    back the moment the window opens or they connect (re-score 4, 20 Dec). #}
 {% set closed = server and not (live.window or live.connected) %}
-{% if server %}<p class="gr-closed" id="gr-closed"{% if not closed %} hidden{% endif %}>Your connection {{ ('opens ' ~ (opens | pt)) if opens else 'is not open yet' }}. Until then: set up OBS and run a connection test below.{% if opens %}<span class="local" data-utc="{{ opens | iso }}"></span>{% endif %}</p>{% endif %}
+{# Own time first, as every other time on the page (round-3 review: this line led with Pacific). #}
+{% if server %}<div class="gr-closed" id="gr-closed"{% if not closed %} hidden{% endif %}>
+  {% if opens %}<p class="lead-local"><span class="pt">Your connection opens {{ opens | pt }}</span><span class="local" data-utc="{{ opens | iso }}"></span></p>
+  {% else %}<p>Your connection is not open yet.</p>{% endif %}
+  <p>Until then: set up OBS and run a connection test below.</p>
+</div>{% endif %}
 <div class="card gr" id="grcard"{% if closed %} hidden{% endif %}>
   <div class="row"><span class="label">Connection</span><span class="v" id="conn">—</span></div>
   <div class="row"><span class="label">Picture</span><span class="v" id="pic">—</span></div>
@@ -142,6 +150,7 @@
     await fetch(`/me/registrations/${RID}/live/ack`, { method: 'POST', body: f }); poll();
   };
   let last = '';
+  const baseTitle = document.title;
   async function poll() {
     let s; try { s = await (await fetch(`/me/registrations/${RID}/live/status`, { cache: 'no-store' })).json(); } catch (e) { return; }
     show(s);
@@ -174,9 +183,13 @@
     if (s.cue) {
       cue.hidden = false; cue.className = 'cue' + (s.cue.name === 'on_air' || s.on_air ? ' air' : '');
       cue.querySelector('.cue-text').textContent = s.cue.text; $('ack').hidden = !s.cue.needs_ack;
-      if (s.cue.at !== last && 'vibrate' in navigator) navigator.vibrate(200);
+      if (s.cue.at !== last) {
+        $('cue-say').textContent = s.cue.text;                                       // read aloud once per cue
+        if ('vibrate' in navigator) navigator.vibrate(200);
+      }
       last = s.cue.at;
-    } else cue.hidden = true;
+      document.title = '● ' + s.cue.text + ' · ' + baseTitle;
+    } else { cue.hidden = true; document.title = baseTitle; }
   }
   show({{ live | tojson }});        // first paint already shows real status: nothing jumps when the first poll lands
   setInterval(poll, 1500);

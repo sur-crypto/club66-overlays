@@ -145,6 +145,7 @@
   /* Tiles: short choices side by side instead of a stack of boxes with radio circles (Director, 20 Dec: the signup
      was "so exhaustive" on a phone). The radio stays a real radio, laid invisibly over its whole tile: it takes the
      click, arrow keys and focus ring, and draws the chosen outline itself; the text sits beneath it. */
+  .saved-note { margin-left:8px; font-size:12px; color:var(--green); } .saved-note.bad { color:var(--amber); }
   .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }   /* read aloud, not shown */
   .tiles { display:grid; grid-template-columns:repeat(var(--cols, 2), minmax(0, 1fr)); gap:8px; border:0; padding:0; margin:0; }
   .tiles.t3 { --cols:3; } .tiles.t5 { --cols:5; }
@@ -534,6 +535,24 @@ document.addEventListener('DOMContentLoaded', function () {
   if (window.c66Watch) c66Watch.disconnect();
   var tz = document.querySelector('input[name=tz]');
   if (tz && !tz.value) { try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} }
+  // Save a form in place, beside the control that changed (round-3 review: owner and status selects submitted on change,
+  // reloading the page and losing focus, WCAG 3.2.2; on Windows a closed select fires change at every arrow key). The
+  // form posts in the background after a short pause, the page and focus stay, and a note beside the control says
+  // what happened, read aloud. Without scripts the forms keep their Set buttons.
+  window.c66Save = function (form, near, wait) {
+    var note = near.parentNode.querySelector(':scope > .saved-note');
+    if (!note) { note = document.createElement('span'); note.className = 'saved-note'; note.setAttribute('role', 'status'); near.after(note); }
+    clearTimeout(form.__c66t); note.textContent = '';
+    form.__c66t = setTimeout(async function () {
+      note.textContent = 'Saving…';
+      try {
+        var r = await fetch(form.getAttribute('action') || location.pathname, { method: 'POST', body: new FormData(form), cache: 'no-store' });
+        var u = new URL(r.url), said = u.searchParams.get('done') || u.searchParams.get('msg');
+        note.textContent = !r.ok ? 'Not saved: try again' : /login/.test(u.pathname) ? 'Not saved: sign in again' : (said || 'Saved');
+        note.classList.toggle('bad', !r.ok || /^Not /.test(note.textContent));
+      } catch (e) { note.textContent = 'Not saved: the portal did not answer'; note.classList.add('bad'); }
+    }, wait === undefined ? 600 : wait);
+  };
 </script>
 </body>
 </html>

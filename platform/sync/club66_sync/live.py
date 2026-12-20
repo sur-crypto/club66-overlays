@@ -550,6 +550,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             rows.append({"slot": sl, "reg": reg, "live": live, "name": (reg["stage_name"] if reg else None) or sl["title"] or "Station",
                          "how": ("Live · " + INPUT_LABEL.get(reg["ingest_input"], "no input yet") if live else
                                  source_label(sl["source"]) if sl["source"] else "Recorded set" if reg else "Station"),
+                         # Round-3 review: a withdrawn or declined artist's slot stayed on the rundown as a normal row.
+                         "gone": {"withdrawn": "Withdrawn", "declined": "Declined", "waitlist": "On the waitlist",
+                                  "registered": "Not confirmed", "pending_verification": "Not confirmed"}.get(reg["status"]) if reg else None,
                          "asked": reg["requested_minutes"] if reg and reg["requested_minutes"] and abs(
                              (sl["ends_at"] - sl["starts_at"]).total_seconds() / 60 - reg["requested_minutes"]) >= 10 else None,
                          "ls": live_status(reg) if live else None, "cues_open": bool(open_), "window": open_[2] if open_ else None,

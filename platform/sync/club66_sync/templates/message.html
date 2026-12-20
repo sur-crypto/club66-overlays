@@ -4,5 +4,6 @@
 <h1>{{ title }}</h1>
 {% for line in lines %}<p>{{ line }}</p>{% endfor %}
 {% if action %}<p style="margin-top:22px"><a class="btn" href="{{ action[0] }}">{{ action[1] }}</a></p>{% endif %}
+{% if post %}<form method="post" action="{{ post[0] }}" style="margin-top:22px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">{{ post[1] }}</button></form>{% endif %}
 {% if links %}<ul class="next">{% for href, label in links %}<li><a href="{{ href }}">{{ label }}</a></li>{% endfor %}</ul>{% endif %}
 {% endblock %}

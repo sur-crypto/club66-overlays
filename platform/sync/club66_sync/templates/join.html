@@ -112,6 +112,7 @@
     <div class="hint" data-role="music">Recorded material should be your own or cleared for you to share.</div>
     <div class="hint" data-role="visual">Picture only: any sound you send is dropped, and the music comes from the artist on air.</div>
     {% if errors.format %}<div class="err" id="err-format">{{ errors.format }}</div>{% endif %}
+    {% if p and p.event_id == ev.id and p.status == 'confirmed' %}<div class="hint">You're confirmed for this. A change here goes to the team as a request; your confirmed set stands until they change it.</div>{% endif %}
   </fieldset>
 
   <div data-role="visual">
@@ -171,6 +172,7 @@
       {% for m in mins %}<label class="tile sm"><input type="radio" name="requested_minutes" value="{{ m }}" {% if curm == m|string %}checked{% endif %}><span class="tt">{{ m }}</span></label>{% endfor %}
     </div>
     {% if errors.requested_minutes %}<div class="err" id="err-requested_minutes">{{ errors.requested_minutes }}</div>{% endif %}
+    {% if p and p.event_id == ev.id and p.status == 'confirmed' %}<div class="hint">Confirmed at {{ p.requested_minutes }} minutes: a change goes to the team as a request.</div>{% endif %}
   </fieldset>
 
 

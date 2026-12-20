@@ -58,8 +58,8 @@ FROM_DEADLINE = {"lineup": ("reply_by", timedelta(days=2)), "files": ("recording
 
 def milestone_due(ev, key: str, days: int) -> datetime:
     col = FROM_DEADLINE.get(key)
-    if col and ev.get(col[0]):
-        return min(ev[col[0]] + col[1], ev["starts_at"])
+    if col and ev.get(col[0]):           # never after go / no-go (T-1): round-3 review saw them land on show day
+        return min(ev[col[0]] + col[1], ev["starts_at"] - timedelta(days=1))
     return ev["starts_at"] - timedelta(days=days)
 
 
@@ -216,6 +216,8 @@ def add_staff_ops_routes(app, h) -> None:
                 q["unowned_review"] = sum(1 for r in regs if r["status"] == "registered" and not r["owner_email"])
                 q["live"] = sum(1 for r in regs if r["status"] == "confirmed" and r["ingest_input"])
                 q["no_soundcheck"] = sum(1 for r in regs if r["status"] == "confirmed" and r["ingest_input"] and r["soundcheck"] != "passed")
+                q["gone_slots"] = c.execute("SELECT count(*) AS n FROM programme_slot s JOIN event_registration r ON r.id = s.registration_id "
+                                            "WHERE s.event_id = %s AND s.status = 'planned' AND r.status <> 'confirmed'", (ev["id"],)).fetchone()["n"]
                 q["files"] = c.execute("SELECT count(*) AS n FROM upload u JOIN event_registration r ON r.id = u.registration_id "
                                        "WHERE r.event_id = %s AND u.status = 'received' AND (u.technical_status = 'pending' "
                                        "OR u.rights_status = 'pending')", (ev["id"],)).fetchone()["n"]
@@ -239,6 +241,10 @@ def add_staff_ops_routes(app, h) -> None:
         review_items = [r for r in (t or {}).get("visual_review") or [] if not r.get("approved") and not r.get("rejected")]
         q["clips_to_review"] = len(review_items)
         q["engine"] = bool(t)
+        oa = (t or {}).get("on_air") or {}       # the output in the Emergency page's words (round-3 review: Today said
+        q["output"] = None if not t else "stopped" if oa.get("stopped") else (   # "Engine reporting" in green while the
+            "on air: safe slate and silence" if str(oa.get("video") or "").startswith("safe")  # output was the safe slate)
+            and str(oa.get("audio") or "safe").startswith("safe") else "on air")
         return h.render(request, "today.html", roles=roles, role_names=ROLE_NAMES,
                         role_labels=[label for k, label in ROLES if k in roles], ev=ev, mine=mine, milestones=milestones,
                         q=q, unowned=unowned, now=now, statuses=dict(STATUSES), readiness=readiness)

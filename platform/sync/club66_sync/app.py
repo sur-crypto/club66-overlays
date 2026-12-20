@@ -687,6 +687,16 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                        ("Sign in", f"{base_url}/session/{tok}"), existing["id"])
                 return render(request, "check_email.html", ev=ev, email=form["email"], already=True)
 
+            asked = ""
+            if existing and existing["status"] == "confirmed" and (form["format"], minutes) != (existing["format"], existing["requested_minutes"]):
+                # Round-3 review: a confirmed artist could change format and length until showtime with nobody
+                # reviewing it, while their slot and input stayed as they were. The confirmed set stands; the change
+                # goes to the team as a request.
+                asked = "; ".join(x for x in (
+                    f"format {FORMATS.get(existing['format'], existing['format'])} → {FORMATS.get(form['format'], form['format'])}"
+                    if form["format"] != existing["format"] else "",
+                    f"length {existing['requested_minutes']} → {minutes} min" if minutes != existing["requested_minutes"] else "") if x)
+                fields = fields[:4] + (existing["format"], existing["requested_minutes"]) + fields[6:]
             if existing:
                 c.execute("UPDATE event_registration SET stage_name=%s, city=%s, timezone=%s, social_link=%s, format=%s, "
                           "requested_minutes=%s, availability=%s, notes=%s, genres=%s, visuals=%s, vj_name=%s, vj_email=%s, "
@@ -695,13 +705,20 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                           "status = CASE WHEN status IN ('withdrawn','declined') THEN 'registered' ELSE status END "
                           "WHERE id=%s", (*fields, nominator, existing["id"]))
                 reg_id = existing["id"]
+                if asked:
+                    c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                              (form["email"], f"registration:{reg_id}", f"asked to change after confirmation: {asked}"[:300]))
                 if signed_in_as_them:
-                    for s in sorted(staff):   # at most one notice per artist per 5 minutes of edits
-                        notify(c, f"staff-updated:{reg_id}:{s}:{int(time.time() // 300)}", "staff_updated", s,
-                               f"Updated: {form['stage_name']}", "Registration updated",
-                               [f"{form['stage_name']} changed their {ev['title']} details."],
-                               ("Open staff view", f"{base_url}/staff"), reg_id)
-                    return RedirectResponse("/me?updated=1", status_code=303)
+                    for s in sorted(staff):   # at most one notice per artist per 5 minutes of edits; a request always
+                        notify(c, (f"staff-asked:{reg_id}:{s}:{_hash(asked).hex()[:12]}" if asked else
+                                   f"staff-updated:{reg_id}:{s}:{int(time.time() // 300)}"), "staff_updated", s,
+                               (f"Change asked: {form['stage_name']}" if asked else f"Updated: {form['stage_name']}"),
+                               "Change asked after confirmation" if asked else "Registration updated",
+                               [f"{form['stage_name']} asked to change their confirmed {ev['title']} set: {asked}. "
+                                "Their confirmed set stands until you change it." if asked else
+                                f"{form['stage_name']} changed their {ev['title']} details."],
+                               ("Open staff view", f"{base_url}/staff?event={ev['slug']}&sel={reg_id}"), reg_id)
+                    return RedirectResponse("/me?updated=" + ("2" if asked else "1"), status_code=303)
             else:
                 reg_id = c.execute(
                     "INSERT INTO event_registration (event_id, email, stage_name, city, timezone, social_link, format, "
@@ -723,6 +740,27 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                    ("Confirm my email", f"{base_url}/verify/{tok}"), reg_id)
         return render(request, "check_email.html", ev=ev, email=form["email"])
 
+    @app.post("/verify/{tok}/again")
+    def verify_again(request: Request, tok: str, csrf: str = Form("")):
+        """A new confirmation link for the signup an expired one was for: at most one an hour, to the same address."""
+        if not csrf_ok(request, csrf):
+            return RedirectResponse(f"/verify/{tok}", status_code=303)
+        with db() as c:
+            old_t = c.execute("SELECT t.email, r.id, r.status, r.email AS reg_email, e.title, e.starts_at FROM email_token t "
+                              "JOIN event_registration r ON r.id = t.registration_id JOIN event e ON e.id = r.event_id "
+                              "WHERE t.token_hash = %s AND t.purpose = 'verify'", (_hash(tok),)).fetchone()
+            if old_t and old_t["status"] == "pending_verification" and (old_t["reg_email"] or "").lower() == old_t["email"].lower():
+                new = new_token(c, "verify", old_t["email"], old_t["id"])
+                notify(c, f"verify-again:{old_t['id']}:{int(time.time() // 3600)}", "verify", old_t["email"],
+                       f"Confirm your {old_t['title']} signup", "Confirm your email",
+                       [f"Here is a new link to confirm your signup for {old_t['title']}, {fmt_pt(old_t['starts_at'])}.",
+                        "The link works once and expires in 48 hours."],
+                       ("Confirm my email", f"{base_url}/verify/{new}"), old_t["id"])
+        # The same answer whatever happened, so the page reveals nothing about the signup.
+        return render(request, "message.html", title="Check your email",
+                      lines=["If that signup still needs confirming, a new link is on its way. It can take a minute; "
+                             "check your spam folder too."])
+
     @app.get("/verify/{tok}")
     def verify(request: Request, tok: str):
         with db() as c:
@@ -736,6 +774,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     return render(request, "message.html", 200, title="Already confirmed",
                                   lines=["Your email is already confirmed: you're signed up.",
                                          "Sign in to see your page or change your details."], action=("/login", "Sign in"))
+                if seen:                       # round-3 review: offer a new link here, not "sign up again"
+                    return render(request, "message.html", 400, title="Link expired",
+                                  lines=["This confirmation link has expired. Your signup and details are kept: we can email "
+                                         "you a new link."], post=(f"/verify/{tok}/again", "Email me a new link"))
                 return render(request, "message.html", 400, title="Link expired",
                               lines=["This confirmation link has expired. Sign up again with the same email to get a new one; "
                                      "your details are kept."], action=("/join", "See sessions open for signup"))
@@ -808,15 +850,35 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                       lines=[f"If {email} has a CLUB66 account, a sign-in link is on its way.",
                              "It can take a minute. Check your spam folder too."])
 
+    # Opening a sign-in link shows a Continue button; only pressing it uses the link (round-3 review: mail scanners
+    # open links before the person does, and the GET used it up, so the artist's first click said "Link expired").
+    # An expired staff link leads back to the staff sign-in, not the artists' form.
+    def link_expired(request: Request, staff: int):
+        return render(request, "message.html", 400, title="Link expired",
+                      lines=["This sign-in link has already been used or has expired. Links work once, for a short time."],
+                      action=("/login?staff_login=true" if staff else "/login", "Send me a new sign-in link"))
+
     @app.get("/session/{tok}")
-    def session(request: Request, tok: str, staff: int = 0):
+    def session_page(request: Request, tok: str, staff: int = 0):
         purpose = "staff_login" if staff else "artist_login"
+        with db() as c:
+            live = c.execute("SELECT 1 FROM email_token WHERE token_hash = %s AND purpose = %s AND used_at IS NULL "
+                             "AND expires_at > now()", (_hash(tok), purpose)).fetchone()
+        if not live:
+            return link_expired(request, staff)
+        return render(request, "message.html", title="Sign in to CLUB66" + (" staff" if staff else ""),
+                      lines=["Press Continue to sign in on this device."],
+                      post=(f"/session/{tok}" + ("?staff=1" if staff else ""), "Continue"))
+
+    @app.post("/session/{tok}")
+    def session(request: Request, tok: str, staff: int = 0, csrf: str = Form("")):
+        purpose = "staff_login" if staff else "artist_login"
+        if not csrf_ok(request, csrf):
+            return RedirectResponse(f"/session/{tok}" + ("?staff=1" if staff else ""), status_code=303)
         with db() as c:
             t = use_token(c, tok, purpose)
             if not t:
-                return render(request, "message.html", 400, title="Link expired",
-                              lines=["This sign-in link has already been used or has expired."],
-                              action=("/login", "Send me a new sign-in link"))
+                return link_expired(request, staff)
             resp = RedirectResponse("/staff/today" if staff else "/me", status_code=303)
             start_session(resp, c, "staff" if staff else "artist", t["email"])
         return resp

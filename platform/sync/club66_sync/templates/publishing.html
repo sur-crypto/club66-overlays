@@ -52,10 +52,10 @@
 <h2>Archived live sets</h2>
 <form method="post" action="/staff/publishing/new" class="act" style="gap:10px;flex-wrap:wrap;display:flex;align-items:flex-end">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="field" style="min-width:220px;margin:0"><label class="l">Artist</label>
-    <select name="registration_id" aria-label="Live set to publish" required><option value="" selected disabled>Choose a live set</option>{% for r in live %}<option value="{{ r.id }}"{% if not (r.live_archive_ok and r.live_publish_ok) %} disabled{% endif %}>{{ r.stage_name }} · {{ r.event_title }}{{ '' if r.live_archive_ok and r.live_publish_ok else ' (no publish permission)' }}</option>{% endfor %}</select></div>
-  <div class="field" style="flex:1;min-width:280px;margin:0"><label class="l">Set file in the archive bucket</label>
-    <input type="text" name="archive_object" placeholder="gs://…-archive/sets/programme-…-01-artist.m4a"></div>
+  <div class="field" style="min-width:220px;margin:0"><label class="l" for="pub-artist">Artist</label>
+    <select id="pub-artist" name="registration_id" required><option value="" selected disabled>Choose a live set</option>{% for r in live %}<option value="{{ r.id }}"{% if not (r.live_archive_ok and r.live_publish_ok) %} disabled{% endif %}>{{ r.stage_name }} · {{ r.event_title }}{{ '' if r.live_archive_ok and r.live_publish_ok else ' (no publish permission)' }}</option>{% endfor %}</select></div>
+  <div class="field" style="flex:1;min-width:280px;margin:0"><label class="l" for="pub-object">Set file in the archive bucket</label>
+    <input id="pub-object" type="text" name="archive_object" placeholder="gs://…-archive/sets/programme-…-01-artist.m4a"></div>
   <button class="btn sm" type="submit">Prepare</button>
 </form>
 <p class="small">From the archive's list of cut sets. Only sets of artists who allowed keeping and publishing can be released.</p>

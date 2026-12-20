@@ -112,7 +112,7 @@
         var s = Math.round((new Date(at) - new Date()) / 1000);
         out.textContent = s <= 0 ? '(due now)' : s < 120 ? '(in ' + s + ' s)' : s < 7200 ? '(in ' + Math.round(s / 60) + ' min)'
           : s >= 172800 ? '(in ' + Math.round(s / 86400) + ' days)' : s >= 86400 ? '(tomorrow)'
-          : '(in ' + Math.floor(s / 3600) + ' h ' + String(Math.round((s % 3600) / 60)).padStart(2, '0') + ' min)';
+          : '(in ' + Math.floor(Math.round(s / 60) / 60) + ' h ' + String(Math.round(s / 60) % 60).padStart(2, '0') + ' min)';   // round once: never "2 h 60 min"
       });
       var ago = Math.round((Date.now() - last) / 1000);
       upd.textContent = ago > 20 ? 'Not updated for ' + ago + ' s: check the connection' : 'Updated ' + (ago < 2 ? 'just now' : ago + ' s ago');

@@ -92,6 +92,11 @@ def link(m, path):
     return re.search(rf"https://sync\.test(/{path}/[A-Za-z0-9_\-]+(\?staff=1)?)", m["text"]).group(1)
 
 
+def follow_signin(client, url):
+    """A sign-in link shows Continue; pressing it signs in (scanners that only open links no longer use them up)."""
+    return client.post(url, data={"csrf": csrf(client, url)})
+
+
 def csrf(client, url):
     page = client.get(url)
     return re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
@@ -157,7 +162,11 @@ def test_links_are_single_use_and_expire(env):
     signup(other, email="late@example.com", name="Late")
     url2 = link(mails(outbox, "late@example.com")[0], "verify")
     rows(pg, "UPDATE email_token SET expires_at = now() - interval '1 minute' WHERE email = 'late@example.com' RETURNING 1")
-    assert "Link expired" in other.get(url2).text
+    page = other.get(url2).text
+    assert "Link expired" in page and "Email me a new link" in page                  # round-3 review: not "sign up again"
+    other.post(url2 + "/again", data={"csrf": csrf(other, url2)})
+    fresh = mails(outbox, "late@example.com")
+    assert len(fresh) == 2 and "signed up" in other.get(link(fresh[-1], "verify")).text
 
 
 def test_duplicate_signup_is_one_registration_and_no_duplicate_mail(env):
@@ -232,7 +241,7 @@ def test_staff_only_by_allowlist_then_confirm_sends_one_email(env):
     assert client.get("/staff", follow_redirects=False).status_code == 303
     # Staff sign in by link.
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
     page = s.get("/staff").text
     assert "Kerri Chandler" in page and "kerri@example.com" in page
     rid = rows(pg, "SELECT id FROM event_registration")[0]["id"]
@@ -421,7 +430,7 @@ def test_unverified_signup_cannot_be_confirmed(env):
     signup(client)
     s = TestClient(client.app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
     rid = rows(pg, "SELECT id FROM event_registration")[0]["id"]
     s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": sd("2026-12-18T19:00")})
     assert rows(pg, "SELECT status FROM event_registration")[0]["status"] == "pending_verification"
@@ -440,7 +449,7 @@ def test_signed_in_artist_edits_directly(env):
 def staff_client(client, outbox):
     s = TestClient(client.app)
     s.post("/login", data=dict(csrf=csrf(s, "/login?staff_login=true"), email=STAFF, staff_login="1"))
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
     return s
 
 
@@ -593,7 +602,7 @@ def test_new_version_supersedes_and_staff_review_is_separate(senv):
     assert st == {ids[0]: "superseded", ids[1]: "received"}
     s = TestClient(client.app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
     page = s.get("/staff").text
     assert "Recording v2" in page and "Recording v1" not in page
     tok = csrf(s, "/staff")
@@ -725,7 +734,7 @@ def lenv(env, tmp_path):
 def staff_of(client, outbox):
     s = TestClient(client.app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[-1], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[-1], "session"))
     return s
 
 
@@ -1473,7 +1482,7 @@ def penv2(env, tmp_path):
 def signed_in(client, outbox, email):
     s = TestClient(client.app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": email, "staff_login": "1"})
-    s.get(link(mails(outbox, email, "staff sign-in")[-1], "session"))
+    follow_signin(s, link(mails(outbox, email, "staff sign-in")[-1], "session"))
     return s
 
 
@@ -1659,7 +1668,7 @@ def test_archive_permissions_page_is_readable(lenv):
 def _staff_client(app, outbox, email):
     s = TestClient(app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": email, "staff_login": "1"})
-    s.get(link(mails(outbox, email, "staff sign-in")[-1], "session"))
+    follow_signin(s, link(mails(outbox, email, "staff sign-in")[-1], "session"))
     return s
 
 
@@ -1697,8 +1706,8 @@ def test_tracker_milestones_owner_and_activity(env):
     due = {m["milestone"]: m["due_at"] for m in ms}
     assert due["show"] == ev["starts_at"]
     # Re-score after round 2: line-up and files follow the show's own deadlines, not T-14 and T-7.
-    assert due["lineup"] == min(ev["reply_by"] + timedelta(days=2), ev["starts_at"])
-    assert due["files"] == min(ev["recordings_due"] + timedelta(days=1), ev["starts_at"])
+    assert due["lineup"] == min(ev["reply_by"] + timedelta(days=2), ev["starts_at"] - timedelta(days=1))
+    assert due["files"] == min(ev["recordings_due"] + timedelta(days=1), ev["starts_at"] - timedelta(days=1))
     rows(pg, "UPDATE event SET recordings_due = recordings_due - interval '1 day' WHERE id = %s RETURNING 1", ev["id"])
     s.get("/staff/today")
     assert len(rows(pg, "SELECT id FROM staff_task")) == 11                         # never duplicated
@@ -2921,6 +2930,53 @@ def test_confirming_a_live_artist_gives_them_an_input(lenv):
     m = mails(outbox, "kerri@example.com", "Confirmed")
     assert m and "run your connection test there" in json.dumps(m[-1])
 
+
+
+def test_a_sign_in_link_survives_a_mail_scanner(lenv):
+    """Round-3 review: opening the link used it up, so a scanner made the artist's first click say "Link expired"."""
+    client, outbox, pg = lenv
+    verified(client, outbox)
+    person = TestClient(client.app)
+    person.post("/login", data={"csrf": csrf(person, "/login"), "email": "kerri@example.com"})
+    url = link(mails(outbox, "kerri@example.com")[-1], "session")
+    scanner = TestClient(client.app)
+    assert "Continue" in scanner.get(url).text and "Continue" in scanner.get(url).text   # opened twice: still good
+    r = follow_signin(person, url)
+    assert r.status_code == 200 and "/me" in str(r.url)
+    assert "Link expired" in scanner.get(url).text                                       # used once, by the person
+    s = TestClient(client.app)
+    s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
+    surl = link(mails(outbox, STAFF, "staff sign-in")[-1], "session")
+    rows(pg, "UPDATE email_token SET expires_at = now() - interval '1 minute' WHERE email = %s RETURNING 1", STAFF)
+    assert 'href="/login?staff_login=true"' in s.get(surl).text                          # staff go back to staff sign-in
+
+
+def test_a_confirmed_artists_change_of_set_is_a_request(lenv):
+    """Round-3 review: a confirmed artist could change format and length until showtime, unreviewed."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", rid)
+    assert "a change goes to the team as a request" in client.get("/join/2026-12-18").text
+    r = signup(client, fmt="live_audio_set", minutes="90")
+    assert r.headers["location"] == "/me?updated=2"
+    assert rows(pg, "SELECT requested_minutes, status FROM event_registration WHERE id=%s", rid)[0] == {"requested_minutes": 60, "status": "confirmed"}
+    assert mails(outbox, STAFF, "Change asked: Kerri Chandler")
+    assert any("asked to change after confirmation: length 60 → 90 min" in a["what"] for a in rows(pg, "SELECT what FROM staff_activity"))
+    assert "they'll be in touch" in client.get("/me?updated=2").text
+
+
+def test_a_withdrawn_artists_slot_is_flagged(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event SET starts_at = now() + interval '1 day' WHERE id=%s RETURNING 1", ev["id"])
+    rows(pg, "UPDATE event_registration SET status='withdrawn' WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '1 day',now() + interval '1 day 1 hour','live/artist-a',%s,'t') RETURNING id", ev["id"], rid)
+    assert "Withdrawn: their slot is still planned" in s.get("/staff/show?event=2026-12-18").text
+    assert "withdrawn: remove or replace this slot" in s.get("/staff/programme?event=2026-12-18").text
+    assert "planned slot belongs to an artist no longer confirmed" in s.get("/staff/today").text
 
 
 def test_staff_remind_an_artist_and_vjs_get_a_picture_check(lenv):

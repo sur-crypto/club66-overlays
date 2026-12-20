@@ -64,6 +64,23 @@ const [P, staff, out] = process.argv.slice(2);
   await page.locator('form.sn-auto button').click();
   await page.waitForFunction((b) => document.querySelector('form.sn-auto button').textContent.trim() === b, swBefore, { timeout: 8000 }).catch(() => {});
   check('the switch is back as it was', (await sw.textContent()).trim() === swBefore);
+  // The Tracker saves a changed status in place: no reload, focus kept, a note beside it, and the change kept.
+  await page.goto(P + '/staff/today', { waitUntil: 'load' });              // the show's milestones are made here
+  await page.goto(P + '/staff/tasks', { waitUntil: 'load' });
+  await page.evaluate(() => { window.__noReload = 1; });
+  const st = page.locator('form.auto select[name="status"]').first();
+  const was = await st.inputValue(), to = was === 'doing' ? 'todo' : 'doing';
+  await st.focus();
+  await st.selectOption(to);
+  await page.waitForFunction(() => /Saved/.test((document.querySelector('form.auto .saved-note') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  const tr = await page.evaluate(() => ({ reload: window.__noReload !== 1, note: (document.querySelector('form.auto .saved-note') || {}).textContent || '',
+                                          focus: document.activeElement && document.activeElement.name }));
+  check('Tracker: a status change saves in place', !tr.reload && /Saved/.test(tr.note), tr.note);
+  check('Tracker: focus stays on the field', tr.focus === 'status', tr.focus);
+  await page.reload({ waitUntil: 'load' });
+  check('Tracker: the change is kept', (await page.locator('form.auto select[name="status"]').first().inputValue()) === to);
+  await page.locator('form.auto select[name="status"]').first().selectOption(was);   // leave it as it was
+  await page.waitForFunction(() => /Saved/.test((document.querySelector('form.auto .saved-note') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
   check('no console errors', errors.length === 0, errors.join(' | '));
 
   await browser.close();
