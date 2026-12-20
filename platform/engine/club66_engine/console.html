@@ -43,7 +43,7 @@
   .pill { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
   .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
   .pill.onair { border-color: rgba(229,72,77,0.55); color: var(--ink); }
-  .pill.onair .dot { background: var(--red); box-shadow: 0 0 0 0 rgba(229,72,77,0.6); animation: pulse 1.8s infinite; }
+  .pill.onair .dot { background: var(--red); }   /* steady: no glow (north-star review, 20 Dec) */
   .pill.stopped { border-color: var(--red); background: rgba(229,72,77,0.12); color: var(--ink); }
   .pill.stopped .dot { background: var(--red); }
   .pill.test .dot { background: var(--amber); }
@@ -73,7 +73,7 @@
 
   /* Programme */
   .programme { grid-column: 1; align-self: start; }
-  .pgm-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px; gap: 14px; padding: 16px; align-items: start; }
+  .pgm-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px; gap: 14px; padding: 16px; align-items: start; }
   /* Preview (green tally) left of programme (red), as on a vision mixer. */
   .pv-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .screen.pv { border-color: rgba(70,167,88,0.75); }
@@ -97,10 +97,12 @@
                 border: 1px solid var(--line-2); padding: 6px 0; max-height: 50vh; overflow: auto; }
   .strip-list div { padding: 8px 14px; color: var(--ink); white-space: normal; }
   .strip-list div.critical { color: #f2b8ba; } .strip-list div.warning { color: var(--amber); }
-  .screen { position: relative; aspect-ratio: 16/9; background: #000; border: 2px solid var(--line-2); border-radius: 2px; overflow: hidden; }
+  .screen { position: relative; aspect-ratio: 16/9; background: #000; border: 2px solid var(--line-2); border-radius: 2px; margin-top: 28px; }
+  .screen > img { overflow: hidden; }
   .screen.onair { border-color: var(--red); }
   .screen img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .screen .tag { position: absolute; top: 10px; left: 10px; background: var(--red-fill); color: #fff; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; padding: 4px 8px; border-radius: 2px; }
+  /* Monitor labels sit above the picture, multiview style, so they never cover what is on air (north-star review, 20 Dec). */
+  .screen .tag { position: absolute; top: -28px; left: -2px; background: var(--red-fill); color: #fff; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; padding: 4px 8px; border-radius: 2px; }
   .screen .tag.off { background: rgba(0,0,0,0.85); color: var(--ink); border: 1px solid var(--line-2); }
   .screen .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; }
   .now { display: flex; gap: 28px; padding: 0 16px 16px; flex-wrap: wrap; }
@@ -122,6 +124,12 @@
   .meter { position: relative; width: 18px; height: 100%; min-height: 200px; background: #050505; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
   .meter .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(to top, var(--green) 0%, var(--green) 70%, var(--amber) 85%, var(--red) 97%); background-size: 100% var(--h, 300px); background-position: bottom; transition: height 90ms linear; }
   .meter .peak { position: absolute; left: 0; right: 0; height: 2px; background: var(--ink); bottom: 0; transition: bottom 90ms linear; }
+  /* dB scale beside the bars (linear -60..0 dB, as meter() draws them): north-star review, 20 Dec. */
+  .mscale { position: relative; width: 22px; height: 100%; min-height: 200px; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  .mscale span { position: absolute; left: 0; transform: translateY(50%); line-height: 1; }
+  .mscale span:first-child { transform: none; top: 0; bottom: auto !important; }
+  .mscale span:last-child { transform: none; }
+  @media (max-width: 640px) { .mscale { min-height: 150px; } }
   .meter-cap { text-align: center; font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin-top: 6px; }
   .meter-col { display: flex; flex-direction: column; }
 
@@ -280,8 +288,11 @@
   #looks > .hint { margin: 12px 0 6px; }
   #looks > .hint:first-child { margin-top: 6px; }
   #looks #peak { grid-template-columns: repeat(4, 1fr); }
+  .rv-more summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; } .rv-more .rv-src { margin-top: 8px; }
+  .logf { display: inline-flex; gap: 6px; } .logf .btn.on { border-color: var(--ink); color: var(--ink); }
+  #clock-now { font-family: var(--mono); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; height: 92px; overflow-y: auto; align-content: flex-start; }   /* fixed: cards arriving never push the panel (scrolls if many) */
-  .chip { min-height: 32px; padding: 0 14px; border: 1px solid var(--line-2); background: transparent; border-radius: 999px; font-size: 12px; letter-spacing: 0.08em; cursor: pointer; color: var(--ink-2); }
+  .chip { min-height: 32px; padding: 0 14px; border: 1px solid var(--line-2); background: transparent; border-radius: var(--radius); font-size: 12px; letter-spacing: var(--track); cursor: pointer; color: var(--ink-2); }
   .chip:hover:not(:disabled) { border-color: var(--ink-2); }
   .chip.on { background: var(--ink); color: #0a0a0a; border-color: var(--ink); }
   .chip:disabled { opacity: 0.32; cursor: not-allowed; }
@@ -322,7 +333,7 @@
   #toast.bad { border-color: var(--red); }
 
   @media (max-width: 1100px) {
-    .pgm-wrap { grid-template-columns: minmax(0, 1fr) 64px; }
+    .pgm-wrap { grid-template-columns: minmax(0, 1fr) 84px; }
     .pv-col { grid-column: 1 / -1; grid-row: 2; }
     main { grid-template-columns: minmax(0, 1fr); }
     aside { grid-column: 1; grid-row: auto; }
@@ -337,7 +348,7 @@
     header .pill > span:last-child { overflow: hidden; text-overflow: ellipsis; }
     #m-perf { flex-basis: 100%; order: 9; height: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     main { padding: 14px; gap: 14px; }
-    .pgm-wrap { grid-template-columns: minmax(0, 1fr) 44px; padding: 12px; }
+    .pgm-wrap { grid-template-columns: minmax(0, 1fr) 70px; padding: 12px; }
     .pv-col, .src .key { display: none; }     /* phones: direct source buttons; no full switcher on a phone */
     .strip { padding: 0 14px; }
     .meter { width: 14px; min-height: 150px; }
@@ -395,7 +406,8 @@
         <div class="empty" id="pgm-empty">Waiting for picture</div>
       </div>
       <div class="meter-col">
-        <div class="meters"><div class="meter" id="mL"><div class="fill"></div><div class="peak"></div></div><div class="meter" id="mR"><div class="fill"></div><div class="peak"></div></div></div>
+        <div class="meters"><div class="meter" id="mL"><div class="fill"></div><div class="peak"></div></div><div class="meter" id="mR"><div class="fill"></div><div class="peak"></div></div>
+          <div class="mscale" aria-hidden="true"><span style="bottom:100%">0</span><span style="bottom:85%">-9</span><span style="bottom:70%">-18</span><span style="bottom:33.3%">-40</span><span style="bottom:0%">-60</span></div></div>
         <div class="meter-cap" id="m-db">— dB</div>
       </div>
     </div>
@@ -526,7 +538,7 @@
       <div>
         <div class="screen" id="vis-screen">
           <img id="vis-img" alt="Visual player preview" style="display:none">
-          <span class="tag off" id="vis-tag">Preview</span>
+          <span class="tag off" id="vis-tag">Visuals engine</span>
           <div class="empty" id="vis-empty">No clip</div>
         </div>
         <div class="vis-ctl" style="margin-top:10px">
@@ -569,12 +581,14 @@
     <div class="sec-body">
       <p class="hint">Fetched automatically from approved creator sources. Nothing here plays until approved, and approval never overrides the photosensitivity, rights or destination checks.</p>
       <div class="rv-list" id="rv-list"></div>
-      <ol class="rv-src" id="rv-src"></ol>
+      <!-- Source admin notes folded away: a live surface needs the count, not the notes (north-star review, 20 Dec). -->
+      <details class="rv-more"><summary class="label">Sources and their status</summary><ol class="rv-src" id="rv-src"></ol></details>
     </div>
   </section>
 
   <section class="log">
-    <div class="sec-head"><span class="label">Log</span><span class="label">Every command, newest first</span></div>
+    <div class="sec-head"><span class="label">Log</span>
+      <span class="logf" role="group" aria-label="Show in the log"><button class="btn sm on" data-logf="op" aria-pressed="true">Operator</button><button class="btn sm" data-logf="all" aria-pressed="false">All, with automation</button></span></div>
     <table><tbody id="log"></tbody></table>
   </section>
 </main>
@@ -1115,7 +1129,7 @@ function renderClock() {
   const at = p => `calc(76px + (100% - 76px) * ${p / 100})`;     // ticks and playhead share the lanes' track
   const hm = t => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const mins = s => s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min';
-  $('clock-now').textContent = new Date(now * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
+  $('clock-now').textContent = new Date(now * 1000).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
   if (any) {
     for (let k = 0; k <= 5; k++) {                 // half-hour ticks
       const tt = Math.ceil(t0 / 1800) * 1800 + k * 1800; if (tt > t1) break;
@@ -1258,9 +1272,18 @@ function thumbLoop() {
   setTimeout(thumbLoop, 1000);
 }
 
+let LOGF = 'op';
+const r_json = r => r.json();
+for (const b of document.querySelectorAll('[data-logf]')) b.onclick = () => {
+  LOGF = b.dataset.logf;
+  for (const x of document.querySelectorAll('[data-logf]')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
+};
 async function logLoop() {
   try {
-    const r = await fetch('/audit', { cache: 'no-store' }); const rows = (await r.json()).slice(-14).reverse();
+    // Operator view by default: what people did, plus anything refused. Automation (clip rotation every
+    // dwell, scheduler takes) filled the log and pushed operator actions out (north-star review, 20 Dec).
+    const all = (await r_json(await fetch('/audit', { cache: 'no-store' })));
+    const rows = all.filter(x => LOGF === 'all' || x.origin === 'operator' || !x.accepted).slice(-14).reverse();
     $('log').innerHTML = rows.map(x => {
       const t = new Date(x.at * 1000).toLocaleTimeString([], { hour12: false });
       const raw = x.source && S && S.sources[x.source] ? S.sources[x.source].label : x.source;
@@ -1269,7 +1292,7 @@ async function logLoop() {
       const who = x.origin === 'supervisor' ? (x.why || 'automatic') : x.origin === 'operator' ? x.actor : x.origin;
       return `<tr><td class="t">${t}</td><td>${OPS[x.op] || x.op}${target ? ' · ' + esc(target) : ''}</td><td>${esc(who)}${x.reason && !x.accepted ? '' : ''}</td>
         <td class="r ${x.accepted ? 'ok-t' : 'no-t'}">${x.accepted ? 'OK' : 'Refused · ' + esc(x.reason)}</td></tr>`;
-    }).join('') || '<tr><td class="t">—</td><td>No commands yet</td><td></td><td></td></tr>';
+    }).join('') || `<tr><td class="t">—</td><td>${LOGF === 'op' ? 'No operator commands yet' : 'No commands yet'}</td><td></td><td></td></tr>`;
   } catch (e) {}
   setTimeout(logLoop, 2500);
 }
