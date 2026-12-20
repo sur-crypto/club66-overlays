@@ -24,10 +24,13 @@
   {% for u in ready %}
   <tr><td class="name">{{ u.stage_name }}<div class="small">{{ u.event_title }}</div></td>
     <td>{{ u.filename }} <span class="small">v{{ u.version }}</span></td>
-    <td class="small">Sound {{ u.technical_status }} · rights {{ u.rights_status }} · {{ 'artist allows publishing' if u.rights_publish else 'artist has not allowed publishing' }}</td>
+    {# Ready only with both checks approved and the artist's permission. Otherwise what is missing shows amber and the
+       button says it makes a draft (release stays blocked on the server); it looked the same on every row (design pass, 20 Dec). #}
+    {% set ok = u.technical_status == 'approved' and u.rights_status == 'approved' and u.rights_publish %}
+    <td class="small" style="color:{{ 'var(--ink-2)' if ok else 'var(--amber)' }}">Sound {{ u.technical_status }} · rights {{ u.rights_status }} · {{ 'artist allows publishing' if u.rights_publish else 'artist has not allowed publishing' }}</td>
     <td>{% if u.delivery_id %}<a class="btn sm ghost" href="/staff/deliveries/{{ u.delivery_id }}">Open</a>
         {% else %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm" type="submit">Prepare</button></form>{% endif %}</td></tr>
+        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm{{ '' if ok else ' ghost' }}" type="submit"{% if not ok %} title="A draft can be prepared now; it can be released once sound and rights are approved and the artist allows it"{% endif %}>{{ 'Prepare' if ok else 'Prepare draft' }}</button></form>{% endif %}</td></tr>
   {% else %}<tr><td colspan="4">No recordings yet.</td></tr>{% endfor %}
   </tbody>
 </table>

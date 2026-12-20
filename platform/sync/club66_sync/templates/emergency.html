@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block wrapclass %}wide{% endblock %}
 {% block title %}Emergency · CLUB66{% endblock %}
 {% block head %}
 <style>
@@ -64,7 +65,11 @@
     let s; try { s = await (await fetch('/staff/emergency/state', { cache: 'no-store' })).json(); } catch (e) { set('eng', 'Portal not responding', 'bad'); return; }
     set('eng', s.engine ? `Reporting (${s.age_s} s ago)` : (s.age_s ? `Not reporting for ${Math.round(s.age_s)} s: use the terminal route below` : 'Not reporting'), s.engine ? 'ok' : 'bad');
     const oa = s.on_air || {};
-    set('out', !s.engine ? 'Unknown' : oa.stopped ? 'STOPPED' : 'ON AIR', oa.stopped ? 'warn' : (s.engine ? 'bad' : ''));
+    // On air with only the slate and silence is the safe state, not an alarm: say so, in amber (design pass, 20 Dec:
+    // a red "ON AIR" beside "safe:slate · safe:silence" read as a contradiction).
+    const safeOnly = String(oa.video || '').startsWith('safe:') && String(oa.audio || 'safe:').startsWith('safe:');
+    set('out', !s.engine ? 'Unknown' : oa.stopped ? 'STOPPED' : safeOnly ? 'ON AIR · SAFE SLATE AND SILENCE' : 'ON AIR',
+        oa.stopped || safeOnly ? 'warn' : (s.engine ? 'bad' : ''));
     set('bus', s.engine ? `${oa.video || '—'} · ${oa.audio || '—'}` : '—');
     const l = s.last;
     set('last', l ? `${l.op.replace(/_/g, ' ')} · ${l.acked_at ? (l.accepted ? 'confirmed by the engine' : 'refused: ' + (l.reason || '')) : 'waiting for the engine…'}` : 'none',

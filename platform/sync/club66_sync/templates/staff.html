@@ -80,6 +80,7 @@
   .detail .kv dd .inl { display:inline; margin-left:6px; }
   .detail .bad { color:#f2b8ba; }
   .act { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px; }
+  .btn.cue-air { border-color:var(--red); color:#fff; margin:0 8px; } .btn.cue-air:not(.ghost) { background:#c4262d; border-color:#c4262d; }
   .act input[type=text] { font-size:14px; min-height:44px; padding:8px 10px; flex:1 1 240px; }
   .sub { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
   .sub a.file { display:inline-flex; align-items:center; min-height:44px; }
@@ -397,14 +398,18 @@
           {% if f.check_problems %}<ul>{% for p in f.check_problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div>
         <form class="act" method="post" action="/staff/submissions/{{ f.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}">
+          {# The note comes first, and each verdict is a group that keeps its buttons together. With two "Reject"s on one
+             line, the second read as "reject with this note" but rejected the rights. Design pass, 20 Dec. #}
+          <label class="sr" for="note-{{ f.id }}">Note to the artist with a rejection</label>
+          <input type="text" id="note-{{ f.id }}" name="note" placeholder="Note to the artist (with a rejection)" maxlength="500" style="flex-basis:100%">
           {% for field, name in [('technical', 'Sound'), ('rights', 'Rights')] %}
             {% set st = f[field ~ '_status'] %}
+            <span class="vgrp" style="display:inline-flex; gap:6px; align-items:center; white-space:nowrap; margin-right:14px">
             <span class="rv rv-{{ st }}">{{ name }}: {{ st }}</span>
-            {% if st != 'approved' %}<button class="btn sm" name="action" value="{{ field }}:approved" type="submit">OK</button>{% endif %}
-            {% if st != 'rejected' %}<button class="btn sm danger" name="action" value="{{ field }}:rejected" type="submit">Reject</button>{% endif %}
+            {% if st != 'approved' %}<button class="btn sm" name="action" value="{{ field }}:approved" type="submit">{{ name }} OK</button>{% endif %}
+            {% if st != 'rejected' %}<button class="btn sm danger" name="action" value="{{ field }}:rejected" type="submit">Reject {{ name | lower }}</button>{% endif %}
+            </span>
           {% endfor %}
-          <label class="sr" for="note-{{ f.id }}">Note to the artist with a rejection</label>
-          <input type="text" id="note-{{ f.id }}" name="note" placeholder="Note to the artist (with a rejection)" maxlength="500">
         </form>
       </div>
       {% endfor %}
@@ -433,7 +438,10 @@
       <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <span class="rv">Cue</span>
-        {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}<button class="btn sm {{ '' if r.cue == name else 'ghost' }}" name="action" value="cue:{{ name }}" type="submit">{{ name | replace('_', ' ') }}</button>{% endfor %}
+        {# Plain labels, and On air set apart in on-air red (design pass, 20 Dec: "60S" and "5MIN" were cryptic, and
+           On air looked like any other cue). The values sent are unchanged. #}
+        {% set cue_label = {'connect': 'Connect', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'On air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
+        {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}<button class="btn sm {{ '' if r.cue == name else 'ghost' }}{{ ' cue-air' if name == 'on_air' }}" name="action" value="cue:{{ name }}" type="submit">{{ cue_label[name] }}</button>{% endfor %}
         {% if r.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear</button>
         <span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
       </form>

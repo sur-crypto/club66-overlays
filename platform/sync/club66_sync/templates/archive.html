@@ -1,12 +1,14 @@
 {% extends "base.html" %}
+{% block wrapclass %}wide{% endblock %}
 {% block title %}Archive permissions · CLUB66 staff{% endblock %}
 {% block head %}
 <style>
   .ap { width:100%; border-collapse:collapse; margin-top:18px; font-size:var(--t-s); }
   .ap th { text-align:left; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 8px; border-bottom:1px solid var(--line-2); }
+  .ml { display:none; }   /* column names inline on a phone, where the table header is hidden (design pass, 20 Dec) */
   .ap td { padding:12px 8px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink); }
   @media (max-width:640px) { .ap thead { display:none; } .ap tr { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--line); padding:8px 0; }
-    .ap td { border:0; padding:4px 8px; } .ap td:first-child { grid-column:1 / -1; } }
+    .ap td { border:0; padding:4px 8px; } .ap td:first-child { grid-column:1 / -1; } .ml { display:inline; } }
 </style>
 {% endblock %}
 {% block body %}
@@ -19,8 +21,8 @@
   <tbody>
   {% for r in rows %}
   <tr><td>{{ r.stage_name }}<div class="small">{{ formats[r.format] if formats else r.format }}</div></td>
-      <td><span class="status {{ 's-confirmed' if r.live_archive_ok else 's-declined' }}"><span class="dot"></span>{{ 'Yes' if r.live_archive_ok else 'No' }}</span></td>
-      <td><span class="status {{ 's-confirmed' if r.live_publish_ok else 's-declined' }}"><span class="dot"></span>{{ 'Yes' if r.live_publish_ok else 'No' }}</span></td>
+      <td><span class="status {{ 's-confirmed' if r.live_archive_ok else 's-declined' }}"><span class="dot"></span><span class="ml">Keep: </span>{{ 'Yes' if r.live_archive_ok else 'No' }}</span></td>
+      <td><span class="status {{ 's-confirmed' if r.live_publish_ok else 's-declined' }}"><span class="dot"></span><span class="ml">Publish: </span>{{ 'Yes' if r.live_publish_ok else 'No' }}</span></td>
       <td class="small">{{ r.live_permissions_at | pt if r.live_permissions_at else 'Not yet: counts as No' }}</td></tr>
   {% else %}
   <tr><td colspan="4" class="small">No confirmed artists for this show yet. Once artists are confirmed, their answers appear here; anyone who hasn't answered counts as No.</td></tr>

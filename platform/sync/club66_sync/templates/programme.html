@@ -5,7 +5,9 @@
 <style>
   .tl { position:relative; margin:26px 0 8px; padding-top:22px; }
   .axis { position:relative; height:18px; border-bottom:1px solid var(--line-2); margin-left:84px; }
-  .tick { position:absolute; top:0; transform:translateX(-50%); font-size:var(--t-xs); color:var(--ink-3); font-variant-numeric:tabular-nums; }
+  .tick { position:absolute; top:0; transform:translateX(-50%); font-size:var(--t-xs); color:var(--ink-3); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .tick:last-child { transform:translateX(-100%); }   /* the last time stays inside the axis */
+  @media (max-width:640px) { .tick.half { display:none; } }   /* phone: hours only, so the times don't run together (design pass, 20 Dec) */
   .lane { position:relative; height:64px; margin:8px 0 8px 84px; background:#0b0b0b; border:1px solid var(--line); }
   .lane-name { position:absolute; left:-84px; top:22px; width:76px; font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-2); }
   .blk { position:absolute; top:6px; bottom:6px; padding:6px 8px; overflow:hidden; text-decoration:none; color:var(--ink);
@@ -73,7 +75,7 @@
   <div class="axis">
     {% set h0 = (t0 // 1800) * 1800 %}
     {% for k in range(0, ((t1 - h0) // 1800 + 1) | int) %}{% set tt = h0 + k * 1800 %}{% if tt >= t0 and tt <= t1 %}
-      <span class="tick" style="left:{{ (tt - t0) / w * 100 }}%">{{ tt | ts_pt }}</span>{% endif %}{% endfor %}
+      <span class="tick{{ ' half' if tt % 3600 else '' }}" style="left:{{ (tt - t0) / w * 100 }}%">{{ tt | ts_pt }}</span>{% endif %}{% endfor %}
   </div>
   {% for lane, name in [('music', 'Music'), ('visual', 'Visuals')] %}
   <div class="lane lane-{{ lane }}">

@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Your page · CLUB66{% endblock %}
 {% block body %}
+<style>.linkbtn { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; }
+.danger-link { color:#f2b8ba; }</style>
 <span class="label">{{ email }}</span>
 <h1>Your page</h1>
 {% if updated %}<div class="notice">Your details are saved.</div>{% endif %}
@@ -29,8 +31,8 @@
     {% if r.format in recorded and r.recordings_due %}<dt>File due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
     {% set sb = subs.get(r.id, {}) %}
     {% if r.status in submit_statuses %}
-    <dt>{{ ('Video file' if r.format in vj_formats else 'Recording') if r.format in recorded else 'Backup' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Optional') }}</dd>
-    <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Optional' }}</dd>
+    <dt>{{ ('Video file' if r.format in vj_formats else 'Recording') if r.format in recorded else 'Backup' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Not added (optional)') }}</dd>
+    <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Not added (optional)' }}</dd>
     {% if r.format not in vj_formats %}<dt>Tracklist</dt><dd>{{ (r.tracklist | length) ~ ' tracks' if r.tracklist else 'Not added yet' }}</dd>{% endif %}
     {% endif %}
   </dl>
@@ -44,12 +46,12 @@
   <a class="btn sm{{ ' ghost' if r.format in live_formats and r.status == 'confirmed' else '' }}" href="/me/registrations/{{ r.id }}/submit" style="margin-top:14px">{{ ('Send your video' if r.format in vj_formats else 'Send your recording') if r.format in recorded and not sb.recording else ('Files' if r.format in vj_formats else 'Files and tracklist') }}</a>
   {% endif %}
   {% if r.status != 'withdrawn' %}
-  <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px">
-    <a class="btn sm ghost" href="/join/{{ r.slug }}">Change details</a>
-    <form method="post" action="/me/registrations/{{ r.id }}/withdraw" onsubmit="return confirm('Withdraw from this show?');">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm danger" type="submit">Withdraw</button>
-    </form>
-  </div>
+  <a class="btn sm ghost" href="/join/{{ r.slug }}" style="margin-top:10px">Change details</a>
+  {# Withdraw on its own, below a rule: it sat in one row with Change details (design pass, 20 Dec). #}
+  <form method="post" action="/me/registrations/{{ r.id }}/withdraw" onsubmit="return confirm('Withdraw from this show?');"
+        style="margin-top:22px; padding-top:14px; border-top:1px solid var(--line)">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger-link" type="submit">Withdraw from this show</button>
+  </form>
   {% else %}
   <a class="btn sm ghost" href="/join/{{ r.slug }}" style="margin-top:16px">Sign up again</a>
   {% endif %}

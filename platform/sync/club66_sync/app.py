@@ -369,7 +369,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         with db() as c:
             ev = event_by_slug(c, slug)
             if not ev:
-                return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."])
+                return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."],
+                              action=("/join", "See sessions open for signup"))
             prefill = None
             v = _viewer(request)
             if v and v["kind"] == "artist":
@@ -408,7 +409,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         with db() as c:
             ev = event_by_slug(c, slug)
             if not ev:
-                return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."])
+                return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."],
+                              action=("/join", "See sessions open for signup"))
             if not open_for_signup(ev):
                 return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=False,
                               prefill=None, errors={}, form=form)
@@ -544,12 +546,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             if not t:
                 return render(request, "message.html", 400, title="Link expired",
                               lines=["This confirmation link has already been used or has expired.",
-                                     "Submit the signup form again to get a new one."])
+                                     "Sign up again to get a new one."], action=("/join", "Sign up again"))
             reg = c.execute("SELECT r.*, e.title, e.starts_at, e.slug FROM event_registration r JOIN event e ON e.id = r.event_id "
                             "WHERE r.id = %s", (t["registration_id"],)).fetchone()
             if not reg or not reg["email"] or reg["email"].lower() != t["email"].lower():
                 return render(request, "message.html", 400, title="Link expired",
-                              lines=["This link no longer matches the registration's email."])
+                              lines=["This link no longer matches the registration's email."], action=("/login", "Sign in"))
             artist = c.execute("SELECT id FROM artist WHERE lower(email) = lower(%s)", (reg["email"],)).fetchone()
             if artist is None:
                 links = {"social": reg["social_link"]} if reg["social_link"] else {}
@@ -621,7 +623,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             t = use_token(c, tok, purpose)
             if not t:
                 return render(request, "message.html", 400, title="Link expired",
-                              lines=["This sign-in link has already been used or has expired.", "Request a new one."])
+                              lines=["This sign-in link has already been used or has expired."],
+                              action=("/login", "Send me a new sign-in link"))
             resp = RedirectResponse("/staff/today" if staff else "/me", status_code=303)
             start_session(resp, c, "staff" if staff else "artist", t["email"])
         return resp

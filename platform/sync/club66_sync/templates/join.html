@@ -30,7 +30,8 @@
 </div>
 
 {% if not open %}
-  <div class="notice">Signup for {{ ev.title }} is closed. If you still want to play, get in touch with us directly.</div>
+  <div class="notice">Signup for {{ ev.title }} is closed.</div>
+  <p style="margin-top:18px"><a class="btn" href="/join">See sessions open for signup</a></p>
 {% else %}
 {% set f = form if form else {} %}
 {% set p = prefill %}
