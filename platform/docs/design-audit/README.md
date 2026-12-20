@@ -64,3 +64,7 @@ built), the upload in progress and the connected/on-air green room (they need li
 focus not shown 0; console errors 0; no sideways scroll at any width or at 200% zoom; worst layout shift 0.023.
 The report now names what causes sideways scrolling (elements, and text that runs out of its box, minus anything a
 scrolling strip clips). Judgement and the fixes behind these numbers: `docs/ux/scorecard-3.md`.
+
+Part 7 (same day): 63 captures, the same clean result (axe 0, small targets 0, focus not shown 0, console errors 0, no
+sideways scroll or reflow failure, worst layout shift 0.023). Today and the artist homes were captured again after a
+spacing fix (8 captures, same checks, all clean); their screenshots are from that run.

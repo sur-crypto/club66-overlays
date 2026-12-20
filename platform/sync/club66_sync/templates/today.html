@@ -22,6 +22,7 @@
   .cols { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; }
   .state { display:flex; flex-wrap:wrap; gap:4px 18px; margin:0 0 30px; color:var(--ink-2); }
   .state .late { color:var(--amber); } .state .ok { color:var(--green); } .state a.ok { color:var(--ink-2); }
+  .state > a, .state > span > a { display:inline-block; min-height:24px; padding:2px 0; }   /* 24 px targets (WCAG 2.5.8) */
   .clear { color:var(--ink-3); margin-top:12px; }
   @media (min-width:1100px) { .ms { grid-template-columns:repeat(var(--cols, 6), minmax(0, 1fr)); } }   /* two even rows, no orphan */
   @media (max-width:900px) { .cols { grid-template-columns:1fr; } }
@@ -62,7 +63,7 @@
   · {{ {'draft': 'not published yet', 'approved': 'approved, not published', 'published': 'published on club66.tv', 'withdrawn': 'withdrawn'}[ev.publish_state] }}
   · <a href="/staff/events/{{ ev.slug }}">Event Studio</a></span></p>
 <p class="state">
-  {% if late_ms %}<a class="late" href="#tl-h">{{ late_ms | length }} {{ plural(late_ms | length, 'milestone', 'milestones') }} late</a>: {{ late_ms | map(attribute='title') | join(', ') }}.{% else %}<span class="ok">No milestone late.</span>{% endif %}
+  {% if late_ms %}<span><a class="late" href="#tl-h">{{ late_ms | length }} {{ plural(late_ms | length, 'milestone', 'milestones') }} late</a>: {{ late_ms | map(attribute='title') | join(', ') }}.</span>{% else %}<span class="ok">No milestone late.</span>{% endif %}
   {% if readiness %}<a href="#ready-detail" class="{{ 'late' if open_items else 'ok' }}">Readiness: {{ (open_items | length ~ ' of 8 planning checks open') if open_items else 'all 8 planning checks met' }}</a>{% endif %}
 </p>
 {% endif %}
