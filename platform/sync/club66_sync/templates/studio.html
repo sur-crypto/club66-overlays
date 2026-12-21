@@ -61,7 +61,7 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     {% if ev.publish_state in ('draft', 'withdrawn') %}<button class="btn sm" name="action" value="approve">Approve</button>{% endif %}
     {% if ev.publish_state == 'approved' %}<button class="btn sm" name="action" value="publish">Publish</button>{% endif %}
-    <button class="btn sm ghost" name="action" value="duplicate">Duplicate for next month</button>
+    <button class="btn sm ghost" name="action" value="duplicate">Make the next show</button>
     {# Set apart and named for what it does: it sat 6 px from Duplicate, and "Withdraw" was also a registration
        state further down this page (design pass, 20 Dec). #}
     {% if ev.publish_state in ('approved', 'published') %}<button class="btn sm danger" style="margin-inline-start:auto" name="action" value="withdraw" onclick="return confirm('Take this event off the public site?')">Take off club66.tv</button>{% endif %}

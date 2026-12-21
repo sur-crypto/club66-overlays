@@ -136,7 +136,8 @@
         {% set missing = {'publish': 'not on club66.tv yet', 'graphics': 'graphics revision not approved',
                           'lineup': (q.review ~ ' to review') if q.review else 'nobody confirmed yet',
                           'files': (q.files ~ ' ' ~ plural(q.files, 'file', 'files') ~ ' to check') if q.files else 'recorded sets not all approved',
-                          'tests': (q.no_soundcheck ~ ' not passed yet') if q.no_soundcheck else 'live inputs not all set'} %}
+                          'tests': (q.no_soundcheck ~ ' not passed yet') if q.no_soundcheck else 'live inputs not all set',
+                          'visuals': 'clips or VJ imagery still to clear', 'partners': 'placements still to verify'} %}
         {% if why %}<span class="ev ok small">{{ 'Checked: ' if m.updated_by == 'system' else '' }}{{ why }}</span>
         {% elif m.milestone in missing and m.status != 'done' %}<span class="ev small">{{ missing[m.milestone] }}</span>{% endif %}
         <span class="who small">{{ m.owner_email.split('@')[0] if m.owner_email else 'No owner' }}</span>

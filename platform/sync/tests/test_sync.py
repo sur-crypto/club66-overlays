@@ -3286,3 +3286,34 @@ def test_show_night_says_whether_a_recorded_set_is_ready(lenv):
              "rights_status, rights_live, rights_declared_at, completed_at) VALUES (%s,'recording',1,'o/x','mix.wav','audio/wav',10,'received',"
              "'approved','approved',true,now(),now()) RETURNING id", rid)
     assert "File approved · v1" in s.get("/staff/show?event=2026-12-18").text
+
+
+def test_visuals_and_partners_milestones_check_themselves(lenv):
+    """Round-9 review: Today called "Visuals cleared" late with no clip waiting and nothing to do."""
+    client, outbox, pg = lenv
+    rows(pg, "UPDATE visual_decision SET delivered_at = now() WHERE delivered_at IS NULL RETURNING 1")   # earlier tests' leftovers
+    rows(pg, "UPDATE placement SET enabled = false WHERE enabled RETURNING 1")
+    s = staff_of(client, outbox)
+    telemetry(client, {"visual_review": [], "on_air": {"video": "visual:auto", "audio": "station:loop", "stopped": False}})
+    s.get("/staff/today")
+    st = {r["milestone"]: r for r in rows(pg, "SELECT milestone, status, updated_by FROM staff_task WHERE milestone IN ('visuals','partners')")}
+    assert st["visuals"]["status"] == "done" and st["visuals"]["updated_by"] == "system"
+    assert st["partners"]["status"] == "done"                                       # no placements: none this show
+    telemetry(client, {"visual_review": [{"id": "clip-1"}], "on_air": {"video": "visual:auto", "audio": "station:loop", "stopped": False}})
+    s.get("/staff/today")
+    assert rows(pg, "SELECT status FROM staff_task WHERE milestone = 'visuals'")[0]["status"] == "todo"   # a clip waits: reopened
+
+
+def test_one_next_show_action_from_studio_and_programme(env):
+    """Round-9 review: Studio's duplicate (+35 days) and Programme's next show (second-to-last Friday) disagreed."""
+    client, outbox, pg = env
+    s = _staff_client(client.app, outbox, STAFF)
+    rows(pg, "UPDATE event SET description='Two years of CLUB66', series='Friday Sessions', edition=4 WHERE slug='2026-12-18' RETURNING 1")
+    r = s.post("/staff/events/2026-12-18", data={"csrf": csrf(s, "/staff/events/2026-12-18"), "action": "duplicate"}, follow_redirects=False)
+    new_slug = r.headers["location"].split("/staff/events/")[1].split("?")[0]
+    made = rows(pg, "SELECT * FROM event WHERE slug=%s", new_slug)[0]
+    assert made["description"] == "Two years of CLUB66" and made["edition"] == 5 and made["registration_open"] is False
+    assert made["starts_at"].astimezone(PT_ZONE).weekday() == 4                        # a Friday, as Programme's rule
+    r2 = s.post("/staff/events/next", data={"csrf": csrf(s, "/staff/programme"), "source": "2026-12-18"}, follow_redirects=False)
+    assert "event=" in r2.headers["location"]
+    assert rows(pg, "SELECT count(*) AS n FROM event WHERE slug=%s", new_slug)[0]["n"] == 1

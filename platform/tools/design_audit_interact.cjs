@@ -67,6 +67,20 @@ async function afterCaptures() {
   const checks = [];
   const check = (name, ok, detail) => { checks.push({ name, ok: !!ok, detail: detail || '' }); };
 
+  // The staff menu at 1280: every main item fully visible (round-9 review: the on-air light pushed pages out of it),
+  // and the on-air light whole, borders included.
+  await page.goto(P + '/staff/today', { waitUntil: 'load' });
+  const navOk = await page.evaluate(() => {
+    const m = document.querySelector('.staffnav .main'); if (!m) return 'no menu';
+    const box = m.getBoundingClientRect();
+    const cut = [...m.querySelectorAll('a')].filter((a) => { const r = a.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1; });
+    return cut.map((a) => a.textContent.trim()).join(', ');
+  });
+  check('staff menu: every main item fully visible at 1280', navOk === '', navOk);
+  const light = await page.evaluate(() => { const a = document.querySelector('a.airlight'); if (!a) return 'none';
+    const cs = getComputedStyle(a); return ['Top', 'Right', 'Bottom', 'Left'].every((k) => parseFloat(cs['border' + k + 'Width']) >= 1 && cs['border' + k + 'Color'] !== 'rgba(0, 0, 0, 0)') ? 'whole' : 'broken'; });
+  check('on-air light: whole, all four borders', light === 'whole' || light === 'none', light);
+
   await page.goto(P + '/staff/show', { waitUntil: 'load' });
   await page.evaluate(() => { window.__noReload = 1; document.querySelectorAll('li[data-k]').forEach((r) => { r.__kept = 1; }); });
   await page.waitForTimeout(6500);                                         // one refresh

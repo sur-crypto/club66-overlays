@@ -139,7 +139,7 @@ def add_staff_ops_routes(app, h) -> None:
         return made
 
     # ------------------------------------------------------------------ milestones that check themselves
-    AUTO = {"publish", "lineup", "graphics", "files", "tests"}
+    AUTO = {"publish", "lineup", "graphics", "files", "tests", "visuals", "partners"}
 
     def auto_state(c, ev) -> dict[str, str | None]:
         """For milestones the system can check: a reason string when met, None when not."""
@@ -165,6 +165,22 @@ def add_staff_ops_routes(app, h) -> None:
         live = [r for r in confirmed if r["format"] in LIVE_FORMATS]
         out["tests"] = (f"{len(live)} live {'check' if len(live) == 1 else 'checks'} passed (soundchecks and picture checks)" if live else "no live inputs booked") \
             if all(r["ingest_input"] and r["soundcheck"] == "passed" for r in live) else None
+        # Visuals and partners check themselves too (round-9 review: Today called them late with nothing to do).
+        # Visuals: every confirmed VJ has confirmed their imagery rights, no review decision waits to reach the engine,
+        # and the engine reports no clip waiting for review (unknown while it is off: then not met).
+        vjs = c.execute("SELECT count(*) FILTER (WHERE visual_rights_ok_at IS NULL) AS missing FROM event_registration "
+                        "WHERE event_id = %s AND status = 'confirmed' AND format::text LIKE 'vj%%'", (ev["id"],)).fetchone()["missing"]
+        undelivered = c.execute("SELECT count(*) AS n FROM visual_decision WHERE delivered_at IS NULL").fetchone()["n"]
+        tel = h.telemetry()
+        waiting = None if tel is None else sum(1 for r in tel.get("visual_review") or [] if not r.get("approved") and not r.get("rejected"))
+        out["visuals"] = "no clips waiting; VJ imagery confirmed" if waiting == 0 and not vjs and not undelivered else None
+        # Partners: no switched-on placement for this show still needs verifying (none at all is "none this show").
+        show_end = ev.get("ends_at") or ev["starts_at"] + timedelta(hours=6)
+        pl = c.execute("SELECT count(*) AS n, count(*) FILTER (WHERE verified_at IS NULL) AS unverified FROM placement "
+                       "WHERE enabled AND (starts_at IS NULL OR starts_at <= %s) AND (ends_at IS NULL OR ends_at >= %s)",
+                       (show_end, ev["starts_at"])).fetchone()
+        out["partners"] = (f"{pl['n']} {'placement' if pl['n'] == 1 else 'placements'} verified" if pl["n"] else "no partner placements this show") \
+            if not pl["unverified"] else None
         if not out["lineup"]:            # "nothing to check" only counts once the line-up is settled
             out["files"] = out["tests"] = None
         return out

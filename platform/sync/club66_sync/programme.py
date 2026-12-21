@@ -951,31 +951,49 @@ def add_programme_routes(app, h) -> None:
                 return _redirect(back + "&error=" + f"That overlaps another {lane} slot. Slots in one lane cannot overlap.")
         return _redirect(back)
 
+    def make_next_show(c, src, title: str, actor: str):
+        """The next monthly show, the one way (round-9 review: Event Studio's "Duplicate for next month" added 35 days
+        and copied details and graphics; Programme's "Create the next monthly show" used the second-to-last Friday and
+        copied the programme layout; from one show they made two different dates). Second-to-last Friday after the
+        latest show, 7 PM Pacific; replies 9 days before, recordings 4 days before (end of day Pacific). From `src`:
+        details, graphics and the programme layout; never publication, approval, people or campaigns. Returns the new
+        show, or None if one already exists on that date."""
+        last = c.execute("SELECT max(starts_at) AS t FROM event").fetchone()["t"]
+        start = next_show(max(last or datetime.now(timezone.utc), datetime.now(timezone.utc)))
+        day_end = lambda d: datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=PT)
+        slug = start.strftime("%Y-%m-%d")
+        taken = c.execute("SELECT 1 FROM event WHERE public_slug = %s", (slug,)).fetchone()
+        src = src or {}
+        new = c.execute(
+            "INSERT INTO event (slug, public_slug, title, subtitle, series, edition, description, starts_at, reply_by, recordings_due, "
+            "default_set_minutes, registration_formats, registration_open, graphics_package_id, graphics_revision, history) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,coalesce(%s, 60),%s,false,%s,%s,%s) ON CONFLICT (slug) DO NOTHING RETURNING *",
+            (slug, None if taken else slug, title.strip()[:80] or src.get("title") or "CLUB66 Sessions", src.get("subtitle"), src.get("series"),
+             (src["edition"] + 1) if src.get("edition") else None, src.get("description"), start,
+             day_end(start - timedelta(days=9)), day_end(start - timedelta(days=4)), src.get("default_set_minutes"),
+             src.get("registration_formats"), src.get("graphics_package_id"), src.get("graphics_revision"),
+             json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": actor,
+                          "what": f"next show from {src['slug']}" if src.get("slug") else "next show"}]))).fetchone()
+        if new and src.get("id"):              # the new show starts with this show's programme layout
+            try:
+                with c.transaction():
+                    apply_programme_template(c, src, new, actor, datetime.now(timezone.utc))
+            except ValueError:
+                pass
+        return new or c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
+    app.state.make_next_show = make_next_show
+
     @app.post("/staff/events/next")
-    def create_next_show(request: Request, csrf: str = Form(""), title: str = Form("")):
-        """Create the next monthly show: second-to-last Friday, 19:00 Pacific; replies 9 days before,
-        recordings 4 days before (both end of day Pacific). Dates can be changed afterwards."""
+    def create_next_show(request: Request, csrf: str = Form(""), title: str = Form(""), source: str = Form("")):
+        """Create the next monthly show (make_next_show), from `source` or the latest show."""
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
             return _redirect("/login?staff_login=true")
         with h.db() as c:
-            last = c.execute("SELECT max(starts_at) AS t FROM event").fetchone()["t"]
-            start = next_show(max(last or datetime.now(timezone.utc), datetime.now(timezone.utc)))
-            day_end = lambda d: datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=PT)
-            slug = start.strftime("%Y-%m-%d")
-            # New editions start with registration unpublished: staff open it in Event Studio when ready.
-            prev = c.execute("SELECT * FROM event ORDER BY starts_at DESC LIMIT 1").fetchone()
-            new = c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s) "
-                            "ON CONFLICT (slug) DO NOTHING RETURNING *",
-                            (slug, title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),
-                             day_end(start - timedelta(days=4)))).fetchone()
-            if new and prev:                   # the new show starts with the latest show's programme layout
-                try:
-                    with c.transaction():
-                        apply_programme_template(c, prev, new, v["email"], datetime.now(timezone.utc))
-                except ValueError:
-                    pass
-        return _redirect(f"/staff/programme?event={slug}")
+            src = (c.execute("SELECT * FROM event WHERE slug = %s", (source,)).fetchone() if source else None) or \
+                c.execute("SELECT * FROM event ORDER BY starts_at DESC LIMIT 1").fetchone()
+            new = make_next_show(c, src, title, v["email"])
+        return _redirect(f"/staff/programme?event={new['slug']}")
 
     @app.post("/staff/programme/template")
     def programme_template(request: Request, csrf: str = Form(""), event_id: str = Form(""), source_id: str = Form("")):

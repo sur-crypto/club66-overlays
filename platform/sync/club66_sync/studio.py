@@ -336,22 +336,9 @@ def add_studio_routes(app, h) -> None:
                 c.execute("UPDATE event SET publish_state='withdrawn' WHERE id=%s", (ev["id"],))
                 log(c, ev["id"], v["email"], "withdrawn")
             elif action == "duplicate":
-                # Copies details and the graphics package; never publication, approval, people or campaigns.
-                new_slug = (ev["starts_at"] + timedelta(days=35)).astimezone(PT).strftime("%Y-%m-%d")
-                n = 1
-                while c.execute("SELECT 1 FROM event WHERE slug = %s OR public_slug = %s", (new_slug, new_slug)).fetchone():
-                    n += 1
-                    new_slug = f"{(ev['starts_at'] + timedelta(days=35)).astimezone(PT).strftime('%Y-%m-%d')}-{n}"
-                c.execute("INSERT INTO event (slug, public_slug, title, subtitle, series, edition, description, starts_at, ends_at, "
-                          "reply_by, recordings_due, default_set_minutes, registration_open, graphics_package_id, graphics_revision, history) "
-                          "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,false,%s,%s,%s)",
-                          (new_slug, new_slug, ev["title"], ev["subtitle"], ev["series"], (ev["edition"] or 0) + 1 if ev["edition"] else None,
-                           ev["description"], ev["starts_at"] + timedelta(days=35),
-                           ev["ends_at"] + timedelta(days=35) if ev["ends_at"] else None, ev["reply_by"] + timedelta(days=35),
-                           ev["recordings_due"] + timedelta(days=35) if ev["recordings_due"] else None, ev["default_set_minutes"],
-                           ev["graphics_package_id"], ev["graphics_revision"],
-                           json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": v["email"], "what": f"duplicated from {slug}"}])))
-                return back(new_slug, "Duplicated: check the date, then approve and publish.")
+                # The one next-show action (round-9 review: two with different dates and copies): Programme's.
+                new = app.state.make_next_show(c, ev, "", v["email"])
+                return back(new["slug"], "Next show made: check the date, then approve and publish.")
         return back(slug)
 
     @app.post("/staff/events/{slug}/flyer")

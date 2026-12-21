@@ -262,9 +262,12 @@
   details:is(.card, .small, .edit)[open] > summary::before { content:"\2013"; }
   details.mored > summary { cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:6px; } details.mored > summary::-webkit-details-marker { display:none; }
   details.mored.on > summary { color:var(--ink); text-decoration:underline; text-underline-offset:4px; }
-  .airlight { display:inline-flex; align-items:center; gap:6px; min-height:24px; color:var(--ink); text-decoration:none; font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase;
-              padding:2px 8px; border:1px solid var(--red); max-width:22em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  .airlight .dot { width:8px; height:8px; border-radius:50%; background:var(--red); flex:none; } .airlight.off { border-color:var(--amber); }
+  header.top nav a.airlight { display:inline-flex; align-items:center; gap:8px; min-height:32px; min-width:0; padding:0 10px; color:var(--ink); text-decoration:none;
+              font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase; border:1px solid var(--red); max-width:min(28em, 46vw); }
+  header.top nav a.airlight .t { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  header.top nav a.airlight .dot { width:8px; height:8px; border-radius:50%; background:var(--red); flex:none; }
+  header.top nav a.airlight.off { border-color:var(--amber); } header.top nav a.airlight.off .dot { background:var(--amber); }
+  @media (max-width:640px) { header.top nav a.airlight { max-width:42vw; } }
   .btn.sm { min-height:36px; font-size:12px; letter-spacing:.08em; }
   .btn.danger { border-color:rgba(229,72,77,.6); color:#f2b8ba; }
   .card { background:var(--card-bg); border:1px solid var(--line-color); }
@@ -313,8 +316,7 @@
   @media (max-width:900px) {
     .staffnav .find kbd { display:none; }
     .staffnav .main, .staffnav .mored { display:none; }
-    /* the light keeps to a dot and "On air" on a phone (the full name pushed Find and Emergency off screen) */
-    .staffnav .airlight { padding:0 6px; margin:8px 0; } .staffnav .airlight .who { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+
     .staffnav .pmenu { display:block; flex:1; }
     .staffnav .pmenu summary { color:var(--ink); border-bottom-color:var(--ink); }
     .staffnav .pmenu .menu { left:0; right:auto; min-width:240px; }
@@ -445,6 +447,9 @@ document.addEventListener('DOMContentLoaded', function () {
     <nav>
       {% if viewer %}
         {% set home = '/staff/today' if viewer.kind == 'staff' else '/me' %}
+        {% if viewer.kind == 'staff' and path and path.startswith('/staff') %}{% set oab = on_air_now() %}{% if oab.state == 'air' and oab.who %}{% set offb = oab.who | rejectattr('in_slot') | list %}
+        {# On air on every staff page, in the header (round-9 review: in the menu it hid pages). Amber outside the running order; the page banner says why. #}
+        <a class="airlight{{ ' off' if offb }}" href="/staff/show{{ ('?event=' ~ oab.who[0].slug) if oab.who[0].slug }}"{% if offb %} title="Outside the running order"{% endif %}><span class="dot" aria-hidden="true"></span><span class="t">On air: {{ oab.who | map(attribute='stage_name') | join(', ') }}{% if offb %}<span class="vh"> (outside the running order)</span>{% endif %}</span></a>{% endif %}{% endif %}
         <a class="label" href="{{ home }}"{% if path == home %} aria-current="page"{% endif %}>{{ 'Staff' if viewer.kind == 'staff' else 'Your page' }}</a>
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="label signout" type="submit">Sign out</button></form>
       {% elif path != '/login' %}
@@ -463,9 +468,6 @@ document.addEventListener('DOMContentLoaded', function () {
     {# More names the page you are on when it is one of its own (round-8 review: no "you are here" for them). #}
     {% set mns = namespace(cur='') %}{% for href, label in nav.more %}{% if cur(href) | trim %}{% set mns.cur = label %}{% endif %}{% endfor %}
     {% if nav.more %}<details class="mored{{ ' on' if mns.cur }}"><summary>More{% if mns.cur %} · <span aria-current="page">{{ mns.cur }}</span>{% endif %}<i class="chev" aria-hidden="true"></i></summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
-    {# On air, on every staff page (round-8 review): red with the name, amber when outside the running order. #}
-    {% set oab = on_air_now() %}{% if oab.state == 'air' and oab.who %}{% set offb = oab.who | rejectattr('in_slot') | list %}
-    <a class="airlight{{ ' off' if offb }}" href="/staff/show{{ ('?event=' ~ oab.who[0].slug) if oab.who[0].slug }}" title="{{ 'Outside the running order' if offb else 'On air' }}"><span class="dot" aria-hidden="true"></span>On air<span class="who">: {{ oab.who | map(attribute='stage_name') | join(', ') }}{{ ' (outside the running order)' if offb }}</span></a>{% endif %}
     <button class="find" type="button" id="pal-open" aria-haspopup="dialog">Find <kbd class="kmod">Ctrl K</kbd></button>
     <a href="/staff/emergency" class="em"{% if path == '/staff/emergency' %} aria-current="page"{% endif %}>Emergency</a>
   </nav>
