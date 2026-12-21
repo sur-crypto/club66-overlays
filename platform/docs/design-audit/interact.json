@@ -132,7 +132,7 @@
  {
   "name": "Studio tabs: each under 1,600 px at 1280",
   "ok": true,
-  "detail": "/details 1537 · /artwork 1513 · /graphics 1373 · /signup 1506 · /continuity 1430 · /history 800"
+  "detail": "/details 1547 · /artwork 1513 · /graphics 1381 · /signup 1508 · /continuity 1439 · /history 800"
  },
  {
   "name": "Studio tabs: nothing scrolls sideways at 390",
@@ -218,5 +218,10 @@
   "name": "Show night signed out: says it stopped updating",
   "ok": true,
   "detail": "Signed out: this page has stopped updating. Sign in again to see the show live."
+ },
+ {
+  "name": "Artist page: when on air changes, the whole card is drawn again and said once",
+  "ok": true,
+  "detail": "{\"redrawn\":true,\"on\":\"0\",\"said\":\"You are off air.\",\"local\":true,\"focus\":true,\"draws\":1,\"again\":\"\"}"
  }
 ]

@@ -57,6 +57,7 @@ fix; all clean.
 | Round 11 third review (after the re-score's fixes) | 75.5 | 64 |
 | Round 11 fourth review (after the third review's fixes) | 81 | 73.5 |
 | Round 12 review | 79 | 72 |
+| Round 13 review (after the round-12 structural items) | 79 | 70 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -632,3 +633,33 @@ Not done: Tracker's inline status (kept: rows read as text until Edit, a decisio
 
 Full audit on 5f862fa, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift on portal pages 0.010; browser checks 44 of 44 and 3 of 3. Portal tests: 155 pass.
+
+### Round 13 review (new reviewer): artist 79, staff 70
+
+Within the spread between reviewers. Six must-fix findings and three regressions, each checked in the code; all but one
+confirmed and fixed (df67503, 99a6640):
+
+| Finding | Now |
+|---|---|
+| Show night called a set "Done" and folded it away when its end time passed, though the engine never acknowledged it went out (a no-show read as done) | "Not seen on air" in amber, kept in view; only sets the engine saw go out fold as done |
+| An invited VJ who signed up with another address was signed up unlinked, with no word | The form says the invitation went to another address and offers the open VJ signup; an invitation the musician has dropped is a plain VJ signup with its own set length |
+| The artist's page changed only its On air chip, so it could read "Confirmed" beside "You're on air now" | When the answer changes, the whole show card is drawn again from the server and said once (browser check) |
+| Tracker's open editor said "Done", a status there; on a phone rows were about twice their intended height | "Close"; the T-minus beside the title; the 60 px kept for the old Edit position gone |
+| Fields at 15 px: iPhone Safari zooms into them | 16 px, and on phones and touch screens no page can set them smaller |
+| On a phone or tablet the first signup was marked current with nothing open | Marked only where it is shown beside the list |
+
+Polish: a search no longer recounts the queues ("0 to review" with one waiting); Emergency's output line has a symbol,
+not read aloud; the green room says ahead of or after the slot by the server's clock; the chosen set length has the
+same check mark as other tiles; Today's attention rows have an arrow; a command does not break inside a word; "Crew
+resources"; eyebrows say "CLUB66 staff" where they repeated the heading; the recording question reads as a question.
+The audit fixture now stores deadlines as the end of a Pacific day (the screenshots showed "end of day Pacific" beside
+a mid-afternoon time). Not confirmed: "Decline has no confirm" (a confirmed artist's Decline asks first and is refused
+while they are on air). Not changed: the date shown in words beside a date field (the field's own format depends on
+the browser's locale); the On air artist not being "next" in their own slot (round-6 decision); names cut short in
+Programme's phone timeline (full in the lane cards below); muted and killed states (the engine does not report them
+per artist yet).
+
+Full audit on 99a6640, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no
+sideways scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 156 pass.
+Follow-up (engine, needs review before any deploy): the engine knows which sources were killed but does not send it to
+the portal, so the portal cannot yet say "killed" for an artist's input.

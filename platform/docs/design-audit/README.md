@@ -182,3 +182,13 @@ axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no sideways s
 shift on portal pages 0.010; browser checks 44 of 44 and 3 of 3 after the captures. Text under 12 px only inside the
 Graphics preview, which draws the on-air card at the frame's scale. The audit names the element holding a shifted text
 node.
+
+After the round-13 review's fixes (sets never seen on air no longer read "Done"; invited VJs told when the address
+differs; the artist's show card drawn again whole when on air changes; Tracker's Close and phone rows; 16 px fields;
+no false selection in Signups on a phone; symbols on Emergency's output line; and polish): one full run on 99a6640,
+published whole, live states as before. The fixture stores deadlines as the end of a Pacific day, and its warm-up mix
+has the start and end the engine saw. 80 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors 0;
+no sideways scroll or reflow failure; worst layout shift on portal pages 0.010; browser checks 45 of 45 (new: the
+artist's card is drawn again when on air changes, said once, focus kept, not drawn again for the same answer) and 3 of
+3 after the captures. A full run on df67503 had found this round's own inline-command style at 11.96 px on Archive and
+Emergency; fixed in 99a6640.
