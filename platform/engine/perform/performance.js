@@ -44,7 +44,7 @@ function animated(v,dt){
     envelope=Math.max(level,envelope*Math.exp(-9*dt));
   }else envelope=0;
   $('motionLevel').style.width=(100*envelope)+'%';
-  return modulate(v,$('target').value,+$('amount').value,envelope);
+  return modulate(v,$('target').value,+$('depth').value,envelope);
 }
 $('tap').onclick=()=>{
   const value=tempo(taps,performance.now());
@@ -60,7 +60,7 @@ $('bpm').onchange=()=>{
   $('bpm').value=clamp(Math.round(+$('bpm').value||126),50,200);
   origin=position();dirty=true;
 };
-$('target').onchange=$('amount').oninput=()=>{$('amount').style.setProperty('--v',$('amount').value+'%');dirty=true};
+$('target').onchange=$('depth').oninput=()=>{$('depth').style.setProperty('--v',$('depth').value+'%');dirty=true};
 function transport(next){
   if(!next){
     stopTake();sound?.pause();return;
@@ -113,7 +113,7 @@ $('song').onchange=e=>{
 function recordingUI(on){
   pressed('capture',on);
   $('capture').textContent=on?'STOP REC':'RECORD';
-  for(const id of ['resolution','song','demoBeat','demo','file'])$(id).disabled=on;
+  for(const id of ['resolution','song','demoBeat','demo','ident','file',...Object.keys(assets.clips)])$(id).disabled=on;
   $('removeAudio').disabled=on||!sound;
 }
 function stopTake(){

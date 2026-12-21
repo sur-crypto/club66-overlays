@@ -1,13 +1,14 @@
 const $=id=>document.getElementById(id);
-const model=controller(assets.presets), canvas=$('screen');
+const model=controller(assets.presets,assets.patches), canvas=$('screen');
 const note=s=>{$('note').textContent=s};
-const labels={syncAmt:'Sync',noiseAmt:'Noise',wet:'Intensity',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+const labels={syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
 let pointer=null, stamp=0, sampleTime=0, clock=0, media=null, mediaURL='', generation=0;
-const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM'];
+const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM','CIRCUIT','TUNNEL','LIQUID','SPIRAL'];
 const display={FOLD:'SIGNAL',GREEN:'GREEN CRT',MONITOR:'CRT',PRISM:'KALEIDO'};
+let fxTime=0;
 let auto=false, beats=0, hit=false;
 function rotate(enabled){
   auto=enabled;beats=0;pressed('auto',auto);
@@ -41,7 +42,7 @@ hold.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!mode
 hold.onkeyup=hold.onblur=hold.onpointercancel=hold.onpointerup=hold.onlostpointercapture=()=>punch(false);
 const base=document.createElement('canvas'),ctx=base.getContext('2d',{alpha:false});
 const card=new Image(),back=new Image(),front=new Image();
-media=card;model.select('FOLD');
+media=card;model.select('CIRCUIT');
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
 function clearTrail(){historyValid=false;dirty=true}
 function cancelGesture(){pointer=null;model.release();if(hit)punch(false)}
@@ -61,15 +62,16 @@ function refresh(){
   }
   dirty=true;
 }
-for(const k of controls){
+for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k))]){
   const [min,max]=ranges[k]||[0,100];
   const box=document.createElement('div');
   box.className='mix';
   box.innerHTML='<label for="'+k+'">'+(labels[k]||k).toUpperCase()+'<output id="'+k+'Out"></output></label>'+
     '<input id="'+k+'" type="range" min="'+min+'" max="'+max+'">';
-  $(k==='wet'?'intensity':ranges[k]?'expert':'mixers').append(box);
+  $(macroKeys.includes(k)?'macros':Object.hasOwn(dspRanges,k)?'circuitParams':ranges[k]?'expert':'mixers').append(box);
   $(k).oninput=ev=>{
-    if(k!=='wet')rotate(false);
+    if(k!=='wet'&&k!=='speed')rotate(false);
+    if(k==='feedback'&&+ev.target.value===0)clearTrail();
     model.adjust(k,+ev.target.value);
     if(k==='wet'&&model.current().wet===0) clearTrail();
     refresh();
@@ -142,7 +144,7 @@ function initGL(){
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);
   const uniforms={};
-  for(const k of [...controls,'size','look','clock','shape','tex','history'])uniforms[k]=g.getUniformLocation(p,k);
+  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history'])uniforms[k]=g.getUniformLocation(p,k);
   const u=uniforms;
   for(let i=0;i<2;i++){
     g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,g.createTexture());
@@ -161,14 +163,19 @@ function initGL(){
   }
   function draw(dt){
     const current=animated(model.current(),dt);
-    const v=hit?{...current,bend:Math.max(64,current.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85}:current,clean=model.bypass||v.wet===0;
+    const v=hit?{...current,bend:Math.max(64,current.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85,amount:Math.max(64,current.amount),feedback:Math.max(78,current.feedback)}:current,clean=model.bypass||v.wet===0;
     g.activeTexture(g.TEXTURE0);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,base);
     g.uniform1i(u.look,looks.indexOf(v.name));g.uniform1i(u.shape,v.shape);
-    g.uniform1f(u.clock,clock);
-    for(const k of controls)g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
+    const valid=historyValid&&!clean&&dt>0&&dt<=.125;
+    const step=clamp(dt*30,.5,3.75);
+    fxTime+=dt*v.speed/50;
+    g.uniform1f(u.clock,fxTime);
+    g.uniform1f(u.frameStep,step);
+    for(const k of controls)if(k!=='speed')g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
     g.uniform1f(u.wet,clean?0:v.wet/100);
-    g.uniform1f(u.decay,historyValid&&!clean&&dt>0&&dt<=.125?Math.pow(.78*v.decay/100,Math.max(.5,30*dt)):0);
+    g.uniform1f(u.feedback,valid?Math.pow(.986*v.feedback/100,step):0);
+    g.uniform1f(u.decay,valid?Math.pow(.78*v.decay/100,step):0);
     g.drawArrays(g.TRIANGLE_STRIP,0,4);
     g.activeTexture(g.TEXTURE1);
     // Overwrite the previous texture even on bypass.
@@ -203,36 +210,44 @@ function setRun(next){
 function swap(next,url,name){
   setRun(false);cancelGesture();beats=0;
   if(mediaURL)URL.revokeObjectURL(mediaURL);
-  media=next;mediaURL=url;clock=0;clearTrail();refresh();
+  media=next;mediaURL=url;clock=fxTime=0;clearTrail();refresh();
   $('filename').textContent=name;
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
 $('play').onclick=()=>setRun(!run);
-$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 04')};
+$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 05')};
 $('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
   if(!file)return;
+  openMedia(file);
+};
+for(const [id,src] of Object.entries(assets.clips)){
+  const button=$(id);
+  $('clipRack').hidden=button.hidden=false;
+  button.onclick=()=>openMedia({name:button.textContent,type:'video/mp4'},src);
+}
+function openMedia(file,embedded){
   const token=++generation;
   const video=file.type.startsWith('video/');
   if(!video&&!['image/png','image/jpeg','image/webp'].includes(file.type)){note('Select a video, PNG, JPG or WebP.');return}
   note('Opening local file…');
-  const item=video?document.createElement('video'):new Image(),url=URL.createObjectURL(file);
+  const item=video?document.createElement('video'):new Image(),url=embedded?'':URL.createObjectURL(file);
   if(video){
     item.muted=true;item.playsInline=true;item.loop=true;item.preload='auto';
     item.onseeking=()=>{if(media===item)clearTrail()};
   }
   item[video?'onloadeddata':'onload']=()=>{
     item[video?'onloadeddata':'onload']=null;
-    if(token!==generation){URL.revokeObjectURL(url);return}
+    if(token!==generation||capture){if(url)URL.revokeObjectURL(url);return}
     swap(item,url,file.name);
   };
   item.onerror=()=>{
     if(item===media)swap(null,'','Dusk / 01');
-    URL.revokeObjectURL(url);
+    if(url)URL.revokeObjectURL(url);
     if(token===generation)note('Cannot decode that file. Try H.264 MP4 or a still image.');
   };
-  item.src=url;
+  item.src=embedded||url;
 };
 $('resolution').onchange=()=>{if(!capture)gpu?.resize()};
 $('still').onclick=()=>{

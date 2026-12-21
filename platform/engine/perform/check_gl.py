@@ -9,7 +9,7 @@ import sys
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools.analog_demo import skyline, scene, Image
-from looks import PRESETS
+from looks import PRESETS, DEFAULTS, PATCHES
 from ident import ident
 
 I, P, F = c.c_int, c.c_void_p, c.c_float
@@ -58,6 +58,18 @@ def at(name):
 for name,value in dict(sat=1,con=1,segments=6,curvature=.36,density=.85).items():
     gl.glUniform1f(at(name),F(value))
 gl.glUniform1i(at('history'),1)
+def patch(name, step, valid, edits=None):
+    patch = {**DEFAULTS, **PATCHES.get(name,{}), **(edits or {})}
+    gl.glUniform1f(at('density'), F(patch.get('density',85)/100))
+    gl.glUniform1f(at('frameStep'), F(step))
+    for key in DEFAULTS:
+        if key=='speed':
+            continue
+        v=patch[key]/100
+        if key=='feedback':
+            v=(.986*v)**step if valid else 0
+        gl.glUniform1f(at(key),F(v))
+
 ids=ints(0,0)
 gl.glGenTextures(2,ids)
 for w,h in [(768,432),(1920,1080)]:
@@ -80,6 +92,7 @@ for w,h in [(768,432),(1920,1080)]:
             gl.glUniform1f(at(k),F(.01*v))
         timings=[]
         for i in range(24):
+            patch(label,1,i>0)
             start=perf_counter()
             gl.glUniform1f(at('clock'),F(i/30))
             gl.glDrawArrays(5,0,4)
@@ -98,7 +111,7 @@ for w,h in [(768,432),(1920,1080)]:
     assert len(distinct)==1+len(PRESETS)
 
 # Optional motion check. RGB output is private review material, never a network sink.
-if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal'):
+if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perform'):
     from tools.analog_demo import cue, Pad
     w,h=768,432
     gl.glViewport(0,0,w,h)
@@ -114,7 +127,10 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal'):
     with (Path(sys.argv[1])/'motion.rgb').open('xb') as stream:
         signal = sys.argv[2]=='--signal'
         target=np.array(ident())
-        groove = signal or sys.argv[2]=='--groove'
+        perform = sys.argv[2]=='--perform'
+        if perform:
+            source=open(Path(sys.argv[1])/'source.rgb','rb')
+        groove = perform or signal or sys.argv[2]=='--groove'
         for i in range(366 if groove else 16*24):
             t=i/24
             name,values,clean,_,_=cue(t,pad)
@@ -126,11 +142,22 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal'):
                 if signal:
                     name='FOLD' if beat<12 or beat>=20 else 'GREEN'
                 clean=beat>=30 or (signal and beat<2)
+                if perform:
+                    name=['CIRCUIT','TUNNEL','LIQUID','SPIRAL'][min(3,int(beat/8))]
+                    clean=beat<2 or beat>=30
                 values=PRESETS[name]
                 depth=(.12 if beat<24 else .40) if signal else .36
-                values=replace(values,bend=values.bend+(100-values.bend)*depth*math.exp(-5*(beat%1)))
+                if not perform: values=replace(values,bend=values.bend+(100-values.bend)*depth*math.exp(-5*(beat%1)))
                 gl.glUniform1i(at('shape'),2 if name=='PRISM' else 0)
             raw[:,:,:3]=target[::-1] if signal and t<9.53 else scene(bg,t)[::-1]
+            edits={}
+            if perform:
+                raw[:,:,:3]=np.frombuffer(source.read(w*h*3),dtype=np.uint8).reshape(h,w,3)[::-1]
+                if name=='CIRCUIT':
+                    edits=dict(freq=15+beat*6,amount=min(100,55+6*beat))
+                if name=='SPIRAL':
+                    edits=dict(spin=35+45*math.exp(-4*(beat%1)))
+            patch(name,30/24,previous==name and not clean,edits)
             gl.glActiveTexture(0x84C0)
             gl.glTexImage2D(3553,0,6408,w,h,0,6408,5121,P(raw.ctypes.data))
             gl.glUniform1i(at('look'),list(PRESETS).index(name))

@@ -1,4 +1,4 @@
-// CLUB66 Analog 04. See README.md for provenance and limitations.
+// CLUB66 Analog 05. See README.md for provenance and limitations.
 #ifdef GL_ES
 precision highp float;
 #endif
@@ -7,6 +7,7 @@ uniform sampler2D tex, history;
 uniform vec2 size;
 uniform float clock, drive, chroma, bend, syncAmt, decay, noiseAmt, wet;
 uniform float hue, sat, bri, con, segments, curvature, density;
+uniform float amount, freq, feedback, resonance, clipLevel, zoom, spin, tint, flow, frameStep;
 uniform int look, shape;
 const vec3 Y = vec3(.299,.587,.114);
 
@@ -53,6 +54,52 @@ float grain(vec2 uv) {
     p+=dot(p,p.yzx+33.33);
     return fract((p.x+p.y)*p.z);
 }
+// Damped quadrature FIR over one scanline. Frequency is relative to the
+// sampling grid. Resonance sets the pole radius of the truncated response.
+vec3 circuit(vec2 p, vec3 base) {
+    float angle=.28+2.52*freq;
+    float damping=.46+.525*resonance;
+    vec2 stepPhase=damping*vec2(cos(angle),sin(angle));
+    vec2 z=vec2(1.,0.);
+    vec2 ring=vec2(0.);
+    float prev=dot(base,Y);
+    for(int i=1;i<=12;i++){
+        float x=dot(signalAt(p-vec2(float(i)/768.,0.)),Y);
+        ring+=z*(prev-x);
+        prev=x;
+        z=mat2(stepPhase.x,stepPhase.y,-stepPhase.y,stepPhase.x)*z;
+    }
+    float lum=dot(base,Y);
+    float limit=.12+.88*clipLevel;
+    vec2 voltage=clamp(ring*(1.+drive*10.)/limit,-1.,1.);
+    float sweep=p.x*(28.+freq*212.)+clock*1.7+lum*6.+
+        voltage.x*2.4+sin(p.y*58.+clock)*(.3+syncAmt*1.8);
+    float carrier=sin(sweep);
+    float level=lum+.21*voltage.y+.14*carrier+.06*sin(clock+10.*p.y);
+    vec3 violet=mix(vec3(.02,.04,.94),vec3(.99,.01,.53),.5+.5*carrier);
+    vec3 lime=mix(vec3(.02,.75,.05),vec3(.63,1.,0.),.5+.5*cos(sweep));
+    vec3 color=mix(violet,lime,smoothstep(.31,.43,level));
+    color*=smoothstep(-.08,.28,lum+.25*length(voltage));
+    color+=.24*smoothstep(.83,1.1,level);
+    return mix(base,mix(vec3(level),color,chroma),amount);
+}
+vec3 returnPath(vec2 uv,vec3 incoming) {
+    vec2 ratio=vec2(size.x/size.y,1.);
+    vec2 p=(uv-.5)*ratio;
+    float a=spin*.137*frameStep;
+    p=mat2(cos(a),sin(a),-sin(a),cos(a))*p*exp(-.145*zoom*frameStep);
+    p+=flow*frameStep*.023*sin(p.yx*13.+vec2(clock,-clock*.75)+incoming.gr*3.);
+    vec2 q=p/ratio+.5;
+    if(min(q.x,q.y)<0.||max(q.x,q.y)>1.)return incoming;
+    vec3 last=texture2D(history,q).rgb;
+    vec3 n=vec3(.57735027);
+    float t=tint*.79*frameStep;
+    last=last*cos(t)+cross(n,last)*sin(t)+n*dot(n,last)*(1.-cos(t));
+    // Luma key keeps bright moving details while dark areas accept trails.
+    float keep=smoothstep(.18,.92,dot(incoming,Y));
+    vec3 echo=clamp(last,0.,1.);
+    return mix(incoming,echo,feedback*(1.-.64*keep));
+}
 void main() {
     vec2 raw=v_texcoord;
     vec3 src=signalAt(raw);
@@ -78,6 +125,8 @@ void main() {
         vec3 soft=(signalAt(q-2.*dx)+2.*signalAt(q-dx)+3.*signalAt(q)+2.*signalAt(q+dx)+signalAt(q+2.*dx))/9.;
         float grey=dot(soft,Y);
         c=vec3(.8*l+.2*grey)+(soft-grey)*2.*chroma;
+    } else if(look>=8) {
+        c=mix(vec3(l),c,2.*chroma);
     } else if(look==6 || look==7) {
         float line=floor(y*310.);
         float field=floor(clock*16.);
@@ -149,9 +198,11 @@ void main() {
         vec3 ink=vec3(mix(.07+.9*pink,.36,g),.06+.91*g+.13*(1.-pink),(1.-.23*pink)*(1.-.96*g));
         c=mix(c,ink*min(1.06,l*2.14)+max(l-.88,0.)*.44,chroma);
     }
+    if(amount>0.)c=circuit(p,c);
     c=grade((c-.333)*(1.+drive*.52)+.333);
     c*=1.-density*mod(floor(gl_FragCoord.y),2.)*(look==0?.20:.11);
     c+=noiseAmt*.28*(grain(gl_FragCoord.xy+mod(floor(clock*24.),128.))-.5);
     vec3 filtered=mix(clamp(c,0.,1.),texture2D(history,raw).rgb,decay);
+    if(feedback>0.)filtered=returnPath(raw,filtered);
     gl_FragColor=vec4(mix(src,filtered,wet),1.);
 }

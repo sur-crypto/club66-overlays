@@ -1,9 +1,13 @@
 // Scene snapshots contain settings only. Never persist media or momentary offsets.
 const knobs = ['drive','chroma','bend','syncAmt','decay','noiseAmt','wet'];
-const ranges = {hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
+const macroKeys=['amount','freq','drive','feedback','speed','wet'];
+const dspRanges={amount:[0,100,0],freq:[0,100,42],feedback:[0,100,0],speed:[0,100,50],
+  resonance:[0,100,65],clipLevel:[0,100,58],zoom:[-100,100,40],spin:[-100,100,0],
+  tint:[-100,100,0],flow:[0,100,0]};
+const ranges = {...dspRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
-function controller(presets) {
+function controller(presets,patches={}) {
   let xy=[0,0], scene, bypass=false;
   const memory=new Map();
   function release(){ xy=[0,0]; }
@@ -12,6 +16,7 @@ function controller(presets) {
     scene={name,shape:name==='PRISM'?2:0};
     for(const [i,k] of knobs.entries()) scene[k]=presets[name][i];
     for(const [k,v] of Object.entries(ranges)) scene[k]=v[2];
+    Object.assign(scene,patches[name]);
     release();
   }
   function adjust(key,x){
@@ -30,16 +35,17 @@ function controller(presets) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:1,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:2,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(bank?.version!==1||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if(!['A','B'].includes(slot)||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
         const clean={name:s.name};
         for(const k of [...knobs,'shape',...Object.keys(ranges)]){
           const [lo,hi]=ranges[k]||(k==='shape'?[0,2]:[0,100]);
+          if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}
           if(!Number.isInteger(s[k])||s[k]<lo||s[k]>hi)throw Error('Invalid parameter');
           clean[k]=s[k];
         }
@@ -64,7 +70,7 @@ function pulse(seconds,bpm){
   return Math.exp(-5*(phase-Math.floor(phase)));
 }
 function modulate(v,key,depth,level){
-  if(!['bend','chroma','drive','syncAmt'].includes(key)||!Number.isFinite(depth*level))return v;
+  if(!['bend','chroma','drive','syncAmt','feedback','amount','freq'].includes(key)||!Number.isFinite(depth*level))return v;
   return {...v,[key]:v[key]+(100-v[key])*clamp(depth/100,0,1)*clamp(level,0,1)};
 }
 function band(values,rate,low,high){

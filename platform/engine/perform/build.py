@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
 from tools.analog_demo import skyline, palm, W, H, Image, ImageDraw
-from looks import PRESETS
+from looks import PRESETS, PATCHES
 from ident import ident
 
 
@@ -17,6 +17,15 @@ def png(im):
     buf = io.BytesIO()
     im.save(buf, 'PNG', optimize=True)
     return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+
+
+def clips():
+    root = ROOT.parent / 'assets'
+    paths = {'titleClip':'band/two-years-band-black.mp4',
+             'gridClip':'visuals/clips/c66-lattice.mp4',
+             'spinClip':'visuals/clips/c66-spiral.mp4'}
+    return {key:'data:video/mp4;base64,'+base64.b64encode((root/path).read_bytes()).decode()
+            for key,path in paths.items() if (root/path).is_file()}
 
 
 def build():
@@ -31,7 +40,7 @@ def build():
         draw.rectangle((x,350,x+6,H),fill='#080819')
     assets = {'beat':'data:audio/wav;base64,'+base64.b64encode(groove()).decode(),
               'ident':png(ident()),'back':png(skyline()), 'front':png(trees),
-              'presets':{name:list(vars(c).values()) for name,c in PRESETS.items()},
+              'clips':clips(),'patches':PATCHES,'presets':{name:list(vars(c).values()) for name,c in PRESETS.items()},
               'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text()}
     return (ROOT/'index.in.html').read_text().replace('/*ASSETS*/',json.dumps(assets)).replace(
         '/*CONTROL*/',(ROOT/'controls.js').read_text()).replace('/*APP*/',(ROOT/'app.js').read_text()).replace(

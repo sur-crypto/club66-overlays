@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>CLUB66 / Analog 04</title>
+<title>CLUB66 / Analog 05</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#f4f4f2;--line:#353535;--dim:#adadad;--accent:#ff4d34}
@@ -55,7 +55,7 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 .transport{border-top:1px solid var(--line);padding-top:14px;margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 .transport label{letter-spacing:.05em;font:11px monospace;color:#bbb}
 #tune input[type=number]{font:15px monospace;background:#121212;color:white;border:1px solid #383838;width:68px;height:40px;text-align:center}
-#amount{--v:36%;width:104px;display:inline-block;vertical-align:middle;accent-color:var(--accent)}
+#depth{--v:36%;width:104px;display:inline-block;vertical-align:middle;accent-color:var(--accent)}
 #motionBar{width:54px;height:5px;background:#333;display:inline-block}
 #motionLevel{display:block;width:0;height:100%;background:var(--accent)}
 #capture{color:var(--accent)}#capture[aria-pressed=true]{color:#111;background:var(--accent)}
@@ -70,9 +70,13 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #mixers{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media(max-width:950px){#mixers{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:740px){#pad{min-height:86px}#looks button{min-height:44px}.bar{gap:2px;flex-wrap:wrap;height:auto;padding:10px 0}}
+#macros,#circuitParams,#mixers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;padding:16px 0 0;border-top:1px solid var(--line);margin-top:14px}
+#mixers{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:950px){#macros,#circuitParams,#mixers{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px}}
+@media(max-width:410px){#circuitParams{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <main>
-<header><h1>CLUB66 <span>ANALOG / 04</span></h1>
+<header><h1>CLUB66 <span>ANALOG / 05</span></h1>
 <div class="group"><button id="perform" aria-pressed="true">SIMPLE</button><button id="edit" aria-pressed="false">PRO</button></div></header>
 <div class="bar"><span class="status" id="title">PRIVATE PREVIEW</span><span id="meter">INITIALIZING</span></div>
 <div class="deck">
@@ -81,12 +85,14 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 <div class="tools">
 <button id="play">PLAY</button><button id="ident">CLUB66</button><button id="demo">DUSK</button>
 <label class="upload">OPEN CLIP<input id="file" type="file" accept="video/*,image/jpeg,image/webp,image/png"></label>
-<button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 04</span></div>
+<button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 05</span></div>
+<div class="tools" id="clipRack" hidden><span class="label">CLIPS</span><button id="titleClip" hidden>TWO YEARS</button><button id="gridClip" hidden>LATTICE</button><button id="spinClip" hidden>SPIRAL</button></div>
 </section>
 <aside><div class="bank" id="looks">
+<button id="circuit">CIRCUIT</button><button id="tunnel">TUNNEL</button><button id="liquid">LIQUID</button><button id="spiral">SPIRAL</button>
 <button id="fold">SIGNAL</button><button id="green">GREEN CRT</button><button id="glitch">GLITCH</button><button id="acid">ACID</button>
 <button id="monitor">CRT</button><button id="vhs">VHS</button><button id="tape">TAPE</button><button id="prism">KALEIDO</button></div>
-<div id="intensity"></div>
+
 <div class="bank"><button id="auto" aria-pressed="false">AUTO FX</button>
 <select id="period" aria-label="Rotate every"><option value="4">4 bars</option><option value="8" selected>8 bars</option><option value="16">16 bars</option><option value="32">32 bars</option></select>
 <button id="hit" aria-pressed="false">HOLD FX</button></div>
@@ -94,23 +100,24 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 <div id="pad" tabindex="0" role="group" aria-label="Hold and drag or use arrow keys. Release to restore."><span>↑ CHROMA</span><span>BEND →</span><span>HOLD + DRAG</span><i id="point"></i></div>
 <div class="bank"><button id="reset">RESET</button><button id="bypass">BYPASS</button></div>
 </aside></div>
+<section id="macros" aria-label="Performance controls"></section>
 <section class="transport" aria-label="Sound and rhythmic effects">
 <button id="demoBeat">126 LOOP</button><label class="upload">LOAD AUDIO<input type="file" id="song" accept="audio/*"></label>
 <button id="removeAudio" disabled>REMOVE</button><span id="trackName" class="meta">NO TRACK</span>
 <button id="capture">RECORD</button><a id="download" hidden>Save take</a></section>
 <div class="tools" id="tune">
 <label class="label">MOD <select id="mode"><option value="off">OFF</option><option value="pulse">PULSE</option><option value="bass">BASS</option><option value="high">HATS</option></select></label>
-<select id="target" aria-label="Effect target"><option value="bend">BEND</option><option value="chroma">CHROMA</option><option value="syncAmt">SYNC</option><option value="drive">DRIVE</option></select>
+<select id="target" aria-label="Effect target"><option value="amount">AMOUNT</option><option value="feedback">FEEDBACK</option><option value="freq">FREQ</option><option value="bend">BEND</option><option value="chroma">CHROMA</option><option value="syncAmt">SYNC</option><option value="drive">DRIVE</option></select>
 <button id="tap">TAP</button><label class="label">BPM <input type="number" id="bpm" value="126" min="50" max="200"></label>
-<label class="label">DEPTH <input type="range" id="amount" value="36" min="0" max="100"></label><span id="motionBar"><i id="motionLevel"></i></span>
+<label class="label">DEPTH <input type="range" id="depth" value="36" min="0" max="100"></label><span id="motionBar"><i id="motionLevel"></i></span>
 </div>
-<section id="master" hidden><section id="mixers"></section>
+<section id="master" hidden><section id="circuitParams" aria-label="Circuit and feedback parameters"></section><section id="mixers"></section>
 <div class="row bottom"><div class="group"><button id="flat">FLAT</button><button id="mirror">MIRROR</button><button id="kaleido">KALEIDO</button></div>
 <label class="label">RENDER <select id="resolution"><option value="384">216p</option><option value="768" selected>432p</option><option value="1280">720p</option><option value="1920">1080p</option></select></label>
 </div><div id="expert"></div></section>
 <div class="row bottom"><div class="group"><button id="storeA">STORE A</button><button id="recallA" disabled>RECALL A</button></div><span class="meta"><button id="exportBank">EXPORT</button><label class="upload">IMPORT<input id="importBank" type="file" accept=".json"></label></span><div class="group"><button id="storeB">STORE B</button><button id="recallB" disabled>RECALL B</button></div></div>
-<div role="status" id="note">Choose 126 LOOP, then PLAY. Drag the picture or pad. Intense colors and moving patterns.</div>
-<footer><span>LOCAL ONLY / VIDEO INPUT MUTED / NO BROADCAST</span><span>Space · play &nbsp; B · bypass &nbsp; 1–8 · looks</span></footer>
+<div role="status" id="note">Choose a clip, then PLAY. Add 126 LOOP for sound. Drag the picture or pad. Intense colors and moving patterns.</div>
+<footer><span>LOCAL ONLY / VIDEO INPUT MUTED / NO BROADCAST</span><span>Space · play &nbsp; B · bypass &nbsp; 1–8 · original looks</span></footer>
 </main>
 <script>
 "use strict";

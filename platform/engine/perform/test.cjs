@@ -4,7 +4,7 @@ const {test}=require('node:test');
 const vm=require('node:vm');
 const {execFileSync}=require('node:child_process');
 const {controller}=require('./controls.js');
-const html=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8',maxBuffer:3000000});
+const html=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8',maxBuffer:12000000});
 const js=html.split('<script>')[1].split('</script>')[0];
 const data=JSON.parse(js.split('const assets=')[1].split(';\n')[0]);
 function mock(){
@@ -72,7 +72,7 @@ test('scene snapshots never capture offsets or override bypass',()=>{
 const settle=()=>new Promise(r=>setImmediate(r));
 test('embedded controls and render loop preserve view state and bypass',async()=>{
   const {el,frame,state,ev,uniform,gl}=mock();await settle();
-  frame(1);assert.equal(gl.count,1);assert.equal(uniform.look,7);
+  frame(1);assert.equal(gl.count,1);assert.equal(uniform.look,8);
   el.play.click();frame(100);frame(140);assert(uniform.decay>0);
   el.acid.click();frame(180);assert.equal(uniform.look,2);assert.equal(uniform.decay,0);
   const v=state();
@@ -157,4 +157,46 @@ test('rotation uses played beats, holds on bypass, preserves intensity and yield
   assert.equal(state().name,'GREEN');
   el.recallA.click();frame(50100);assert.equal(state().name,'FOLD');
   assert.equal(el.auto['aria-pressed'],'false');
+});
+test('Pro feedback settings survive Simple, scene recall and independent clean bypass',async()=>{
+  const {el,frame,uniform,state}=mock();await settle();
+  el.spiral.click();el.play.click();frame(100);assert.equal(uniform.feedback,0);
+  frame(140);assert(uniform.feedback>.9);assert.equal(uniform.spin,.65);
+  el.edit.click();el.spin.oninput({target:{value:-80}});el.zoom.oninput({target:{value:72}});
+  el.resonance.oninput({target:{value:91}});el.amount.oninput({target:{value:64}});
+  el.perform.click();frame(180);assert.equal(uniform.spin,-.8);
+  assert.equal(uniform.resonance,.91);assert.equal(uniform.amount,.64);
+  assert(uniform.feedback>.9);assert.equal(el.play.textContent,'PAUSE');
+  const snapshot=state();el.storeB.click();el.liquid.click();frame(220);
+  assert.equal(uniform.feedback,0);el.recallB.click();frame(260);
+  assert.deepEqual(state(),snapshot);assert.equal(uniform.feedback,0);
+  frame(300);assert(uniform.feedback>.9);
+  el.bypass.click();frame(340);assert.equal(uniform.feedback,0);assert.equal(uniform.wet,0);
+  el.bypass.click();frame(380);assert.equal(uniform.feedback,0);
+  frame(420);assert(uniform.feedback>.9);frame(700);assert.equal(uniform.feedback,0);
+});
+test('legacy banks load with neutral DSP, invalid signed controls rejected atomically',()=>{
+  const m=controller(data.presets,data.patches);
+  m.select('FOLD');m.store('A');const bank=JSON.parse(m.serialize());
+  bank.version=1;
+  for(const k of ['amount','freq','speed','feedback','resonance','clipLevel','zoom','spin','tint','flow'])delete bank.slots.A[k];
+  m.select('LIQUID');m.restore(JSON.stringify(bank));m.recall('A');
+  assert.equal(m.current().feedback,0);assert.equal(m.current().amount,0);
+  const upgraded=m.serialize(),invalid=JSON.parse(upgraded);invalid.slots.A.spin=-101;
+  assert.throws(()=>m.restore(JSON.stringify(invalid)));assert.equal(m.serialize(),upgraded);
+});
+test('speed affects only FX time and mix at zero cancels recursion',async()=>{
+  const {el,frame,uniform}=mock();await settle();
+  el.tunnel.click();el.play.click();frame(100);frame(140);
+  const t=uniform.clock;
+  el.speed.oninput({target:{value:0}});frame(180);assert.equal(uniform.clock,t);
+  el.wet.oninput({target:{value:0}});frame(220);assert.equal(uniform.feedback,0);
+  el.wet.oninput({target:{value:100}});frame(260);assert.equal(uniform.feedback,0);
+});
+test('bundled source changes keep active look and ignore stale completions',{skip:!data.clips.titleClip},async()=>{
+  const {el,frame,uniform,videos}=mock();await settle();
+  el.liquid.click();el.titleClip.click();el.gridClip.click();
+  videos[1].onloadeddata();videos[0].onloadeddata();frame(100);
+  assert.equal(uniform.look,10);assert.equal(videos[1].muted,true);
+  assert.equal(videos[1].src,data.clips.gridClip);assert.equal(el.filename.textContent,el.gridClip.textContent);
 });
