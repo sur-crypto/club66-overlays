@@ -3632,6 +3632,9 @@ def test_show_pages_name_themselves_and_switch_shows(lenv):
         assert f"<h1>{name}</h1>" in page and '<div class="showline"><strong>TWO YEARS</strong>' in page and "Change show" in page, path
     r = s.get("/staff/events?event=2027-01-22", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/staff/events/2027-01-22"
+    # Its links under the show line stand alone now (no date around them): 24 px targets (round-12 audit).
+    page = s.get("/staff/events/2026-12-18").text
+    assert '<p class="st-meta"><a href="/staff/programme?event=2026-12-18">Programme</a>' in page and ".st-meta a { display:inline-flex; align-items:center; min-height:24px; }" in page
 
 
 def test_graphics_preview_fits_without_moving_the_page(lenv):
