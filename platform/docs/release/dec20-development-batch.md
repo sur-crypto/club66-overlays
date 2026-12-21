@@ -588,3 +588,13 @@ review against the brief's "red for on-air and emergency". The tests' per-test r
 edits (a gap that let one test's flyer leak into the next).
 Full audit after these fixes, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0;
 no sideways scroll; worst layout shift on portal pages 0.018; browser checks 44 of 44 and 3 of 3. Portal tests: 150 pass.
+
+## Round 12: open items from the round-11 reviews
+
+Signups' secondary links under More (they were off-screen on a phone) and the owner filter whole; availability shown
+once; Programme's timeline blocks give times and full names on hover; Show night names wrap whole and quiet links are
+28 px on a desktop; Tracker's Edit under the task title; Publishing's "Sets to publish"; no set length for visual loops;
+"Check your email" says what to do if no link comes or the address was wrong; spacing and wraps (VJ green room, Today's
+"(review)"); the poster's buttons one size. Kept: the Emergency page's fixed feedback area between buttons and note.
+Full audit, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll;
+worst layout shift on portal pages 0.012; browser checks 44 of 44 and 3 of 3. Portal tests: 150 pass.

@@ -166,3 +166,8 @@ the artist's own time, this round's three regressions): one full run, published 
 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift
 on portal pages 0.018; browser checks 44 of 44 (new: a change put back is not unsaved, and "Undo changes" restores the
 form) and 3 of 3 after the captures.
+
+Round 12 (open items from the round-11 reviews: Signups links under More, owner filter, Tracker's Edit, Show night name
+wraps, set length for loops, check-email help, Publishing heading and smaller items): one full run, published whole,
+live states as before. 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow
+failure; worst layout shift on portal pages 0.012; browser checks 44 of 44 and 3 of 3 after the captures.
