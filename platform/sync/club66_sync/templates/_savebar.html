@@ -2,6 +2,13 @@
    (amendment CLUB66-ENG-AMD-2026-01, A2). It names what is unsaved and saves it (Ctrl/Cmd+S too); leaving the tab
    with something unsaved asks first; a failed save keeps what was typed and says why. Forms that are actions (flyer,
    poster, approve) mark themselves unsaved beside their own button. Without scripts each form keeps its Save button. #}
+<style>
+  .savebar { position:sticky; bottom:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:24px -20px 0;
+             padding:12px 20px; background:#0b0b0b; border-top:1px solid var(--line-2); }
+  .savebar .sb-what { color:var(--amber); font-size:14px; } .savebar .sb-say { font-size:13px; color:var(--ink-2); } .savebar .sb-say.bad { color:var(--amber); }
+  .dirty-note { color:var(--amber); font-size:13px; margin-left:10px; }
+  html.js .plain-save { display:none; }
+</style>
 <div class="savebar" id="savebar" role="region" aria-label="Unsaved changes" hidden>
   <span class="sb-what" id="sb-what"></span>
   <button class="btn primary" type="button" id="sb-save">Save changes</button>
@@ -12,12 +19,29 @@
     var dirty = new Set(), bar = document.getElementById('savebar'), what = document.getElementById('sb-what'),
         say = document.getElementById('sb-say'), btn = document.getElementById('sb-save');
     var plain = function (f) { return f.hasAttribute('data-save'); };
+    var nameOf = function (f) {                                    // a plain save's name, or the heading of an action form
+      var h = f.getAttribute('data-save'); if (h) return h;
+      var sec = f.closest('section, .card, .pane'), t = sec && sec.querySelector('h2, h3');
+      return t ? t.textContent.trim().toLowerCase() : 'a form';
+    };
     function show() {
       var names = [].slice.call(document.querySelectorAll('form[data-save]')).filter(function (f) { return dirty.has(f); })
         .map(function (f) { return f.getAttribute('data-save'); });
-      bar.hidden = !names.length;
+      bar.hidden = !names.length; btn.hidden = false;
       what.textContent = names.length ? 'Unsaved: ' + names.join(', ') : '';
     }
+    // The state buttons above the tabs (Approve, Publish, Make the next show, Take off) act on what is saved. With
+    // changes unsaved on this tab they are stopped and say so, and nothing typed is lost (independent review of
+    // amendment 01, Q1). Capturing: this runs before Take off's own confirmation.
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('.st-acts button'); if (!b || !dirty.size) return;
+      e.preventDefault(); e.stopPropagation();
+      var all = Array.from(dirty).map(nameOf), saves = Array.from(dirty).filter(plain).length;
+      bar.hidden = false; what.textContent = 'Unsaved: ' + all.join(', ');
+      btn.hidden = !saves;                                         // action forms save with their own button
+      say.textContent = '“' + b.textContent.trim() + '” uses what is saved. ' + (saves ? 'Save your changes first, or undo them.' : 'Use the button marked Unsaved first, or undo the change.');
+      say.classList.add('bad');
+    }, true);
     document.querySelectorAll('main form[method=post]').forEach(function (f) {
       if (f.classList.contains('st-acts')) return;                 // the state buttons are actions, not edits
       var mark = function () {

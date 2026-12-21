@@ -201,7 +201,13 @@ try:
         ("programme", "Operations", "Two-lane programme", "planning, brief fixture", P + "/staff/programme", S["staff"], [PHONE, LAPTOP, DESK]),
         ("publishing", "Operations", "Publishing", "empty", P + "/staff/publishing", S["staff"], [PHONE, LAPTOP]),
         ("emergency", "Emergency", "Independent emergency page", "engine reporting", P + "/staff/emergency", S["staff"], [PHONE, LAPTOP]),
-        ("studio", "Operations", "Event Studio", "published, default graphics", P + "/staff/events/2026-12-18", S["staff"], [PHONE, LAPTOP]),
+        ("studio", "Operations", "Event Studio: Details", "published, default graphics", P + "/staff/events/2026-12-18", S["staff"], [PHONE, LAPTOP]),
+        # Event Studio's other tabs (amendment CLUB66-ENG-AMD-2026-01): each part of the event is its own page.
+        ("studio-artwork", "Operations", "Event Studio: Artwork", "no flyer, poster from the running order", P + "/staff/events/2026-12-18/artwork", S["staff"], [PHONE, LAPTOP]),
+        ("studio-graphics", "Operations", "Event Studio: Graphics", "default package, live preview", P + "/staff/events/2026-12-18/graphics", S["staff"], [PHONE, LAPTOP]),
+        ("studio-signup", "Operations", "Event Studio: Signup", "open", P + "/staff/events/2026-12-18/signup", S["staff"], [PHONE, LAPTOP]),
+        ("studio-continuity", "Operations", "Event Studio: Continuity", "no plan yet", P + "/staff/events/2026-12-18/continuity", S["staff"], [PHONE, LAPTOP]),
+        ("studio-history", "Operations", "Event Studio: History", "changes so far", P + "/staff/events/2026-12-18/history", S["staff"], [PHONE, LAPTOP]),
         ("audience", "Operations", "Audience notifications", "empty", P + "/staff/audience", S["staff"], [PHONE, LAPTOP]),
         ("partners", "Operations", "Partner marks", "empty, no director set", P + "/staff/partners", S["staff"], [PHONE, LAPTOP]),
         ("resources", "Operations", "Crew resources", "none configured", P + "/staff/resources", S["staff"], [PHONE]),
@@ -212,7 +218,16 @@ try:
     routes = [{"id": i, "surface": s, "name": n, "state": st, "url": u, "cookie": ck, "viewports": vp, "settle_ms": 2500 if "master" in i else 700, "live": "master" in i or "green-room" in i or "emergency" in i or i == "share"}
               for i, s, n, st, u, ck, vp in R]
     if os.environ.get("AUDIT_INTERACT"):           # interaction checks a still cannot show (tools/design_audit_interact.cjs)
-        ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT)]).returncode == 0
+        # One set already finished, for the interaction checks only (Show night folds finished sets while the show is
+        # on: amendment CLUB66-ENG-AMD-2026-01). Taken out again before the captures, so they show the brief's fixture.
+        with psycopg.connect(DSN, autocommit=True) as c:
+            c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+                      "(%s,'music',now() - interval '90 minutes',now() - interval '30 minutes','file:warmup','Warm-up mix','audit-interact')", (ev,))
+        try:
+            ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT)]).returncode == 0
+        finally:
+            with psycopg.connect(DSN, autocommit=True) as c:
+                c.execute("DELETE FROM programme_slot WHERE updated_by = 'audit-interact'")
         print("interaction checks:", "all passed" if ok else "FAILED (see interact.json)")
     (WORK / "routes.json").write_text(json.dumps(routes))
     subprocess.run(["node", str(ROOT / "tools" / "design_audit_shots.cjs"), str(WORK / "routes.json"), str(OUT), str(AXE)], check=True)

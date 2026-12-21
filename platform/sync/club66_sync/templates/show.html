@@ -79,7 +79,10 @@
   @media (max-width:640px) {
     .sn.showing .sn-eyebrow { display:none; }              /* the menu already says Show night */
     .sn.showing .sn-tclock { display:inline; }
-    .sn.showing .sn-now { display:none; }                  /* clock in the title; NEXT is the row below the live one */
+    /* The clock is in the title, and music's NEXT is the row below the live set; the other lane's next stays, one line
+       that leads to it (independent review of amendment 01, Q2). */
+    .sn.showing .sn-now { margin:6px 0 0; padding:4px 0 0; border:0; }
+    .sn.showing .sn-now > span:first-child, .sn.showing .sn-now .nx[data-lane="music"] { display:none; }
     .sn.showing .sn-auto .small { display:none; }          /* automatic cues: one line */
     .sn.showing h1 { margin:0; }
     .sn.showing .rundown .tag { display:inline; margin:0 0 0 8px; }   /* tags on the time's line */
@@ -136,8 +139,8 @@
     function tick() {
       try { var hm = new Date().toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' });
             document.querySelectorAll('#sn-clock, .sn-clockv').forEach(function (c) { c.textContent = hm; }); } catch (e) {}
-      document.querySelectorAll('[data-next]').forEach(function (n) {           // "in 1 h 05 min", "in 4 min", "in 40 s"
-        var at = n.getAttribute('data-next'), out = n.querySelector('.in'); if (!at || !out) return;
+      document.querySelectorAll('[data-next], [data-at]').forEach(function (n) {   // "in 1 h 05 min", "in 4 min", "in 40 s"
+        var at = n.getAttribute('data-next') || n.getAttribute('data-at'), out = n.hasAttribute('data-at') ? n : n.querySelector('.in'); if (!at || !out) return;
         var s = Math.round((new Date(at) - new Date()) / 1000);
         out.textContent = s <= 0 ? '(due now)' : s < 120 ? '(in ' + s + ' s)' : s < 7200 ? '(in ' + Math.round(s / 60) + ' min)'
           : s >= 172800 ? '(in ' + Math.round(s / 86400) + ' days)' : s >= 86400 ? '(tomorrow)'

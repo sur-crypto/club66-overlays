@@ -26,12 +26,7 @@
   fieldset { border:0; padding:0; }
   legend { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; }
   .interest { margin-top:16px; }
-  .dirty-note { color:var(--amber); font-size:13px; margin-left:10px; }
-  /* The save bar: fixed to the bottom of the window while anything on this tab is unsaved. */
-  .savebar { position:sticky; bottom:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:24px -20px 0;
-             padding:12px 20px; background:#0b0b0b; border-top:1px solid var(--line-2); }
-  .savebar .sb-what { color:var(--amber); font-size:14px; } .savebar .sb-say { font-size:13px; color:var(--ink-2); } .savebar .sb-say.bad { color:var(--amber); }
-  html.js .plain-save { display:none; } html:not(.js) .js-only { display:none; }
+  html:not(.js) .js-only { display:none; }
 </style>
 {% endblock %}
 {% block body %}
@@ -247,5 +242,7 @@
 </section>
 {% endif %}
 
-{% if tab in ('details', 'graphics', 'signup') %}{% include "_savebar.html" %}{% endif %}
+{# Every tab: the save bar for its plain save, "Unsaved" beside action forms, the guard on leaving and on the state
+   buttons (independent review of amendment 01, Q1: Artwork's poster lineup was not guarded). #}
+{% include "_savebar.html" %}
 {% endblock %}

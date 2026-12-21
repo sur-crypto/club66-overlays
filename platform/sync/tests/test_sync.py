@@ -3410,3 +3410,27 @@ def test_today_puts_on_air_first_while_something_is_on_air(lenv):
     telemetry(client, {"connected": {"live/artist-a": h}, "on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
     page = s.get("/staff/today").text
     assert page.index('aria-label="On air now"') < page.index('<span class="label">Next show</span>') and page.count('aria-label="On air now"') == 1
+
+
+def test_amendment_01_review_conditions_settle_countdown_and_guards(lenv):
+    """Independent review of amendment 01 (Sophia Weiss): a set that has just finished does not fold at once; NEXT
+    counts down on its own row; the other lane's next stays; every Studio tab guards unsaved changes and the state
+    buttons."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    for a, b, t in (("-2 hours", "-1 minute", "Just ended"), ("-1 minute", "+1 hour", "On now"), ("+1 hour", "+2 hours", "After")):
+        rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+                 f"(%s,'music',now() + interval '{a}',now() + interval '{b}','file:x',%s,'t') RETURNING 1", ev["id"], t)
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert 'class="sn showing"' in page and '<details class="small sn-done"' not in page            # one minute: not yet
+    rows(pg, "UPDATE programme_slot SET starts_at = starts_at - interval '3 minutes', ends_at = ends_at - interval '3 minutes' "
+             "WHERE title = 'Just ended' RETURNING 1")
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert "1 set done" in page.split('id="lane-music"')[1].split("</section>")[0]                      # three minutes: folded
+    nxt = page.split('class="next"')[1].split("</li>")[0] if 'class="next"' in page else page.split(' next"')[1].split("</li>")[0]
+    assert "After" in nxt and 'class="in" data-at="' in nxt                                            # NEXT counts down on its row
+    assert 'data-lane="visual"' in page and '<a href="#lane-visual">Visuals</a> next' in page
+    for sub in ("", "/artwork", "/graphics", "/signup", "/continuity", "/history"):
+        tab = s.get("/staff/events/2026-12-18" + sub).text
+        assert 'id="savebar"' in tab and "closest('.st-acts button')" in tab, sub

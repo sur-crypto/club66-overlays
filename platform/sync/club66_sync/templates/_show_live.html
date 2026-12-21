@@ -6,7 +6,7 @@
 <div class="sn-now" aria-label="Clock and next changes" data-k="now">
   <span><span class="big" id="sn-clock">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>
   {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}{% set nx = rows | selectattr('slot.lane', 'equalto', lane) | selectattr('next') | first %}
-  <span class="nx" data-next="{{ nx.slot.starts_at | iso if nx else '' }}">{{ title }} next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% else %}nothing{% endif %}</span>{% endfor %}
+  <span class="nx" data-lane="{{ lane }}" data-next="{{ nx.slot.starts_at | iso if nx else '' }}"><a href="#lane-{{ lane }}">{{ title }}</a> next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% else %}nothing{% endif %}</span>{% endfor %}
 </div>
 <form class="sn-auto" method="post" action="/staff/show/auto-cues" data-k="auto">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="on" value="{{ '0' if ev.auto_cues else '1' }}">
@@ -24,7 +24,7 @@
   {% set mine = rows | selectattr('slot.lane', 'equalto', lane) | list %}
   {# While the show is on, the sets already finished at the top of the lane fold into one line, so the lane starts at
      what is on now (amendment CLUB66-ENG-AMD-2026-01, A3). #}
-  {% set nd = namespace(n=0) %}{% if showing %}{% for r in mine %}{% if r.ended and loop.index0 == nd.n %}{% set nd.n = nd.n + 1 %}{% endif %}{% endfor %}{% endif %}
+  {% set nd = namespace(n=0) %}{% if showing %}{% for r in mine %}{% if r.folds and loop.index0 == nd.n %}{% set nd.n = nd.n + 1 %}{% endif %}{% endfor %}{% endif %}
   {% if mine %}
   {% if nd.n %}<details class="small sn-done" data-fold="{{ lane }}"><summary>{{ nd.n }} {{ 'set' if nd.n == 1 else 'sets' }} done</summary>{% endif %}
   <ol class="rundown">
@@ -32,7 +32,7 @@
     {% if nd.n and loop.index0 == nd.n %}</ol></details><ol class="rundown">{% endif %}
     {% set air = r.live and states[r.reg.id | string].cls == 'air' %}{# on air, in or out of their slot (round-5 review) #}
     <li id="r-{{ r.reg.id if r.reg else sl.id }}" data-k="r-{{ r.reg.id if r.reg else sl.id }}" data-name="{{ r.name }}" class="{{ 'now' if r.now }}{{ ' next' if r.next }}{{ ' ended' if r.ended }}{{ ' air' if air }}">
-      <div class="sn-when">{{ pt_times(sl.starts_at, sl.ends_at) }}<span class="tag">{{ 'On air' if air else ('On now' if r.now else ('Next' if r.next else ('Done' if r.ended else ''))) }}</span>{% if air and not r.now %}<span class="tag offtag">Not their slot</span>{% endif %}</div>
+      <div class="sn-when">{{ pt_times(sl.starts_at, sl.ends_at) }}<span class="tag">{{ 'On air' if air else ('On now' if r.now else ('Next' if r.next else ('Done' if r.ended else ''))) }}{% if r.next and not air %} <span class="in" data-at="{{ sl.starts_at | iso }}"></span>{% endif %}</span>{% if air and not r.now %}<span class="tag offtag">Not their slot</span>{% endif %}</div>
       <div>
         <span class="who">{{ r.name }}</span><span class="how">{{ r.how }}</span>{% if r.gone %}<div class="st warn late">{{ r.gone }}: their slot is still planned. <a href="/staff/programme?event={{ ev.slug }}">Remove or replace it in Programme</a></div>{% endif %}{% if r.asked %}<span class="asked" title="The slot is {{ ((sl.ends_at - sl.starts_at).total_seconds() / 60) | round | int }} min">asked for {{ r.asked }} min</span>{% endif %}
         {% if r.file %}<div class="st {{ r.file[1] }}">{{ r.file[0] }}</div>{% endif %}

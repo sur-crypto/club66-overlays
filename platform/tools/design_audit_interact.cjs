@@ -192,6 +192,155 @@ async function afterCaptures() {
   await Promise.all([page.waitForURL(/msg=/, { timeout: 10000 }).catch(() => {}), page.click('#sb-save')]);
   check('no console errors', errors.length === 0, errors.join(' | '));
 
+  // ---- Amendment CLUB66-ENG-AMD-2026-01 (round 11): Event Studio in tabs; live content first on staff phones.
+  const SL = P + '/staff/events/2026-12-18';
+  // 1. Every Studio tab is under 1,600 px at 1280, and nothing scrolls sideways at 390.
+  const heights = [], tall = [], wide = [];
+  for (const t of ['', '/artwork', '/graphics', '/signup', '/continuity', '/history']) {
+    await page.goto(SL + t, { waitUntil: 'load' });
+    const hh = await page.evaluate(() => document.documentElement.scrollHeight);
+    heights.push(`${t || '/details'} ${hh}`); if (hh > 1600) tall.push(`${t || '/details'} ${hh}`);
+  }
+  check('Studio tabs: each under 1,600 px at 1280', tall.length === 0, heights.join(' · '));
+  const phs = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await phs.addCookies([{ name: 'c66_s', value: staff, url: P }]);
+  const sp = await phs.newPage();
+  for (const t of ['', '/artwork', '/graphics', '/signup', '/continuity', '/history']) {
+    await sp.goto(SL + t, { waitUntil: 'load' });
+    const w = await sp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (w > 1) wide.push(`${t || '/details'} +${w}px`);
+  }
+  check('Studio tabs: nothing scrolls sideways at 390', wide.length === 0, wide.join(', '));
+  // 10a (independent review). Six tabs at 390: 44 px targets, the chosen tab whole in view, a fade at an edge with more
+  //     beyond it, and the tab's form starting on the first screen.
+  const strip = [];
+  for (const t of ['', '/history']) {
+    await sp.goto(SL + t, { waitUntil: 'load' });
+    strip.push(await sp.evaluate(() => { const n = document.querySelector('nav.atabs'), a = [...n.querySelectorAll('a')], cur = n.querySelector('[aria-current]');
+      const nb = n.getBoundingClientRect(), cb = cur.getBoundingClientRect(), f = document.querySelector('main form:not(.st-acts), main .pane, main .pair');
+      return { tabs: a.length, small: a.filter((x) => x.getBoundingClientRect().height < 44).length, whole: cb.left >= nb.left - 1 && cb.right <= nb.right + 1,
+               overflow: n.scrollWidth > n.clientWidth + 2, fade: n.classList.contains('more-r') || n.classList.contains('more-l'),
+               formTop: f ? Math.round(f.getBoundingClientRect().top + scrollY) : -1 }; }));
+  }
+  check('Studio tabs at 390: 44 px targets, the chosen tab in view, a fade where more is hidden, the form on the first screen',
+        strip.every((x) => x.tabs >= 5 && x.small === 0 && x.whole && (!x.overflow || x.fade) && x.formTop > 0 && x.formTop < 844), JSON.stringify(strip));
+  // 2. Unsaved changes: a failed save keeps what was typed and says why; leaving asks first; Ctrl+S saves.
+  const stp = await ctx.newPage();                       // its own page: the forced failure is not a console error to count
+  const dlg = { mode: 'accept', seen: '' };
+  stp.on('dialog', async (d) => { dlg.seen = d.type(); if (dlg.mode === 'dismiss') await d.dismiss(); else await d.accept(); });
+  await stp.goto(SL, { waitUntil: 'load' });
+  const subS = stp.locator('#subtitle'), wasS = await subS.inputValue();
+  await subS.fill(wasS + ' (audit fail)');
+  await stp.route(SL, (route) => route.request().method() === 'POST' ? route.fulfill({ status: 500, body: 'audit' }) : route.continue());
+  await stp.click('#sb-save');
+  await stp.waitForFunction(() => /Not saved/i.test(document.getElementById('sb-say').textContent), null, { timeout: 8000 }).catch(() => {});
+  const fail = { say: await stp.textContent('#sb-say'), kept: await subS.inputValue(), bar: await stp.locator('#savebar').isVisible() };
+  await stp.unroute(SL);
+  check('Studio: a failed save keeps what was typed and says why', /not saved/i.test(fail.say) && fail.kept === wasS + ' (audit fail)' && fail.bar, `${fail.say} · kept: ${fail.kept}`);
+  // 8 (independent review). A state button with a change unsaved is stopped and says why; nothing typed is lost. Take
+  //    off has its own confirmation: if the guard ever failed, that dialog is dismissed and recorded here.
+  dlg.mode = 'dismiss'; dlg.seen = '';
+  const off = stp.locator('.st-acts button[value="withdraw"], .st-acts button[value="approve"], .st-acts button[value="publish"]').first();
+  await off.click({ timeout: 5000, noWaitAfter: true }).catch(() => {});
+  await stp.waitForTimeout(600);
+  const guard = { url: stp.url(), say: await stp.textContent('#sb-say'), kept: await subS.inputValue(), dialog: dlg.seen };
+  check('Studio: Approve / Publish / Take off with a change unsaved is stopped and says why', guard.dialog === '' && guard.url.split('?')[0] === SL
+        && /uses what is saved/.test(guard.say) && guard.kept === wasS + ' (audit fail)', `${guard.say} · dialog: ${guard.dialog || 'none'} · kept: ${guard.kept}`);
+  dlg.seen = '';
+  await stp.click('nav.atabs a[href$="/artwork"]', { timeout: 5000, noWaitAfter: true }).catch(() => {});
+  await stp.waitForTimeout(800);
+  check('Studio: leaving a tab with unsaved changes asks first, and keeps what was typed', dlg.seen === 'beforeunload' && stp.url().split('?')[0] === SL
+        && (await subS.inputValue()) === wasS + ' (audit fail)', `${dlg.seen || 'no dialog'} · ${stp.url()}`);
+  dlg.mode = 'accept';
+  await Promise.all([stp.waitForURL(/msg=/, { timeout: 10000 }).catch(() => {}), stp.keyboard.press('Control+s')]);
+  check('Studio: Ctrl+S saves', /msg=Saved/.test(stp.url()) && (await stp.locator('#subtitle').inputValue()).trim() === (wasS + ' (audit fail)').trim(), stp.url());
+  await stp.goto(SL, { waitUntil: 'load' });
+  await stp.locator('#subtitle').fill(wasS);                                  // leave it as it was
+  await Promise.all([stp.waitForURL(/msg=/, { timeout: 10000 }).catch(() => {}), stp.click('#sb-save')]);
+  // 3. The Graphics preview follows what is typed, with the fill-ins and no doubled separators.
+  await stp.goto(SL + '/graphics', { waitUntil: 'load' });
+  await stp.locator('#card_label').fill('Audit label');
+  await stp.locator('#sub_line').fill('{series} · {edition} · {date}');
+  const pv = await stp.evaluate(() => [document.getElementById('pv-l').textContent, document.getElementById('pv-s').textContent]);
+  check('Studio: the Graphics preview follows what is typed', pv[0] === 'Audit label' && /\d\d\.\d\d\.\d{4}$/.test(pv[1]) && !/[{}]/.test(pv[1]) && !/· ·|^·/.test(pv[1]), pv.join(' | '));
+  // 9 (independent review). Markup typed into the card is shown as text and never runs; an accent outside the palette
+  //    changes nothing.
+  const evil = '<img src=x onerror="window.__pwned=1">';
+  await stp.locator('#card_label').fill(evil); await stp.locator('#sub_line').fill(evil + ' {title}');
+  await stp.evaluate(() => { const sel = document.getElementById('accent'); const o = document.createElement('option');
+    o.value = 'red;background:url(x)'; o.textContent = 'x'; sel.appendChild(o); sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+  await stp.waitForTimeout(300);
+  const inj = await stp.evaluate(() => { const f = document.querySelector('.frame'); const acc = JSON.parse(f.getAttribute('data-accents'));
+    return { label: document.getElementById('pv-l').textContent, imgs: f.querySelectorAll('img').length, pwned: !!window.__pwned,
+             accent: getComputedStyle(f.querySelector('.ac')).getPropertyValue('--accent').trim(), palette: Object.values(acc) }; });
+  check('Studio: markup in the preview is text only, and an unknown accent changes nothing', inj.label === evil && inj.imgs === 0 && !inj.pwned
+        && inj.palette.includes(inj.accent), `imgs ${inj.imgs} · ran: ${inj.pwned} · accent ${inj.accent}`);
+  // 4. Links to a section of the old one-page Studio land on the tab that holds it.
+  const lost = [];
+  for (const [hsh, t] of [['#registration', '/signup'], ['#graphics-h', '/graphics'], ['#flyer-h', '/artwork'], ['#history', '/history']]) {
+    await stp.goto(SL + hsh, { waitUntil: 'load' });
+    await stp.waitForURL((u) => u.pathname.endsWith(t), { timeout: 5000 }).catch(() => {});
+    if (!new URL(stp.url()).pathname.endsWith(t)) lost.push(`${hsh} → ${stp.url()}`);
+  }
+  check('Studio: links to the old sections land on their tab', lost.length === 0, lost.join(', '));
+  await stp.close();
+  // 5. Show night on a phone while the show is on: the live artist's cue buttons are on the first screen.
+  await sp.goto(P + '/staff/show', { waitUntil: 'load' });
+  const live = await sp.evaluate(() => {
+    const r = document.querySelector('li.air'), sn = document.getElementById('sn');
+    if (!r) return { none: true, showing: !!(sn && sn.classList.contains('showing')) };
+    const btns = [...r.querySelectorAll('.cues .btn')];
+    const nx = document.querySelector('#lane-music') && document.querySelector('#lane-music').closest('section').querySelector('li.next');
+    return { cueBottom: Math.round(Math.max(...btns.map((b) => b.getBoundingClientRect().bottom + scrollY))), buttons: btns.length,
+             oair: Math.round(document.querySelector('.oair').getBoundingClientRect().top + scrollY),
+             next: nx ? Math.round(nx.getBoundingClientRect().top + scrollY) : null, showing: sn.classList.contains('showing') };
+  });
+  check("Show night on a phone, show on: the live artist's cue buttons are on the first screen", !live.none && live.showing && live.buttons > 0 && live.cueBottom <= 844, JSON.stringify(live));
+  // 10c (independent review). NEXT counts down on its own row, and the other lane's next is on the first screen.
+  const nx = await sp.evaluate(() => { const r = document.querySelector('li.next .in[data-at]'), v = document.querySelector('.sn-now .nx[data-lane="visual"]');
+    return { countdown: r ? r.textContent.trim() : null, visual: v && getComputedStyle(v).display !== 'none' ? v.textContent.trim() : null,
+             visualTop: v ? Math.round(v.getBoundingClientRect().top + scrollY) : -1 }; });
+  check("Show night on a phone, show on: NEXT counts down on its row, and the other lane's next is on the first screen",
+        /\(in |\(due now|\(tomorrow/.test(nx.countdown || '') && /^Visuals next/.test(nx.visual || '') && nx.visualTop > 0 && nx.visualTop < 844, JSON.stringify(nx));
+  // 10b (independent review). A long event title: the clock stays on the title's line, and the cue buttons stay on the
+  //     first screen. The page is served with the longest title the Studio allows (80 characters).
+  const longT = 'Ensemble Nocturne für Elektronische Klangforschung — Winter Solstice All-Nighter';
+  const showPage = /\/staff\/show(\?.*)?$/;
+  await sp.route(showPage, async (route) => { if (/part=live/.test(route.request().url())) return route.continue();
+    const r = await route.fetch(); const b = (await r.text()).replace(/(<div class="sn-head"><strong>)[^<]*(<\/strong>)/, `$1${longT}$2`); await route.fulfill({ response: r, body: b }); });
+  await sp.goto(P + '/staff/show', { waitUntil: 'load' });
+  const lt = await sp.evaluate(() => { const h = document.querySelector('.sn-title h1').getBoundingClientRect(), c = document.querySelector('.sn-tclock').getBoundingClientRect();
+    const btns = [...document.querySelectorAll('li.air .cues .btn')];
+    return { titled: document.querySelector('.sn-head strong').textContent.length > 60, clockLine: Math.abs(c.top - h.top) < h.height && c.height < 40, cueBottom: btns.length ? Math.round(Math.max(...btns.map((b) => b.getBoundingClientRect().bottom + scrollY))) : -1 }; });
+  await sp.unroute(showPage);
+  check('Show night on a phone, long title: the clock stays on its line and the cue buttons on the first screen', lt.titled && lt.clockLine && lt.cueBottom > 0 && lt.cueBottom <= 844, JSON.stringify(lt));
+  await sp.screenshot({ path: path.join(out, 'shots', 'show-live-first-390.jpg'), type: 'jpeg', quality: 80 });   // the first screen
+  // 6. Finished sets fold, and the fold stays as the operator left it when the lane comes again from the server. Each
+  //    refresh here carries a changed row list, so the lane is replaced as it is when a set finishes.
+  let bump = 0;
+  await sp.route(/part=live/, async (route) => { const r = await route.fetch(); const b = (await r.text()).replace(/data-rows="([^"]*)"/, (m, v) => `data-rows="${v}x${++bump}"`); await route.fulfill({ response: r, body: b }); });
+  const f0 = await sp.evaluate(() => { const d = document.querySelector('details[data-fold="music"]'); if (!d) return 'none';
+    d.open = true; d.closest('[data-rows]').__old = 1; return d.querySelector('summary').textContent.trim(); });
+  const folds = [];
+  for (let i = 0; i < 2; i++) {
+    const was = bump;
+    await sp.waitForFunction((w) => window.__bumpSeen !== w, was, { timeout: 100 }).catch(() => {});
+    await sp.waitForTimeout(6000);
+    folds.push(await sp.evaluate(() => { const d = document.querySelector('details[data-fold="music"]'); const lane = d && d.closest('[data-rows]');
+      const out = { open: !!(d && d.open), replaced: !!(lane && !lane.__old) }; if (lane) lane.__old = 1; return out; }));
+  }
+  await sp.unroute(/part=live/);
+  check('Show night: finished sets fold, and stay open across two refreshes that replace the lane',
+        f0 !== 'none' && folds.every((f) => f.open && f.replaced), `${f0} · ${JSON.stringify(folds)}`);
+  const laneBox = await sp.locator('#lane-music').evaluate((h) => { const r = h.closest('section').getBoundingClientRect(); return { y: r.top + scrollY, h: r.height }; });
+  await sp.screenshot({ path: path.join(out, 'shots', 'show-fold-open-390.jpg'), type: 'jpeg', quality: 80,
+                        clip: { x: 0, y: Math.max(0, laneBox.y - 8), width: 390, height: Math.min(laneBox.h + 16, 900) }, fullPage: true });
+  // 7. Today on a phone while something is on air: On air starts within the first 300 px.
+  await sp.goto(P + '/staff/today', { waitUntil: 'load' });
+  const oa = await sp.evaluate(() => { const e = document.querySelector('.oair'); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : -1; });
+  check('Today on a phone, on air: On air starts within the first 300 px', oa >= 0 && oa <= 300, `${oa} px`);
+  await phs.close();
+
   await browser.close();
   fs.writeFileSync(path.join(out, 'interact.json'), JSON.stringify(checks, null, 1));
   for (const c of checks) console.log(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${c.detail ? ': ' + c.detail : ''}`);
