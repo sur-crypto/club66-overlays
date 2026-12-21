@@ -49,6 +49,7 @@ fix; all clean.
 | Round 5 review (live states captured) | 73.5 | 65.5 |
 | Round 6 review | 71.5 | 67 |
 | Round 7 review | 74.5 | 65 |
+| Round 8 review (after the five design decisions) | 79.5 | 70.5 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -364,3 +365,22 @@ measurement held). Fixed in 5fc897e:
 1. **The portal may list the archive bucket's `sets/`** (read-only list access for the portal server's account on the
    archive bucket, and `SYNC_ARCHIVE_BUCKET` in its settings). Without it Publishing keeps the typed path.
 2. **The show chosen on one staff page is remembered** on the others for the browser session (a cookie, `c66_show`).
+
+## Round 8 review and what it found
+
+A new reviewer scored **artist 79.5, staff 70.5**, the highest on both. It found one regression from round 8 that
+matters on air, fixed in 8bac118 with the rest:
+
+| Found | Fixed |
+|---|---|
+| On air now looked artists up by input alone; inputs are reused between shows, so from the second show it would name last month's artist too (round-8 regression) | Named from the stream code the engine reports as connected on that input (as the green room checks); without one, the one signup whose window is open; otherwise no name. Tested with two signups on one input |
+| Show night: "next: You're on air" beside "outside the running order" | "The running order calls for no cue" |
+| Tracker on a phone printed each role twice (round-5 regression) | Fixed |
+| On air not shown on most staff pages; on Today it sat below routine counts | A light in the staff bar on every staff page; On air now first on Today |
+| No "you are here" for the pages under More on a desktop | "More · Publishing" |
+| Two different cue controls | One (`_cue_row.html`) on Show night and the signup's Live tab |
+| Recorded sets showed no readiness on Show night | File approved · v1, being checked, needs a new version, or no file yet |
+| Publishing's fallback called the only way "Other file" and promised a list that was not there | The path form plainly, worded for what it is; tables stack on a phone |
+
+Still open: Signups on a phone has a lot of controls before the first signup; Event Studio's long page and half-width
+signup section; page names that differ between menu and heading; the polish list in the review.
