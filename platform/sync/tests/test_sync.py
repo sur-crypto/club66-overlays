@@ -3078,9 +3078,15 @@ def test_google_sign_in_for_artists_and_staff(env):
     assert "with no signup yet" in new.get("/join?signed_in=1").text
     assert _google_round(new, seen, next="/join/2026-12-18").headers["location"] == "/join/2026-12-18"
     assert 'value="stranger@example.com"' in new.get("/join/2026-12-18").text
-    signup(new, email="stranger@example.com", name="Stranger")                          # no email link needed
+    assert "that address is confirmed, so no link is needed" in new.get("/join/2026-12-18").text
+    r = signup(new, email="stranger@example.com", name="Stranger")                      # no email link needed
+    assert r.headers["location"] == "/me?updated=3" and "You're signed up" in new.get("/me?updated=3").text
     assert rows(pg, "SELECT status FROM event_registration WHERE email = 'stranger@example.com'")[0]["status"] == "registered"
     assert not mails(outbox, "stranger@example.com", "Confirm")
+    assert mails(outbox, "stranger@example.com", "You're signed up") and mails(outbox, STAFF, "New signup: Stranger")   # round 6
+    assert rows(pg, "SELECT artist_id FROM event_registration WHERE email = 'stranger@example.com'")[0]["artist_id"]
+    nom = "/join/2026-12-18?as=vj&n=" + str(rows(pg, "SELECT id FROM event_registration WHERE email = 'kerri@example.com'")[0]["id"])
+    assert _google_round(new, seen, next=urllib.parse.quote(nom, safe="")).headers["location"] == nom   # a VJ's nomination kept
     assert _google_round(TestClient(g.app), seen, next="https://evil.test/").headers["location"] == "/me"   # never elsewhere
     # A signup still waiting for its email link is confirmed by Google, as the link would: staff are told.
     signup(TestClient(g.app), email="late@example.com", name="Late")
@@ -3134,3 +3140,14 @@ def test_a_set_is_not_published_before_it_airs(penv):
     s.post(f"/staff/deliveries/{did}", data={"csrf": csrf(s, f"/staff/deliveries/{did}"), "action": "release"})
     assert rows(pg, "SELECT status FROM delivery WHERE id = %s", did)[0]["status"] == "draft"   # refused before it airs
     assert "has not aired yet" in s.get(f"/staff/deliveries/{did}").text
+
+
+def test_today_names_who_is_on_air_and_flags_it_outside_the_running_order(lenv):
+    """Round-6 review: Today said "output on air" in green, with no name, while Show night said "not their slot"."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    telemetry(client, {"on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
+    page = s.get("/staff/today").text
+    assert "On air now" in page and "Kerri Chandler (Live input A) · outside the running order" in page

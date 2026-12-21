@@ -34,7 +34,8 @@
 </style>
 <p class="small">Signed in as {{ email }}</p>
 <h1>Your page</h1>
-{% if updated == 2 %}<div class="notice" role="status">Your details are saved. Your format and set length stay as confirmed: we've told the team you asked to change them, and they'll be in touch.</div>
+{% if updated == 3 %}<div class="notice" role="status">You're signed up. We've emailed you a receipt; we'll email again when your slot is confirmed.</div>
+{% elif updated == 2 %}<div class="notice" role="status">Your details are saved. Your format and set length stay as confirmed: we've told the team you asked to change them, and they'll be in touch.</div>
 {% elif updated %}<div class="notice" role="status">Your details are saved.</div>{% endif %}
 {% set labels = {'pending_verification': 'Email not confirmed', 'registered': 'Signed up, awaiting confirmation',
                  'confirmed': 'Confirmed', 'waitlist': 'On the waiting list', 'declined': 'Not this time',

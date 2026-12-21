@@ -96,7 +96,8 @@ def add_google_routes(app, h) -> None:
                                     "prompt": "select_account"})
         resp = RedirectResponse(f"{AUTH}?{q}", status_code=303)
         # Lax: the cookie comes back on Google's top-level redirect to us, and on nothing cross-site that posts.
-        back = next if re.fullmatch(r"/join/[a-z0-9-]{1,80}", next or "") else ""   # only back to a signup form
+        # Only back to a signup form, keeping a VJ's nomination (round-6 review: it was dropped).
+        back = next if re.fullmatch(r"/join/[a-z0-9-]{1,80}(\?as=vj(&n=[0-9a-f-]{36})?)?", next or "") else ""
         resp.set_cookie(COOKIE, "|".join((state, nonce, verifier, "staff" if staff else "artist", back)), max_age=TTL_S,
                         httponly=True, samesite="lax", secure=h.secure_cookies, path="/auth/google")
         return resp

@@ -559,7 +559,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          "opens_at": min((w[0] for w in wins if w[0] > now), default=None), "ended": ended,
                          "now": not ended and (sl["actual_start"] is not None or sl["starts_at"] <= now)})
         for lane in ("music", "visual"):
-            nxt = next((r for r in rows if r["slot"]["lane"] == lane and not r["ended"] and not r["now"]), None)
+            nxt = next((r for r in rows if r["slot"]["lane"] == lane and not r["ended"] and not r["now"]
+                        and not (r["ls"] and r["ls"].get("on_air"))), None)      # on air already: not "next" (round 6)
             if nxt:
                 nxt["next"] = True
         return rows

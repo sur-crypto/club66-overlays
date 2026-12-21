@@ -60,7 +60,7 @@
 {% set closed = server and not (live.window or live.connected) %}
 {# Own time first, as every other time on the page (round-3 review: this line led with Pacific). #}
 {% if server %}<div class="gr-closed" id="gr-closed"{% if not closed %} hidden{% endif %}>
-  {% if opens %}<p class="lead-local"><span class="pt">Your connection opens {{ opens | pt }}</span><span class="local" data-utc="{{ opens | iso }}"></span></p>
+  {% if opens %}<p class="lead-local"><span class="pt">Your connection opens {{ opens | pt }}</span><span class="local" data-label="Connection opens" data-utc="{{ opens | iso }}"></span></p>
   {% else %}<p>Your connection is not open yet.</p>{% endif %}
   <p>Until then: set up OBS and run a connection test below.</p>
 </div>{% endif %}
@@ -81,7 +81,7 @@
   {% if test_flag == 'limit' %}<div class="notice" role="status">That's three tests today. Ask us below if you need another.</div>{% endif %}
   {% if reg.soundcheck == 'passed' %}<p class="sc-ok">✓ {{ 'Picture check' if vj else 'Soundcheck' }} passed. You're set for the night; test again any time.</p>{% endif %}
   {% if reg.test_until and reg.test_until > now %}
-    <div class="notice" role="status">Your test is open until {{ reg.test_until | pt_time }} Pacific. Start streaming from OBS with the settings above{% if reg.soundcheck != 'passed' %}: your {{ 'picture check' if vj else 'soundcheck' }} passes by itself after a minute of steady {{ 'picture' if vj else ('picture and sound' if reg.format == 'live_av_set' else 'sound') }}{% endif %}.<span class="local" data-utc="{{ reg.test_until | iso }}"></span></div>
+    <div class="notice" role="status">Your test is open until {{ reg.test_until | pt_time }} Pacific. Start streaming from OBS with the settings above{% if reg.soundcheck != 'passed' %}: your {{ 'picture check' if vj else 'soundcheck' }} passes by itself after a minute of steady {{ 'picture' if vj else ('picture and sound' if reg.format == 'live_av_set' else 'sound') }}{% endif %}.<span class="local" data-label="Test open until" data-utc="{{ reg.test_until | iso }}"></span></div>
   {% else %}
     <p class="small">Opens a two-hour window now: stream from OBS with the settings above and see here what we receive. {% if reg.soundcheck != 'passed' %}Your {{ 'picture check' if vj else 'soundcheck' }} passes by itself after a minute of steady {{ 'picture' if vj else ('picture and sound' if reg.format == 'live_av_set' else 'sound') }}.{% endif %}</p>
     <form method="post" action="/me/registrations/{{ reg.id }}/live/test-start">

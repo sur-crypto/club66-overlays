@@ -43,6 +43,9 @@
   .att b { font-family:var(--font-mono); font-size:15px; font-weight:400; min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-3); }
   .att li.hot b { color:var(--amber); } .att li.hot span { color:var(--ink); }
   .att li:not(.hot) span { color:var(--ink-3); }   /* nothing to do: recede, so a real count stands out (design pass, 20 Dec) */
+  .onair-now { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:14px 0 0; padding:10px 12px; border:1px solid var(--red); color:var(--ink-2); }
+  .onair-now b { font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink); } .onair-now.off { border-color:var(--amber); }
+  .onair-now .dot { width:10px; height:10px; border-radius:50%; background:var(--red); } .onair-now a { display:inline-block; min-height:24px; }
   .engine { margin-top:14px; } .engine.ok::before { content:'● '; color:var(--green); } .engine.off::before { content:'○ '; color:var(--ink-3); }
 </style>
 {% endblock %}
@@ -95,6 +98,11 @@
   </ul>
   {% endif %}
   {% if clear %}<p class="small clear">{{ 'Nothing waiting' if not hot else 'Nothing else waiting' }}: {{ clear | map(attribute=3) | join(', ') }}.</p>{% endif %}
+  {% if q.on_air %}{% set off = q.on_air | rejectattr('in_slot') | list %}
+  <p class="onair-now{{ ' off' if off }}"><span class="dot" aria-hidden="true"></span><b>On air now</b>
+    {% for a in q.on_air %}{{ a.stage_name }} ({{ a.label }}){{ ' · outside the running order' if not a.in_slot }}{{ ', ' if not loop.last }}{% endfor %}
+    · <a href="/staff/show{{ ('?event=' ~ q.on_air[0].slug) if q.on_air[0].slug }}">Show night</a></p>
+  {% endif %}
   <p class="small engine {{ 'ok' if q.engine else 'off' }}">{{ ('Engine reporting · output ' ~ q.output ~ '.') if q.engine else 'Engine not reporting (normal when it is switched off between shows).' }}
     <a href="/staff/emergency">Emergency page</a></p>
 </section>

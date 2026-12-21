@@ -743,9 +743,13 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     (ev["id"], form["email"], *fields, nominator)).fetchone()["id"]
 
             if signed_in_as_them:
-                c.execute("UPDATE event_registration SET status='registered', verified_at=coalesce(verified_at, now()) "
-                          "WHERE id=%s AND status='pending_verification'", (reg_id,))
-                return RedirectResponse("/me?updated=1", status_code=303)
+                # Their address is already proven (signed in by email link or Google): confirm the signup with the same
+                # steps as the link, so the artist gets the receipt and staff are told (round-6 review: a new signup
+                # after Google was only marked registered).
+                reg = c.execute("SELECT r.*, e.title, e.starts_at, e.slug FROM event_registration r JOIN event e ON e.id = r.event_id "
+                                "WHERE r.id = %s", (reg_id,)).fetchone()
+                confirm_signup(c, reg)
+                return RedirectResponse("/me?updated=3", status_code=303)
             tok = new_token(c, "verify", form["email"], reg_id)
             notify(c, f"verify:{reg_id}:{tok[:16]}", "verify", form["email"], f"Confirm your {ev['title']} signup",
                    "Confirm your email",

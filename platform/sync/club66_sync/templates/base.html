@@ -145,11 +145,12 @@
   /* Tiles: short choices side by side instead of a stack of boxes with radio circles (Director, 20 Dec: the signup
      was "so exhaustive" on a phone). The radio stays a real radio, laid invisibly over its whole tile: it takes the
      click, arrow keys and focus ring, and draws the chosen outline itself; the text sits beneath it. */
-  .gbtn { display:inline-flex; align-items:center; gap:12px; min-height:48px; width:100%; max-width:420px; justify-content:center; }
+  .gbtn { display:inline-flex; align-items:center; gap:12px; min-height:48px; width:100%; justify-content:center; }
   .gbtn svg { flex:none; } .gbtn span { text-transform:none; letter-spacing:.01em; font-size:15px; }   /* Google's button wording keeps its own capitals, as its branding asks */
   .gstart { margin:18px 0 10px; } .gstart .small { display:block; margin-top:6px; }
   .skip { position:absolute; left:8px; top:-60px; z-index:50; padding:10px 14px; background:var(--ink); color:#000; text-decoration:none; }
   .skip:focus { top:8px; } main:focus { outline:none; }
+  .errsum { scroll-margin-top:16px; }   /* not flush against the top edge when jumped to */
   .saved-note { margin-left:8px; font-size:12px; color:var(--green); } .saved-note.bad { color:var(--amber); }
   .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }   /* read aloud, not shown */
   .tiles { display:grid; grid-template-columns:repeat(var(--cols, 2), minmax(0, 1fr)); gap:8px; border:0; padding:0; margin:0; }
@@ -389,7 +390,9 @@ document.addEventListener('DOMContentLoaded', function () {
     var range;
     if (e && !isNaN(e)) { var a = parts(d), b = parts(e, true); range = join(a, period(a) && period(a) === period(b)) + '\u2060–\u2060' + join(b); }
     else range = join(parts(d, true));
-    el.textContent = 'Your time: ' + d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', '   // day first, as every date here (re-score after round 2)
+    // A labelled time says what it is ("Connection opens, your time: …"); round-6 review: two bare "Your time" lines.
+    var lab = el.getAttribute('data-label');
+    el.textContent = (lab ? lab + ', your time: ' : 'Your time: ') + d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', '   // day first, as every date here (re-score after round 2)
       + range.replace(/[ \u202f]/g, '\u00a0');
   }
   if (window.MutationObserver) {
