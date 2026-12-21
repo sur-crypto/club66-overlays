@@ -70,14 +70,29 @@ def running_order_plan(event, slots, selected, operation, minutes, timing, now):
     """Pure preview. Preserve contribution identity and gaps; never move a started slot."""
     ordered = sorted(slots, key=lambda r: (r["starts_at"], str(r["id"])))
     by_id = {str(r["id"]): r for r in ordered}
-    if selected not in by_id or operation not in ("up", "down", "resize"):
-        raise ValueError("Choose an existing slot and operation.")
-    i = next(i for i,r in enumerate(ordered) if str(r["id"]) == selected)
     def locked(r):
         return r["actual_start"] is not None or r["actual_end"] is not None or r["starts_at"] <= now + timedelta(minutes=1)
-    if locked(ordered[i]):
-        raise ValueError("Started, completed and imminent slots are locked.")
     times = {str(r["id"]): (r["starts_at"], r["ends_at"]) for r in ordered}
+    if operation == "order":
+        # The whole new order of the movable slots, from the drag editor (Director, 21 Dec: one running-order editor
+        # for both lanes). Each slot keeps its length; the gaps between positions stay where they were.
+        ids = [x for x in selected.split(",") if x]
+        movable = [r for r in ordered if not locked(r)]
+        if sorted(ids) != sorted(str(r["id"]) for r in movable):
+            raise ValueError("The order does not match this lane's slots now. Reload Programme.")
+        gaps = [movable[k + 1]["starts_at"] - movable[k]["ends_at"] for k in range(len(movable) - 1)]
+        start = movable[0]["starts_at"] if movable else None
+        for k, sid in enumerate(ids):
+            r = by_id[sid]
+            times[sid] = (start, start + (r["ends_at"] - r["starts_at"]))
+            start = times[sid][1] + (gaps[k] if k < len(gaps) else timedelta(0))
+        operation = "done"
+    elif selected not in by_id or operation not in ("up", "down", "resize"):
+        raise ValueError("Choose an existing slot and operation.")
+    else:
+        i = next(i for i,r in enumerate(ordered) if str(r["id"]) == selected)
+        if locked(ordered[i]):
+            raise ValueError("Started, completed and imminent slots are locked.")
     if operation in ("up", "down"):
         j = i + (-1 if operation == "up" else 1)
         if not 0 <= j < len(ordered) or locked(ordered[j]):
@@ -90,7 +105,7 @@ def running_order_plan(event, slots, selected, operation, minutes, timing, now):
         times[str(b["id"])] = (start,start+db)
         start2 = start+db+gap
         times[str(a["id"])] = (start2,start2+da)
-    else:
+    elif operation == "resize":
         if timing not in ("keep","ripple") or not 5 <= minutes <= 360:
             raise ValueError("Choose a duration from 5 to 360 minutes and a timing policy.")
         row = ordered[i]

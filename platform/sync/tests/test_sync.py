@@ -3215,3 +3215,30 @@ def test_one_show_picker_remembered_across_staff_pages(env):
     named = s.get("/staff/show?event=2026-12-18", follow_redirects=False)              # a link that names a show wins
     assert named.status_code == 200 and "TWO YEARS" in named.text
     assert s.get("/staff/tasks?event=", follow_redirects=False).status_code == 200      # "All shows" is a choice too
+
+
+def test_the_visual_lane_reorders_with_the_same_editor(lenv):
+    """Director, 21 Dec: one running-order editor for both lanes. Lengths and gaps keep; preview, then apply."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
+    D = sd("2026-12-18T")
+    slot(s, ev, "visual", D + "19:00", D + "19:30", "visual:auto")            # 30 min
+    slot(s, ev, "visual", D + "19:40", D + "21:00", "visual:collection:calm")  # 10 min gap, 80 min
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert 'id="running-order-visual"' in page and 'name="operation" value="order"' in page
+    a, b = [str(x["id"]) for x in rows(pg, "SELECT id FROM programme_slot WHERE lane='visual' ORDER BY starts_at")]
+    form = {"csrf": csrf(s, "/staff/programme"), "event_id": ev, "lane": "visual", "selected": f"{b},{a}",
+            "operation": "order", "minutes": "60", "timing": "keep", "why": "Loops first"}
+    url = "/staff/programme/running-order"
+    preview = s.post(url, data={**form, "action": "preview"})
+    assert preview.status_code == 200 and "Confirm revision" in preview.text, preview.text[:300]
+    expected = re.search(r'name="expected" value="([a-f0-9]{64})"', preview.text).group(1)
+    r = s.post(url, data={**form, "action": "apply", "expected": expected}, follow_redirects=False)
+    assert "error" not in r.headers["location"], r.headers["location"]
+    after = rows(pg, "SELECT source, starts_at, ends_at FROM programme_slot WHERE lane='visual' ORDER BY starts_at")
+    assert [x["source"] for x in after] == ["visual:collection:calm", "visual:auto"]
+    assert (after[0]["ends_at"] - after[0]["starts_at"]).seconds == 80 * 60                 # lengths kept
+    assert (after[1]["starts_at"] - after[0]["ends_at"]).seconds == 10 * 60                 # the gap kept
+    bad = s.post(url, data={**form, "selected": a, "action": "preview"}, follow_redirects=False)   # not the lane's slots
+    assert "does not match" in urllib.parse.unquote_plus(bad.headers.get("location", "")) or "does not match" in bad.text
