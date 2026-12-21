@@ -51,8 +51,22 @@ with psycopg.connect(DSN, autocommit=True) as c:
         "recordings_due = date_trunc('day', now()) + interval '4 days', series = 'Friday Sessions', edition = 1, "
         "publish_state = 'published', approved_at = now(), public_slug = 'two-years', "
         "description = 'Two years of CLUB66: music and moving image, live.' WHERE slug = '2026-12-18' RETURNING id, starts_at").fetchone()
-    c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due, registration_open) VALUES "
-              "('2026-11-20', 'CLUB66 Sessions', '2026-11-21 03:00+00', '2026-11-11 08:00+00', '2026-11-16 08:00+00', false)")
+    nov = c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due, registration_open) VALUES "
+                    "('2026-11-20', 'CLUB66 Sessions', '2026-11-21 03:00+00', '2026-11-11 08:00+00', '2026-11-16 08:00+00', false) RETURNING id").fetchone()[0]
+    # November's live sets, cut from its archive recording (round-12 review: Publishing's list of cut sets was never
+    # captured). One artist allowed keeping and publishing, one only keeping; a third file matches no signup.
+    for email, name, fmt, at, publish in (("mira@example.com", "Mira Okafor", "live_audio_set", "03:00", True),
+                                          ("theo@example.com", "Theo Brandt", "live_av_set", "04:00", False)):
+        c.execute("INSERT INTO event_registration (event_id, email, stage_name, format, requested_minutes, status, city, timezone, "
+                  "verified_at, slot_starts_at, live_archive_ok, live_publish_ok, live_permissions_at) VALUES "
+                  "(%s,%s,%s,%s,60,'confirmed','Lagos','Africa/Lagos',now(),%s,true,%s,now())",
+                  (nov, email, name, fmt, f"2026-11-21 {at}+00", publish))
+    for n, (slug, mb) in enumerate((("mira-okafor", 84), ("theo-brandt", 79), ("guest-b2b", 31)), 1):
+        for ext in ("m4a", "mp4"):                     # the list offers the sound files only
+            f = WORK / "store" / "gs:" / "audit-archive" / "sets" / f"programme-20261121-025500-{n:02d}-{slug}.{ext}"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            with open(f, "wb") as fh:
+                fh.truncate(mb * 1_000_000)               # its size, without the bytes
     show = f"timestamptz '{show_at.isoformat()}'"
     # A graphics package, so Event Studio's Graphics tab is captured with its revisions (round-11 review: no capture of
     # the revision list or Approve): r1 approved and chosen, r2 saved and waiting for approval.
@@ -125,7 +139,7 @@ try:
         env={**os.environ, "SYNC_DATABASE_URL": DSN, "SYNC_OUTBOX": str(WORK / "outbox"), "SYNC_BASE_URL": P,
              "SYNC_STAFF_EMAILS": "producer@example.com", "SYNC_INSECURE_COOKIES": "1", "SYNC_LINK_TOKEN": LINK,
              "SYNC_ENGINE_HOST": "engine.example", "SYNC_SRT_PASSPHRASE": "audit-passphrase", "SYNC_CHECK_INTERVAL_S": "0",
-             "SYNC_PUBLISH_INTERVAL_S": "0", "SYNC_LOCAL_STORAGE": str(WORK / "store"),
+             "SYNC_PUBLISH_INTERVAL_S": "0", "SYNC_LOCAL_STORAGE": str(WORK / "store"), "SYNC_ARCHIVE_BUCKET": "audit-archive",
              # Placeholders, so the sign-in page shows "Continue with Google"; nothing calls Google in the audit.
              "SYNC_GOOGLE_CLIENT_ID": "audit.apps.example", "SYNC_GOOGLE_CLIENT_SECRET": "audit-placeholder"},
         stdout=open(WORK / "portal.log", "w"), stderr=subprocess.STDOUT))
@@ -209,7 +223,7 @@ try:
         ("archive", "Operations", "Archive permissions", "confirmed artists", P + "/staff/archive", S["staff"], [PHONE, LAPTOP]),
         ("visuals", "Operations", "Visuals review", "engine reporting", P + "/staff/visuals", S["staff"], [PHONE, LAPTOP]),
         ("programme", "Operations", "Two-lane programme", "planning, brief fixture", P + "/staff/programme", S["staff"], [PHONE, LAPTOP, DESK]),
-        ("publishing", "Operations", "Publishing", "empty", P + "/staff/publishing", S["staff"], [PHONE, LAPTOP]),
+        ("publishing", "Operations", "Publishing", "cut sets from the archive", P + "/staff/publishing", S["staff"], [PHONE, LAPTOP]),
         ("emergency", "Emergency", "Independent emergency page", "engine reporting", P + "/staff/emergency", S["staff"], [PHONE, LAPTOP]),
         ("studio", "Operations", "Event Studio: Details", "published, default graphics", P + "/staff/events/2026-12-18", S["staff"], [PHONE, LAPTOP]),
         # Event Studio's other tabs (amendment CLUB66-ENG-AMD-2026-01): each part of the event is its own page.

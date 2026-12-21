@@ -526,6 +526,7 @@ def test_migration_003_is_idempotent(env):
 # ------------------------------------------------------------------ submissions (brief 05)
 from club66_sync.app import parse_tracklist  # noqa: E402
 from club66_sync.storage import LocalStorage  # noqa: E402
+from club66_sync.publishing import recording_began  # noqa: E402
 
 
 @pytest.fixture()
@@ -3645,3 +3646,32 @@ def test_graphics_preview_fits_without_moving_the_page(lenv):
     assert card < page.index("fitName(n);") < after                  # fitted before the text under it is read
     assert "position:absolute; top:8px" in page and "line-height:max(21px, 3.6cqw)" in page
     assert "document.fonts.ready" in page                            # and again in the real font
+
+
+def test_cut_sets_are_matched_to_the_show_they_were_cut_from(env, tmp_path):
+    """Publishing matched a cut set to an artist by name alone: an artist booked again got last month's set under the
+    coming show. A set belongs to the artist's first show that ended after its recording began, never one to come."""
+    _, outbox, pg = env
+    store = LocalStorage(tmp_path / "store", "https://sync.test")
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, storage=store, archive_sets="gs://c66-archive/sets/")
+    client = TestClient(app); client.app.state.pg = pg
+    recent = verified(client, outbox, fmt="live_audio_set")                 # Kerri Chandler, played yesterday
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() - interval '1 day', live_archive_ok=true, "
+             "live_publish_ok=true WHERE id=%s RETURNING 1", recent)
+    ids = {}
+    for slug, title, at in (("2026-11-20", "NOVEMBER", "now() - interval '30 days'"), ("2027-01-22", "JANUARY", "now() + interval '30 days'")):
+        ev = rows(pg, f"INSERT INTO event (slug, title, starts_at, public_slug, reply_by) VALUES (%s,%s,{at},%s,{at}) RETURNING id", slug, title, slug)[0]["id"]
+        ids[title] = rows(pg, "INSERT INTO event_registration (event_id, email, stage_name, format, requested_minutes, status, slot_starts_at, "
+                              f"live_archive_ok, live_publish_ok, verified_at) VALUES (%s,'kerri@example.com','Kerri Chandler','live_audio_set',60,"
+                              f"'confirmed',{at},true,true,now()) RETURNING id", ev)[0]["id"]
+    stamp = lambda days: (datetime.now(timezone.utc) - timedelta(days=days, hours=1)).strftime("%Y%m%d-%H%M%S")
+    old, new = f"programme-{stamp(30)}-01-kerri-chandler.m4a", f"programme-{stamp(1)}-01-kerri-chandler.m4a"
+    for name in (old, new):
+        f = store.path("gs://c66-archive/sets/" + name); f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b"x" * 10)
+    page = staff_of(client, outbox).get("/staff/publishing").text
+    row = lambda rid, name: f'value="{rid}"><input type="hidden" name="archive_object" value="gs://c66-archive/sets/{name}"'
+    assert row(ids["NOVEMBER"], old) in page and row(recent, new) in page   # each under the show it was cut from
+    assert "NOVEMBER · " in page                                              # with its date: recurring shows share a title
+    assert f'value="{ids["JANUARY"]}"><input type="hidden" name="archive_object"' not in page   # never a show to come
+    assert recording_began("gs://b/sets/" + old) is not None and recording_began("programme-20261218-01-x.m4a") is None

@@ -61,7 +61,7 @@
   <tbody>
   {% for r in live if cut.get(r.id | string) %}{% for o in cut[r.id | string] %}
   {% set may = r.live_archive_ok and r.live_publish_ok %}
-  <tr><td class="name">{{ r.stage_name }}<div class="small">{{ r.event_title }}</div></td>
+  <tr><td class="name">{{ r.stage_name }}<div class="small">{{ r.event_title }} · {{ r.show_at | day_short }}</div></td>
     <td>{{ o.file }} <span class="small">{{ o.size | bytes }}</span></td>
     <td>{% if may %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="registration_id" value="{{ r.id }}"><input type="hidden" name="archive_object" value="{{ o.name }}">

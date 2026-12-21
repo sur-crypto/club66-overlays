@@ -34,6 +34,19 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from psycopg.types.json import Jsonb
 from zoneinfo import ZoneInfo
 
+
+def recording_began(name: str) -> datetime | None:
+    """When the archive recording a cut set came from began, from the cut tool's file name
+    (programme-YYYYMMDD-HHMMSS-<nn>-<artist>.m4a, UTC: engine/club66_engine/archive.py, engine/tools/archive_cut.py)."""
+    m = re.search(r"programme-(\d{8})-(\d{6})-\d+-", name.rsplit("/", 1)[-1])
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m[1] + m[2], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
 PT = ZoneInfo("America/Los_Angeles")
 
 MAX_TAGS = 5
@@ -348,7 +361,9 @@ def add_publishing_routes(app, h) -> None:
                 "WHERE u.kind = 'recording' AND u.status = 'received' AND r.status = 'confirmed' "
                 "AND u.technical_status <> 'rejected' AND u.rights_status <> 'rejected' "
                 "ORDER BY e.starts_at DESC, r.stage_name").fetchall()
-            live = c.execute("SELECT r.id, r.stage_name, r.live_archive_ok, r.live_publish_ok, e.title AS event_title FROM event_registration r "
+            live = c.execute("SELECT r.id, r.stage_name, r.live_archive_ok, r.live_publish_ok, e.title AS event_title, "
+                             "e.starts_at AS show_at, coalesce(r.slot_starts_at, e.starts_at) AS set_at, coalesce(e.ends_at, e.starts_at + interval '6 hours') AS show_end "
+                             "FROM event_registration r "
                              "JOIN event e ON e.id = r.event_id WHERE r.format IN ('live_av_set', 'live_audio_set') "
                              "AND r.status = 'confirmed' ORDER BY e.starts_at DESC, r.stage_name").fetchall()
             deliveries = c.execute("SELECT d.*, r.stage_name, CASE WHEN d.source_kind = 'archive' THEN r.live_archive_ok AND r.live_publish_ok "
@@ -368,8 +383,17 @@ def add_publishing_routes(app, h) -> None:
                 listing = [o for o in h.storage.list_objects(h.archive_sets) if o["name"].endswith(".m4a")]
             except Exception:
                 listing = None                             # said on the page; the typed path still works
+            now = datetime.now(timezone.utc)
             for o in listing or []:
-                who = next((r for r in live if set_slug(r["stage_name"]) and o["name"].endswith("-" + set_slug(r["stage_name"]) + ".m4a")), None)
+                # A set is cut from a show that has happened, so never matched to a booking still to come (an artist
+                # who plays again would otherwise get last month's set under the coming show). The file name carries
+                # when the recording began (UTC): the set is from the artist's first show that ended after that.
+                mine = [r for r in live if set_slug(r["stage_name"]) and r["set_at"] <= now
+                        and o["name"].endswith("-" + set_slug(r["stage_name"]) + ".m4a")]
+                began = recording_began(o["name"])
+                if began:
+                    mine = sorted((r for r in mine if r["show_end"] >= began), key=lambda r: r["set_at"])
+                who = mine[0] if mine else None              # without a time in the name: the latest aired booking
                 (cut.setdefault(str(who["id"]), []) if who else unmatched).append({**o, "file": o["name"].rsplit("/", 1)[-1]})
         ok = lambda u: u["technical_status"] == "approved" and u["rights_status"] == "approved" and u["rights_publish"]
         return h.render(request, "publishing.html", ready=[u for u in recs if ok(u)], waiting=[u for u in recs if not ok(u)],
