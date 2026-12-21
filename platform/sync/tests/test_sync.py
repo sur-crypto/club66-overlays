@@ -3675,3 +3675,19 @@ def test_cut_sets_are_matched_to_the_show_they_were_cut_from(env, tmp_path):
     assert "NOVEMBER · " in page                                              # with its date: recurring shows share a title
     assert f'value="{ids["JANUARY"]}"><input type="hidden" name="archive_object"' not in page   # never a show to come
     assert recording_began("gs://b/sets/" + old) is not None and recording_began("programme-20261218-01-x.m4a") is None
+
+
+def test_signups_header_on_a_phone_does_not_repeat_the_list(lenv):
+    """Round-12 review: on a phone the Signups header pushed the first signup off the first screen. Where the list gives
+    the confirmed artists' times in running order, the running-order summary is left to wider screens."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]["id"]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '2 days',now() + interval '2 days 1 hour','file:kerri-chandler',%s,'t') RETURNING id", ev, rid)
+    s = staff_of(client, outbox)
+    assert ".ro-sum.in-list { display:none; }" in s.get("/staff?event=2026-12-18&view=all").text
+    for view, hidden in (("all", True), ("confirmed", True), ("live", True), ("review", False), ("waiting", False)):
+        page = s.get(f"/staff?event=2026-12-18&view={view}").text
+        assert ('<p class="ro-sum small in-list">' in page) == hidden and '<span class="label">Running order</span>' in page, view

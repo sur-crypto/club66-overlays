@@ -115,6 +115,10 @@
   .cues { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:6px 0; }
   .ro-sum { margin:6px 0 18px; color:var(--ink-2); line-height:1.7; overflow-wrap:anywhere; } .ro-sum .label { margin-right:10px; }
   .ro-sum .t { font-family:var(--font-mono); font-size:12px; } .ro-sum a { display:inline-block; min-height:24px; }   /* 24 px target */
+  /* On a phone, where the list below gives each confirmed artist's time in running order (all, confirmed, live sets)
+     and Programme is linked above, the summary only pushed the first signup off the first screen (round-12 review: a
+     shorter Signups header). The queues without confirmed times keep it. */
+  @media (max-width:600px) { .ro-sum.in-list { display:none; } }
   /* Phones and narrow windows: the list, or one signup (with a way back), never both squeezed. */
   @media (max-width:900px) {
     .split { grid-template-columns:1fr; border-top:0; } .listcol { border-right:0; }
@@ -139,7 +143,7 @@
 {# One running-order editor, on Programme (Director, 20 Dec, after the round-3 review: Signups and Programme edited it
    with two different models). Here: the order as it stands, and the way there. #}
 {% if ro %}{% set placed = ro.rows | selectattr('slot_id') | list %}
-<p class="ro-sum small"><span class="label">Running order</span>
+<p class="ro-sum small{{ ' in-list' if view in ('all', 'confirmed', 'live') }}"><span class="label">Running order</span>
   {% if placed %}{% for r in placed %}<span class="t">{{ r.starts_at | pt_time | replace(' ', ' ') }}</span>&nbsp;{{ r.stage_name }}{{ ' · ' if not loop.last }}{% endfor %}{% else %}nobody placed yet{% endif %}
   · <a href="/staff/programme?event={{ ev.slug }}#running-order">{{ 'Change it on Programme' if ro.can else 'See it on Programme' }}</a></p>
 {% endif %}
