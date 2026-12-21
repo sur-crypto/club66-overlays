@@ -80,9 +80,12 @@
   {% elif kind == 'recording' %}
   <div class="choices" style="margin:14px 0">
     <label class="choice"><input type="checkbox" class="r" name="rights_live"><span>This is my own work, or I have the rights to share all of it, and CLUB66 may play it during this show.</span></label>
-    <label class="choice"><input type="checkbox" class="r" name="rights_archive"><span>CLUB66 may keep it in its private archive. <span class="small">(optional)</span></span></label>
-    <label class="choice"><input type="checkbox" class="r" name="rights_publish"><span>CLUB66 may publish it after the show, with my name and tracklist. <span class="small">(optional)</span></span></label>
+    {# Replacing a file keeps the current file's answers (round-7 review: the boxes came up empty and the new file
+       silently withdrew archive and publishing). The declaration above is about the new file, so it is asked again. #}
+    <label class="choice"><input type="checkbox" class="r" name="rights_archive"{{ ' checked' if have and have.rights_archive }}><span>CLUB66 may keep it in its private archive. <span class="small">(optional)</span></span></label>
+    <label class="choice"><input type="checkbox" class="r" name="rights_publish"{{ ' checked' if have and have.rights_publish }}><span>CLUB66 may publish it after the show, with my name and tracklist. <span class="small">(optional)</span></span></label>
   </div>
+  {% if have %}<p class="small">The two optional answers carry over from your current file; change them here if you want.</p>{% endif %}
   {% endif %}
   {# A real button opens the file chooser: a hidden file input inside a label could not be reached by keyboard
      (WCAG 2.1.1; round-2 review, 20 Dec). The reason it is not ready yet is shown, not only in a tooltip. #}
@@ -94,7 +97,7 @@
     <div class="pname small"></div>
     <div class="bar"><i></i></div>
     <div class="pstat small"></div>
-    {% if assisted %}<button class="btn sm ghost cancel-upload" type="button">Cancel incomplete upload</button>{% endif %}
+    <button class="btn sm ghost cancel-upload" type="button">{{ 'Cancel incomplete upload' if assisted else 'Cancel upload' }}</button>
   </div>
   <div class="err uerr" role="alert" hidden></div>
   <p class="vh say" role="status"></p>{# start, checking and received are announced; the moving percentage is not #}

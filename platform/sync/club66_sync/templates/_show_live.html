@@ -55,7 +55,7 @@
           {% endif %}
           {# Tests and soundchecks run themselves now (artists start tests; the system passes soundchecks): staff
              overrides stay, as quiet links. #}
-          {% if r.reg.ingest_input %}<span class="ovr">{% if not r.cues_open and r.reg.soundcheck != 'passed' %}<button class="linkbtn" name="action" value="test" type="submit">Open a test for them</button>{% endif %}<button class="linkbtn" name="action" value="soundcheck:{{ 'reset' if r.reg.soundcheck == 'passed' else 'passed' }}" type="submit">{{ ('Undo ' ~ chk | lower) if r.reg.soundcheck == 'passed' else ('Pass ' ~ chk | lower ~ ' by hand') }}</button></span>{% endif %}
+          {% if r.reg.ingest_input %}<span class="ovr">{% if not r.cues_open and r.reg.soundcheck != 'passed' %}<button class="linkbtn" name="action" value="test" type="submit">Open a test for them</button>{% endif %}{% if not (air and r.reg.soundcheck == 'passed') %}<button class="linkbtn" name="action" value="soundcheck:{{ 'reset' if r.reg.soundcheck == 'passed' else 'passed' }}" type="submit">{{ ('Undo ' ~ chk | lower) if r.reg.soundcheck == 'passed' else ('Pass ' ~ chk | lower ~ ' by hand') }}</button>{% endif %}</span>{% endif %}
         </form>
         {% endif %}
       </div>

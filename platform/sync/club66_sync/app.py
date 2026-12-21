@@ -963,6 +963,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         nexts = {r["id"]: next_step(r, subs[r["id"]], live_now.get(r["id"])) for r in regs}
         checks = {r["id"]: checklist(r, subs[r["id"]], now) for r in regs}
         return render(request, "me.html", regs=regs, formats=FORMATS, updated=updated, email=v["email"], subs=subs, pubs=pubs,
+                      live_now=live_now,
                       submit_statuses=SUBMIT_STATUSES, nexts=nexts, checks=checks, slots=slots, with_whom=with_whom)
 
     @app.post("/me/registrations/{rid}/withdraw")
@@ -1198,6 +1199,22 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
                       (v["email"],f"registration:{sub['registration_id']}","staff cancelled incomplete upload"))
         return JSONResponse({"ok":True})
+
+    @app.post("/me/uploads/{sid}/cancel")
+    def artist_cancel_upload(request: Request, sid: str):
+        """An artist stops their own upload while it is in progress (round-7 review: files of up to 4 GB, and only staff
+        could cancel). The current file, if any, is untouched."""
+        v = _viewer(request)
+        if not v or v["kind"] != "artist" or not json_csrf_ok(request) or \
+                not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", sid):
+            return JSONResponse({"error": "Sign in again."}, 403)
+        with db() as c, c.transaction():
+            sub = c.execute("UPDATE upload u SET status = 'failed' FROM event_registration r WHERE u.id = %s AND u.status = 'uploading' "
+                            "AND u.staff_uploaded_by IS NULL AND r.id = u.registration_id AND lower(r.email) = lower(%s) "
+                            "RETURNING u.registration_id", (sid, v["email"])).fetchone()
+            if not sub:
+                return JSONResponse({"error": "Upload is not open."}, 409)
+        return JSONResponse({"ok": True})
 
     # ------------------------------------------------------------------ automatic checks (brief 05)
     def run_pending_checks(limit: int = 5) -> int:
@@ -1440,7 +1457,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             view = "review"          # triage first: signups waiting for a decision (staff UX review, 20 Dec)
         shown = [r for r in filtered if view in member[r["id"]]]
         chosen = next((r for r in regs if str(r["id"]) == sel), None) if sel else None
-        detail = chosen or (shown[0] if shown else None)
+        after = request.query_params.get("after", "")
+        if not chosen and after:                 # just decided: the next signup in this queue, not the one decided
+            ids = [str(r["id"]) for r in shown]
+            rest = shown[ids.index(after) + 1:] if after in ids else [r for r in shown if str(r["id"]) != after]
+            chosen = rest[0] if rest else None
+        detail = chosen or (shown[0] if shown and not after else None)
         live = {r["id"]: app.state.live_status(r) for r in ([detail] if detail else []) + shown
                 if r["format"] in LIVE_FORMATS and r["ingest_input"]}
         activity, people, placement = [], [], None
@@ -1466,7 +1488,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return render(request, "staff.html", ev=ev, evs=evs, regs=shown, formats=FORMATS, counts=counts, subs=subs, live=live,
                       queues=QUEUES, qcount=qcount, view=view, q=q.strip(), kind=kind, owner=owner, keep=keep,
                       detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me,
-                      filtered=len(filtered) != len(regs), done=request.query_params.get("done"),
+                      filtered=len(filtered) != len(regs),
+                      done=(request.query_params.get("done") or "") + (" · This queue is clear." if after and not detail else "") or None,
                       error=request.query_params.get("error"), ro=ro, placement=placement, durations=DURATIONS,
                       suggest=suggest, refused=request.query_params.get("refused"),
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
@@ -1764,13 +1787,15 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     @app.post("/staff/registrations/{rid}")
     def staff_action(request: Request, rid: str, csrf: str = Form(""), action: str = Form(""),
                      slot: str = Form(""), staff_note: str = Form(""), minutes: str = Form(""), place: str = Form(""),
-                     email_choice: str = Form(""), email: str = Form("")):
+                     email_choice: str = Form(""), email: str = Form(""), view: str = Form(""), sure: str = Form("")):
         sv = staff_viewer(request)
         if not sv or not csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
         from .programme import booking_clash, place_music_slot, withdraw_slots
+        view = view if view in dict(QUEUES) else ""
         def refused(reg, why):
-            return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "refused": why}), status_code=303)
+            return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "refused": why,
+                                                           **({"view": view} if view else {})}), status_code=303)
         may_schedule = bool(set(app.state.staff_nav(sv["email"])["roles"]) & {"director", "programming", "broadcast"})
         # The panel offers "Email the artist" (ticked by default); a form without that choice keeps the old behaviour.
         send_email = email == "1" if email_choice == "1" else True
@@ -1782,6 +1807,25 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             note = staff_note.strip()[:500] or None
             now = datetime.now(timezone.utc)
             placed, clash = None, None
+            # Round-7 review: Decline or Waitlist on a confirmed artist took their slot out of the running order in one
+            # press, even while they were on air. On air: refused. Otherwise: one confirmation that says what goes.
+            if action in ("waitlist", "decline", "registered") and reg["status"] == "confirmed":
+                t = app.state.fresh_telemetry() if hasattr(app.state, "fresh_telemetry") else None
+                oa = (t or {}).get("on_air") or {}
+                if reg["ingest_input"] and not oa.get("stopped") and reg["ingest_input"] in (oa.get("video"), oa.get("audio")):
+                    return refused(reg, f"{reg['stage_name']} is on air now: take them off air in Master Control first.")
+                if sure != "1":
+                    slots_ = c.execute("SELECT starts_at, ends_at FROM programme_slot WHERE registration_id = %s AND status = 'planned' "
+                                       "ORDER BY starts_at", (rid,)).fetchall()
+                    word = {"waitlist": "Waitlist", "decline": "Decline", "registered": "Back to review"}[action]
+                    return render(request, "message.html", title=f"{word} {reg['stage_name']}?",
+                                  lines=[f"{reg['stage_name']} is confirmed for {reg['title']}"
+                                         + (": " + ", ".join(f"{fmt_pt(x['starts_at'])}–{x['ends_at'].astimezone(PT).strftime('%-I:%M %p')}" for x in slots_) if slots_ else "") + ".",
+                                         ("Their slot comes out of the running order and their live input is freed. " if slots_ else "")
+                                         + "Confirming them again later does not put the slot back: place it again on Programme."],
+                                  post=(f"/staff/registrations/{rid}", f"{word}: yes"),
+                                  hidden=[("action", action), ("sure", "1"), ("view", view), ("staff_note", staff_note)],
+                                  links=[(f"/staff?event={reg['slug']}&sel={rid}" + (f"&view={view}" if view else ""), "No, go back")])
             if action in ("confirm", "place"):
                 # Confirming (or moving) can also place the artist in the running order, in the same transaction:
                 # if the slot cannot be placed, nothing is saved and nobody is emailed.
@@ -1867,6 +1911,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                      f"plays {placed['source']}" + (" (unchanged)" if placed["change"] == "unchanged" else ""))
         if clash and action == "confirm":
             done += ". Note: " + clash.split(". Choose")[0] + "; set the order before emailing anyone"
+        # Back to the queue the decision was made from, on its next signup (round-7 review: the page fell back to All).
+        if view:
+            return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "view": view, "after": rid, "done": done}), status_code=303)
         return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "done": done}), status_code=303)
 
     @app.get("/staff/export.csv")

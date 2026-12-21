@@ -77,28 +77,30 @@ async function afterCaptures() {
   check('refresh replaces no unchanged row', kept[1].length === 0, kept[1].join(', '));
   check('update line shows', /Updated/.test(await page.textContent('#sn-upd')));
 
-  // A keyboard press on a row's control: sent in place, confirmed on the row and to screen readers, focus kept.
-  const row = page.locator('li[data-name="Kerri Chandler"]');
+  // A keyboard press on a row's control: sent in place, confirmed on the row and to screen readers, focus kept. On a
+  // row not on air: the soundcheck cannot be undone while its artist is on air.
+  const WHO = 'Aïsha Devi';
+  const row = page.locator(`li[data-name="${WHO}"]`);
   const pass = row.locator('button[value^="soundcheck:"]');
   const before = (await pass.textContent()).trim();
   await pass.focus();
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => document.querySelector('li[data-name="Kerri Chandler"] .rowmsg'), null, { timeout: 8000 }).catch(() => {});
-  const after = await page.evaluate(() => {
-    const r = document.querySelector('li[data-name="Kerri Chandler"]');
+  await page.waitForFunction(() => document.querySelector(`li[data-name="${WHO}"] .rowmsg`), null, { timeout: 8000 }).catch(() => {});
+  const after = await page.evaluate((who) => {
+    const r = document.querySelector(`li[data-name="${who}"]`);
     const a = document.activeElement;
     return { reload: window.__noReload !== 1, msg: r && r.querySelector('.rowmsg') ? r.querySelector('.rowmsg').textContent : '',
              say: document.getElementById('sn-say').textContent, focusInRow: !!(r && r.contains(a)), focusText: a ? (a.tagName + ' ' + a.textContent.trim()).slice(0, 80) : '',
              toggle: r ? r.querySelector('button[value^="soundcheck:"]').textContent.trim() : '' };
-  });
+  }, WHO);
   check('a press does not reload the page', !after.reload);
   check('the press is confirmed on its row', after.msg.length > 0 && !/^Not sent/.test(after.msg), after.msg);
-  check('the press is announced', after.say.startsWith('Kerri Chandler:'), after.say);
+  check('the press is announced', after.say.startsWith(WHO + ':'), after.say);
   check('the row shows the new state', after.toggle !== before, `${before} → ${after.toggle}`);
   check('keyboard focus stays in the row', after.focusInRow, after.focusText);
   await row.screenshot({ path: path.join(out, 'shots', 'show-row-pressed-1280.jpg'), type: 'jpeg', quality: 80 });
   await page.keyboard.press('Enter');                                      // undo: leave the fixture as it was
-  await page.waitForFunction((b) => document.querySelector('li[data-name="Kerri Chandler"] button[value^="soundcheck:"]').textContent.trim() === b, before, { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(([b, who]) => document.querySelector(`li[data-name="${who}"] button[value^="soundcheck:"]`).textContent.trim() === b, [before, WHO], { timeout: 8000 }).catch(() => {});
   check('a second press undoes it', (await row.locator('button[value^="soundcheck:"]').textContent()).trim() === before);
 
   // A mouse press on the automatic-cues switch, while the pointer stays on it.

@@ -308,8 +308,11 @@ def test_confirmation_places_moves_and_withdraws_the_running_order_slot(lenv):
     r = act(twin, action="confirm", slot=sd("2026-12-19T02:00"), minutes="60", place="1")
     assert "refused" in r.headers["location"] and "already plays file:kerri-chandler" in s.get(r.headers["location"]).text
     assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", twin)[0]["status"] == "registered"
-    # decline takes the artist out of the running order
-    act(other, action="decline")
+    # decline takes the artist out of the running order, after one confirmation naming the slot (round-7 review)
+    r = act(other, action="decline")
+    assert r.status_code == 200 and "comes out of the running order" in r.text and 'name="sure" value="1"' in r.text
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id=%s", o["id"])[0]["status"] == "planned"
+    act(other, action="decline", sure="1")
     assert rows(pg, "SELECT status FROM programme_slot WHERE id=%s", o["id"])[0]["status"] == "cancelled"
     # "place" for a confirmed artist not in the order: uses their confirmed time, sends no email
     rows(pg, "UPDATE programme_slot SET status='cancelled' WHERE id=%s RETURNING id", slot["id"])
@@ -3151,3 +3154,42 @@ def test_today_names_who_is_on_air_and_flags_it_outside_the_running_order(lenv):
     telemetry(client, {"on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
     page = s.get("/staff/today").text
     assert "On air now" in page and "Kerri Chandler (Live input A) · outside the running order" in page
+
+
+
+def test_decisions_keep_the_queue_and_on_air_artists_are_guarded(lenv):
+    """Round-7 review: deciding dropped staff out of their queue; Decline pulled an on-air artist's slot in one press."""
+    client, outbox, pg = lenv
+    a = verified(client, outbox, email="a@example.com")
+    b = verified(TestClient(client.app), outbox, email="b@example.com")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    r = s.post(f"/staff/registrations/{a}", data={"csrf": tok, "action": "waitlist", "view": "review"}, follow_redirects=False)
+    loc = r.headers["location"]
+    assert "view=review" in loc and f"after={a}" in loc and "sel=" not in loc
+    page = s.get(loc).text
+    assert f'action="/staff/registrations/{b}"' in page                            # the next one in the queue is open
+    # A confirmed artist on air cannot be declined from here.
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", b)
+    telemetry(client, {"on_air": {"video": "live/artist-a", "audio": "live/artist-a", "stopped": False}})
+    r = s.post(f"/staff/registrations/{b}", data={"csrf": tok, "action": "decline", "sure": "1"}, follow_redirects=False)
+    assert "on+air+now" in r.headers["location"] or "on%20air%20now" in r.headers["location"]
+    assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", b)[0]["status"] == "confirmed"
+
+
+def test_replacing_a_file_keeps_the_optional_answers_and_artists_can_cancel(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    data = b"ID3" + bytes(5000)
+    r, tok = start(client, rid, kind="recording", filename="mix.mp3", size=len(data), rights_live=True, rights_publish=True)
+    upload_chunks(client, r.json()["url"], data, 1 << 20)
+    client.post(f"/me/uploads/{r.json()['id']}/complete", headers={"x-csrf": tok})
+    rows(pg, "UPDATE upload SET rights_archive = true WHERE id = %s RETURNING 1", r.json()["id"])
+    page = client.get(f"/me/registrations/{rid}/submit").text
+    assert 'name="rights_archive" checked' in page and 'name="rights_publish" checked' in page   # carried over
+    assert 'name="rights_live" checked' not in page and "carry over from your current file" in page
+    r2, tok2 = start(client, rid, kind="recording", filename="mix2.mp3", size=len(data), rights_live=True)
+    c = client.post(f"/me/uploads/{r2.json()['id']}/cancel", headers={"x-csrf": tok2})
+    assert c.status_code == 200 and rows(pg, "SELECT status FROM upload WHERE id = %s", r2.json()["id"])[0]["status"] == "failed"
+    assert "Cancel upload" in page

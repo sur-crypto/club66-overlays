@@ -60,7 +60,7 @@
     .cues { gap:6px; } .cues .note { flex-basis:100%; }
     .cues .btn.sm { flex:1 1 calc(50% - 6px); padding:0 6px; min-height:44px; } .cues .gap { display:none; }
     .rundown > li { padding:10px 4px 10px 10px; gap:2px 12px; }
-    .rundown .st, .rundown .facts { display:inline; } .rundown .st::after { content:" · "; color:var(--ink-3); }
+    .rundown .facts { display:inline; }   /* the state keeps its own line (round-7 review: it ran into the details) */
     .cues .note, .cues .ovr { flex-basis:auto; } .cues { margin-top:2px; row-gap:0; }
   }
   .cues .note { font-size:13px; color:var(--ink-3); }
