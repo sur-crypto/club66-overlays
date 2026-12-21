@@ -3,6 +3,7 @@ import base64
 import io
 import json
 from pathlib import Path
+from groove import groove
 import sys
 
 ROOT = Path(__file__).resolve().parent
@@ -27,11 +28,13 @@ def build():
         draw.rectangle((0,364+14*y,trees.width,367+14*y),fill=color)
     for x in range(0,trees.width,191):
         draw.rectangle((x,350,x+6,H),fill='#080819')
-    assets = {'back':png(skyline()), 'front':png(trees),
+    assets = {'beat':'data:audio/wav;base64,'+base64.b64encode(groove()).decode(),
+              'back':png(skyline()), 'front':png(trees),
               'presets':{name:list(vars(c).values()) for name,c in PRESETS.items()},
               'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text()}
     return (ROOT/'index.in.html').read_text().replace('/*ASSETS*/',json.dumps(assets)).replace(
-        '/*CONTROL*/',(ROOT/'controls.js').read_text()).replace('/*APP*/',(ROOT/'app.js').read_text())
+        '/*CONTROL*/',(ROOT/'controls.js').read_text()).replace('/*APP*/',(ROOT/'app.js').read_text()).replace(
+        '/*LIVE*/',(ROOT/'performance.js').read_text())
 
 
 if __name__ == '__main__':

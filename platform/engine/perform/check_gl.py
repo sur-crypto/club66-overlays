@@ -96,7 +96,7 @@ for w,h in [(768,432),(1920,1080)]:
     assert len(distinct)==4
 
 # Optional motion check. RGB output is private review material, never a network sink.
-if len(sys.argv)==3 and sys.argv[2]=='--motion':
+if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove'):
     from tools.analog_demo import cue, Pad
     w,h=768,432
     gl.glViewport(0,0,w,h)
@@ -109,9 +109,20 @@ if len(sys.argv)==3 and sys.argv[2]=='--motion':
     gl.glTexImage2D(3553,0,6408,w,h,0,6408,5121,None)
     previous=None
     with (Path(sys.argv[1])/'motion.rgb').open('xb') as stream:
-        for i in range(16*24):
+        groove = sys.argv[2]=='--groove'
+        for i in range(366 if groove else 16*24):
             t=i/24
             name,values,clean,_,_=cue(t,pad)
+            if groove:
+                from dataclasses import replace
+                import math
+                beat=t*126/60
+                name='MONITOR' if beat<8 else 'TAPE' if beat<16 else 'ACID'
+                clean=beat>=30
+                values=PRESETS[name]
+                depth=.36 if beat<24 else .55
+                values=replace(values,bend=values.bend+(100-values.bend)*depth*math.exp(-5*(beat%1)))
+                gl.glUniform1i(at('shape'),1 if 24<=beat<30 else 0)
             raw[:,:,:3]=scene(bg,t)[::-1]
             gl.glActiveTexture(0x84C0)
             gl.glTexImage2D(3553,0,6408,w,h,0,6408,5121,P(raw.ctypes.data))

@@ -49,7 +49,7 @@ shapes.forEach((id,i)=>$(id).onclick=()=>{model.adjust('shape',i);clearTrail();r
 $('reset').onclick=()=>choose(model.current().name);
 $('bypass').onclick=()=>{cancelGesture();model.toggle();clearTrail();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':'Effects restored.')};
 for(const slot of ['A','B']){
-  $('store'+slot).onclick=()=>{model.store(slot);$('recall'+slot).disabled=false;note('Scene '+slot+' stored for this session.')};
+  $('store'+slot).onclick=()=>{model.store(slot);$('recall'+slot).disabled=false;persist(slot)};
   $('recall'+slot).onclick=()=>{cancelGesture();model.recall(slot);clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
 }
 function view(master){
@@ -85,7 +85,7 @@ $('pad').onblur=release;
 window.addEventListener('blur',release);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){release();setRun(false)}});
 document.addEventListener('keydown',e=>{
-  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||/INPUT|BUTTON|SELECT/.test(e.target.tagName))return;
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||/INPUT|BUTTON|SELECT|A/.test(e.target.tagName))return;
   if(e.key===' '){e.preventDefault();$('play').click()}
   if(e.key.toLowerCase()==='b')$('bypass').click();
   if(['1','2','3'].includes(e.key))choose(looks[+e.key-1]);
@@ -125,7 +125,7 @@ function initGL(){
     clearTrail();
   }
   function draw(dt){
-    const v=model.current(),clean=model.bypass||v.wet===0;
+    const v=animated(model.current(),dt),clean=model.bypass||v.wet===0;
     g.activeTexture(g.TEXTURE0);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,base);
     g.uniform1i(u.look,looks.indexOf(v.name));g.uniform1i(u.shape,v.shape);
@@ -155,6 +155,7 @@ function drawSource(){
   }
 }
 function setRun(next){
+  transport(next);
   run=next;stamp=sampleTime=frameCount=0;dirty=true;
   $('play').textContent=next?'PAUSE':'PLAY';
   if(media?.tagName==='VIDEO'){
@@ -196,7 +197,7 @@ $('file').onchange=e=>{
   };
   item.src=url;
 };
-$('resolution').onchange=()=>gpu?.resize();
+$('resolution').onchange=()=>{if(!capture)gpu?.resize()};
 $('still').onclick=()=>{
   if(!ready)return;
   if(dirty){drawSource();gpu.draw(0);dirty=false}
@@ -235,4 +236,4 @@ async function boot(){
     ready=true;requestAnimationFrame(tick);
   }catch(e){note(e.message);$('meter').textContent='PREVIEW UNAVAILABLE'}
 }
-boot();
+

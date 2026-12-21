@@ -4,7 +4,7 @@ const {test}=require('node:test');
 const vm=require('node:vm');
 const {execFileSync}=require('node:child_process');
 const {controller}=require('./controls.js');
-const html=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8'});
+const html=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8',maxBuffer:3000000});
 const js=html.split('<script>')[1].split('</script>')[0];
 const data=JSON.parse(js.split('const assets=')[1].split(';\n')[0]);
 function mock(){
@@ -27,11 +27,26 @@ function mock(){
     assert(!elements[item[2]],item[2]);elements[item[2]]=element(item[1]);
   }
   elements.resolution.value='768';
-  const ctx={document:{getElementById:id=>elements[id],createElement:tag=>{const obj=element(tag);if(tag==='video')videos.push(obj);return obj},addEventListener:(k,v)=>events[k]=v},
+  const tracks=[{stop(){}}];
+  let added=0;
+  elements.screen.captureStream=()=>({getTracks:()=>tracks,addTrack:()=>added++});
+  class Recorder {
+    static isTypeSupported(){return true}
+    start(){this.state='recording'}
+    stop(){this.state='inactive';this.ondataavailable({data:new Blob(['test'])});this.onstop()}
+  }
+  class AudioContext {
+    resume(){return Promise.resolve()}
+    createAnalyser(){return {connect(){},disconnect(){},frequencyBinCount:1024}}
+    createMediaElementSource(){return {connect(){},disconnect(){}}}
+    createMediaStreamDestination(){return {stream:{getAudioTracks:()=>tracks}}}
+  }
+  const ctx={Blob,MediaRecorder:Recorder,Audio:class {play(){return Promise.resolve()} pause(){} load(){} removeAttribute(){}},
+    setTimeout:()=>0,clearTimeout:()=>{},document:{getElementById:id=>elements[id],createElement:tag=>{const obj=element(tag);if(tag==='video')videos.push(obj);return obj},addEventListener:(k,v)=>events[k]=v},
     requestAnimationFrame:f=>raf.push(f),Image:function(){return element('img')},
-    window:{addEventListener:(k,v)=>events[k]=v},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}}};
+    window:{AudioContext,MediaRecorder:Recorder,addEventListener:(k,v)=>events[k]=v},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}}};
   vm.runInNewContext(js,ctx);
-  return {el:elements,ev:events,uniform,gl,videos,frame:t=>raf.shift()(t),state:()=>vm.runInNewContext('model.current()',ctx)};
+  return {added:()=>added,el:elements,ev:events,uniform,gl,videos,frame:t=>raf.shift()(t),state:()=>vm.runInNewContext('model.current()',ctx)};
 }
 test('self-contained build with local sources only',()=>{
   assert(!html.includes('/*ASSETS*/'));
@@ -85,4 +100,31 @@ test('stale local loads cannot replace a new choice',async()=>{
   assert.equal(el.play.textContent,'PLAY');
   el.file.onchange({target:{files:[{type:'image/svg+xml'}]}});
   assert.match(el.note.textContent,/Select a video/);
+});
+const {pulse,tempo,band,modulate}=require('./controls.js');
+test('tempo rejects long pauses, pulse follows tap phase, bounded modulation',()=>{
+  const taps=[];
+  assert.equal(tempo(taps,0),null);assert.equal(tempo(taps,476),126);assert.equal(tempo(taps,1900),null);
+  assert.equal(pulse(0,126),1);assert(pulse(.3,126)<.05);
+  const src={bend:40};assert.equal(modulate(src,'bend',50,1).bend,70);assert.equal(src.bend,40);
+  assert.equal(modulate(src,'bend',100,10).bend,100);
+  const bins=new Uint8Array(1024);bins.fill(240,1,8);
+  assert(band(bins,48000,35,155)>.9);assert.equal(band(bins,48000,4600,9600),0);
+});
+test('scene import is atomic and excludes media, transient gesture and bypass',()=>{
+  const m=controller(data.presets);m.move(1,1);m.store('A');m.toggle();
+  const raw=m.serialize(),bank=JSON.parse(raw);
+  assert.equal(bank.slots.A.bend,1);assert.equal(bank.slots.A.bypass,undefined);
+  assert.deepEqual(m.restore(raw),['A']);bank.slots.B={...bank.slots.A,hue:999};
+  assert.throws(()=>m.restore(JSON.stringify(bank)));assert.deepEqual(JSON.parse(m.serialize()),JSON.parse(raw));
+  assert.throws(()=>m.restore('{"version":1,"slots":{}}'));
+});
+test('record only during playback, add audio when selected, finish on pause',async()=>{
+  const {el,added,frame}=mock();await settle();frame(5);
+  el.capture.click();assert.match(el.note.textContent,/PLAY/);
+  el.demoBeat.click();el.play.click();el.capture.click();
+  assert.equal(added(),1);assert.equal(el.resolution.disabled,true);
+  el.play.click();assert.equal(el.download.hidden,false);assert.equal(el.resolution.disabled,false);
+  el.removeAudio.click();el.play.click();el.capture.click();assert.equal(added(),1);
+  el.capture.click();assert.equal(el.capture.textContent,'RECORD');
 });

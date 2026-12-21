@@ -30,6 +30,26 @@ function controller(presets) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
+    serialize(){return JSON.stringify({version:1,slots:Object.fromEntries(memory)})},
+    restore(json){
+      const bank=JSON.parse(json);
+      if(bank?.version!==1||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      const valid=new Map();
+      for(const [slot,s] of Object.entries(bank.slots)){
+        if(!['A','B'].includes(slot)||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
+        const clean={name:s.name};
+        for(const k of [...knobs,'shape',...Object.keys(ranges)]){
+          const [lo,hi]=ranges[k]||(k==='shape'?[0,2]:[0,100]);
+          if(!Number.isInteger(s[k])||s[k]<lo||s[k]>hi)throw Error('Invalid parameter');
+          clean[k]=s[k];
+        }
+        valid.set(slot,clean);
+      }
+      if(!valid.size)throw Error('Empty bank');
+      memory.clear();
+      for(const [k,v] of valid)memory.set(k,v);
+      return [...memory.keys()];
+    },
     store(slot){memory.set(slot,{...scene})},
     recall(slot){if(memory.has(slot)){release();scene={...memory.get(slot)}}},
     current(){
@@ -39,4 +59,27 @@ function controller(presets) {
     }
   }
 }
-if(typeof module==='object') module.exports={controller,knobs,ranges};
+function pulse(seconds,bpm){
+  const phase=seconds*bpm/60;
+  return Math.exp(-5*(phase-Math.floor(phase)));
+}
+function modulate(v,key,depth,level){
+  if(!['bend','chroma','drive','syncAmt'].includes(key)||!Number.isFinite(depth*level))return v;
+  return {...v,[key]:v[key]+(100-v[key])*clamp(depth/100,0,1)*clamp(level,0,1)};
+}
+function band(values,rate,low,high){
+  const first=Math.max(1,Math.ceil(low*2*values.length/rate));
+  const end=Math.min(values.length,Math.ceil(high*2*values.length/rate));
+  let sum=0;
+  for(let i=first;i<end;i++)sum+=values[i]**2;
+  return clamp((Math.sqrt(sum/Math.max(1,end-first))/255-.2)*1.8,0,1);
+}
+function tempo(taps,now){
+  const gap=now-taps.at(-1);
+  if(gap>1250||gap<285)taps.length=0;
+  taps.push(now);
+  if(taps.length>6)taps.shift();
+  if(taps.length<2)return null;
+  return clamp(Math.round(60000*(taps.length-1)/(now-taps[0])),50,200);
+}
+if(typeof module==='object') module.exports={controller,knobs,ranges,modulate,pulse,band,tempo};

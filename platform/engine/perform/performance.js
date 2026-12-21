@@ -1,0 +1,161 @@
+// Local playback and optional export. Audio is opt-in, never sourced from a camera or mic.
+let ac, analyser, bins, sound, songURL, link, capture, savedURL, stopTimer;
+let origin=0, envelope=0, audioTap=null;
+const taps=[], bankKey='club66.analog.scenes.1';
+function persist(slot){
+  try{
+    localStorage.setItem(bankKey,model.serialize());
+    note(slot+' saved in this browser. Export a copy for other devices.');
+  }catch{note(slot+' saved for this session. Export to keep a copy.')}
+}
+function loadBank(text){
+  const slots=model.restore(text);
+  for(const s of ['A','B'])$('recall'+s).disabled=!slots.includes(s);
+}
+try{
+  const previous=localStorage.getItem(bankKey);
+  if(previous)loadBank(previous);
+}catch{/* Private storage can be unavailable. The export controls still work. */}
+$('exportBank').onclick=()=>{
+  if($('recallA').disabled&&$('recallB').disabled)return note('Store a scene first.');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([model.serialize()],{type:'application/json'}));
+  a.download='CLUB66-scenes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+$('importBank').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file)return;
+  if(file.size>8192)return note('That file is too large for a scene bank.');
+  try{
+    const text=await file.text();
+    if(!confirm('Replace stored scenes A and B with this bank?'))return;
+    loadBank(text);persist('Bank');
+  }catch{note('Invalid scene bank. Existing scenes were kept.')}
+};
+function position(){return sound?sound.currentTime:clock}
+function animated(v,dt){
+  const mode=$('mode').value;
+  const bpm=clamp(Number($('bpm').value)||126,50,200);
+  if(mode==='off'||model.bypass||!v.wet)envelope=0;
+  else if(mode==='pulse')envelope=pulse(position()-origin,bpm);
+  else if(sound&&analyser&&run){
+    analyser.getByteFrequencyData(bins);
+    const level=mode==='bass'?band(bins,ac.sampleRate,35,155):band(bins,ac.sampleRate,4600,9600);
+    envelope=Math.max(level,envelope*Math.exp(-9*dt));
+  }else envelope=0;
+  $('motionLevel').style.width=(100*envelope)+'%';
+  return modulate(v,$('target').value,+$('amount').value,envelope);
+}
+$('tap').onclick=()=>{
+  const value=tempo(taps,performance.now());
+  if(value)$('bpm').value=value;
+  origin=position();$('mode').value='pulse';dirty=true;
+  note(value?'Pulse aligned at '+value+' BPM.':'Tap again on the next beat.');
+};
+$('mode').onchange=()=>{
+  envelope=0;dirty=true;
+  if(['bass','high'].includes($('mode').value)&&!sound)note('Choose 126 LOOP or load an audio file for reactive motion.');
+};
+$('bpm').onchange=()=>{
+  $('bpm').value=clamp(Math.round(+$('bpm').value||126),50,200);
+  origin=position();dirty=true;
+};
+$('target').onchange=$('amount').oninput=()=>{$('amount').style.setProperty('--v',$('amount').value+'%');dirty=true};
+function transport(next){
+  if(!next){
+    stopTake();sound?.pause();return;
+  }
+  if(!sound)return;
+  const current=sound;
+  Promise.all([ac.resume(),current.play()]).catch(()=>{
+    if(sound===current&&run){setRun(false);note('Audio unavailable. Try a different file or remove the track.')}
+  });
+}
+function removeSound(){
+  setRun(false);
+  if(sound){
+    link.disconnect();sound.onerror=null;sound.removeAttribute('src');sound.load();
+    sound=null;
+  }
+  if(songURL)URL.revokeObjectURL(songURL);
+  songURL=null;envelope=origin=taps.length=0;
+  $('trackName').textContent='NO TRACK';$('removeAudio').disabled=true;
+  $('mode').value='off';dirty=true;
+}
+function loadSound(file){
+  removeSound();
+  try{
+    if(!ac){
+      ac=new (window.AudioContext||window.webkitAudioContext)();
+      analyser=ac.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=.32;
+      bins=new Uint8Array(analyser.frequencyBinCount);
+      analyser.connect(ac.destination);
+    }
+    const m=new Audio();
+    m.loop=true;m.preload='auto';
+    link=ac.createMediaElementSource(m);link.connect(analyser);
+    sound=m;
+    m.onerror=()=>{if(sound===m){removeSound();note('Audio could not be decoded. Try WAV or MP3.')}};
+    m.src=file?(songURL=URL.createObjectURL(file)):assets.beat;
+    $('trackName').textContent=file?file.name:'126 / DUB LOOP';
+    $('removeAudio').disabled=false;
+    $('mode').value=file?'bass':'pulse';
+    if(!file)$('bpm').value='126';
+    note('Press Play for sound. BASS and HATS follow the audio. PULSE follows the BPM.');
+  }catch{removeSound();note('Web Audio unavailable in this browser. Use TAP for silent motion.')}
+}
+$('demoBeat').onclick=()=>loadSound(null);
+$('removeAudio').onclick=()=>{removeSound();note('Audio removed.')};
+$('song').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';
+  if(f)loadSound(f);
+};
+function recordingUI(on){
+  pressed('capture',on);
+  $('capture').textContent=on?'STOP REC':'RECORD';
+  for(const id of ['resolution','song','demoBeat','demo','file'])$(id).disabled=on;
+  $('removeAudio').disabled=on||!sound;
+}
+function stopTake(){
+  if(capture?.state==='recording')capture.stop();
+}
+function startTake(){
+  if(capture)return stopTake();
+  if(!ready||!canvas.captureStream||!window.MediaRecorder)return note('Recording unavailable here. Use a browser with canvas recording.');
+  if(!run)return note('Press PLAY first, then RECORD. Takes stop after 60 seconds.');
+  let stream,rec,failed=false;
+  const parts=[];
+  function finish(){
+    clearTimeout(stopTimer);
+    if(audioTap){analyser.disconnect(audioTap);audioTap=null}
+    stream?.getTracks().forEach(track=>track.stop());
+    capture=null;recordingUI(false);
+  }
+  try{
+    stream=canvas.captureStream(30);
+    if(sound){
+      audioTap=ac.createMediaStreamDestination();analyser.connect(audioTap);
+      stream.addTrack(audioTap.stream.getAudioTracks()[0]);
+    }
+    const type=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    rec=new MediaRecorder(stream,type?{mimeType:type}:{});
+    rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
+    rec.onerror=()=>{failed=true;note('Recording failed. Try a lower resolution.')};
+    rec.onstop=()=>{
+      finish();
+      if(failed||!parts.length)return note('Recording did not produce a usable file.');
+      const mime=parts[0].type||rec.mimeType||'video/webm';
+      const ext=mime.includes('mp4')?'mp4':'webm';
+      if(savedURL)URL.revokeObjectURL(savedURL);
+      savedURL=URL.createObjectURL(new Blob(parts,{type:mime}));
+      const a=$('download');a.href=savedURL;a.download='CLUB66-take.'+ext;
+      a.textContent='SAVE '+ext.toUpperCase();a.hidden=false;
+      note('Save your take now. A new completed take replaces this link.');
+    };
+    rec.start(1000);capture=rec;recordingUI(true);
+    stopTimer=setTimeout(stopTake,60000);
+    note('Recording '+(sound?'the picture and selected audio':'a silent picture')+'. Stop or pause to finish. Limit 60 s.');
+  }catch{finish();note('Could not start local recording. Try a different browser.')}
+}
+$('capture').onclick=startTake;
+boot();
