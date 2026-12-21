@@ -7,6 +7,7 @@ app through FastAPI's test client with email going to an outbox folder.
 from __future__ import annotations
 
 import base64
+import html
 import json
 import os
 import re
@@ -1401,7 +1402,7 @@ def test_graphics_packages_are_text_only_versioned_and_need_approval(lenv):
     assert pkg["card_sub"].startswith("Club66 · Friday Sessions · ") and "· ·" not in pkg["card_sub"]   # empty {edition} leaves no gap
     gp(package_id=pid, sub_line="Changed", card_label="X", intermission="Y")         # revision 2: the event stays on 1
     assert telemetry(client, {}).json()["package"]["card_label"] == "On air"
-    assert "On air" in s.get("/staff/events/2026-12-18").text
+    assert "On air" in s.get("/staff/events/2026-12-18/graphics").text
 
 
 # ------------------------------------------------------------------ audience notifications (experience addendum 07, EX-08)
@@ -1913,7 +1914,7 @@ def test_event_studio_graphics_take_and_rollback(env):
         s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": str(rev), "action": "approve"})
     s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": "2", "action": "take"})
     assert rows(pg, "SELECT graphics_revision FROM event WHERE slug = '2026-12-18'")[0]["graphics_revision"] == 2
-    page = s.get("/staff/events/2026-12-18").text
+    page = s.get("/staff/events/2026-12-18/graphics").text                      # the Graphics tab (amendment 01)
     assert "Roll back to r1" in page and "Chosen" in page
     r = s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": "1", "action": "take"},
                follow_redirects=False)
@@ -2508,7 +2509,7 @@ def test_lineup_poster_fills_from_programme_tiers_and_becomes_the_flyer(lenv):
         rows(pg, "UPDATE event_registration SET status='confirmed', verified_at=now(), slot_starts_at=now()+%s*interval '1 hour' "
                  "WHERE stage_name=%s RETURNING 1", 30 - n, name)
     s = staff_of(client, outbox)
-    page = s.get("/staff/events/2026-12-18").text
+    page = s.get("/staff/events/2026-12-18/artwork").text                        # the Artwork tab (amendment 01)
     assert "Lineup poster" in page and "First Act\nSecond Act</textarea>" in page             # running order, one tier
     im = Image.open(io.BytesIO(s.get("/staff/events/2026-12-18/poster.jpg").content))
     assert im.size == (1080, 1350)
@@ -2987,7 +2988,9 @@ def test_event_studio_has_its_own_menu_entry_and_says_not_saved(env):
     page = s.get(r.headers["location"]).text
     nav = page.split('class="staffnav"')[1].split("</nav>")[0]
     assert 'href="/staff/events" aria-current="page"' in nav and 'href="/staff" aria-current' not in nav
-    assert 'id="savebar"' in page and page.count('data-save=') == 3
+    assert 'id="savebar"' in page and page.count('data-save=') == 1          # one save bar per tab, for that tab's form
+    for tab in ("graphics", "signup"):
+        assert s.get(r.headers["location"] + "/" + tab).text.count('data-save=') == 1
     slug = r.headers["location"].rsplit("/", 1)[1]
     bad = s.post(f"/staff/events/{slug}", data={"csrf": csrf(s, f"/staff/events/{slug}"), "action": "save", "title": ""}, follow_redirects=False)
     assert "Not saved" in urllib.parse.unquote_plus(bad.headers["location"])
@@ -3317,3 +3320,93 @@ def test_one_next_show_action_from_studio_and_programme(env):
     r2 = s.post("/staff/events/next", data={"csrf": csrf(s, "/staff/programme"), "source": "2026-12-18"}, follow_redirects=False)
     assert "event=" in r2.headers["location"]
     assert rows(pg, "SELECT count(*) AS n FROM event WHERE slug=%s", new_slug)[0]["n"] == 1
+
+
+# ------------------------------------------------------------------ Event Studio in tabs (amendment CLUB66-ENG-AMD-2026-01)
+def test_event_studio_tabs_each_part_its_own_page_and_actions_return_to_their_tab(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    base = "/staff/events/2026-12-18"
+    want = {"": "Event details", "/artwork": "Lineup poster", "/graphics": "Graphics package", "/signup": "Formats offered",
+            "/history": "Every change to this event", "/continuity": "Station continuity"}
+    for sub, text in want.items():
+        page = s.get(base + sub).text
+        tabs = page.split('<nav class="atabs" aria-label="Event Studio">')[1].split("</nav>")[0]
+        assert text in page and tabs.count("<a ") == 6, sub
+        assert f'href="{base}{sub}" aria-current="page"' in tabs and tabs.count("aria-current") == 1, sub
+        assert "Make the next show" in page, sub                                # the state and its actions on every tab
+    go = lambda path, **d: urllib.parse.unquote(s.post(path, data={"csrf": csrf(s, base), **d}, follow_redirects=False).headers["location"])
+    # Each action returns to the tab it was pressed on, with what happened.
+    assert go(base, action="approve", tab="graphics").startswith(base + "/graphics?msg=Approved")
+    assert go(base, action="publish", tab="signup").startswith(base + "/signup?msg=Published on club66.tv")
+    assert go(base, action="withdraw", tab="continuity").startswith(base + "/continuity?msg=Taken off club66.tv")
+    assert go(base, action="approve", tab="../../login").startswith(base + "?msg=Approved")      # an unknown tab: Details
+    assert go(base + "/poster", lineup="A", action="save").startswith(base + "/artwork?msg=")
+    assert go(base + "/flyer", action="remove").startswith(base + "/artwork?msg=")
+    assert go("/staff/graphics", event="2026-12-18", name="", card_label="x", sub_line="y", intermission="z").startswith(base + "/graphics?msg=Graphics not saved")
+    assert go(base + "/registration", state="closed", reply_by="2026-12-10", default_set_minutes="60").startswith(base + "/signup?msg=")
+    bad = go(base, action="save", title="")
+    assert bad.startswith(base + "?msg=Not saved")
+    page = s.get(base + "?msg=" + urllib.parse.quote("Not saved: x & y")).text
+    assert 'class="notice bad"' in page and "Not saved: x &amp; y" in page     # a failed save carries the warning edge
+    # Old links to a section of the one long page are sent to the tab that holds it.
+    assert "'graphics-h': 'graphics'" in s.get(base).text and "registration: 'signup'" in s.get(base).text
+
+
+def test_event_studio_live_preview_uses_the_engines_fill_ins(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event SET series = NULL, edition = 7, starts_at = '2026-12-19 03:00+00' WHERE slug = '2026-12-18' RETURNING 1")
+    page = s.get("/staff/events/2026-12-18/graphics").text
+    raw = page.split("data-fill='")[1].split("'")[0]
+    vals = json.loads(html.unescape(raw))
+    assert vals == {"title": "TWO YEARS", "series": "Sessions", "edition": "No. 7", "date": "18.12.2026"}   # Pacific date
+    assert json.loads(html.unescape(page.split("data-accents='")[1].split("'")[0]))["red"] == "#e5484d"
+    assert "textContent" in page and "innerHTML" not in page.split('id="gform"')[1].split("</script>")[0]   # text only
+
+
+# ------------------------------------------------------------------ live content first (amendment CLUB66-ENG-AMD-2026-01)
+def test_show_night_leads_with_what_is_live_while_the_show_is_on(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    # Days before: the page as it was. No folds, the picker shown, Master Control's help at the top.
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+             "(%s,'music',now() + interval '3 days',now() + interval '3 days 1 hour','file:a','Later','t') RETURNING 1", ev["id"])
+    rows(pg, "INSERT INTO event (slug, title, starts_at, public_slug, reply_by) VALUES ('2027-01-22','JANUARY',now() + interval '30 days','2027-01-22',now() + interval '20 days') RETURNING 1")
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert 'class="sn" id="sn"' in page and 'data-showing="0"' in page and '<details class="small pickfold">' not in page
+    assert '<details class="small sn-done"' not in page and 'id="showpick"' in page
+    assert page.index("How to open Master Control") < page.index('id="live-part"')
+    # During the show: two sets finished, one on now, one next.
+    rows(pg, "DELETE FROM programme_slot RETURNING 1")
+    for a, b, t in (("-3 hours", "-2 hours", "First"), ("-2 hours", "-1 hour", "Second"), ("-1 hour", "+1 hour", "Third"), ("+1 hour", "+2 hours", "Fourth")):
+        rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+                 f"(%s,'music',now() + interval '{a}',now() + interval '{b}','file:x',%s,'t') RETURNING 1", ev["id"], t)
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert 'class="sn showing" id="sn"' in page and 'data-showing="1"' in page
+    fold = page.split('data-fold="music"')[1].split("</details>")[0]
+    assert "2 sets done" in fold and "First" in fold and "Second" in fold and "Third" not in fold
+    lane = page.split('id="lane-music"')[1].split("</section>")[0]
+    assert lane.index("</details>") < lane.index("Third") < lane.index("Fourth")
+    assert '<details class="small pickfold"><summary>Change show</summary>' in page                 # picker folded
+    assert page.index("How to open Master Control") > page.index('id="live-part"')                  # help at the end
+    part = s.get("/staff/show?event=2026-12-18&part=live").text                                     # the refresh carries it
+    assert 'data-showing="1"' in part and 'data-fold="music"' in part
+    # Every set finished, half an hour on: the whole lane folds, and the show is still "on" until then.
+    rows(pg, "UPDATE programme_slot SET starts_at = starts_at - interval '2 hours 10 minutes', ends_at = ends_at - interval '2 hours 10 minutes' RETURNING 1")
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert "4 sets done" in page and page.count("<details") == page.count("</details>")
+
+
+def test_today_puts_on_air_first_while_something_is_on_air(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    page = s.get("/staff/today").text
+    assert 'aria-label="On air now"' not in page
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    telemetry(client, {"connected": {"live/artist-a": h}, "on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
+    page = s.get("/staff/today").text
+    assert page.index('aria-label="On air now"') < page.index('<span class="label">Next show</span>') and page.count('aria-label="On air now"') == 1

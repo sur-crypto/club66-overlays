@@ -195,6 +195,10 @@
   /* Tabs that exist only when they apply (Director, 20 Dec: "maybe it's conditional tabs"). */
   .dtabs, .atabs { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid var(--line-2); margin:14px 0 18px; position:relative; }
   .dtabs::-webkit-scrollbar, .atabs::-webkit-scrollbar { display:none; }
+  /* A tab strip wider than the screen fades only at an edge with more beyond it (Event Studio's six tabs on a phone). */
+  .atabs.more-r { -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent); mask-image:linear-gradient(90deg, #000 88%, transparent); }
+  .atabs.more-l:not(.more-r) { -webkit-mask-image:linear-gradient(270deg, #000 88%, transparent); mask-image:linear-gradient(270deg, #000 88%, transparent); }
+  .atabs.more-l.more-r { -webkit-mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
   .dtabs button, .atabs a { flex:none; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; background:none; border:0;
                              border-bottom:2px solid transparent; margin-bottom:-1px; color:var(--text-dim); font:inherit; font-size:14px; cursor:pointer;
                              text-decoration:none; white-space:nowrap; }
@@ -277,6 +281,7 @@
   .status { font-size:12px; letter-spacing:.06em; color:var(--text-dim); }
   .dot { width:6px; height:6px; }
   .notice { border-left:1px solid var(--text-main); font-size:13px; }
+  .notice.bad { border-left-color:var(--amber); }   /* "Not saved: …" and refusals: the warning edge */
   footer { font-family:var(--font-mono); font-size:12px; letter-spacing:.5px; color:var(--text-date); }
   footer a { display:inline-block; min-height:24px; padding:4px 0; color:inherit; }   /* 24 px targets (WCAG 2.5.8) */
   .errsum { border:1px solid var(--red); background:transparent; }
@@ -561,7 +566,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var id = a.getAttribute('href').slice(1); tabs.forEach(function (t, i) { t[1].forEach(function (el) { if (el.id === id) show(i); }); }); }); });
   });
   // A sideways strip opens with its chosen item in view (re-score 4: on a phone the active filter sat off-screen).
-  document.querySelectorAll('.queues, .evacts, .seg, .jump').forEach(function (strip) {
+  document.querySelectorAll('.queues, .evacts, .seg, .jump, .atabs').forEach(function (strip) {
     var on = strip.querySelector('.on, [aria-current], [aria-pressed="true"]');
     if (on && strip.scrollWidth > strip.clientWidth + 1 && getComputedStyle(strip).position !== 'static')
       strip.scrollLeft = Math.max(0, on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2);

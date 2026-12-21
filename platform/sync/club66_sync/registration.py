@@ -156,7 +156,7 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
             c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
                       (v["email"], f"event:{ev['id']}", f"registration {dict(STATES)[state].lower()}"))
         msg = ("Not saved: " + "; ".join(errors)) if errors else f"Registration {dict(STATES)[state].lower()}"
-        return RedirectResponse(f"/staff/events/{slug}?msg={msg.replace(' ', '+')}#registration", status_code=303)
+        return RedirectResponse(f"/staff/events/{slug}/signup?msg={msg.replace(' ', '+')}", status_code=303)
 
     @app.post("/staff/events/{slug}/invite-interested")
     def invite_interested(request: Request, slug: str, csrf: str = Form("")):
@@ -181,7 +181,7 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
                                 headers={"List-Unsubscribe": f"<{link(p['id'], 'unsubscribe')}>",
                                          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}):
                         n += 1
-        return RedirectResponse(f"/staff/events/{slug}?msg=Invitation+sent+to+{n}+{'person' if n == 1 else 'people'}#registration", status_code=303)
+        return RedirectResponse(f"/staff/events/{slug}/signup?msg=Invitation+sent+to+{n}+{'person' if n == 1 else 'people'}", status_code=303)
 
     def interest_counts(c, ev_id=None):
         r = c.execute("SELECT count(*) FILTER (WHERE status = 'confirmed') AS confirmed, "

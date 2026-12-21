@@ -1,0 +1,57 @@
+{# The one save bar (Director, 21 Dec, after the round-3 review), now one per Event Studio tab for that tab's form
+   (amendment CLUB66-ENG-AMD-2026-01, A2). It names what is unsaved and saves it (Ctrl/Cmd+S too); leaving the tab
+   with something unsaved asks first; a failed save keeps what was typed and says why. Forms that are actions (flyer,
+   poster, approve) mark themselves unsaved beside their own button. Without scripts each form keeps its Save button. #}
+<div class="savebar" id="savebar" role="region" aria-label="Unsaved changes" hidden>
+  <span class="sb-what" id="sb-what"></span>
+  <button class="btn primary" type="button" id="sb-save">Save changes</button>
+  <span class="sb-say" id="sb-say" role="status"></span>
+</div>
+<script>
+  (function () {
+    var dirty = new Set(), bar = document.getElementById('savebar'), what = document.getElementById('sb-what'),
+        say = document.getElementById('sb-say'), btn = document.getElementById('sb-save');
+    var plain = function (f) { return f.hasAttribute('data-save'); };
+    function show() {
+      var names = [].slice.call(document.querySelectorAll('form[data-save]')).filter(function (f) { return dirty.has(f); })
+        .map(function (f) { return f.getAttribute('data-save'); });
+      bar.hidden = !names.length;
+      what.textContent = names.length ? 'Unsaved: ' + names.join(', ') : '';
+    }
+    document.querySelectorAll('main form[method=post]').forEach(function (f) {
+      if (f.classList.contains('st-acts')) return;                 // the state buttons are actions, not edits
+      var mark = function () {
+        if (dirty.has(f)) return; dirty.add(f);
+        if (plain(f)) { show(); return; }
+        var b = f.querySelector('button[type=submit][value=save]') || f.querySelector('button[type=submit]:not([name])') || f.querySelector('button[type=submit]');
+        if (b && !(b.nextElementSibling && b.nextElementSibling.classList.contains('dirty-note'))) { var n = document.createElement('span'); n.className = 'dirty-note'; n.textContent = 'Unsaved'; b.after(n); }
+      };
+      f.addEventListener('input', mark); f.addEventListener('change', mark);
+      f.addEventListener('submit', function () { dirty.clear(); });
+    });
+    async function saveAll() {
+      var forms = [].slice.call(document.querySelectorAll('form[data-save]')).filter(function (f) { return dirty.has(f); });
+      if (!forms.length) return;
+      for (var i = 0; i < forms.length; i++) if (!forms[i].reportValidity()) return;   // the browser points at the field
+      btn.disabled = true; say.textContent = 'Saving…'; say.classList.remove('bad'); var said = [], failed = null;
+      for (var j = 0; j < forms.length; j++) {
+        var f = forms[j];
+        try {
+          var r = await fetch(f.getAttribute('action'), { method: 'POST', body: new FormData(f), cache: 'no-store' });
+          var m = new URL(r.url).searchParams.get('msg') || (r.ok ? 'Saved.' : 'Not saved: the portal answered ' + r.status + '.');
+          if (!r.ok || /not saved/i.test(m) || /\/login/.test(new URL(r.url).pathname)) { failed = f.getAttribute('data-save') + ': ' + m; break; }
+          dirty.delete(f); said.push(m);
+        } catch (e) { failed = f.getAttribute('data-save') + ': not saved, the portal did not answer.'; break; }
+      }
+      btn.disabled = false;
+      if (failed) { say.textContent = (said.length ? said.join(' ') + ' ' : '') + failed; say.classList.add('bad'); show(); return; }
+      dirty.clear();                                   // everything saved: show the tab as saved, with what was said
+      location.href = location.pathname + '?msg=' + encodeURIComponent(said.join(' '));
+    }
+    btn.addEventListener('click', saveAll);
+    document.addEventListener('keydown', function (e) {           // Ctrl / Cmd + S saves too
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !bar.hidden) { e.preventDefault(); saveAll(); }
+    });
+    window.addEventListener('beforeunload', function (e) { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
+  })();
+</script>

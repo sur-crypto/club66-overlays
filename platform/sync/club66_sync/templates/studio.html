@@ -1,79 +1,53 @@
 {% extends "base.html" %}
 {% block wrapclass %}wide{% endblock %}
-{% block title %}Event Studio · {{ ev.title }} · CLUB66{% endblock %}
+{% block title %}{{ {'details': 'Details', 'artwork': 'Artwork', 'graphics': 'Graphics', 'signup': 'Signup', 'history': 'History'}[tab] }} · Event Studio · {{ ev.title }} · CLUB66{% endblock %}
 {% block head %}
-<style>.flyer-pv{display:block;max-width:100%;max-height:420px;width:auto;height:auto;border:1px solid var(--line, rgba(255,255,255,.15))}  /* The save bar: fixed to the bottom of the window while anything is unsaved. */
-  .savebar { position:sticky; bottom:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:24px -20px 0;
-             padding:12px 20px; background:#0b0b0b; border-top:1px solid var(--line-2); }
-  .savebar .sb-what { color:var(--amber); font-size:14px; } .savebar .sb-say { font-size:13px; color:var(--ink-2); } .savebar .sb-say.bad { color:var(--amber); }
-  html.js .plain-save { display:none; }
-</style>
 <style>
-  .st { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin:18px 0 8px; }
+  .st { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin:18px 0 0; }
+  .st-acts { flex:1 1 auto; justify-content:flex-end; }
   .row { display:flex; gap:8px; flex-wrap:wrap; }
-  .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; } @media (max-width:860px) { .cols { grid-template-columns:1fr; } }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:600px) { .two { grid-template-columns:1fr; } }
-  .cols > section { min-width:0; } .frame { overflow:hidden; }
-  .frame { aspect-ratio:16/9; background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px); border:1px solid var(--line); position:relative; container-type:inline-size; }
+  .pane { max-width:760px; }
+  /* Two parts side by side on a desktop, one after the other on a phone: Artwork (flyer, poster), Graphics (preview, package). */
+  .pair { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; align-items:start; }
+  @media (max-width:900px) { .pair { grid-template-columns:minmax(0, 1fr); } }
+  .pair > section > h2:first-child, .pane > h2:first-child { margin-top:0; }
+  .flyer-pv { display:block; max-width:100%; max-height:420px; width:auto; height:auto; border:1px solid var(--line, rgba(255,255,255,.15)); }
+  .frame { aspect-ratio:16/9; background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px); border:1px solid var(--line); position:relative; container-type:inline-size; overflow:hidden; }
   .ac { position:absolute; left:4.2cqw; bottom:3.8cqw; background:#060606; padding:1.2cqw 2.2cqw 1.2cqw 1.6cqw; display:flex; flex-direction:column; gap:.4cqw; border-left:2px solid var(--accent); max-width:80%; }
   .ac-l { font-size:max(9px, .8cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
   .ac-n { font-size:max(14px, 2.4cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; }
   .ac-s { font-size:max(9px, .85cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
-  .hist { list-style:none; font-size:var(--t-s); color:var(--ink-2); } .hist li { padding:6px 0; border-bottom:1px solid var(--line); }
-  .revs { margin-top:18px; } .revlist { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
+  .hist { list-style:none; font-size:var(--t-s); color:var(--ink-2); padding:0; } .hist li { padding:6px 0; border-bottom:1px solid var(--line); }
+  .revs { margin-top:24px; } .revlist { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
   .revlist li { display:grid; grid-template-columns:40px 1fr auto auto; gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
   .revlist li.pinned { color:var(--ink); } .revlist .rv-d { display:grid; } .revlist form { margin:0; }
-  .regpanel { border-top:1px solid var(--line-2); margin-top:32px; padding-top:4px; max-width:760px; }
-  .regpanel .segs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; } @media (max-width:600px) { .regpanel .segs { grid-template-columns:1fr 1fr; } }
-  .regpanel fieldset { border:0; padding:0; }
-  .jump { position:sticky; top:0; z-index:5; display:flex; gap:0 20px; overflow-x:auto; scrollbar-width:none; background:var(--bg, #000);
-          border-bottom:1px solid var(--line); margin:0 0 18px; font-size:14px; }
-  .jump::-webkit-scrollbar { display:none; }
-  .jump a { flex:none; display:inline-flex; align-items:center; min-height:44px; white-space:nowrap; }
-  section[id], h2[id] { scroll-margin-top:56px; }
+  .segs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; } @media (max-width:600px) { .segs { grid-template-columns:1fr 1fr; } }
+  fieldset { border:0; padding:0; }
+  legend { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; }
+  .interest { margin-top:16px; }
   .dirty-note { color:var(--amber); font-size:13px; margin-left:10px; }
-  h2 .fold { all:unset; display:flex; align-items:center; justify-content:space-between; width:100%; min-height:48px; cursor:pointer; }
-  h2 .fold::after { content:"+"; color:var(--ink-3); font-size:16px; } h2 .fold[aria-expanded="true"]::after { content:"–"; }
-  h2 .fold:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
-  @media (max-width:640px) {
-    .cols { gap:0; } .cols > section, .regpanel { margin:0; padding:0; border:0; }
-    .jump { display:none; }   /* the folded list is the section list on a phone */
-    /* Folded from the first frame (the head marks phones before anything is drawn): no jump on load. */
-    html.fold-phone .js-fold > :not(h2):not(.fold-open) { display:none; }
-    h2:has(> .fold) { margin:0; border-top:1px solid var(--line); }   /* folded sections: a tight list, not 90 px gaps */
-    h2:has(> .fold[aria-expanded="true"]) { margin-bottom:8px; }
-  }
-  .regpanel legend { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; } .interest { margin-top:16px; }
+  /* The save bar: fixed to the bottom of the window while anything on this tab is unsaved. */
+  .savebar { position:sticky; bottom:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:24px -20px 0;
+             padding:12px 20px; background:#0b0b0b; border-top:1px solid var(--line-2); }
+  .savebar .sb-what { color:var(--amber); font-size:14px; } .savebar .sb-say { font-size:13px; color:var(--ink-2); } .savebar .sb-say.bad { color:var(--amber); }
+  html.js .plain-save { display:none; } html:not(.js) .js-only { display:none; }
 </style>
 {% endblock %}
 {% block body %}
-{% set states = {'draft': 'Draft: private', 'approved': 'Approved: not public yet', 'published': 'Published on club66.tv', 'withdrawn': 'Withdrawn: not public'} %}
-<span class="label">Staff · Event Studio</span>
-<h1>{{ ev.title }}</h1>
-<p><a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/continuity">Continuity &amp; Fallback</a></p>
-<p>{{ ev.starts_at | pt }} · <a href="/staff/programme?event={{ ev.slug }}">programme</a> · <a href="/staff?event={{ ev.slug }}">signups</a>
-  {% if ev.publish_state == 'published' %} · <a href="/live/{{ ev.public_slug }}" target="_blank" rel="noopener">public page</a>{% endif %}</p>
-{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+{% if tab == 'details' %}
+<script>
+  // Links made before the tabs pointed at a section of one long page: send them to the tab that holds it.
+  (function () { var to = { registration: 'signup', 'reg-h': 'signup', 'graphics-h': 'graphics', onair: 'graphics', 'revs-h': 'graphics',
+                             'flyer-h': 'artwork', 'poster-h': 'artwork', history: 'history' }[location.hash.slice(1)];
+    if (to) location.replace(location.pathname.replace(/\/$/, '') + '/' + to + location.search); })();
+</script>
+{% endif %}
+{% include "_studio_head.html" %}
 
-<div class="st">
-  <div class="status s-{{ 'confirmed' if ev.publish_state == 'published' else ('registered' if ev.publish_state == 'approved' else 'pending_verification') }}"><span class="dot"></span>{{ states[ev.publish_state] }}</div>
-  <form method="post" action="/staff/events/{{ ev.slug }}" class="row">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    {% if ev.publish_state in ('draft', 'withdrawn') %}<button class="btn sm" name="action" value="approve">Approve</button>{% endif %}
-    {% if ev.publish_state == 'approved' %}<button class="btn sm" name="action" value="publish">Publish</button>{% endif %}
-    <button class="btn sm ghost" name="action" value="duplicate">Make the next show</button>
-    {# Set apart and named for what it does: it sat 6 px from Duplicate, and "Withdraw" was also a registration
-       state further down this page (design pass, 20 Dec). #}
-    {% if ev.publish_state in ('approved', 'published') %}<button class="btn sm danger" style="margin-inline-start:auto" name="action" value="withdraw" onclick="return confirm('Take this event off the public site?')">Take off club66.tv</button>{% endif %}
-  </form>
-</div>
-
-{# A long page of separate saves (each with its own consequence), so: a bar to jump between them, and a warning before
-   leaving with something unsaved (re-score 4, 20 Dec). #}
-<nav class="jump" aria-label="Event Studio sections"><a href="#details">Details</a><a href="#flyer-h">Flyer</a><a href="#poster-h">Poster</a><a href="#onair">On air</a><a href="#graphics-h">Graphics</a><a href="#registration">Signup</a><a href="#history">History</a></nav>
-<div class="cols">
-<section id="details" class="js-fold">
-  <h2>Event details</h2>
+{% if tab == 'details' %}
+<section class="pane" aria-labelledby="det-h">
+  <h2 id="det-h">Event details</h2>
   <form method="post" action="/staff/events/{{ ev.slug }}" class="card" data-save="details">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
     <div class="field"><label class="l" for="title">Title</label><input id="title" name="title" type="text" maxlength="80" required value="{{ ev.title }}"></div>
@@ -93,15 +67,19 @@
       <select id="package" name="package"><option value="">CLUB66 default</option>
         {% for p in pkgs %}<option value="{{ p.id }}:{{ p.revision }}" {{ 'selected' if current and current.id == p.id and current.revision == p.revision }}>{{ p.name }} · rev {{ p.revision }}{{ '' if p.approved_at else ' (not approved)' }}</option>{% endfor %}
       </select>
-      <div class="hint">Only an approved revision goes on air; otherwise the engine keeps the CLUB66 default.</div></div>
+      <div class="hint">Only an approved revision goes on air; otherwise the engine keeps the CLUB66 default. <a href="/staff/events/{{ ev.slug }}/graphics">Edit the graphics</a></div></div>
     <button class="btn plain-save" type="submit">Save details</button>
   </form>
+</section>
 
+{% elif tab == 'artwork' %}
+<div class="pair">
+<section aria-labelledby="flyer-h">
   <h2 id="flyer-h">Flyer</h2>
-  <div class="card" aria-labelledby="flyer-h">
+  <div class="card">
     {% if ev.flyer_version %}
     <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/flyer.jpg?v={{ ev.flyer_version }}" alt="Current flyer" width="{{ ev.flyer_w }}" height="{{ ev.flyer_h }}">
-    <p class="small">{{ ev.flyer_w }} × {{ ev.flyer_h }} · version {{ ev.flyer_version }} · <a href="/staff/events/{{ ev.slug }}/flyer.jpg?kind=share&v={{ ev.flyer_version }}" target="_blank" rel="noopener">share image (1200 × 630)</a></p>
+    <p class="small">{{ ev.flyer_w }} × {{ ev.flyer_h }} · version {{ ev.flyer_version }} · <a href="/staff/events/{{ ev.slug }}/flyer.jpg?kind=share&v={{ ev.flyer_version }}" target="_blank" rel="noopener">share image (1200 × 630)<span class="ext"><span class="sr">(opens in a new tab)</span></span></a></p>
     {% else %}<p class="small">No flyer yet. club66.tv shows the event without one, and share links use the CLUB66 image.</p>{% endif %}
     <form method="post" action="/staff/events/{{ ev.slug }}/flyer" enctype="multipart/form-data" class="row" style="margin-top:12px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -115,14 +93,15 @@
     {% endif %}
     <p class="hint">Once the event is published, club66.tv's PROGRAMME card and the share page show it, and links shared on social media preview it.</p>
   </div>
-
+</section>
+<section aria-labelledby="poster-h">
   <h2 id="poster-h">Lineup poster</h2>
-  <div class="card" aria-labelledby="poster-h">
+  <div class="card">
     <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/poster.jpg?r={{ range(100000)|random }}" alt="Lineup poster preview" width="1080" height="1350">
     <form method="post" action="/staff/events/{{ ev.slug }}/poster" style="margin-top:12px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label class="l" for="poster-lineup">Lineup <span class="small">(one name per line; a blank line starts the next, smaller size)</span></label>
-      <textarea id="poster-lineup" name="lineup" rows="12" style="width:100%;font:inherit">{{ poster_lineup }}</textarea>
+      <textarea id="poster-lineup" name="lineup" rows="10" style="width:100%;font:inherit">{{ poster_lineup }}</textarea>
       <div class="row" style="margin-top:8px">
         <button class="btn" name="action" value="save">Save and preview</button>
         <button class="btn" name="action" value="flyer">Use as flyer</button>
@@ -132,39 +111,19 @@
     <p class="hint">Starts from the confirmed artists in running order. Title, date and time come from the event; the poster is 1080 × 1350.</p>
   </div>
 </section>
+</div>
 
-<section id="onair" class="js-fold">
-  <h2>On-air preview</h2>
-  {% set pv = preview or {'label': default_spec.card_label, 'sub': 'Club66 · ' ~ (ev.series or 'Sessions') ~ ' · club66.tv', 'accent': accents.ink, 'intermission': default_spec.intermission} %}
-  <div class="frame" aria-label="Preview of the artist card over the programme">
-    <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l">{{ pv.label }}</span><span class="ac-n">Ensemble Nocturne für Elektronische Klangforschung</span><span class="ac-s">{{ pv.sub }}</span></div>
+{% elif tab == 'graphics' %}
+{% set sp = (current.spec if current else default_spec) %}
+{% set pv = preview or {'label': default_spec.card_label, 'sub': 'Club66 · ' ~ (ev.series or 'Sessions') ~ ' · club66.tv', 'accent': accents.ink, 'intermission': default_spec.intermission} %}
+<div class="pair">
+<section aria-labelledby="pv-h">
+  <h2 id="pv-h">On-air preview</h2>
+  <div class="frame" aria-label="Preview of the artist card over the programme" data-fill='{{ fillvals | tojson }}' data-accents='{{ accents | tojson }}'>
+    <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l" id="pv-l">{{ pv.label }}</span><span class="ac-n">Ensemble Nocturne für Elektronische Klangforschung</span><span class="ac-s" id="pv-s">{{ pv.sub }}</span></div>
   </div>
-  <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “{{ pv.intermission }}”.</p>
-
-  <h2 id="graphics-h">Graphics package</h2>
-  <form method="post" action="/staff/graphics" class="card" data-save="a new graphics revision">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
-    {% set sp = (current.spec if current else default_spec) %}
-    {% if current %}<input type="hidden" name="package_id" value="{{ current.id }}"><p class="small">Saving makes revision {{ current.revision + 1 }} of “{{ current.name }}”.</p>
-    {% else %}<div class="field"><label class="l" for="pname">New package name</label><input id="pname" name="name" type="text" maxlength="80" placeholder="{{ ev.title }}"></div>{% endif %}
-    <div class="field"><label class="l" for="card_label">Card label</label><input id="card_label" name="card_label" type="text" maxlength="24" value="{{ sp.card_label }}"></div>
-    <div class="field"><label class="l" for="sub_line">Card sub-line</label><input id="sub_line" name="sub_line" type="text" maxlength="120" value="{{ sp.sub_line }}">
-      <div class="hint">Text only. Fill-ins: {title} {series} {edition} {date}.</div></div>
-    <div class="field"><label class="l" for="intermission">Intermission text</label><input id="intermission" name="intermission" type="text" maxlength="80" value="{{ sp.intermission }}"></div>
-    <div class="two">
-      <div class="field"><label class="l" for="accent">Accent</label><select id="accent" name="accent">{% for k in accents %}<option value="{{ k }}" {{ 'selected' if sp.accent == k }}>{{ k }}</option>{% endfor %}</select></div>
-      <div class="field"><label class="l" for="auto_card_s">Card shows for (s)</label><input id="auto_card_s" name="auto_card_s" type="text" inputmode="numeric" value="{{ sp.auto_card_s }}"></div>
-      <div class="field"><label class="l" for="auto_card_every_min">Card repeats every (min, 0 = only at set start)</label><input id="auto_card_every_min" name="auto_card_every_min" type="text" inputmode="decimal" value="{{ ((sp.auto_card_every_s or 0) / 60) | round(1) | string | replace('.0','') }}"></div>
-      <div class="field"><label class="l" for="upnext_window_min">"Up next" in the last (min of a set, 0 = off)</label><input id="upnext_window_min" name="upnext_window_min" type="text" inputmode="decimal" value="{{ ((sp.upnext_window_s or 0) / 60) | round(1) | string | replace('.0','') }}"></div>
-      <div class="field"><label class="l" for="upnext_every_min">"Up next" every (min)</label><input id="upnext_every_min" name="upnext_every_min" type="text" inputmode="decimal" value="{{ ((sp.upnext_every_s or 240) / 60) | round(1) | string | replace('.0','') }}"></div>
-    </div>
-    <button class="btn plain-save" type="submit">Save as new revision</button>
-  </form>
-  {% if current and not current.approved_at %}
-  <form method="post" action="/staff/graphics" style="margin-top:-6px">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
-    <input type="hidden" name="package_id" value="{{ current.id }}"><input type="hidden" name="revision" value="{{ current.revision }}">
-    <button class="btn sm" name="action" value="approve">Approve revision {{ current.revision }} for air</button></form>{% endif %}
+  <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
+    <span class="js-only">The preview follows what you type; nothing reaches the screen until a revision is approved.</span></p>
   {% if ev.graphics_package_id %}
   <div class="revs" aria-labelledby="revs-h">
     <h3 id="revs-h" class="label">Revisions · take or roll back</h3>
@@ -188,9 +147,66 @@
   </div>
   {% endif %}
 </section>
+<section aria-labelledby="graphics-h">
+  <h2 id="graphics-h">Graphics package</h2>
+  <form method="post" action="/staff/graphics" class="card" id="gform" data-save="a new graphics revision">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
+    {% if current %}<input type="hidden" name="package_id" value="{{ current.id }}"><p class="small">Saving makes revision {{ current.revision + 1 }} of “{{ current.name }}”.</p>
+    {% else %}<div class="field"><label class="l" for="pname">New package name</label><input id="pname" name="name" type="text" maxlength="80" placeholder="{{ ev.title }}"></div>{% endif %}
+    <div class="field"><label class="l" for="card_label">Card label</label><input id="card_label" name="card_label" type="text" maxlength="24" value="{{ sp.card_label }}"></div>
+    <div class="field"><label class="l" for="sub_line">Card sub-line</label><input id="sub_line" name="sub_line" type="text" maxlength="120" value="{{ sp.sub_line }}">
+      <div class="hint">Text only. Fill-ins: {title} {series} {edition} {date}.</div></div>
+    <div class="field"><label class="l" for="intermission">Intermission text</label><input id="intermission" name="intermission" type="text" maxlength="80" value="{{ sp.intermission }}"></div>
+    <div class="two">
+      <div class="field"><label class="l" for="accent">Accent</label><select id="accent" name="accent">{% for k in accents %}<option value="{{ k }}" {{ 'selected' if sp.accent == k }}>{{ k }}</option>{% endfor %}</select></div>
+      <div class="field"><label class="l" for="auto_card_s">Card shows for (s)</label><input id="auto_card_s" name="auto_card_s" type="text" inputmode="numeric" value="{{ sp.auto_card_s }}"></div>
+      <div class="field"><label class="l" for="auto_card_every_min">Card repeats every (min, 0 = only at set start)</label><input id="auto_card_every_min" name="auto_card_every_min" type="text" inputmode="decimal" value="{{ ((sp.auto_card_every_s or 0) / 60) | round(1) | string | replace('.0','') }}"></div>
+      <div class="field"><label class="l" for="upnext_window_min">"Up next" in the last (min of a set, 0 = off)</label><input id="upnext_window_min" name="upnext_window_min" type="text" inputmode="decimal" value="{{ ((sp.upnext_window_s or 0) / 60) | round(1) | string | replace('.0','') }}"></div>
+      <div class="field"><label class="l" for="upnext_every_min">"Up next" every (min)</label><input id="upnext_every_min" name="upnext_every_min" type="text" inputmode="decimal" value="{{ ((sp.upnext_every_s or 240) / 60) | round(1) | string | replace('.0','') }}"></div>
+    </div>
+    <button class="btn plain-save" type="submit">Save as new revision</button>
+  </form>
+  {% if current and not current.approved_at %}
+  <form method="post" action="/staff/graphics" style="margin-top:-6px">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
+    <input type="hidden" name="package_id" value="{{ current.id }}"><input type="hidden" name="revision" value="{{ current.revision }}">
+    <button class="btn sm" name="action" value="approve">Approve revision {{ current.revision }} for air</button></form>{% endif %}
+</section>
 </div>
+<script>
+  // The preview card's name shrinks until it fits, as the engine's card does (it does not cut names short). It fits
+  // again whenever the preview gets or changes its size.
+  function fitName(n) {
+    n.style.fontSize = '';
+    if (!n.clientWidth) return;
+    var size = parseFloat(getComputedStyle(n).fontSize);
+    while (n.scrollWidth > n.clientWidth && size > 8) { size -= 0.5; n.style.fontSize = size + 'px'; }
+  }
+  document.querySelectorAll('.frame').forEach(function (f) {
+    var n = f.querySelector('.ac-n'); if (!n) return;
+    if (window.ResizeObserver) new ResizeObserver(function () { fitName(n); }).observe(f); else fitName(n);
+  });
+  // Live preview (amendment CLUB66-ENG-AMD-2026-01, B1; Experience addendum 03): the card follows the form as you type,
+  // with the fill-ins the engine uses. Text only: it sets textContent, never HTML.
+  (function () {
+    var form = document.getElementById('gform'), frame = document.querySelector('.frame[data-fill]'); if (!form || !frame) return;
+    var vals = JSON.parse(frame.getAttribute('data-fill')), accents = JSON.parse(frame.getAttribute('data-accents'));
+    var card = frame.querySelector('.ac'), L = document.getElementById('pv-l'), S = document.getElementById('pv-s'), I = document.getElementById('pv-i');
+    var el = function (n) { return form.elements[n]; };
+    function fill(t) {   // as studio.fill: the four fill-ins, no doubled separators, none at either end
+      var s = t.replace(/\{(title|series|edition|date)\}/g, function (m, k) { return vals[k]; });
+      return s.replace(/(\s*·\s*){2,}/g, ' · ').replace(/^[ ·]+|[ ·]+$/g, '');
+    }
+    function draw() {
+      L.textContent = el('card_label').value; S.textContent = fill(el('sub_line').value); I.textContent = fill(el('intermission').value);
+      if (accents[el('accent').value]) card.style.setProperty('--accent', accents[el('accent').value]);
+    }
+    form.addEventListener('input', draw); form.addEventListener('change', draw);
+  })();
+</script>
 
-<section id="registration" class="regpanel js-fold" aria-labelledby="reg-h">
+{% elif tab == 'signup' %}
+<section class="pane" aria-labelledby="reg-h">
   <h2 id="reg-h">Signup</h2>
   {% set listed = ev.registration_state == 'open' and ev.reply_by > now and ev.starts_at > now %}
   <p class="small">{% if listed %}Listed on <a href="/join" target="_blank" rel="noopener">sync.club66.tv/join<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> and taking signups at
@@ -223,107 +239,13 @@
   </div>{% endif %}
 </section>
 
-<section class="js-fold">
-<h2 id="history">History</h2>
-<ol class="hist">{% for h in ev.history | reverse %}<li><span class="tnum">{{ h.at | iso_pt }}</span> · {{ h.by.split('@')[0] }} · {{ h.what }}</li>{% else %}<li class="small">No changes recorded yet.</li>{% endfor %}</ol>
+{% elif tab == 'history' %}
+<section class="pane" aria-labelledby="hist-h">
+  <h2 id="hist-h">History</h2>
+  <p class="small">Every change to this event, newest first: who made it and when (Pacific).</p>
+  <ol class="hist">{% for h in ev.history | reverse %}<li><span class="tnum">{{ h.at | iso_pt }}</span> · {{ h.by.split('@')[0] }} · {{ h.what }}</li>{% else %}<li class="small">No changes recorded yet.</li>{% endfor %}</ol>
 </section>
+{% endif %}
 
-<script>
-  // The preview card's name shrinks until it fits, as the engine's card does (it does not cut names short).
-  // Re-score after round 2: it measured the card with its padding, so names were still cut ("KLANGFORSCHUN"), and on a
-  // phone it ran while the section was folded (no width) and shrank the name to nothing. Now it measures the name's own
-  // box, and fits again whenever the preview gets or changes its size.
-  function fitName(n) {
-    n.style.fontSize = '';
-    if (!n.clientWidth) return;                                   // folded: fit when it opens
-    var size = parseFloat(getComputedStyle(n).fontSize);
-    while (n.scrollWidth > n.clientWidth && size > 8) { size -= 0.5; n.style.fontSize = size + 'px'; }
-  }
-  document.querySelectorAll('.frame').forEach(function (f) {
-    var n = f.querySelector('.ac-n'); if (!n) return;
-    if (window.ResizeObserver) new ResizeObserver(function () { fitName(n); }).observe(f); else fitName(n);
-  });
-</script>
-<script>
-  // Phones: each section folds under its heading, closed but for the one you are in (Director, 20 Dec: Event Studio
-  // was 6,300 px on a phone). The section bar and links open what they point at.
-  (function () {
-    if (!window.matchMedia || !matchMedia('(max-width:640px)').matches) return;
-    var jump = document.querySelector('.jump'); if (!jump) return;
-    var heads = [].slice.call(document.querySelectorAll('h2')).filter(function (h) { return jump.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING; });
-    var folds = heads.map(function (h) {
-      var parts = [], n = h.nextElementSibling;
-      while (n && n.tagName !== 'H2' && !n.querySelector('h2')) { parts.push(n); n = n.nextElementSibling; }
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'fold'; b.setAttribute('aria-expanded', 'false');
-      b.textContent = h.textContent; h.textContent = ''; h.appendChild(b);
-      var f = { h: h, b: b, parts: parts, set: function (open) { parts.forEach(function (el) { el.classList.toggle('fold-open', open); }); b.setAttribute('aria-expanded', open ? 'true' : 'false'); } };
-      b.addEventListener('click', function () { f.set(b.getAttribute('aria-expanded') !== 'true'); });
-      return f;
-    });
-    function openFor(id) {
-      var el = id && document.getElementById(id); if (!el) return false;
-      return folds.some(function (f) { if (f.h === el || f.h.closest('[id]') === el || f.parts.some(function (p) { return p === el || p.contains(el); }) || el.contains(f.h)) { f.set(true); return true; } return false; });
-    }
-    folds.forEach(function (f) { f.set(false); });
-    openFor(location.hash.slice(1));     // everything folded: a list of sections to choose from, unless a link points in
-    jump.querySelectorAll('a[href^="#"]').forEach(function (a) { a.addEventListener('click', function () { openFor(a.getAttribute('href').slice(1)); }); });
-  })();
-</script>
-{# One save bar for the sections that are plain saves: details, graphics, signup (Director, 21 Dec, after the round-3
-   review: seven separate saves). Actions (approve, publish, flyer, poster, approve graphics) stay where they are.
-   Without scripts each section keeps its own Save button. #}
-<div class="savebar" id="savebar" role="region" aria-label="Unsaved changes" hidden>
-  <span class="sb-what" id="sb-what"></span>
-  <button class="btn primary" type="button" id="sb-save">Save changes</button>
-  <span class="sb-say" id="sb-say" role="status"></span>
-</div>
-<script>
-  // Unsaved changes: the save bar names what is unsaved and saves it all; leaving the page asks first. Other forms
-  // (actions) still mark themselves unsaved beside their button.
-  (function () {
-    var dirty = new Set(), bar = document.getElementById('savebar'), what = document.getElementById('sb-what'),
-        say = document.getElementById('sb-say'), btn = document.getElementById('sb-save');
-    var plain = function (f) { return f.hasAttribute('data-save'); };
-    function show() {
-      var names = [].slice.call(document.querySelectorAll('form[data-save]')).filter(function (f) { return dirty.has(f); })
-        .map(function (f) { return f.getAttribute('data-save'); });
-      bar.hidden = !names.length;
-      what.textContent = names.length ? 'Unsaved: ' + names.join(', ') : '';
-    }
-    document.querySelectorAll('form[method=post]').forEach(function (f) {
-      var mark = function () {
-        if (dirty.has(f)) return; dirty.add(f);
-        if (plain(f)) { show(); return; }
-        var b = f.querySelector('button[type=submit][value=save]') || f.querySelector('button[type=submit]:not([name])') || f.querySelector('button[type=submit]');
-        if (b && !(b.nextElementSibling && b.nextElementSibling.classList.contains('dirty-note'))) { var n = document.createElement('span'); n.className = 'dirty-note'; n.textContent = 'Unsaved'; b.after(n); }
-      };
-      f.addEventListener('input', mark); f.addEventListener('change', mark);
-      f.addEventListener('submit', function () { dirty.clear(); });
-    });
-    async function saveAll() {
-      var forms = [].slice.call(document.querySelectorAll('form[data-save]')).filter(function (f) { return dirty.has(f); });
-      if (!forms.length) return;
-      for (var i = 0; i < forms.length; i++) if (!forms[i].reportValidity()) return;   // the browser points at the field
-      btn.disabled = true; say.textContent = 'Saving…'; var said = [], failed = null;
-      for (var j = 0; j < forms.length; j++) {
-        var f = forms[j];
-        try {
-          var r = await fetch(f.getAttribute('action'), { method: 'POST', body: new FormData(f), cache: 'no-store' });
-          var m = new URL(r.url).searchParams.get('msg') || (r.ok ? 'Saved.' : 'Not saved: the portal answered ' + r.status + '.');
-          if (!r.ok || /not saved/i.test(m) || /\/login/.test(new URL(r.url).pathname)) { failed = f.getAttribute('data-save') + ': ' + m; break; }
-          dirty.delete(f); said.push(m);
-        } catch (e) { failed = f.getAttribute('data-save') + ': not saved, the portal did not answer.'; break; }
-      }
-      btn.disabled = false;
-      if (failed) { say.textContent = (said.length ? said.join(' ') + ' ' : '') + failed; say.classList.add('bad'); show(); return; }
-      dirty.clear();                                   // everything saved: show the page as saved, with what was said
-      location.href = location.pathname + '?msg=' + encodeURIComponent(said.join(' ')) + location.hash;
-    }
-    btn.addEventListener('click', saveAll);
-    document.addEventListener('keydown', function (e) {           // Ctrl / Cmd + S saves too
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !bar.hidden) { e.preventDefault(); saveAll(); }
-    });
-    window.addEventListener('beforeunload', function (e) { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
-  })();
-</script>
+{% if tab in ('details', 'graphics', 'signup') %}{% include "_savebar.html" %}{% endif %}
 {% endblock %}

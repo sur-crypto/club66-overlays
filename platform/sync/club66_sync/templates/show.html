@@ -64,22 +64,48 @@
   }
   .cues .note { font-size:13px; color:var(--ink-3); }
   .lane-empty { color:var(--ink-3); }
+  /* While the show is on (amendment CLUB66-ENG-AMD-2026-01, A3): what is live first. Finished sets fold per lane, the
+     picker folds to "Change show"; on a phone the clock joins the title and the "next" lines give way to the rows. */
+  .sn-title { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+  .sn-tclock { display:none; font-family:var(--font-mono); font-size:24px; font-variant-numeric:tabular-nums; color:var(--ink); white-space:nowrap; }
+  .sn-tclock .small { font-family:var(--font-sans, inherit); font-size:12px; color:var(--ink-3); }
+  details.pickfold { display:inline-block; } details.pickfold > summary { display:inline-flex; align-items:center; min-height:24px; color:var(--ink-2); }
+  details.pickfold[open] { display:block; flex-basis:100%; } details.pickfold .showpick { margin-top:8px; }
+  .lanes > section { position:relative; }
+  .lanes > section > h2 { min-height:44px; display:flex; align-items:center; margin:0; }
+  details.sn-done > summary { position:absolute; top:0; right:0; min-height:44px; display:flex; align-items:center; font-size:13px; color:var(--ink-2); }
+  details.sn-done[open] > .rundown { margin-bottom:0; } details.sn-done[open] + .rundown { border-top:0; }
+  .sn-mc { margin-top:22px; }
+  @media (max-width:640px) {
+    .sn.showing .sn-eyebrow { display:none; }              /* the menu already says Show night */
+    .sn.showing .sn-tclock { display:inline; }
+    .sn.showing .sn-now { display:none; }                  /* clock in the title; NEXT is the row below the live one */
+    .sn.showing .sn-auto .small { display:none; }          /* automatic cues: one line */
+    .sn.showing h1 { margin:0; }
+    .sn.showing .rundown .tag { display:inline; margin:0 0 0 8px; }   /* tags on the time's line */
+    .sn.showing .lanes { margin-top:14px; }
+  }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · show night</span>
-<h1>Show night</h1>
+<div class="sn{{ ' showing' if showing }}" id="sn">
+<span class="label sn-eyebrow">Staff · show night</span>
+<div class="sn-title"><h1>Show night</h1>{% if ev %}<span class="sn-tclock" aria-hidden="true"><span class="sn-clockv">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>{% endif %}</div>
 {% if done %}<div class="notice" role="status">{{ done }}</div>{% endif %}
 {% if not ev %}
 <p>No show yet. <a href="/staff/programme">Programme</a> makes one.</p>
 {% else %}
-<p class="sn-head"><strong>{{ ev.title }}</strong> <span>{{ ev.starts_at | pt }}</span>
-  <a href="/staff/resources#master-control">How to open Master Control</a> <a href="/staff/emergency">Emergency page</a></p>
-{% set pick_path = "/staff/show" %}{% include "_show_picker.html" %}
+{% set pick_path = "/staff/show" %}
+<div class="sn-head"><strong>{{ ev.title }}</strong> <span>{{ ev.starts_at | pt }}</span>
+  {% if not showing %}<a href="/staff/resources#master-control">How to open Master Control</a>{% endif %} <a href="/staff/emergency">Emergency page</a>
+  {% if showing and evs and evs | length > 1 %}<details class="small pickfold"><summary>Change show</summary>{% include "_show_picker.html" %}</details>{% endif %}</div>
+{% if not showing %}{% include "_show_picker.html" %}{% endif %}
 <div id="live-part">{% include "_show_live.html" %}</div>
 <p class="small sn-upd" id="sn-upd" aria-live="off"></p>
 <p class="vh" id="sn-say" role="status" aria-live="polite"></p>
 <p class="small" style="margin-top:22px">A cue is a message in the artist's green room; it changes nothing on air. Taking them to air is in Master Control.</p>
+{% if showing %}<p class="small sn-mc"><a href="/staff/resources#master-control">How to open Master Control</a></p>{% endif %}
+</div>
 <script>
   // Every 5 s the live part comes again from the server, so cues, On now / Next and the output are always the
   // server's. Re-score after round 2: swapping the whole part could swallow a press (Safari does not focus a button
@@ -108,8 +134,8 @@
       });
     }
     function tick() {
-      var clock = document.getElementById('sn-clock');
-      try { clock.textContent = new Date().toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }); } catch (e) {}
+      try { var hm = new Date().toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' });
+            document.querySelectorAll('#sn-clock, .sn-clockv').forEach(function (c) { c.textContent = hm; }); } catch (e) {}
       document.querySelectorAll('[data-next]').forEach(function (n) {           // "in 1 h 05 min", "in 4 min", "in 40 s"
         var at = n.getAttribute('data-next'), out = n.querySelector('.in'); if (!at || !out) return;
         var s = Math.round((new Date(at) - new Date()) / 1000);
@@ -122,6 +148,15 @@
       showMsgs();
     }
     function apply(fresh, force) {
+      // A fold of finished sets stays as the operator left it when its lane comes again from the server (amendment
+      // 01: a set finishing moves its row into the fold and replaces the lane).
+      var folds = {}; part.querySelectorAll('details[data-fold]').forEach(function (d) { folds[d.getAttribute('data-fold')] = d.open; });
+      applyKeyed(fresh, force);
+      part.querySelectorAll('details[data-fold]').forEach(function (d) { var k = d.getAttribute('data-fold'); if (k in folds) d.open = folds[k]; });
+      var on = part.querySelector('[data-showing]');               // the show starting or ending while the page is open
+      if (on) document.getElementById('sn').classList.toggle('showing', on.getAttribute('data-showing') === '1');
+    }
+    function applyKeyed(fresh, force) {
       var cur = keyed(part), now = keyed(fresh);
       Object.keys(now).forEach(function (k) {
         var n = now[k], o = cur[k], html = outer(n);

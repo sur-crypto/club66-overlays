@@ -648,6 +648,17 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                    "paused": reg["cue"] == "extend" and reg.get("cue_by") != "system"}
         return {"text": text, "cls": cls, "cue": cue, "late": "late" in cls}
 
+    def show_is_on(rows, now) -> bool:
+        """The show is on (amendment CLUB66-ENG-AMD-2026-01, A3): from an hour before its first set to half an hour
+        after its last, or whenever one of its live artists is on air (a test can put one on air off-slot). Show night
+        then leads with what is live: the picker folds, finished sets fold, and on a phone the clock joins the title."""
+        if any(r["live"] and (r["ls"] or {}).get("on_air") for r in rows):
+            return True
+        if not rows:
+            return False
+        first, last = min(r["slot"]["starts_at"] for r in rows), max(r["slot"]["ends_at"] for r in rows)
+        return first - timedelta(hours=1) <= now <= last + timedelta(minutes=30)
+
     @app.get("/staff/show")
     def show_night(request: Request, event: str = "", done: str = "", part: str = ""):
         if not h.staff_viewer(request):
@@ -657,8 +668,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             rows = show_rows(c, ev) if ev else []
             evs = c.execute("SELECT slug, title, starts_at FROM event ORDER BY starts_at DESC LIMIT 12").fetchall()
         t = fresh_telemetry()
+        now = datetime.now(timezone.utc)
         return h.render(request, "_show_live.html" if part == "live" and ev else "show.html", ev=ev, evs=evs, rows=rows, states={str(r["reg"]["id"]): show_state_of(r) for r in rows if r["live"]},
-                        t=t, now=datetime.now(timezone.utc), done=done[:120], cue_texts=CUES, cue_order=CUE_ORDER)
+                        t=t, now=now, done=done[:120], cue_texts=CUES, cue_order=CUE_ORDER, showing=show_is_on(rows, now))
 
     @app.post("/staff/show/auto-cues")
     def show_auto_cues(request: Request, csrf: str = Form(""), event: str = Form(""), on: str = Form("")):

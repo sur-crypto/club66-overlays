@@ -1,0 +1,26 @@
+{# Event Studio's header, the same on every tab: the event, its public state and the actions on it, then the tabs
+   (amendment CLUB66-ENG-AMD-2026-01, A1). The tab bar is the artist pages' component; Continuity is listed only for
+   the roles that can open it. #}
+{% set states = {'draft': 'Draft: private', 'approved': 'Approved: not public yet', 'published': 'Published on club66.tv', 'withdrawn': 'Withdrawn: not public'} %}
+{% set can_cont = snav and (snav.roles | select('in', ['director', 'programming', 'broadcast']) | list) %}
+<span class="label">Staff · Event Studio</span>
+<h1>{{ ev.title }}</h1>
+<p class="st-meta">{{ ev.starts_at | pt }} · <a href="/staff/programme?event={{ ev.slug }}">programme</a> · <a href="/staff?event={{ ev.slug }}">signups</a>
+  {% if ev.publish_state == 'published' %} · <a href="/live/{{ ev.public_slug }}" target="_blank" rel="noopener">public page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>{% endif %}</p>
+{% if msg %}<div class="notice{{ ' bad' if msg.startswith('Not saved') or 'not saved' in msg or 'refused' in msg }}" role="status">{{ msg }}</div>{% endif %}
+<div class="st">
+  <div class="status s-{{ 'confirmed' if ev.publish_state == 'published' else ('registered' if ev.publish_state == 'approved' else 'pending_verification') }}"><span class="dot"></span>{{ states[ev.publish_state] }}</div>
+  <form method="post" action="/staff/events/{{ ev.slug }}" class="row st-acts">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tab" value="{{ '' if tab == 'details' else tab }}">
+    {% if ev.publish_state in ('draft', 'withdrawn') %}<button class="btn sm" name="action" value="approve">Approve</button>{% endif %}
+    {% if ev.publish_state == 'approved' %}<button class="btn sm" name="action" value="publish">Publish</button>{% endif %}
+    <button class="btn sm ghost" name="action" value="duplicate">Make the next show</button>
+    {# Set apart and named for what it does (design pass, 20 Dec). #}
+    {% if ev.publish_state in ('approved', 'published') %}<button class="btn sm danger" style="margin-inline-start:auto" name="action" value="withdraw" onclick="return confirm('Take this event off the public site?')">Take off club66.tv</button>{% endif %}
+  </form>
+</div>
+<nav class="atabs" aria-label="Event Studio">
+  {% for k, label, sub in [('details', 'Details', ''), ('artwork', 'Artwork', '/artwork'), ('graphics', 'Graphics', '/graphics'), ('signup', 'Signup', '/signup'), ('continuity', 'Continuity', '/continuity'), ('history', 'History', '/history')] %}
+  {% if k != 'continuity' or can_cont %}<a href="/staff/events/{{ ev.slug }}{{ sub }}"{% if tab == k %} aria-current="page"{% endif %}>{{ label }}</a>{% endif %}
+  {% endfor %}
+</nav>

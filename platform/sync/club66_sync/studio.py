@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import File, Form, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response, JSONResponse
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 import psycopg
 from psycopg.types.json import Jsonb
 
@@ -98,11 +98,17 @@ def clean_spec(form: dict) -> tuple[dict, list[str]]:
     return out, errs
 
 
-def fill(text: str, ev) -> str:
-    """Template variables from the event record; missing values leave no stray separators."""
-    vals = {"title": ev["title"] or "", "series": ev.get("series") or "Sessions",
+def fill_values(ev) -> dict:
+    """What each fill-in stands for. The Graphics tab's live preview uses the same values, so it shows what the engine
+    will draw (amendment CLUB66-ENG-AMD-2026-01, B1)."""
+    return {"title": ev["title"] or "", "series": ev.get("series") or "Sessions",
             "edition": f"No. {ev['edition']}" if ev.get("edition") else "",
             "date": ev["starts_at"].astimezone(PT).strftime("%d.%m.%Y")}   # 18.12.2026, the on-air date format (Director)
+
+
+def fill(text: str, ev) -> str:
+    """Template variables from the event record; missing values leave no stray separators."""
+    vals = fill_values(ev)
     s = VARS.sub(lambda m: vals[m.group(1)], text)
     return re.sub(r"(\s*·\s*){2,}", " · ", s).strip(" ·")
 
@@ -130,15 +136,21 @@ def engine_package(c) -> dict | None:
 def add_studio_routes(app, h) -> None:
     """h: db, render, csrf_ok, staff_viewer."""
 
-    def back(slug, msg=""):
-        return RedirectResponse(f"/staff/events/{slug}" + (f"?msg={msg}" if msg else ""), status_code=303)
+    # Event Studio is one page per part of the event, under one tab bar (amendment CLUB66-ENG-AMD-2026-01, A1). Every
+    # save and action posts where it always did; it returns to the tab it came from.
+    TABS = ("artwork", "graphics", "signup", "history")
+
+    def back(slug, msg="", tab=""):
+        where = f"/staff/events/{slug}" + (f"/{tab}" if tab in TABS or tab == "continuity" else "")
+        return RedirectResponse(where + (f"?msg={quote(msg, safe='')}" if msg else ""), status_code=303)
+
+    app.state.studio_back = back
 
     def log(c, ev_id, who, what, extra=None):
         c.execute("UPDATE event SET history = history || %s::jsonb, revision = revision + 1 WHERE id = %s",
                   (json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": who, "what": what, **(extra or {})}]), ev_id))
 
-    @app.get("/staff/events/{slug}")
-    def studio(request: Request, slug: str, msg: str = ""):
+    def studio(request: Request, slug: str, msg: str = "", tab: str = "details"):
         if not h.staff_viewer(request):
             return RedirectResponse("/login?staff_login=true", status_code=303)
         with h.db() as c:
@@ -166,12 +178,23 @@ def add_studio_routes(app, h) -> None:
         if on_air and on_air.get("id"):
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
-        return h.render(request, "studio.html", ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
-                        prog_end=prog_end,
+        return h.render(request, "studio.html", tab=tab, ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+                        prog_end=prog_end, fillvals=fill_values(ev),
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
                         now=datetime.now(timezone.utc),
                         accents=ACCENTS, default_spec=DEFAULT_SPEC)
+
+    @app.get("/staff/events/{slug}")
+    def studio_details(request: Request, slug: str, msg: str = ""):
+        return studio(request, slug, msg, "details")
+
+    def tab_route(t):
+        @app.get(f"/staff/events/{{slug}}/{t}")
+        def studio_tab(request: Request, slug: str, msg: str = ""):
+            return studio(request, slug, msg, t)
+    for t in TABS:
+        tab_route(t)
 
 
     def continuity_back(slug, msg):
@@ -205,7 +228,7 @@ def add_studio_routes(app, h) -> None:
                               "WHERE b.event_id=%s ORDER BY b.priority",(ev["id"],)).fetchall()
         tel=app.state.fresh_telemetry() or {}
         sources={k:v for k,v in tel.get("sources",{}).items() if k.startswith("file:") and v.get("audio")}
-        return h.render(request,"continuity.html",ev=ev,policy=policy,assets=assets,standby=standby,sources=sources,online=bool(tel),msg=msg)
+        return h.render(request,"continuity.html",tab="continuity",ev=ev,policy=policy,assets=assets,standby=standby,sources=sources,online=bool(tel),msg=msg)
 
     @app.post("/staff/events/{slug}/continuity")
     def continuity_save(request: Request,slug: str,csrf: str=Form(""),action: str=Form("notes"),
@@ -283,7 +306,7 @@ def add_studio_routes(app, h) -> None:
     def studio_save(request: Request, slug: str, csrf: str = Form(""), action: str = Form("save"),
                     title: str = Form(""), subtitle: str = Form(""), series: str = Form(""), edition: str = Form(""),
                     description: str = Form(""), public_slug: str = Form(""), starts: str = Form(""), ends: str = Form(""),
-                    package: str = Form("")):
+                    package: str = Form(""), tab: str = Form("")):
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
@@ -329,17 +352,20 @@ def add_studio_routes(app, h) -> None:
             if action == "approve" and ev["publish_state"] in ("draft", "withdrawn"):
                 c.execute("UPDATE event SET publish_state='approved', approved_by=%s, approved_at=now() WHERE id=%s", (v["email"], ev["id"]))
                 log(c, ev["id"], v["email"], "approved")
+                return back(slug, "Approved: not public yet. Publish puts it on club66.tv.", tab)
             elif action == "publish" and ev["publish_state"] == "approved":
                 c.execute("UPDATE event SET publish_state='published', published_at=now() WHERE id=%s", (ev["id"],))
                 log(c, ev["id"], v["email"], "published")
+                return back(slug, "Published on club66.tv.", tab)
             elif action == "withdraw" and ev["publish_state"] in ("approved", "published"):
                 c.execute("UPDATE event SET publish_state='withdrawn' WHERE id=%s", (ev["id"],))
                 log(c, ev["id"], v["email"], "withdrawn")
+                return back(slug, "Taken off club66.tv.", tab)
             elif action == "duplicate":
                 # The one next-show action (round-9 review: two with different dates and copies): Programme's.
                 new = app.state.make_next_show(c, ev, "", v["email"])
                 return back(new["slug"], "Next show made: check the date, then approve and publish.")
-        return back(slug)
+        return back(slug, "", tab)
 
     @app.post("/staff/events/{slug}/flyer")
     async def flyer_save(request: Request, slug: str, csrf: str = Form(""), action: str = Form("upload"),
@@ -356,20 +382,20 @@ def add_studio_routes(app, h) -> None:
             if action == "remove":
                 c.execute("UPDATE event SET flyer = NULL, flyer_share = NULL, flyer_version = 0 WHERE id = %s", (ev["id"],))
                 log(c, ev["id"], v["email"], "flyer removed")
-                return back(slug, "Flyer removed.")
+                return back(slug, "Flyer removed.", "artwork")
             data = await flyer.read(FLYER_MAX + 1) if flyer and flyer.filename else b""
             if not data:
-                return back(slug, "Choose an image first.")
+                return back(slug, "Choose an image first.", "artwork")
             if len(data) > FLYER_MAX:
-                return back(slug, "That image is over 15 MB.")
+                return back(slug, "That image is over 15 MB.", "artwork")
             try:
                 full, share, w, hh = prepare_flyer(data)
             except ValueError as e:
-                return back(slug, f"Flyer refused: {e}.")
+                return back(slug, f"Flyer refused: {e}.", "artwork")
             c.execute("UPDATE event SET flyer = %s, flyer_share = %s, flyer_version = flyer_version + 1, flyer_w = %s, flyer_h = %s "
                       "WHERE id = %s", (full, share, w, hh, ev["id"]))
             log(c, ev["id"], v["email"], "flyer replaced" if ev["flyer_version"] else "flyer added", {"size": f"{w}x{hh}"})
-        return back(slug, "Flyer saved. club66.tv and share links use it now.")
+        return back(slug, "Flyer saved. club66.tv and share links use it now.", "artwork")
 
     @app.get("/staff/events/{slug}/flyer.jpg")
     def flyer_preview(request: Request, slug: str, kind: str = "flyer"):
@@ -422,19 +448,19 @@ def add_studio_routes(app, h) -> None:
                 return RedirectResponse("/staff/programme", status_code=303)
             if action == "reset":
                 c.execute("UPDATE event SET poster_lineup = NULL WHERE id = %s", (ev["id"],))
-                return back(slug, "Poster lineup reset to the programme.")
+                return back(slug, "Poster lineup reset to the programme.", "artwork")
             c.execute("UPDATE event SET poster_lineup = %s WHERE id = %s", (text, ev["id"]))
             if action != "flyer":
                 log(c, ev["id"], v["email"], "poster lineup saved")
-                return back(slug, "Poster lineup saved. The preview shows it.")
+                return back(slug, "Poster lineup saved. The preview shows it.", "artwork")
             from .lineup_poster import tiers_from_text
             if not tiers_from_text(text):
-                return back(slug, "Add at least one name before making the flyer.")
+                return back(slug, "Add at least one name before making the flyer.", "artwork")
             full, share, w, hh = prepare_flyer(poster_bytes(ev, text))
             c.execute("UPDATE event SET flyer = %s, flyer_share = %s, flyer_version = flyer_version + 1, flyer_w = %s, flyer_h = %s "
                       "WHERE id = %s", (full, share, w, hh, ev["id"]))
             log(c, ev["id"], v["email"], "flyer made from the lineup poster", {"size": f"{w}x{hh}"})
-        return back(slug, "Flyer made from the lineup poster. club66.tv and share links use it now.")
+        return back(slug, "Flyer made from the lineup poster. club66.tv and share links use it now.", "artwork")
 
     @app.post("/staff/graphics")
     def package_save(request: Request, csrf: str = Form(""), package_id: str = Form(""), name: str = Form(""),
@@ -446,7 +472,7 @@ def add_studio_routes(app, h) -> None:
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
-        ret = (lambda m: back(event, m)) if event else (lambda m: RedirectResponse("/staff/programme", status_code=303))
+        ret = (lambda m: back(event, m, "graphics")) if event else (lambda m: RedirectResponse("/staff/programme", status_code=303))
         with h.db() as c:
             if action == "take" and UUID.fullmatch(package_id) and revision.isdigit() and event:
                 # Take an approved revision for the event: the newest goes on air, an older one is a rollback.
