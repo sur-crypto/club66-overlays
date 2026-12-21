@@ -9,7 +9,7 @@ Starts a throwaway PostgreSQL, the Artist Sync portal and the engine (linked), l
 musician, a VJ and staff, then runs tools/design_audit_shots.cjs over the route list. Writes results.json,
 JPEG screenshots and report.md to the out dir (default platform/docs/design-audit). Never uses real credentials.
 """
-import collections, hashlib, json, os, secrets, subprocess, sys, tempfile, time, urllib.request
+import collections, hashlib, json, os, secrets, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,7 +115,9 @@ try:
         env={**os.environ, "SYNC_DATABASE_URL": DSN, "SYNC_OUTBOX": str(WORK / "outbox"), "SYNC_BASE_URL": P,
              "SYNC_STAFF_EMAILS": "producer@example.com", "SYNC_INSECURE_COOKIES": "1", "SYNC_LINK_TOKEN": LINK,
              "SYNC_ENGINE_HOST": "engine.example", "SYNC_SRT_PASSPHRASE": "audit-passphrase", "SYNC_CHECK_INTERVAL_S": "0",
-             "SYNC_PUBLISH_INTERVAL_S": "0", "SYNC_LOCAL_STORAGE": str(WORK / "store")},
+             "SYNC_PUBLISH_INTERVAL_S": "0", "SYNC_LOCAL_STORAGE": str(WORK / "store"),
+             # Placeholders, so the sign-in page shows "Continue with Google"; nothing calls Google in the audit.
+             "SYNC_GOOGLE_CLIENT_ID": "audit.apps.example", "SYNC_GOOGLE_CLIENT_SECRET": "audit-placeholder"},
         stdout=open(WORK / "portal.log", "w"), stderr=subprocess.STDOUT))
     (WORK / "state").mkdir(exist_ok=True)
     for f in (WORK / "state").glob("*"):
@@ -135,6 +137,38 @@ try:
             pass
         time.sleep(0.5)
     time.sleep(3)
+    # Live states (round-3 review: no evidence of cues open, an artist connected or on air). Kerri opens her two-hour
+    # connection test, as she would from her green room; a test signal streams into the engine over SRT the way OBS
+    # sends it, with her own stream code; the soundcheck passes by itself after steady signal; Master Control's
+    # command takes her to air. Every capture after this shows those states (Aïsha and Lumen stay unconnected).
+    if os.environ.get("AUDIT_LIVE", "1") == "1":
+        sys.path.insert(0, str(ROOT / "sync"))
+        from club66_sync.live import stream_code
+        kid = ids["Kerri Chandler"]
+        with psycopg.connect(DSN, autocommit=True) as c:
+            c.execute("UPDATE event_registration SET test_until = now() + interval '2 hours' WHERE id = %s", (kid,))
+            gen = c.execute("SELECT ingest_generation FROM event_registration WHERE id = %s", (kid,)).fetchone()[0]
+        time.sleep(6)                                    # the engine collects the portal's grants with its telemetry
+        procs.append(subprocess.Popen(
+            ["ffmpeg", "-v", "error", "-re", "-stream_loop", "-1", "-i", str(WORK / "a.mp4"), "-c", "copy", "-f", "mpegts",
+             f"srt://127.0.0.1:9321?streamid={stream_code(LINK, kid, gen)}&passphrase=audit-passphrase&pbkeylen=16&latency=200000"],
+            stdout=open(WORK / "sender.log", "w"), stderr=subprocess.STDOUT))
+        passed = False
+        for _ in range(150):                             # connected, then 60 s of steady signal
+            with psycopg.connect(DSN, autocommit=True) as c:
+                passed = c.execute("SELECT soundcheck FROM event_registration WHERE id = %s", (kid,)).fetchone()[0] == "passed"
+            if passed:
+                break
+            time.sleep(1)
+        take = urllib.request.Request(E + "/command", method="POST", headers={"Authorization": "Bearer audit", "Content-Type": "application/json"},
+                                      data=json.dumps({"op": "take_source", "source": "live/artist-a", "actor": "design-audit",
+                                                       "reason": "design audit: on-air capture"}).encode())
+        try:
+            ack = json.loads(urllib.request.urlopen(take, timeout=10).read())
+        except urllib.error.HTTPError as e:
+            ack = json.loads(e.read() or b"{}")
+        time.sleep(5)                                    # telemetry carries it; the automatic cue says "You're on air"
+        print("live states: soundcheck", "passed by itself" if passed else "NOT passed", "· take to air:", ack.get("accepted"), ack.get("reason") or "")
     rid = lambda n: str(ids[n])
     nocturne = "Ensemble Nocturne für Elektronische Klangforschung und Raumklang"
     R = [  # id, surface, name, state, url, session, viewports
@@ -161,15 +195,15 @@ try:
         ("show", "Operations", "Show night", "rundown, live artists, cues closed", P + "/staff/show", S["staff"], [PHONE, LAPTOP, WIDE]),
         ("today", "Operations", "Today (role home)", "next show, milestones", P + "/staff/today", S["staff"], [PHONE, LAPTOP, DESK]),
         ("tasks", "Operations", "Tracker", "show milestones", P + "/staff/tasks", S["staff"], [PHONE, LAPTOP]),
-        ("team", "Operations", "Team and roles", "no roles yet", P + "/staff/team", S["staff"], [LAPTOP]),
+        ("team", "Operations", "Team and roles", "no roles yet", P + "/staff/team", S["staff"], [PHONE, LAPTOP]),
         ("archive", "Operations", "Archive permissions", "confirmed artists", P + "/staff/archive", S["staff"], [PHONE, LAPTOP]),
         ("visuals", "Operations", "Visuals review", "engine reporting", P + "/staff/visuals", S["staff"], [PHONE, LAPTOP]),
         ("programme", "Operations", "Two-lane programme", "planning, brief fixture", P + "/staff/programme", S["staff"], [PHONE, LAPTOP, DESK]),
-        ("publishing", "Operations", "Publishing", "empty", P + "/staff/publishing", S["staff"], [LAPTOP]),
+        ("publishing", "Operations", "Publishing", "empty", P + "/staff/publishing", S["staff"], [PHONE, LAPTOP]),
         ("emergency", "Emergency", "Independent emergency page", "engine reporting", P + "/staff/emergency", S["staff"], [PHONE, LAPTOP]),
         ("studio", "Operations", "Event Studio", "published, default graphics", P + "/staff/events/2026-12-18", S["staff"], [PHONE, LAPTOP]),
-        ("audience", "Operations", "Audience notifications", "empty", P + "/staff/audience", S["staff"], [LAPTOP]),
-        ("partners", "Operations", "Partner marks", "empty, no director set", P + "/staff/partners", S["staff"], [LAPTOP]),
+        ("audience", "Operations", "Audience notifications", "empty", P + "/staff/audience", S["staff"], [PHONE, LAPTOP]),
+        ("partners", "Operations", "Partner marks", "empty, no director set", P + "/staff/partners", S["staff"], [PHONE, LAPTOP]),
         ("resources", "Operations", "Crew resources", "none configured", P + "/staff/resources", S["staff"], [PHONE]),
         ("share", "Public", "Transmission share page", "upcoming", P + "/live/two-years", None, [PHONE, LAPTOP]),
         ("master-control", "Master Control", "Master Control", "running, no live inputs", E + "/", None, [LAPTOP, WIDE, DESK]),
@@ -182,6 +216,13 @@ try:
         print("interaction checks:", "all passed" if ok else "FAILED (see interact.json)")
     (WORK / "routes.json").write_text(json.dumps(routes))
     subprocess.run(["node", str(ROOT / "tools" / "design_audit_shots.cjs"), str(WORK / "routes.json"), str(OUT), str(AXE)], check=True)
+    if os.environ.get("AUDIT_INTERACT"):           # after the captures: states that change the fixture
+        big = WORK / "upload-40mb.wav"
+        if not big.exists():
+            big.write_bytes(b"RIFF" + os.urandom(40_000_000))
+        ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT), "after",
+                             S["recorded"], rid(nocturne), str(big)]).returncode == 0
+        print("after-capture checks:", "all passed" if ok else "FAILED (see interact-after.json)")
 finally:
     for p in procs:
         if p.poll() is None:

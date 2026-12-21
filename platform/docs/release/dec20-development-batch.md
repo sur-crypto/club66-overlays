@@ -240,3 +240,38 @@ Today's four readiness views; Event Studio's menu entry and seven saves; the two
 Tracker's desktop grid; captures of live states (cues open, connected, on air, form errors, upload progress) and phone
 captures of Team, Publishing, Partners and Audience; Publishing's archive path; the polish list in round 3; the
 off-white ink token (the Director's call).
+
+## Round 5 (Director, 21 Dec: "yes continue"; "there should be a google sign in option too")
+
+| Area | Change |
+|---|---|
+| Today | The milestone timeline is the one readiness view: each milestone says what its automatic check found or what is missing; continuity, standby and the programme are one "Before go / no-go" line. The "planning checks" summary and the "Transmission readiness" fold are gone. |
+| Running order | One editor (drag, Up/Down, start, gap, intermission, preview) on Programme's music lane; Signups shows the order and a link. The visual lane keeps its slot-by-slot form. |
+| Event Studio | Its own menu entry (opens the next show's studio). One save bar for details, graphics and signup: it names what is unsaved, saves each in turn (Ctrl/Cmd+S too), and keeps the input if one fails. Actions stay in place. Archive lights Publishing, not Signups. |
+| Tracker | Rows read as text on every screen (owner, date, status with "late" once); Edit opens the controls; saves happen in place. |
+| Sign in with Google | For artists (the signups made with that verified address) and staff (only addresses on the staff list). OpenID Connect with PKCE, state and nonce; PyJWT verifies Google's signature, issuer, audience and expiry. Off until configured. |
+| Audit | Live states captured for real: a test signal streams into the audit's engine over SRT with Kerri's own code; her soundcheck passes by itself; Master Control's command takes her to air; Show night, the green room and Today are captured with her on air. After the captures: a signup sent empty and an upload in progress on a slow connection. Phone captures of Team, Publishing, Partners and Audience. |
+
+### Round 5: the Director's approval before release
+
+1. **Create the Google sign-in client** in the station's Google Cloud project: an OAuth client ("Web application")
+   with the redirect URI `https://sync.club66.tv/auth/google/callback`, and its consent screen (app name CLUB66,
+   scopes `openid` and `email`, the club66.tv domain). Store its ID and secret in Secret Manager as
+   `google-signin-client-id` and `google-signin-client-secret`; the portal turns the button on when both are there.
+2. **Install two Ubuntu packages** on the portal server with the deployment: `python3-jwt`, `python3-cryptography`.
+3. **The interface changes above** (one readiness view, one running-order editor, Event Studio's save bar and menu
+   entry, Tracker rows as text).
+
+### Round 5: legal review
+
+1. **Privacy 04, sign in with Google** (club66.tv patch 0005): "If you choose to sign in with Google, Google tells us
+   your email address and that it is verified; we keep nothing else from your Google account."
+
+### Round 5: what the live captures found, fixed before the review
+
+The first run with an artist really connected and on air found faults the resting captures could not show:
+Signups' new running-order line pushed the page sideways on a phone with a long name, and its link was under 24 px;
+Partners' table pushed the page sideways on a phone (its first phone capture); the live green room drew its cue box
+and level meter after the first paint (layout shift 0.077), and its "test open" note broke a sentence around the
+artist's own time. All fixed. Master Control on a phone shifts 0.095 when a live input is on air (under the 0.1
+limit): it is the engine's console, outside this review, and an engine change needs Sophia's review, so it is open.

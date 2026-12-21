@@ -5,6 +5,13 @@
 <style>
   .pt { width:100%; border-collapse:collapse; font-size:var(--t-s); } .pt th, .pt td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
   .pt th { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; }
+  /* Phones: one block per placement, each value under its column's name (the table pushed the page sideways). */
+  @media (max-width:640px) {
+    .pt thead { display:none; } .pt, .pt tbody, .pt tr, .pt td { display:block; width:auto; }
+    .pt tr { border-bottom:1px solid var(--line); padding:8px 0; } .pt td { border:0; padding:4px 0; }
+    .pt td[data-label]::before { content:attr(data-label); display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps);
+                                 text-transform:uppercase; color:var(--ink-3); margin-bottom:2px; }
+  }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; } @media (max-width:860px) { .cols { grid-template-columns:1fr; } }
   .mk { display:flex; gap:12px; align-items:center; margin-top:10px; } .mk img { height:40px; background:#fff; padding:4px; }
@@ -24,15 +31,15 @@
   <tbody>
   {% for p in places %}
   <tr>
-    <td>{{ p.sponsor_name }}<div class="small">{{ p.accessible_name or '' }}</div></td>
-    <td>{{ 'Website: mark beside the player' if p.surface == 'website' else 'Broadcast: credit (not clickable)' }}
+    <td data-label="Partner">{{ p.sponsor_name }}<div class="small">{{ p.accessible_name or '' }}</div></td>
+    <td data-label="Surface">{{ 'Website: mark beside the player' if p.surface == 'website' else 'Broadcast: credit (not clickable)' }}
       <div class="small">{{ p.url or ('destinations: ' ~ (p.destinations | join(', '))) }}</div></td>
-    <td>{{ p.disclosure_text or '—' }}</td>
-    <td class="small">{{ p.starts_at | pt if p.starts_at else 'campaign dates' }}{% if p.ends_at %} → {{ p.ends_at | pt }}{% endif %}</td>
-    <td>{% set on = p.id | string in live %}
+    <td data-label="Disclosure">{{ p.disclosure_text or '—' }}</td>
+    <td data-label="Window" class="small">{{ p.starts_at | pt if p.starts_at else 'campaign dates' }}{% if p.ends_at %} → {{ p.ends_at | pt }}{% endif %}</td>
+    <td data-label="State">{% set on = p.id | string in live %}
       <span class="status {{ 's-confirmed' if on else 's-pending_verification' }}"><span class="dot"></span>{{ 'Eligible now' if on else 'Not showing' }}</span>
       <div class="small">campaign {{ p.lifecycle }} · {{ 'verified' if p.verified_at else 'not verified' }} · {{ 'on' if p.enabled else 'off' }}{% if p.suppressed_at %} · <b style="color:var(--amber)">suppressed</b>{% endif %}</div></td>
-    <td><form method="post" action="/staff/partners/placement" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="placement_id" value="{{ p.id }}">
+    <td data-label="Actions"><form method="post" action="/staff/partners/placement" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="placement_id" value="{{ p.id }}">
       {% if not p.verified_at %}<button class="btn sm ghost" name="action" value="verify">Verify</button>{% endif %}
       <button class="btn sm ghost" name="action" value="{{ 'disable' if p.enabled else 'enable' }}">{{ 'Switch off' if p.enabled else 'Switch on' }}</button>
       {% if p.suppressed_at %}<button class="btn sm" name="action" value="resume">Resume</button>{% else %}<button class="btn sm danger" name="action" value="suppress">Suppress</button>{% endif %}

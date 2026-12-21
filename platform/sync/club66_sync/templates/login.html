@@ -3,6 +3,7 @@
 {% block head %}<style>
   .gbtn { display:inline-flex; align-items:center; gap:12px; min-height:48px; width:100%; max-width:420px; justify-content:center; }
   .gbtn svg { flex:none; } .or { margin-top:18px; color:var(--ink-3); }
+  .gbtn span { text-transform:none; letter-spacing:.01em; font-size:15px; }   /* Google's button wording keeps its own capitals, as its branding asks */
 </style>{% endblock %}
 {% block body %}
 <span class="label">{{ 'Staff' if staff_login else 'Artists' }}</span>

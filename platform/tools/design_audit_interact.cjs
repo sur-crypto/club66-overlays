@@ -2,15 +2,60 @@
 // refresh could swallow a press and reset a screen reader; the states that matter had no evidence).
 //
 //   node design_audit_interact.cjs <portal url> <staff session> <out dir>
+//   node design_audit_interact.cjs <portal url> <staff session> <out dir> after <artist session> <registration> <file>
 //
-// Run by design_audit.py (AUDIT_INTERACT=1) while its portal and fixtures are up. Writes interact.json and
-// screenshots to <out dir>; exits 1 if a check fails. Leaves the fixture as it found it.
+// Run by design_audit.py (AUDIT_INTERACT=1) while its portal and fixtures are up. Writes interact.json (or
+// interact-after.json) and screenshots to <out dir>; exits 1 if a check fails. The first form leaves the fixture as it
+// found it; "after" runs once the captures are done, because it changes it (a signup with errors, an upload).
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
-const [P, staff, out] = process.argv.slice(2);
+const [P, staff, out, mode, artist, regId, bigFile] = process.argv.slice(2);
+
+async function afterCaptures() {
+  const browser = await chromium.launch();
+  const checks = [];
+  const check = (name, ok, detail) => { checks.push({ name, ok: !!ok, detail: detail || '' }); };
+  // A signup sent with nothing filled in: the error summary, each field's message, focus on the summary.
+  const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const p1 = await ph.newPage();
+  await p1.goto(P + '/join/2026-12-18', { waitUntil: 'load' });
+  await p1.click('form[data-validate] button[type=submit], form[data-validate] .btn.primary');
+  await p1.waitForTimeout(400);
+  const errs = await p1.evaluate(() => ({ summary: !!document.querySelector('#problems:not([hidden])'),
+    fields: document.querySelectorAll('.err:not([hidden])').length, focus: document.activeElement && (document.activeElement.id || document.activeElement.className) }));
+  check('signup: sending it empty shows what is missing', errs.summary && errs.fields > 0, `${errs.fields} field messages · focus ${errs.focus}`);
+  await p1.screenshot({ path: path.join(out, 'shots', 'join-errors-390.jpg'), type: 'jpeg', quality: 80, fullPage: false });
+  await ph.close();
+  // An upload in progress, on a slow connection: the bar, the words, and that it is read aloud.
+  const ac = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await ac.addCookies([{ name: 'c66_s', value: artist, url: P }]);
+  const p2 = await ac.newPage();
+  const cdp = await ac.newCDPSession(p2);
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: -1, uploadThroughput: 400 * 1024 });
+  await p2.goto(P + '/me/registrations/' + regId + '/submit', { waitUntil: 'load' });
+  const card = p2.locator('.up').first();
+  await p2.evaluate(() => { const d = document.querySelector('.up details.replace'); if (d) d.open = true; });
+  for (const box of await card.locator('input.r[name="rights_live"]').all()) await box.check();
+  const chooser = p2.waitForEvent('filechooser');
+  await card.locator('button.pick').click();
+  await (await chooser).setFiles(bigFile);
+  await p2.waitForFunction(() => { const b = document.querySelector('.up .prog:not([hidden]) .bar i'); return b && parseFloat(b.style.width) > 3; }, null, { timeout: 30000 }).catch(() => {});
+  const up = await p2.evaluate(() => { const c = document.querySelector('.up'); return { bar: (c.querySelector('.bar i') || {}).style ? c.querySelector('.bar i').style.width : '',
+    words: (c.querySelector('.pstat') || {}).textContent || '', said: (c.querySelector('.say') || {}).textContent || '' }; });
+  check('upload: progress shows while it uploads', parseFloat(up.bar) > 3 && /Uploading/.test(up.words), `${up.bar} · ${up.words}`);
+  check('upload: the start is read aloud', /Uploading/.test(up.said), up.said);
+  await card.scrollIntoViewIfNeeded();
+  await p2.screenshot({ path: path.join(out, 'shots', 'submit-uploading-390.jpg'), type: 'jpeg', quality: 80, fullPage: false });
+  await ac.close();
+  await browser.close();
+  fs.writeFileSync(path.join(out, 'interact-after.json'), JSON.stringify(checks, null, 1));
+  for (const c of checks) console.log(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${c.detail ? ': ' + c.detail : ''}`);
+  process.exit(checks.every((c) => c.ok) ? 0 : 1);
+}
 
 (async () => {
+  if (mode === 'after') { fs.mkdirSync(path.join(out, 'shots'), { recursive: true }); return afterCaptures(); }
   fs.mkdirSync(path.join(out, 'shots'), { recursive: true });
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -25,7 +70,9 @@ const [P, staff, out] = process.argv.slice(2);
   await page.goto(P + '/staff/show', { waitUntil: 'load' });
   await page.evaluate(() => { window.__noReload = 1; document.querySelectorAll('li[data-k]').forEach((r) => { r.__kept = 1; }); });
   await page.waitForTimeout(6500);                                         // one refresh
-  const kept = await page.evaluate(() => [window.__noReload, [...document.querySelectorAll('li[data-k]')].filter((r) => !r.__kept).map((r) => r.dataset.name)]);
+  // Rows carrying a live signal may change between refreshes (and should be replaced): the check is on the others.
+  const kept = await page.evaluate(() => [window.__noReload, [...document.querySelectorAll('li[data-k]')]
+    .filter((r) => !r.__kept && !r.querySelector('.st.ok, .st.air')).map((r) => r.dataset.name)]);
   check('refresh leaves the page in place', kept[0] === 1);
   check('refresh replaces no unchanged row', kept[1].length === 0, kept[1].join(', '));
   check('update line shows', /Updated/.test(await page.textContent('#sn-upd')));

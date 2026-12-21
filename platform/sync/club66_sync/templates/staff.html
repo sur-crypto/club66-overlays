@@ -104,7 +104,8 @@
   .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--red); }
   .act-log { list-style:none; margin:0; padding:0; } .act-log li { padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; color:var(--ink-2); }
   .notice.bad { border-color:var(--red); }
-  .ro-sum { margin:6px 0 18px; color:var(--ink-2); line-height:1.7; } .ro-sum .label { margin-right:10px; } .ro-sum .nowrap { white-space:nowrap; }
+  .ro-sum { margin:6px 0 18px; color:var(--ink-2); line-height:1.7; overflow-wrap:anywhere; } .ro-sum .label { margin-right:10px; }
+  .ro-sum .t { font-family:var(--font-mono); font-size:12px; } .ro-sum a { display:inline-block; min-height:24px; }   /* 24 px target */
   /* Phones and narrow windows: the list, or one signup (with a way back), never both squeezed. */
   @media (max-width:900px) {
     .split { grid-template-columns:1fr; border-top:0; } .listcol { border-right:0; }
@@ -135,7 +136,7 @@
    with two different models). Here: the order as it stands, and the way there. #}
 {% if ro %}{% set placed = ro.rows | selectattr('slot_id') | list %}
 <p class="ro-sum small"><span class="label">Running order</span>
-  {% if placed %}{% for r in placed %}<span class="nowrap">{{ r.starts_at | pt_time }} {{ r.stage_name }}</span>{{ ' · ' if not loop.last }}{% endfor %}{% else %}nobody placed yet{% endif %}
+  {% if placed %}{% for r in placed %}<span class="t">{{ r.starts_at | pt_time | replace(' ', ' ') }}</span>&nbsp;{{ r.stage_name }}{{ ' · ' if not loop.last }}{% endfor %}{% else %}nobody placed yet{% endif %}
   · <a href="/staff/programme?event={{ ev.slug }}#running-order">{{ 'Change it on Programme' if ro.can else 'See it on Programme' }}</a></p>
 {% endif %}
 
