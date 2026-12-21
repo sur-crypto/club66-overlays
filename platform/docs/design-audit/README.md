@@ -154,3 +154,9 @@ Late on phones, file states, contrast, tab pattern, test dates and the rest): on
 as before. 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure;
 worst layout shift on portal pages 0.018; browser checks 41 of 41 and 3 of 3 after the captures. New extra shot:
 show-live-first-long-title-390 (the first screen with an 80-character title; show-live-first-390 now shows the real one).
+
+After the fixes to the round-11 third review (live truth on every staff page, signed-out and stale states said, form
+guards, history, join links, strip fades): one full run, published whole, live states as before. 80 captures; axe 0;
+targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages
+0.018; browser checks 43 of 43 (new: a signed-out Show night says it stopped updating; approving a revision with the
+package form edited is stopped and keeps the edits) and 3 of 3 after the captures.

@@ -175,6 +175,11 @@
   "detail": "imgs 0 · ran: false · accent #e5484d"
  },
  {
+  "name": "Studio: approving with the package form edited is stopped, and the edits stay",
+  "ok": true,
+  "detail": "Save or undo the changes to a new graphics revision first: this would leave them unsaved. · kept: <img src=x onerror=\"wind"
+ },
+ {
   "name": "Studio: links to the old sections land on their tab",
   "ok": true,
   "detail": ""
@@ -203,5 +208,10 @@
   "name": "Today on a phone, on air: On air starts within the first 300 px",
   "ok": true,
   "detail": "243 px"
+ },
+ {
+  "name": "Show night signed out: says it stopped updating",
+  "ok": true,
+  "detail": "Signed out: this page has stopped updating. Sign in again to see the show live."
  }
 ]

@@ -564,3 +564,5 @@ buttons). Each finding was checked in the code and confirmed; fixed:
 | Polish | The named monospace font is loaded; the preview keeps names legible on a phone (7 px floor, full name on hover); the poster preview caches; leaving mid-upload asks; the artist's checklist rows show they open; the on-air name guessed from an open window is labelled |
 
 Not changed: the show key itself (stable links and the archive command use it).
+Full audit after these fixes, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0;
+no sideways scroll; worst layout shift on portal pages 0.018; browser checks 43 of 43 and 3 of 3. Portal tests: 150 pass.
