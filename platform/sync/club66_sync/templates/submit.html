@@ -95,7 +95,7 @@
   {% if have and not redo %}</details>{% endif %}
   <div class="prog" hidden>
     <div class="pname small"></div>
-    <div class="bar"><i></i></div>
+    <div class="bar" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
     <div class="pstat small"></div>
     <button class="btn sm ghost cancel-upload" type="button">{{ 'Cancel incomplete upload' if assisted else 'Cancel upload' }}</button>
   </div>
@@ -220,7 +220,7 @@
       };}
       prog.hidden = false; pname.textContent = f.name + ' · ' + fmt(f.size); say('Uploading ' + f.name + '. Keep this page open.');
       card.querySelector('.pick').hidden = true;
-      const show = (n) => { bar.style.width = (100 * n / f.size).toFixed(1) + '%'; pstat.textContent = `Uploading ${fmt(n)} of ${fmt(f.size)} · keep this page open`; };
+      const show = (n) => { bar.style.width = (100 * n / f.size).toFixed(1) + '%'; bar.parentNode.setAttribute('aria-valuenow', Math.round(100 * n / f.size)); pstat.textContent = `Uploading ${fmt(n)} of ${fmt(f.size)} · keep this page open`; };
       let done = 0, tries = 0;
       try {
         done = await put(sess.url, null, 0, f.size);          // how much is already there
@@ -238,7 +238,7 @@
         }
         if(cancelled)return;
         if(cancel)cancel.disabled=true;
-        bar.style.width = '100%'; pstat.textContent = 'Checking…'; say('Upload finished. Checking it…');
+        bar.style.width = '100%'; bar.parentNode.setAttribute('aria-valuenow', 100); pstat.textContent = 'Checking…'; say('Upload finished. Checking it…');
         await post(`${PREFIX}/uploads/${sess.id}/complete`);
         localStorage.removeItem(key);
         pstat.textContent = ASSISTED ? 'Received for technical and rights review.' : 'Received. We\'ve emailed you a receipt.';

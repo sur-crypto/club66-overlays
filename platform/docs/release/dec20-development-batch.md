@@ -56,6 +56,7 @@ fix; all clean.
 | Round 11 re-score (after the review's fixes) | 76 | 66 |
 | Round 11 third review (after the re-score's fixes) | 75.5 | 64 |
 | Round 11 fourth review (after the third review's fixes) | 81 | 73.5 |
+| Round 12 review | 79 | 72 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -598,3 +599,16 @@ once; Programme's timeline blocks give times and full names on hover; Show night
 "(review)"); the poster's buttons one size. Kept: the Emergency page's fixed feedback area between buttons and note.
 Full audit, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll;
 worst layout shift on portal pages 0.012; browser checks 44 of 44 and 3 of 3. Portal tests: 150 pass.
+
+### Round 12 review (new reviewer): artist 79, staff 72
+
+Within the spread between reviewers (the fourth round-11 review gave 81 and 73.5). Five findings, each checked in the
+code and confirmed; fixed: Show night now reads aloud a change to what is going out (Stopped, safe slate, a silent
+input), not only who is next; the artist's On air chip refreshes while the page is open, and the withdraw note fits any
+time on air; the Graphics preview says when a phone is too narrow to draw the whole name instead of contradicting its
+caption; Continuity names each staged file by its set in the running order (the engine's id on hover), asks before
+removing a standby, puts its notes in the save bar and speaks plainly; Programme no longer says "Engine: nothing
+scheduled now" under an On air banner. Polish: an invited VJ is not asked a set length; the upload bar is a progress
+bar for screen readers; the On air tag carries a symbol; staff page titles end "CLUB66 staff"; space between Today's
+banner and the show line. Not done (structural): the page name as the h1 on the three show pages, a shorter Signups
+header, the show picker in Event Studio, inline status in Tracker, choosing an archived set from a list.

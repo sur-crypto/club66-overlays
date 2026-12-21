@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block wrapclass %}wide{% endblock %}
-{% block title %}Continuity · Event Studio · {{ ev.title }} · CLUB66{% endblock %}
+{% block title %}Continuity · Event Studio · {{ ev.title }} · CLUB66 staff{% endblock %}
 {% block head %}<style>
   .st { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin:18px 0 0; }
   .st-acts { flex:1 1 auto; justify-content:flex-end; } .row { display:flex; gap:8px; flex-wrap:wrap; }
@@ -19,35 +19,35 @@
 </div>
 <div class="pair">
 <section aria-label="The plan">
-<form class="card" method="post">
+<form class="card" method="post" action="/staff/events/{{ ev.slug }}/continuity" data-save="continuity notes">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision if policy else 0 }}">
 <h2>Station continuity</h2>
 <p class="small">Record opening, intermission, end, permitted continuity audio/visuals and failure response. These notes do not alter the engine configuration.</p>
 <label class="l" for="station-notes">Continuity instructions</label><textarea id="station-notes" name="station_notes" maxlength="1000" rows="5">{{ policy.station_notes if policy else '' }}</textarea>
-<button class="btn" name="action" value="notes">Save continuity notes</button>
+<button class="btn plain-save" name="action" value="notes">Save continuity notes</button>
 </form>
 <h2>Standby recordings</h2>
 {% for b in standby %}
 <div class="card">
 <h3 class="sb-h">{{ b.priority }} · {{ b.stage_name }}</h3>
-<p>{{ b.filename }} · {{ sources[b.source_id].label if b.source_id in sources else b.source_id }}{% if b.check_facts and b.check_facts.duration_s %} · {{ (b.check_facts.duration_s/60)|round(1) }} min{% endif %}</p>
-<p class="small">Upload approvals: {{ 'current' if b.eligible else 'REVOKED / superseded — do not use' }}. File source: {{ 'reported (identity and readiness unverified)' if b.source_id in sources else 'not reported' }}.</p>
+<p>{{ b.filename }} · {{ (src_names[b.source_id] ~ "'s set") if b.source_id in src_names else (sources[b.source_id].label if b.source_id in sources else b.source_id) }}{% if b.check_facts and b.check_facts.duration_s %} · {{ (b.check_facts.duration_s/60)|round(1) }} min{% endif %}</p>
+<p class="small">Upload approvals: {{ 'current' if b.eligible else 'approval withdrawn or replaced: do not use' }}. File source: {{ 'reported (identity and readiness unverified)' if b.source_id in sources else 'not reported' }}.</p>
 <p class="small">Destination scope: {{ b.destination_scope }} · Owner: {{ b.owner_email }}{% if b.restrictions %} · {{ b.restrictions }}{% endif %}</p>
-<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision }}"><input type="hidden" name="standby_id" value="{{ b.id }}"><button class="btn sm danger" name="action" value="remove">Remove from roster</button></form>
+<form method="post" action="/staff/events/{{ ev.slug }}/continuity"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision }}"><input type="hidden" name="standby_id" value="{{ b.id }}"><button class="btn sm danger" name="action" value="remove" onclick="return confirm('Remove {{ b.stage_name }} from the standby roster?')">Remove from roster</button></form>
 </div>
 {% else %}<p>No standby recordings planned.</p>{% endfor %}
 </section>
 <section aria-labelledby="add-h">
 <h2 id="add-h">Add or replace standby</h2>
 {% if assets and sources %}
-<form method="post" class="card">
+<form method="post" class="card" action="/staff/events/{{ ev.slug }}/continuity">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision if policy else 0 }}">
 <div class="field"><label class="l" for="c-up">Approved recording</label><select id="c-up" name="upload_id" required>{% for a in assets %}<option value="{{ a.id }}">{{ a.stage_name }} · {{ a.filename }}</option>{% endfor %}</select></div>
-<div class="field"><label class="l" for="c-src">Reported file source</label><select id="c-src" name="source_id" required>{% for k,v in sources.items() %}<option value="{{ k }}">{{ v.label }}</option>{% endfor %}</select></div>
+<div class="field"><label class="l" for="c-src">File staged in the engine</label><select id="c-src" name="source_id" required>{% for k,v in sources.items() %}<option value="{{ k }}" title="Engine: {{ v.label }} ({{ k }})">{{ (src_names[k] ~ "'s set in the running order") if k in src_names else ('A staged file not in the running order (' ~ v.label ~ ')') }}</option>{% endfor %}</select></div>
 <div class="field"><label class="l" for="c-pr">Priority</label><input id="c-pr" name="priority" type="number" min="1" max="99" required value="1"></div>
 <div class="field"><label class="l" for="c-ds">Cleared destinations</label><input id="c-ds" name="destination_scope" type="text" required maxlength="500"><div class="hint">Where this recording may be played, as its rights allow: for example "Twitch, Mixcloud".</div></div>
 <div class="field"><label class="l" for="c-rs">Use restrictions</label><textarea id="c-rs" name="restrictions" maxlength="500" rows="3"></textarea></div>
-<p class="small">Before manually taking the source, verify the exact staged file/checksum, actual sound and destination permissions. This link is not proof of readiness.</p>
+<p class="small">Before manually taking the source, check it is the right file, listen to it, and check where it may be played. This link is not proof of readiness.</p>
 {% if standby %}
 <div class="field"><label class="l" for="c-sb">Existing entry to replace</label><select id="c-sb" name="standby_id"><option value="">None — add a new entry</option>{% for b in standby %}<option value="{{ b.id }}">{{ b.priority }} · {{ b.stage_name }}</option>{% endfor %}</select></div>
 <p class="small">Replacement updates the selected roster entry in one revision, using the priority and recording above. It does not take, stage or change a source on air.</p>

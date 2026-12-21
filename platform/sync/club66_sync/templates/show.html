@@ -128,7 +128,7 @@
   // readers; a change of who is next is announced, nothing else.
   (function () {
     var ev = {{ ev.slug | tojson }}, part = document.getElementById('live-part'), upd = document.getElementById('sn-upd'),
-        say = document.getElementById('sn-say'), last = Date.now(), signedOut = false, staleEl = document.getElementById('sn-stale'), hoverK = null, sending = {}, msgs = {}, prev = {}, nextSaid = null;
+        say = document.getElementById('sn-say'), last = Date.now(), outSaid = null, signedOut = false, staleEl = document.getElementById('sn-stale'), hoverK = null, sending = {}, msgs = {}, prev = {}, nextSaid = null;
     var keyed = function (root) { var m = {}; root.querySelectorAll('[data-k]').forEach(function (n) { m[n.getAttribute('data-k')] = n; }); return m; };
     var outer = function (n) { var c = n.cloneNode(true); c.querySelectorAll('[data-k]').forEach(function (k) { k.replaceWith(document.createComment(k.getAttribute('data-k'))); }); return c.outerHTML; };
     var nextNames = function (root) { return Array.prototype.map.call(root.querySelectorAll('[data-next]'), function (n) { return n.textContent.replace(/\s*\(.*\)\s*$/, '').trim(); }).join(' · '); };
@@ -212,9 +212,16 @@
         var t = document.createElement('template'); t.innerHTML = await r.text();
         var fresh = document.createElement('div'); fresh.appendChild(t.content);
         apply(fresh, force); last = Date.now(); tick();
-        var nx = nextNames(part);
-        if (nextSaid !== null && nx !== nextSaid) say.textContent = nx;   // announce only a change of who is next
+        var nx = nextNames(part), said = [];
+        if (nextSaid !== null && nx !== nextSaid) said.push(nx);           // announce only a change of who is next
         nextSaid = nx;
+        // ...and a change to what is going out (round-12 review: Stopped, Safe slate or a silent input went unsaid here).
+        var oa = part.querySelector('[data-k="out"] .oair'), ot = oa ? oa.cloneNode(true) : null;
+        if (ot) ot.querySelectorAll('a').forEach(function (a) { a.remove(); });
+        ot = ot ? ot.textContent.replace(/\s+/g, ' ').trim() : '';
+        if (outSaid !== null && ot !== outSaid) said.unshift(ot);
+        outSaid = ot;
+        if (said.length) say.textContent = said.join('. ');
       } catch (e) {}
     }
     part.addEventListener('pointerover', function (e) { var n = e.target.closest('li[data-k], [data-k="auto"]'); hoverK = n ? n.getAttribute('data-k') : null; });

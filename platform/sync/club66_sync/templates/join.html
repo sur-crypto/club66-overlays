@@ -171,6 +171,7 @@
     {% if errors.visuals %}<div class="err" id="err-visuals">{{ errors.visuals }}</div>{% endif %}
   </div>
 
+  {% if not f.nominated %}{# an invited VJ's slot follows the musician who named them (round-12 review) #}
   <fieldset class="field" data-formats="live_av_set live_audio_set prerecorded_mix original_productions cleared_av_performance vj_live vj_recorded">
     <legend class="l">Set length, in minutes</legend>
     {% set curm = (f.requested_minutes or (p.requested_minutes if p else ev.default_set_minutes)) | string %}
@@ -181,6 +182,7 @@
     {% if errors.requested_minutes %}<div class="err" id="err-requested_minutes">{{ errors.requested_minutes }}</div>{% endif %}
     {% if p and p.event_id == ev.id and p.status == 'confirmed' %}<div class="hint">Confirmed at {{ p.requested_minutes }} minutes: a change goes to the team as a request.</div>{% endif %}
   </fieldset>
+  {% endif %}
 
 
 

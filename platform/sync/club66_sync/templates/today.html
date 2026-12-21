@@ -3,7 +3,8 @@
 {% block wrapclass %}wide{% endblock %}
 {% block head %}
 <style>
-  .nw { white-space:nowrap; }   /* "(review)" stays whole (round-11 fourth review) */
+  .nw { white-space:nowrap; }
+  .oair + .next, .oair + * .next { margin-top:16px; }   /* the show line clear of the banner (round-12 review) */   /* "(review)" stays whole (round-11 fourth review) */
   .next { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; margin:0 0 4px; color:var(--ink-2); }
   .next strong { font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); }
   .show { border:1px solid var(--line-2); background:var(--panel); padding:18px 20px 0; margin-top:36px; }

@@ -52,8 +52,8 @@
   <div class="me-head">
     <h2 class="me-title" id="t-{{ r.id }}">{{ r.title }}</h2>
     {% set lv = live_now.get(r.id) if live_now else none %}
-    {% if lv and lv.on_air %}<span class="status s-onair"><span class="dot"></span>On air</span>{# round-7 review: "Confirmed" while on air #}
-    {% else %}<span class="status s-{{ r.status }}"><span class="dot"></span>{{ labels[r.status] }}</span>{% endif %}
+    {% if lv and lv.on_air %}<span class="status s-onair"{% if lv is not none %} data-rid="{{ r.id }}" data-st="{{ r.status }}" data-label="{{ labels[r.status] }}"{% endif %}><span class="dot"></span>On air</span>{# round-7 review: "Confirmed" while on air #}
+    {% else %}<span class="status s-{{ r.status }}"{% if lv is not none %} data-rid="{{ r.id }}" data-st="{{ r.status }}" data-label="{{ labels[r.status] }}"{% endif %}><span class="dot"></span>{{ labels[r.status] }}</span>{% endif %}
   </div>
   {% set sl = slots.get(r.id) %}
   {% if r.status == 'confirmed' and sl %}
@@ -106,7 +106,7 @@
   {% set lv = live_now.get(r.id) if live_now else none %}
   {% if lv and (lv.on_air or lv.window == 'show') %}
   {# Not while the set is on (round-7 review: Withdraw sat beside "You're on air now"). #}
-  <p class="small me-out">During your set you can't withdraw here: to stop, stop streaming in OBS.</p>
+  <p class="small me-out">{{ "During your set" if lv.window == 'show' else "While you're on air" }} you can't withdraw here: to stop, stop streaming in OBS.</p>
   {% elif r.status != 'withdrawn' %}
   <form class="me-out" method="post" action="/me/registrations/{{ r.id }}/withdraw" onsubmit="return confirm('Withdraw from this show?');">
     <input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn danger-link" type="submit">Withdraw from this show</button>
@@ -116,4 +116,25 @@
 {% else %}
 <p>You haven't signed up for anything yet. <a href="/join">See the sessions open for signup</a>.</p>
 {% endfor %}
+<script>
+  // "On air" kept current while the page is open (round-12 review: drawn once, it could still say ON AIR after the
+  // artist stopped). Only shows with a live connection carry data-rid; the green room has the full status.
+  (function () {
+    var chips = document.querySelectorAll('.status[data-rid]'); if (!chips.length || !window.fetch) return;
+    async function upd() {
+      if (document.hidden) return;
+      for (var i = 0; i < chips.length; i++) {
+        var c = chips[i];
+        try {
+          var r = await fetch('/me/registrations/' + c.getAttribute('data-rid') + '/live/status', { cache: 'no-store' });
+          if (!r.ok || r.redirected) continue;
+          var on = !!(await r.json()).on_air;
+          c.className = 'status ' + (on ? 's-onair' : 's-' + c.getAttribute('data-st'));
+          c.lastChild.textContent = on ? 'On air' : c.getAttribute('data-label');
+        } catch (e) {}
+      }
+    }
+    setInterval(upd, 15000);
+  })();
+</script>
 {% endblock %}

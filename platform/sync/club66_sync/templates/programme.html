@@ -102,7 +102,7 @@
 <section>
   <h2>{{ name }}</h2>
   {% if timeline and timeline[lane] %}
-  <p class="small">Engine: {{ 'carrying ' ~ (timeline[lane].current.name or (timeline[lane].current.source | source_label)) if timeline[lane].current else 'nothing scheduled now' }}{% if timeline[lane].held %} · <b style="color:var(--amber)">held: {{ timeline[lane].held }}</b>{% endif %}</p>
+  <p class="small">{{ ('Engine: carrying ' ~ (timeline[lane].current.name or (timeline[lane].current.source | source_label))) if timeline[lane].current else 'Running order: nothing in this lane right now (what is going out is above)' }}{% if timeline[lane].held %} · <b style="color:var(--amber)">held: {{ timeline[lane].held }}</b>{% endif %}</p>
   {% endif %}
   {% if lane == 'music' and ro %}{% include "_running_order.html" %}
   {% elif slots | selectattr('lane','equalto',lane) | list %}

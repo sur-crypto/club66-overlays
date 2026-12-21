@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block wrapclass %}wide{% endblock %}
-{% block title %}{{ {'details': 'Details', 'artwork': 'Artwork', 'graphics': 'Graphics', 'signup': 'Signup', 'history': 'History'}[tab] }} · Event Studio · {{ ev.title }} · CLUB66{% endblock %}
+{% block title %}{{ {'details': 'Details', 'artwork': 'Artwork', 'graphics': 'Graphics', 'signup': 'Signup', 'history': 'History'}[tab] }} · Event Studio · {{ ev.title }} · CLUB66 staff{% endblock %}
 {% block head %}
 <style>
   .st { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin:18px 0 0; }
@@ -130,7 +130,7 @@
   <div class="frame" aria-label="Preview of the artist card over the programme" data-fill='{{ fillvals | tojson }}' data-accents='{{ accents | tojson }}'>
     <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l" id="pv-l">{{ pv.label }}</span><span class="ac-n">{{ sample_name }}</span><span class="ac-s" id="pv-s">{{ pv.sub }}</span></div>
   </div>
-  <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
+  <p class="small"><span id="pv-cut" hidden>This screen is too narrow to draw the whole name: on air it shrinks to fit the frame. </span>Long names shrink to fit, as the engine draws them. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
     <span class="js-only">The preview follows what you type; nothing reaches the screen until a revision is approved.</span>
     {% if not current %}No package chosen yet: until one is approved, the engine draws the CLUB66 default card (Club66 · {{ ev.series or 'Sessions' }} · club66.tv).{% endif %}</p>
   {% if ev.graphics_package_id %}
@@ -191,6 +191,7 @@
     var size = parseFloat(getComputedStyle(n).fontSize);
     while (n.scrollWidth > n.clientWidth && size > 7) { size -= 0.5; n.style.fontSize = size + 'px'; }   // legible on a phone (round-11 re-score: 4–5 px)
     n.title = n.textContent;     // what no longer fits here is shown in full on hover; on air it shrinks to fit
+    var cut = document.getElementById('pv-cut'); if (cut) cut.hidden = !(n.scrollWidth > n.clientWidth);   // said, not hidden (round-12 review)
   }
   document.querySelectorAll('.frame').forEach(function (f) {
     var n = f.querySelector('.ac-n'); if (!n) return;

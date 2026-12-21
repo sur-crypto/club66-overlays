@@ -245,7 +245,13 @@ def add_studio_routes(app, h) -> None:
                               "WHERE b.event_id=%s ORDER BY b.priority",(ev["id"],)).fetchall()
         tel=app.state.fresh_telemetry() or {}
         sources={k:v for k,v in tel.get("sources",{}).items() if k.startswith("file:") and v.get("audio")}
-        return h.render(request,"continuity.html",tab="continuity",ev=ev,policy=policy,assets=assets,standby=standby,sources=sources,online=bool(tel),msg=msg)
+        # Each staged file by the set it belongs to (round-12 review: the engine's own name, "Recorded · a", left the
+        # operator guessing which file it was when a set fails).
+        with h.db() as c:
+            src_names={r["source"]:r["name"] for r in c.execute(
+                "SELECT s.source, coalesce(g.stage_name, s.title) AS name FROM programme_slot s LEFT JOIN event_registration g ON g.id=s.registration_id "
+                "WHERE s.event_id=%s AND s.status='planned' AND s.source LIKE 'file:%%'",(ev["id"],)).fetchall()}
+        return h.render(request,"continuity.html",tab="continuity",ev=ev,policy=policy,assets=assets,standby=standby,sources=sources,src_names=src_names,online=bool(tel),msg=msg)
 
     @app.post("/staff/events/{slug}/continuity")
     def continuity_save(request: Request,slug: str,csrf: str=Form(""),action: str=Form("notes"),

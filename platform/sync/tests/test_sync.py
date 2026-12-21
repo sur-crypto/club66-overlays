@@ -3565,7 +3565,7 @@ def test_round_11_third_review_live_truth_and_records(lenv):
     st = s.get("/staff/show/state.json?event=2026-12-18").json()["artists"][rid]
     assert st["text"] == "On air · no picture or sound"
     row = s.get("/staff/show?event=2026-12-18").text.split(f'id="r-{rid}"')[1].split("</li>")[0]
-    assert '<span class="tag">On air' in row and 'class="st air warn"' in row                        # still marked on air (fourth review)
+    assert '<span class="tag"><span aria-hidden="true">● </span>On air' in row and 'class="st air warn"' in row   # on air, with a symbol
     li = s.get("/staff/show?event=2026-12-18").text.split(f'<li id="r-{rid}"')[1].split(">")[0]
     assert " air" in li
     rows(pg, "UPDATE event SET recordings_due = now() + interval '1 day' WHERE slug='2026-12-18' RETURNING 1")
@@ -3590,3 +3590,31 @@ def test_round_11_third_review_live_truth_and_records(lenv):
     pid = rows(pg, "SELECT id FROM graphics_package")[0]["id"]
     rows(pg, "INSERT INTO graphics_revision (package_id, revision, spec, created_by) VALUES (%s,1,'{}','x') RETURNING 1", pid)
     assert 'href="/staff/events/2026-12-18/graphics"' in s.get("/staff/today").text
+
+
+
+def test_round_12_review_said_as_it_is(lenv):
+    """Round-12 review: the artist's On air chip refreshes; Continuity names staged files by their set and asks before
+    removing; Programme does not say "nothing scheduled" as if nothing were on; an invited VJ is not asked a set length;
+    staff page titles are consistent."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    me = client.get("/me").text
+    assert f'data-rid="{rid}"' in me and "/live/status" in me                                     # the chip refreshes
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+             "(%s,'music',now() + interval '2 days',now() + interval '2 days 1 hour','file:a','Night Mix','t') RETURNING 1", ev["id"])
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+             "rights_status, rights_live, completed_at) VALUES (%s,'recording',1,'o/r','backup.wav','audio/wav',100,'received','approved','approved',true,now()) RETURNING 1", rid)
+    telemetry(client, {"sources": {"file:a": {"label": "Recorded · a", "audio": True}}, "on_air": {"video": "visual:auto", "audio": "safe", "stopped": False}})
+    cont = s.get("/staff/events/2026-12-18/continuity").text
+    assert "Night Mix&#39;s set in the running order" in cont or "Night Mix's set in the running order" in cont
+    assert 'data-save="continuity notes"' in cont and "REVOKED" not in cont
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert "nothing scheduled now" not in prog
+    vj = client.get(f"/join/2026-12-18?as=vj&n={rid}").text
+    assert "Set length, in minutes" not in vj                                                        # follows the musician
+    for path in ("/staff/partners", "/staff/audience", "/staff/resources", "/staff/emergency", "/staff/events/2026-12-18"):
+        assert "CLUB66 staff</title>" in s.get(path).text, path
