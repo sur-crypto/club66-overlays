@@ -220,7 +220,7 @@ def add_publishing_routes(app, h) -> None:
             return None
         return c.execute(
             "SELECT d.*, r.stage_name, r.email, r.genres, r.tracklist, r.live_archive_ok, r.live_publish_ok, "
-            "e.title AS event_title, e.slug, e.starts_at, "
+            "e.title AS event_title, e.slug, e.starts_at, (SELECT coalesce(max(s.ends_at), e.ends_at, e.starts_at + interval '4 hours') FROM programme_slot s WHERE s.registration_id = r.id AND s.status = 'planned') AS aired_at, "
             "u.object_name, u.filename, u.size_bytes, u.content_type, u.status AS upload_status, u.technical_status, "
             "u.rights_status, u.rights_publish, u.check_status, "
             "a.object_name AS art_object, a.filename AS art_filename, a.size_bytes AS art_size, a.content_type AS art_type "
@@ -230,6 +230,12 @@ def add_publishing_routes(app, h) -> None:
 
     def blockers(d) -> list[str]:
         out = []
+        # Round-5 review: a recorded set could be released days before the show; the artist agreed to publishing
+        # "after the show". Not before their set has aired, unless it is scheduled for after it.
+        aired = d.get("aired_at")
+        if aired and datetime.now(timezone.utc) < aired and not (d.get("publish_at") and d["publish_at"] >= aired):
+            out.append("The set has not aired yet: the artist agreed to publishing after the show. Schedule it for after "
+                       + aired.astimezone(PT).strftime("%a %-d %b, %-I:%M %p").replace(":00 ", " ") + " Pacific, or wait.")
         if d["source_kind"] == "upload":
             if d["upload_status"] != "received":
                 out.append("The recording has been replaced or is not complete: start from the current version.")
@@ -336,7 +342,8 @@ def add_publishing_routes(app, h) -> None:
         with h.db() as c:
             recs = c.execute(
                 "SELECT u.id, u.filename, u.version, u.technical_status, u.rights_status, u.rights_publish, r.stage_name, "
-                "e.title AS event_title, (SELECT d.id FROM delivery d WHERE d.upload_id = u.id AND d.status <> 'withdrawn' LIMIT 1) AS delivery_id "
+                "e.title AS event_title, (SELECT d.id FROM delivery d WHERE d.upload_id = u.id AND d.status <> 'withdrawn' LIMIT 1) AS delivery_id, "
+                "(SELECT coalesce(max(s.ends_at), e.ends_at, e.starts_at + interval '4 hours') FROM programme_slot s WHERE s.registration_id = r.id AND s.status = 'planned') AS aired_at "
                 "FROM upload u JOIN event_registration r ON r.id = u.registration_id JOIN event e ON e.id = r.event_id "
                 "WHERE u.kind = 'recording' AND u.status = 'received' AND r.status = 'confirmed' "
                 "AND u.technical_status <> 'rejected' AND u.rights_status <> 'rejected' "
@@ -353,6 +360,7 @@ def add_publishing_routes(app, h) -> None:
         # rejected files and artists not confirmed are not listed.
         ok = lambda u: u["technical_status"] == "approved" and u["rights_status"] == "approved" and u["rights_publish"]
         return h.render(request, "publishing.html", ready=[u for u in recs if ok(u)], waiting=[u for u in recs if not ok(u)],
+                        now=datetime.now(timezone.utc),
                         live=live, deliveries=deliveries, automated=mc.automated, account=mc.account)
 
     @app.post("/staff/publishing/new")
@@ -383,11 +391,15 @@ def add_publishing_routes(app, h) -> None:
             when = reg["starts_at"].astimezone(PT).strftime("%B %Y")          # Pacific with daylight time, not a fixed -8
             did = c.execute(
                 "INSERT INTO delivery (registration_id, destination, source_kind, upload_id, archive_object, artwork_upload_id, "
-                "title, description, tags, sections, created_by) VALUES (%s,'mixcloud',%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+                "title, description, tags, sections, created_by, publish_at) VALUES (%s,'mixcloud',%s,%s,%s,%s,%s,%s,%s,%s,%s, "
+                # a draft made before the set airs is scheduled for just after it
+                "(SELECT CASE WHEN x.t > now() THEN x.t END FROM (SELECT coalesce(max(s.ends_at), e.ends_at, e.starts_at + interval '4 hours') AS t "
+                " FROM event_registration r JOIN event e ON e.id = r.event_id LEFT JOIN programme_slot s ON s.registration_id = r.id "
+                " AND s.status = 'planned' WHERE r.id = %s GROUP BY e.ends_at, e.starts_at) x)) RETURNING id",
                 (rid, "upload" if upload_id else "archive", upload_id or None, archive_object or None, art["id"] if art else None,
                  f"{reg['stage_name']} · CLUB66 {reg['event_title']}"[:100],
                  f"{reg['stage_name']} for CLUB66 {reg['event_title']}, {when}. club66.tv",
-                 Jsonb([g for g in (reg["genres"] or [])][:MAX_TAGS]), Jsonb(reg["tracklist"] or []), v["email"])).fetchone()["id"]
+                 Jsonb([g for g in (reg["genres"] or [])][:MAX_TAGS]), Jsonb(reg["tracklist"] or []), v["email"], rid)).fetchone()["id"]
             log_entry(c, did, "draft created", v["email"])
         return _redirect(f"/staff/deliveries/{did}")
 

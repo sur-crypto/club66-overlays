@@ -197,7 +197,10 @@ def fmt_pt(dt: datetime | None) -> str:
     return d.strftime("%A %-d %B %Y, %-I:%M %p ") + ("PST" if d.dst() == timedelta(0) else "PDT")
 
 
-def next_step(r, sb: dict) -> dict:
+LIVE_REG_FORMATS = {"live_av_set", "live_audio_set", "vj_live"}
+
+
+def next_step(r, sb: dict, ls: dict | None = None) -> dict:
     """The one thing an artist should do next for this show, worked out from their state (artist UX review, 20 Dec:
     the page listed nine equal rows and never said). text, and the main button (href, label) when there is one."""
     from .live import LIVE_FORMATS
@@ -229,6 +232,14 @@ def next_step(r, sb: dict) -> dict:
     if r["format"] in LIVE_FORMATS:
         if not r.get("ingest_input"):
             return {"text": "We'll send your connection details before the show. Nothing to do yet."}
+        ls = ls or {}                     # what the engine says now (round-5 review: the page said "connect when it
+        if ls.get("on_air"):              # opens" while the artist was on air)
+            return {"text": "You're on air now.", "href": f"{own}/live", "label": "Open the green room"}
+        if ls.get("connected"):
+            return {"text": "You're connected: we receive you. Your cues appear in the green room.", "href": f"{own}/live",
+                    "label": "Open the green room"}
+        if ls.get("window") == "show":
+            return {"text": "Your connection is open: start streaming from OBS now.", "href": f"{own}/live", "label": "Open the green room"}
         if r.get("soundcheck") != "passed":
             now = datetime.now(timezone.utc)
             if r.get("test_until") and r["test_until"] > now:
@@ -363,6 +374,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.filters["pt_time"] = lambda d: d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") if d else ""
     env.globals["days_between"] = days_between
     env.globals["archive_programme_days"] = archive_programme_days
+    env.globals["google_signin"] = bool(google_client_id and google_client_secret)   # Sign in with Google is configured
     env.filters["source_label"] = source_label
     env.filters["day_short"] = lambda d: d.astimezone(PT).strftime("%a %-d %b") if d else ""   # "Thu 10 Dec", for tight rows
     # A stored ISO timestamp (event history) as staff read dates: "Sun 20 Dec 2026, 9:41 AM" Pacific.
@@ -564,6 +576,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         nom = request.query_params.get("n", "")
         form = {"role": "visual", "nominated": nom} if request.query_params.get("as") == "vj" and UUID_RE.fullmatch(nom or "") else \
             ({"role": "visual"} if request.query_params.get("as") == "vj" else {})
+        if v and v["kind"] == "artist" and not prefill:
+            form = {**form, "email": v["email"]}       # signed in (e.g. with Google): their proven address
         if prefill and prefill["event_id"] != ev["id"] and prefill["format"] not in offered_formats(ev):
             prefill = {**prefill, "format": None}       # that format is not offered this time
         return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS,
@@ -741,6 +755,41 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                    ("Confirm my email", f"{base_url}/verify/{tok}"), reg_id)
         return render(request, "check_email.html", ev=ev, email=form["email"])
 
+    def confirm_signup(c, reg) -> None:
+        """A signup's email is proven (the emailed link, or Google): make or find the artist, mark the signup confirmed,
+        send the receipt and tell staff. Used by /verify and by Sign in with Google (round-5 review: the two differed)."""
+        artist = c.execute("SELECT id FROM artist WHERE lower(email) = lower(%s)", (reg["email"],)).fetchone()
+        if artist is None:
+            links = {"social": reg["social_link"]} if reg["social_link"] else {}
+            artist = c.execute("INSERT INTO artist (display_name, email, location, timezone, links, stage) "
+                               "VALUES (%s, %s, %s, %s, %s, 'interested') RETURNING id",
+                               (reg["stage_name"], reg["email"], reg["city"], reg["timezone"],
+                                Jsonb(links))).fetchone()
+        c.execute("UPDATE event_registration SET artist_id = %s, verified_at = coalesce(verified_at, now()), "
+                  "status = CASE WHEN status = 'pending_verification' THEN 'registered' ELSE status END, updated_at = now() "
+                  "WHERE id = %s", (artist["id"], reg["id"]))
+        notify(c, f"receipt:{reg['id']}", "receipt", reg["email"], f"You're signed up for {reg['title']}",
+               f"You're signed up for {reg['title']}",
+               [f"{reg['title']}: {fmt_pt(reg['starts_at'])}.",
+                f"We have you down as {reg['stage_name']}, {FORMATS[reg['format']].lower()}, about {reg['requested_minutes']} minutes.",
+                ("Your slot is already coordinated by CLUB66 staff." if reg["status"] == "confirmed" else
+                 "This is not a booking yet. We'll email you when your slot is confirmed, with the time and what to prepare."),
+                "You can change your details or withdraw at any time from your page."],
+               ("Your CLUB66 page", f"{base_url}/login"), reg["id"])
+        for s in sorted(staff):
+            notify(c, f"staff-new:{reg['id']}:{s}", "staff_new", s, f"New signup: {reg['stage_name']}",
+                   f"New signup for {reg['title']}",
+                   [f"{reg['stage_name']} ({reg['email']}), {reg['city'] or 'city not given'}.",
+                    f"{FORMATS[reg['format']]}, {reg['requested_minutes']} minutes.",
+                    (f"Guest VJ. Reel: {reg['reel_link'] or 'not given'}; tools: {reg['visual_tools'] or 'not given'}."
+                     + (" Nominated by a musician on this show." if reg["nominated_by"] else "")
+                     if reg["format"] in VJ_FORMATS else
+                     f"Visuals: {VISUALS[reg['visuals']]}"
+                     + (f" ({reg['vj_name'] or 'name not given'}{', ' + reg['vj_email'] if reg['vj_email'] else ''};"
+                        " nomination only, not approved)" if reg['visuals'] == 'own_vj' else "") + "."),
+                    f"Availability: {reg['availability'] or 'not given'}."],
+                   ("Review signups", f"{base_url}/staff"), reg["id"])
+
     @app.post("/verify/{tok}/again")
     def verify_again(request: Request, tok: str, csrf: str = Form("")):
         """A new confirmation link for the signup an expired one was for: at most one an hour, to the same address."""
@@ -787,37 +836,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             if not reg or not reg["email"] or reg["email"].lower() != t["email"].lower():
                 return render(request, "message.html", 400, title="Link expired",
                               lines=["This link no longer matches the registration's email."], action=("/login", "Sign in"))
-            artist = c.execute("SELECT id FROM artist WHERE lower(email) = lower(%s)", (reg["email"],)).fetchone()
-            if artist is None:
-                links = {"social": reg["social_link"]} if reg["social_link"] else {}
-                artist = c.execute("INSERT INTO artist (display_name, email, location, timezone, links, stage) "
-                                   "VALUES (%s, %s, %s, %s, %s, 'interested') RETURNING id",
-                                   (reg["stage_name"], reg["email"], reg["city"], reg["timezone"],
-                                    Jsonb(links))).fetchone()
-            c.execute("UPDATE event_registration SET artist_id = %s, verified_at = coalesce(verified_at, now()), "
-                      "status = CASE WHEN status = 'pending_verification' THEN 'registered' ELSE status END, updated_at = now() "
-                      "WHERE id = %s", (artist["id"], reg["id"]))
-            notify(c, f"receipt:{reg['id']}", "receipt", reg["email"], f"You're signed up for {reg['title']}",
-                   f"You're signed up for {reg['title']}",
-                   [f"{reg['title']}: {fmt_pt(reg['starts_at'])}.",
-                    f"We have you down as {reg['stage_name']}, {FORMATS[reg['format']].lower()}, about {reg['requested_minutes']} minutes.",
-                    ("Your slot is already coordinated by CLUB66 staff." if reg["status"] == "confirmed" else
-                     "This is not a booking yet. We'll email you when your slot is confirmed, with the time and what to prepare."),
-                    "You can change your details or withdraw at any time from your page."],
-                   ("Your CLUB66 page", f"{base_url}/login"), reg["id"])
-            for s in sorted(staff):
-                notify(c, f"staff-new:{reg['id']}:{s}", "staff_new", s, f"New signup: {reg['stage_name']}",
-                       f"New signup for {reg['title']}",
-                       [f"{reg['stage_name']} ({reg['email']}), {reg['city'] or 'city not given'}.",
-                        f"{FORMATS[reg['format']]}, {reg['requested_minutes']} minutes.",
-                        (f"Guest VJ. Reel: {reg['reel_link'] or 'not given'}; tools: {reg['visual_tools'] or 'not given'}."
-                         + (" Nominated by a musician on this show." if reg["nominated_by"] else "")
-                         if reg["format"] in VJ_FORMATS else
-                         f"Visuals: {VISUALS[reg['visuals']]}"
-                         + (f" ({reg['vj_name'] or 'name not given'}{', ' + reg['vj_email'] if reg['vj_email'] else ''};"
-                            " nomination only, not approved)" if reg['visuals'] == 'own_vj' else "") + "."),
-                        f"Availability: {reg['availability'] or 'not given'}."],
-                       ("Review signups", f"{base_url}/staff"), reg["id"])
+            confirm_signup(c, reg)
             resp = render(request, "verified.html", reg=reg, formats=FORMATS)
             start_session(resp, c, "artist", reg["email"])
         return resp
@@ -825,8 +844,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     # ------------------------------------------------------------------ artist sign-in and page
     @app.get("/login")
     def login_form(request: Request, staff_login: bool = False, to: str = ""):
-        return render(request, "login.html", staff_login=staff_login, to_me=to == "me",
-                      google_signin=bool(google_client_id and google_client_secret))
+        return render(request, "login.html", staff_login=staff_login, to_me=to == "me")
 
     @app.post("/login")
     def login_send(request: Request, csrf: str = Form(""), email: str = Form(""), staff_login: str = Form("")):
@@ -928,7 +946,17 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                             "AND p.status = 'planned' AND p.starts_at < %s AND p.ends_at > %s ORDER BY p.starts_at",
                             (s_["event_id"], s_["ends_at"], s_["starts_at"])).fetchall()
         now = datetime.now(timezone.utc)
-        nexts = {r["id"]: next_step(r, subs[r["id"]]) for r in regs}
+        live_now = {}
+        if hasattr(app.state, "live_status"):
+            for r in regs:
+                if r["format"] in LIVE_REG_FORMATS and r["ingest_input"]:
+                    s_ = slots.get(r["id"])
+                    try:
+                        live_now[r["id"]] = app.state.live_status({**r, "prog_start": s_["starts_at"] if s_ else None,
+                                                                   "prog_end": s_["ends_at"] if s_ else None})
+                    except Exception:      # the page still works without the engine's view
+                        live_now[r["id"]] = None
+        nexts = {r["id"]: next_step(r, subs[r["id"]], live_now.get(r["id"])) for r in regs}
         checks = {r["id"]: checklist(r, subs[r["id"]], now) for r in regs}
         return render(request, "me.html", regs=regs, formats=FORMATS, updated=updated, email=v["email"], subs=subs, pubs=pubs,
                       submit_statuses=SUBMIT_STATUSES, nexts=nexts, checks=checks, slots=slots, with_whom=with_whom)
@@ -1320,6 +1348,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     mixcloud = Mixcloud(mixcloud_token, mixcloud_account, mixcloud_pro, mixcloud_api, mixcloud_max_per_artist)
     from .google_signin import add_google_routes
     add_google_routes(app, SimpleNamespace(db=db, render=render, base_url=base_url, staff=staff, start_session=start_session,
+                                           confirm_signup=confirm_signup,
                                            secure_cookies=secure_cookies, client_id=google_client_id,
                                            client_secret=google_client_secret, **(google_hooks or {})))
     add_publishing_routes(app, SimpleNamespace(

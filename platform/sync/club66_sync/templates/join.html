@@ -46,6 +46,10 @@
 {% elif p %}
 <div class="notice" role="status">Filled in from your last signup ({{ p.stage_name }}). Check it still fits this session, then send.</div>
 {% elif not viewer %}
+{% if google_signin %}{# Google fills in and confirms the email: no link to wait for (round-5 review). #}
+<p class="gstart"><a class="btn gbtn" href="/auth/google?next=/join/{{ ev.slug }}">{% include "_google_mark.svg" %}<span>Continue with Google</span></a>
+  <span class="small">fills in and confirms your email, so there is no link to wait for. Or type it below.</span></p>
+{% endif %}
 <p class="small">Already signed up? <a href="/login">Sign in</a> to see or change your details instead of filling this in again.</p>
 {% endif %}
 <form method="post" action="/join/{{ ev.slug }}#problems" novalidate data-validate>

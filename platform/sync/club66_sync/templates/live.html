@@ -16,6 +16,12 @@
   .cue { border:1px solid var(--ink); padding:18px; margin:0 0 18px; display:flex; gap:14px; align-items:center; justify-content:space-between; }
   .cue.air { border-color:var(--red); background:rgba(229,72,77,.12); }
   .cue-text { font-size:18px; letter-spacing:.04em; }
+  .onair { display:flex; align-items:center; gap:12px; padding:14px 18px; margin:0 0 18px; border:1px solid var(--red); background:rgba(229,72,77,.14); }
+  .onair b { font-weight:500; letter-spacing:.12em; text-transform:uppercase; color:var(--ink); font-size:18px; } .onair span:last-child { color:var(--ink-2); font-size:14px; }
+  .onair .dot { width:12px; height:12px; border-radius:50%; background:var(--red); flex:none; }
+  details.setup > summary { cursor:pointer; list-style:none; } details.setup > summary::-webkit-details-marker { display:none; }
+  details.setup > summary h2 { display:inline; } details.setup > summary::before { content:"+ "; font-family:var(--font-mono); color:var(--ink-2); }
+  details.setup[open] > summary::before { content:"\2013 "; }
   .copy { display:flex; gap:8px; } .copy input { font-family:monospace; font-size:12px; }
   .obs { list-style:decimal; padding:16px 18px 16px 40px; display:grid; gap:12px; font-size:14px; color:var(--text-dim); }
   .obs b { color:var(--text-main); font-weight:400; } .obs .copy { margin-top:8px; } .obs li::marker { color:var(--text-date); font-family:var(--font-mono); }
@@ -46,6 +52,8 @@
 {# Cues are read aloud and shown in the tab's title, so an artist busy in OBS sees "Standby" (round-3 review: cues were
    silent). No sound: musicians often capture desktop audio in OBS, and a tone would go out on air. #}
 <p class="vh" id="cue-say" role="alert"></p>
+{# On air whether or not anyone sent a cue (round-5 review: only row 6 of the status table said so). #}
+<div id="onair" class="onair"{% if not live.on_air %} hidden{% endif %}><span class="dot" aria-hidden="true"></span><b>On air</b><span>you are being broadcast now</span></div>
 
 {# Before the window opens the page leads with when it opens and what to do; the status panel, all "waiting", comes
    back the moment the window opens or they connect (re-score 4, 20 Dec). #}
@@ -98,7 +106,8 @@
 {% elif not server %}
   <div class="notice">Your connection details will appear here shortly.</div>
 {% else %}
-<h2>Get set up</h2>
+{# Folded away once they are connected: then the status above is what matters (round-5 review). #}
+<details class="setup"{% if not live.connected %} open{% endif %}><summary><h2>Get set up</h2>{% if live.connected %}<span class="small"> · you're connected; the settings are here</span>{% endif %}</summary>
 {# Steps in the order you do them, instead of a list of settings (Director's phone round, 20 Dec). #}
 <ol class="obs card">
   <li><b>Settings → Stream:</b> Service <b>Custom</b>, Stream Key left empty. OBS 28 or newer.</li>
@@ -110,6 +119,7 @@
   <li id="test-h"><b>Run your connection test,</b> then Start Streaming in OBS. On the night, stream from two hours before your {{ 'first slot' if vj else 'set' }}.
     <div class="test">{{ test_controls() }}</div></li>
 </ol>
+</details>
 {% endif %}
 {% set rec_answer = ('keep and publish' if reg.live_publish_ok else ("keep, don't publish" if reg.live_archive_ok else "don't keep")) if reg.live_permissions_at else 'not answered' %}
 <details class="opt after"{{ ' open' if request_saved }}>
@@ -153,6 +163,7 @@
   };
   let last = '';
   const baseTitle = document.title;
+  let wasAir = {{ 'true' if live.on_air else 'false' }};
   async function poll() {
     let s; try { s = await (await fetch(`/me/registrations/${RID}/live/status`, { cache: 'no-store' })).json(); } catch (e) { return; }
     show(s);
@@ -190,8 +201,11 @@
         if ('vibrate' in navigator) navigator.vibrate(200);
       }
       last = s.cue.at;
-      document.title = '● ' + s.cue.text + ' · ' + baseTitle;
-    } else { cue.hidden = true; document.title = baseTitle; }
+    } else { cue.hidden = true; }
+    $('onair').hidden = !s.on_air;
+    if (s.on_air && !wasAir && !s.cue) $('cue-say').textContent = "You're on air.";   // read aloud when it starts
+    wasAir = !!s.on_air;
+    document.title = (s.cue ? '● ' + s.cue.text + ' · ' : s.on_air ? '● ON AIR · ' : '') + baseTitle;
   }
   show({{ live | tojson }});        // first paint already shows real status: nothing jumps when the first poll lands
   setInterval(poll, 1500);

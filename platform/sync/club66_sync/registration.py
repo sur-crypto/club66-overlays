@@ -48,7 +48,8 @@ def add_registration_routes(app, h) -> None:
             allowed = [f for f in (e["registration_formats"] or list(h.formats)) if f in h.formats]
             offered[e["id"]] = {"Music": [SHORT[f] for f in allowed if not f.startswith("vj_")],
                                 "Visuals": [SHORT[f] for f in allowed if f.startswith("vj_")]}
-        return h.render(request, "join_list.html", evs=evs, offered=offered, mine=mine, sent=request.query_params.get("sent"))
+        return h.render(request, "join_list.html", evs=evs, offered=offered, mine=mine, sent=request.query_params.get("sent"),
+                        signed_in=request.query_params.get("signed_in") == "1")
 
     # ------------------------------------------------------------------ future invitations (own consent, own list)
     def token(iid, purpose):

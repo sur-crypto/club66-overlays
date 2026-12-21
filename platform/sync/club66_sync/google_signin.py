@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import secrets
 import urllib.parse
 import urllib.request
@@ -86,7 +87,7 @@ def add_google_routes(app, h) -> None:
                         action=("/login?staff_login=true" if staff else "/login", "Back to sign in"))
 
     @app.get("/auth/google")
-    def google_start(request: Request, staff: int = 0):
+    def google_start(request: Request, staff: int = 0, next: str = ""):
         state, nonce, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(48)
         challenge = _b64(hashlib.sha256(verifier.encode()).digest())
         q = urllib.parse.urlencode({"client_id": h.client_id, "redirect_uri": redirect_uri, "response_type": "code",
@@ -95,17 +96,18 @@ def add_google_routes(app, h) -> None:
                                     "prompt": "select_account"})
         resp = RedirectResponse(f"{AUTH}?{q}", status_code=303)
         # Lax: the cookie comes back on Google's top-level redirect to us, and on nothing cross-site that posts.
-        resp.set_cookie(COOKIE, ".".join((state, nonce, verifier, "staff" if staff else "artist")), max_age=TTL_S,
+        back = next if re.fullmatch(r"/join/[a-z0-9-]{1,80}", next or "") else ""   # only back to a signup form
+        resp.set_cookie(COOKIE, "|".join((state, nonce, verifier, "staff" if staff else "artist", back)), max_age=TTL_S,
                         httponly=True, samesite="lax", secure=h.secure_cookies, path="/auth/google")
         return resp
 
     @app.get("/auth/google/callback")
     def google_callback(request: Request, state: str = "", code: str = "", error: str = ""):
-        parts = (request.cookies.get(COOKIE) or "").split(".")
-        staff = len(parts) == 4 and parts[3] == "staff"
+        parts = (request.cookies.get(COOKIE) or "").split("|")
+        staff = len(parts) == 5 and parts[3] == "staff"
         if error:
             return refused(request, staff, "Google sign-in was cancelled. You can try again, or use an email link.")
-        if len(parts) != 4 or not state or not code or not secrets.compare_digest(parts[0], state):
+        if len(parts) != 5 or not state or not code or not secrets.compare_digest(parts[0], state):
             return refused(request, staff, "That sign-in attempt has expired. Please start again.")
         try:
             tokens = exchange(h.client_id, h.client_secret, code, parts[2], redirect_uri)
@@ -123,13 +125,15 @@ def add_google_routes(app, h) -> None:
                 c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
                           (email, f"staff:{email}", "signed in with Google"))
             else:
+                # Google has proven the address: confirm any signup still waiting for its email link (round-5 review:
+                # Google sign-in left them unconfirmed), sign in, and go back to the signup form if that is where they
+                # came from; an address with no signup goes to the sessions open for signup.
+                for reg in c.execute("SELECT r.*, e.title, e.starts_at, e.slug FROM event_registration r JOIN event e ON e.id = r.event_id "
+                                     "WHERE lower(r.email) = %s AND r.verified_at IS NULL AND r.status NOT IN ('withdrawn', 'declined')",
+                                     (email,)).fetchall():
+                    h.confirm_signup(c, reg)
                 known = c.execute("SELECT 1 FROM event_registration WHERE lower(email) = %s LIMIT 1", (email,)).fetchone()
-                if not known:
-                    return h.render(request, "message.html", 404, title="No signup with that address",
-                                    lines=[f"No CLUB66 signup uses {email}.",
-                                           "Sign in with the address you signed up with, or sign up for a session."],
-                                    action=("/join", "See sessions open for signup"), links=[("/login", "Sign in with an email link")])
-                resp = RedirectResponse("/me", status_code=303)
+                resp = RedirectResponse(parts[4] or ("/me" if known else "/join?signed_in=1"), status_code=303)
                 h.start_session(resp, c, "artist", email)
         resp.delete_cookie(COOKIE, path="/auth/google")
         return resp

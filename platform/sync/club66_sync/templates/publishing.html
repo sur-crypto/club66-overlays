@@ -9,6 +9,7 @@
   td.name { color:var(--ink); }
   .pubst { font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; }
   .pub-published { color:var(--green); } .pub-needs_operator, .pub-failed { color:var(--amber); } .pub-withdrawn { color:var(--ink-3); }
+  .later { color:var(--amber); }
 </style>
 {% endblock %}
 {% block body %}
@@ -22,11 +23,11 @@
   <thead><tr><th>Artist</th><th>File</th><th></th></tr></thead>
   <tbody>
   {% for u in ready %}
-  <tr><td class="name">{{ u.stage_name }}<div class="small">{{ u.event_title }}</div></td>
+  <tr><td class="name">{{ u.stage_name }}<div class="small">{{ u.event_title }}{% if u.aired_at and u.aired_at > now %} · <span class="later">publishable after the show, from {{ u.aired_at | day_short }} {{ u.aired_at | pt_time }}</span>{% endif %}</div></td>
     <td>{{ u.filename }} <span class="small">v{{ u.version }}</span></td>
     <td>{% if u.delivery_id %}<a class="btn sm ghost" href="/staff/deliveries/{{ u.delivery_id }}">Open</a>
         {% else %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm" type="submit">Prepare</button></form>{% endif %}</td></tr>
+        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm" type="submit">{{ 'Schedule' if u.aired_at and u.aired_at > now else 'Prepare' }}</button></form>{% endif %}</td></tr>
   {% else %}<tr><td colspan="3">Nothing ready: a recording is ready once its sound and rights are approved and the artist allows publishing.</td></tr>{% endfor %}
   </tbody>
 </table>

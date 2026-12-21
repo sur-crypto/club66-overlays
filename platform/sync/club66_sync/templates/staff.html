@@ -245,7 +245,7 @@
           {{ placing(r, 'book') }}
           {{ emailing(r) }}
           <div class="decide" style="margin-top:14px">
-            <button class="btn" name="action" value="confirm" type="submit">{{ 'Confirm slot' if r.staff_coordinated and not r.verified_at else 'Confirm ' ~ r.stage_name }}</button>
+            <button class="btn primary" name="action" value="confirm" type="submit">{{ 'Confirm slot' if r.staff_coordinated and not r.verified_at else 'Confirm ' ~ r.stage_name }}</button>
             {% if r.status != 'waitlist' %}<button class="btn sm ghost" name="action" value="waitlist" type="submit" formnovalidate>Waitlist</button>{% endif %}
             <button class="btn sm danger" name="action" value="decline" type="submit" formnovalidate>Decline</button>
           </div>
@@ -336,7 +336,7 @@
 
     <p class="row"><a class="btn sm ghost" href="/staff/registrations/{{ r.id }}/edit">Edit artist details</a>
     {% if r.status in ('registered','confirmed','waitlist') %}
-    <a class="btn sm" href="/staff/registrations/{{ r.id }}/submit">Upload files / edit tracklist</a>
+    <a class="btn sm ghost" href="/staff/registrations/{{ r.id }}/submit">Upload files / edit tracklist</a>
     {% endif %}</p>
     {% set files = subs.get(r.id, []) %}
     {% if files %}
@@ -420,10 +420,11 @@
 
 <script>
   document.querySelectorAll('select.autosub').forEach(function (s) { s.addEventListener('change', function () { c66Save(s.form, s); }); });
-  // j / k move through the list, Enter opens (never while typing).
+  // j / k move through the list, Enter opens: only while focus is in the list (WCAG 2.1.4, round-5 review).
   document.addEventListener('keydown', function (e) {
     var t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key !== 'j' && e.key !== 'k') return;
+    if (!(t && t.closest && t.closest('.list'))) return;
     var links = [].slice.call(document.querySelectorAll('.list a')); if (!links.length) return;
     var i = links.indexOf(document.activeElement); if (i < 0) i = links.findIndex(function (a) { return a.getAttribute('aria-current'); });
     i = Math.max(0, Math.min(links.length - 1, i + (e.key === 'j' ? 1 : -1))); links[i].focus(); e.preventDefault();

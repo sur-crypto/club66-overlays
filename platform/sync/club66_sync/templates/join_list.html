@@ -20,6 +20,7 @@
 </style>
 {% endblock %}
 {% block body %}
+{% if signed_in and viewer and viewer.kind == 'artist' %}<div class="notice" role="status">You're signed in as {{ viewer.email }}, with no signup yet. Choose a session: your email is filled in and already confirmed.</div>{% endif %}
 <span class="label">CLUB66 · music and moving image</span>
 <h1>Play on CLUB66</h1>
 <p>CLUB66 is an online station for music and moving image. These are the sessions open for signup now.

@@ -951,6 +951,7 @@ def test_automated_upload_once_with_sections_tags_and_retries(penv):
     client = make()
     rid, uid = approved_recording(client, outbox, pg)
     rows(pg, "UPDATE event_registration SET genres = '{house,disco}' RETURNING 1")
+    rows(pg, "UPDATE event SET starts_at = now() - interval '1 day' WHERE slug = '2026-12-18' RETURNING 1")   # it has aired
     s = staff_of(client, outbox)
     did = prepare(s, uid)
     tok = csrf(s, f"/staff/deliveries/{did}")
@@ -974,6 +975,7 @@ def test_refusals_go_to_the_operator(penv):
     make, outbox, pg, fake = penv
     client = make()
     rid, uid = approved_recording(client, outbox, pg)
+    rows(pg, "UPDATE event SET starts_at = now() - interval '1 day' WHERE slug = '2026-12-18' RETURNING 1")   # it has aired
     s = staff_of(client, outbox)
     did = prepare(s, uid)
     fake.fail_next = [400]
@@ -3048,8 +3050,8 @@ def _google_app(pg, outbox, claims_for):
     return TestClient(app), seen
 
 
-def _google_round(client, seen, staff=False):
-    r = client.get("/auth/google" + ("?staff=1" if staff else ""), follow_redirects=False)
+def _google_round(client, seen, staff=False, next=""):
+    r = client.get("/auth/google" + ("?staff=1" if staff else "") + (("?next=" + next) if next else ""), follow_redirects=False)
     q = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)
     assert q["code_challenge_method"] == ["S256"] and q["scope"] == ["openid email"]
     seen["nonce"] = q["nonce"][0]
@@ -3069,8 +3071,23 @@ def test_google_sign_in_for_artists_and_staff(env):
     assert r.status_code == 303 and r.headers["location"] == "/me"
     assert hashlib.sha256(seen["verifier"].encode()).digest()                       # PKCE verifier went to Google
     assert "TWO YEARS" in g.get("/me").text                                           # her signup, by verified email
+    # An address with no signup is signed in and sent to the sessions; from a signup form, back to it, filled in.
     who.update(email="stranger@example.com")
-    assert "No signup with that address" in _google_round(TestClient(g.app), seen).text
+    new = TestClient(g.app)
+    assert _google_round(new, seen).headers["location"] == "/join?signed_in=1"
+    assert "with no signup yet" in new.get("/join?signed_in=1").text
+    assert _google_round(new, seen, next="/join/2026-12-18").headers["location"] == "/join/2026-12-18"
+    assert 'value="stranger@example.com"' in new.get("/join/2026-12-18").text
+    signup(new, email="stranger@example.com", name="Stranger")                          # no email link needed
+    assert rows(pg, "SELECT status FROM event_registration WHERE email = 'stranger@example.com'")[0]["status"] == "registered"
+    assert not mails(outbox, "stranger@example.com", "Confirm")
+    assert _google_round(TestClient(g.app), seen, next="https://evil.test/").headers["location"] == "/me"   # never elsewhere
+    # A signup still waiting for its email link is confirmed by Google, as the link would: staff are told.
+    signup(TestClient(g.app), email="late@example.com", name="Late")
+    who.update(email="late@example.com")
+    _google_round(TestClient(g.app), seen)
+    assert rows(pg, "SELECT status FROM event_registration WHERE email = 'late@example.com'")[0]["status"] == "registered"
+    assert mails(outbox, STAFF, "New signup: Late")
     who.update(email="kerri@example.com", email_verified=False)
     assert "could not confirm an email" in _google_round(TestClient(g.app), seen).text
     who.update(email=STAFF, email_verified=True)
@@ -3099,3 +3116,21 @@ def test_google_token_checks_are_strict():
     assert verified_email(tok(iss="https://evil.test"), "cid", "n", pub) is None      # not Google
     assert verified_email(tok(exp=int(time.time()) - 10), "cid", "n", pub) is None    # expired
     assert verified_email(tok(nonce="m"), "cid", "n", pub) is None                    # another attempt's token
+
+
+def test_a_set_is_not_published_before_it_airs(penv):
+    """Round-5 review: a recorded set could be released days before the show; the artist agreed to "after the show"."""
+    make, outbox, pg, fake = penv
+    client = make()
+    rid, uid = approved_recording(client, outbox, pg)
+    rows(pg, "UPDATE event SET starts_at = now() + interval '2 days' WHERE slug = '2026-12-18' RETURNING 1")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", rid)
+    s = staff_of(client, outbox)
+    assert "publishable after the show" in s.get("/staff/publishing").text
+    did = prepare(s, uid)
+    d = rows(pg, "SELECT publish_at, (SELECT starts_at FROM event WHERE slug='2026-12-18') AS show FROM delivery WHERE id = %s", did)[0]
+    assert d["publish_at"] and d["publish_at"] > d["show"]                       # the draft waits for the show
+    rows(pg, "UPDATE delivery SET publish_at = NULL WHERE id = %s RETURNING 1", did)
+    s.post(f"/staff/deliveries/{did}", data={"csrf": csrf(s, f"/staff/deliveries/{did}"), "action": "release"})
+    assert rows(pg, "SELECT status FROM delivery WHERE id = %s", did)[0]["status"] == "draft"   # refused before it airs
+    assert "has not aired yet" in s.get(f"/staff/deliveries/{did}").text
