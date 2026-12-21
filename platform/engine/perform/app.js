@@ -1,13 +1,13 @@
 const $=id=>document.getElementById(id);
 const model=controller(assets.presets,assets.patches), canvas=$('screen');
 const note=s=>{$('note').textContent=s};
-const labels={syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+const labels={loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
 let pointer=null, stamp=0, sampleTime=0, clock=0, media=null, mediaURL='', generation=0;
-const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM','CIRCUIT','TUNNEL','LIQUID','SPIRAL'];
-const display={FOLD:'SIGNAL',GREEN:'GREEN CRT',MONITOR:'CRT',PRISM:'KALEIDO'};
+const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM','CIRCUIT','TUNNEL','LIQUID','SPIRAL','RECEIVER'];
+const display={RECEIVER:'BENT TV',FOLD:'SIGNAL',GREEN:'GREEN CRT',MONITOR:'CRT',PRISM:'KALEIDO'};
 let fxTime=0;
 let auto=false, beats=0, hit=false;
 function rotate(enabled){
@@ -42,12 +42,13 @@ hold.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!mode
 hold.onkeyup=hold.onblur=hold.onpointercancel=hold.onpointerup=hold.onlostpointercapture=()=>punch(false);
 const base=document.createElement('canvas'),ctx=base.getContext('2d',{alpha:false});
 const card=new Image(),back=new Image(),front=new Image();
-media=card;model.select('CIRCUIT');
+media=card;model.select('RECEIVER');
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
 function clearTrail(){historyValid=false;dirty=true}
 function cancelGesture(){pointer=null;model.release();if(hit)punch(false)}
 function refresh(){
   const v=model.current(),[x,y]=model.xy;
+  $('tube').hidden=v.name!=='RECEIVER';
   for(const name of looks) pressed(name.toLowerCase(),name===v.name);
   shapes.forEach((id,i)=>pressed(id,v.shape===i));
   pressed('bypass',model.bypass);
@@ -68,7 +69,7 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k))]){
   box.className='mix';
   box.innerHTML='<label for="'+k+'">'+(labels[k]||k).toUpperCase()+'<output id="'+k+'Out"></output></label>'+
     '<input id="'+k+'" type="range" min="'+min+'" max="'+max+'">';
-  $(macroKeys.includes(k)?'macros':Object.hasOwn(dspRanges,k)?'circuitParams':ranges[k]?'expert':'mixers').append(box);
+  $(macroKeys.includes(k)?'macros':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':ranges[k]?'expert':'mixers').append(box);
   $(k).oninput=ev=>{
     if(k!=='wet'&&k!=='speed')rotate(false);
     if(k==='feedback'&&+ev.target.value===0)clearTrail();
@@ -144,13 +145,19 @@ function initGL(){
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);
   const uniforms={};
-  for(const k of [...controls,'size','look','frameStep','dropout','clock','shape','tex','history'])uniforms[k]=g.getUniformLocation(p,k);
+  for(const k of [...controls,'size','look','frameStep','dropout','clock','shape','tex','history','decoded'])uniforms[k]=g.getUniformLocation(p,k);
   const u=uniforms;
-  for(let i=0;i<2;i++){
+  for(let i=0;i<3;i++){
     g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,g.createTexture());
     for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
     for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
   }
+  const scan=receiver(), field=document.createElement('canvas');
+  field.width=512;field.height=288;
+  const pixels=field.getContext('2d',{alpha:false,willReadFrequently:true});
+  g.uniform1i(u.decoded,2);
+  g.activeTexture(g.TEXTURE0+2);
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,512,288,0,g.RGBA,g.UNSIGNED_BYTE,null);
   g.uniform1i(u.tex,0);g.uniform1i(u.history,1);
   g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);
   function resize(){
@@ -170,6 +177,12 @@ function initGL(){
     const valid=historyValid&&!clean&&dt>0&&dt<=.125;
     const step=clamp(dt*30,.5,3.75);
     fxTime+=dt*v.speed/50;
+    if(v.name==='RECEIVER'&&!clean){
+      pixels.drawImage(base,0,0,512,288);
+      const data=scan(pixels.getImageData(0,0,512,288).data,v,fxTime);
+      g.activeTexture(g.TEXTURE0+2);
+      g.texSubImage2D(g.TEXTURE_2D,0,0,0,512,288,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(data.buffer));
+    }
     g.uniform1f(u.clock,fxTime);
     g.uniform1f(u.dropout,clean?0:Math.max(0,1-(clock-lossAt)/.44));
     g.uniform1f(u.frameStep,step);
@@ -217,7 +230,7 @@ function swap(next,url,name){
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
 $('play').onclick=()=>setRun(!run);
-$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 06')};
+$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 07')};
 $('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';

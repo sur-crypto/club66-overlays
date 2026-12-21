@@ -26,3 +26,8 @@ PATCHES = {
     "LIQUID": dict(feedback=93, zoom=12, spin=-17, flow=82, tint=-30, density=0),
     "SPIRAL": dict(feedback=96, zoom=-46, spin=65, tint=43, density=0),
 }
+
+PRESETS['RECEIVER'] = Controls(58, 96, 12, 55, 22, 19, 100)
+PATCHES['RECEIVER'] = dict(amount=70, freq=48, resonance=79, clipLevel=44,
+                           glass=64, bands=39, waves=100, react=68, loopGain=38, loopDelay=32,
+                           density=27, curvature=14)

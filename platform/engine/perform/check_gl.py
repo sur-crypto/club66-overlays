@@ -70,12 +70,14 @@ def patch(name, step, valid, edits=None):
             v=(.986*v)**step if valid else 0
         gl.glUniform1f(at(key),F(v))
 
-ids=ints(0,0)
-gl.glGenTextures(2,ids)
-for w,h in [(768,432),(1920,1080)]:
+gl.glUniform1i(at('decoded'),2)
+gl.glUniform1f(at('glass'),F(.64))
+ids=ints(0,0,0)
+gl.glGenTextures(3,ids)
+for w,h in ([(768,432)] if '--receiver' in sys.argv else [(768,432),(1920,1080)]):
     frame=np.array(Image.fromarray(scene(skyline(),2)).resize((w,h)).convert('RGBA'))
     raw=np.ascontiguousarray(frame[::-1])
-    for j in range(2):
+    for j in [0,2,1]:
         gl.glActiveTexture(0x84C0+j)
         gl.glBindTexture(3553,ids[j])
         for key,value in [(0x2801,9729),(0x2800,9729),(0x2802,33071),(0x2803,33071)]:
@@ -91,7 +93,7 @@ for w,h in [(768,432),(1920,1080)]:
         for k,v in zip('drive chroma bend syncAmt decay noiseAmt wet'.split(),values):
             gl.glUniform1f(at(k),F(.01*v))
         timings=[]
-        for i in range(24):
+        for i in range(6 if '--receiver' in sys.argv else 24):
             patch(label,1,i>0)
             start=perf_counter()
             gl.glUniform1f(at('clock'),F(i/30))
@@ -111,7 +113,7 @@ for w,h in [(768,432),(1920,1080)]:
     assert len(distinct)==1+len(PRESETS)
 
 # Optional motion check. RGB output is private review material, never a network sink.
-if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perform'):
+if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perform','--receiver'):
     from tools.analog_demo import cue, Pad
     w,h=768,432
     gl.glViewport(0,0,w,h)
@@ -127,11 +129,14 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perf
     with (Path(sys.argv[1])/'motion.rgb').open('xb') as stream:
         signal = sys.argv[2]=='--signal'
         target=np.array(ident())
-        perform = sys.argv[2]=='--perform'
+        receiver = sys.argv[2]=='--receiver'
+        perform = receiver or sys.argv[2]=='--perform'
         if perform:
             import json
             srcframes=np.memmap(Path(sys.argv[1])/'source.rgb',dtype=np.uint8,mode='r',shape=(366,h,w,3))
-            trace=json.loads((Path(sys.argv[1])/'sequence.json').read_text())
+            if receiver:
+                fields=np.memmap(Path(sys.argv[1])/'decoded.rgba',dtype=np.uint8,mode='r',shape=(366,288,512,4))
+            else: trace=json.loads((Path(sys.argv[1])/'sequence.json').read_text())
         groove = perform or signal or sys.argv[2]=='--groove'
         for i in range(366 if groove else 16*24):
             t=i/24
@@ -147,13 +152,22 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perf
                 if perform:
                     name=['FOLD','TUNNEL','GREEN','CIRCUIT'][min(3,int(beat/8))]
                     clean=beat<2 or beat>=30
+                if receiver:
+                    name='RECEIVER'
+                    clean=i<12 or 137<=i<149 or 252<=i<264 or i>=354
                 values=PRESETS[name]
                 depth=(.12 if beat<24 else .40) if signal else .36
                 if not perform: values=replace(values,bend=values.bend+(100-values.bend)*depth*math.exp(-5*(beat%1)))
                 gl.glUniform1i(at('shape'),2 if name=='PRISM' else 0)
             raw[:,:,:3]=target[::-1] if signal and t<9.53 else scene(bg,t)[::-1]
             edits={}
-            if perform:
+            if receiver:
+                raw[:,:,:3]=srcframes[i][::-1]
+                decoded=np.ascontiguousarray(fields[i,::-1])
+                gl.glActiveTexture(0x84C2)
+                gl.glTexImage2D(3553,0,6408,512,288,0,6408,5121,P(decoded.ctypes.data))
+                gl.glUniform1f(at('curvature'),F(.14))
+            elif perform:
                 step=trace[i]
                 gl.glUniform1f(at('dropout'),F(step['cut']))
                 pic=srcframes[step['frame']]

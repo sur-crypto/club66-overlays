@@ -1,5 +1,6 @@
 """Build a private single-file instrument from the lab and its existing motion fixture."""
 import base64
+import os
 import io
 import json
 from pathlib import Path
@@ -24,6 +25,11 @@ def clips():
     paths = {'titleClip':'band/two-years-band-black.mp4',
              'gridClip':'visuals/clips/c66-lattice.mp4',
              'spinClip':'visuals/clips/c66-spiral.mp4'}
+    # Optional, local-only demo inputs. No network fetches.
+    if os.environ.get('ANALOG_SAMPLES'):
+        folder=Path(os.environ['ANALOG_SAMPLES']).resolve()
+        for key,filename in [('filmClip','friday.mp4'),('flowerClip','flower.mp4')]:
+            paths[key]=folder/filename
     return {key:'data:video/mp4;base64,'+base64.b64encode((root/path).read_bytes()).decode()
             for key,path in paths.items() if (root/path).is_file()}
 
@@ -43,7 +49,7 @@ def build():
               'clips':clips(),'patches':PATCHES,'presets':{name:list(vars(c).values()) for name,c in PRESETS.items()},
               'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text()}
     template=(ROOT/'index.in.html').read_text()
-    for part in ['sampler','deck','mapping']:
+    for part in ['sampler','deck','mapping','receiver']:
         template=template.replace('/*'+part.upper()+'*/',(ROOT/(part+'.js')).read_text())
     return template.replace('/*ASSETS*/',json.dumps(assets)).replace(
         '/*CONTROL*/',(ROOT/'controls.js').read_text()).replace('/*APP*/',(ROOT/'app.js').read_text()).replace(

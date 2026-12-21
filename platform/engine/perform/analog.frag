@@ -1,9 +1,10 @@
-// CLUB66 Analog 06. See README.md for provenance and limitations.
+// CLUB66 Analog 07. See README.md for provenance and limitations.
 #ifdef GL_ES
 precision highp float;
 #endif
 varying vec2 v_texcoord;
-uniform sampler2D tex, history;
+uniform sampler2D tex, history, decoded;
+uniform float glass;
 uniform vec2 size;
 uniform float clock, drive, chroma, bend, syncAmt, decay, noiseAmt, wet;
 uniform float hue, sat, bri, con, segments, curvature, density;
@@ -101,12 +102,27 @@ vec3 returnPath(vec2 uv,vec3 incoming) {
     vec3 echo=clamp(last,0.,1.);
     return mix(incoming,echo,feedback*(1.-.64*keep));
 }
+// Camera-like optical integration of the decoded scan, in source-pixel units.
+vec3 photographed(vec2 p){
+    vec2 dx=vec2(1./512.,0.)*(.55+glass*1.8);
+    vec2 dy=vec2(0.,1./288.)*(.48+glass);
+    vec3 center=texture2D(decoded,p).rgb;
+    vec3 lo=texture2D(decoded,p-dx).rgb,hi=texture2D(decoded,p+dx).rgb;
+    vec3 spot=.28*center+.2*(lo+hi)+.16*(texture2D(decoded,p-dy).rgb+texture2D(decoded,p+dy).rgb);
+    vec3 halo=.25*(texture2D(decoded,p+dx*3.).rgb+texture2D(decoded,p-dx*3.).rgb+
+      texture2D(decoded,p+dy*3.).rgb+texture2D(decoded,p-dy*3.).rgb);
+    vec3 misalign=vec3(hi.r-center.r,0.,lo.b-center.b);
+    vec3 beam=spot+.19*glass*misalign+.17*glass*max(halo-.3,0.);
+    float band=.96+.04*sin(10.*p.y-clock*3.5);
+    beam*=band*mix(vec3(1.),mask(gl_FragCoord.xy),density*.45);
+    return beam*(1.05-.38*dot(p-.5,p-.5))+.018;
+}
 void main() {
     vec2 raw=v_texcoord;
     vec3 src=signalAt(raw);
     if (wet<=0.) { gl_FragColor=vec4(src,1.); return; }
     vec2 p=geometry(raw);
-    if(look==0) p=warp(p);
+    if(look==0||look==12) p=warp(p);
     float y=1.-p.y;
     float wave=sin(16.7*y+clock*1.25+syncAmt*3.*sin(32.*y-clock));
     float ripple=sin(104.*y-2.3*clock+wave*2.);
@@ -126,6 +142,8 @@ void main() {
         vec3 soft=(signalAt(q-2.*dx)+2.*signalAt(q-dx)+3.*signalAt(q)+2.*signalAt(q+dx)+signalAt(q+2.*dx))/9.;
         float grey=dot(soft,Y);
         c=vec3(.8*l+.2*grey)+(soft-grey)*2.*chroma;
+    } else if(look==12){
+        c=photographed(warp(geometry(raw)));
     } else if(look>=8) {
         c=mix(vec3(l),c,2.*chroma);
     } else if(look==6 || look==7) {
@@ -199,8 +217,8 @@ void main() {
         vec3 ink=vec3(mix(.07+.9*pink,.36,g),.06+.91*g+.13*(1.-pink),(1.-.23*pink)*(1.-.96*g));
         c=mix(c,ink*min(1.06,l*2.14)+max(l-.88,0.)*.44,chroma);
     }
-    if(amount>0.)c=circuit(p,c);
-    c=grade((c-.333)*(1.+drive*.52)+.333);
+    if(amount>0.&&look!=12)c=circuit(p,c);
+    if(look==12)c=grade(c);else c=grade((c-.333)*(1.+drive*.52)+.333);
     c*=1.-density*mod(floor(gl_FragCoord.y),2.)*(look==0?.20:.11);
     c+=noiseAmt*.28*(grain(gl_FragCoord.xy+mod(floor(clock*24.),128.))-.5);
     vec3 filtered=mix(clamp(c,0.,1.),texture2D(history,raw).rgb,decay);

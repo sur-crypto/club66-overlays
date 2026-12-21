@@ -10,7 +10,7 @@ const data=JSON.parse(js.split('const assets=')[1].split(';\n')[0]);
 function mock(navigator){
   const elements={},events={},uniform={},raf=[],videos=[];
   const gl=new Proxy({
-    TEXTURE0:1, getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
+    TEXTURE0:1, getImageData:()=>({data:new Uint8Array(512*288*4)}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
     uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,
     drawArrays(){gl.count=(gl.count||0)+1},count:0
   },{get:(o,k)=>k in o?o[k]:()=>{}});
@@ -73,7 +73,7 @@ test('scene snapshots never capture offsets or override bypass',()=>{
 const settle=()=>new Promise(r=>setImmediate(r));
 test('embedded controls and render loop preserve view state and bypass',async()=>{
   const {el,frame,state,ev,uniform,gl}=mock();await settle();
-  frame(1);assert.equal(gl.count,1);assert.equal(uniform.look,8);
+  frame(1);assert.equal(gl.count,1);assert.equal(uniform.look,12);
   el.play.click();frame(100);frame(140);assert(uniform.decay>0);
   el.acid.click();frame(180);assert.equal(uniform.look,2);assert.equal(uniform.decay,0);
   const v=state();
@@ -267,4 +267,32 @@ test('MIDI opt-in, learn, note-off filtering, channel match, unmap and disconnec
   el.binding.value='bypass';el.learn.click();send(144,60,80);send(144,60,0);send(128,60,127);
   assert(!read('model.bypass'));send(144,60,85);assert(read('model.bypass'));
   await el.midi.onclick();assert.equal(port.onmidimessage,null);
+});
+test('BENT TV persists Pro signal controls, dry bypass and version 2 upgrade',async()=>{
+  const {el,frame,uniform,state}=mock();await settle();frame(100);
+  assert.equal(state().name,'RECEIVER');assert.equal(uniform.look,12);assert.equal(uniform.decoded,2);
+  el.edit.click();el.loopGain.oninput({target:{value:93}});
+  el.glass.oninput({target:{value:34}});el.storeA.click();el.green.click();
+  assert.equal(el.tube.hidden,true);el.perform.click();el.recallA.click();
+  assert.equal(state().loopGain,93);el.bypass.click();frame(140);assert.equal(uniform.wet,0);
+  el.bypass.click();frame(180);assert.equal(uniform.glass,.34);
+  const m=controller(data.presets,data.patches);m.select('FOLD');m.store('A');
+  const bank=JSON.parse(m.serialize());bank.version=2;
+  for(const k of ['glass','bands','react','waves','loopGain','loopDelay'])delete bank.slots.A[k];
+  m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().glass,64);
+});
+test('scanline feedback travels downstream and resets independently on every row',()=>{
+  const w=128, input=new Uint8Array(w*2*4),scan=require('./receiver').receiver(w,2);
+  const m=controller(data.presets,data.patches);m.select('RECEIVER');
+  const v={...m.current(),waves:0,bend:0,syncAmt:0,noiseAmt:0,loopGain:85};
+  const dry=scan(input,v,0).slice();
+  input.fill(255,4*52,4*55);
+  const hit=scan(input,v,0).slice();
+  assert.deepEqual(hit.slice(0,40*4),dry.slice(0,40*4));
+  assert.deepEqual(hit.slice(w*4),dry.slice(w*4));
+  assert.notDeepEqual(hit.slice(60*4,w*4),dry.slice(60*4,w*4));
+  for(const change of [{loopGain:0},{loopDelay:100},{clipLevel:100},{freq:80},{resonance:2},{waves:80}]){
+    assert.notDeepEqual(scan(input,{...v,...change},0),hit);
+  }
+  assert.deepEqual(scan(input,v,0),hit);
 });
