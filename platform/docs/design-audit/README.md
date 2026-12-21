@@ -111,3 +111,7 @@ browser checks 23 of 23.
 After the round-6 review's fixes: one full run, published whole, live states as before. 70 captures; axe 0; targets 0;
 focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.011;
 browser checks 23 of 23.
+
+After the round-7 review's fixes: one full run, published whole, live states as before. 70 captures; axe 0; targets 0;
+focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.011;
+browser checks 24 of 24 (new: a pressed Show night row is not replaced again; the press is on an artist not on air).

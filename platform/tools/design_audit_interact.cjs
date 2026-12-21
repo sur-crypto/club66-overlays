@@ -85,7 +85,7 @@ async function afterCaptures() {
   const before = (await pass.textContent()).trim();
   await pass.focus();
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => document.querySelector(`li[data-name="${WHO}"] .rowmsg`), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction((who) => document.querySelector(`li[data-name="${who}"] .rowmsg`), WHO, { timeout: 8000 }).catch(() => {});
   const after = await page.evaluate((who) => {
     const r = document.querySelector(`li[data-name="${who}"]`);
     const a = document.activeElement;
@@ -98,7 +98,13 @@ async function afterCaptures() {
   check('the press is announced', after.say.startsWith(WHO + ':'), after.say);
   check('the row shows the new state', after.toggle !== before, `${before} → ${after.toggle}`);
   check('keyboard focus stays in the row', after.focusInRow, after.focusText);
-  await row.screenshot({ path: path.join(out, 'shots', 'show-row-pressed-1280.jpg'), type: 'jpeg', quality: 80 });
+  // After the press the row must settle: no refresh may keep replacing it.
+  await page.evaluate((who) => { const r = document.querySelector(`li[data-name="${who}"]`); if (r) r.__settled = 1; }, WHO);
+  await page.waitForTimeout(6500);
+  check('the pressed row is not replaced again', await page.evaluate((who) => { const r = document.querySelector(`li[data-name="${who}"]`); return !!(r && r.__settled); }, WHO));
+  const box = await row.boundingBox().catch(() => null);
+  if (box) await page.screenshot({ path: path.join(out, 'shots', 'show-row-pressed-1280.jpg'), type: 'jpeg', quality: 80,
+                                   clip: { x: box.x, y: Math.max(0, box.y), width: box.width, height: box.height } }).catch(() => {});
   await page.keyboard.press('Enter');                                      // undo: leave the fixture as it was
   await page.waitForFunction(([b, who]) => document.querySelector(`li[data-name="${who}"] button[value^="soundcheck:"]`).textContent.trim() === b, [before, WHO], { timeout: 8000 }).catch(() => {});
   check('a second press undoes it', (await row.locator('button[value^="soundcheck:"]').textContent()).trim() === before);

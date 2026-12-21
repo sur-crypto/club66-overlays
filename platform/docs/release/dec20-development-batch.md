@@ -48,6 +48,7 @@ fix; all clean.
 | Round 3 review | 74.5 | 64 |
 | Round 5 review (live states captured) | 73.5 | 65.5 |
 | Round 6 review | 71.5 | 67 |
+| Round 7 review | 74.5 | 65 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -327,3 +328,23 @@ Still open (design decisions): one "On air now" element on Programme and Emergen
 while on air; Publishing's archived sets from a list of cut sets instead of a typed path; one running-order editor for
 both lanes; Show night's cue row as one segmented control with the next cue filled; recorded rows' state on Show night;
 one show switcher; one disclosure style; Withdraw while on air; the polish list in the review.
+
+## Round 7 review and what it found
+
+A new reviewer scored **artist 74.5, staff 65** (scores now move about two points either way between reviewers; every
+measurement held). Fixed in 5fc897e:
+
+| Found | Fixed |
+|---|---|
+| Replacing a recording silently withdrew the artist's archive and publish permission (the boxes came up empty) | They carry over from the current file and say so; the rights declaration about the new file is still asked |
+| Decline or Waitlist on a confirmed artist pulled their slot in one press, even on air | One confirmation naming the slot; refused while the artist is on air |
+| A decision dropped staff out of their queue | Back to the same queue on its next signup, or "This queue is clear" |
+| Artists could not cancel an upload of up to 4 GB | They can |
+| Withdraw beside "You're on air now"; the badge said Confirmed | During the set: how to stop instead of Withdraw; the badge says On air |
+| Show night: Undo soundcheck on an artist on air; state ran into the details on a phone | Not offered on air; state on its own line |
+| Team let a Director be ticked who then could not approve partner campaigns | Team says those need a director named in the server's settings |
+
+### Round 7: the Director's approval before release
+
+1. **Decline, Waitlist and Back to review on a confirmed artist need one confirmation**, and are refused while the
+   artist is on air.

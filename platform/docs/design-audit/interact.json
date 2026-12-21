@@ -27,17 +27,22 @@
  {
   "name": "the press is announced",
   "ok": true,
-  "detail": "Kerri Chandler: Saved"
+  "detail": "Aïsha Devi: Saved"
  },
  {
   "name": "the row shows the new state",
   "ok": true,
-  "detail": "Undo soundcheck → Pass soundcheck by hand"
+  "detail": "Pass soundcheck by hand → Undo soundcheck"
  },
  {
   "name": "keyboard focus stays in the row",
   "ok": true,
-  "detail": "BUTTON Pass soundcheck by hand"
+  "detail": "BUTTON Undo soundcheck"
+ },
+ {
+  "name": "the pressed row is not replaced again",
+  "ok": true,
+  "detail": ""
  },
  {
   "name": "a second press undoes it",
