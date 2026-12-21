@@ -107,3 +107,7 @@ portal pages 0.01 (Master Control on a phone 0.097 with a live input on air: the
 After the round-5 review's fixes: one full run, published whole, live states as before. 70 captures; axe 0; targets 0;
 focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.011;
 browser checks 23 of 23.
+
+After the round-6 review's fixes: one full run, published whole, live states as before. 70 captures; axe 0; targets 0;
+focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.011;
+browser checks 23 of 23.

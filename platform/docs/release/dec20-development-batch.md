@@ -47,6 +47,7 @@ fix; all clean.
 | Re-score after the round-2 fixes | 70.5 | 57.5 |
 | Round 3 review | 74.5 | 64 |
 | Round 5 review (live states captured) | 73.5 | 65.5 |
+| Round 6 review | 71.5 | 67 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -307,3 +308,22 @@ score so far; no regressions; every measurement clean). Fixed in 610aa9d:
 
 1. **Publishing waits for the set to air** (a release before then must be scheduled for after it).
 2. **Google sign-in starts a session for any proven address** and confirms that address's waiting signups.
+
+## Round 6 review and what it found
+
+A new reviewer scored **artist 71.5, staff 67** (staff the highest so far). The artist score fell because two of
+round 5's Google changes were incomplete; both are fixed in cda8205:
+
+| Found | Fixed |
+|---|---|
+| A signup made after signing in with Google was only marked registered: no artist record, no receipt, staff not told, and the page said "Your details are saved" (returning signed-in artists too) | The same confirmation as the email link; "You're signed up" |
+| A VJ using Google on a musician's nomination link lost the nomination | The return keeps the nomination; only that form is accepted |
+| The signup form promised a link after Google | It says the address is already confirmed |
+| Today said "on air" in green with no name, while Show night said "not their slot" | Today names who and their input, flagged outside the running order |
+| Show night's tally was one small line; an artist on air was still "next" | A full-width tally bar; on air is not "next" |
+| Two bare "Your time" lines in the VJ green room | Each own-time line says what it is |
+
+Still open (design decisions): one "On air now" element on Programme and Emergency and the signup detail's next step
+while on air; Publishing's archived sets from a list of cut sets instead of a typed path; one running-order editor for
+both lanes; Show night's cue row as one segmented control with the next cue filled; recorded rows' state on Show night;
+one show switcher; one disclosure style; Withdraw while on air; the polish list in the review.
