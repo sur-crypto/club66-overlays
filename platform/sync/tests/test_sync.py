@@ -1665,7 +1665,7 @@ def test_archive_permissions_page_is_readable(lenv):
     slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
     s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": slot})
     page = s.get("/staff/archive").text
-    assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not yet: counts as No" in page and "Artists can change their answer any time" in page
+    assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not answered, so not kept" in page and "Artists can change their answer any time" in page
     assert "/staff/archive?event=2026-12-18" in s.get("/staff").text
 
 
@@ -2614,7 +2614,7 @@ def test_artist_home_shows_where_they_are(lenv):
     check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
     page = check()
     assert "start a test in your green room" in page and "Connection details" not in page and ">Slot<" not in page   # only real steps
-    assert 'class="optional"' in page and "recording: your choice" in page                                    # optional, not a to-do
+    assert 'class="optional"' in page and "recording: not answered, so not kept" in page                                    # optional, not a to-do
     assert f'href="/me/registrations/{rid}/live"' in page                                                    # each row goes where it is done
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert "test open until" in check() and "open now" in client.get("/me").text

@@ -287,7 +287,7 @@ def checklist(r, sb: dict, now: datetime) -> list[tuple]:
             out.append(("done", "After the show", "keep and publish" if r.get("live_publish_ok") else
                         "keep, don't publish" if r.get("live_archive_ok") else "don't keep", "live"))
         else:
-            out.append(("optional", "After the show", "recording: your choice, any time", "live"))
+            out.append(("optional", "After the show", "recording: not answered, so not kept (your choice, any time)", "live"))
     return out
 
 

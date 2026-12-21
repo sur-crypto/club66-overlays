@@ -127,8 +127,8 @@
 <div class="evhead">
   <div><h1>{{ ev.title }}</h1>
     <p class="small">{{ ev.starts_at | pt }} · signup closes {{ ev.reply_by | day_pt }}</p></div>
-  {% set pick_path = "/staff" %}{% include "_show_picker.html" %}
 </div>
+{% set pick_path = "/staff" %}{% include "_show_picker.html" %}
 <p class="evacts links"><a href="/staff/add-artist?event={{ ev.slug }}"><strong>+ Add artist</strong></a><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a><a href="/staff/export.csv?event={{ ev.slug }}" download>Signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
 
 {# One running-order editor, on Programme (Director, 20 Dec, after the round-3 review: Signups and Programme edited it

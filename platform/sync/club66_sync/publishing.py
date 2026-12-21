@@ -73,7 +73,7 @@ def permission(r) -> dict:
         return {"keep": bool(r["up_archive"]), "publish": bool(r["up_publish"] and r["up_archive"]), "answered": r["up_at"],
                 "how": "with their upload"}
     return {"keep": bool(r["live_archive_ok"]), "publish": bool(r["live_publish_ok"] and r["live_archive_ok"]),
-            "answered": r["live_permissions_at"], "how": "in their green room" if r["live_permissions_at"] else "not yet: counts as No"}
+            "answered": r["live_permissions_at"], "how": "in their green room" if r["live_permissions_at"] else "not answered, so not kept"}
 
 
 def secs(at: str | None) -> int | None:

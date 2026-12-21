@@ -41,6 +41,8 @@
 {% set labels = {'pending_verification': 'Email not confirmed', 'registered': 'Signed up, awaiting confirmation',
                  'confirmed': 'Confirmed', 'waitlist': 'On the waiting list', 'declined': 'Not this time',
                  'withdrawn': 'Withdrawn'} %}
+{% set active = regs | selectattr('status', 'in', ['registered', 'confirmed', 'waitlist']) | list %}
+{% if active | length == 1 %}{% set reg, tab = active[0], 'me' %}{% include "_artist_tabs.html" %}{% endif %}
 {% for r in regs %}
 {% set n = nexts[r.id] %}{% set sb = subs.get(r.id, {}) %}
 {% set live_ok = r.format in live_formats and r.status == 'confirmed' %}

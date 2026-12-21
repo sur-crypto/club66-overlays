@@ -16,7 +16,7 @@
   .cue { border:1px solid var(--ink); padding:18px; margin:0 0 18px; display:flex; gap:14px; align-items:center; justify-content:space-between; }
   .cue.air { border-color:var(--red); background:rgba(229,72,77,.12); }
   .cue-text { font-size:18px; letter-spacing:.04em; }
-  .onair { display:flex; align-items:center; gap:12px; padding:14px 18px; margin:0 0 18px; border:1px solid var(--red); background:rgba(229,72,77,.14); }
+  .onair { display:flex; align-items:center; gap:12px; padding:14px 18px; margin:20px 0 18px; border:1px solid var(--red); background:rgba(229,72,77,.14); }
   .onair b { font-weight:500; letter-spacing:.12em; text-transform:uppercase; color:var(--ink); font-size:18px; } .onair span:last-child { color:var(--ink-2); font-size:14px; }
   .onair .dot { width:12px; height:12px; border-radius:50%; background:var(--red); flex:none; }
   details.setup > summary { cursor:pointer; list-style:none; } details.setup > summary::-webkit-details-marker { display:none; }
@@ -73,7 +73,7 @@
   <div class="mcap small" id="mcap"{% if not live.level_db %} hidden{% endif %}>Your level. Peaks between {{ sound_floor | int }} and {{ sound_ceil | int }} dB pass the soundcheck: keep them out of the red.</div>{% endif %}
   <div class="row"><span class="label">Link</span><span class="v" id="link">—</span></div>
   <div class="row"><span class="label">{{ 'Picture check' if vj else 'Soundcheck' }}</span><span class="v" id="sc">{{ 'Passed' if reg.soundcheck == 'passed' else '—' }}</span></div>
-  <div class="row"><span class="label">On air</span><span class="v" id="air">—</span></div>
+  <div class="row" id="air-row"{% if live.on_air %} hidden{% endif %}><span class="label">On air</span><span class="v" id="air">—</span></div>{# the banner says it while on air #}
 </div>
 
 {% macro test_controls() %}
@@ -121,7 +121,7 @@
 </ol>
 </details>
 {% endif %}
-{% set rec_answer = ('keep and publish' if reg.live_publish_ok else ("keep, don't publish" if reg.live_archive_ok else "don't keep")) if reg.live_permissions_at else 'not answered' %}
+{% set rec_answer = ('keep and publish' if reg.live_publish_ok else ("keep, don't publish" if reg.live_archive_ok else "don't keep")) if reg.live_permissions_at else 'not answered, so not kept' %}
 <details class="opt after"{{ ' open' if request_saved }}>
 <summary>After the show <span class="small">(optional) · recording: {{ rec_answer }}</span></summary>
 <form method="post" action="/me/registrations/{{ reg.id }}/live/permissions" class="card">
@@ -191,7 +191,7 @@
     set('link', s.srt && s.srt.rtt_ms != null ? `${Math.round(s.srt.rtt_ms)} ms round trip${s.srt.lost ? ' · ' + s.srt.lost + ' packets lost' : ''}` : 'Not connected', '');
     set('sc', s.soundcheck === 'passed' ? 'Passed' : (s.checking_s > 0 ? `Listening: ${Math.min(s.checking_s, s.hold_s)} of ${s.hold_s} s` : (s.connected ? 'Waiting for steady signal' : (s.window ? 'Starts when we receive you' : '—'))),
         s.soundcheck === 'passed' ? 'ok' : (s.checking_s > 0 ? 'warn' : ''));
-    set('air', s.on_air ? 'ON AIR' : 'Not on air', s.on_air ? 'bad' : '');
+    set('air', s.on_air ? 'ON AIR' : 'Not on air', s.on_air ? 'bad' : ''); $('air-row').hidden = !!s.on_air;
     const cue = $('cue');
     if (s.cue) {
       cue.hidden = false; cue.className = 'cue' + (s.cue.name === 'on_air' || s.on_air ? ' air' : '');
