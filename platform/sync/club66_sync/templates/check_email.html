@@ -8,6 +8,7 @@
 {% else %}
 <p>We've sent a link to <strong>{{ email }}</strong>. Open it to confirm your signup.</p>
 <p>The link works once and expires in 48 hours. If it hasn't arrived in a few minutes, check your spam folder.</p>
+<p class="small">Still nothing after five minutes, or the address is wrong? <a href="/join/{{ ev.public_slug or ev.slug }}">Send the form again</a> with the right address: we send a new link.</p>
 {% endif %}
 <div class="notice">Signing up isn't a booking yet. We'll confirm your slot by email.</div>
 {% endblock %}

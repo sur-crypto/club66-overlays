@@ -21,6 +21,10 @@
                              background:transparent; border:0; border-bottom:1px solid var(--line-2); color:var(--ink); }   /* hairline, like the selects beside it */
   .tool select { width:auto; min-height:44px; padding:8px 36px 8px 12px; font-size:15px; }
   .tool .btn { min-height:44px; height:44px; }
+  /* Signups' secondary links under More, so nothing hides off-screen on a phone (round-11 fourth review). */
+  .evmore { display:inline-flex; align-items:center; } .evmore > summary { display:inline-flex; align-items:center; min-height:44px; cursor:pointer; }
+  .evmore[open] { flex-basis:100%; } .evmore .evm { display:flex; flex-wrap:wrap; gap:0 18px; }
+  .evmore .evm a { display:inline-flex; align-items:center; min-height:44px; }
   @media (max-width:640px) {
     /* Phones: the first signup within the first screen and a half (staff UX review, 20 Dec: it started ~950px down).
        Links and queues are one row each that scrolls sideways; filters and Search share a row. */
@@ -42,6 +46,7 @@
     .tool { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto; gap:8px; }   /* minmax(0): a long option never widens the page */
     .tool input[type=search] { grid-column:1 / -1; min-height:48px; }
     .tool select, .tool .btn { width:100%; min-width:0; min-height:48px; height:48px; }
+    .tool select { padding:8px 26px 8px 10px; font-size:14px; }   /* "Any owner" whole (round-11 fourth review) */
     .evacts, .queues { max-width:100%; min-width:0; position:relative; }   /* clips the hidden labels inside them (see base) */
     .tool .btn { padding:0 14px; }
     .tool .clear { grid-column:1 / -1; }
@@ -131,7 +136,8 @@
     <p class="small">{{ ev.starts_at | pt }} · signup closes {{ ev.reply_by | day_pt }}</p></div>
 </div>
 {% set pick_path = "/staff" %}{% include "_show_picker.html" %}
-<p class="evacts links"><a href="/staff/add-artist?event={{ ev.slug }}"><strong>+ Add artist</strong></a><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/join/{{ ev.public_slug or ev.slug }}" target="_blank" rel="noopener">Public signup page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a><a href="/staff/export.csv?event={{ ev.slug }}" download>Signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
+<div class="evacts links"><a href="/staff/add-artist?event={{ ev.slug }}"><strong>+ Add artist</strong></a><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a>
+  <details class="small evmore"><summary>More</summary><span class="evm"><a href="/join/{{ ev.public_slug or ev.slug }}" target="_blank" rel="noopener">Public signup page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a><a href="/staff/export.csv?event={{ ev.slug }}" download>Signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></span></details></div>
 
 {# One running-order editor, on Programme (Director, 20 Dec, after the round-3 review: Signups and Programme edited it
    with two different models). Here: the order as it stands, and the way there. #}
@@ -331,7 +337,7 @@
             <form method="post" action="/staff/registrations/{{ r.id }}/invite-vj" class="inl"><input type="hidden" name="csrf" value="{{ csrf }}">
               <button class="btn sm ghost" type="submit">{{ 'Invite again' if r.vj_invited_at else 'Invite nominated VJ' }}</button></form>{% endif %}</dd>{% endif %}
         {% endif %}
-        <dt>Availability</dt><dd>{{ r.availability or '—' }}</dd>
+        {% if r.status not in ('registered', 'waitlist') %}<dt>Availability</dt><dd>{{ r.availability or '—' }}</dd>{% endif %}{# shown beside the decision while under review #}
         {% if r.notes %}<dt>Notes</dt><dd>{{ r.notes }}</dd>{% endif %}
         {% if r.staff_note %}<dt>Staff note (private)</dt><dd>{{ r.staff_note }}</dd>{% endif %}
         {% if r.tracklist %}<dt>Tracklist</dt><dd>{{ r.tracklist | length }} tracks</dd>{% endif %}

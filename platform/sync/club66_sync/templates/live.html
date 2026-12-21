@@ -42,7 +42,7 @@
 {# Own time first, Pacific beneath, as on Your page (final review: the order flipped between pages). #}
 {% if slots %}{% for s in slots %}<p class="gr-when lead-local"><span class="pt">{{ 'Your visuals' if s.lane == 'visual' else 'Your set' }}: {{ pt_span(s.starts_at, s.ends_at) }}</span><span class="local" data-utc="{{ s.starts_at | iso }}" data-utc-end="{{ s.ends_at | iso }}"></span></p>{% endfor %}
 {% elif reg.slot_starts_at %}<p class="gr-when lead-local"><span class="pt">Your {{ 'slot' if vj else 'set' }}: {{ reg.slot_starts_at | pt }}</span><span class="local" data-utc="{{ reg.slot_starts_at | iso }}"></span></p>{% endif %}
-{% if vj %}<p class="small">You're on visuals: we carry the picture you send and the music comes from the artist on air. Any sound in your stream is dropped.</p>{% endif %}
+{% if vj %}<p class="small" style="margin:6px 0 14px">You're on visuals: we carry the picture you send and the music comes from the artist on air. Any sound in your stream is dropped.</p>{% endif %}
 
 {# Drawn by the server when a cue is already out, so the first paint is final (round-5 audit: the box appeared after
    the first paint and pushed the page down). #}

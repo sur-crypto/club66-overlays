@@ -3,6 +3,7 @@
 {% block wrapclass %}wide{% endblock %}
 {% block head %}
 <style>
+  .nw { white-space:nowrap; }   /* "(review)" stays whole (round-11 fourth review) */
   .next { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; margin:0 0 4px; color:var(--ink-2); }
   .next strong { font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); }
   .show { border:1px solid var(--line-2); background:var(--panel); padding:18px 20px 0; margin-top:36px; }
@@ -150,7 +151,7 @@
   </ol>
   {% if readiness %}
   <p class="gng small"><span class="label">Before go / no-go</span>
-    continuity plan {{ ('rev ' ~ readiness.policy_revision) if readiness.policy_revision else '<span class="open">not set</span>' | safe }} (<a href="/staff/events/{{ ev.slug }}/continuity">review</a>)
+    continuity plan {{ ('rev ' ~ readiness.policy_revision) if readiness.policy_revision else '<span class="open">not set</span>' | safe }} <span class="nw">(<a href="/staff/events/{{ ev.slug }}/continuity">review</a>)</span>
     · {% if readiness.standby_total %}standby files <span class="{{ 'open' if readiness.standby_current < readiness.standby_total }}">{{ readiness.standby_current }} of {{ readiness.standby_total }} approved</span>{% else %}no standby files yet{% endif %}
     · {{ readiness.planned }} music {{ plural(readiness.planned, 'slot', 'slots') }} planned (<a href="/staff/programme?event={{ ev.slug }}">Programme</a>).
     Automatic checks mark milestones done as evidence; the rehearsal and go / no-go decide.</p>

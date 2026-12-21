@@ -47,7 +47,7 @@
   .rundown .sn-when { font-family:var(--font-mono); font-size:14px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
   .rundown .tag { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); margin-top:2px; }
   .rundown li.now .tag { color:var(--ink); }
-  .rundown .who { color:var(--ink); font-size:15px; }
+  .rundown .who { color:var(--ink); font-size:15px; display:inline-block; }   /* the name wraps as a whole, not "Ojo de / Agua" */
   .rundown .how { color:var(--ink-3); font-size:13px; margin-left:8px; white-space:nowrap; }
   .rundown .st { font-size:14px; margin-top:4px; color:var(--ink-2); }
   .rundown .st.ok { color:var(--green); } .rundown .st.warn { color:var(--amber); } .rundown .st.air { color:var(--ink); font-weight:500; } .rundown .st.air.warn { color:var(--amber); }   /* on air, no picture or sound */
@@ -55,8 +55,9 @@
   .cues { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
   .cues .btn.sm { min-height:40px; }
   .cues .ovr { flex-basis:100%; display:flex; flex-wrap:wrap; gap:0 16px; font-size:13px; color:var(--ink-3); }   /* no dangling separator when it wraps */
-  .linkbtn { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:var(--ink-2); }
+  .linkbtn { background:none; border:0; padding:0; min-height:28px; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:var(--ink-2); }
   @media (max-width:560px) {
+    .linkbtn { min-height:44px; }
     .cues { gap:6px; } .cues .note { flex-basis:100%; }
     .cueseg { display:flex; flex:1 1 100%; margin:0 0 6px; } .cueseg .btn.cue { flex:1 1 0; padding:0 6px; min-height:44px; font-size:12px; letter-spacing:.04em; }
     .rundown > li { padding:10px 4px 10px 10px; gap:2px 12px; }

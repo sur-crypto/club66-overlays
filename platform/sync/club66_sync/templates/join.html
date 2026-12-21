@@ -171,7 +171,7 @@
     {% if errors.visuals %}<div class="err" id="err-visuals">{{ errors.visuals }}</div>{% endif %}
   </div>
 
-  <fieldset class="field">
+  <fieldset class="field" data-formats="live_av_set live_audio_set prerecorded_mix original_productions cleared_av_performance vj_live vj_recorded">
     <legend class="l">Set length, in minutes</legend>
     {% set curm = (f.requested_minutes or (p.requested_minutes if p else ev.default_set_minutes)) | string %}
     {% set mins = durations if curm | int in durations else (durations + [curm | int]) | sort %}
