@@ -36,7 +36,11 @@
         <form class="cues" method="post" action="/staff/registrations/{{ r.reg.id }}/live" aria-label="Cue {{ r.name }}">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="show">
           {% if r.cues_open %}
-            {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}{% if name == 'on_air' %}<span class="gap"></span>{% endif %}<button class="btn sm {{ '' if r.reg.cue == name else 'ghost' }}" name="action" value="cue:{{ name }}" type="submit"{% if r.reg.cue == name %} aria-pressed="true"{% endif %}>{{ cue_label[name] }}</button>{% if name == 'on_air' %}<span class="gap"></span>{% endif %}{% endfor %}
+            {# Three joined groups, in the order of a set (before air, on air, ending): the sent cue filled, the one the
+               running order calls for next outlined and named, earlier ones dimmed (round-7 review). #}
+            {% set cur = cue_order.get(r.reg.cue, 0) if r.reg.cue else 0 %}
+            {% for group in [['connect', 'standby', '60s'], ['on_air'], ['5min', 'extend', 'wrap', 'complete']] %}<span class="cueseg" role="group">{% for name in group %}<button class="btn sm cue{{ ' sent' if r.reg.cue == name }}{{ ' want' if r.want == name and r.reg.cue != name }}{{ ' past' if r.reg.cue and r.reg.cue != name and cue_order[name] < cur }}" name="action" value="cue:{{ name }}" type="submit"{% if r.reg.cue == name %} aria-pressed="true"{% endif %}>{{ cue_label[name] }}</button>{% endfor %}</span>{% endfor %}
+            {% if r.want and r.want != r.reg.cue %}<span class="cuenext">Next by the running order: <b>{{ cue_label[r.want] }}</b></span>{% endif %}
             {% if r.reg.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear cue</button>{% endif %}
           {% else %}
             <span class="note">Cues from {{ r.opens_at | pt_time if r.opens_at else 'their test' }}.</span>

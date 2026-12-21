@@ -2898,7 +2898,9 @@ def test_cues_follow_the_running_order(lenv):
     s.post("/staff/show/auto-cues", data={"csrf": tok, "event": "2026-12-18", "on": "0"})   # never "complete" on air
     telemetry(client, connected)
     assert cue()["cue"] == "wrap"                                                    # switched off: nothing sent
-    assert "Automatic cues off" in s.get("/staff/show?event=2026-12-18").text
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert "Automatic cues off" in page
+    assert "Next by the running order: <b>Complete</b>" in page and 'cue past"' in page     # next named, earlier dimmed
     s.post("/staff/show/auto-cues", data={"csrf": tok, "event": "2026-12-18", "on": "1"})
     telemetry(client, connected)
     assert cue() == {"cue": "complete", "cue_by": "system"}                          # off air after the end: complete

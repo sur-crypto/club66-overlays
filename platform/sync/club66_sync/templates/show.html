@@ -53,12 +53,18 @@
   .rundown .facts { font-size:13px; color:var(--ink-3); margin-top:2px; }
   .cues { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
   .cues .btn.sm { min-height:40px; }
-  .cues .gap { width:10px; }
+  .cueseg { display:inline-flex; flex-wrap:nowrap; margin-right:8px; }
+  .cueseg .btn.cue { border-radius:0; } .cueseg .btn.cue + .btn.cue { margin-left:-1px; }
+  .btn.cue { background:transparent; color:var(--ink-2); border-color:var(--line-2); }
+  .btn.cue.sent { background:var(--ink); color:#000; border-color:var(--ink); }
+  .btn.cue.want { color:var(--ink); border-color:var(--ink); box-shadow:inset 0 -3px 0 var(--green); position:relative; z-index:1; }
+  .btn.cue.past { opacity:.45; }
+  .cuenext { flex-basis:100%; font-size:13px; color:var(--ink-2); } .cuenext b { font-weight:500; color:var(--green); }
   .cues .ovr { flex-basis:100%; display:flex; flex-wrap:wrap; gap:0 16px; font-size:13px; color:var(--ink-3); }   /* no dangling separator when it wraps */
   .linkbtn { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:var(--ink-2); }
   @media (max-width:560px) {
     .cues { gap:6px; } .cues .note { flex-basis:100%; }
-    .cues .btn.sm { flex:1 1 calc(50% - 6px); padding:0 6px; min-height:44px; } .cues .gap { display:none; }
+    .cueseg { display:flex; flex:1 1 100%; margin:0 0 6px; } .cueseg .btn.cue { flex:1 1 0; padding:0 4px; min-height:44px; }
     .rundown > li { padding:10px 4px 10px 10px; gap:2px 12px; }
     .rundown .facts { display:inline; }   /* the state keeps its own line (round-7 review: it ran into the details) */
     .cues .note, .cues .ovr { flex-basis:auto; } .cues { margin-top:2px; row-gap:0; }

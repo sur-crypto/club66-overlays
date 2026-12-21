@@ -586,7 +586,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                                   "registered": "Not confirmed", "pending_verification": "Not confirmed"}.get(reg["status"]) if reg else None,
                          "asked": reg["requested_minutes"] if reg and reg["requested_minutes"] and abs(
                              (sl["ends_at"] - sl["starts_at"]).total_seconds() / 60 - reg["requested_minutes"]) >= 10 else None,
-                         "ls": live_status(reg) if live else None, "cues_open": bool(open_), "window": open_[2] if open_ else None,
+                         "ls": (ls_ := live_status(reg) if live else None), "cues_open": bool(open_), "window": open_[2] if open_ else None,
+                         # the cue the running order calls for now (round-7 review: eight equal buttons, no "next")
+                         "want": desired_cue(reg, now, ls_) if live else None,
                          "opens_at": min((w[0] for w in wins if w[0] > now), default=None), "ended": ended,
                          "now": not ended and (sl["actual_start"] is not None or sl["starts_at"] <= now)})
         for lane in ("music", "visual"):
@@ -630,7 +632,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             evs = c.execute("SELECT slug, title, starts_at FROM event ORDER BY starts_at DESC LIMIT 12").fetchall()
         t = fresh_telemetry()
         return h.render(request, "_show_live.html" if part == "live" and ev else "show.html", ev=ev, evs=evs, rows=rows, states={str(r["reg"]["id"]): show_state_of(r) for r in rows if r["live"]},
-                        t=t, now=datetime.now(timezone.utc), done=done[:120], cue_texts=CUES)
+                        t=t, now=datetime.now(timezone.utc), done=done[:120], cue_texts=CUES, cue_order=CUE_ORDER)
 
     @app.post("/staff/show/auto-cues")
     def show_auto_cues(request: Request, csrf: str = Form(""), event: str = Form(""), on: str = Form("")):
