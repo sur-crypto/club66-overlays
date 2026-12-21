@@ -273,7 +273,10 @@ async function afterCaptures() {
   const inj = await stp.evaluate(() => { const f = document.querySelector('.frame'); const acc = JSON.parse(f.getAttribute('data-accents'));
     return { label: document.getElementById('pv-l').textContent, imgs: f.querySelectorAll('img').length, pwned: !!window.__pwned,
              accent: getComputedStyle(f.querySelector('.ac')).getPropertyValue('--accent').trim(), palette: Object.values(acc) }; });
-  check('Studio: markup in the preview is text only, and an unknown accent changes nothing', inj.label === evil && inj.imgs === 0 && !inj.pwned
+  // The card label field holds 24 characters, so it keeps the start of the markup; the sub-line holds all of it.
+  inj.field = await stp.locator('#card_label').inputValue(); inj.sub = await stp.evaluate(() => document.getElementById('pv-s').textContent);
+  check('Studio: markup in the preview is text only, and an unknown accent changes nothing', inj.label === inj.field && inj.label.startsWith('<img')
+        && inj.sub.startsWith(evil) && inj.imgs === 0 && !inj.pwned
         && inj.palette.includes(inj.accent), `imgs ${inj.imgs} · ran: ${inj.pwned} · accent ${inj.accent}`);
   // 4. Links to a section of the old one-page Studio land on the tab that holds it.
   const lost = [];

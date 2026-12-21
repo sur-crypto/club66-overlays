@@ -86,8 +86,13 @@
     .sn.showing .sn-auto .small { display:none; }          /* automatic cues: one line */
     .sn.showing h1 { margin:0; }
     .sn.showing .rundown .tag { display:inline; margin:0 0 0 8px; }   /* tags on the time's line */
-    .sn.showing .lanes { margin-top:14px; }
+    .sn.showing .lanes { margin-top:8px; } .sn.showing .sn-auto { margin-top:6px; }
+    /* Round 11 audit, an 80-character title: what repeats goes. Emergency is in the menu and the On air element just
+       below; the live row's tag already says On air; the date is short, with "Change show" beside it. */
+    .sn.showing .sn-em, .sn.showing li.air .st.air, .sn.showing .d-long { display:none; }
+    .sn.showing .d-short { display:inline; }
   }
+  .d-short { display:none; }
 </style>
 {% endblock %}
 {% block body %}
@@ -99,8 +104,8 @@
 <p>No show yet. <a href="/staff/programme">Programme</a> makes one.</p>
 {% else %}
 {% set pick_path = "/staff/show" %}
-<div class="sn-head"><strong>{{ ev.title }}</strong> <span>{{ ev.starts_at | pt }}</span>
-  {% if not showing %}<a href="/staff/resources#master-control">How to open Master Control</a>{% endif %} <a href="/staff/emergency">Emergency page</a>
+<div class="sn-head"><strong>{{ ev.title }}</strong> <span class="d-long">{{ ev.starts_at | pt }}</span><span class="d-short">{{ ev.starts_at | day_short }} · {{ ev.starts_at | pt_time }} Pacific</span>
+  {% if not showing %}<a href="/staff/resources#master-control">How to open Master Control</a>{% endif %} <a class="sn-em" href="/staff/emergency">Emergency page</a>
   {% if showing and evs and evs | length > 1 %}<details class="small pickfold"><summary>Change show</summary>{% include "_show_picker.html" %}</details>{% endif %}</div>
 {% if not showing %}{% include "_show_picker.html" %}{% endif %}
 <div id="live-part">{% include "_show_live.html" %}</div>

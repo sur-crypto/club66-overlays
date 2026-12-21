@@ -18,4 +18,4 @@ them and says so.
 
 | Number | Title | Status |
 |---|---|---|
-| [CLUB66-ENG-AMD-2026-01](CLUB66-ENG-AMD-2026-01.md) | Event Studio in tabs, live content first on staff phones | Director approved on condition the team agrees; engineering approved; building in development on the Director's instruction (21 Dec); independent review and records pending before release |
+| [CLUB66-ENG-AMD-2026-01](CLUB66-ENG-AMD-2026-01.md) | Event Studio in tabs, live content first on staff phones | V1.1. Director approved on condition the team agrees; engineering approved; independent review (Sophia Weiss) approved on her stated terms, conditions met in V1.1; building in development on the Director's instruction; records (Marcus Adler) and the release gates pending |

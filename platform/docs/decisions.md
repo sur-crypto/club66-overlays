@@ -148,3 +148,11 @@ While a show is on, Show night on a phone leads with the On air element and each
 refresh), and the "Music next / Visuals next" lines are not shown (NEXT is the row below). Today shows On air first
 while something is on air. The same controls do the same things; only their order changes. Amends round 1's "now and
 next with countdowns" on phones. Same approval and conditions as D-017.
+
+## D-019 Amendment 01 after its independent review (V1.1, 20 December 2026 PT)
+Sophia Weiss's review (conditional approval) changes D-017 and D-018 as follows. Every Event Studio tab guards unsaved
+changes, and the state buttons (Approve, Publish, Make the next show, Take off club66.tv) are stopped while anything on
+the tab is unsaved: they act on what is saved. On a phone during the show only music's "next" line goes; the Visuals
+line stays, and NEXT counts down on its own row. A finished set folds two minutes after it ends. Checks 8–10 added.
+Her sign-off is recorded as approved on her stated terms; release still needs records (Marcus Adler) and the gates in
+the amendment's section 6.

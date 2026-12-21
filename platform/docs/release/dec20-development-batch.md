@@ -446,3 +446,11 @@ onboard is you ok it and file proper docs? amendments etc?"). It is filed as ame
 (`docs/amendments/`), which amends three earlier decisions from rounds 1, 2 and 5 and records decisions D-017 and
 D-018. Engineering approved. **Building waits for the independent review (Sophia Weiss) and records (Marcus Adler)
 sign-offs** in the amendment's table. No engine, database, public or legal change.
+
+### Round 11: independent review of the amendment (Sophia Weiss, 20 Dec PT)
+
+Conditional approval, conditions met in amendment V1.1: the seven sections map onto the six tabs with nothing dropped;
+checks 8–10 added. Fixed from it: unsaved changes guarded on every Studio tab (Artwork and Continuity had no guard) and
+the state buttons stopped while anything is unsaved; NEXT counts down on its own row; the Visuals "next" line stays on
+a phone; finished sets fold two minutes after they end. Her sign-off is recorded as approved on her terms; records
+(Marcus Adler) pending.

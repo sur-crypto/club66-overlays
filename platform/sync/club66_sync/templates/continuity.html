@@ -3,16 +3,22 @@
 {% block title %}Continuity · Event Studio · {{ ev.title }} · CLUB66{% endblock %}
 {% block head %}<style>
   .st { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin:18px 0 0; }
-  .st-acts { flex:1 1 auto; justify-content:flex-end; } .row { display:flex; gap:8px; flex-wrap:wrap; } .pane { max-width:760px; }
+  .st-acts { flex:1 1 auto; justify-content:flex-end; } .row { display:flex; gap:8px; flex-wrap:wrap; }
+  /* The plan beside the form that adds to it, on a desktop; one after the other on a phone (round 11: 1,700 px). */
+  .pair { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; align-items:start; margin-top:18px; }
+  @media (max-width:900px) { .pair { grid-template-columns:minmax(0, 1fr); } }
+  .pair h3:first-child { margin-top:0; } .cont-head { max-width:760px; }
 </style>{% endblock %}
 {% block body %}
 {# One of Event Studio's tabs (amendment CLUB66-ENG-AMD-2026-01, A1): same header and tab bar. #}
 {% include "_studio_head.html" %}
-<div class="pane">
+<div class="cont-head">
 <h2>Continuity &amp; Fallback</h2>
-<p class="small"><a href="/staff/emergency">Emergency page</a></p>
-<div class="notice">MANUAL TAKE ONLY. No standby will be taken automatically. This is a planning roster, not an engine-acknowledged fallback configuration. Automatic safety slate/silence is unchanged.</div>
-<p>Plan revision {{ policy.revision if policy else 0 }} · {{ 'Engine reporting' if online else 'Engine telemetry unavailable' }}</p>
+<div class="notice">MANUAL TAKE ONLY. No standby will be taken automatically. This is a planning roster, not an engine-acknowledged fallback configuration. Automatic safety slate/silence is unchanged. <a href="/staff/emergency">Emergency page</a></div>
+<p class="small">Plan revision {{ policy.revision if policy else 0 }} · {{ 'Engine reporting' if online else 'Engine telemetry unavailable' }}</p>
+</div>
+<div class="pair">
+<section aria-label="The plan">
 <form class="card" method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision if policy else 0 }}">
 <h3>Station continuity</h3>
@@ -30,24 +36,27 @@
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision }}"><input type="hidden" name="standby_id" value="{{ b.id }}"><button class="btn sm danger" name="action" value="remove">Remove from roster</button></form>
 </div>
 {% else %}<p>No standby recordings planned.</p>{% endfor %}
-<h3>Add or replace standby</h3>
+</section>
+<section aria-labelledby="add-h">
+<h3 id="add-h">Add or replace standby</h3>
 {% if assets and sources %}
 <form method="post" class="card">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision if policy else 0 }}">
-<div class="field"><label class="l">Approved recording<select name="upload_id" required>{% for a in assets %}<option value="{{ a.id }}">{{ a.stage_name }} · {{ a.filename }}</option>{% endfor %}</select></label></div>
-<div class="field"><label class="l">Reported file source<select name="source_id" required>{% for k,v in sources.items() %}<option value="{{ k }}">{{ v.label }} ({{ k }})</option>{% endfor %}</select></label></div>
-<div class="field"><label class="l">Priority<input name="priority" type="number" min="1" max="99" required value="1"></label></div>
-<div class="field"><label class="l">Cleared destinations<input name="destination_scope" required maxlength="500"></label></div>
-<div class="field"><label class="l">Use restrictions<textarea name="restrictions" maxlength="500"></textarea></label></div>
+<div class="field"><label class="l" for="c-up">Approved recording</label><select id="c-up" name="upload_id" required>{% for a in assets %}<option value="{{ a.id }}">{{ a.stage_name }} · {{ a.filename }}</option>{% endfor %}</select></div>
+<div class="field"><label class="l" for="c-src">Reported file source</label><select id="c-src" name="source_id" required>{% for k,v in sources.items() %}<option value="{{ k }}">{{ v.label }} ({{ k }})</option>{% endfor %}</select></div>
+<div class="field"><label class="l" for="c-pr">Priority</label><input id="c-pr" name="priority" type="number" min="1" max="99" required value="1"></div>
+<div class="field"><label class="l" for="c-ds">Cleared destinations</label><input id="c-ds" name="destination_scope" type="text" required maxlength="500"></div>
+<div class="field"><label class="l" for="c-rs">Use restrictions</label><textarea id="c-rs" name="restrictions" maxlength="500" rows="3"></textarea></div>
 <p class="small">Before manually taking the source, verify the exact staged file/checksum, actual sound and destination permissions. This link is not proof of readiness.</p>
 {% if standby %}
-<div class="field"><label class="l">Existing entry to replace<select name="standby_id"><option value="">None — add a new entry</option>{% for b in standby %}<option value="{{ b.id }}">{{ b.priority }} · {{ b.stage_name }}</option>{% endfor %}</select></label></div>
+<div class="field"><label class="l" for="c-sb">Existing entry to replace</label><select id="c-sb" name="standby_id"><option value="">None — add a new entry</option>{% for b in standby %}<option value="{{ b.id }}">{{ b.priority }} · {{ b.stage_name }}</option>{% endfor %}</select></div>
 <p class="small">Replacement updates the selected roster entry in one revision, using the priority and recording above. It does not take, stage or change a source on air.</p>
 {% endif %}
 <button class="btn" name="action" value="add">Add to manual standby roster</button>
 {% if standby %}<button class="btn" name="action" value="replace">Replace selected standby</button>{% endif %}
 </form>
 {% else %}<p>Requires a confirmed artist's approved recording and a file source reported by the engine.</p>{% endif %}
+</section>
 </div>
 {% include "_savebar.html" %}
 {% endblock %}

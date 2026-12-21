@@ -117,6 +117,20 @@ test stream on air:
 6. Finished sets stay folded across two automatic refreshes.
 7. Today at 390 during the show: On air starts within the first 300 px.
 
+Added after the independent review (Sophia Weiss, 20 Dec PT; amendment V1.1, section 8):
+
+8. Approve / Publish / Take off with a change unsaved is stopped, says why and keeps the input; leaving a tab asks and
+   keeps the input if cancelled.
+9. Markup typed into the card (`<img src=x onerror=…>`) is shown as text and never runs; an accent outside the palette
+   changes nothing.
+10. At 390 × 844: the six tabs have 44 px targets, the chosen tab is in view, a fade marks where more is hidden and the
+    tab's form starts on the first screen; with an 80-character event title the clock stays on its line and the cue
+    buttons on the first screen; NEXT counts down on its row and the other lane's next is on the first screen.
+
+The seven sections and the six tabs: nothing is dropped (amendment V1.1, section 1.1). Details → Details; Flyer and
+Lineup poster → Artwork; On-air preview and Graphics package → Graphics; Signup → Signup; History → History; the
+separate Continuity page → Continuity; the state block stays above, on every tab.
+
 Then the usual: full portal tests (rc 0 gates the commit), the full audit published whole, a new independent reviewer
 scoring both sides, fixes for what they verify, and the record updated.
 
@@ -137,5 +151,7 @@ Each of 1 and 2 is about the size of one recent round. Neither touches the engin
 3. **The Graphics preview updating as you type.** It is added because addendum 03 asks for it. It only shows text;
    nothing goes on air until a revision is approved, as now.
 4. **Show night on a phone drops the "Music next / Visuals next" lines** while the show is on (NEXT is the row below).
+   Revised after the independent review: only music's line goes; the Visuals line stays, and NEXT counts down on its
+   row (amendment V1.1).
 
 Nothing in this plan needs legal review: no public wording, data or retention changes.
