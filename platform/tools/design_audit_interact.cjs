@@ -284,6 +284,16 @@ async function afterCaptures() {
   check('Studio: markup in the preview is text only, and an unknown accent changes nothing', inj.label === inj.field && inj.label.startsWith('<img')
         && inj.sub.startsWith(evil) && inj.imgs === 0 && !inj.pwned
         && inj.palette.includes(inj.accent), `imgs ${inj.imgs} · ran: ${inj.pwned} · accent ${inj.accent}`);
+  // Round-11 third review: approving a revision with the package form edited is stopped, and the edits stay.
+  const appr = stp.locator('section button[name="action"][value="approve"]').first();
+  if (await appr.count()) {
+    const before = stp.url();
+    await appr.click({ timeout: 5000, noWaitAfter: true }).catch(() => {});
+    await stp.waitForTimeout(600);
+    const g = { url: stp.url(), say: await stp.textContent('#sb-say'), kept: await stp.locator('#card_label').inputValue() };
+    check('Studio: approving with the package form edited is stopped, and the edits stay', g.url === before && /first/.test(g.say) && g.kept.startsWith('<img'),
+          `${g.say} · kept: ${g.kept}`);
+  } else check('Studio: approving with the package form edited is stopped, and the edits stay', false, 'no Approve button in the fixture');
   // 4. Links to a section of the old one-page Studio land on the tab that holds it.
   const lost = [];
   for (const [hsh, t] of [['#registration', '/signup'], ['#graphics-h', '/graphics'], ['#flyer-h', '/artwork'], ['#history', '/history']]) {
@@ -349,6 +359,13 @@ async function afterCaptures() {
   await sp.goto(P + '/staff/today', { waitUntil: 'load' });
   const oa = await sp.evaluate(() => { const e = document.querySelector('.oair'); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : -1; });
   check('Today on a phone, on air: On air starts within the first 300 px', oa >= 0 && oa <= 300, `${oa} px`);
+  // Round-11 third review: signed out, Show night says it stopped updating (it kept "Updated just now").
+  await sp.goto(P + '/staff/show', { waitUntil: 'load' });
+  await phs.clearCookies();
+  await sp.waitForFunction(() => /Signed out/.test((document.getElementById('sn-stale') || {}).textContent || ''), null, { timeout: 12000 }).catch(() => {});
+  const so = await sp.evaluate(() => { const e = document.getElementById('sn-stale'); return { text: e.textContent, shown: !e.hidden }; });
+  check('Show night signed out: says it stopped updating', so.shown && /Signed out/.test(so.text), so.text);
+  await phs.addCookies([{ name: 'c66_s', value: staff, url: P }]);
   await phs.close();
 
   await browser.close();
