@@ -113,7 +113,7 @@
 
 {% elif tab == 'graphics' %}
 {% set sp = (current.spec if current else default_spec) %}
-{% set pv = preview or {'label': default_spec.card_label, 'sub': 'Club66 · ' ~ (ev.series or 'Sessions') ~ ' · club66.tv', 'accent': accents.ink, 'intermission': default_spec.intermission} %}
+{% set pv = preview %}
 <div class="pair">
 <section aria-labelledby="pv-h">
   <h2 id="pv-h">On-air preview</h2>
@@ -121,7 +121,8 @@
     <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l" id="pv-l">{{ pv.label }}</span><span class="ac-n">Ensemble Nocturne für Elektronische Klangforschung</span><span class="ac-s" id="pv-s">{{ pv.sub }}</span></div>
   </div>
   <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
-    <span class="js-only">The preview follows what you type; nothing reaches the screen until a revision is approved.</span></p>
+    <span class="js-only">The preview follows what you type; nothing reaches the screen until a revision is approved.</span>
+    {% if not current %}No package chosen yet: until one is approved, the engine draws the CLUB66 default card (Club66 · {{ ev.series or 'Sessions' }} · club66.tv).{% endif %}</p>
   {% if ev.graphics_package_id %}
   <div class="revs" aria-labelledby="revs-h">
     <h3 id="revs-h" class="label">Revisions · take or roll back</h3>
@@ -178,7 +179,7 @@
     n.style.fontSize = '';
     if (!n.clientWidth) return;
     var size = parseFloat(getComputedStyle(n).fontSize);
-    while (n.scrollWidth > n.clientWidth && size > 8) { size -= 0.5; n.style.fontSize = size + 'px'; }
+    while (n.scrollWidth > n.clientWidth && size > 4) { size -= 0.5; n.style.fontSize = size + 'px'; }   // as small as the engine's own, scaled (round-11 review: cut at 390)
   }
   document.querySelectorAll('.frame').forEach(function (f) {
     var n = f.querySelector('.ac-n'); if (!n) return;
@@ -200,6 +201,7 @@
       if (accents[el('accent').value]) card.style.setProperty('--accent', accents[el('accent').value]);
     }
     form.addEventListener('input', draw); form.addEventListener('change', draw);
+    draw();                                       // from the first paint, the preview is what the form holds
   })();
 </script>
 
@@ -241,7 +243,10 @@
 <section class="pane" aria-labelledby="hist-h">
   <h2 id="hist-h">History</h2>
   <p class="small">Every change to this event, newest first: who made it and when (Pacific).</p>
-  <ol class="hist">{% for h in ev.history | reverse %}<li><span class="tnum">{{ h.at | iso_pt }}</span> · {{ h.by.split('@')[0] }} · {{ h.what }}</li>{% else %}<li class="small">No changes recorded yet.</li>{% endfor %}</ol>
+  <ol class="hist">{% for h in ev.history | reverse %}<li><span class="tnum">{{ h.at | iso_pt }}</span> · {{ h.by.split('@')[0] }} · {{ h.what }}
+    {%- if h.changed %}: {% for k, v in h.changed.items() %}{{ k | replace('_', ' ') | replace('starts at', 'starts') | replace('public slug', 'public link') }}
+      {%- if v is string and v == 'changed' %} changed{% elif v is sequence and v is not string and v | length == 2 %} {{ v[0] if v[0] not in (none, '') else '—' }} → {{ v[1] if v[1] not in (none, '') else '—' }}{% else %} (was {{ v }}){% endif %}{{ '; ' if not loop.last }}{% endfor %}{% endif %}</li>
+  {%- else %}<li class="small">No changes recorded yet.</li>{% endfor %}</ol>
 </section>
 {% endif %}
 

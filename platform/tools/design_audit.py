@@ -54,6 +54,16 @@ with psycopg.connect(DSN, autocommit=True) as c:
     c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due, registration_open) VALUES "
               "('2026-11-20', 'CLUB66 Sessions', '2026-11-21 03:00+00', '2026-11-11 08:00+00', '2026-11-16 08:00+00', false)")
     show = f"timestamptz '{show_at.isoformat()}'"
+    # A graphics package, so Event Studio's Graphics tab is captured with its revisions (round-11 review: no capture of
+    # the revision list or Approve): r1 approved and chosen, r2 saved and waiting for approval.
+    pkg = c.execute("INSERT INTO graphics_package (name, kind) VALUES ('TWO YEARS', 'bespoke') RETURNING id").fetchone()[0]
+    for rev, sub, ok in ((1, "Club66 · {series} · {edition} · {date}", True), (2, "{title} · Club66 · {date}", False)):
+        c.execute("INSERT INTO graphics_revision (package_id, revision, spec, created_by, approved_by, approved_at) VALUES "
+                  "(%s,%s,%s,'producer@example.com',%s," + ("now()" if ok else "NULL") + ")",
+                  (pkg, rev, json.dumps({"card_label": "Now playing", "sub_line": sub, "accent": "red", "intermission": "Next set loading",
+                                         "auto_card_s": 20, "auto_card_every_s": 0, "upnext_window_s": 300, "upnext_every_s": 240}),
+                   "producer@example.com" if ok else None))
+    c.execute("UPDATE event SET graphics_package_id = %s, graphics_revision = 2 WHERE id = %s", (pkg, ev))
     regs = [  # email, name, format, minutes, status, offset min, input, genres, extra
         ("kerri@example.com", "Kerri Chandler", "live_av_set", 60, "confirmed", 0, "live/artist-a", ["deep house", "garage"], {"visuals": "own_vj", "vj_name": "Lumen", "vj_email": "lumen@example.com"}),
         ("aisha@example.com", "Aïsha Devi", "live_audio_set", 60, "confirmed", 60, "live/artist-b", ["experimental", "trance"], {}),
@@ -185,7 +195,7 @@ try:
         ("me-recorded", "Artist Sync", "Artist home (recorded set)", "confirmed, file approved", P + "/me", S["recorded"], [PHONE]),
         ("me-vj", "Artist Sync", "Artist home (VJ)", "confirmed", P + "/me", S["vj"], [PHONE]),
         ("submit", "Artist Sync", "Files and tracklist", "file approved, with a loudness suggestion", P + f"/me/registrations/{rid(nocturne)}/submit", S["recorded"], [PHONE, LAPTOP]),
-        ("green-room", "Artist Sync", "Green room (musician)", "engine up, not connected", P + f"/me/registrations/{rid('Kerri Chandler')}/live", S["artist"], [PHONE, LAPTOP]),
+        ("green-room", "Artist Sync", "Green room (musician)", "on air (test signal), outside the slot", P + f"/me/registrations/{rid('Kerri Chandler')}/live", S["artist"], [PHONE, LAPTOP]),
         ("green-room-vj", "Artist Sync", "Green room (VJ)", "engine up, not connected", P + f"/me/registrations/{rid('Lumen')}/live", S["vj"], [PHONE]),
         ("me-signed-out", "Artist Sync", "Artist home", "unauthorized (signed out)", P + "/me", None, [PHONE]),
         ("staff", "Operations", "Signups and review", "all signups, mixed states", P + "/staff?view=all", S["staff"], [PHONE, TABLET, LAPTOP, WIDE, DESK]),

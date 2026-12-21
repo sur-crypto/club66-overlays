@@ -146,8 +146,8 @@ def add_studio_routes(app, h) -> None:
 
     app.state.studio_back = back
 
-    def log(c, ev_id, who, what, extra=None):
-        c.execute("UPDATE event SET history = history || %s::jsonb, revision = revision + 1 WHERE id = %s",
+    def log(c, ev_id, who, what, extra=None, bump=True):
+        c.execute("UPDATE event SET history = history || %s::jsonb" + (", revision = revision + 1" if bump else "") + " WHERE id = %s",
                   (json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": who, "what": what, **(extra or {})}]), ev_id))
 
     def studio(request: Request, slug: str, msg: str = "", tab: str = "details"):
@@ -167,11 +167,9 @@ def add_studio_routes(app, h) -> None:
             poster_lineup = ev["poster_lineup"] if ev.get("poster_lineup") is not None else poster_default(c, ev)
             prog_end = c.execute("SELECT max(ends_at) AS t FROM programme_slot WHERE event_id = %s AND status = 'planned'",
                                  (ev["id"],)).fetchone()["t"]
-        preview = None
-        if current:
-            spec = {**DEFAULT_SPEC, **current["spec"]}
-            preview = {"label": spec["card_label"], "sub": fill(spec["sub_line"], ev), "accent": ACCENTS[spec["accent"]],
-                       "intermission": fill(spec["intermission"], ev)}
+        spec = {**DEFAULT_SPEC, **(current["spec"] if current else {})}     # what the Graphics form holds
+        preview = {"label": spec["card_label"], "sub": fill(spec["sub_line"], ev), "accent": ACCENTS[spec["accent"]],
+                   "intermission": fill(spec["intermission"], ev)}
         t = request.app.state.fresh_telemetry() if hasattr(request.app.state, "fresh_telemetry") else None
         on_air = (t or {}).get("package") or None       # what the engine reports it is drawing with: {"id": "pkg:rev:eventrev"}
         on_air_rev = None
@@ -337,6 +335,18 @@ def add_studio_routes(app, h) -> None:
                         pkg_id, pkg_rev = pid, int(rev)
                 changed = {k: str(ev[k]) for k, nv in (("title", title.strip()), ("public_slug", ps), ("starts_at", s))
                            if ev[k] != nv}
+                # The history says what changed, from and to (round-11 review: four identical "edited" lines; most
+                # fields were not recorded). Long text is recorded as changed, not copied.
+                when = lambda d: d.astimezone(PT).strftime("%a %-d %b %Y, %-I:%M %p") if d else "none"
+                new_ed = int(edition) if edition.isdigit() and int(edition) > 0 else None
+                diff = {k: [a, b] for k, a, b in (
+                    ("title", ev["title"], title.strip()), ("subtitle", ev["subtitle"] or "", subtitle.strip()[:120]),
+                    ("series", ev["series"] or "", series.strip()[:80]), ("edition", ev["edition"], new_ed),
+                    ("public link", ev["public_slug"], ps), ("starts", when(ev["starts_at"]), when(s)), ("ends", when(ev["ends_at"]), when(e)),
+                    ("graphics", f"r{ev['graphics_revision']}" if ev["graphics_package_id"] else "CLUB66 default",
+                     f"r{pkg_rev}" if pkg_id else "CLUB66 default")) if a != b}
+                if (ev["description"] or "") != description.strip()[:2000]:
+                    diff["description"] = "changed"
                 # A published event edited stays published only for details; its time or link moving needs re-approval.
                 state = ev["publish_state"]
                 if state in ("approved", "published") and ({"starts_at", "public_slug"} & set(changed)):
@@ -347,7 +357,9 @@ def add_studio_routes(app, h) -> None:
                           (title.strip(), subtitle.strip()[:120] or None, series.strip()[:80] or None,
                            int(edition) if edition.isdigit() and int(edition) > 0 else None, description.strip()[:2000] or None,
                            ps, s, e, pkg_id, pkg_rev, state, state, ev["id"]))
-                log(c, ev["id"], v["email"], "edited", {"changed": changed} if changed else None)
+                if not diff:
+                    return back(slug, "Saved: nothing had changed.")
+                log(c, ev["id"], v["email"], "edited", {"changed": diff})
                 return back(slug, "Saved." + (" Time or link changed: approve and publish again." if state != ev["publish_state"] else ""))
             if action == "approve" and ev["publish_state"] in ("draft", "withdrawn"):
                 c.execute("UPDATE event SET publish_state='approved', approved_by=%s, approved_at=now() WHERE id=%s", (v["email"], ev["id"]))
@@ -485,9 +497,12 @@ def add_studio_routes(app, h) -> None:
                 c.execute("UPDATE event SET graphics_package_id = %s, graphics_revision = %s WHERE id = %s", (package_id, int(revision), ev["id"]))
                 log(c, ev["id"], v["email"], f"graphics {'rolled back to' if older else 'took'} revision {revision}")
                 return ret(f"Graphics {'rolled back to' if older else 'set to'} revision {revision}. The engine picks it up within seconds when the show is within two hours.")
+            evrow = c.execute("SELECT id FROM event WHERE slug = %s", (event,)).fetchone() if event else None
             if action == "approve" and UUID.fullmatch(package_id) and revision.isdigit():
-                c.execute("UPDATE graphics_revision SET approved_by=%s, approved_at=now() WHERE package_id=%s AND revision=%s "
-                          "AND approved_at IS NULL", (v["email"], package_id, int(revision)))
+                done = c.execute("UPDATE graphics_revision SET approved_by=%s, approved_at=now() WHERE package_id=%s AND revision=%s "
+                                 "AND approved_at IS NULL RETURNING 1", (v["email"], package_id, int(revision))).fetchone()
+                if done and evrow:       # round-11 review: approvals were in no history
+                    log(c, evrow["id"], v["email"], f"graphics revision {revision} approved for air")
                 return ret(f"Graphics revision {revision} approved.")
             spec, errs = clean_spec(dict(card_label=card_label, sub_line=sub_line, intermission=intermission,
                                          accent=accent, auto_card_s=auto_card_s,
@@ -504,6 +519,8 @@ def add_studio_routes(app, h) -> None:
                             (package_id,)).fetchone()["n"]
             c.execute("INSERT INTO graphics_revision (package_id, revision, spec, created_by) VALUES (%s,%s,%s,%s)",
                       (package_id, rev, Jsonb(spec), v["email"]))
+            if evrow:
+                log(c, evrow["id"], v["email"], f"graphics revision {rev} saved (not approved yet)", None, bump=False)
         return ret(f"Graphics saved as revision {rev}; approve it before it can go on air.")
 
     app.state.engine_package = engine_package

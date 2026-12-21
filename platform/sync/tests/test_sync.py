@@ -2615,7 +2615,7 @@ def test_artist_home_shows_where_they_are(lenv):
     check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
     page = check()
     assert "start a test in your green room" in page and "Connection details" not in page and ">Slot<" not in page   # only real steps
-    assert 'class="optional"' in page and "recording: not kept · choose" in page and "live#after" in page                                    # optional, not a to-do
+    assert 'class="optional"' in page and "recording: not answered, so not kept · choose" in page and "live#after" in page                                    # optional, not a to-do
     assert f'href="/me/registrations/{rid}/live"' in page                                                    # each row goes where it is done
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert "test open until" in check() and "open now" in client.get("/me").text
@@ -3434,3 +3434,40 @@ def test_amendment_01_review_conditions_settle_countdown_and_guards(lenv):
     for sub in ("", "/artwork", "/graphics", "/signup", "/continuity", "/history"):
         tab = s.get("/staff/events/2026-12-18" + sub).text
         assert 'id="savebar"' in tab and "closest('.st-acts button')" in tab, sub
+
+
+def test_round_11_review_signup_all_or_nothing_and_a_history_that_says_what_changed(lenv):
+    """Round-11 independent review: a signup save with an error saved the valid fields and said "Not saved"; History
+    printed "edited" for every save, recorded few fields, and missed signup changes and graphics approvals."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    base = "/staff/events/2026-12-18"
+    go = lambda path, **d: urllib.parse.unquote_plus(s.post(path, data={"csrf": csrf(s, base), **d}, follow_redirects=False).headers["location"])
+    before = rows(pg, "SELECT registration_state, reply_by FROM event WHERE slug='2026-12-18'")[0]
+    bad = go(base + "/registration", state="closed", reply_by="2027-06-01", default_set_minutes="60")
+    assert "Not saved" in bad
+    after = rows(pg, "SELECT registration_state, reply_by FROM event WHERE slug='2026-12-18'")[0]
+    assert after == before                                                    # nothing saved, as it says
+    assert "Registration closed" in go(base + "/registration", state="closed", default_set_minutes="75")
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    save = lambda **d: go(base, **{"action": "save", "title": ev["title"], "public_slug": ev["public_slug"], "series": ev["series"] or "",
+                                   "subtitle": ev["subtitle"] or "", "description": ev["description"] or "",
+                                   "starts": ev["starts_at"].astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M"), **d})
+    assert "nothing had changed" in save()                                    # no change: no history line
+    assert "Saved." in save(subtitle="Two years of CLUB66", description="A longer evening.")
+    hist = rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"]
+    assert [h["what"] for h in hist][-2:] == ["signup settings", "edited"]
+    assert hist[-2]["changed"]["state"][1] == "Closed" and hist[-2]["changed"]["set length"] == ["60 min", "75 min"]
+    assert hist[-1]["changed"]["subtitle"] == ["", "Two years of CLUB66"] and hist[-1]["changed"]["description"] == "changed"
+    page = s.get(base + "/history").text
+    assert "subtitle — → Two years of CLUB66" in page and "description changed" in page and "set length 60 min → 75 min" in page
+    # A graphics revision saved and approved goes in the event's history.
+    gp = lambda **d: s.post("/staff/graphics", data={"csrf": csrf(s, base), "event": "2026-12-18", **d}, follow_redirects=False)
+    gp(name="Two Years", card_label="On air", sub_line="{title}", intermission="Back soon", accent="ink")
+    pid = str(rows(pg, "SELECT id FROM graphics_package")[0]["id"])
+    gp(action="approve", package_id=pid, revision="1")
+    whats = [h["what"] for h in rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"]]
+    assert "graphics revision 1 saved (not approved yet)" in whats and "graphics revision 1 approved for air" in whats
+    # The preview starts as the form: the default sub-line, filled.
+    g = s.get(base + "/graphics").text
+    assert 'id="pv-s">' + ev["title"] + " · club66.tv<" in g.replace("&#39;", "'")

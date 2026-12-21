@@ -68,6 +68,8 @@
   .ro-slot p { margin:4px 0; } .small.warn { color:var(--amber); }
   label.check { display:flex; gap:8px; align-items:center; margin:8px 0 4px; }
   .f.warn { color:var(--amber); } .f.bad { color:#f2b8ba; } .f.ok { color:var(--green); }
+  .f.air { color:var(--red); font-weight:500; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; }
+  .f.air::before { content:""; display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:var(--red); vertical-align:1px; }
   .f.own { border:1px solid var(--line-2); padding:0 4px; color:var(--ink-2); }
   .list .empty { padding:16px 12px; }
   .detail { padding:4px 0 24px 28px; min-width:0; }
@@ -170,7 +172,7 @@
         <span class="st">
           <span class="status s-{{ r.status }}"><span class="dot"></span>{{ STATUS[r.status] }}</span>
           {% if r.slot_starts_at %}<span class="small">{{ r.slot_starts_at | pt_time }}</span>{% endif %}
-          <span class="flags small">{% if r.staff_coordinated %}<span class="f own">Staff coordinated</span>{% endif %}{% if tocheck %}<span class="f warn">{{ tocheck }} to check</span>{% endif %}{% if r.failed_mail %}<span class="f bad">email failed</span>{% endif %}{% if ls and ls.on_air %}<span class="f bad">on air</span>{% elif ls and ls.receiving %}<span class="f ok">receiving</span>{% endif %}{% if r.owner_email %}<span class="f own" title="Owner: {{ r.owner_email }}">{{ r.owner_email[:2] | upper }}</span>{% endif %}</span>
+          <span class="flags small">{% if r.staff_coordinated %}<span class="f own">Staff coordinated</span>{% endif %}{% if tocheck %}<span class="f warn">{{ tocheck }} to check</span>{% endif %}{% if r.failed_mail %}<span class="f bad">email failed</span>{% endif %}{% if ls and ls.on_air %}<span class="f air">On air</span>{% elif ls and ls.receiving %}<span class="f ok">receiving</span>{% endif %}{% if r.owner_email %}<span class="f own" title="Owner: {{ r.owner_email }}">{{ r.owner_email[:2] | upper }}</span>{% endif %}</span>
         </span></a></li>
     {% else %}
       <li class="empty small">{% if filtered %}Nothing matches. <a href="{{ qs({'event': ev.slug, 'view': view}) }}">Clear filters</a>{% elif view != 'all' %}Nothing in this queue.{% else %}No signups yet.{% endif %}</li>

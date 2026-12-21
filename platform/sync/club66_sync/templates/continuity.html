@@ -7,30 +7,30 @@
   /* The plan beside the form that adds to it, on a desktop; one after the other on a phone (round 11: 1,700 px). */
   .pair { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; align-items:start; margin-top:18px; }
   @media (max-width:900px) { .pair { grid-template-columns:minmax(0, 1fr); } }
-  .pair h3:first-child { margin-top:0; } .cont-head { max-width:760px; }
+  .pair h2:first-child { margin-top:0; } .cont-head { max-width:760px; }
+  .sb-h { font-size:15px; font-weight:400; margin:0 0 4px; }   /* a roster entry, not a section heading */
 </style>{% endblock %}
 {% block body %}
 {# One of Event Studio's tabs (amendment CLUB66-ENG-AMD-2026-01, A1): same header and tab bar. #}
 {% include "_studio_head.html" %}
 <div class="cont-head">
-<h2>Continuity &amp; Fallback</h2>
-<div class="notice">MANUAL TAKE ONLY. No standby will be taken automatically. This is a planning roster, not an engine-acknowledged fallback configuration. Automatic safety slate/silence is unchanged. <a href="/staff/emergency">Emergency page</a></div>
+<div class="notice"><b>Continuity &amp; Fallback: manual take only.</b> No standby will be taken automatically. This is a planning roster, not an engine-acknowledged fallback configuration. Automatic safety slate/silence is unchanged. <a href="/staff/emergency">Emergency page</a></div>
 <p class="small">Plan revision {{ policy.revision if policy else 0 }} · {{ 'Engine reporting' if online else 'Engine telemetry unavailable' }}</p>
 </div>
 <div class="pair">
 <section aria-label="The plan">
 <form class="card" method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision if policy else 0 }}">
-<h3>Station continuity</h3>
+<h2>Station continuity</h2>
 <p class="small">Record opening, intermission, end, permitted continuity audio/visuals and failure response. These notes do not alter the engine configuration.</p>
 <label class="l" for="station-notes">Continuity instructions</label><textarea id="station-notes" name="station_notes" maxlength="1000" rows="5">{{ policy.station_notes if policy else '' }}</textarea>
 <button class="btn" name="action" value="notes">Save continuity notes</button>
 </form>
-<h3>Standby recordings</h3>
+<h2>Standby recordings</h2>
 {% for b in standby %}
 <div class="card">
-<h3>{{ b.priority }} · {{ b.stage_name }}</h3>
-<p>{{ b.filename }} · {{ b.source_id }}{% if b.check_facts and b.check_facts.duration_s %} · {{ (b.check_facts.duration_s/60)|round(1) }} min{% endif %}</p>
+<h3 class="sb-h">{{ b.priority }} · {{ b.stage_name }}</h3>
+<p>{{ b.filename }} · {{ sources[b.source_id].label if b.source_id in sources else b.source_id }}{% if b.check_facts and b.check_facts.duration_s %} · {{ (b.check_facts.duration_s/60)|round(1) }} min{% endif %}</p>
 <p class="small">Upload approvals: {{ 'current' if b.eligible else 'REVOKED / superseded — do not use' }}. File source: {{ 'reported (identity and readiness unverified)' if b.source_id in sources else 'not reported' }}.</p>
 <p class="small">Destination scope: {{ b.destination_scope }} · Owner: {{ b.owner_email }}{% if b.restrictions %} · {{ b.restrictions }}{% endif %}</p>
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision }}"><input type="hidden" name="standby_id" value="{{ b.id }}"><button class="btn sm danger" name="action" value="remove">Remove from roster</button></form>
@@ -38,12 +38,12 @@
 {% else %}<p>No standby recordings planned.</p>{% endfor %}
 </section>
 <section aria-labelledby="add-h">
-<h3 id="add-h">Add or replace standby</h3>
+<h2 id="add-h">Add or replace standby</h2>
 {% if assets and sources %}
 <form method="post" class="card">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected_revision" value="{{ policy.revision if policy else 0 }}">
 <div class="field"><label class="l" for="c-up">Approved recording</label><select id="c-up" name="upload_id" required>{% for a in assets %}<option value="{{ a.id }}">{{ a.stage_name }} · {{ a.filename }}</option>{% endfor %}</select></div>
-<div class="field"><label class="l" for="c-src">Reported file source</label><select id="c-src" name="source_id" required>{% for k,v in sources.items() %}<option value="{{ k }}">{{ v.label }} ({{ k }})</option>{% endfor %}</select></div>
+<div class="field"><label class="l" for="c-src">Reported file source</label><select id="c-src" name="source_id" required>{% for k,v in sources.items() %}<option value="{{ k }}">{{ v.label }}</option>{% endfor %}</select></div>
 <div class="field"><label class="l" for="c-pr">Priority</label><input id="c-pr" name="priority" type="number" min="1" max="99" required value="1"></div>
 <div class="field"><label class="l" for="c-ds">Cleared destinations</label><input id="c-ds" name="destination_scope" type="text" required maxlength="500"></div>
 <div class="field"><label class="l" for="c-rs">Use restrictions</label><textarea id="c-rs" name="restrictions" maxlength="500" rows="3"></textarea></div>

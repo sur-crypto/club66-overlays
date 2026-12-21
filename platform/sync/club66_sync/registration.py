@@ -11,6 +11,7 @@ used for nothing else.
 from __future__ import annotations
 
 import hashlib
+import json
 import hmac
 import re
 from datetime import datetime, time as dtime, timezone
@@ -150,12 +151,28 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
                 state = ev["registration_state"]
             if not fmts:
                 fmts = ev["registration_formats"] or list(h.formats)
+            # All or nothing (round-11 review: the valid fields were saved and the page said "Not saved").
+            if errors:
+                msg = "Not saved: " + "; ".join(errors)
+                return RedirectResponse(f"/staff/events/{slug}/signup?msg={msg.replace(' ', '+')}", status_code=303)
+            new_fmts = None if set(fmts) == set(h.formats) else fmts
+            day = lambda d: d.astimezone(h.pt).strftime("%a %-d %b") if d else "none"
+            label = dict(STATES)
+            diff = {k: [a, b] for k, a, b in (
+                ("state", label.get(ev["registration_state"], ev["registration_state"]), label[state]),
+                ("sign up by", day(ev["reply_by"]), day(reply_by)), ("files due", day(ev["recordings_due"]), day(due)),
+                ("set length", f"{ev['default_set_minutes']} min", f"{minutes} min"),
+                ("formats", "all" if not ev["registration_formats"] else ", ".join(ev["registration_formats"]),
+                 "all" if not new_fmts else ", ".join(new_fmts))) if a != b}
             c.execute("UPDATE event SET registration_state = %s, registration_open = %s, reply_by = %s, recordings_due = %s, "
                       "default_set_minutes = %s, registration_formats = %s WHERE id = %s",
-                      (state, state == "open", reply_by, due, minutes, None if set(fmts) == set(h.formats) else fmts, ev["id"]))
+                      (state, state == "open", reply_by, due, minutes, new_fmts, ev["id"]))
             c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
                       (v["email"], f"event:{ev['id']}", f"registration {dict(STATES)[state].lower()}"))
-        msg = ("Not saved: " + "; ".join(errors)) if errors else f"Registration {dict(STATES)[state].lower()}"
+            if diff:          # the event's own history, as Event Studio shows it (no revision bump: nothing public moved)
+                c.execute("UPDATE event SET history = history || %s::jsonb WHERE id = %s",
+                          (json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": v["email"], "what": "signup settings", "changed": diff}]), ev["id"]))
+        msg = f"Registration {dict(STATES)[state].lower()}"
         return RedirectResponse(f"/staff/events/{slug}/signup?msg={msg.replace(' ', '+')}", status_code=303)
 
     @app.post("/staff/events/{slug}/invite-interested")

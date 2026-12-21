@@ -235,7 +235,7 @@ def next_step(r, sb: dict, ls: dict | None = None) -> dict:
         ls = ls or {}                     # what the engine says now (round-5 review: the page said "connect when it
         if ls.get("on_air"):              # opens" while the artist was on air)
             if ls.get("window") != "show":    # on air ahead of their slot, e.g. during a test (round-10 review)
-                return {"text": "You're on air now, ahead of your slot. If you didn't expect this, stop streaming in OBS and tell us.",
+                return {"text": "You're on air now, ahead of your slot. If you didn't expect this, stop streaming in OBS: the show team sees it too.",
                         "href": f"{own}/live", "label": "Open the green room"}
             return {"text": "You're on air now.", "href": f"{own}/live", "label": "Open the green room"}
         if ls.get("connected"):
@@ -290,7 +290,7 @@ def checklist(r, sb: dict, now: datetime) -> list[tuple]:
             out.append(("done", "After the show", "keep and publish" if r.get("live_publish_ok") else
                         "keep, don't publish" if r.get("live_archive_ok") else "don't keep", "live"))
         else:
-            out.append(("optional", "After the show", "recording: not kept · choose", "live"))
+            out.append(("optional", "After the show", "recording: not answered, so not kept · choose", "live"))
     return out
 
 
