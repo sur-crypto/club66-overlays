@@ -2406,7 +2406,8 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     assert 'draggable="true"' not in signups and "Change it on Programme" in signups
     # The panel lists the show's artists as draggable rows with Up/Down; an unscheduled signup to review starts unticked.
     page = s.get("/staff/programme?event=2026-12-18").text
-    assert 'id="running-order"' in page and page.count('draggable="true"') == 3 and "Move Honey Dijon up" in page
+    music = page.split('id="running-order"')[1].split('id="running-order-visual"')[0]    # the music lane's editor
+    assert page.count('id="running-order"') == 1 and music.count('draggable="true"') == 3 and "Move Honey Dijon up" in page
     assert f'name="include" value="{a}" checked' in page and f'name="include" value="{c3}">' in page
     assert f'value="{pt(show)}"' in page and "file:guest" in page
 
