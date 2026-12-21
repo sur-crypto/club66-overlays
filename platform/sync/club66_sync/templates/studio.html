@@ -16,10 +16,17 @@
      screen, and the form under it moved 0.051 as it loaded): 420 px high, as wide as the image's own proportions allow. */
   .flyer-pv { display:block; height:420px; width:auto; max-width:100%; object-fit:contain; object-position:left top;
               border:1px solid var(--line, rgba(255,255,255,.15)); }
-  .frame { aspect-ratio:16/9; background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px); border:1px solid var(--line); position:relative; container-type:inline-size; overflow:hidden; }
+  .frame { margin-bottom:8px; aspect-ratio:16/9; background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px); border:1px solid var(--line); position:relative; container-type:inline-size; overflow:hidden; }
   .ac { position:absolute; left:4.2cqw; bottom:3.8cqw; background:#060606; padding:1.2cqw 2.2cqw 1.2cqw 1.6cqw; display:flex; flex-direction:column; gap:.4cqw; border-left:2px solid var(--accent); max-width:80%; }
+  /* Said inside the frame, over the picture: revealing it moves nothing on the page (round-12 audit: in the paragraph
+     below it pushed the text down by 0.023 on a phone). */
+  .pv-cut { position:absolute; top:8px; left:8px; max-width:calc(100% - 16px); padding:4px 8px; background:rgba(6,6,6,.88);
+            border:1px dashed var(--line); font-size:12px; line-height:1.35; color:var(--ink-2); }
+  .pv-cut[hidden] { display:none; }
   .ac-l { font-size:max(9px, .8cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
-  .ac-n { font-size:max(14px, 2.4cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* The name's line keeps its height while the name shrinks to fit (round-12 audit: the card is anchored at the bottom,
+     so shrinking the line moved the card's top and its text by 0.033 on a phone). */
+  .ac-n { font-size:max(14px, 2.4cqw); line-height:max(21px, 3.6cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ac-s { font-size:max(9px, .85cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
   .hist { list-style:none; font-size:var(--t-s); color:var(--ink-2); padding:0; } .hist li { padding:6px 0; border-bottom:1px solid var(--line); }
   .revs { margin-top:24px; } .revlist { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
@@ -128,9 +135,29 @@
 <section aria-labelledby="pv-h">
   <h2 id="pv-h">On-air preview</h2>
   <div class="frame" aria-label="Preview of the artist card over the programme" data-fill='{{ fillvals | tojson }}' data-accents='{{ accents | tojson }}'>
+    <span class="pv-cut" id="pv-cut" hidden>Cut short on this screen only: on air the whole name shrinks to fit.</span>
     <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l" id="pv-l">{{ pv.label }}</span><span class="ac-n">{{ sample_name }}</span><span class="ac-s" id="pv-s">{{ pv.sub }}</span></div>
   </div>
-  <p class="small"><span id="pv-cut" hidden>This screen is too narrow to draw the whole name: on air it shrinks to fit the frame. </span>Long names shrink to fit, as the engine draws them. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
+<script>
+  // The preview card's name shrinks until it fits, as the engine's card does (it does not cut names short). It is fitted
+  // here, as soon as the frame is read, so the first paint already shows it fitted (round-12 audit), and again whenever
+  // the preview changes size or the web font arrives.
+  function fitName(n) {
+    n.style.fontSize = '';
+    if (!n.clientWidth) return;
+    var size = parseFloat(getComputedStyle(n).fontSize);
+    while (n.scrollWidth > n.clientWidth && size > 7) { size -= 0.5; n.style.fontSize = size + 'px'; }   // legible on a phone (round-11 re-score: 4–5 px)
+    n.title = n.textContent;     // what no longer fits here is shown in full on hover; on air it shrinks to fit
+    var cut = document.getElementById('pv-cut'); if (cut) cut.hidden = !(n.scrollWidth > n.clientWidth);   // said, not hidden (round-12 review)
+  }
+  document.querySelectorAll('.frame').forEach(function (f) {
+    var n = f.querySelector('.ac-n'); if (!n) return;
+    fitName(n);
+    if (window.ResizeObserver) new ResizeObserver(function () { fitName(n); }).observe(f);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitName(n); });   // measured again in the real font
+  });
+</script>
+  <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
     <span class="js-only">The preview follows what you type; nothing reaches the screen until a revision is approved.</span>
     {% if not current %}No package chosen yet: until one is approved, the engine draws the CLUB66 default card (Club66 · {{ ev.series or 'Sessions' }} · club66.tv).{% endif %}</p>
   {% if ev.graphics_package_id %}
@@ -183,20 +210,6 @@
 </section>
 </div>
 <script>
-  // The preview card's name shrinks until it fits, as the engine's card does (it does not cut names short). It fits
-  // again whenever the preview gets or changes its size.
-  function fitName(n) {
-    n.style.fontSize = '';
-    if (!n.clientWidth) return;
-    var size = parseFloat(getComputedStyle(n).fontSize);
-    while (n.scrollWidth > n.clientWidth && size > 7) { size -= 0.5; n.style.fontSize = size + 'px'; }   // legible on a phone (round-11 re-score: 4–5 px)
-    n.title = n.textContent;     // what no longer fits here is shown in full on hover; on air it shrinks to fit
-    var cut = document.getElementById('pv-cut'); if (cut) cut.hidden = !(n.scrollWidth > n.clientWidth);   // said, not hidden (round-12 review)
-  }
-  document.querySelectorAll('.frame').forEach(function (f) {
-    var n = f.querySelector('.ac-n'); if (!n) return;
-    if (window.ResizeObserver) new ResizeObserver(function () { fitName(n); }).observe(f); else fitName(n);
-  });
   // Live preview (amendment CLUB66-ENG-AMD-2026-01, B1; Experience addendum 03): the card follows the form as you type,
   // with the fill-ins the engine uses. Text only: it sets textContent, never HTML.
   (function () {

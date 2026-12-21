@@ -3631,3 +3631,17 @@ def test_show_pages_name_themselves_and_switch_shows(lenv):
         assert f"<h1>{name}</h1>" in page and '<div class="showline"><strong>TWO YEARS</strong>' in page and "Change show" in page, path
     r = s.get("/staff/events?event=2027-01-22", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/staff/events/2027-01-22"
+
+
+def test_graphics_preview_fits_without_moving_the_page(lenv):
+    """Round-12 audit: on a phone the Graphics tab moved 0.033 as the preview's name shrank to fit and the "cut short"
+    note appeared in the paragraph below. The note is said inside the frame, the name's line keeps its height, and the
+    name is fitted as soon as the frame is read."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    page = s.get("/staff/events/2026-12-18/graphics").text
+    frame, card, after = page.index('<div class="frame"'), page.index('<div class="ac"'), page.index('<p class="small">Long names')
+    assert frame < page.index('id="pv-cut"') < card                  # inside the frame, over the picture
+    assert card < page.index("fitName(n);") < after                  # fitted before the text under it is read
+    assert "position:absolute; top:8px" in page and "line-height:max(21px, 3.6cqw)" in page
+    assert "document.fonts.ready" in page                            # and again in the real font

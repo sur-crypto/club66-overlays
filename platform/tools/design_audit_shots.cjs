@@ -150,7 +150,7 @@ for (const r of routes) {
         new PerformanceObserver(l => l.getEntries().forEach(e => window.__p.lcp = e.startTime)).observe({ type: 'largest-contentful-paint', buffered: true });
         new PerformanceObserver(l => l.getEntries().forEach(e => { if (e.hadRecentInput) return; window.__p.cls += e.value;
           if (e.value > 0.01) (window.__p.shifts = window.__p.shifts || []).push(Math.round(e.value * 1000) / 1000 + ' ' + (e.sources || []).map(x => x.node ?
-            (x.node.nodeType === 1 ? x.node.tagName + (x.node.id ? '#' + x.node.id : '') + (x.node.className ? '.' + String(x.node.className).split(' ')[0] : '') : '#text') : '?').slice(0, 3).join(',')); })).observe({ type: 'layout-shift', buffered: true });
+            (x.node.nodeType === 1 ? x.node.tagName + (x.node.id ? '#' + x.node.id : '') + (x.node.className ? '.' + String(x.node.className).split(' ')[0] : '') : '#text<' + (x.node.parentElement ? x.node.parentElement.tagName + (x.node.parentElement.id ? '#' + x.node.parentElement.id : '') + (x.node.parentElement.className ? '.' + String(x.node.parentElement.className).split(' ')[0] : '') : '') + '>') : '?').slice(0, 3).join(',')); })).observe({ type: 'layout-shift', buffered: true });
         new PerformanceObserver(l => l.getEntries().forEach(e => window.__p.lt += Math.max(0, e.duration - 50))).observe({ type: 'longtask', buffered: true }); });
       try { await pp.goto(r.url, { waitUntil: 'load', timeout: 60000 }); await pp.waitForTimeout(1500);
             const m = await pp.evaluate(() => window.__p);
