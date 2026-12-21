@@ -340,6 +340,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                mixcloud_pro: bool = False, mixcloud_api: str = "https://api.mixcloud.com",
                publish_interval_s: float = 0, mixcloud_max_per_artist: int = 0,
                public_origins: tuple[str, ...] = ("https://club66.tv", "https://www.club66.tv"),
+               google_client_id: str | None = None, google_client_secret: str | None = None, google_hooks: dict | None = None,
                reminder_interval_s: float = 0, staff_resources: tuple[tuple[str, str], ...] = (),
                director_emails: tuple[str, ...] = (), housekeeping_interval_s: float = 0,
                archive_programme_days: int | None = None) -> FastAPI:
@@ -824,7 +825,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     # ------------------------------------------------------------------ artist sign-in and page
     @app.get("/login")
     def login_form(request: Request, staff_login: bool = False, to: str = ""):
-        return render(request, "login.html", staff_login=staff_login, to_me=to == "me")
+        return render(request, "login.html", staff_login=staff_login, to_me=to == "me",
+                      google_signin=bool(google_client_id and google_client_secret))
 
     @app.post("/login")
     def login_send(request: Request, csrf: str = Form(""), email: str = Form(""), staff_login: str = Form("")):
@@ -1316,6 +1318,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     # ------------------------------------------------------------------ publishing (brief 08A)
     from .publishing import Mixcloud, add_publishing_routes
     mixcloud = Mixcloud(mixcloud_token, mixcloud_account, mixcloud_pro, mixcloud_api, mixcloud_max_per_artist)
+    from .google_signin import add_google_routes
+    add_google_routes(app, SimpleNamespace(db=db, render=render, base_url=base_url, staff=staff, start_session=start_session,
+                                           secure_cookies=secure_cookies, client_id=google_client_id,
+                                           client_secret=google_client_secret, **(google_hooks or {})))
     add_publishing_routes(app, SimpleNamespace(
         db=db, render=render, csrf_ok=csrf_ok, viewer=_viewer, staff_viewer=lambda r: staff_viewer(r), notify=notify,
         base_url=base_url, staff=staff, storage=storage, mixcloud=mixcloud))
@@ -1892,6 +1898,8 @@ def app_from_env() -> FastAPI:
         mixcloud_token=os.environ.get("SYNC_MIXCLOUD_TOKEN") or None,
         mixcloud_account=os.environ.get("SYNC_MIXCLOUD_ACCOUNT") or None,
         mixcloud_pro=os.environ.get("SYNC_MIXCLOUD_PRO") == "1",
+        google_client_id=os.environ.get("SYNC_GOOGLE_CLIENT_ID") or None,
+        google_client_secret=os.environ.get("SYNC_GOOGLE_CLIENT_SECRET") or None,
         mixcloud_max_per_artist=int(os.environ.get("SYNC_MIXCLOUD_MAX_PER_ARTIST") or 0),
         publish_interval_s=float(os.environ.get("SYNC_PUBLISH_INTERVAL_S", "30")),
         public_origins=tuple(o.strip() for o in os.environ.get("SYNC_PUBLIC_ORIGINS", "https://club66.tv,https://www.club66.tv").split(",") if o.strip()),

@@ -3026,3 +3026,76 @@ def test_file_chooser_is_a_real_button(senv):
     rid = verified(client, outbox)
     page = client.get(f"/me/registrations/{rid}/submit").text
     assert '<button type="button" class="btn ghost pick"' in page and 'tabindex="-1"' in page and "Tick the box above first." in page
+
+
+def _google_app(pg, outbox, claims_for):
+    """An app with Google sign-in on: Google's token endpoint and key set replaced by a local key, so the real
+    verification (PyJWT: signature, audience, issuer, expiry) runs on tokens signed here."""
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    seen = {}
+
+    def exchange(cid, secret, code, verifier, redirect_uri):
+        seen.update(code=code, verifier=verifier, redirect_uri=redirect_uri)
+        claims = {"iss": "https://accounts.google.com", "aud": cid, "sub": "1", "iat": int(time.time()),
+                  "exp": int(time.time()) + 300, "nonce": seen["nonce"], **claims_for()}
+        return {"id_token": jwt.encode(claims, key, algorithm="RS256")}
+
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, google_client_id="cid.apps", google_client_secret="s3cret",
+                     google_hooks={"exchange": exchange, "key_for": lambda tok: key.public_key()})
+    return TestClient(app), seen
+
+
+def _google_round(client, seen, staff=False):
+    r = client.get("/auth/google" + ("?staff=1" if staff else ""), follow_redirects=False)
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)
+    assert q["code_challenge_method"] == ["S256"] and q["scope"] == ["openid email"]
+    seen["nonce"] = q["nonce"][0]
+    return client.get(f"/auth/google/callback?state={q['state'][0]}&code=abc", follow_redirects=False)
+
+
+def test_google_sign_in_for_artists_and_staff(env):
+    """Director, 21 Dec: "there should be a google sign in option too"."""
+    client, outbox, pg = env
+    client.app.state.pg = pg
+    assert "Continue with Google" not in client.get("/login").text                  # off until configured
+    verified(client, outbox)
+    who = {"email": "Kerri@Example.com", "email_verified": True}
+    g, seen = _google_app(pg, outbox, lambda: who)
+    assert "Continue with Google" in g.get("/login").text
+    r = _google_round(g, seen)
+    assert r.status_code == 303 and r.headers["location"] == "/me"
+    assert hashlib.sha256(seen["verifier"].encode()).digest()                       # PKCE verifier went to Google
+    assert "TWO YEARS" in g.get("/me").text                                           # her signup, by verified email
+    who.update(email="stranger@example.com")
+    assert "No signup with that address" in _google_round(TestClient(g.app), seen).text
+    who.update(email="kerri@example.com", email_verified=False)
+    assert "could not confirm an email" in _google_round(TestClient(g.app), seen).text
+    who.update(email=STAFF, email_verified=True)
+    s = TestClient(g.app)
+    assert _google_round(s, seen, staff=True).headers["location"] == "/staff/today"
+    assert s.get("/staff/today").status_code == 200
+    who.update(email="kerri@example.com")                                             # an artist is not staff
+    assert "not on the CLUB66 staff list" in _google_round(TestClient(g.app), seen, staff=True).text
+    # A callback whose state is not this browser's attempt is refused.
+    t = TestClient(g.app); t.get("/auth/google", follow_redirects=False)
+    assert "expired" in t.get("/auth/google/callback?state=forged&code=abc").text
+
+
+def test_google_token_checks_are_strict():
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from club66_sync.google_signin import verified_email
+    k, other = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in range(2))
+    base = {"iss": "https://accounts.google.com", "aud": "cid", "sub": "1", "iat": int(time.time()), "exp": int(time.time()) + 60,
+            "nonce": "n", "email": "a@b.test", "email_verified": True}
+    tok = lambda key=k, **kw: jwt.encode({**base, **kw}, key, algorithm="RS256")
+    pub = lambda t: k.public_key()
+    assert verified_email(tok(), "cid", "n", pub) == "a@b.test"
+    assert verified_email(tok(other), "cid", "n", pub) is None                       # someone else's signature
+    assert verified_email(tok(aud="x"), "cid", "n", pub) is None                     # for another app
+    assert verified_email(tok(iss="https://evil.test"), "cid", "n", pub) is None      # not Google
+    assert verified_email(tok(exp=int(time.time()) - 10), "cid", "n", pub) is None    # expired
+    assert verified_email(tok(nonce="m"), "cid", "n", pub) is None                    # another attempt's token
