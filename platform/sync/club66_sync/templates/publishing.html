@@ -51,6 +51,28 @@
 {% endif %}
 
 <h2>Archived live sets</h2>
+{% if archive_sets and listing is not none %}
+{# Cut sets from the archive, matched to their artist by the cut tool's naming (Director, 21 Dec). #}
+{% set allowed = live | selectattr('live_archive_ok') | selectattr('live_publish_ok') | list %}
+<table>
+  <thead><tr><th>Artist</th><th>Set file</th><th></th></tr></thead>
+  <tbody>
+  {% for r in live if cut.get(r.id | string) %}{% for o in cut[r.id | string] %}
+  {% set may = r.live_archive_ok and r.live_publish_ok %}
+  <tr><td class="name">{{ r.stage_name }}<div class="small">{{ r.event_title }}</div></td>
+    <td>{{ o.file }} <span class="small">{{ o.size | bytes }}</span></td>
+    <td>{% if may %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="registration_id" value="{{ r.id }}"><input type="hidden" name="archive_object" value="{{ o.name }}">
+        <button class="btn sm" type="submit">Prepare</button></form>
+        {% else %}<span class="small later">no publish permission</span>{% endif %}</td></tr>
+  {% endfor %}{% else %}<tr><td colspan="3">No cut sets in the archive yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% if unmatched %}<p class="small" style="margin-top:8px">Not matched to an artist: {{ unmatched | map(attribute='file') | join(', ') }}.</p>{% endif %}
+{% elif archive_sets %}<p class="small later">The archive could not be listed just now; use "Other file" below.</p>
+{% else %}<p class="small">The archive is not connected to the portal yet, so set files are entered by hand below.</p>{% endif %}
+<details class="small" style="margin-top:12px"{% if not archive_sets %} open{% endif %}><summary>Other file (enter its storage path)</summary>
+
 <form method="post" action="/staff/publishing/new" class="act" style="gap:10px;flex-wrap:wrap;display:flex;align-items:flex-end">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="field" style="min-width:220px;margin:0"><label class="l" for="pub-artist">Artist</label>
@@ -60,6 +82,7 @@
   <button class="btn sm" type="submit">Prepare</button>
 </form>
 <p class="small">From the archive's list of cut sets. Only sets of artists who allowed keeping and publishing can be released.</p>
+</details>
 
 <h2>Deliveries</h2>
 <table>

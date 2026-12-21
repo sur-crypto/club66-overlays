@@ -118,6 +118,15 @@ class GCSStorage:
         return (f"{self.API}/storage/v1/b/{self.bucket}/o/{urllib.parse.quote(name, safe='')}?alt=media",
                 self._auth())
 
+    def list_objects(self, prefix: str, limit: int = 1000) -> list[dict]:
+        """Objects under a gs://bucket/prefix (Publishing's list of cut sets). Needs list access to that bucket."""
+        bucket, pre = self._bucket_object(prefix)
+        q = urllib.parse.urlencode({"prefix": pre, "maxResults": str(limit), "fields": "items(name,size,updated)"})
+        req = urllib.request.Request(f"{self.API}/storage/v1/b/{bucket}/o?{q}", headers={"Authorization": "Bearer " + self._auth()})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            items = json.loads(r.read()).get("items") or []
+        return [{"name": f"gs://{bucket}/{i['name']}", "size": int(i.get("size") or 0)} for i in items]
+
     def staff_url(self, name: str) -> str:
         # Opens with the staff member's own Google sign-in (project owners/viewers); never public.
         return f"https://storage.cloud.google.com/{self.bucket}/{urllib.parse.quote(name)}"
@@ -192,6 +201,18 @@ class LocalStorage:
     def delete(self, name: str) -> bool:
         self.path(name).unlink(missing_ok=True)
         return True
+
+    def list_objects(self, prefix: str, limit: int = 1000) -> list[dict]:
+        """As GCSStorage.list_objects, for files kept under root (development and the design audit)."""
+        base = self.path(prefix.rsplit("/", 1)[0] + "/") if "/" in prefix else self.root
+        if not base.is_dir():
+            return []
+        out = []
+        for f in sorted(base.rglob("*")):
+            name = prefix.rsplit("/", 1)[0] + "/" + str(f.relative_to(base)) if "/" in prefix else str(f.relative_to(self.root))
+            if f.is_file() and name.startswith(prefix):
+                out.append({"name": name, "size": f.stat().st_size})
+        return out[:limit]
 
     def staff_url(self, name: str) -> str:
         return f"{self.base_url}/staff/dev-file/{urllib.parse.quote(name)}"

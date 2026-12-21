@@ -3242,3 +3242,23 @@ def test_the_visual_lane_reorders_with_the_same_editor(lenv):
     assert (after[1]["starts_at"] - after[0]["ends_at"]).seconds == 10 * 60                 # the gap kept
     bad = s.post(url, data={**form, "selected": a, "action": "preview"}, follow_redirects=False)   # not the lane's slots
     assert "does not match" in urllib.parse.unquote_plus(bad.headers.get("location", "")) or "does not match" in bad.text
+
+
+def test_publishing_lists_cut_sets_from_the_archive(env, tmp_path):
+    """Director, 21 Dec (round-7 review): archived live sets were picked by typing a storage path."""
+    _, outbox, pg = env
+    store = LocalStorage(tmp_path / "store", "https://sync.test")
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, storage=store, archive_sets="gs://c66-archive/sets/")
+    client = TestClient(app); client.app.state.pg = pg
+    rid = verified(client, outbox, fmt="live_audio_set")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() - interval '1 day', live_archive_ok=true, "
+             "live_publish_ok=true WHERE id=%s RETURNING 1", rid)
+    for name in ("programme-20261218-01-kerri-chandler.m4a", "programme-20261218-02-someone-else.m4a", "programme-20261218-01-kerri-chandler.mp4"):
+        f = store.path("gs://c66-archive/sets/" + name); f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b"x" * 10)
+    s = staff_of(client, outbox)
+    page = s.get("/staff/publishing").text
+    assert "programme-20261218-01-kerri-chandler.m4a" in page and 'value="gs://c66-archive/sets/programme-20261218-01-kerri-chandler.m4a"' in page
+    assert "Not matched to an artist: programme-20261218-02-someone-else.m4a" in page
+    assert ".mp4" not in page.split("Archived live sets")[1].split("Other file")[0]          # sound files only
+    assert "Other file (enter its storage path)" in page

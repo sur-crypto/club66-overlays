@@ -358,9 +358,23 @@ def add_publishing_routes(app, h) -> None:
         # Re-score after round 2: "Approved recordings" listed a waitlisted artist's rejected file with a "Prepare
         # draft" button. Ready means both checks approved and the artist's permission; the rest say what is missing;
         # rejected files and artists not confirmed are not listed.
+        # Cut sets in the archive, matched to artists by the cut tool's own naming (<recording>-<nn>-<set slug>.m4a):
+        # picked from a list instead of a typed storage path (Director, 21 Dec, round-7 review). Off unless the
+        # archive bucket is configured and the portal may list it.
+        cut, unmatched, listing = {}, [], None
+        if getattr(h, "archive_sets", None) and hasattr(h.storage, "list_objects"):
+            from .programme import set_slug
+            try:
+                listing = [o for o in h.storage.list_objects(h.archive_sets) if o["name"].endswith(".m4a")]
+            except Exception:
+                listing = None                             # said on the page; the typed path still works
+            for o in listing or []:
+                who = next((r for r in live if set_slug(r["stage_name"]) and o["name"].endswith("-" + set_slug(r["stage_name"]) + ".m4a")), None)
+                (cut.setdefault(str(who["id"]), []) if who else unmatched).append({**o, "file": o["name"].rsplit("/", 1)[-1]})
         ok = lambda u: u["technical_status"] == "approved" and u["rights_status"] == "approved" and u["rights_publish"]
         return h.render(request, "publishing.html", ready=[u for u in recs if ok(u)], waiting=[u for u in recs if not ok(u)],
-                        now=datetime.now(timezone.utc),
+                        now=datetime.now(timezone.utc), cut=cut, unmatched=unmatched, listing=listing,
+                        archive_sets=getattr(h, "archive_sets", None),
                         live=live, deliveries=deliveries, automated=mc.automated, account=mc.account)
 
     @app.post("/staff/publishing/new")

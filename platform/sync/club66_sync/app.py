@@ -352,6 +352,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                publish_interval_s: float = 0, mixcloud_max_per_artist: int = 0,
                public_origins: tuple[str, ...] = ("https://club66.tv", "https://www.club66.tv"),
                google_client_id: str | None = None, google_client_secret: str | None = None, google_hooks: dict | None = None,
+               archive_sets: str | None = None,
                reminder_interval_s: float = 0, staff_resources: tuple[tuple[str, str], ...] = (),
                director_emails: tuple[str, ...] = (), housekeeping_interval_s: float = 0,
                archive_programme_days: int | None = None) -> FastAPI:
@@ -1393,7 +1394,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                                            client_secret=google_client_secret, **(google_hooks or {})))
     add_publishing_routes(app, SimpleNamespace(
         db=db, render=render, csrf_ok=csrf_ok, viewer=_viewer, staff_viewer=lambda r: staff_viewer(r), notify=notify,
-        base_url=base_url, staff=staff, storage=storage, mixcloud=mixcloud))
+        base_url=base_url, staff=staff, storage=storage, mixcloud=mixcloud, archive_sets=archive_sets))
     if publish_interval_s:
         @app.on_event("startup")
         def _start_publisher():
@@ -1997,6 +1998,7 @@ def app_from_env() -> FastAPI:
         mixcloud_token=os.environ.get("SYNC_MIXCLOUD_TOKEN") or None,
         mixcloud_account=os.environ.get("SYNC_MIXCLOUD_ACCOUNT") or None,
         mixcloud_pro=os.environ.get("SYNC_MIXCLOUD_PRO") == "1",
+        archive_sets=(f"gs://{os.environ['SYNC_ARCHIVE_BUCKET']}/sets/" if os.environ.get("SYNC_ARCHIVE_BUCKET") else None),
         google_client_id=os.environ.get("SYNC_GOOGLE_CLIENT_ID") or None,
         google_client_secret=os.environ.get("SYNC_GOOGLE_CLIENT_SECRET") or None,
         mixcloud_max_per_artist=int(os.environ.get("SYNC_MIXCLOUD_MAX_PER_ARTIST") or 0),
