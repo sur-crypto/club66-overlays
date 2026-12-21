@@ -9,6 +9,6 @@
     {% for e in evs %}<option value="{{ e.slug }}"{{ ' selected' if ev and e.slug == ev.slug }}>{{ e.starts_at | day_pt }} · {{ e.title }}</option>{% endfor %}
   </select>
   {% for k, v in (pick_keep or {}).items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-  <button class="btn sm ghost" type="submit">Open</button>
+  <button class="btn sm ghost" type="submit">Switch</button>
 </form>
 {% endif %}

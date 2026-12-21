@@ -9,7 +9,7 @@
   {% else %}<span class="dot" aria-hidden="true"></span>
     {% if oan.who %}<b>{% for w in oan.who %}{{ w.stage_name }}{{ ', ' if not loop.last }}{% endfor %}</b>
     <span>picture: {{ oan.picture }} · sound: {{ oan.sound }}</span>
-    {% if off %}<span class="flag">{{ off | map(attribute='stage_name') | join(', ') }} {{ 'is' if off | length == 1 else 'are' }} outside the running order</span>{% endif %}
+    {% if off %}<span class="flag">Outside the running order</span>{% endif %}
     {% else %}<b>On air</b> <span>picture: {{ oan.picture }} · sound: {{ oan.sound }}</span>{% endif %}
   {% endif %}
   {% if here != 'show' and oan.state not in ('unknown',) %}<a href="/staff/show{{ ('?event=' ~ oan.who[0].slug) if oan.who and oan.who[0].slug }}">Show night</a>{% endif %}

@@ -30,6 +30,7 @@ PAGES = [
     ("/staff/visuals", "Visuals", {"visuals", "director"}),
     ("/staff/partners", "Partners", {"partnerships", "director"}),
     ("/staff/publishing", "Publishing", {"programming", "director"}),
+    ("/staff/archive", "Archive", {"programming", "director"}),
     ("/staff/audience", "Audience", {"partnerships", "director"}),
     ("/staff/resources", "Crew", {"broadcast", "programming"}),
     ("/staff/team", "Team", {"director"}),

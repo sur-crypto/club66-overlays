@@ -2614,7 +2614,7 @@ def test_artist_home_shows_where_they_are(lenv):
     check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
     page = check()
     assert "start a test in your green room" in page and "Connection details" not in page and ">Slot<" not in page   # only real steps
-    assert 'class="optional"' in page and "recording: not answered, so not kept" in page                                    # optional, not a to-do
+    assert 'class="optional"' in page and "recording: not kept · choose" in page and "live#after" in page                                    # optional, not a to-do
     assert f'href="/me/registrations/{rid}/live"' in page                                                    # each row goes where it is done
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert "test open until" in check() and "open now" in client.get("/me").text
@@ -3162,8 +3162,8 @@ def test_today_names_who_is_on_air_and_flags_it_outside_the_running_order(lenv):
     telemetry(client, {"connected": {"live/artist-a": h}, "on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
     page = s.get("/staff/today").text
     assert "Last Month" not in page.split("On air now")[1].split("</div>")[0]
-    assert "On air now" in page and "sound: Kerri Chandler (Live input A)" in page and "Kerri Chandler is outside the running order" in page
-    assert "Kerri Chandler is outside the running order" in s.get("/staff/programme?event=2026-12-18").text   # the same element
+    assert "On air now" in page and "sound: Kerri Chandler (Live input A)" in page and "Outside the running order" in page
+    assert "Outside the running order" in s.get("/staff/programme?event=2026-12-18").text                  # the same element
     assert "outside their slot" in s.get(f"/staff?event=2026-12-18&sel={rid}").text                     # and the signup detail
     st = s.get("/staff/emergency/state").json()
     assert st["words"]["sound"] == "Kerri Chandler (Live input A)" and st["words"]["off"] == ["Kerri Chandler"]

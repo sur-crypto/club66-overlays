@@ -59,7 +59,7 @@
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 
 <form class="filters" method="get" action="/staff/tasks" aria-label="Filter tasks">
-  <div class="seg" role="group" aria-label="Show">
+  <div class="seg" role="group" aria-label="Status">
     {% for k, label in [('open', 'Open'), ('overdue', 'Late'), ('blocked', 'Blocked'), ('all', 'All')] %}
     <a href="?show={{ k }}&amp;who={{ who }}{% if ev %}&amp;event={{ ev.slug }}{% endif %}"{% if show == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
   </div>
@@ -88,7 +88,7 @@
       {% set owner = (people | selectattr('email', 'equalto', t.owner_email) | map(attribute='name') | first) if t.owner_email else '' %}
       <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or 'No owner' }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · {{ dict(statuses)[t.status] }}{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
       {% if t.next_action %}<p class="tna">{{ t.next_action }}</p>{% endif %}
-      <button class="tedit linkbtn" type="button" aria-expanded="false">Edit</button>
+      <button class="tedit linkbtn" type="button" aria-expanded="false" aria-label="Edit {{ t.title }}">Edit</button>
       <details class="edit"><summary>{{ t.next_action or 'Add the next action' }}</summary>
         <form method="post" action="/staff/tasks/{{ t.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request_path }}">

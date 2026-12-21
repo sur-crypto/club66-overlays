@@ -80,6 +80,18 @@ async function afterCaptures() {
   const light = await page.evaluate(() => { const a = document.querySelector('a.airlight'); if (!a) return 'none';
     const cs = getComputedStyle(a); return ['Top', 'Right', 'Bottom', 'Left'].every((k) => parseFloat(cs['border' + k + 'Width']) >= 1 && cs['border' + k + 'Color'] !== 'rgba(0, 0, 0, 0)') ? 'whole' : 'broken'; });
   check('on-air light: whole, all four borders', light === 'whole' || light === 'none', light);
+  // On a phone the header keeps to one line: "Sign out" unbroken, the light a dot and "On air" (round-10 review).
+  const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await ph.addCookies([{ name: 'c66_s', value: staff, url: P }]);
+  const pp = await ph.newPage();
+  await pp.goto(P + '/staff/today', { waitUntil: 'load' });
+  const head = await pp.evaluate(() => { const so = document.querySelector('header.top .signout'); const a = document.querySelector('a.airlight');
+    const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; };
+    return { signout: so ? lines(so) === 1 : true,
+             light: a ? a.innerText.trim() : 'none' }; });
+  check('phone header: Sign out on one line', head.signout);
+  check('phone header: the light reads "On air"', head.light === 'none' || /^ON AIR$|^On air$/i.test(head.light), head.light);
+  await ph.close();
 
   await page.goto(P + '/staff/show', { waitUntil: 'load' });
   await page.evaluate(() => { window.__noReload = 1; document.querySelectorAll('li[data-k]').forEach((r) => { r.__kept = 1; }); });

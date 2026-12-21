@@ -53,7 +53,7 @@
    silent). No sound: musicians often capture desktop audio in OBS, and a tone would go out on air. #}
 <p class="vh" id="cue-say" role="alert"></p>
 {# On air whether or not anyone sent a cue (round-5 review: only row 6 of the status table said so). #}
-<div id="onair" class="onair"{% if not live.on_air %} hidden{% endif %}><span class="dot" aria-hidden="true"></span><b>On air</b><span>you are being broadcast now</span></div>
+<div id="onair" class="onair"{% if not live.on_air %} hidden{% endif %}><span class="dot" aria-hidden="true"></span><b>On air</b><span id="onair-note">{{ "you are being broadcast now" if live.window == "show" else "you are being broadcast now, ahead of your slot: if you didn't expect this, stop streaming in OBS" }}</span></div>
 
 {# Before the window opens the page leads with when it opens and what to do; the status panel, all "waiting", comes
    back the moment the window opens or they connect (re-score 4, 20 Dec). #}
@@ -122,7 +122,7 @@
 </details>
 {% endif %}
 {% set rec_answer = ('keep and publish' if reg.live_publish_ok else ("keep, don't publish" if reg.live_archive_ok else "don't keep")) if reg.live_permissions_at else 'not answered, so not kept' %}
-<details class="opt after"{{ ' open' if request_saved }}>
+<details class="opt after" id="after"{{ ' open' if request_saved }}>
 <summary>After the show <span class="small">(optional) · recording: {{ rec_answer }}</span></summary>
 <form method="post" action="/me/registrations/{{ reg.id }}/live/permissions" class="card">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -163,6 +163,7 @@
   };
   let last = '';
   const baseTitle = document.title;
+  if (location.hash === '#after') { const d = document.getElementById('after'); if (d) d.open = true; }
   let wasAir = {{ 'true' if live.on_air else 'false' }};
   async function poll() {
     let s; try { s = await (await fetch(`/me/registrations/${RID}/live/status`, { cache: 'no-store' })).json(); } catch (e) { return; }
@@ -203,6 +204,8 @@
       last = s.cue.at;
     } else { cue.hidden = true; }
     $('onair').hidden = !s.on_air;
+    $('onair-note').textContent = s.window === 'show' ? 'you are being broadcast now'
+      : "you are being broadcast now, ahead of your slot: if you didn't expect this, stop streaming in OBS";
     if (s.on_air && !wasAir && !s.cue) $('cue-say').textContent = "You're on air.";   // read aloud when it starts
     wasAir = !!s.on_air;
     document.title = (s.cue ? '● ' + s.cue.text + ' · ' : s.on_air ? '● ON AIR · ' : '') + baseTitle;

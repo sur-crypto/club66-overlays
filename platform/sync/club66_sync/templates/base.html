@@ -157,7 +157,8 @@
   .oair .k { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
   .oair b { font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); font-size:16px; }
   .oair .dot { width:12px; height:12px; border-radius:50%; background:var(--red); flex:none; }
-  .oair.air { border-color:var(--red); background:rgba(229,72,77,.12); } .oair.air.offslot { border-color:var(--amber); }
+  .oair.air { border-color:var(--red); background:rgba(229,72,77,.12); }
+  .oair .flag { border:1px solid var(--amber); padding:1px 8px; font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase; }
   .oair.safe, .oair.stopped { border-color:var(--amber); } .oair.safe .dot { background:var(--amber); } .oair.stopped b, .oair.safe b { color:var(--amber); }
   .oair.unknown b { color:var(--ink-3); } .oair .flag { color:var(--amber); } .oair a { display:inline-block; min-height:24px; }
   .showpick { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 10px; margin:6px 0 14px; } .showpick .l { width:100%; margin:0; }
@@ -266,8 +267,10 @@
               font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase; border:1px solid var(--red); max-width:min(28em, 46vw); }
   header.top nav a.airlight .t { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   header.top nav a.airlight .dot { width:8px; height:8px; border-radius:50%; background:var(--red); flex:none; }
-  header.top nav a.airlight.off { border-color:var(--amber); } header.top nav a.airlight.off .dot { background:var(--amber); }
-  @media (max-width:640px) { header.top nav a.airlight { max-width:42vw; } }
+  /* On air is red, always; "outside the running order" is the page banner's amber tag (round-10 review: two colours). */
+  header.top .signout { white-space:nowrap; }
+  @media (max-width:640px) { header.top nav a.airlight .nm { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+                             header.top nav { gap:8px; } }
   .btn.sm { min-height:36px; font-size:12px; letter-spacing:.08em; }
   .btn.danger { border-color:rgba(229,72,77,.6); color:#f2b8ba; }
   .card { background:var(--card-bg); border:1px solid var(--line-color); }
@@ -449,8 +452,8 @@ document.addEventListener('DOMContentLoaded', function () {
         {% set home = '/staff/today' if viewer.kind == 'staff' else '/me' %}
         {% if viewer.kind == 'staff' and path and path.startswith('/staff') %}{% set oab = on_air_now() %}{% if oab.state == 'air' and oab.who %}{% set offb = oab.who | rejectattr('in_slot') | list %}
         {# On air on every staff page, in the header (round-9 review: in the menu it hid pages). Amber outside the running order; the page banner says why. #}
-        <a class="airlight{{ ' off' if offb }}" href="/staff/show{{ ('?event=' ~ oab.who[0].slug) if oab.who[0].slug }}"{% if offb %} title="Outside the running order"{% endif %}><span class="dot" aria-hidden="true"></span><span class="t">On air: {{ oab.who | map(attribute='stage_name') | join(', ') }}{% if offb %}<span class="vh"> (outside the running order)</span>{% endif %}</span></a>{% endif %}{% endif %}
-        <a class="label" href="{{ home }}"{% if path == home %} aria-current="page"{% endif %}>{{ 'Staff' if viewer.kind == 'staff' else 'Your page' }}</a>
+        <a class="airlight{{ ' off' if offb }}" href="/staff/show{{ ('?event=' ~ oab.who[0].slug) if oab.who[0].slug }}"{% if offb %} title="Outside the running order"{% endif %}><span class="dot" aria-hidden="true"></span><span class="t">On air<span class="nm">: {{ oab.who | map(attribute='stage_name') | join(', ') }}</span>{% if offb %}<span class="vh"> (outside the running order)</span>{% endif %}</span></a>{% endif %}{% endif %}
+        <a class="label" href="{{ home }}"{% if path == home and viewer.kind != 'staff' %} aria-current="page"{% endif %}>{{ 'Staff' if viewer.kind == 'staff' else 'Your page' }}</a>
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="label signout" type="submit">Sign out</button></form>
       {% elif path != '/login' %}
         <a class="label" href="/login">Sign in</a>
@@ -459,7 +462,7 @@ document.addEventListener('DOMContentLoaded', function () {
   </header>
   {% if viewer and viewer.kind == 'staff' and path and path.startswith('/staff') %}
   {% set nav = snav or {'main': [('/staff/today', 'Today'), ('/staff', 'Signups'), ('/staff/programme', 'Programme'), ('/staff/tasks', 'Tracker')], 'more': []} %}
-  {% macro cur(href) %}{% if path == href or (href not in ('/staff', '/staff/today') and path.startswith(href)) or (href == '/staff/publishing' and path.startswith('/staff/archive')) %} aria-current="page"{% endif %}{% endmacro %}
+  {% macro cur(href) %}{% if path == href or (href not in ('/staff', '/staff/today') and path.startswith(href)) %} aria-current="page"{% endif %}{% endmacro %}
   <nav class="staffnav" aria-label="Staff">
     <div class="main">{% for href, label in nav.main %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div>
     {% set ns = namespace(cur='Emergency' if path == '/staff/emergency' else ('Find' if path.startswith('/staff/find') else 'Staff pages')) %}{% for href, label in nav.main + nav.more %}{% if cur(href) | trim %}{% set ns.cur = label %}{% endif %}{% endfor %}

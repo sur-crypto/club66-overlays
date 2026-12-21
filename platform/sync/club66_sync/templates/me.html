@@ -70,7 +70,7 @@
   </div>
   {% if checks[r.id] %}
   <ul class="me-check" aria-label="Where you are for this show">
-    {% for st, item, detail, page in checks[r.id] %}<li class="{{ st }}"><a href="/me/registrations/{{ r.id }}/{{ 'submit' if page == 'files' else 'live' }}"><span class="mk" aria-hidden="true">{{ '✓' if st == 'done' else ('–' if st == 'optional' else '○') }}</span><span class="it">{{ item }}</span><span class="st">{{ detail }}</span><span class="sr">{{ {'done': ' (done)', 'todo': ' (to do)', 'optional': ' (optional)'}[st] }}</span></a></li>{% endfor %}
+    {% for st, item, detail, page in checks[r.id] %}<li class="{{ st }}"><a href="/me/registrations/{{ r.id }}/{{ 'submit' if page == 'files' else 'live' }}{{ '#after' if item == 'After the show' }}"><span class="mk" aria-hidden="true">{{ '✓' if st == 'done' else ('–' if st == 'optional' else '○') }}</span><span class="it">{{ item }}</span><span class="st">{{ detail }}</span><span class="sr">{{ {'done': ' (done)', 'todo': ' (to do)', 'optional': ' (optional)'}[st] }}</span></a></li>{% endfor %}
   </ul>
   {% endif %}
 

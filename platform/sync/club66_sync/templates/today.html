@@ -50,7 +50,7 @@
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · {{ role_labels | join(' · ') }}</span>
+<span class="label">Staff · today</span>
 <h1>Today</h1>
 
 {% macro plural(n, one, many) %}{{ one if n == 1 else many }}{% endmacro %}
