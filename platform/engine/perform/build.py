@@ -1,0 +1,38 @@
+"""Build a private single-file instrument from the lab and its existing motion fixture."""
+import base64
+import io
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent))
+from tools.analog_demo import skyline, palm, W, H, Image, ImageDraw
+from club66_engine.analog import PRESETS
+
+
+def png(im):
+    buf = io.BytesIO()
+    im.save(buf, 'PNG', optimize=True)
+    return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+
+
+def build():
+    trees = Image.new('RGBA', (W+1000, H))
+    draw = ImageDraw.Draw(trees)
+    for i in range(6):
+        palm(draw, 98+i*324, [109,156,81,134][i%4], [104,73,97][i%3], i)
+    draw.rectangle((0,355,trees.width,H),fill="#080819")
+    for y, color in enumerate(('#86456b','#44295f','#261e47')):
+        draw.rectangle((0,364+14*y,trees.width,367+14*y),fill=color)
+    for x in range(0,trees.width,191):
+        draw.rectangle((x,350,x+6,H),fill='#080819')
+    assets = {'back':png(skyline()), 'front':png(trees),
+              'presets':{name:list(vars(c).values()) for name,c in PRESETS.items()},
+              'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text()}
+    return (ROOT/'index.in.html').read_text().replace('/*ASSETS*/',json.dumps(assets)).replace(
+        '/*CONTROL*/',(ROOT/'controls.js').read_text()).replace('/*APP*/',(ROOT/'app.js').read_text())
+
+
+if __name__ == '__main__':
+    Path(sys.argv[1]).write_text(build(),encoding='utf-8')
