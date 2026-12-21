@@ -165,7 +165,9 @@ function initGL(){
     canvas.height=base.height=canvas.width*9/16;
     g.viewport(0,0,base.width,base.height);g.uniform2f(u.size,base.width,base.height);
     g.activeTexture(g.TEXTURE1);
-    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,base.width,base.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
+    // The screen has no alpha (alpha:false), and WebGL refuses to copy it into an RGBA texture (GL_INVALID_OPERATION in
+    // Chrome/ANGLE), which left the history frame black: no persistence, feedback or trails. The shader reads .rgb only.
+    g.texImage2D(g.TEXTURE_2D,0,g.RGB,base.width,base.height,0,g.RGB,g.UNSIGNED_BYTE,null);
     clearTrail();
   }
   function draw(dt){
@@ -246,7 +248,7 @@ for(const [id,src] of Object.entries(assets.clips)){
   };
 }
 function openMedia(file,embedded,tune=false){
-  const token=++generation;
+  const token=++generation,wasRunning=run;
   const video=file.type.startsWith('video/');
   if(!video&&!['image/png','image/jpeg','image/webp'].includes(file.type)){note('Select a video, PNG, JPG or WebP.');return}
   note('Opening local file…');
@@ -270,7 +272,10 @@ function openMedia(file,embedded,tune=false){
       }).catch(()=>{if(token===generation)note('Channel unavailable. Current video kept.')});
       return;
     }
+    // A clip pauses the transport, but PLAY pressed while it was still opening means: play this clip.
+    const resume=run&&!wasRunning;
     swap(item,url,file.name);
+    if(resume)setRun(true);
   };
   item.onerror=()=>{
     if(item===media)swap(null,'','Dusk / 01');

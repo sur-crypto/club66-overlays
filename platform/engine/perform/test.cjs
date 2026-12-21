@@ -10,14 +10,15 @@ const data=JSON.parse(js.split('const assets=')[1].split(';\n')[0]);
 function mock(navigator){
   const elements={},events={},uniform={},raf=[],videos=[];
   const gl=new Proxy({
-    TEXTURE0:1, getImageData:()=>({data:new Uint8Array(512*288*4)}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
+    TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],
+    activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:()=>({data:new Uint8Array(512*288*4)}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
     uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,
     drawArrays(){gl.count=(gl.count||0)+1},count:0
   },{get:(o,k)=>k in o?o[k]:()=>{}});
   function element(tag='div'){
     return {
       tagName:tag.toUpperCase(),style:{setProperty(){}},addEventListener(n,cb){this[n]=cb},
-      setAttribute(k,v){this[k]=v},getContext:()=>gl,click(){this.onclick()},
+      setAttribute(k,v){this[k]=v},getContext:(kind,options)=>{if(kind==='webgl')gl.options=options;return gl},click(){this.onclick()},
       getBoundingClientRect:()=>({left:0,bottom:100,width:100,height:100}),setPointerCapture(){},
       replaceChildren(...items){this.items=items;this.value=items[0]?.value||''},
       append(box){for(const id of box.innerHTML.matchAll(/ id="(\w+)"/g))elements[id[1]]=element()},
@@ -101,6 +102,23 @@ test('stale local loads cannot replace a new choice',async()=>{
   assert.equal(el.play.textContent,'PLAY');
   el.file.onchange({target:{files:[{type:'image/svg+xml'}]}});
   assert.match(el.note.textContent,/Select a video/);
+});
+// Real WebGL refuses to copy an alpha-less screen into an RGBA texture (GL_INVALID_OPERATION), which left the history
+// frame black in Chrome: no persistence, feedback or trails. The history texture must match the screen.
+test('history texture matches the alpha-less screen so frame copies work in real browsers',async()=>{
+  const {gl}=mock();await settle();
+  assert.equal(gl.options.alpha,false);
+  const history=gl.allocs.filter(([unit])=>unit===gl.TEXTURE1);
+  assert(history.length>0);
+  for(const [,args] of history)assert.deepEqual([args[2],args[6]],[gl.RGB,gl.RGB]);
+});
+test('PLAY pressed while a clip is opening plays that clip; a clip chosen while playing still pauses',async()=>{
+  const {el,videos}=mock();await settle();
+  const file={name:'demo.mp4',type:'video/mp4'};
+  el.file.onchange({target:{files:[file]}});el.play.click();videos[0].onloadeddata();
+  assert.equal(el.filename.textContent,file.name);assert.equal(el.play.textContent,'PAUSE');
+  el.file.onchange({target:{files:[file]}});videos[1].onloadeddata();
+  assert.equal(el.play.textContent,'PLAY');
 });
 const {pulse,tempo,band,modulate}=require('./controls.js');
 test('tempo rejects long pauses, pulse follows tap phase, bounded modulation',()=>{
