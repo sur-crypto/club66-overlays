@@ -169,7 +169,10 @@ async function afterCaptures() {
   check('Tracker: a status change saves in place', !tr.reload && /Saved/.test(tr.note), tr.note);
   check('Tracker: focus stays on the field', tr.focus === 'status', tr.focus);
   await firstRow.locator('.tedit').click();                                 // Done: the row reads its new status
-  check('Tracker: the row shows the new status', (await firstRow.locator('td:last-child .ro').textContent()).trim() === (to === 'doing' ? 'Doing' : 'To do'));
+  // A late task stays "Late · …" while it is not done (round-11 re-score: any change cleared Late until a reload).
+  const roEl = firstRow.locator('td:last-child .ro'), wasLate = await roEl.evaluate((e) => e.hasAttribute('data-late'));
+  const shown = (await roEl.textContent()).trim(), want = (wasLate ? 'Late · ' : '') + (to === 'doing' ? 'Doing' : 'To do');
+  check('Tracker: the row shows the new status, and Late while still late', shown === want, `${shown} (expected ${want})`);
   await page.reload({ waitUntil: 'load' });
   check('Tracker: the change is kept', (await page.locator('form.auto select[name="status"]').first().inputValue()) === to);
   await page.locator('table.tt tbody tr').first().locator('.tedit').click();
@@ -302,6 +305,7 @@ async function afterCaptures() {
              next: nx ? Math.round(nx.getBoundingClientRect().top + scrollY) : null, showing: sn.classList.contains('showing') };
   });
   check("Show night on a phone, show on: the live artist's cue buttons are on the first screen", !live.none && live.showing && live.buttons > 0 && live.cueBottom <= 844, JSON.stringify(live));
+  await sp.screenshot({ path: path.join(out, 'shots', 'show-live-first-390.jpg'), type: 'jpeg', quality: 80 });   // the first screen
   // 10c (independent review). NEXT counts down on its own row, and the other lane's next is on the first screen.
   const nx = await sp.evaluate(() => { const r = document.querySelector('li.next .in[data-at]'), v = document.querySelector('.sn-now .nx[data-lane="visual"]');
     return { countdown: r ? r.textContent.trim() : null, visual: v && getComputedStyle(v).display !== 'none' ? v.textContent.trim() : null,
@@ -318,9 +322,9 @@ async function afterCaptures() {
   const lt = await sp.evaluate(() => { const h = document.querySelector('.sn-title h1').getBoundingClientRect(), c = document.querySelector('.sn-tclock').getBoundingClientRect();
     const btns = [...document.querySelectorAll('li.air .cues .btn')];
     return { titled: document.querySelector('.sn-head strong').textContent.length > 60, clockLine: Math.abs(c.top - h.top) < h.height && c.height < 40, cueBottom: btns.length ? Math.round(Math.max(...btns.map((b) => b.getBoundingClientRect().bottom + scrollY))) : -1 }; });
+  await sp.screenshot({ path: path.join(out, 'shots', 'show-live-first-long-title-390.jpg'), type: 'jpeg', quality: 80 });
   await sp.unroute(showPage);
   check('Show night on a phone, long title: the clock stays on its line and the cue buttons on the first screen', lt.titled && lt.clockLine && lt.cueBottom > 0 && lt.cueBottom <= 844, JSON.stringify(lt));
-  await sp.screenshot({ path: path.join(out, 'shots', 'show-live-first-390.jpg'), type: 'jpeg', quality: 80 });   // the first screen
   // 6. Finished sets fold, and the fold stays as the operator left it when the lane comes again from the server. Each
   //    refresh here carries a changed row list, so the lane is replaced as it is when a set finishes.
   let bump = 0;
