@@ -120,8 +120,88 @@
   "detail": "msg=Saved. · bar hidden: true · sub: (audit) · what: "
  },
  {
+  "name": "Studio: the audit leaves the subtitle as it was",
+  "ok": true,
+  "detail": ""
+ },
+ {
   "name": "no console errors",
   "ok": true,
   "detail": ""
+ },
+ {
+  "name": "Studio tabs: each under 1,600 px at 1280",
+  "ok": true,
+  "detail": "/details 1422 · /artwork 1582 · /graphics 1369 · /signup 1471 · /continuity 1404 · /history 800"
+ },
+ {
+  "name": "Studio tabs: nothing scrolls sideways at 390",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Studio tabs at 390: 44 px targets, the chosen tab in view, a fade where more is hidden, the form on the first screen",
+  "ok": true,
+  "detail": "[{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":523},{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":523}]"
+ },
+ {
+  "name": "Studio: a failed save keeps what was typed and says why",
+  "ok": true,
+  "detail": "details: Not saved: the portal answered 500. · kept:  (audit fail)"
+ },
+ {
+  "name": "Studio: Approve / Publish / Take off with a change unsaved is stopped and says why",
+  "ok": true,
+  "detail": "“Take off club66.tv” uses what is saved. Save your changes first, or undo them. · dialog: none · kept:  (audit fail)"
+ },
+ {
+  "name": "Studio: leaving a tab with unsaved changes asks first, and keeps what was typed",
+  "ok": true,
+  "detail": "beforeunload · http://127.0.0.1:8097/staff/events/2026-12-18"
+ },
+ {
+  "name": "Studio: Ctrl+S saves",
+  "ok": true,
+  "detail": "http://127.0.0.1:8097/staff/events/2026-12-18?msg=Saved."
+ },
+ {
+  "name": "Studio: the Graphics preview follows what is typed",
+  "ok": true,
+  "detail": "Audit label | Friday Sessions · No. 1 · 25.12.2026"
+ },
+ {
+  "name": "Studio: markup in the preview is text only, and an unknown accent changes nothing",
+  "ok": true,
+  "detail": "imgs 0 · ran: false · accent #e9e4da"
+ },
+ {
+  "name": "Studio: links to the old sections land on their tab",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Show night on a phone, show on: the live artist's cue buttons are on the first screen",
+  "ok": true,
+  "detail": "{\"cueBottom\":771,\"buttons\":8,\"oair\":275,\"next\":827,\"showing\":true}"
+ },
+ {
+  "name": "Show night on a phone, show on: NEXT counts down on its row, and the other lane's next is on the first screen",
+  "ok": true,
+  "detail": "{\"countdown\":\"(in 5 days)\",\"visual\":\"Visuals next: Lumen at 7 PM (in 5 days)\",\"visualTop\":431}"
+ },
+ {
+  "name": "Show night on a phone, long title: the clock stays on its line and the cue buttons on the first screen",
+  "ok": true,
+  "detail": "{\"titled\":true,\"clockLine\":true,\"cueBottom\":816}"
+ },
+ {
+  "name": "Show night: finished sets fold, and stay open across two refreshes that replace the lane",
+  "ok": true,
+  "detail": "1 set done · [{\"open\":true,\"replaced\":true},{\"open\":true,\"replaced\":true}]"
+ },
+ {
+  "name": "Today on a phone, on air: On air starts within the first 300 px",
+  "ok": true,
+  "detail": "243 px"
  }
 ]

@@ -189,7 +189,10 @@ async function afterCaptures() {
         `${sv.url.split('?')[1] || sv.url} · bar hidden: ${await page.locator('#savebar').isHidden()} · sub: ${sv.sub} · what: ${await page.textContent('#sb-what')}`);
   await page.evaluate(() => { const d = document.getElementById('subtitle').closest('details'); if (d) d.open = true; });
   await page.locator('#subtitle').fill(oldSub);                              // leave it as it was
-  await Promise.all([page.waitForURL(/msg=/, { timeout: 10000 }).catch(() => {}), page.click('#sb-save')]);
+  // The address already has msg= from the save above, so wait for this save's own page load (round 11: waiting for
+  // msg= returned at once, and the next step's navigation cut this save off).
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load', timeout: 10000 }).catch(() => {}), page.click('#sb-save')]);
+  check('Studio: the audit leaves the subtitle as it was', (await page.locator('#subtitle').inputValue()) === oldSub, await page.locator('#subtitle').inputValue());
   check('no console errors', errors.length === 0, errors.join(' | '));
 
   // ---- Amendment CLUB66-ENG-AMD-2026-01 (round 11): Event Studio in tabs; live content first on staff phones.

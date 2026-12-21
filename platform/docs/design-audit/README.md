@@ -133,3 +133,13 @@ focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst
 browser checks 28 of 28 (new: on a phone "Sign out" keeps to one line and the on-air light reads "On air". The first
 version of that check read `innerText`, which includes the clipped screen-reader name, and failed a header that drew
 correctly: it now reads only drawn text and fails if the label is cut off).
+
+Round 11 (amendment CLUB66-ENG-AMD-2026-01: Event Studio in tabs, live content first on staff phones): one full run,
+published whole, live states as before. 80 captures (Event Studio's six tabs at 390 and 1280 are new); axe 0;
+targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal
+pages 0.018; browser checks 41 of 41 and 3 of 3 after the captures, including the amendment's ten (new extra shots:
+show-live-first-390, the first screen of Show night on a phone during the show; show-fold-open-390). Earlier runs this
+round found, and the fixes cleared: the Continuity tab at 1,700 px; Show night's cue buttons at 884 px with an
+80-character title; the Artwork tab shifting 0.051 as the poster loaded; a 24 px target lost. Two faults in the checks
+themselves were fixed: check 9 compared the card label with more than its 24-character field holds, and the Studio
+restore step returned before its save finished (the next step's navigation cut it off).
