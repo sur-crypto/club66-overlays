@@ -1,16 +1,50 @@
 const $=id=>document.getElementById(id);
 const model=controller(assets.presets), canvas=$('screen');
 const note=s=>{$('note').textContent=s};
-const labels={syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+const labels={syncAmt:'Sync',noiseAmt:'Noise',wet:'Intensity',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
 let pointer=null, stamp=0, sampleTime=0, clock=0, media=null, mediaURL='', generation=0;
+const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM'];
+const display={FOLD:'SIGNAL',GREEN:'GREEN CRT',MONITOR:'CRT',PRISM:'KALEIDO'};
+let auto=false, beats=0, hit=false;
+function rotate(enabled){
+  auto=enabled;beats=0;pressed('auto',auto);
+}
+$('auto').onclick=()=>{
+  rotate(!auto);
+  note(auto?'Rotating FX during playback at the displayed BPM. Bypass freezes rotation.':'FX rotation off.');
+};
+$('period').onchange=()=>{beats=0};
+function advance(dt){
+  if(!auto||model.bypass||hit||pointer!==null||model.xy.some(Boolean))return;
+  beats+=dt*clamp(+$('bpm').value||126,50,200)/60;
+  const span=4*(+$('period').value||8);
+  if(beats<span)return;
+  beats%=span;
+  const v=model.current();
+  model.select(order[(order.indexOf(v.name)+1)%order.length]);
+  model.adjust('wet',v.wet);
+  clearTrail();refresh();
+}
+function punch(active){
+  hit=active;pressed('hit',active);dirty=true;
+  if(!active)clearTrail();
+}
+const hold=$('hit');
+hold.onpointerdown=e=>{
+  if(e.button!==0||model.bypass)return;
+  hold.setPointerCapture(e.pointerId);punch(true);
+};
+hold.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!model.bypass)punch(true)}};
+hold.onkeyup=hold.onblur=hold.onpointercancel=hold.onpointerup=hold.onlostpointercapture=()=>punch(false);
 const base=document.createElement('canvas'),ctx=base.getContext('2d',{alpha:false});
-const back=new Image(),front=new Image();
+const card=new Image(),back=new Image(),front=new Image();
+media=card;model.select('FOLD');
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
 function clearTrail(){historyValid=false;dirty=true}
-function cancelGesture(){pointer=null;model.release()}
+function cancelGesture(){pointer=null;model.release();if(hit)punch(false)}
 function refresh(){
   const v=model.current(),[x,y]=model.xy;
   for(const name of looks) pressed(name.toLowerCase(),name===v.name);
@@ -18,7 +52,7 @@ function refresh(){
   pressed('bypass',model.bypass);
   $('point').style.left=x*100+'%'; $('point').style.bottom=y*100+'%';
   $('readout').textContent=Math.round(100*x)+' / '+Math.round(100*y);
-  $('title').textContent='PREVIEW / '+(model.bypass||!v.wet?'CLEAN':v.name+(v.shape?' + '+shapes[v.shape].toUpperCase():''));
+  $('title').textContent='PREVIEW / '+(model.bypass||!v.wet?'CLEAN':(v.name==='PRISM'&&v.shape!==2?'PRISM':display[v.name]||v.name)+(v.shape&&v.name!=='PRISM'?' + '+shapes[v.shape].toUpperCase():''));
   for(const k of controls){
     const el=$(k);
     el.value=Math.round(v[k]);
@@ -33,24 +67,25 @@ for(const k of controls){
   box.className='mix';
   box.innerHTML='<label for="'+k+'">'+(labels[k]||k).toUpperCase()+'<output id="'+k+'Out"></output></label>'+
     '<input id="'+k+'" type="range" min="'+min+'" max="'+max+'">';
-  $(ranges[k]?'expert':'mixers').append(box);
+  $(k==='wet'?'intensity':ranges[k]?'expert':'mixers').append(box);
   $(k).oninput=ev=>{
+    if(k!=='wet')rotate(false);
     model.adjust(k,+ev.target.value);
     if(k==='wet'&&model.current().wet===0) clearTrail();
     refresh();
   };
 }
 function choose(name){
-  cancelGesture(); model.select(name); clearTrail();refresh();
+  rotate(false);cancelGesture(); model.select(name); clearTrail();refresh();
   note(model.bypass?'Bypass remains on. Press BYPASS to see the selected look.':'Hold and drag to perform. Release to restore the selected look.');
 }
 for(const name of looks) $(name.toLowerCase()).onclick=()=>choose(name);
-shapes.forEach((id,i)=>$(id).onclick=()=>{model.adjust('shape',i);clearTrail();refresh()});
+shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);clearTrail();refresh()});
 $('reset').onclick=()=>choose(model.current().name);
 $('bypass').onclick=()=>{cancelGesture();model.toggle();clearTrail();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':'Effects restored.')};
 for(const slot of ['A','B']){
   $('store'+slot).onclick=()=>{model.store(slot);$('recall'+slot).disabled=false;persist(slot)};
-  $('recall'+slot).onclick=()=>{cancelGesture();model.recall(slot);clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
+  $('recall'+slot).onclick=()=>{rotate(false);cancelGesture();model.recall(slot);clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
 }
 function view(master){
   $('master').hidden=!master;
@@ -88,7 +123,7 @@ document.addEventListener('keydown',e=>{
   if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||/INPUT|BUTTON|SELECT|A/.test(e.target.tagName))return;
   if(e.key===' '){e.preventDefault();$('play').click()}
   if(e.key.toLowerCase()==='b')$('bypass').click();
-  if(['1','2','3'].includes(e.key))choose(looks[+e.key-1]);
+  if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
 });
 function initGL(){
   const g=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true,depth:false});
@@ -125,7 +160,8 @@ function initGL(){
     clearTrail();
   }
   function draw(dt){
-    const v=animated(model.current(),dt),clean=model.bypass||v.wet===0;
+    const current=animated(model.current(),dt);
+    const v=hit?{...current,bend:Math.max(64,current.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85}:current,clean=model.bypass||v.wet===0;
     g.activeTexture(g.TEXTURE0);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,base);
     g.uniform1i(u.look,looks.indexOf(v.name));g.uniform1i(u.shape,v.shape);
@@ -165,13 +201,14 @@ function setRun(next){
   }
 }
 function swap(next,url,name){
-  setRun(false);cancelGesture();
+  setRun(false);cancelGesture();beats=0;
   if(mediaURL)URL.revokeObjectURL(mediaURL);
   media=next;mediaURL=url;clock=0;clearTrail();refresh();
   $('filename').textContent=name;
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
 $('play').onclick=()=>setRun(!run);
+$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 04')};
 $('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
@@ -213,6 +250,7 @@ function tick(time){
   if((dirty&&!run)||(run&&time-stamp>=31)){
     const dt=run&&stamp?(time-stamp)/1000:0;
     stamp=time;clock+=dt;
+    if(run)advance(dt);
     try{
       drawSource();gpu.draw(dt);dirty=false;
       const info=base.width+' × '+base.height;
@@ -231,8 +269,8 @@ async function boot(){
   refresh();
   try{
     gpu=initGL();gpu.resize();
-    back.src=assets.back;front.src=assets.front;
-    await Promise.all([back.decode(),front.decode()]);
+    card.src=assets.ident;back.src=assets.back;front.src=assets.front;
+    await Promise.all([card.decode(),back.decode(),front.decode()]);
     ready=true;requestAnimationFrame(tick);
   }catch(e){note(e.message);$('meter').textContent='PREVIEW UNAVAILABLE'}
 }

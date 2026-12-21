@@ -9,7 +9,8 @@ import sys
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools.analog_demo import skyline, scene, Image
-from club66_engine.analog import PRESETS
+from looks import PRESETS
+from ident import ident
 
 I, P, F = c.c_int, c.c_void_p, c.c_float
 def ints(*args):
@@ -72,6 +73,7 @@ for w,h in [(768,432),(1920,1080)]:
     gl.glUniform2f(at('size'),F(w),F(h))
     distinct=set()
     for j,label in enumerate(['BYPASS',*PRESETS]):
+        gl.glUniform1i(at("shape"),2 if label=="PRISM" else 0)
         gl.glUniform1i(at('look'),max(j-1,0))
         values = list(vars(PRESETS[label]).values()) if j else [0]*7
         for k,v in zip('drive chroma bend syncAmt decay noiseAmt wet'.split(),values):
@@ -93,10 +95,10 @@ for w,h in [(768,432),(1920,1080)]:
         print(w,label,'median / p95 ms',np.percentile(timings[4:],[50,95]).round(2),flush=True)
         if len(sys.argv)>1 and w==768:
             Image.fromarray(out[::-1]).save(Path(sys.argv[1])/(label+'.png'))
-    assert len(distinct)==4
+    assert len(distinct)==1+len(PRESETS)
 
 # Optional motion check. RGB output is private review material, never a network sink.
-if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove'):
+if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal'):
     from tools.analog_demo import cue, Pad
     w,h=768,432
     gl.glViewport(0,0,w,h)
@@ -108,8 +110,11 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove'):
     gl.glActiveTexture(0x84C1)
     gl.glTexImage2D(3553,0,6408,w,h,0,6408,5121,None)
     previous=None
+    gl.glUniform1i(at('shape'),0)
     with (Path(sys.argv[1])/'motion.rgb').open('xb') as stream:
-        groove = sys.argv[2]=='--groove'
+        signal = sys.argv[2]=='--signal'
+        target=np.array(ident())
+        groove = signal or sys.argv[2]=='--groove'
         for i in range(366 if groove else 16*24):
             t=i/24
             name,values,clean,_,_=cue(t,pad)
@@ -117,13 +122,15 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove'):
                 from dataclasses import replace
                 import math
                 beat=t*126/60
-                name='MONITOR' if beat<8 else 'TAPE' if beat<16 else 'ACID'
-                clean=beat>=30
+                name=['MONITOR','VHS','GLITCH','PRISM','ACID','TAPE'][min(5,int(beat/5))]
+                if signal:
+                    name='FOLD' if beat<12 or beat>=20 else 'GREEN'
+                clean=beat>=30 or (signal and beat<2)
                 values=PRESETS[name]
-                depth=.36 if beat<24 else .55
+                depth=(.12 if beat<24 else .40) if signal else .36
                 values=replace(values,bend=values.bend+(100-values.bend)*depth*math.exp(-5*(beat%1)))
-                gl.glUniform1i(at('shape'),1 if 24<=beat<30 else 0)
-            raw[:,:,:3]=scene(bg,t)[::-1]
+                gl.glUniform1i(at('shape'),2 if name=='PRISM' else 0)
+            raw[:,:,:3]=target[::-1] if signal and t<9.53 else scene(bg,t)[::-1]
             gl.glActiveTexture(0x84C0)
             gl.glTexImage2D(3553,0,6408,w,h,0,6408,5121,P(raw.ctypes.data))
             gl.glUniform1i(at('look'),list(PRESETS).index(name))
@@ -132,7 +139,7 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove'):
                 gl.glUniform1f(at(k), F(v/100))
             if clean:
                 gl.glUniform1f(at('wet'),F(0))
-            trail=(.78*values.decay/100)**(30/24) if previous==name and not clean else 0
+            trail=(.78*values.decay/100)**(30/24) if previous==name and not clean and not (signal and i==229) else 0
             gl.glUniform1f(at('decay'),F(trail))
             gl.glDrawArrays(5,0,4)
             gl.glActiveTexture(0x84C1)

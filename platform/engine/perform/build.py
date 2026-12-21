@@ -9,7 +9,8 @@ import sys
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
 from tools.analog_demo import skyline, palm, W, H, Image, ImageDraw
-from club66_engine.analog import PRESETS
+from looks import PRESETS
+from ident import ident
 
 
 def png(im):
@@ -29,7 +30,7 @@ def build():
     for x in range(0,trees.width,191):
         draw.rectangle((x,350,x+6,H),fill='#080819')
     assets = {'beat':'data:audio/wav;base64,'+base64.b64encode(groove()).decode(),
-              'back':png(skyline()), 'front':png(trees),
+              'ident':png(ident()),'back':png(skyline()), 'front':png(trees),
               'presets':{name:list(vars(c).values()) for name,c in PRESETS.items()},
               'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text()}
     return (ROOT/'index.in.html').read_text().replace('/*ASSETS*/',json.dumps(assets)).replace(

@@ -72,7 +72,7 @@ test('scene snapshots never capture offsets or override bypass',()=>{
 const settle=()=>new Promise(r=>setImmediate(r));
 test('embedded controls and render loop preserve view state and bypass',async()=>{
   const {el,frame,state,ev,uniform,gl}=mock();await settle();
-  frame(1);assert.equal(gl.count,1);assert.equal(uniform.look,0);
+  frame(1);assert.equal(gl.count,1);assert.equal(uniform.look,7);
   el.play.click();frame(100);frame(140);assert(uniform.decay>0);
   el.acid.click();frame(180);assert.equal(uniform.look,2);assert.equal(uniform.decay,0);
   const v=state();
@@ -127,4 +127,34 @@ test('record only during playback, add audio when selected, finish on pause',asy
   el.play.click();assert.equal(el.download.hidden,false);assert.equal(el.resolution.disabled,false);
   el.removeAudio.click();el.play.click();el.capture.click();assert.equal(added(),1);
   el.capture.click();assert.equal(el.capture.textContent,'RECORD');
+});
+test('eight Simple looks, shared Pro intensity and momentary signal break',async()=>{
+  const {el,frame,uniform,state}=mock();await settle();
+  frame(1);
+  for(const [i,id] of ['monitor','tape','acid','vhs','glitch','prism','green','fold'].entries()){
+    el[id].click();frame(100+i*40);
+    assert.equal(uniform.look,i);assert.equal(uniform.shape,i===5?2:0);
+  }
+  el.wet.oninput({target:{value:52}});
+  const saved=state();
+  el.hit.onpointerdown({button:0,pointerId:3});frame(500);
+  assert.equal(uniform.syncAmt,1);assert.equal(uniform.wet,.52);
+  el.hit.onpointercancel();frame(540);assert.equal(uniform.syncAmt,.67);
+  assert.deepEqual(state(),saved);
+  el.hit.onpointerdown({button:0,pointerId:3});el.bypass.click();frame(580);
+  assert.equal(uniform.wet,0);assert.equal(el.hit['aria-pressed'],'false');
+  el.edit.click();el.bypass.click();frame(620);assert.deepEqual(state(),saved);
+});
+test('rotation uses played beats, holds on bypass, preserves intensity and yields to recall',async()=>{
+  const {el,frame,state}=mock();await settle();
+  el.bpm.value=120;el.period.value=4;
+  el.fold.click();el.wet.oninput({target:{value:44}});el.storeA.click();
+  el.auto.click();el.play.click();frame(100);frame(4100);
+  el.bypass.click();frame(14100);assert.equal(state().name,'FOLD');
+  el.bypass.click();frame(18100);assert.equal(state().name,'GREEN');
+  assert.equal(state().wet,44);
+  el.play.click();frame(30100);el.play.click();frame(40100);
+  assert.equal(state().name,'GREEN');
+  el.recallA.click();frame(50100);assert.equal(state().name,'FOLD');
+  assert.equal(el.auto['aria-pressed'],'false');
 });

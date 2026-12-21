@@ -1,4 +1,4 @@
-// CLUB66 Analog 02. See README.md for provenance and limitations.
+// CLUB66 Analog 04. See README.md for provenance and limitations.
 #ifdef GL_ES
 precision highp float;
 #endif
@@ -78,6 +78,69 @@ void main() {
         vec3 soft=(signalAt(q-2.*dx)+2.*signalAt(q-dx)+3.*signalAt(q)+2.*signalAt(q+dx)+signalAt(q+2.*dx))/9.;
         float grey=dot(soft,Y);
         c=vec3(.8*l+.2*grey)+(soft-grey)*2.*chroma;
+    } else if(look==6 || look==7) {
+        float line=floor(y*310.);
+        float field=floor(clock*16.);
+        float jitter=grain(vec2(line,mod(field,128.)))-.5;
+        float band=1.-smoothstep(.0,.066,abs(fract(y-.21*clock+.3)-.5));
+        float snow=grain(floor(gl_FragCoord.xy*vec2(.53,1.))+mod(field,128.));
+        float torn=syncAmt*(band+.19*step(.963,jitter+.5));
+        float swing=sin(y*178.+4.*wave+clock*3.);
+        float slip=(.004+.042*torn)*jitter+.068*torn;
+        vec2 q=vec2(fract(p.x+slip+bend*.043*swing),p.y);
+        vec2 dx=vec2(.005,0.);
+        float mid=dot(signalAt(q),Y);
+        float left=dot(signalAt(q-dx),Y),right=dot(signalAt(q+dx),Y);
+        float edge=abs(left-right);
+        if(look==6){
+            float halo=dot(signalAt(q-4.*dx)+signalAt(q+4.*dx),Y)*.5;
+            float beam=.78*mid+.33*edge+.18*halo+.23*band;
+            beam+=noiseAmt*(snow-.46)*(.72+1.7*band)+.08*jitter;
+            c=vec3(.07,1.13,.19)*beam+vec3(.76,.2,.46)*smoothstep(.73,1.12,beam);
+            c+=chroma*vec3(.02,.29,.04)*max(0.,left-mid);
+        }else{
+            // Fold the luminance into the carrier. Vertical color bars lose
+            // horizontal lock towards the foot of the picture.
+            float foot=smoothstep(.49,.92,y);
+            float carrier=mix(raw.x,q.x,.24+.74*foot)*128.+1.3*sin(9.*q.x+clock)+clock*2.;
+            carrier+=9.*(.55*mid+.23*left+.22*right)+.49*wave;
+            carrier+=syncAmt*(.38*jitter+foot*3.7*sin(145.*y+wave*2.+clock*4.));
+            float stripe=sin(carrier);
+            float key=.8*mid+.24*edge+.256*foot+.14*stripe+.075*wave+.06*jitter;
+            float lime=smoothstep(.35,.50,key);
+            float pink=smoothstep(-.7,.68,stripe);
+            vec3 dark=mix(vec3(.035,.035,.89),vec3(1.,.008,.48),pink);
+            dark*=mix(.44,1.,smoothstep(.02,.26,mid));
+            vec3 hot=mix(vec3(.12,.80,.015),vec3(.51,1.,.015),.5+.5*cos(carrier));
+            vec3 ink=mix(dark,hot,lime);
+            ink=mix(ink,vec3(.025,.022,.055),foot*(1.-lime)*.91);
+            ink+=vec3(.23,.17,.41)*smoothstep(.87,1.2,mid+.36*edge);
+            c=mix(signalAt(q),ink,chroma)+noiseAmt*(.36+band)*(snow-.5);
+        }
+    } else if(look==3) {
+        // Head switching near the lower edge, moving tape crease and color delay.
+        float crease=1.-smoothstep(0.,.038,abs(y-fract(.78+.13*clock)));
+        float bottom=smoothstep(.91,.99,y);
+        float jitter=grain(vec2(floor(y*240.),floor(clock*18.)))-.5;
+        vec2 q=p+vec2(syncAmt*(crease*(.024+.045*jitter)+bottom*.11*jitter),0.);
+        q.y=floor(q.y*240.)/240.;
+        vec3 yy=signalAt(q);
+        vec3 cc=.5*signalAt(q-vec2(.009,0.))+.3*signalAt(q-vec2(.016,0.))+.2*signalAt(q-vec2(.028,0.));
+        c=vec3(dot(yy,Y))+2.*chroma*(cc-dot(cc,Y));
+        c+=noiseAmt*(bottom+crease)*(grain(gl_FragCoord.xy+floor(clock*18.))-.5);
+    } else if(look==4) {
+        // Held horizontal slices with independently displaced red and blue.
+        float tick=floor(clock*7.);
+        float seed=grain(vec2(floor(y*23.),tick));
+        float cut=smoothstep(.58,.98,seed)*syncAmt;
+        float shift=(grain(vec2(tick,seed))-.5)*cut*.48;
+        vec2 q=vec2(fract(p.x+shift),p.y);
+        vec2 dx=vec2(chroma*(.006+cut*.052),0.);
+        c=vec3(signalAt(q+dx).r,signalAt(q).g,signalAt(q-dx).b);
+    } else if(look==5) {
+        vec2 dx=vec2(.003*chroma,0.);
+        c=vec3(signalAt(p+dx).r,c.g,signalAt(p-dx).b);
+        c=mix(vec3(dot(c,Y)),c,2.*chroma);
     } else {
         float phase=(p.x-.5)*(49.+17.*bend)+8.2*l+.45*wave+.65*clock;
         float u=sin(phase);

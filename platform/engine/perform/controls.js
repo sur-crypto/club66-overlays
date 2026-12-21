@@ -9,7 +9,7 @@ function controller(presets) {
   function release(){ xy=[0,0]; }
   function select(name){
     if(!Object.hasOwn(presets,name)) throw Error('Unknown look');
-    scene={name,shape:0};
+    scene={name,shape:name==='PRISM'?2:0};
     for(const [i,k] of knobs.entries()) scene[k]=presets[name][i];
     for(const [k,v] of Object.entries(ranges)) scene[k]=v[2];
     release();

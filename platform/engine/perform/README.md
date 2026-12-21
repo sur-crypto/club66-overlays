@@ -1,21 +1,28 @@
-# CLUB66 Analog 03
+# CLUB66 Analog 04
 
-A local visual instrument for [the Analog work order](../../docs/work-orders/wo-analog.md). This prototype has no links to programme control, stream credentials, station audio, artist data, station schedules or broadcast destinations. PERFORM and MASTER are two views of a single private preview. MASTER is a look editor in this build. Actual Master Control remains unchanged.
+A local visual instrument for [the Analog work order](../../docs/work-orders/wo-analog.md). This prototype has no links to programme control, stream credentials, station audio, artist data, station schedules or broadcast destinations. SIMPLE and PRO are two views of a single private preview. PRO is a look editor in this build. Actual Master Control remains unchanged.
 
 ## Build and play
 
-From platform/engine/perform use Python 3.12 with NumPy and Pillow to bundle the existing dusk generator, presets, GLSL and UI into one HTML file.
+From platform/engine/perform use Python 3.12 with NumPy, Pillow and DejaVuSans-Bold.ttf to bundle the existing dusk generator, presets, GLSL and UI into one HTML file.
 
-    python3 build.py /tmp/CLUB66_Analog_03.html
+    python3 build.py /tmp/CLUB66_Analog_04.html
     node --test test.cjs
 
-Open the resulting local file in a WebGL browser. It starts paused on MONITOR. The built-in scene, slider values and screen remain local. Use only footage you may process. The image may contain intense colors and moving high-contrast patterns.
+Open the resulting local file in a WebGL browser. It starts paused on SIGNAL with the CLUB66 type target. The built-in scene, slider values and screen remain local. Use only footage you may process. The image may contain intense colors and moving high-contrast patterns.
 
 - Play the Dusk loop or choose a local video or image. Video is muted and scaled to fit. Press Play after selecting a clip. Space toggles playback when focus is outside buttons and inputs.
-- 1 / 2 / 3 select MONITOR, TAPE and ACID. Drag anywhere on the image or grid to add bend horizontally and color vertically. Release to return. Focus the pad and use the arrow keys for momentary keyboard control.
-- MASTER adds reflection, kaleidoscope geometry, grading, curve, mask and resolution. Curve affects MONITOR. Sides affects KALEIDO. Press PERFORM to return. View changes preserve settings.
+- Keys 1 through 8 select SIGNAL, GREEN CRT, GLITCH, ACID, CRT, VHS, TAPE and KALEIDO. Drag anywhere on the image or grid to add bend horizontally and color vertically. Release to return. Focus the pad and use the arrow keys for momentary keyboard control.
+- PRO adds reflection, kaleidoscope geometry, grading, curve, mask and resolution. Curve affects MONITOR. Sides affects KALEIDO. Press SIMPLE to return. View changes preserve settings.
 - STORE A and B save base values including geometry and grade. RECALL restores those values but leaves bypass and media alone. RESET loads the current look defaults. B toggles clean bypass. SAVE PNG exports the processed canvas without UI.
 - A/B settings persist if local storage works. Export the bank before closing on devices that restrict local file storage. Imported banks replace A/B after validation and confirmation. No account, remote services, third-party scripts or uploads. The local recording tool uses MediaRecorder when available. Motion proofs below use a separate local test.
+
+## Simple FX
+SIGNAL maps luminance to a moving color carrier with a stronger horizontal sync error near the bottom. GREEN CRT layers a delayed edge, rolling noise band and phosphor persistence. Both are original interpretations of a single still. Temporal behavior is approximate. The eight presets in looks.py are specific to the preview. The station preset list stays unchanged.
+
+Intensity blends with the clean input. HOLD FX temporarily increases distortion. Bypass overrides the gesture. AUTO FX advances after the selected number of four-beat bars at the displayed BPM, using elapsed playback time. This cycles looks on one source. It does not detect musical downbeats or change clips. Pause, bypass and pad gestures suspend the count. Choosing another look, editing a Pro parameter or recalling a scene ends rotation.
+
+Use --signal instead of --groove for the 04 proof. It opens clean, cycles SIGNAL and GREEN CRT on an optical target, switches to Dusk in SIGNAL, then returns clean. The proof uses scripted pulse depths and cuts, independently of the browser recorder.
 
 ## Performing with audio
 
@@ -35,7 +42,7 @@ Use --groove in place of --motion for a separate 126 BPM shader proof. This opti
 
 ## Evidence and limitations
 
-Eight Node tests exercise bundled control logic and a simulated DOM/GL API. Eight previous Python tests pass. The isolated WebGL-compatible shader pair compiled, linked and rendered in a real Mesa EGL pbuffer. MediaRecorder and audio routing were exercised with test doubles only. No browser or physical touchscreen run yet. Validate local HTML loading, supported media codecs, focus changes, interaction and PNG downloads on target devices. Do not infer flash safety or broadcast approval from these checks.
+Ten Node tests exercise bundled control logic and a simulated DOM/GL API. Eight previous Python tests pass. The isolated WebGL-compatible shader pair compiled, linked and rendered in a real Mesa EGL pbuffer. MediaRecorder and audio routing were exercised with test doubles only. No browser or physical touchscreen run yet. Validate local HTML loading, supported media codecs, focus changes, interaction and PNG downloads on target devices. Do not infer flash safety or broadcast approval from these checks.
 
 Run on Linux Mesa with EGL and GLESv2. Do not use python -O because assertions are part of the checks. The optional motion test needs an empty output folder and roughly 365 MiB of space.
 
