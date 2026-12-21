@@ -10,10 +10,12 @@ How one is made:
 2. The Director approves or declines in writing; their words are quoted in the sign-off table.
 3. Independent review (Sophia Weiss) and records (Marcus Adler) sign. The amendment is effective when the table says so.
 4. `docs/decisions.md` gets a new entry pointing to the amendment; the release record notes it.
+5. A copy goes in the specification folder on Drive, beside the addenda, for the reviewers to sign; its link is in the
+   amendment's header. The repository copy is the record: signatures given on Drive are copied into it.
 
 The Director's specifications (the addenda on Drive) are amended only by the Director. An amendment here works inside
 them and says so.
 
 | Number | Title | Status |
 |---|---|---|
-| [CLUB66-ENG-AMD-2026-01](CLUB66-ENG-AMD-2026-01.md) | Event Studio in tabs, live content first on staff phones | Director approved on condition the team agrees; engineering approved; independent review and records pending |
+| [CLUB66-ENG-AMD-2026-01](CLUB66-ENG-AMD-2026-01.md) | Event Studio in tabs, live content first on staff phones | Director approved on condition the team agrees; engineering approved; building in development on the Director's instruction (21 Dec); independent review and records pending before release |

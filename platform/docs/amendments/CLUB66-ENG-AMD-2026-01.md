@@ -4,7 +4,8 @@ CLUB66-ENG-AMD-2026-01 · Development amendment · Staff portal only (no engine,
 
 Owner: Eron Surdam (Director) · Drafted by: Adrian Laurent (Engineering) · Reviewed by: Pending (Sophia Weiss) ·
 Recorded by: Pending (Marcus Adler) · Approved by: Director, 21 December 2026, on condition the team agrees ·
-Effective: when both pending sign-offs are recorded below · Plan: `docs/release/round-11-plan.md`
+Effective: in development from 21 Dec (Director's instruction); for release, when both pending sign-offs are recorded below · Plan: `docs/release/round-11-plan.md` · Drive copy for sign-off (spec folder, beside the addenda):
+[CLUB66 — Amendment 01 — … — V1](https://docs.google.com/document/d/1vQWOiQEYDlf0FHzADDWHODiPDpF_C08NzREGZ-lwSyw/edit)
 
 ## 1. What this amends
 
@@ -90,7 +91,9 @@ the full audit published whole, and a new independent reviewer.
 | Independent review | Sophia Weiss | Pending | |
 | Records | Marcus Adler | Pending | |
 
-**Building starts when both pending sign-offs are recorded here, or when the Director instructs otherwise.**
+**Building in development started on the Director's instruction, 21 December 2026 ("and start the development").**
+Nothing from it is released or deployed until both pending sign-offs are recorded here; if either reviewer asks for
+changes, they are made before release, and if the amendment is declined the round-11 commits are reverted.
 
 ### Asked of the independent reviewer (Sophia Weiss)
 
