@@ -132,7 +132,7 @@
  {
   "name": "Studio tabs: each under 1,600 px at 1280",
   "ok": true,
-  "detail": "/details 1422 · /artwork 1582 · /graphics 1338 · /signup 1471 · /continuity 1350 · /history 800"
+  "detail": "/details 1502 · /artwork 1582 · /graphics 1338 · /signup 1471 · /continuity 1395 · /history 800"
  },
  {
   "name": "Studio tabs: nothing scrolls sideways at 390",
@@ -142,7 +142,7 @@
  {
   "name": "Studio tabs at 390: 44 px targets, the chosen tab in view, a fade where more is hidden, the form on the first screen",
   "ok": true,
-  "detail": "[{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":555},{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":555}]"
+  "detail": "[{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":471},{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":471}]"
  },
  {
   "name": "Studio: a failed save keeps what was typed and says why",
@@ -163,6 +163,11 @@
   "name": "Studio: Ctrl+S saves",
   "ok": true,
   "detail": "http://127.0.0.1:8097/staff/events/2026-12-18?msg=Saved%2C%20not%20public%20yet%3A%20%E2%80%9CPublish%20changes%E2%80%9D%20puts%20them%20on%20club66.tv."
+ },
+ {
+  "name": "Studio: a change put back is not unsaved, and \"Undo changes\" restores the form",
+  "ok": true,
+  "detail": "put back: true · after undo: \"\" bar hidden true"
  },
  {
   "name": "Studio: the Graphics preview follows what is typed",

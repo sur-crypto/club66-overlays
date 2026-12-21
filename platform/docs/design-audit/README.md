@@ -160,3 +160,9 @@ guards, history, join links, strip fades): one full run, published whole, live s
 targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages
 0.018; browser checks 43 of 43 (new: a signed-out Show night says it stopped updating; approving a revision with the
 package form edited is stopped and keeps the edits) and 3 of 3 after the captures.
+
+After the fixes to the round-11 fourth review (on-air row with no signal, undo in Event Studio, held flyer, deadlines in
+the artist's own time, this round's three regressions): one full run, published whole, live states as before. 80
+captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift
+on portal pages 0.018; browser checks 44 of 44 (new: a change put back is not unsaved, and "Undo changes" restores the
+form) and 3 of 3 after the captures.

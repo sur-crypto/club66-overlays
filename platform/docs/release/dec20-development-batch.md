@@ -586,3 +586,5 @@ Four findings, each confirmed in the code, all fixed; and three things this roun
 Kept: red on destructive buttons (Decline, Take off, Remove flyer), as the convention for destruction; noted by the
 review against the brief's "red for on-air and emergency". The tests' per-test reset now clears the flyer and held
 edits (a gap that let one test's flyer leak into the next).
+Full audit after these fixes, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0;
+no sideways scroll; worst layout shift on portal pages 0.018; browser checks 44 of 44 and 3 of 3. Portal tests: 150 pass.
