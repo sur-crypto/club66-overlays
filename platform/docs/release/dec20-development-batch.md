@@ -438,3 +438,11 @@ console errors 0; no sideways scroll; worst layout shift on portal pages 0.010; 
 - The show picker switches on its button, not on change. This is deliberate (WCAG 3.2.2).
 - Master Control on a phone shifts layout (0.097). This is the engine console, so it needs Sophia's review.
 - The reviewer's polish list (spacing and wording, none on air).
+
+## Round 11: Event Studio in tabs, live content first on staff phones (planned, not built)
+
+Plan: `round-11-plan.md`. The Director approved it on 21 Dec on condition the team agrees ("yeah as long as the team is
+onboard is you ok it and file proper docs? amendments etc?"). It is filed as amendment CLUB66-ENG-AMD-2026-01
+(`docs/amendments/`), which amends three earlier decisions from rounds 1, 2 and 5 and records decisions D-017 and
+D-018. Engineering approved. **Building waits for the independent review (Sophia Weiss) and records (Marcus Adler)
+sign-offs** in the amendment's table. No engine, database, public or legal change.

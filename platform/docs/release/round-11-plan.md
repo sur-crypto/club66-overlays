@@ -2,7 +2,11 @@
 
 Engineering: Adrian Laurent · 21 December 2026 · for the Director's approval before building
 
-Status: **plan only**. Nothing here is built. Everything stays in development, as with rounds 1–10.
+Status: **approved by the Director on condition the team agrees** (21 Dec: "yeah as long as the team is onboard is
+you ok it and file proper docs? amendments etc?"). Engineering approved. Filed as amendment
+[CLUB66-ENG-AMD-2026-01](../amendments/CLUB66-ENG-AMD-2026-01.md) (decisions D-017, D-018). **Not built**: building
+starts when independent review (Sophia Weiss) and records (Marcus Adler) sign the amendment. Everything stays in
+development, as with rounds 1–10.
 
 ## Why these two
 
@@ -128,7 +132,8 @@ Each of 1 and 2 is about the size of one recent round. Neither touches the engin
 
 1. **This plan**, as an interface change in development (no release, deployment or club66.tv change).
 2. **Event Studio's sections become separate tab pages with new staff-only addresses** (`…/artwork`, `…/graphics`,
-   `…/signup`, `…/history`). This replaces the phone fold pattern you approved on 20 Dec.
+   `…/signup`, `…/history`). This replaces the phone folding added in round 2 (20 Dec), which was part of that
+   round's changes rather than a separately listed approval.
 3. **The Graphics preview updating as you type.** It is added because addendum 03 asks for it. It only shows text;
    nothing goes on air until a revision is approved, as now.
 4. **Show night on a phone drops the "Music next / Visuals next" lines** while the show is on (NEXT is the row below).
