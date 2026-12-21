@@ -32,12 +32,12 @@
  {
   "name": "the row shows the new state",
   "ok": true,
-  "detail": "Pass soundcheck by hand → Undo soundcheck"
+  "detail": "Undo soundcheck → Pass soundcheck by hand"
  },
  {
   "name": "keyboard focus stays in the row",
   "ok": true,
-  "detail": "BUTTON Undo soundcheck"
+  "detail": "BUTTON Pass soundcheck by hand"
  },
  {
   "name": "a second press undoes it",
@@ -55,6 +55,11 @@
   "detail": ""
  },
  {
+  "name": "Tracker: rows read as text until Edit",
+  "ok": true,
+  "detail": ""
+ },
+ {
   "name": "Tracker: a status change saves in place",
   "ok": true,
   "detail": "Saved"
@@ -65,9 +70,29 @@
   "detail": "status"
  },
  {
+  "name": "Tracker: the row shows the new status",
+  "ok": true,
+  "detail": ""
+ },
+ {
   "name": "Tracker: the change is kept",
   "ok": true,
   "detail": ""
+ },
+ {
+  "name": "Studio: no save bar while nothing changed",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Studio: the bar names what is unsaved",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Studio: saved, and the page says so",
+  "ok": true,
+  "detail": "msg=Saved. · bar hidden: true · sub: (audit) · what: "
  },
  {
   "name": "no console errors",

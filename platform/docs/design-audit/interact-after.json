@@ -1,0 +1,17 @@
+[
+ {
+  "name": "signup: sending it empty shows what is missing",
+  "ok": true,
+  "detail": "3 field messages · focus problems"
+ },
+ {
+  "name": "upload: progress shows while it uploads",
+  "ok": true,
+  "detail": "3.1% · Uploading 1.2 MB of 38.1 MB · keep this page open"
+ },
+ {
+  "name": "upload: the start is read aloud",
+  "ok": true,
+  "detail": "Uploading upload-40mb.wav. Keep this page open."
+ }
+]

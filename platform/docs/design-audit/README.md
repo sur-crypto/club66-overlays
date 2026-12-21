@@ -94,3 +94,12 @@ Round 3 (after the re-score that followed round 2): one full run, published whol
 Round 4: one full run, published whole: 66 captures; axe 0; text under 12 px 3 (Event Studio's miniature preview);
 targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; interaction checks 15 of 15
 (Show night, and the Tracker saving a status in place with focus kept).
+
+Round 5: one full run, published whole, with live states captured for real. A test signal streams into the audit's own
+engine over SRT with Kerri Chandler's own stream code; her soundcheck passes by itself; Master Control's command takes
+her to air; every capture after that shows it (Show night, her green room, Today; Aïsha and Lumen stay unconnected).
+`interact.json`: 20 checks in a real browser (Show night, the Tracker, Event Studio's save bar). `interact-after.json`:
+3 checks after the captures, with `shots/join-errors-390.jpg` (a signup sent empty) and `shots/submit-uploading-390.jpg`
+(an upload in progress on a slow connection). 70 captures; axe 0; text under 12 px 3 (Event Studio's miniature
+preview); targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on
+portal pages 0.01 (Master Control on a phone 0.097 with a live input on air: the engine's console, open).
