@@ -14,6 +14,6 @@
     {% if oan.who | selectattr('guessed') | list %}<span class="small">named by their open window: the engine reported no stream code</span>{% endif %}
     {% else %}<b>On air</b> <span>picture: {{ oan.picture }} · sound: {{ oan.sound }}</span>{% endif %}
   {% endif %}
-  {% if here != 'show' and oan.state not in ('unknown',) %}<a href="/staff/show{{ ('?event=' ~ oan.who[0].slug) if oan.who and oan.who[0].slug }}">Show night</a>{% endif %}
-  {% if oan.state in ('air', 'safe') %}<a href="/staff/emergency">Emergency page</a>{% endif %}
+  <span class="oair-links">{% if here != 'show' and oan.state not in ('unknown',) %}<a href="/staff/show{{ ('?event=' ~ oan.who[0].slug) if oan.who and oan.who[0].slug }}">Show night</a>{% endif %}
+  {% if oan.state in ('air', 'safe') %}<a href="/staff/emergency">Emergency page</a>{% endif %}</span>
 </div>

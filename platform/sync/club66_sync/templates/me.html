@@ -30,8 +30,9 @@
   .me-check .it { color:var(--text-dim); } .me-check .st { color:var(--text-main); } .me-check .done .st { color:var(--text-dim); }
   .me-check .optional .st, .me-check .optional .mk { color:var(--text-date); }
   /* Phones: item and state share a line when they fit, and wrap under the item, not under the mark, when not. */
-  @media (max-width:480px) { .me-check li a { display:flex; flex-wrap:wrap; gap:2px 10px; position:relative; padding-left:28px; }
-                             .me-check .mk { position:absolute; left:0; } }
+  @media (max-width:480px) { .me-check li a { display:flex; flex-wrap:wrap; gap:2px 10px; position:relative; padding-left:28px; padding-right:22px; }
+                             .me-check .mk { position:absolute; left:0; }
+                             .me-check li a::after { position:absolute; right:0; top:10px; } }   /* the arrow stays on the row (round-11 fourth review) */
   .status.s-onair { color:var(--red); } .status.s-onair .dot { background:var(--red); }
 </style>
 <p class="small">Signed in as {{ email }}</p>
@@ -93,7 +94,7 @@
       {% if r.format in vj_formats %}{% if r.reel_link %}<dt>Reel</dt><dd>{{ r.reel_link }}</dd>{% endif %}
       {% else %}<dt>Visuals</dt><dd>{{ visuals[r.visuals] }}{% if r.visuals == 'own_vj' and r.vj_name %}: {{ r.vj_name }}{% endif %}</dd>{% endif %}
       {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
-      {% if r.format in recorded and r.recordings_due %}<dt>Files due</dt><dd>{{ r.recordings_due | day_pt }}</dd>{% endif %}
+      {% if r.format in recorded and r.recordings_due %}<dt>Files due</dt><dd>{{ r.recordings_due | day_pt }}, end of day Pacific<span class="local deadline-local" data-utc="{{ r.recordings_due | iso }}" data-label="Files due"></span></dd>{% endif %}
       {% if r.status in submit_statuses %}
       <dt>{{ ('Video file' if r.format in vj_formats else 'Recording') if r.format in recorded else 'Backup recording' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Not added (optional)') }}</dd>
       <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Not added (optional)' }}</dd>

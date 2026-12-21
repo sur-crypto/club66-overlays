@@ -12,6 +12,7 @@
 <div class="savebar" id="savebar" role="region" aria-label="Unsaved changes" hidden>
   <span class="sb-what" id="sb-what"></span>
   <button class="btn primary" type="button" id="sb-save">Save changes</button>
+  <button class="btn ghost" type="button" id="sb-undo">Undo changes</button>
   <span class="sb-say" id="sb-say" role="status"></span>
 </div>
 <script>
@@ -42,9 +43,20 @@
       say.textContent = '“' + b.textContent.trim() + '” uses what is saved. ' + (saves ? 'Save your changes first, or undo them.' : 'Use the button marked Unsaved first, or undo the change.');
       say.classList.add('bad');
     }, true);
+    // What each form held when the page opened: a form put back as it was is not unsaved (round-11 fourth review: the
+    // state buttons stayed blocked after an undo, with no way out but a reload).
+    var ser = function (f) { return JSON.stringify(Array.from(new FormData(f)).map(function (kv) { return [kv[0], kv[1] instanceof File ? kv[1].name : kv[1]]; })); };
+    var snap = new Map();
+    var clean = function (f) {
+      dirty.delete(f); var n = f.querySelector('.dirty-note'); if (n) n.remove();
+      if (!dirty.size) { say.textContent = ''; say.classList.remove('bad'); }
+      show();
+    };
     document.querySelectorAll('main form[method=post]').forEach(function (f) {
       if (f.classList.contains('st-acts')) return;                 // the state buttons are actions, not edits
+      snap.set(f, ser(f));
       var mark = function () {
+        if (ser(f) === snap.get(f)) { if (dirty.has(f)) clean(f); return; }
         if (dirty.has(f)) return; dirty.add(f);
         if (plain(f)) { show(); return; }
         var b = f.querySelector('button[type=submit][value=save]') || f.querySelector('button[type=submit]:not([name])') || f.querySelector('button[type=submit]');
@@ -85,6 +97,9 @@
       location.href = location.pathname + '?msg=' + encodeURIComponent(said.join(' '));
     }
     btn.addEventListener('click', saveAll);
+    document.getElementById('sb-undo').addEventListener('click', function () {
+      Array.from(dirty).forEach(function (f) { f.reset(); f.dispatchEvent(new Event('input', { bubbles: true })); clean(f); });
+    });
     document.addEventListener('keydown', function (e) {           // Ctrl / Cmd + S saves too
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !bar.hidden) { e.preventDefault(); saveAll(); }
     });

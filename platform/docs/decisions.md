@@ -165,3 +165,9 @@ public API, Today and Show night keep the published values. Event Studio shows "
 changes" and "Discard changes"; the Details form shows the held values. This replaces "a time or link change takes the
 event back to draft", which took the whole public page down. Draft, approved and withdrawn events are edited directly,
 as before. The graphics choice keeps its own approval. Built in development; db/027 runs with the next deployment.
+
+## D-021 A published event's flyer is held like its details (20 December 2026 PT)
+Round-11 fourth independent review: a new, poster-made or removed flyer went public at once while the Details fields
+waited for "Publish changes". On a published event the flyer change is held in `pending_flyer` (db/027, extended; its
+rollback drops the columns) and `pending->>'flyer'`; "Publish changes" applies it, "Discard changes" drops it, and the
+Artwork tab shows the held flyer as "not public yet". Same approval as D-020.

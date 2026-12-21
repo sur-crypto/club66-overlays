@@ -15,7 +15,7 @@
 {% include "_studio_head.html" %}
 <div class="cont-head">
 <div class="notice"><b>Continuity &amp; Fallback: manual take only.</b> The plan staff follow if a set fails: nothing here is taken on air by itself, and the engine's own safety slate and silence handling are unchanged. <a href="/staff/emergency">Emergency page</a></div>
-<p class="small">Plan revision {{ policy.revision if policy else 0 }} · {{ 'Engine reporting' if online else 'Engine telemetry unavailable' }}</p>
+<p class="small">{{ ('Plan revision ' ~ policy.revision) if policy and policy.revision else 'No plan saved yet' }} · {{ 'Engine reporting' if online else 'Engine telemetry unavailable' }}</p>
 </div>
 <div class="pair">
 <section aria-label="The plan">
@@ -45,7 +45,7 @@
 <div class="field"><label class="l" for="c-up">Approved recording</label><select id="c-up" name="upload_id" required>{% for a in assets %}<option value="{{ a.id }}">{{ a.stage_name }} · {{ a.filename }}</option>{% endfor %}</select></div>
 <div class="field"><label class="l" for="c-src">Reported file source</label><select id="c-src" name="source_id" required>{% for k,v in sources.items() %}<option value="{{ k }}">{{ v.label }}</option>{% endfor %}</select></div>
 <div class="field"><label class="l" for="c-pr">Priority</label><input id="c-pr" name="priority" type="number" min="1" max="99" required value="1"></div>
-<div class="field"><label class="l" for="c-ds">Cleared destinations</label><input id="c-ds" name="destination_scope" type="text" required maxlength="500"></div>
+<div class="field"><label class="l" for="c-ds">Cleared destinations</label><input id="c-ds" name="destination_scope" type="text" required maxlength="500"><div class="hint">Where this recording may be played, as its rights allow: for example "Twitch, Mixcloud".</div></div>
 <div class="field"><label class="l" for="c-rs">Use restrictions</label><textarea id="c-rs" name="restrictions" maxlength="500" rows="3"></textarea></div>
 <p class="small">Before manually taking the source, verify the exact staged file/checksum, actual sound and destination permissions. This link is not proof of readiness.</p>
 {% if standby %}

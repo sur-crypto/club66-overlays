@@ -69,6 +69,11 @@
       <div class="hint">Only an approved revision goes on air; otherwise the engine keeps the CLUB66 default. <a href="/staff/events/{{ ev.slug }}/graphics">Edit the graphics</a></div></div>
     <button class="btn plain-save" type="submit">Save details</button>
   </form>
+  <form method="post" action="/staff/events/{{ ev.slug }}" class="row next-show">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="duplicate">
+    <button class="btn sm ghost" type="submit">Make the next show</button>
+    <span class="small">A new show on the second-to-last Friday of next month, with these details, graphics and programme layout; signup closed.</span>
+  </form>
 </section>
 
 {% elif tab == 'artwork' %}
@@ -76,6 +81,10 @@
 <section aria-labelledby="flyer-h">
   <h2 id="flyer-h">Flyer</h2>
   <div class="card">
+    {% set pf = (ev.pending or {}).get('flyer') %}
+    {% if pf == 'replace' %}<p class="notice bad">Not public yet: this new flyer goes on club66.tv when the changes are published.</p>
+    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/flyer.jpg?kind=pending&v={{ ev.pending_flyer_w }}x{{ ev.pending_flyer_h }}" alt="New flyer, not public yet" width="{{ ev.pending_flyer_w }}" height="{{ ev.pending_flyer_h }}" style="aspect-ratio:{{ ev.pending_flyer_w }} / {{ ev.pending_flyer_h }}">
+    {% elif pf == 'remove' %}<p class="notice bad">Not public yet: the flyer comes off club66.tv when the changes are published.</p>{% endif %}
     {% if ev.flyer_version %}
     <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/flyer.jpg?v={{ ev.flyer_version }}" alt="Current flyer" width="{{ ev.flyer_w }}" height="{{ ev.flyer_h }}" style="aspect-ratio:{{ ev.flyer_w }} / {{ ev.flyer_h }}">
     <p class="small">{{ ev.flyer_w }} × {{ ev.flyer_h }} · version {{ ev.flyer_version }} · <a href="/staff/events/{{ ev.slug }}/flyer.jpg?kind=share&v={{ ev.flyer_version }}" target="_blank" rel="noopener">share image (1200 × 630)<span class="ext"><span class="sr">(opens in a new tab)</span></span></a></p>
@@ -88,9 +97,9 @@
     </form>
     {% if ev.flyer_version %}
     <form method="post" action="/staff/events/{{ ev.slug }}/flyer" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn sm danger" name="action" value="remove">Remove flyer</button></form>
+      <button class="btn sm danger" name="action" value="remove" onclick="return confirm('Remove the flyer?')">Remove flyer</button></form>
     {% endif %}
-    <p class="hint">Once the event is published, club66.tv's PROGRAMME card and the share page show it, and links shared on social media preview it.</p>
+    <p class="hint">{% if ev.publish_state == 'published' %}This event is published: a new or removed flyer is held until “Publish changes”, like the details.{% else %}Once the event is published, club66.tv's PROGRAMME card and the share page show it, and links shared on social media preview it.{% endif %}</p>
   </div>
 </section>
 <section aria-labelledby="poster-h">

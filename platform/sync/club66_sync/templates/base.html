@@ -163,6 +163,7 @@
   .oair .flag { border:1px solid var(--amber); padding:1px 8px; font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase; }
   .oair.safe, .oair.stopped { border-color:var(--amber); } .oair.safe .dot { background:var(--amber); } .oair.stopped b, .oair.safe b { color:var(--amber); }
   .oair.unknown b { color:var(--ink-3); } .oair .flag { color:var(--amber); } .oair a { display:inline-block; min-height:24px; }
+  .oair-links { display:inline-flex; gap:0 14px; margin-inline-start:auto; white-space:nowrap; }   /* together at the end, not one alone on a line */
   .showpick { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 10px; margin:6px 0 14px; } .showpick .l { width:100%; margin:0; }
   .showpick select { width:auto; min-width:min(320px, 100%); flex:1 1 220px; max-width:420px; }
   /* The cue control (_cue_row.html), shared by Show night and the signup detail. */
@@ -212,6 +213,7 @@
   .date-echo { display:block; min-height:1.4em; margin-top:4px; font-family:var(--font-mono); font-size:13px; color:var(--text-dim); }
   .lead-local { display:flex; flex-direction:column; } .lead-local > .local { order:-1; font-size:15px; margin:0 0 2px; }
   .lead-local > .local + .pt, .lead-local .pt { color:var(--text-dim); font-size:14px; }
+  .deadline-local { display:block; font-size:13px; color:var(--text-dim); }   /* a deadline in the artist's own time (round-11 fourth review) */
   .when { border-color:var(--line-color); }
   .when .label { font-size:12px; } .when .v { font-size:14px; }
   /* Label column and value column, values left-aligned like /join (re-score 4: right-aligned values wrapped raggedly). */

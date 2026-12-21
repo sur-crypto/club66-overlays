@@ -14,19 +14,18 @@
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tab" value="{{ '' if tab == 'details' else tab }}">
     {% if ev.publish_state in ('draft', 'withdrawn') %}<button class="btn sm" name="action" value="approve">Approve</button>{% endif %}
     {% if ev.publish_state == 'approved' %}<button class="btn sm" name="action" value="publish">Publish</button>{% endif %}
-    <button class="btn sm ghost" name="action" value="duplicate">Make the next show</button>
     {% if ev.pending %}<button class="btn sm" name="action" value="publish_changes">Publish changes</button><button class="btn sm ghost" name="action" value="discard_changes" onclick="return confirm('Discard the changes not published yet?')">Discard changes</button>{% endif %}
-    {# Set apart and named for what it does (design pass, 20 Dec); on a phone on its own line, clear of the others
-       (round-11 re-score: 8 px under "Make the next show"). #}
-    {% if ev.publish_state in ('approved', 'published') %}<span class="st-break" aria-hidden="true"></span><button class="btn sm danger st-off" name="action" value="withdraw" onclick="return confirm('Take this event off the public site?')">Take off club66.tv</button>{% endif %}
+    {# Set apart and named for what it does (design pass, 20 Dec). "Make the next show" is on the Details tab: it is
+       not a publishing control (round-11 fourth review), and here it sat 8 px from Take off on a phone. #}
+    {% if ev.publish_state in ('approved', 'published') %}<button class="btn sm danger st-off" name="action" value="withdraw" onclick="return confirm('Take this event off the public site?')">Take off club66.tv</button>{% endif %}
   </form>
 </div>
-{% if ev.pending %}{% set names = {'title': 'title', 'subtitle': 'subtitle', 'series': 'series', 'edition': 'edition', 'description': 'description', 'public_slug': 'public link', 'starts_at': 'start', 'ends_at': 'end'} %}
+{% if ev.pending %}{% set names = {'title': 'title', 'subtitle': 'subtitle', 'series': 'series', 'edition': 'edition', 'description': 'description', 'public_slug': 'public link', 'starts_at': 'start', 'ends_at': 'end', 'flyer': 'flyer'} %}
 <p class="st-pending"><span class="status s-registered"><span class="dot"></span>Unpublished changes</span> {% for k in ev.pending %}{{ names.get(k, k) }}{{ ', ' if not loop.last }}{% endfor %}: saved, not on club66.tv until published.</p>{% endif %}
 <style>
   .st-off { margin-inline-start:auto; } .st-break { display:none; }
   .st-pending { margin:10px 0 0; font-size:14px; color:var(--ink-2); }
-  @media (max-width:640px) { .st-acts { row-gap:20px; } .st-break { display:block; flex-basis:100%; height:0; } }
+  @media (max-width:640px) { .st-acts { row-gap:16px; } .st { padding:10px 0; } }
 </style>
 <nav class="atabs" aria-label="Event Studio">
   {% for k, label, sub in [('details', 'Details', ''), ('artwork', 'Artwork', '/artwork'), ('graphics', 'Graphics', '/graphics'), ('signup', 'Signup', '/signup'), ('continuity', 'Continuity', '/continuity'), ('history', 'History', '/history')] %}

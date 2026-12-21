@@ -50,7 +50,7 @@
   .rundown .who { color:var(--ink); font-size:15px; }
   .rundown .how { color:var(--ink-3); font-size:13px; margin-left:8px; white-space:nowrap; }
   .rundown .st { font-size:14px; margin-top:4px; color:var(--ink-2); }
-  .rundown .st.ok { color:var(--green); } .rundown .st.warn { color:var(--amber); } .rundown .st.air { color:var(--ink); font-weight:500; }
+  .rundown .st.ok { color:var(--green); } .rundown .st.warn { color:var(--amber); } .rundown .st.air { color:var(--ink); font-weight:500; } .rundown .st.air.warn { color:var(--amber); }   /* on air, no picture or sound */
   .rundown .facts { font-size:13px; color:var(--ink-3); margin-top:2px; }
   .cues { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
   .cues .btn.sm { min-height:40px; }
@@ -92,7 +92,7 @@
     .sn.showing .lanes { margin-top:8px; } .sn.showing .sn-auto { margin-top:6px; }
     /* Round 11 audit, an 80-character title: what repeats goes. Emergency is in the menu and the On air element just
        below; the live row's tag already says On air; the date is short, with "Change show" beside it. */
-    .sn.showing .sn-em, .sn.showing li.air .st.air, .sn.showing .d-long { display:none; }
+    .sn.showing .sn-em, .sn.showing li.air .st.air:not(.warn), .sn.showing .d-long { display:none; }
     .sn.showing .d-short { display:inline; }
   }
   .d-short { display:none; }

@@ -55,6 +55,7 @@ fix; all clean.
 | Round 11 review (after amendment 01: Studio in tabs, live first on phones) | 74.5 | 65.5 |
 | Round 11 re-score (after the review's fixes) | 76 | 66 |
 | Round 11 third review (after the re-score's fixes) | 75.5 | 64 |
+| Round 11 fourth review (after the third review's fixes) | 81 | 73.5 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -541,8 +542,8 @@ with an 80-character title, inside the 844 px screen).
 
 #### Round 11 fixes: the Director's approval before release
 
-1. **Edits to a published event are held until published** (D-020) and the database change `027_event_pending.sql`,
-   with its rollback, runs with the deployment.
+1. **Edits to a published event, its flyer included, are held until published** (D-020, D-021) and the database
+   change `027_event_pending.sql`, with its rollback, runs with the deployment.
 
 ### Round 11 third review (new reviewer): artist 75.5, staff 64
 
@@ -566,3 +567,22 @@ buttons). Each finding was checked in the code and confirmed; fixed:
 Not changed: the show key itself (stable links and the archive command use it).
 Full audit after these fixes, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0;
 no sideways scroll; worst layout shift on portal pages 0.018; browser checks 43 of 43 and 3 of 3. Portal tests: 150 pass.
+
+### Round 11 fourth review (new reviewer): artist 81, staff 73.5, the highest yet
+
+Four findings, each confirmed in the code, all fixed; and three things this round made worse:
+
+| Found | Fixed |
+|---|---|
+| Show night: an artist on air with no picture or sound lost the row's on-air marking ("air warn" did not match "air"; this round's own fault) and the warning was not amber | Kept on air, with "On air · no picture or sound" in amber |
+| Event Studio: a touched field kept the state buttons blocked after it was put back; "undo" had no way to happen | A form back as it was is not unsaved; the save bar has "Undo changes" |
+| A published event's flyer changes went public at once | Held until "Publish changes", like the details (D-021) |
+| The files deadline had no time zone, and neither deadline was shown in the artist's own time | "end of day Pacific" and the moment in the artist's own time, on the signup list, signup page, Files and the artist's page |
+| (this round) the checklist arrow wrapped onto its own line on phones | Stays on the row |
+| (this round) Event Studio's header took three rows on a phone | "Make the next show" moved to the Details tab (it is not a publishing control); Take off sits on the state row |
+| (this round) the On air element's links wrapped one alone | Kept together at the end |
+| Polish | Cancel upload asks first; "under 1 ms" for the link; Continuity says "No plan saved yet" and what "Cleared destinations" means; page titles end "CLUB66 staff"; Programme names "Make the next show" |
+
+Kept: red on destructive buttons (Decline, Take off, Remove flyer), as the convention for destruction; noted by the
+review against the brief's "red for on-air and emergency". The tests' per-test reset now clears the flyer and held
+edits (a gap that let one test's flyer leak into the next).

@@ -147,6 +147,16 @@ def add_studio_routes(app, h) -> None:
 
     app.state.studio_back = back
 
+    def hold_flyer(c, ev_id, made):
+        """A published event's new flyer (made = prepare_flyer's result) or its removal (None), held until published."""
+        if made:
+            full, share, w, hh = made
+            c.execute("UPDATE event SET pending_flyer = %s, pending_flyer_share = %s, pending_flyer_w = %s, pending_flyer_h = %s, "
+                      "pending = coalesce(pending, '{}'::jsonb) || '{\"flyer\": \"replace\"}'::jsonb WHERE id = %s", (full, share, w, hh, ev_id))
+        else:
+            c.execute("UPDATE event SET pending_flyer = NULL, pending_flyer_share = NULL, pending_flyer_w = NULL, pending_flyer_h = NULL, "
+                      "pending = coalesce(pending, '{}'::jsonb) || '{\"flyer\": \"remove\"}'::jsonb WHERE id = %s", (ev_id,))
+
     def log(c, ev_id, who, what, extra=None, bump=True):
         c.execute("UPDATE event SET history = history || %s::jsonb" + (", revision = revision + 1" if bump else "") + " WHERE id = %s",
                   (json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": who, "what": what, **(extra or {})}]), ev_id))
@@ -380,9 +390,13 @@ def add_studio_routes(app, h) -> None:
                            "edition": new_ed, "description": description.strip()[:2000] or None, "public_slug": ps,
                            "starts_at": s, "ends_at": e}
                     held = {k: (val.isoformat() if isinstance(val, datetime) else val) for k, val in new.items() if val != ev[k]}
-                    was = ev.get("pending") or {}
+                    was = {k: val for k, val in (ev.get("pending") or {}).items() if k != "flyer"}
+                    if (ev.get("pending") or {}).get("flyer"):
+                        held_all = {**held, "flyer": ev["pending"]["flyer"]}
+                    else:
+                        held_all = held
                     c.execute("UPDATE event SET pending = %s, graphics_package_id = %s, graphics_revision = %s WHERE id = %s",
-                              (Jsonb(held) if held else None, pkg_id, pkg_rev, ev["id"]))
+                              (Jsonb(held_all) if held_all else None, pkg_id, pkg_rev, ev["id"]))
                     if held == was and "graphics" not in diff:
                         return back(slug, "Saved: nothing had changed.")
                     what = ("edited (held until published)" if held else
@@ -421,12 +435,20 @@ def add_studio_routes(app, h) -> None:
                                                          (pend["public_slug"], ev["id"])).fetchone():
                     return back(slug, "Not published: that public link is now used by another event.", tab)
                 cols = [k for k in ("title", "subtitle", "series", "edition", "description", "public_slug", "starts_at", "ends_at") if k in pend]
-                c.execute("UPDATE event SET " + ", ".join(f"{k} = %s" for k in cols) + ", pending = NULL WHERE id = %s",
+                c.execute("UPDATE event SET " + ", ".join([f"{k} = %s" for k in cols] + ["pending = NULL"]) + " WHERE id = %s",
                           [*(pend[k] for k in cols), ev["id"]])
-                log(c, ev["id"], v["email"], "published changes", {"changed": {k: "changed" for k in cols}})
+                if pend.get("flyer") == "replace":
+                    c.execute("UPDATE event SET flyer = pending_flyer, flyer_share = pending_flyer_share, flyer_w = pending_flyer_w, "
+                              "flyer_h = pending_flyer_h, flyer_version = flyer_version + 1 WHERE id = %s", (ev["id"],))
+                elif pend.get("flyer") == "remove":
+                    c.execute("UPDATE event SET flyer = NULL, flyer_share = NULL, flyer_version = 0 WHERE id = %s", (ev["id"],))
+                c.execute("UPDATE event SET pending_flyer = NULL, pending_flyer_share = NULL, pending_flyer_w = NULL, pending_flyer_h = NULL "
+                          "WHERE id = %s", (ev["id"],))
+                log(c, ev["id"], v["email"], "published changes", {"changed": {k: "changed" for k in cols + (["flyer"] if pend.get("flyer") else [])}})
                 return back(slug, "Changes published on club66.tv.", tab)
             elif action == "discard_changes" and ev.get("pending"):
-                c.execute("UPDATE event SET pending = NULL WHERE id = %s", (ev["id"],))
+                c.execute("UPDATE event SET pending = NULL, pending_flyer = NULL, pending_flyer_share = NULL, pending_flyer_w = NULL, "
+                          "pending_flyer_h = NULL WHERE id = %s", (ev["id"],))
                 log(c, ev["id"], v["email"], "discarded unpublished changes", None, bump=False)
                 return back(slug, "Unpublished changes discarded.", tab)
             elif action == "duplicate":
@@ -444,9 +466,28 @@ def add_studio_routes(app, h) -> None:
         if not v or not h.csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
         with h.db() as c:
-            ev = c.execute("SELECT id, flyer_version FROM event WHERE slug = %s", (slug,)).fetchone()
+            ev = c.execute("SELECT id, flyer_version, publish_state FROM event WHERE slug = %s", (slug,)).fetchone()
             if not ev:
                 return RedirectResponse("/staff/programme", status_code=303)
+            if ev["publish_state"] == "published":
+                # Held like the Details fields (round-11 fourth review: the flyer went public at once while the rest
+                # waited for "Publish changes").
+                if action == "remove":
+                    hold_flyer(c, ev["id"], None)
+                    log(c, ev["id"], v["email"], "flyer removal held until published", None, bump=False)
+                    return back(slug, "Saved, not public yet: “Publish changes” takes the flyer off club66.tv.", "artwork")
+                data = await flyer.read(FLYER_MAX + 1) if flyer and flyer.filename else b""
+                if not data:
+                    return back(slug, "Choose an image first.", "artwork")
+                if len(data) > FLYER_MAX:
+                    return back(slug, "That image is over 15 MB.", "artwork")
+                try:
+                    made = prepare_flyer(data)
+                except ValueError as e:
+                    return back(slug, f"Flyer refused: {e}.", "artwork")
+                hold_flyer(c, ev["id"], made)
+                log(c, ev["id"], v["email"], "flyer held until published", {"size": f"{made[2]}x{made[3]}"}, bump=False)
+                return back(slug, "Saved, not public yet: “Publish changes” puts the new flyer on club66.tv.", "artwork")
             if action == "remove":
                 c.execute("UPDATE event SET flyer = NULL, flyer_share = NULL, flyer_version = 0 WHERE id = %s", (ev["id"],))
                 log(c, ev["id"], v["email"], "flyer removed")
@@ -470,7 +511,8 @@ def add_studio_routes(app, h) -> None:
         if not h.staff_viewer(request):
             return Response(status_code=403)
         with h.db() as c:
-            r = c.execute(f"SELECT {'flyer_share' if kind == 'share' else 'flyer'} AS img FROM event WHERE slug = %s", (slug,)).fetchone()
+            col = {"share": "flyer_share", "pending": "pending_flyer"}.get(kind, "flyer")
+            r = c.execute(f"SELECT {col} AS img FROM event WHERE slug = %s", (slug,)).fetchone()
         if not r or not r["img"]:
             return Response(status_code=404)
         return Response(bytes(r["img"]), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
@@ -524,7 +566,12 @@ def add_studio_routes(app, h) -> None:
             from .lineup_poster import tiers_from_text
             if not tiers_from_text(text):
                 return back(slug, "Add at least one name before making the flyer.", "artwork")
-            full, share, w, hh = prepare_flyer(poster_bytes(ev, text))
+            made = prepare_flyer(poster_bytes(ev, text))
+            if ev["publish_state"] == "published":
+                hold_flyer(c, ev["id"], made)
+                log(c, ev["id"], v["email"], "flyer from the lineup poster held until published", {"size": f"{made[2]}x{made[3]}"}, bump=False)
+                return back(slug, "Saved, not public yet: “Publish changes” puts the poster on club66.tv as the flyer.", "artwork")
+            full, share, w, hh = made
             c.execute("UPDATE event SET flyer = %s, flyer_share = %s, flyer_version = flyer_version + 1, flyer_w = %s, flyer_h = %s "
                       "WHERE id = %s", (full, share, w, hh, ev["id"]))
             log(c, ev["id"], v["email"], "flyer made from the lineup poster", {"size": f"{w}x{hh}"})

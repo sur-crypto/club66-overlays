@@ -263,6 +263,16 @@ async function afterCaptures() {
   await stp.goto(SL, { waitUntil: 'load' });
   await stp.locator('#subtitle').fill(wasS);                                  // leave it as it was
   await Promise.all([stp.waitForURL(/msg=/, { timeout: 10000 }).catch(() => {}), stp.click('#sb-save')]);
+  // Round-11 fourth review: a change put back is not unsaved, and "Undo changes" puts a form back.
+  await stp.goto(SL, { waitUntil: 'load' });
+  const sb2 = stp.locator('#subtitle'), w2 = await sb2.inputValue();
+  await sb2.fill(w2 + ' x'); await sb2.fill(w2);
+  const backClean = await stp.locator('#savebar').isHidden();
+  await sb2.fill(w2 + ' (undo me)');
+  await stp.click('#sb-undo');
+  const undone = { value: await sb2.inputValue(), hidden: await stp.locator('#savebar').isHidden() };
+  check('Studio: a change put back is not unsaved, and "Undo changes" restores the form', backClean && undone.value === w2 && undone.hidden,
+        `put back: ${backClean} · after undo: "${undone.value}" bar hidden ${undone.hidden}`);
   // 3. The Graphics preview follows what is typed, with the fill-ins and no doubled separators.
   await stp.goto(SL + '/graphics', { waitUntil: 'load' });
   await stp.locator('#card_label').fill('Audit label');

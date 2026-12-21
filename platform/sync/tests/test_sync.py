@@ -70,7 +70,8 @@ def env(pg, tmp_path):
         c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true, registration_state = 'open', registration_formats = NULL, "
                   "starts_at = '" + sd('2026-12-19 03:00:00+00') + "', ends_at = NULL, title = 'TWO YEARS', subtitle = NULL, series = NULL, "
                   "edition = NULL, description = NULL, public_slug = slug, publish_state = 'draft', approved_at = NULL, "
-                  "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL")
+                  "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL, flyer = NULL, flyer_share = NULL, "
+                  "flyer_version = 0, poster_lineup = NULL, pending = NULL, pending_flyer = NULL, pending_flyer_share = NULL")
         c.execute("DELETE FROM graphics_revision"); c.execute("DELETE FROM graphics_package")
         c.execute("TRUNCATE subscriber_delivery, subscriber, subscriber_import")
         c.execute("TRUNCATE event_continuity, event_standby, staff_task, staff_activity, staff_member")
@@ -1354,11 +1355,18 @@ def test_flyer_upload_replace_and_public_use(lenv):
     assert Image.open(io.BytesIO(anon.get("/public/v1/events/two-years/share.jpg?v=1").content)).size == (1200, 630)
     page = anon.get("/live/two-years").text
     assert 'og:image" content="' in page and "share.jpg?v=1" in page and 'class="flyer"' in page and 'id="count"' in page
-    # Replace: a new version and a new address; remove: back to the CLUB66 image.
-    up(_png(1200, 1200, (10, 10, 10)))
+    # Replace on a published event: held until "Publish changes" (round-11 fourth review), then a new version and a new
+    # address; remove: held the same way, then back to the CLUB66 image.
+    assert "not public yet" in urllib.parse.unquote(up(_png(1200, 1200, (10, 10, 10))).headers["location"])
+    assert anon.get("/public/v1/events/two-years").json()["image"].endswith("flyer.jpg?v=1")         # still the published one
+    assert "New flyer, not public yet" in s.get("/staff/events/2026-12-18/artwork").text
+    assert s.get("/staff/events/2026-12-18/flyer.jpg?kind=pending").status_code == 200
+    studio_post(s, "2026-12-18", action="publish_changes")
     assert anon.get("/public/v1/events/two-years").json()["image"].endswith("flyer.jpg?v=2")
     assert "server_time" in anon.get("/public/v1/events/two-years").json()
     s.post("/staff/events/2026-12-18/flyer", data={"csrf": csrf(s, "/staff/events/2026-12-18"), "action": "remove"})
+    assert anon.get("/public/v1/events/two-years").json()["image"].endswith("flyer.jpg?v=2")         # held
+    studio_post(s, "2026-12-18", action="publish_changes")
     assert anon.get("/public/v1/events/two-years").json()["image"] is None
     assert "/public/v1/events/two-years/share.jpg" in anon.get("/live/two-years").text      # the CLUB66 card instead
     from PIL import Image as _I
@@ -1854,7 +1862,7 @@ def test_permanent_registration_calendar(env):
     lst = page.split('aria-label="Sessions open for signup"')[1].split("</ul>")[0]
     assert all(t in lst for t in ("TWO YEARS", "JANUARY", "FEBRUARY")) and lst.index("TWO YEARS") < lst.index("JANUARY") < lst.index("FEBRUARY")
     assert not any(t in page for t in ("MARCH", "APRIL", "MAY", "DEADLINE PASSED"))       # unpublished, closed, withdrawn, past deadline
-    assert 'data-utc=' in lst and "(Pacific)" in lst and 'href="/join/2027-01-22"' in lst
+    assert 'data-utc=' in lst and "end of day Pacific" in lst and 'data-label="Sign up by"' in lst and 'href="/join/2027-01-22"' in lst
     assert "Kerri" not in page                                                             # never the line-up
     assert client.get("/", follow_redirects=False).headers["location"] == "/join"
     # December 18's own link is unchanged; unpublished and closed events take no registrations.
@@ -3556,6 +3564,12 @@ def test_round_11_third_review_live_truth_and_records(lenv):
     assert "named by their open window" not in part                                              # confirmed by stream code
     st = s.get("/staff/show/state.json?event=2026-12-18").json()["artists"][rid]
     assert st["text"] == "On air · no picture or sound"
+    row = s.get("/staff/show?event=2026-12-18").text.split(f'id="r-{rid}"')[1].split("</li>")[0]
+    assert '<span class="tag">On air' in row and 'class="st air warn"' in row                        # still marked on air (fourth review)
+    li = s.get("/staff/show?event=2026-12-18").text.split(f'<li id="r-{rid}"')[1].split(">")[0]
+    assert " air" in li
+    rows(pg, "UPDATE event SET recordings_due = now() + interval '1 day' WHERE slug='2026-12-18' RETURNING 1")
+    assert 'data-label="Files due"' in client.get("/join/2026-12-18").text                          # deadlines in their own time
     assert 'id="airlight-slot"' in s.get("/staff/today").text and "/staff/on-air?here=" in s.get("/staff/today").text
     # /join by the public link as well as the key; Studio shows the public one.
     pub = rows(pg, "SELECT public_slug FROM event WHERE slug='2026-12-18'")[0]["public_slug"]

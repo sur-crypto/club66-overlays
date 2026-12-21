@@ -28,8 +28,8 @@
 
 <div class="when">
   <div><span class="label">When</span><span class="v lead-local"><span class="pt">{{ ev.starts_at | pt }}</span><span class="local" data-utc="{{ ev.starts_at | iso }}"></span></span></div>
-  <div><span class="label">Sign up by</span><span class="v">{{ ev.reply_by | day_pt }}, end of day Pacific</span></div>
-  {% if ev.recordings_due %}<div><span class="label">Files due</span><span class="v">{{ ev.recordings_due | day_pt }}</span></div>{% endif %}
+  <div><span class="label">Sign up by</span><span class="v">{{ ev.reply_by | day_pt }}, end of day Pacific<span class="local deadline-local" data-utc="{{ ev.reply_by | iso }}" data-label="Sign up by"></span></span></div>
+  {% if ev.recordings_due %}<div><span class="label">Files due</span><span class="v">{{ ev.recordings_due | day_pt }}, end of day Pacific<span class="local deadline-local" data-utc="{{ ev.recordings_due | iso }}" data-label="Files due"></span></span></div>{% endif %}
   <div><span class="label">Set length</span><span class="v">{{ ev.default_set_minutes }} minutes, longer if there's room</span></div>
 </div>
 
