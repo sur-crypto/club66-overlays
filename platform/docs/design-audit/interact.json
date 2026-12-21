@@ -95,9 +95,9 @@
   "detail": "status"
  },
  {
-  "name": "Tracker: the row shows the new status",
+  "name": "Tracker: the row shows the new status, and Late while still late",
   "ok": true,
-  "detail": ""
+  "detail": "Late · Doing (expected Late · Doing)"
  },
  {
   "name": "Tracker: the change is kept",
@@ -117,7 +117,7 @@
  {
   "name": "Studio: saved, and the page says so",
   "ok": true,
-  "detail": "msg=Saved. · bar hidden: true · sub: (audit) · what: "
+  "detail": "msg=Saved%2C%20not%20public%20yet%3A%20%E2%80%9CPublish%20changes%E2%80%9D%20puts%20them%20on%20club66.tv. · bar hidden: true · sub: (audit) · what: "
  },
  {
   "name": "Studio: the audit leaves the subtitle as it was",
@@ -142,7 +142,7 @@
  {
   "name": "Studio tabs at 390: 44 px targets, the chosen tab in view, a fade where more is hidden, the form on the first screen",
   "ok": true,
-  "detail": "[{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":523},{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":523}]"
+  "detail": "[{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":555},{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":555}]"
  },
  {
   "name": "Studio: a failed save keeps what was typed and says why",
@@ -162,7 +162,7 @@
  {
   "name": "Studio: Ctrl+S saves",
   "ok": true,
-  "detail": "http://127.0.0.1:8097/staff/events/2026-12-18?msg=Saved."
+  "detail": "http://127.0.0.1:8097/staff/events/2026-12-18?msg=Saved%2C%20not%20public%20yet%3A%20%E2%80%9CPublish%20changes%E2%80%9D%20puts%20them%20on%20club66.tv."
  },
  {
   "name": "Studio: the Graphics preview follows what is typed",
@@ -182,17 +182,17 @@
  {
   "name": "Show night on a phone, show on: the live artist's cue buttons are on the first screen",
   "ok": true,
-  "detail": "{\"cueBottom\":770,\"buttons\":8,\"oair\":275,\"next\":826,\"showing\":true}"
+  "detail": "{\"cueBottom\":793,\"buttons\":8,\"oair\":275,\"next\":849,\"showing\":true}"
  },
  {
   "name": "Show night on a phone, show on: NEXT counts down on its row, and the other lane's next is on the first screen",
   "ok": true,
-  "detail": "{\"countdown\":\"(in 5 days)\",\"visual\":\"Visuals next: Lumen at 7 PM (in 5 days)\",\"visualTop\":431}"
+  "detail": "{\"countdown\":\"(in 4 days)\",\"visual\":\"Visuals next: Lumen at 7 PM (in 4 days)\",\"visualTop\":454}"
  },
  {
   "name": "Show night on a phone, long title: the clock stays on its line and the cue buttons on the first screen",
   "ok": true,
-  "detail": "{\"titled\":true,\"clockLine\":true,\"cueBottom\":815}"
+  "detail": "{\"titled\":true,\"clockLine\":true,\"cueBottom\":838}"
  },
  {
   "name": "Show night: finished sets fold, and stay open across two refreshes that replace the lane",

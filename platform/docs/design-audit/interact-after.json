@@ -7,7 +7,7 @@
  {
   "name": "upload: progress shows while it uploads",
   "ok": true,
-  "detail": "3.2% · Uploading 1.2 MB of 38.1 MB · keep this page open"
+  "detail": "3.1% · Uploading 1.2 MB of 38.1 MB · keep this page open"
  },
  {
   "name": "upload: the start is read aloud",

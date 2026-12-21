@@ -533,6 +533,11 @@ the Graphics preview uses the show's longest real name. Polish: "Visual loops" f
 day; Continuity's gap and wording; the Resources intro; the green room's "ahead of" or "after" your slot, sentence
 case, one disclosure style; upload errors in words.
 
+Full audit after these fixes, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no
+sideways scroll; worst layout shift on portal pages 0.018; browser checks 41 of 41 and 3 of 3. Portal tests: 149 pass.
+On a phone during the show both lanes' "next" lines now show, so the live artist's cue buttons end at 793 px (838 px
+with an 80-character title, inside the 844 px screen).
+
 #### Round 11 fixes: the Director's approval before release
 
 1. **Edits to a published event are held until published** (D-020) and the database change `027_event_pending.sql`,

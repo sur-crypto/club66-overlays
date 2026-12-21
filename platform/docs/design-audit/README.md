@@ -148,3 +148,9 @@ After the round-11 independent review's fixes: one full run, published whole, li
 graphics package (r1 approved, r2 chosen and waiting), so the Graphics tab shows its revisions, Approve and who
 approved. 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure;
 worst layout shift on portal pages 0.018; browser checks 41 of 41 and 3 of 3 after the captures.
+
+After the fixes to the round-11 re-score (D-020 held edits, Pacific day counts, Due now / On now with actual times,
+Late on phones, file states, contrast, tab pattern, test dates and the rest): one full run, published whole, live states
+as before. 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure;
+worst layout shift on portal pages 0.018; browser checks 41 of 41 and 3 of 3 after the captures. New extra shot:
+show-live-first-long-title-390 (the first screen with an 80-character title; show-live-first-390 now shows the real one).
