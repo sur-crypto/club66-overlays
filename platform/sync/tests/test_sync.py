@@ -3736,7 +3736,7 @@ def test_round_13_review_said_and_shown_as_it_is(lenv):
     base = s.get("/staff/today").text
     assert "font-size:max(16px, 1em) !important" in base and "padding:12px 0; min-height:44px; font-size:16px; }" in base
     assert '.att a::after { content:"\\2192"' in base and '<span class="label">CLUB66 staff</span>' in base
-    assert "Staff · today" not in base and "code { font-family:var(--font-mono)" in base
+    assert "Staff · today" not in base and "code { font-family:var(--font-mono); font-size:max(12px, .92em);" in base   # never under 12 px
     emer = s.get("/staff/emergency").text
     assert "'\\u25cf'" in emer and "'\\u25a0'" in emer and "m.setAttribute('aria-hidden', 'true')" in emer
     assert "<h1>Crew resources</h1>" in s.get("/staff/resources").text
