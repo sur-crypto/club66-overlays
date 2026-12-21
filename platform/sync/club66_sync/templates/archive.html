@@ -14,6 +14,7 @@
 {% block body %}
 <span class="label">Staff · archive</span>
 <h1>Archive permissions</h1>
+{% set pick_path = "/staff/archive" %}{% include "_show_picker.html" %}
 {% if ev %}
 <p>{{ ev.title }} · {{ ev.starts_at | pt }}. Only sets whose artist agreed are kept (private archive) or published. Live artists choose in their green room; a recorded set's answer came with its upload.
 Artists can change their answer any time: a set not yet published is then held back by itself; one already published shows in Publishing to be taken down, and staff are emailed.</p>
@@ -31,6 +32,6 @@ Artists can change their answer any time: a set not yet published is then held b
   </tbody>
 </table>
 <p class="small" style="margin-top:14px">For the archive cutter on the engine server: <a href="/staff/archive-permissions.json?event={{ ev.slug }}">machine-readable file</a> (used by <code>c66 archive-cut {{ ev.slug }}</code>).</p>
-{% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/archive?event={{ e.slug }}">{{ e.slug }} {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+
 {% else %}<p>No shows yet.</p>{% endif %}
 {% endblock %}

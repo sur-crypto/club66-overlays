@@ -3199,3 +3199,19 @@ def test_replacing_a_file_keeps_the_optional_answers_and_artists_can_cancel(senv
     c = client.post(f"/me/uploads/{r2.json()['id']}/cancel", headers={"x-csrf": tok2})
     assert c.status_code == 200 and rows(pg, "SELECT status FROM upload WHERE id = %s", r2.json()["id"])[0]["status"] == "failed"
     assert "Cancel upload" in page
+
+
+def test_one_show_picker_remembered_across_staff_pages(env):
+    """Director, 21 Dec (round-7 review): four ways to switch show, none remembered."""
+    client, outbox, pg = env
+    rows(pg, "INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES ('2026-11-20', 'CLUB66 Sessions', "
+             "now() - interval '30 days', now() - interval '40 days', now() - interval '35 days') RETURNING id")
+    s = _staff_client(client.app, outbox, STAFF)
+    for page in ("/staff", "/staff/tasks", "/staff/show", "/staff/programme", "/staff/archive"):
+        assert 'class="showpick"' in s.get(page + "?event=2026-12-18").text, page
+    s.get("/staff/programme?event=2026-11-20")                                       # chosen once
+    r = s.get("/staff/show", follow_redirects=False)
+    assert r.status_code == 303 and "event=2026-11-20" in r.headers["location"]       # kept on the next page
+    named = s.get("/staff/show?event=2026-12-18", follow_redirects=False)              # a link that names a show wins
+    assert named.status_code == 200 and "TWO YEARS" in named.text
+    assert s.get("/staff/tasks?event=", follow_redirects=False).status_code == 200      # "All shows" is a choice too

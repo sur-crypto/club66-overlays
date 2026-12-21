@@ -394,6 +394,24 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return psycopg.connect(dsn, row_factory=dict_row, autocommit=True)
 
     # ------------------------------------------------------------------ rendering + CSRF
+    # The show chosen on one staff page stays chosen on the others for this browser session (Director, 21 Dec,
+    # round-7 review: four ways to switch show, none remembered). A link that names a show always wins.
+    SHOW_PAGES = {"/staff", "/staff/tasks", "/staff/show", "/staff/programme", "/staff/archive"}
+
+    @app.middleware("http")
+    async def remember_show(request: Request, call_next):
+        path = request.url.path
+        if request.method != "GET" or path not in SHOW_PAGES:
+            return await call_next(request)
+        ev = request.query_params.get("event")
+        kept = request.cookies.get("c66_show", "")
+        if ev is None and not request.query_params.get("sel") and re.fullmatch(r"[a-z0-9-]{1,80}", kept or ""):
+            return RedirectResponse(path + "?" + urlencode([("event", kept), *request.query_params.multi_items()]), status_code=303)
+        resp = await call_next(request)
+        if ev and re.fullmatch(r"[a-z0-9-]{1,80}", ev) and ev != kept:
+            resp.set_cookie("c66_show", ev, httponly=True, samesite="lax", secure=secure_cookies)   # this session only
+        return resp
+
     def render(request: Request, name: str, status: int = 200, **ctx) -> HTMLResponse:
         csrf = request.cookies.get("c66_csrf") or secrets.token_urlsafe(24)
         viewer = _viewer(request)

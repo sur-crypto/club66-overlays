@@ -72,6 +72,7 @@
 <h1>{{ ev.title }}</h1>
 <p>{{ ev.starts_at | pt }} · music and visuals are planned independently on one clock ·
   <a href="/staff?event={{ ev.slug }}">Signups</a> · <a href="/staff/add-artist?event={{ ev.slug }}">+ Add artist</a> · <a href="/staff/events/{{ ev.slug }}">Event Studio</a> · <a href="/staff/emergency">Emergency page</a></p>
+{% set pick_path = "/staff/programme" %}{% include "_show_picker.html" %}
 {% set oan = on_air_now() %}{% set here = 'programme' %}{% include "_on_air.html" %}
 {% if error %}<div class="notice" style="border-color:var(--red)">{{ error }}</div>{% endif %}
 
@@ -149,7 +150,7 @@
   <button class="btn sm" type="submit">Create the next monthly show</button>
   <p class="small" style="flex-basis:100%">Second-to-last Friday of the month after the latest show, 7 PM Pacific; replies due 9 days before, recordings 4 days before. Signup opens at /join/&lt;date&gt;. It starts with the latest show's programme layout (Starting soon and the like).</p>
 </form>
-{% if evs | length > 1 %}<p class="small">Shows: {% for e in evs %}<a href="/staff/programme?event={{ e.slug }}">{{ e.starts_at | day_pt }} · {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+
 
 
 

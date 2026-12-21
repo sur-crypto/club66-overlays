@@ -160,6 +160,8 @@
   .oair.air { border-color:var(--red); background:rgba(229,72,77,.12); } .oair.air.offslot { border-color:var(--amber); }
   .oair.safe, .oair.stopped { border-color:var(--amber); } .oair.safe .dot { background:var(--amber); } .oair.stopped b, .oair.safe b { color:var(--amber); }
   .oair.unknown b { color:var(--ink-3); } .oair .flag { color:var(--amber); } .oair a { display:inline-block; min-height:24px; }
+  .showpick { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 10px; margin:6px 0 14px; } .showpick .l { width:100%; margin:0; }
+  .showpick select { width:auto; min-width:min(320px, 100%); flex:1 1 220px; max-width:420px; }
   .saved-note { margin-left:8px; font-size:12px; color:var(--green); } .saved-note.bad { color:var(--amber); }
   .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }   /* read aloud, not shown */
   .tiles { display:grid; grid-template-columns:repeat(var(--cols, 2), minmax(0, 1fr)); gap:8px; border:0; padding:0; margin:0; }
@@ -245,6 +247,11 @@
   details.opt > summary::-webkit-details-marker { display:none; }
   details.opt > summary::before { content:"+"; width:16px; color:var(--text-date); } details.opt[open] > summary::before { content:"–"; }
   details.opt[open] > summary { margin-bottom:6px; }
+  /* One disclosure marker everywhere (round-7 review: the browser's triangle beside the house "+"). */
+  details:is(.card, .small, .edit, .mored) > summary { cursor:pointer; list-style:none; }
+  details:is(.card, .small, .edit, .mored) > summary::-webkit-details-marker { display:none; }
+  details:is(.card, .small, .edit, .mored) > summary::before { content:"+"; display:inline-block; width:16px; margin-right:6px; color:var(--text-date); font-family:var(--font-mono); }
+  details:is(.card, .small, .edit, .mored)[open] > summary::before { content:"\2013"; }
   .btn.sm { min-height:36px; font-size:12px; letter-spacing:.08em; }
   .btn.danger { border-color:rgba(229,72,77,.6); color:#f2b8ba; }
   .card { background:var(--card-bg); border:1px solid var(--line-color); }

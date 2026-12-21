@@ -82,7 +82,7 @@
 {% else %}
 <p class="sn-head"><strong>{{ ev.title }}</strong> <span>{{ ev.starts_at | pt }}</span>
   <a href="/staff/resources#master-control">Master Control</a> <a href="/staff/emergency">Emergency page</a></p>
-{% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/show?event={{ e.slug }}">{{ e.starts_at | day_pt }} · {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% set pick_path = "/staff/show" %}{% include "_show_picker.html" %}
 <div id="live-part">{% include "_show_live.html" %}</div>
 <p class="small sn-upd" id="sn-upd" aria-live="off"></p>
 <p class="vh" id="sn-say" role="status" aria-live="polite"></p>
