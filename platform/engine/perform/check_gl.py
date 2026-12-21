@@ -129,7 +129,9 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perf
         target=np.array(ident())
         perform = sys.argv[2]=='--perform'
         if perform:
-            source=open(Path(sys.argv[1])/'source.rgb','rb')
+            import json
+            srcframes=np.memmap(Path(sys.argv[1])/'source.rgb',dtype=np.uint8,mode='r',shape=(366,h,w,3))
+            trace=json.loads((Path(sys.argv[1])/'sequence.json').read_text())
         groove = perform or signal or sys.argv[2]=='--groove'
         for i in range(366 if groove else 16*24):
             t=i/24
@@ -143,7 +145,7 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perf
                     name='FOLD' if beat<12 or beat>=20 else 'GREEN'
                 clean=beat>=30 or (signal and beat<2)
                 if perform:
-                    name=['CIRCUIT','TUNNEL','LIQUID','SPIRAL'][min(3,int(beat/8))]
+                    name=['FOLD','TUNNEL','GREEN','CIRCUIT'][min(3,int(beat/8))]
                     clean=beat<2 or beat>=30
                 values=PRESETS[name]
                 depth=(.12 if beat<24 else .40) if signal else .36
@@ -152,7 +154,14 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perf
             raw[:,:,:3]=target[::-1] if signal and t<9.53 else scene(bg,t)[::-1]
             edits={}
             if perform:
-                raw[:,:,:3]=np.frombuffer(source.read(w*h*3),dtype=np.uint8).reshape(h,w,3)[::-1]
+                step=trace[i]
+                gl.glUniform1f(at('dropout'),F(step['cut']))
+                pic=srcframes[step['frame']]
+                if step['mode']=='echo':
+                    pic=np.maximum(srcframes[i],(pic*.65).astype(np.uint8))
+                if clean:
+                    np.testing.assert_array_equal(pic,srcframes[i])
+                raw[:,:,:3]=pic[::-1]
                 if name=='CIRCUIT':
                     edits=dict(freq=15+beat*6,amount=min(100,55+6*beat))
                 if name=='SPIRAL':

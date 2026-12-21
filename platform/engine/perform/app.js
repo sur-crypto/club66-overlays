@@ -73,7 +73,7 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k))]){
     if(k!=='wet'&&k!=='speed')rotate(false);
     if(k==='feedback'&&+ev.target.value===0)clearTrail();
     model.adjust(k,+ev.target.value);
-    if(k==='wet'&&model.current().wet===0) clearTrail();
+    if(k==='wet'&&model.current().wet===0)normal();
     refresh();
   };
 }
@@ -84,10 +84,10 @@ function choose(name){
 for(const name of looks) $(name.toLowerCase()).onclick=()=>choose(name);
 shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);clearTrail();refresh()});
 $('reset').onclick=()=>choose(model.current().name);
-$('bypass').onclick=()=>{cancelGesture();model.toggle();clearTrail();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':'Effects restored.')};
+$('bypass').onclick=()=>{cancelGesture();model.toggle();normal();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':'Effects restored.')};
 for(const slot of ['A','B']){
   $('store'+slot).onclick=()=>{model.store(slot);$('recall'+slot).disabled=false;persist(slot)};
-  $('recall'+slot).onclick=()=>{rotate(false);cancelGesture();model.recall(slot);clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
+  $('recall'+slot).onclick=()=>{rotate(false);cancelGesture();model.recall(slot);if(!model.current().wet)normal();clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
 }
 function view(master){
   $('master').hidden=!master;
@@ -144,7 +144,7 @@ function initGL(){
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);
   const uniforms={};
-  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history'])uniforms[k]=g.getUniformLocation(p,k);
+  for(const k of [...controls,'size','look','frameStep','dropout','clock','shape','tex','history'])uniforms[k]=g.getUniformLocation(p,k);
   const u=uniforms;
   for(let i=0;i<2;i++){
     g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,g.createTexture());
@@ -171,6 +171,7 @@ function initGL(){
     const step=clamp(dt*30,.5,3.75);
     fxTime+=dt*v.speed/50;
     g.uniform1f(u.clock,fxTime);
+    g.uniform1f(u.dropout,clean?0:Math.max(0,1-(clock-lossAt)/.44));
     g.uniform1f(u.frameStep,step);
     for(const k of controls)if(k!=='speed')g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
     g.uniform1f(u.wet,clean?0:v.wet/100);
@@ -196,6 +197,7 @@ function drawSource(){
     ctx.drawImage(back,150*motion,0,768,432,0,0,w,h);
     ctx.drawImage(front,949*motion,0,768,432,0,0,w,h);
   }
+  sourceFX();
 }
 function setRun(next){
   transport(next);
@@ -208,14 +210,14 @@ function setRun(next){
   }
 }
 function swap(next,url,name){
-  setRun(false);cancelGesture();beats=0;
+  setRun(false);normal();cancelGesture();beats=0;
   if(mediaURL)URL.revokeObjectURL(mediaURL);
   media=next;mediaURL=url;clock=fxTime=0;clearTrail();refresh();
   $('filename').textContent=name;
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
 $('play').onclick=()=>setRun(!run);
-$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 05')};
+$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 06')};
 $('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
@@ -225,9 +227,12 @@ $('file').onchange=e=>{
 for(const [id,src] of Object.entries(assets.clips)){
   const button=$(id);
   $('clipRack').hidden=button.hidden=false;
-  button.onclick=()=>openMedia({name:button.textContent,type:'video/mp4'},src);
+  button.onclick=()=>{
+    nextChannel=(channels.indexOf(id)+1)%channels.length;
+    openMedia({name:button.textContent,type:'video/mp4'},src);
+  };
 }
-function openMedia(file,embedded){
+function openMedia(file,embedded,tune=false){
   const token=++generation;
   const video=file.type.startsWith('video/');
   if(!video&&!['image/png','image/jpeg','image/webp'].includes(file.type)){note('Select a video, PNG, JPG or WebP.');return}
@@ -235,11 +240,23 @@ function openMedia(file,embedded){
   const item=video?document.createElement('video'):new Image(),url=embedded?'':URL.createObjectURL(file);
   if(video){
     item.muted=true;item.playsInline=true;item.loop=true;item.preload='auto';
-    item.onseeking=()=>{if(media===item)clearTrail()};
+    item.onseeking=()=>{if(media===item)normal()};
   }
   item[video?'onloadeddata':'onload']=()=>{
     item[video?'onloadeddata':'onload']=null;
-    if(token!==generation||capture){if(url)URL.revokeObjectURL(url);return}
+    if(token!==generation||(capture&&!tune)){if(url)URL.revokeObjectURL(url);return}
+    if(tune&&run){
+      const old=media;
+      item.play().then(()=>{
+        if(token!==generation||!run){item.pause();return}
+        if(old?.tagName==='VIDEO')old.pause();
+        if(mediaURL)URL.revokeObjectURL(mediaURL);
+        media=item;mediaURL='';normal();
+        if(!model.bypass&&model.current().wet)lossAt=clock;
+        $('filename').textContent=file.name;note('Channel changed. Audio continues.');
+      }).catch(()=>{if(token===generation)note('Channel unavailable. Current video kept.')});
+      return;
+    }
     swap(item,url,file.name);
   };
   item.onerror=()=>{
@@ -249,7 +266,7 @@ function openMedia(file,embedded){
   };
   item.src=embedded||url;
 };
-$('resolution').onchange=()=>{if(!capture)gpu?.resize()};
+$('resolution').onchange=()=>{if(!capture){normal();gpu?.resize()}};
 $('still').onclick=()=>{
   if(!ready)return;
   if(dirty){drawSource();gpu.draw(0);dirty=false}

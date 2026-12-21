@@ -1,4 +1,4 @@
-# CLUB66 Analog 05
+# CLUB66 Analog 06
 
 A local visual instrument for [the Analog work order](../../docs/work-orders/wo-analog.md). This prototype has no links to programme control, stream credentials, station audio, artist data, station schedules or broadcast destinations. SIMPLE and PRO are two views of a single private preview. PRO is a look editor in this build. Actual Master Control remains unchanged.
 
@@ -6,7 +6,7 @@ A local visual instrument for [the Analog work order](../../docs/work-orders/wo-
 
 From platform/engine/perform use Python 3.12 with NumPy, Pillow and DejaVuSans-Bold.ttf to bundle the existing dusk generator, presets, GLSL and UI into one HTML file.
 
-    python3 build.py /tmp/CLUB66_Analog_05.html
+    python3 build.py /tmp/CLUB66_Analog_06.html
     node --test test.cjs
 
 Open the resulting local file in a WebGL browser. It starts paused on CIRCUIT with the CLUB66 type target. The built-in scene, slider values and screen remain local. Use only footage you may process. The image may contain intense colors and moving high-contrast patterns.
@@ -17,6 +17,20 @@ Open the resulting local file in a WebGL browser. It starts paused on CIRCUIT wi
 - STORE A and B save base values including geometry and grade. RECALL restores those values but leaves bypass and media alone. RESET loads the current look defaults. B toggles clean bypass. SAVE PNG exports the processed canvas without UI.
 - A/B settings persist if local storage works. Export the bank before closing on devices that restrict local file storage. Imported banks replace A/B after validation and confirmation. No account, remote services, third-party scripts or uploads. The local recording tool uses MediaRecorder when available. Motion proofs below use a separate local test.
 
+## Video sampler and channel changes
+
+Select TWO YEARS, 126 LOOP and PLAY. Wait one beat, choose ½ beat and tap REPEAT. Use SOURCE to return to current video. FREEZE holds one source frame while the shader continues. REVERSE plays the last selected interval backwards on a loop. SCRATCH pins the buffer and the horizontal slider scrubs through it. Release the slider to return. DELAY shows older frames and ECHO lightens the live image using those frames. BYPASS discards captured frames and returns clean video. Music runs independently. Timing is relative to the trigger and the BPM field. There is no automatic downbeat detection.
+
+The sampler stores up to 48 source frames at 512 × 288 at up to 30 fps (about 27 MiB of RGBA pixels plus browser overhead). Sampler playback can look softer than the source. A long interruption discards stale rolling frames. SOURCE and cuts reset the queue. SIGNAL LOSS triggers a brief green static roll. CH + tunes to the next bundled clip and keeps transport running if already playing. Ordinary source buttons still pause the transport.
+
+The 06 offline proof uses the same JS sampler on frame indices. It scripts reverse, freeze, repeat, scratch and echo against the original 768 × 432 inputs. The proof uses beat-centered dropout envelopes and a maximum blend for the echo approximation. Browser cue timing, downsampling and canvas blending can differ.
+
+## Presets and MIDI
+
+SAVE stores up to 32 named looks alongside A/B, including the Pro parameters. EXPORT backs up all looks. IMPORT replaces the whole bank after validation and confirmation. Media, time buffers, bypass state, transient modulation and MIDI bindings stay outside the bank.
+
+CONNECT MIDI requests input access only when pressed. Choose a target, press LEARN and move a standard absolute CC knob for a macro or tap a note for a button. The first message binds the control. The next matching message operates it. UNMAP clears that target. Mappings match channel and number across all connected inputs. Disconnect before other MIDI use. Storage is local when available. No SysEx, output, MIDI clock or relative encoder support. If the browser does not offer MIDI access, the on-screen controls still work.
+
 ## Circuit and feedback
 
 Try TWO YEARS with CIRCUIT or SPIRAL, LATTICE with TUNNEL and SPIRAL footage with LIQUID. The lower CLIPS buttons change the source and pause playback. The upper bank changes effects. These three muted sources are included by build.py when available under ../assets. Private preview only. Nothing is added to the broadcast rotation.
@@ -24,9 +38,9 @@ Try TWO YEARS with CIRCUIT or SPIRAL, LATTICE with TUNNEL and SPIRAL footage wit
 - AMOUNT introduces a circuit stage after any look. FREQ sweeps its spatial frequency. DRIVE increases the input gain and contrast. The circuit uses a 12-tap damped quadrature filter on horizontal luminance differences and a clipped color carrier. Values are relative controls, not electrical measurements or a full composite encoder.
 - FEEDBACK feeds transformed output back beneath bright input detail. SPEED scales the effect clock from stationary to double speed without changing media playback. Feedback transforms still advance by frame time. MIX blends the full chain with the original.
 - PRO sets resonance and clipping, signed zoom, rotation, per-pass hue shift and liquid displacement. A/B banks now use version 2. Version 1 imports set the two new stages to zero. The modulator can also target amount, frequency or feedback.
-- Feedback clears on cuts, discontinuities, bypass or zero mix. The paused image cannot generate a new trail until playback resumes. The software test renders the same shader with a scripted source sequence and knob changes. It tests pixel equality on clean frames before encoding. Allow 750 MB scratch for the full proof with Linux Mesa and FFmpeg.
+- Feedback clears on cuts, discontinuities, bypass or zero mix. The paused image cannot generate a new trail until playback resumes. The software test renders the same shader with a scripted source sequence and knob changes. It tests pixel equality on clean frames before encoding. Allow 750 MB scratch for the full proof with Linux Mesa, Node and FFmpeg.
 
-    bash proof.sh /tmp/club66-proof-05
+    bash proof.sh /tmp/club66-proof-06
 
 ## Simple FX
 SIGNAL maps luminance to a moving color carrier with a stronger horizontal sync error near the bottom. GREEN CRT layers a delayed edge, rolling noise band and phosphor persistence. Both are original interpretations of a single still. Temporal behavior is approximate. The twelve presets in looks.py are specific to the preview. The station preset list stays unchanged.
@@ -53,7 +67,7 @@ Use --groove in place of --motion for a separate 126 BPM shader proof. This opti
 
 ## Evidence and limitations
 
-Fourteen Node tests (with all three bundled sources present) exercise bundled control logic and a simulated DOM/GL API. Eight previous Python tests pass. The isolated WebGL-compatible shader pair compiled, linked and rendered in a real Mesa EGL pbuffer. MediaRecorder and audio routing were exercised with test doubles only. No browser or physical touchscreen run yet. Validate local HTML loading, supported media codecs, focus changes, interaction and PNG downloads on target devices. Do not infer flash safety or broadcast approval from these checks.
+Twenty Node tests (with all three bundled sources present) exercise bundled control logic and a simulated DOM/GL API. Eight previous Python tests pass. The isolated WebGL-compatible shader pair compiled, linked and rendered in a real Mesa EGL pbuffer. MIDI input, MediaRecorder and audio routing were exercised with test doubles only. No browser or physical touchscreen run yet. Validate local HTML loading, supported media codecs, focus changes, interaction and PNG downloads on target devices. Do not infer flash safety or broadcast approval from these checks.
 
 Run on Linux Mesa with EGL and GLESv2. Do not use python -O because assertions are part of the checks. The optional motion test needs an empty output folder and roughly 365 MiB of space.
 

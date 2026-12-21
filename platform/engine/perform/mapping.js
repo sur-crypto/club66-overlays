@@ -1,0 +1,91 @@
+// Opt-in input only. Learn maps absolute CC to sliders and note-on to buttons.
+const actions=[...macroKeys,'freeze','repeat','reverse','delay','echo','forward','loss','channel','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
+const bindings=new Map();
+let access=null,learning=null;
+const midiKey='club66.analog.midi.1';
+function option(value,text){
+  const el=document.createElement('option');el.value=value;el.textContent=text;return el;
+}
+$('binding').replaceChildren(...actions.map(key=>option(key,(labels[key]||$(key).textContent||key).toUpperCase())));
+try{
+  const entries=JSON.parse(localStorage.getItem(midiKey)||'[]');
+  for(const [key,id] of entries)if(actions.includes(id)&&typeof key==='string')bindings.set(key,id);
+}catch{}
+function midiStatus(){
+  const target=$('binding').value;
+  const key=[...bindings].find(([,v])=>v===target)?.[0];
+  $('mapping').textContent=learning?'MOVE '+(macroKeys.includes(learning)?'CC':'NOTE'):
+    (access?access.inputs.size+' INPUTS':'MIDI OFF')+' / '+(key||'UNMAPPED');
+  pressed('learn',!!learning);
+}
+function saveMap(){
+  try{localStorage.setItem(midiKey,JSON.stringify([...bindings]))}
+  catch{note('Mapping retained for this session only.')}
+  midiStatus();
+}
+function unbind(target){
+  for(const [key,id] of bindings)if(target===id)bindings.delete(key);
+}
+function message({data}){
+  if(!access||data.length!==3)return;
+  const [status,number,value]=data,kind=status&240;
+  if(kind!==176&&(kind!==144||!value))return;
+  const cc=kind===176,key=(cc?'CC':'NOTE')+' '+number+' CH '+(1+(status&15));
+  if(learning){
+    if(cc!==macroKeys.includes(learning))return;
+    unbind(learning);bindings.set(key,learning);learning=null;saveMap();return;
+  }
+  const id=bindings.get(key);
+  if(!id||$(id).disabled||cc!==macroKeys.includes(id))return;
+  if(cc){
+    const el=$(id);el.value=Math.round(value*100/127);el.oninput({target:el});
+  }else $(id).click();
+}
+function inputs(){
+  for(const port of access.inputs.values())port.onmidimessage=message;
+  midiStatus();
+}
+$('binding').onchange=()=>{learning=null;midiStatus()};
+$('learn').onclick=()=>{learning=learning?null:$('binding').value;midiStatus()};
+$('unmap').onclick=()=>{learning=null;unbind($('binding').value);saveMap()};
+$('midi').onclick=async()=>{
+  if(access){
+    for(const port of access.inputs.values())port.onmidimessage=null;
+    access.onstatechange=null;access=null;learning=null;
+    $('midi').textContent='CONNECT MIDI';$('learn').disabled=true;midiStatus();return;
+  }
+  if(!window.navigator?.requestMIDIAccess)return note('MIDI unavailable here. Touch and keyboard controls remain active.');
+  $('midi').disabled=true;
+  try{
+    access=await window.navigator.requestMIDIAccess({sysex:false});
+    access.onstatechange=inputs;inputs();
+    $('learn').disabled=false;$('midi').textContent='DISCONNECT MIDI';
+  }catch{note('MIDI unavailable or permission declined.')}
+  finally{$('midi').disabled=false}
+};
+midiStatus();
+
+function library(selected){
+  const names=model.names();
+  $('library').replaceChildren(...names.map(k=>option(k,k.slice(2))));
+  if(selected)$('library').value=selected;
+  for(const id of ['loadLook','deleteLook','library'])$(id).disabled=!names.length;
+}
+$('saveLook').onclick=()=>{
+  const name=$('patchName').value.trim(),key='P:'+name;
+  if(!name)return note('Enter a name first.');
+  if(model.names().includes(key)&&!confirm('Replace '+name+'?'))return;
+  try{model.store(key)}catch{return note('Use up to 32 characters and 32 named looks.')}
+  library(key);persist(name);$('patchName').value='';
+};
+$('loadLook').onclick=()=>{
+  rotate(false);cancelGesture();model.recall($('library').value);
+  if(!model.current().wet)normal();
+  clearTrail();refresh();note('Preset loaded. Playback and bypass unchanged.');
+};
+$('deleteLook').onclick=()=>{
+  const key=$('library').value;
+  if(!key||!confirm('Delete '+key.slice(2)+'?'))return;
+  model.forget(key);library();persist('Library');
+};
+library();

@@ -42,7 +42,10 @@ def build():
               'ident':png(ident()),'back':png(skyline()), 'front':png(trees),
               'clips':clips(),'patches':PATCHES,'presets':{name:list(vars(c).values()) for name,c in PRESETS.items()},
               'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text()}
-    return (ROOT/'index.in.html').read_text().replace('/*ASSETS*/',json.dumps(assets)).replace(
+    template=(ROOT/'index.in.html').read_text()
+    for part in ['sampler','deck','mapping']:
+        template=template.replace('/*'+part.upper()+'*/',(ROOT/(part+'.js')).read_text())
+    return template.replace('/*ASSETS*/',json.dumps(assets)).replace(
         '/*CONTROL*/',(ROOT/'controls.js').read_text()).replace('/*APP*/',(ROOT/'app.js').read_text()).replace(
         '/*LIVE*/',(ROOT/'performance.js').read_text())
 

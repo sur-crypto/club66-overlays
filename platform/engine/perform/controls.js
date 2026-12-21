@@ -10,6 +10,8 @@ const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 function controller(presets,patches={}) {
   let xy=[0,0], scene, bypass=false;
   const memory=new Map();
+  const named=k=>typeof k==='string'&&/^P:[^\x00-\x1f]{1,32}$/.test(k)&&k.slice(2).trim().length>0;
+  const names=()=>[...memory.keys()].filter(named);
   function release(){ xy=[0,0]; }
   function select(name){
     if(!Object.hasOwn(presets,name)) throw Error('Unknown look');
@@ -41,7 +43,7 @@ function controller(presets,patches={}) {
       if(![1,2].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
-        if(!['A','B'].includes(slot)||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
+        if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
         const clean={name:s.name};
         for(const k of [...knobs,'shape',...Object.keys(ranges)]){
           const [lo,hi]=ranges[k]||(k==='shape'?[0,2]:[0,100]);
@@ -51,12 +53,18 @@ function controller(presets,patches={}) {
         }
         valid.set(slot,clean);
       }
+      if([...valid.keys()].filter(named).length>32)throw Error('Too many presets');
       if(!valid.size)throw Error('Empty bank');
       memory.clear();
       for(const [k,v] of valid)memory.set(k,v);
       return [...memory.keys()];
     },
-    store(slot){memory.set(slot,{...scene})},
+    names,
+    forget(slot){if(named(slot))memory.delete(slot)},
+    store(slot){
+      if(!['A','B'].includes(slot)&&(!named(slot)||(!memory.has(slot)&&names().length>=32)))throw Error('Invalid slot');
+      memory.set(slot,{...scene});
+    },
     recall(slot){if(memory.has(slot)){release();scene={...memory.get(slot)}}},
     current(){
       const v={...scene};

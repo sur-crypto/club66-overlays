@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>CLUB66 / Analog 05</title>
+<title>CLUB66 / Analog 06</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#f4f4f2;--line:#353535;--dim:#adadad;--accent:#ff4d34}
@@ -74,9 +74,17 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #mixers{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:950px){#macros,#circuitParams,#mixers{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px}}
 @media(max-width:410px){#circuitParams{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#timebank{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+#timebank button{flex:1;white-space:nowrap;padding-inline:9px}
+#timebank button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
+#seek{flex:2;min-width:130px;--v:100%;touch-action:none}
+#timing{min-width:62px}#named,#midiRow{flex-wrap:wrap;margin:10px 0}
+#patchName{background:#151515;border:1px solid var(--line);padding:11px;color:white;max-width:148px}
+#library{max-width:192px}#midiRow select{max-width:168px}
+@media(max-width:740px){#timebank button{min-height:44px}#patchName{font-size:16px}}
 </style>
 <main>
-<header><h1>CLUB66 <span>ANALOG / 05</span></h1>
+<header><h1>CLUB66 <span>ANALOG / 06</span></h1>
 <div class="group"><button id="perform" aria-pressed="true">SIMPLE</button><button id="edit" aria-pressed="false">PRO</button></div></header>
 <div class="bar"><span class="status" id="title">PRIVATE PREVIEW</span><span id="meter">INITIALIZING</span></div>
 <div class="deck">
@@ -85,7 +93,7 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 <div class="tools">
 <button id="play">PLAY</button><button id="ident">CLUB66</button><button id="demo">DUSK</button>
 <label class="upload">OPEN CLIP<input id="file" type="file" accept="video/*,image/jpeg,image/webp,image/png"></label>
-<button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 05</span></div>
+<button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 06</span></div>
 <div class="tools" id="clipRack" hidden><span class="label">CLIPS</span><button id="titleClip" hidden>TWO YEARS</button><button id="gridClip" hidden>LATTICE</button><button id="spinClip" hidden>SPIRAL</button></div>
 </section>
 <aside><div class="bank" id="looks">
@@ -100,6 +108,11 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 <div id="pad" tabindex="0" role="group" aria-label="Hold and drag or use arrow keys. Release to restore."><span>↑ CHROMA</span><span>BEND →</span><span>HOLD + DRAG</span><i id="point"></i></div>
 <div class="bank"><button id="reset">RESET</button><button id="bypass">BYPASS</button></div>
 </aside></div>
+<section id="timebank" aria-label="Video sampler">
+<output id="timing">SOURCE</output><select id="division" aria-label="Length in beats"><option value=".25">¼ beat</option><option value=".5">½ beat</option><option value="1" selected>1 beat</option></select>
+<button id="freeze">FREEZE</button><button id="repeat">REPEAT</button><button id="reverse">REVERSE</button><button id="delay">DELAY</button><button id="echo">ECHO</button>
+<button id="scratch">SCRATCH</button><input id="seek" type="range" min="0" max="100" value="100" aria-label="Scratch buffered video">
+<button id="forward">SOURCE</button><button id="loss">SIGNAL LOSS</button><button id="channel">CH +</button></section>
 <section id="macros" aria-label="Performance controls"></section>
 <section class="transport" aria-label="Sound and rhythmic effects">
 <button id="demoBeat">126 LOOP</button><label class="upload">LOAD AUDIO<input type="file" id="song" accept="audio/*"></label>
@@ -116,6 +129,10 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 <label class="label">RENDER <select id="resolution"><option value="384">216p</option><option value="768" selected>432p</option><option value="1280">720p</option><option value="1920">1080p</option></select></label>
 </div><div id="expert"></div></section>
 <div class="row bottom"><div class="group"><button id="storeA">STORE A</button><button id="recallA" disabled>RECALL A</button></div><span class="meta"><button id="exportBank">EXPORT</button><label class="upload">IMPORT<input id="importBank" type="file" accept=".json"></label></span><div class="group"><button id="storeB">STORE B</button><button id="recallB" disabled>RECALL B</button></div></div>
+<div class="tools" id="named"><span class="label">PRESETS</span>
+<input id="patchName" placeholder="Name this look" aria-label="New preset name" maxlength="32"><button id="saveLook">SAVE</button>
+<select id="library" aria-label="Saved presets"></select><button id="loadLook">LOAD</button><button id="deleteLook">DELETE</button></div>
+<div class="tools" id="midiRow"><button id="midi">CONNECT MIDI</button><select id="binding" aria-label="MIDI target"></select><button id="learn" disabled>LEARN</button><button id="unmap">UNMAP</button><span class="meta" id="mapping">MIDI OFF</span></div>
 <div role="status" id="note">Choose a clip, then PLAY. Add 126 LOOP for sound. Drag the picture or pad. Intense colors and moving patterns.</div>
 <footer><span>LOCAL ONLY / VIDEO INPUT MUTED / NO BROADCAST</span><span>Space · play &nbsp; B · bypass &nbsp; 1–8 · original looks</span></footer>
 </main>
@@ -123,7 +140,10 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 "use strict";
 const assets=/*ASSETS*/;
 /*CONTROL*/
+/*SAMPLER*/
 /*APP*/
+/*DECK*/
+/*MAPPING*/
 /*LIVE*/
 </script>
 </html>

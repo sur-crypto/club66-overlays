@@ -1,0 +1,65 @@
+// The source keeps running underneath the loop. Bypass and source changes dump it.
+const cache=sampler(), modes=['freeze','repeat','reverse','delay','echo','scratch'];
+let lossAt=-10, nextChannel=0;
+function showMode(){
+  for(const id of modes)pressed(id,cache.mode===id);
+  pressed('forward',cache.mode==='forward');
+  $('timing').textContent=cache.mode==='forward'?'SOURCE':cache.mode.toUpperCase();
+  dirty=true;
+}
+function normal(){
+  cache.reset();lossAt=-10;
+  $('seek').value=100;$('seek').style.setProperty('--v','100%');cache.scrub(1);showMode();clearTrail();
+}
+function timeMode(mode){
+  if(mode==='forward'||mode===cache.mode){normal();return}
+  if(model.bypass||!model.current().wet)return note('Enable FX and raise MIX first.');
+  const bpm=clamp(+$('bpm').value||126,50,200), beats=+$('division').value||1;
+  if(!cache.select(mode,clock,bpm,beats))return note('Play a little longer to fill the buffer, or select a shorter beat.');
+  showMode();clearTrail();
+  note('Video only. Press SOURCE to return to the current frame.');
+}
+for(const id of [...modes,'forward'])$(id).onclick=()=>timeMode(id);
+$('division').onchange=()=>{
+  const mode=cache.mode;
+  if(!['forward','scratch','freeze'].includes(mode)){
+    if(!cache.select(mode,clock,clamp(+$('bpm').value||126,50,200),+$('division').value))
+      note('Not enough frames for this length. Previous length retained.');
+  }
+};
+$('seek').oninput=()=>{
+  const x=+$('seek').value/100;
+  $('seek').style.setProperty('--v',x*100+'%');
+  if(cache.mode!=='scratch')timeMode('scratch');
+  cache.scrub(x);dirty=true;
+};
+$('seek').onchange=()=>{if(cache.mode==='scratch')normal()};
+$('seek').onpointercancel=()=>{if(cache.mode==='scratch')normal()};
+function sourceFX(){
+  if(model.bypass||!model.current().wet)return;
+  cache.push(clock,old=>{
+    const c=old||document.createElement('canvas');
+    if(!old){c.width=512;c.height=288}
+    c.getContext('2d',{alpha:false}).drawImage(base,0,0,c.width,c.height);
+    return c;
+  });
+  const sample=cache.read(clock);
+  if(!sample)return;
+  if(cache.mode==='echo'){
+    ctx.save();ctx.globalCompositeOperation='lighten';ctx.globalAlpha=.65;
+  }
+  ctx.drawImage(sample,0,0,base.width,base.height);
+  if(cache.mode==='echo')ctx.restore();
+}
+$('loss').onclick=()=>{
+  if(!run||model.bypass||!model.current().wet)return note('Press PLAY with FX enabled for signal loss.');
+  lossAt=clock;clearTrail();
+};
+const channels=Object.keys(assets.clips);
+$('channel').disabled=!channels.length;
+$('channel').onclick=()=>{
+  if(!channels.length)return;
+  const id=channels[nextChannel++%channels.length];
+  openMedia({name:$(id).textContent,type:'video/mp4'},assets.clips[id],true);
+};
+showMode();

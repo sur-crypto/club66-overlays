@@ -1,4 +1,4 @@
-// CLUB66 Analog 05. See README.md for provenance and limitations.
+// CLUB66 Analog 06. See README.md for provenance and limitations.
 #ifdef GL_ES
 precision highp float;
 #endif
@@ -8,6 +8,7 @@ uniform vec2 size;
 uniform float clock, drive, chroma, bend, syncAmt, decay, noiseAmt, wet;
 uniform float hue, sat, bri, con, segments, curvature, density;
 uniform float amount, freq, feedback, resonance, clipLevel, zoom, spin, tint, flow, frameStep;
+uniform float dropout;
 uniform int look, shape;
 const vec3 Y = vec3(.299,.587,.114);
 
@@ -204,5 +205,15 @@ void main() {
     c+=noiseAmt*.28*(grain(gl_FragCoord.xy+mod(floor(clock*24.),128.))-.5);
     vec3 filtered=mix(clamp(c,0.,1.),texture2D(history,raw).rgb,decay);
     if(feedback>0.)filtered=returnPath(raw,filtered);
+    if(dropout>0.){
+        float field=floor(clock*22.);
+        float line=grain(vec2(floor(raw.y*112.),field));
+        float snow=grain(floor(gl_FragCoord.xy*vec2(.55,1.))+mod(field,128.));
+        vec2 q=fract(raw+dropout*vec2((line-.5)*.23,.35));
+        vec3 roll=signalAt(q);
+        float green=.08+.8*snow*(.42+.58*line);
+        vec3 failure=mix(roll,vec3(.22,1.,.34)*green,smoothstep(.12,.84,dropout));
+        filtered=mix(filtered,failure,smoothstep(.0,.68,dropout));
+    }
     gl_FragColor=vec4(mix(src,filtered,wet),1.);
 }

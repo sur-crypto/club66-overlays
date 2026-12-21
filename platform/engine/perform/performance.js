@@ -9,7 +9,7 @@ function persist(slot){
   }catch{note(slot+' saved for this session. Export to keep a copy.')}
 }
 function loadBank(text){
-  const slots=model.restore(text);
+  const slots=model.restore(text);library();
   for(const s of ['A','B'])$('recall'+s).disabled=!slots.includes(s);
 }
 try{
@@ -17,7 +17,7 @@ try{
   if(previous)loadBank(previous);
 }catch{/* Private storage can be unavailable. The export controls still work. */}
 $('exportBank').onclick=()=>{
-  if($('recallA').disabled&&$('recallB').disabled)return note('Store a scene first.');
+  if(!model.names().length&&$('recallA').disabled&&$('recallB').disabled)return note('Store a scene first.');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([model.serialize()],{type:'application/json'}));
   a.download='CLUB66-scenes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
@@ -25,10 +25,10 @@ $('exportBank').onclick=()=>{
 $('importBank').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
   if(!file)return;
-  if(file.size>8192)return note('That file is too large for a scene bank.');
+  if(file.size>65536)return note('That file is too large for a scene bank.');
   try{
     const text=await file.text();
-    if(!confirm('Replace stored scenes A and B with this bank?'))return;
+    if(!confirm('Replace all named presets and scenes A and B with this bank?'))return;
     loadBank(text);persist('Bank');
   }catch{note('Invalid scene bank. Existing scenes were kept.')}
 };

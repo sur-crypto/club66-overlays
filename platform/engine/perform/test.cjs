@@ -7,7 +7,7 @@ const {controller}=require('./controls.js');
 const html=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8',maxBuffer:12000000});
 const js=html.split('<script>')[1].split('</script>')[0];
 const data=JSON.parse(js.split('const assets=')[1].split(';\n')[0]);
-function mock(){
+function mock(navigator){
   const elements={},events={},uniform={},raf=[],videos=[];
   const gl=new Proxy({
     TEXTURE0:1, getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
@@ -19,6 +19,7 @@ function mock(){
       tagName:tag.toUpperCase(),style:{setProperty(){}},addEventListener(n,cb){this[n]=cb},
       setAttribute(k,v){this[k]=v},getContext:()=>gl,click(){this.onclick()},
       getBoundingClientRect:()=>({left:0,bottom:100,width:100,height:100}),setPointerCapture(){},
+      replaceChildren(...items){this.items=items;this.value=items[0]?.value||''},
       append(box){for(const id of box.innerHTML.matchAll(/ id="(\w+)"/g))elements[id[1]]=element()},
       async decode(){},pause(){},async play(){},
     };
@@ -44,9 +45,9 @@ function mock(){
   const ctx={Blob,MediaRecorder:Recorder,Audio:class {play(){return Promise.resolve()} pause(){} load(){} removeAttribute(){}},
     setTimeout:()=>0,clearTimeout:()=>{},document:{getElementById:id=>elements[id],createElement:tag=>{const obj=element(tag);if(tag==='video')videos.push(obj);return obj},addEventListener:(k,v)=>events[k]=v},
     requestAnimationFrame:f=>raf.push(f),Image:function(){return element('img')},
-    window:{AudioContext,MediaRecorder:Recorder,addEventListener:(k,v)=>events[k]=v},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}}};
+    window:{navigator,AudioContext,MediaRecorder:Recorder,addEventListener:(k,v)=>events[k]=v},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}}};
   vm.runInNewContext(js,ctx);
-  return {added:()=>added,el:elements,ev:events,uniform,gl,videos,frame:t=>raf.shift()(t),state:()=>vm.runInNewContext('model.current()',ctx)};
+  return {read:code=>vm.runInNewContext(code,ctx),added:()=>added,el:elements,ev:events,uniform,gl,videos,frame:t=>raf.shift()(t),state:()=>vm.runInNewContext('model.current()',ctx)};
 }
 test('self-contained build with local sources only',()=>{
   assert(!html.includes('/*ASSETS*/'));
@@ -199,4 +200,71 @@ test('bundled source changes keep active look and ignore stale completions',{ski
   videos[1].onloadeddata();videos[0].onloadeddata();frame(100);
   assert.equal(uniform.look,10);assert.equal(videos[1].muted,true);
   assert.equal(videos[1].src,data.clips.gridClip);assert.equal(el.filename.textContent,el.gridClip.textContent);
+});
+const {sampler}=require('./sampler.js');
+test('timestamped loop is bounded, runs in both directions and scrubs to either edge',()=>{
+  const ring=sampler(48);
+  assert(!ring.select('repeat',0,120,1));
+  for(let i=0;i<=120;i++)ring.push(i/30,()=>i);
+  assert.equal(ring.length,48);
+  assert(ring.select('reverse',4,120,1));assert.equal(ring.read(4),120);
+  assert.equal(ring.read(4.2),114);assert.equal(ring.read(4.5),120);
+  ring.push(5,()=>150);assert.equal(ring.read(5),120);
+  ring.select('repeat',5,120,.5);
+  assert.equal(ring.read(5.1),115);assert.equal(ring.read(5.35),115);
+  ring.select('scratch',6,120,1);
+  ring.scrub(0);assert.equal(ring.read(6),73);
+  ring.scrub(1);assert.equal(ring.read(6),120);
+  ring.select('freeze',7,120,1);assert.equal(ring.read(9),120);
+  ring.reset();assert.equal(ring.read(10),null);
+});
+test('delay and echo keep recording, long interruptions drop stale data',()=>{
+  const ring=sampler();
+  for(let i=0;i<=30;i++)ring.push(i/30,()=>i);
+  for(const mode of ['delay','echo']){
+    assert(ring.select(mode,1,120,1));assert.equal(ring.read(1),15);
+  }
+  ring.push(1.1,()=>33);assert.equal(ring.read(1.1),18);
+  ring.push(4,()=>120);assert.equal(ring.read(4),null);
+});
+test('freeze persists through mode switch, bypass clears time and dropout',async()=>{
+  const {el,frame,uniform,read}=mock();await settle();
+  el.play.click();for(let i=1;i<20;i++)frame(i*40);
+  el.freeze.click();el.edit.click();frame(820);assert.equal(read('cache.mode'),'freeze');
+  el.loss.click();frame(860);assert(uniform.dropout>.8);
+  el.bypass.click();frame(900);assert.equal(read('cache.length'),0);
+  assert.equal(read('cache.mode'),'forward');assert.equal(uniform.dropout,0);
+  assert.equal(uniform.wet,0);assert.equal(el.play.textContent,'PAUSE');
+});
+test('newest tuned channel wins and keeps audio playing',{skip:!data.clips.titleClip},async()=>{
+  const {el,frame,videos,read}=mock();await settle();
+  el.demoBeat.click();el.play.click();frame(100);
+  const audio=read('sound');el.channel.click();el.channel.click();
+  videos[1].onloadeddata();videos[0].onloadeddata();await settle();frame(140);
+  assert.equal(read('media'),videos[1]);assert.equal(read('sound'),audio);
+  assert(read('run'));assert.equal(read('cache.mode'),'forward');
+});
+test('named presets round-trip, reject excessive banks, keep bypass',async()=>{
+  const {el,read,state}=mock();await settle();
+  el.green.click();el.patchName.value='Night / 01';el.saveLook.click();
+  const raw=read('model.serialize()');el.circuit.click();el.bypass.click();
+  el.loadLook.click();assert.equal(state().name,'GREEN');assert(read('model.bypass'));
+  const m=controller(data.presets,data.patches);m.restore(raw);assert.deepEqual(m.names(),['P:Night / 01']);
+  for(let i=1;i<32;i++)m.store('P:'+i);
+  assert.throws(()=>m.store('P:33'));assert.throws(()=>m.store('__proto__'));
+  m.forget('P:1');m.store('P:33');assert.equal(m.names().length,32);
+});
+test('MIDI opt-in, learn, note-off filtering, channel match, unmap and disconnect',async()=>{
+  let calls=0;const port={};
+  const {el,state,read}=mock({requestMIDIAccess:async opts=>{
+    assert.equal(opts.sysex,false);calls++;return {inputs:new Map([['device',port]])};
+  }});
+  await settle();assert.equal(calls,0);await el.midi.onclick();assert.equal(calls,1);
+  const send=(...data)=>port.onmidimessage({data});
+  el.binding.value='drive';el.learn.click();send(176,4,60);send(176,4,127);
+  assert.equal(state().drive,100);send(177,4,0);assert.equal(state().drive,100);
+  el.unmap.click();send(176,4,0);assert.equal(state().drive,100);
+  el.binding.value='bypass';el.learn.click();send(144,60,80);send(144,60,0);send(128,60,127);
+  assert(!read('model.bypass'));send(144,60,85);assert(read('model.bypass'));
+  await el.midi.onclick();assert.equal(port.onmidimessage,null);
 });
