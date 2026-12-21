@@ -143,3 +143,8 @@ round found, and the fixes cleared: the Continuity tab at 1,700 px; Show night's
 80-character title; the Artwork tab shifting 0.051 as the poster loaded; a 24 px target lost. Two faults in the checks
 themselves were fixed: check 9 compared the card label with more than its 24-character field holds, and the Studio
 restore step returned before its save finished (the next step's navigation cut it off).
+
+After the round-11 independent review's fixes: one full run, published whole, live states as before; the show now has a
+graphics package (r1 approved, r2 chosen and waiting), so the Graphics tab shows its revisions, Approve and who
+approved. 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure;
+worst layout shift on portal pages 0.018; browser checks 41 of 41 and 3 of 3 after the captures.

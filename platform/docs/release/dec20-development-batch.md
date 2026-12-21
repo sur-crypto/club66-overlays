@@ -476,6 +476,9 @@ round made. Every finding was checked in the code before it was fixed (26247db):
 | Polish | Signups marks on air in red words; Team's checkboxes level with their labels; one Emergency link on Show night; one wording for an unanswered recording question; no "tell us" without a way to; no "(tomorrow)" for 24–48 h away |
 
 The audit now captures the Graphics tab with a package (revisions and Approve) and labels the green room as it is.
+Doing so showed one more fault, fixed (5c21234): a revision read "approved by" with no name (the query never selected it).
+Full audit after the fixes, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no
+sideways scroll; worst layout shift on portal pages 0.018; browser checks 41 of 41 and 3 of 3. Portal tests: 148 pass.
 
 ### Round 11: the Director's decision
 
