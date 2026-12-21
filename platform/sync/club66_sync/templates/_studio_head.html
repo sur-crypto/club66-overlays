@@ -4,8 +4,9 @@
 {% set states = {'draft': 'Draft: private', 'approved': 'Approved: not public yet', 'published': 'Published on club66.tv', 'withdrawn': 'Withdrawn: not public'} %}
 {% set can_cont = snav and (snav.roles | select('in', ['director', 'programming', 'broadcast']) | list) %}
 <span class="label">Staff · Event Studio</span>
-<h1>{{ ev.title }}</h1>
-<p class="st-meta">{{ ev.starts_at | pt }} · <a href="/staff/programme?event={{ ev.slug }}">programme</a> · <a href="/staff?event={{ ev.slug }}">signups</a>
+<h1>Event Studio</h1>
+{% set pick_path = "/staff/events" %}{% include "_show_line.html" %}
+<p class="st-meta"><a href="/staff/programme?event={{ ev.slug }}">programme</a> · <a href="/staff?event={{ ev.slug }}">signups</a>
   {% if ev.publish_state == 'published' %} · <a href="/live/{{ ev.public_slug }}" target="_blank" rel="noopener">public page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>{% endif %}</p>
 {% if msg %}<div class="notice{{ ' bad' if msg.startswith('Not saved') or 'not saved' in msg or 'refused' in msg }}" role="status">{{ msg }}</div>{% endif %}
 <div class="st">

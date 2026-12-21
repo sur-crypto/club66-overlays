@@ -3618,3 +3618,16 @@ def test_round_12_review_said_as_it_is(lenv):
     assert "Set length, in minutes" not in vj                                                        # follows the musician
     for path in ("/staff/partners", "/staff/audience", "/staff/resources", "/staff/emergency", "/staff/events/2026-12-18"):
         assert "CLUB66 staff</title>" in s.get(path).text, path
+
+
+def test_show_pages_name_themselves_and_switch_shows(lenv):
+    """Round-12 review: Signups, Programme and Event Studio used the show's title as their heading; Event Studio had no
+    show switcher."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    rows(pg, "INSERT INTO event (slug, title, starts_at, public_slug, reply_by) VALUES ('2027-01-22','JANUARY',now() + interval '30 days','2027-01-22',now() + interval '20 days') RETURNING 1")
+    for path, name in (("/staff?event=2026-12-18", "Signups"), ("/staff/programme?event=2026-12-18", "Programme"), ("/staff/events/2026-12-18", "Event Studio")):
+        page = s.get(path).text
+        assert f"<h1>{name}</h1>" in page and '<div class="showline"><strong>TWO YEARS</strong>' in page and "Change show" in page, path
+    r = s.get("/staff/events?event=2027-01-22", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/staff/events/2027-01-22"

@@ -69,10 +69,10 @@
 {% endmacro %}
 <span class="label">Staff · programme</span>
 {% if ev %}
-<h1>{{ ev.title }}</h1>
-<p>{{ ev.starts_at | pt }} · music and visuals are planned independently on one clock ·
+<h1>Programme</h1>
+{% set pick_path = "/staff/programme" %}{% include "_show_line.html" %}
+<p class="small">Music and visuals are planned independently on one clock ·
   <a href="/staff?event={{ ev.slug }}">Signups</a> · <a href="/staff/add-artist?event={{ ev.slug }}">+ Add artist</a> · <a href="/staff/events/{{ ev.slug }}">Event Studio</a> · <a href="/staff/emergency">Emergency page</a></p>
-{% set pick_path = "/staff/programme" %}{% include "_show_picker.html" %}
 {% set oan = on_air_now() %}{% set here = 'programme' %}{% include "_on_air.html" %}
 {% if error %}<div class="notice" style="border-color:var(--red)">{{ error }}</div>{% endif %}
 

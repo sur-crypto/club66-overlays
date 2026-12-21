@@ -178,6 +178,7 @@ def add_studio_routes(app, h) -> None:
             poster_lineup = ev["poster_lineup"] if ev.get("poster_lineup") is not None else poster_default(c, ev)
             prog_end = c.execute("SELECT max(ends_at) AS t FROM programme_slot WHERE event_id = %s AND status = 'planned'",
                                  (ev["id"],)).fetchone()["t"]
+            evs = c.execute("SELECT slug, title, starts_at FROM event ORDER BY starts_at DESC LIMIT 12").fetchall()
             # The preview's sample name: this show's longest, so "long names shrink to fit" is shown on a real one.
             longest = c.execute("SELECT stage_name FROM event_registration WHERE event_id = %s AND status = 'confirmed' "
                                 "ORDER BY length(stage_name) DESC LIMIT 1", (ev["id"],)).fetchone()
@@ -195,7 +196,7 @@ def add_studio_routes(app, h) -> None:
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
         poster_v = hashlib.sha1(f"{poster_lineup}|{ev['title']}|{ev['starts_at']}".encode()).hexdigest()[:10]
-        return h.render(request, "studio.html", tab=tab, ev=ev, fv=fv, poster_v=poster_v, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+        return h.render(request, "studio.html", tab=tab, ev=ev, evs=evs, fv=fv, poster_v=poster_v, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
                         prog_end=prog_end, fillvals=fill_values(ev),
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
@@ -251,7 +252,9 @@ def add_studio_routes(app, h) -> None:
             src_names={r["source"]:r["name"] for r in c.execute(
                 "SELECT s.source, coalesce(g.stage_name, s.title) AS name FROM programme_slot s LEFT JOIN event_registration g ON g.id=s.registration_id "
                 "WHERE s.event_id=%s AND s.status='planned' AND s.source LIKE 'file:%%'",(ev["id"],)).fetchall()}
-        return h.render(request,"continuity.html",tab="continuity",ev=ev,policy=policy,assets=assets,standby=standby,sources=sources,src_names=src_names,online=bool(tel),msg=msg)
+        with h.db() as c:
+            evs=c.execute("SELECT slug, title, starts_at FROM event ORDER BY starts_at DESC LIMIT 12").fetchall()
+        return h.render(request,"continuity.html",tab="continuity",ev=ev,evs=evs,policy=policy,assets=assets,standby=standby,sources=sources,src_names=src_names,online=bool(tel),msg=msg)
 
     @app.post("/staff/events/{slug}/continuity")
     def continuity_save(request: Request,slug: str,csrf: str=Form(""),action: str=Form("notes"),
@@ -320,10 +323,13 @@ def add_studio_routes(app, h) -> None:
         return continuity_back(slug,"Planning revision saved. Manual take only; verify actual source and rights in Master Control.")
 
     @app.get("/staff/events")
-    def studio_home(request: Request):
-        """Event Studio's own menu entry (Director, 21 Dec): the next show's studio, or the latest show's."""
+    def studio_home(request: Request, event: str = ""):
+        """Event Studio's own menu entry (Director, 21 Dec): the next show's studio, or the latest show's; with ?event=
+        (the shared show picker), that show's."""
         if not h.staff_viewer(request):
             return RedirectResponse("/login?staff_login=true", status_code=303)
+        if re.fullmatch(r"[a-z0-9-]{1,61}", event or ""):
+            return RedirectResponse(f"/staff/events/{event}", status_code=303)
         with h.db() as c:
             ev = c.execute("SELECT slug FROM event WHERE starts_at > now() - interval '12 hours' ORDER BY starts_at LIMIT 1").fetchone() \
                 or c.execute("SELECT slug FROM event ORDER BY starts_at DESC LIMIT 1").fetchone()
