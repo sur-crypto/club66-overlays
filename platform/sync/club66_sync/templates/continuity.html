@@ -7,14 +7,14 @@
   /* The plan beside the form that adds to it, on a desktop; one after the other on a phone (round 11: 1,700 px). */
   .pair { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; align-items:start; margin-top:18px; }
   @media (max-width:900px) { .pair { grid-template-columns:minmax(0, 1fr); } }
-  .pair h2:first-child { margin-top:0; } .cont-head { max-width:760px; }
+  .pair h2:first-child, .pair .card > h2:first-of-type { margin-top:0; } .cont-head { max-width:760px; }
   .sb-h { font-size:15px; font-weight:400; margin:0 0 4px; }   /* a roster entry, not a section heading */
 </style>{% endblock %}
 {% block body %}
 {# One of Event Studio's tabs (amendment CLUB66-ENG-AMD-2026-01, A1): same header and tab bar. #}
 {% include "_studio_head.html" %}
 <div class="cont-head">
-<div class="notice"><b>Continuity &amp; Fallback: manual take only.</b> No standby will be taken automatically. This is a planning roster, not an engine-acknowledged fallback configuration. Automatic safety slate/silence is unchanged. <a href="/staff/emergency">Emergency page</a></div>
+<div class="notice"><b>Continuity &amp; Fallback: manual take only.</b> The plan staff follow if a set fails: nothing here is taken on air by itself, and the engine's own safety slate and silence handling are unchanged. <a href="/staff/emergency">Emergency page</a></div>
 <p class="small">Plan revision {{ policy.revision if policy else 0 }} · {{ 'Engine reporting' if online else 'Engine telemetry unavailable' }}</p>
 </div>
 <div class="pair">

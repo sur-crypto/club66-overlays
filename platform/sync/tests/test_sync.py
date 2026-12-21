@@ -52,7 +52,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -1273,11 +1273,32 @@ def test_event_studio_publishes_only_public_fields(lenv):
     # Consent: the link appears only when the contributor allows a public profile.
     rows(pg, "UPDATE event_registration SET public_profile_ok = true, public_link = 'https://soundcloud.com/kerri' RETURNING 1")
     assert anon.get("/public/v1/events/two-years").json()["programme"]["music"][0]["link"] == "https://soundcloud.com/kerri"
-    # Moving the time takes it back to draft (off the site) until approved again.
+    # Edits to a published event are held, not public, until "Publish changes" (round-11 reviews; db/027). The site keeps
+    # the published version meanwhile; it is not taken off.
+    before = anon.get("/public/v1/events/two-years").json()
+    r = studio_post(s, "2026-12-18", action="save", title="TWO YEARS (NEW)", public_slug="two-years", starts=sd("2026-12-18T20:00"),
+                    series="Friday Sessions", edition="1")
+    assert "not public yet" in urllib.parse.unquote(r.headers["location"])
+    held = anon.get("/public/v1/events/two-years").json()
+    assert held["title"] == before["title"] and held["starts_at"] == before["starts_at"]          # still the published version
+    page = s.get("/staff/events/2026-12-18").text
+    assert "Unpublished changes" in page and 'value="TWO YEARS (NEW)"' in page and "Publish changes" in page
+    assert rows(pg, "SELECT publish_state FROM event WHERE slug='2026-12-18'")[0]["publish_state"] == "published"
+    studio_post(s, "2026-12-18", action="publish_changes")
+    now_ = anon.get("/public/v1/events/two-years").json()
+    assert now_["title"] == "TWO YEARS (NEW)" and now_["starts_at"] != before["starts_at"]
+    assert rows(pg, "SELECT pending FROM event WHERE slug='2026-12-18'")[0]["pending"] is None
+    studio_post(s, "2026-12-18", action="save", title="TWO YEARS (DISCARD ME)", public_slug="two-years", starts=sd("2026-12-18T20:00"),
+                series="Friday Sessions", edition="1")
+    studio_post(s, "2026-12-18", action="discard_changes")                                     # discard: back to published
+    assert anon.get("/public/v1/events/two-years").json()["title"] == "TWO YEARS (NEW)"
     studio_post(s, "2026-12-18", action="save", title="TWO YEARS", public_slug="two-years", starts=sd("2026-12-18T20:00"),
                 series="Friday Sessions", edition="1")
-    assert anon.get("/public/v1/events/two-years").status_code == 404
-    studio_post(s, "2026-12-18", action="approve"); studio_post(s, "2026-12-18", action="publish")
+    studio_post(s, "2026-12-18", action="publish_changes")                                     # and back, published
+    assert anon.get("/public/v1/events/two-years").json()["title"] == "TWO YEARS"
+    assert rows(pg, "SELECT pending FROM event WHERE slug='2026-12-18'")[0]["pending"] is None
+    whats = [h["what"] for h in rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"]]
+    assert "edited (held until published)" in whats and "published changes" in whats and "discarded unpublished changes" in whats
     studio_post(s, "2026-12-18", action="withdraw")
     assert anon.get("/public/v1/events/two-years").status_code == 404
     # Duplicate: details and graphics, never people, approval or publication.
@@ -3473,3 +3494,42 @@ def test_round_11_review_signup_all_or_nothing_and_a_history_that_says_what_chan
     # The preview starts as the form: the chosen revision's sub-line ("{title}"), filled.
     g = s.get(base + "/graphics").text
     assert 'id="pv-s">' + ev["title"] + "<" in g and 'value="{title}"' in g
+
+
+def test_round_11_rescore_states_said_as_they_are(lenv):
+    """Round-11 re-score: "On now" from the schedule with nothing started; planned times only; "Received" as green as
+    approved; Late lost on a phone; no test date for live artists; "Cues from 6 PM" with no day; engine names."""
+    from club66_sync.app import source_label
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id, starts_at FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event_registration SET status='confirmed', ingest_input='live/artist-a', slot_starts_at=now() + interval '3 days' "
+             "WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+             "(%s,'music',now() - interval '10 minutes',now() + interval '50 minutes','file:x','Opening set','t') RETURNING 1", ev["id"])
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '3 days',now() + interval '3 days 1 hour','live/artist-a',%s,'t') RETURNING 1", ev["id"], rid)
+    page = s.get("/staff/show?event=2026-12-18").text
+    row = page.split('data-name="Opening set"')[1].split("</li>")[0]
+    assert "Due now" in row and "On now" not in row and "started" not in row                      # nothing confirmed it
+    rows(pg, "UPDATE programme_slot SET actual_start = now() - interval '9 minutes' WHERE title = 'Opening set' RETURNING 1")
+    row = s.get("/staff/show?event=2026-12-18").text.split('data-name="Opening set"')[1].split("</li>")[0]
+    assert "On now" in row and "started " in row                                                   # and when it did
+    assert re.search(r"Cues from \w{3} \d{1,2} \w{3}, \d", page)                                     # a day when not today
+    # The artist is told by when to test (two days before the show, as staff track it).
+    me = client.get("/me").text
+    assert re.search(r"run your connection test by \w{3} \d{1,2} \w{3}", me)
+    # Files: received and not checked is amber and says so; a new version needed has its own mark.
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, "
+             "technical_status, rights_status, rights_live, completed_at) VALUES (%s,'recording',1,'o/x','set.wav','audio/wav',100,"
+             "'received','pending','pending',true,now()) RETURNING 1", rid)
+    sub = client.get(f"/me/registrations/{rid}/submit").text
+    assert 'status s-registered"><span class="dot"></span><span class="have-state">Received: being checked' in sub
+    rows(pg, "UPDATE upload SET technical_status = 'rejected' RETURNING 1")
+    assert 'status s-blocked"><span class="dot"></span><span class="have-state">New version needed' in client.get(f"/me/registrations/{rid}/submit").text
+    # Tracker: Late on the phone line too.
+    s.get("/staff/today")
+    rows(pg, "UPDATE staff_task SET due_at = now() - interval '1 day', status = 'todo' WHERE id = (SELECT id FROM staff_task LIMIT 1) RETURNING 1")
+    assert '<span class="ts-st warn" data-late=1>Late · ' in s.get("/staff/tasks").text
+    assert source_label("visual:player") == "Visual loops"

@@ -86,7 +86,7 @@
       <span class="ttl">{{ t.title }}</span>
       {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}</span>{% endif %}
       {% set owner = (people | selectattr('email', 'equalto', t.owner_email) | map(attribute='name') | first) if t.owner_email else '' %}
-      <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or 'No owner' }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · {{ dict(statuses)[t.status] }}{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
+      <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or 'No owner' }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · <span class="ts-st{{ ' warn' if late }}"{{ ' data-late=1' if late }}>{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span>{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
       {% if t.next_action %}<p class="tna">{{ t.next_action }}</p>{% endif %}
       <button class="tedit linkbtn" type="button" aria-expanded="false" aria-label="Edit {{ t.title }}">Edit</button>
       <details class="edit"><summary>{{ t.next_action or 'Add the next action' }}</summary>
@@ -109,7 +109,7 @@
         <label class="sr" for="d-{{ t.id }}">Due date for {{ t.title }}</label>
         <input type="date" id="d-{{ t.id }}" name="due" value="{{ t.due_at | pt_date if t.due_at else '' }}">
 <noscript><button class="btn sm ghost">Set</button></noscript></form></td>
-    <td><span class="ro{{ ' warn' if late }}">{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <td><span class="ro{{ ' warn' if late }}"{{ ' data-late=1' if late }}>{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="back" value="{{ request_path }}">
         <label class="sr" for="s-{{ t.id }}">Status of {{ t.title }}</label><select id="s-{{ t.id }}" name="status">{% for k, label in statuses %}<option value="{{ k }}"{{ ' selected' if t.status == k }}>{{ label }}</option>{% endfor %}</select>
         <noscript><button class="btn sm ghost">Set</button></noscript>
@@ -144,7 +144,16 @@
     var KEY = 'c66-tasks-y';
     try { var y = sessionStorage.getItem(KEY); if (y !== null) { sessionStorage.removeItem(KEY); window.scrollTo(0, +y); } } catch (e) {}
     // Saved in place beside the field (round-3 review: a reload lost focus, WCAG 3.2.2).
-    var ro = function (el, text) { var r = el.closest('td').querySelector('.ro'); if (r) { r.textContent = text; r.classList.remove('warn'); } };
+    // Late stays while the task is still not done (round-11 re-score: any change cleared it until a reload); the phone
+    // summary line follows the same rule.
+    var ro = function (el, text) {
+      var row = el.closest('tr'), late = function (r) { return r && r.hasAttribute('data-late') && el.name === 'status' && el.value !== 'done'; };
+      var r = el.closest('td').querySelector('.ro');
+      if (r) { var keep = r.hasAttribute('data-late') && (el.name !== 'status' || el.value !== 'done');
+               r.textContent = (keep && el.name === 'status' ? 'Late · ' : '') + text; if (el.name === 'status') r.classList.toggle('warn', keep); }
+      var ts = el.name === 'status' && row && row.querySelector('.ts-st');
+      if (ts) { var k2 = ts.hasAttribute('data-late') && el.value !== 'done'; ts.textContent = (k2 ? 'Late · ' : '') + text; ts.classList.toggle('warn', k2); }
+    };
     document.querySelectorAll('form.auto select').forEach(function (el) { el.addEventListener('change', function () {
       c66Save(el.form, el); ro(el, el.selectedOptions[0].text); }); });
     document.querySelectorAll('form.auto input[type=date]').forEach(function (el) {

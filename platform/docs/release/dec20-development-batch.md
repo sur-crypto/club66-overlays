@@ -519,3 +519,21 @@ on a phone; the Graphics preview's sample name is cut short beside "Long names s
 the On air element ("picture: Visuals: player"), "Cues from 6 PM" without a day, Continuity's top gap and wording,
 upload errors in raw form, no resend on an expired confirmation, red used for ordinary destructive buttons, Signups'
 link strip clipped on a phone, the poster's 24-hour time.
+
+### Round 11: fixes to the re-score's findings (Director: "fix")
+
+All confirmed findings fixed: Show night counts days as Today does (Pacific calendar days); edits to a published event
+are held until "Publish changes" (D-020, db/027 with its rollback); Tracker keeps "Late" on a phone and after an
+in-place change while still not done; Files marks a received file "Received: being checked" in amber and "New version
+needed" with its own mark; Show night says "Due now" until the engine confirms a set started, then "On now" with the
+actual start (and end); finished rows and earlier cues quieter without dropping below 4.5:1; the signup detail's tabs
+carry the full tab pattern; an interrupted upload is said on return; live artists and VJs are told the date to test by.
+From this round's own work: both lanes' "next" on a phone during the show; Take off club66.tv on its own line on a phone;
+the Graphics preview uses the show's longest real name. Polish: "Visual loops" for the visuals bus; "Cues from" with a
+day; Continuity's gap and wording; the Resources intro; the green room's "ahead of" or "after" your slot, sentence
+case, one disclosure style; upload errors in words.
+
+#### Round 11 fixes: the Director's approval before release
+
+1. **Edits to a published event are held until published** (D-020) and the database change `027_event_pending.sql`,
+   with its rollback, runs with the deployment.

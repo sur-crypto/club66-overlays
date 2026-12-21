@@ -156,3 +156,12 @@ the tab is unsaved: they act on what is saved. On a phone during the show only m
 line stays, and NEXT counts down on its own row. A finished set folds two minutes after it ends. Checks 8–10 added.
 Her sign-off is recorded as approved on her stated terms; release still needs records (Marcus Adler) and the gates in
 the amendment's section 6.
+
+## D-020 Edits to a published event are held until published (20 December 2026 PT)
+Raised by both round-11 independent reviews (Event Studio addendum 03: "separate draft from approved/published
+state"); the Director said "fix". On a published event, changes to its public fields (title, subtitle, series,
+edition, description, public link, start, end) are saved in `event.pending` (db/027) and are not public: club66.tv, the
+public API, Today and Show night keep the published values. Event Studio shows "Unpublished changes" with "Publish
+changes" and "Discard changes"; the Details form shows the held values. This replaces "a time or link change takes the
+event back to draft", which took the whole public page down. Draft, approved and withdrawn events are edited directly,
+as before. The graphics choice keeps its own approval. Built in development; db/027 runs with the next deployment.

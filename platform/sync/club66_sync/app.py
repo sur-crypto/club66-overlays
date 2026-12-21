@@ -234,8 +234,9 @@ def next_step(r, sb: dict, ls: dict | None = None) -> dict:
             return {"text": "We'll send your connection details before the show. Nothing to do yet."}
         ls = ls or {}                     # what the engine says now (round-5 review: the page said "connect when it
         if ls.get("on_air"):              # opens" while the artist was on air)
-            if ls.get("window") != "show":    # on air ahead of their slot, e.g. during a test (round-10 review)
-                return {"text": "You're on air now, ahead of your slot. If you didn't expect this, stop streaming in OBS: the show team sees it too.",
+            if ls.get("window") != "show":    # on air outside their slot, e.g. during a test (round-10 review)
+                ahead = datetime.now(timezone.utc) < (r.get("slot_starts_at") or r["starts_at"])
+                return {"text": f"You're on air now, {'ahead of' if ahead else 'after'} your slot. If you didn't expect this, stop streaming in OBS: the show team sees it too.",
                         "href": f"{own}/live", "label": "Open the green room"}
             return {"text": "You're on air now.", "href": f"{own}/live", "label": "Open the green room"}
         if ls.get("connected"):
@@ -247,7 +248,11 @@ def next_step(r, sb: dict, ls: dict | None = None) -> dict:
             now = datetime.now(timezone.utc)
             if r.get("test_until") and r["test_until"] > now:
                 return {"text": "Your connection test is open now: start streaming from OBS.", "href": f"{own}/live", "label": "Open the green room"}
-            return {"text": "Set up OBS and run your connection test: it takes a few minutes, and your "
+            # By when (round-11 re-score: staff track the date, artists were never told it): two days before the
+            # show, as the staff milestone "Connection tests, soundchecks and picture checks".
+            by = r["starts_at"] - timedelta(days=2) if r.get("starts_at") else None
+            when = (f"by {by.astimezone(PT).strftime('%a %-d %b')}" if by > now else "as soon as you can, before your set") if by else "before the show"
+            return {"text": f"Set up OBS and run your connection test {when}: it takes a few minutes, and your "
                             + ("picture check" if vj else "soundcheck") + " passes by itself.",
                     "href": f"{own}/live", "label": "Open the green room"}
         return {"text": ("Picture check" if vj else "Soundcheck") + " passed. On the night, connect from the green room when it opens.",
@@ -299,7 +304,7 @@ def source_label(src: str | None) -> str:
     "visual:collection:calm" and "file:set-…" were the main text). The engine name stays in a title attribute."""
     s = str(src or "")
     names = {"live/artist-a": "Live input A", "live/artist-b": "Live input B", "live/vj-a": "VJ input A", "live/vj-b": "VJ input B",
-             "visual:auto": "Automatic visuals", "safe": "Safe slate", "safe:slate": "Safe slate", "safe:silence": "Silence", "station:loop": "Station loop", "station:starting": "Starting screen"}
+             "visual:auto": "Automatic visuals", "visual:player": "Visual loops", "safe": "Safe slate", "safe:slate": "Safe slate", "safe:silence": "Silence", "station:loop": "Station loop", "station:starting": "Starting screen"}
     if s in names:
         return names[s]
     if s.startswith("file:"):

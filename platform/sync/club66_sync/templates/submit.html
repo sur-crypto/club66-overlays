@@ -48,7 +48,7 @@
   {# The file's state first, then its name in normal type, then anything to know (artist UX review, 20 Dec: an approved
      file read "Approved" in small grey under an amber warning, its name in capitals, its permissions as empty boxes). #}
   <div class="have" {% if not have %}hidden{% endif %}>
-    <div class="status {{ 's-declined' if redo else 's-confirmed' }}"><span class="dot"></span><span class="have-state">{{ 'New version needed' if redo else ('Approved for the show' if approved else 'Received') }}</span></div>
+    <div class="status {{ 's-blocked' if redo else ('s-confirmed' if approved else 's-registered') }}"><span class="dot"></span><span class="have-state">{{ 'New version needed' if redo else ('Approved for the show' if approved else 'Received: being checked') }}</span></div>
     <p class="have-text">{% if have %}{{ have.filename }} · {{ have.size_bytes | bytes }}{% endif %}</p>
     {% if redo %}
       <p class="small" style="color:var(--amber)">{% if have.review_note %}{{ have.review_note }}{% elif have.check_problems %}{{ have.check_problems | join(' ') }}{% else %}It didn't pass our checks.{% endif %}</p>
@@ -140,9 +140,12 @@
       x.onload = () => {
         if (x.status === 200 || x.status === 201) return resolve(-1);
         if (x.status === 308) { const m = /bytes=0-(\d+)/.exec(x.getResponseHeader('Range') || ''); return resolve(m ? +m[1] + 1 : 0); }
-        reject(Object.assign(new Error('upload refused (' + x.status + ')'), { fatal: x.status >= 400 && x.status < 500 }));
+        const why = x.status === 401 || x.status === 403 ? 'Your sign-in has run out: sign in again in this browser'
+          : x.status === 413 ? 'That part of the file was too large for the server' : x.status >= 500 ? 'Our server had a problem'
+          : 'The upload was refused (code ' + x.status + ')';
+        reject(Object.assign(new Error(why), { fatal: x.status >= 400 && x.status < 500 }));
       };
-      x.onerror = () => reject(new Error('connection lost'));
+      x.onerror = () => reject(new Error('The connection dropped'));
       x.send(blob || null);
     });
   }
@@ -151,6 +154,17 @@
   for (const card of document.querySelectorAll('.up')) {
     const kind = card.dataset.kind, input = card.querySelector('input[type=file]');
     if (!input) continue;
+    // An upload that stopped (a closed tab, a lost connection) is said on return, not only after a failure in the same
+    // tab (round-11 re-score): choosing the same file carries on from where it stopped.
+    try {
+      const k0 = ASSISTED ? `c66up:staff:${SCOPE}:${RID}:${kind}` : `c66up:${RID}:${kind}`;
+      const was = JSON.parse(localStorage.getItem(k0) || 'null');
+      if (was && was.fp) {
+        const p = document.createElement('p'); p.className = 'notice resume-note'; p.setAttribute('role', 'status');
+        p.textContent = 'Your upload of ' + was.fp.split('|')[0] + ' stopped before it finished. Choose the same file again and it carries on from where it stopped.';
+        input.closest('label, .field, div').before(p);
+      }
+    } catch (e) {}
     // The file picker opens only once the permission it needs is given: no error after the picker closes.
     const need = card.querySelector(ASSISTED ? 'input.r[name=staff_attestation]' : (kind === 'recording' ? 'input.r[name=rights_live]' : null));
     if (need) {
@@ -227,8 +241,8 @@
         pstat.textContent = ASSISTED ? 'Received for technical and rights review.' : 'Received. We\'ve emailed you a receipt.';
         say(pstat.textContent);
         const have = card.querySelector('.have'); have.hidden = false;
-        have.querySelector('.status').className = 'status s-confirmed';   // the dot too, not only the words (re-score after round 2)
-        have.querySelector('.have-state').textContent = 'Received';
+        have.querySelector('.status').className = 'status s-registered';  // received, not yet checked: amber, as on the page (round-11 re-score)
+        have.querySelector('.have-state').textContent = 'Received: being checked';
         have.querySelector('.have-text').textContent = f.name + ' · ' + fmt(f.size);
       } catch (e) {
         showErr(e.message + '. Choose the same file again to carry on from where it stopped.');

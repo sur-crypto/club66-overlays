@@ -46,21 +46,22 @@
 {% if tab == 'details' %}
 <section class="pane" aria-labelledby="det-h">
   <h2 id="det-h">Event details</h2>
+  {% if ev.pending %}<p class="notice bad">These fields show changes not published yet; club66.tv still shows the published version. “Publish changes” above puts them on club66.tv.</p>{% endif %}
   <form method="post" action="/staff/events/{{ ev.slug }}" class="card" data-save="details">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
-    <div class="field"><label class="l" for="title">Title</label><input id="title" name="title" type="text" maxlength="80" required value="{{ ev.title }}"></div>
-    <div class="field"><label class="l" for="subtitle">Subtitle <span class="small">(optional)</span></label><input id="subtitle" name="subtitle" type="text" maxlength="120" value="{{ ev.subtitle or '' }}"></div>
+    <div class="field"><label class="l" for="title">Title</label><input id="title" name="title" type="text" maxlength="80" required value="{{ fv.title }}"></div>
+    <div class="field"><label class="l" for="subtitle">Subtitle <span class="small">(optional)</span></label><input id="subtitle" name="subtitle" type="text" maxlength="120" value="{{ fv.subtitle or '' }}"></div>
     <div class="two">
-      <div class="field"><label class="l" for="series">Series</label><input id="series" name="series" type="text" maxlength="80" value="{{ ev.series or '' }}" placeholder="Friday Sessions"></div>
-      <div class="field"><label class="l" for="edition">Edition no.</label><input id="edition" name="edition" type="text" inputmode="numeric" maxlength="4" value="{{ ev.edition or '' }}"></div>
+      <div class="field"><label class="l" for="series">Series</label><input id="series" name="series" type="text" maxlength="80" value="{{ fv.series or '' }}" placeholder="Friday Sessions"></div>
+      <div class="field"><label class="l" for="edition">Edition no.</label><input id="edition" name="edition" type="text" inputmode="numeric" maxlength="4" value="{{ fv.edition or '' }}"></div>
     </div>
     <div class="two">
-      <div class="field"><label class="l" for="starts">Starts (Pacific)</label><input id="starts" name="starts" type="datetime-local" step="300" value="{{ ev.starts_at | pt_input }}"></div>
-      <div class="field"><label class="l" for="ends">Ends (Pacific)</label><input id="ends" name="ends" type="datetime-local" step="300" value="{{ ev.ends_at | pt_input if ev.ends_at else '' }}">{% if not ev.ends_at and prog_end %}<div class="hint">Empty: the programme ends {{ prog_end | pt_time }} ({{ prog_end | day_pt }}).</div>{% endif %}</div>
+      <div class="field"><label class="l" for="starts">Starts (Pacific)</label><input id="starts" name="starts" type="datetime-local" step="300" value="{{ fv.starts_at | pt_input }}"></div>
+      <div class="field"><label class="l" for="ends">Ends (Pacific)</label><input id="ends" name="ends" type="datetime-local" step="300" value="{{ fv.ends_at | pt_input if fv.ends_at else '' }}">{% if not fv.ends_at and prog_end %}<div class="hint">Empty: the programme ends {{ prog_end | pt_time }} ({{ prog_end | day_pt }}).</div>{% endif %}</div>
     </div>
-    <div class="field"><label class="l" for="public_slug">Public link</label><input id="public_slug" name="public_slug" type="text" maxlength="61" value="{{ ev.public_slug }}">
-      <div class="hint">club66.tv/live/{{ ev.public_slug }}. Changing the time or the link takes the event back to draft.</div></div>
-    <div class="field"><label class="l" for="description">Description <span class="small">(public once published)</span></label><textarea id="description" name="description" maxlength="2000">{{ ev.description or '' }}</textarea></div>
+    <div class="field"><label class="l" for="public_slug">Public link</label><input id="public_slug" name="public_slug" type="text" maxlength="61" value="{{ fv.public_slug }}">
+      <div class="hint">club66.tv/live/{{ fv.public_slug }}. Changing the time or the link takes the event back to draft.</div></div>
+    <div class="field"><label class="l" for="description">Description <span class="small">(public once published)</span></label><textarea id="description" name="description" maxlength="2000">{{ fv.description or '' }}</textarea></div>
     <div class="field"><label class="l" for="package">Graphics</label>
       <select id="package" name="package"><option value="">CLUB66 default</option>
         {% for p in pkgs %}<option value="{{ p.id }}:{{ p.revision }}" {{ 'selected' if current and current.id == p.id and current.revision == p.revision }}>{{ p.name }} · rev {{ p.revision }}{{ '' if p.approved_at else ' (not approved)' }}</option>{% endfor %}
@@ -118,7 +119,7 @@
 <section aria-labelledby="pv-h">
   <h2 id="pv-h">On-air preview</h2>
   <div class="frame" aria-label="Preview of the artist card over the programme" data-fill='{{ fillvals | tojson }}' data-accents='{{ accents | tojson }}'>
-    <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l" id="pv-l">{{ pv.label }}</span><span class="ac-n">Ensemble Nocturne für Elektronische Klangforschung</span><span class="ac-s" id="pv-s">{{ pv.sub }}</span></div>
+    <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l" id="pv-l">{{ pv.label }}</span><span class="ac-n">{{ sample_name }}</span><span class="ac-s" id="pv-s">{{ pv.sub }}</span></div>
   </div>
   <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
     <span class="js-only">The preview follows what you type; nothing reaches the screen until a revision is approved.</span>

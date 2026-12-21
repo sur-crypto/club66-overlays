@@ -167,6 +167,13 @@ def add_studio_routes(app, h) -> None:
             poster_lineup = ev["poster_lineup"] if ev.get("poster_lineup") is not None else poster_default(c, ev)
             prog_end = c.execute("SELECT max(ends_at) AS t FROM programme_slot WHERE event_id = %s AND status = 'planned'",
                                  (ev["id"],)).fetchone()["t"]
+            # The preview's sample name: this show's longest, so "long names shrink to fit" is shown on a real one.
+            longest = c.execute("SELECT stage_name FROM event_registration WHERE event_id = %s AND status = 'confirmed' "
+                                "ORDER BY length(stage_name) DESC LIMIT 1", (ev["id"],)).fetchone()
+        # A published event's held edits (db/027): the Details form shows them; everything public shows the published.
+        fv = dict(ev)
+        for k, val in (ev.get("pending") or {}).items():
+            fv[k] = datetime.fromisoformat(val) if k in ("starts_at", "ends_at") and val else val
         spec = {**DEFAULT_SPEC, **(current["spec"] if current else {})}     # what the Graphics form holds
         preview = {"label": spec["card_label"], "sub": fill(spec["sub_line"], ev), "accent": ACCENTS[spec["accent"]],
                    "intermission": fill(spec["intermission"], ev)}
@@ -176,7 +183,7 @@ def add_studio_routes(app, h) -> None:
         if on_air and on_air.get("id"):
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
-        return h.render(request, "studio.html", tab=tab, ev=ev, pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+        return h.render(request, "studio.html", tab=tab, ev=ev, fv=fv, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
                         prog_end=prog_end, fillvals=fill_values(ev),
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
@@ -347,12 +354,26 @@ def add_studio_routes(app, h) -> None:
                      f"r{pkg_rev}" if pkg_id else "CLUB66 default")) if a != b}
                 if (ev["description"] or "") != description.strip()[:2000]:
                     diff["description"] = "changed"
+                if ev["publish_state"] == "published":
+                    # Held, not public (round-11 reviews; addendum 03): club66.tv keeps the published version until
+                    # someone publishes the changes. The graphics choice has its own approval and applies now.
+                    new = {"title": title.strip(), "subtitle": subtitle.strip()[:120] or None, "series": series.strip()[:80] or None,
+                           "edition": new_ed, "description": description.strip()[:2000] or None, "public_slug": ps,
+                           "starts_at": s, "ends_at": e}
+                    held = {k: (val.isoformat() if isinstance(val, datetime) else val) for k, val in new.items() if val != ev[k]}
+                    was = ev.get("pending") or {}
+                    c.execute("UPDATE event SET pending = %s, graphics_package_id = %s, graphics_revision = %s WHERE id = %s",
+                              (Jsonb(held) if held else None, pkg_id, pkg_rev, ev["id"]))
+                    if held == was and "graphics" not in diff:
+                        return back(slug, "Saved: nothing had changed.")
+                    log(c, ev["id"], v["email"], "edited (held until published)" if held else "edited", {"changed": diff}, bump=not held)
+                    return back(slug, "Saved, not public yet: “Publish changes” puts them on club66.tv." if held else "Saved.")
                 # A published event edited stays published only for details; its time or link moving needs re-approval.
                 state = ev["publish_state"]
                 if state in ("approved", "published") and ({"starts_at", "public_slug"} & set(changed)):
                     state = "draft"
                 c.execute("UPDATE event SET title=%s, subtitle=%s, series=%s, edition=%s, description=%s, public_slug=%s, "
-                          "starts_at=%s, ends_at=%s, graphics_package_id=%s, graphics_revision=%s, publish_state=%s, "
+                          "starts_at=%s, ends_at=%s, graphics_package_id=%s, graphics_revision=%s, publish_state=%s, pending=NULL, "
                           "approved_at = CASE WHEN %s = 'draft' THEN NULL ELSE approved_at END WHERE id=%s",
                           (title.strip(), subtitle.strip()[:120] or None, series.strip()[:80] or None,
                            int(edition) if edition.isdigit() and int(edition) > 0 else None, description.strip()[:2000] or None,
@@ -373,6 +394,20 @@ def add_studio_routes(app, h) -> None:
                 c.execute("UPDATE event SET publish_state='withdrawn' WHERE id=%s", (ev["id"],))
                 log(c, ev["id"], v["email"], "withdrawn")
                 return back(slug, "Taken off club66.tv.", tab)
+            elif action == "publish_changes" and ev.get("pending"):
+                pend = ev["pending"]
+                if pend.get("public_slug") and c.execute("SELECT 1 FROM event WHERE public_slug = %s AND id <> %s",
+                                                         (pend["public_slug"], ev["id"])).fetchone():
+                    return back(slug, "Not published: that public link is now used by another event.", tab)
+                cols = [k for k in ("title", "subtitle", "series", "edition", "description", "public_slug", "starts_at", "ends_at") if k in pend]
+                c.execute("UPDATE event SET " + ", ".join(f"{k} = %s" for k in cols) + ", pending = NULL WHERE id = %s",
+                          [*(pend[k] for k in cols), ev["id"]])
+                log(c, ev["id"], v["email"], "published changes", {"changed": {k: "changed" for k in cols}})
+                return back(slug, "Changes published on club66.tv.", tab)
+            elif action == "discard_changes" and ev.get("pending"):
+                c.execute("UPDATE event SET pending = NULL WHERE id = %s", (ev["id"],))
+                log(c, ev["id"], v["email"], "discarded unpublished changes", None, bump=False)
+                return back(slug, "Unpublished changes discarded.", tab)
             elif action == "duplicate":
                 # The one next-show action (round-9 review: two with different dates and copies): Programme's.
                 new = app.state.make_next_show(c, ev, "", v["email"])

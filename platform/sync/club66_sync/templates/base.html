@@ -94,6 +94,8 @@
   .dot { width:8px; height:8px; border-radius:50%; background:var(--ink-3); display:inline-block; }
   .s-confirmed .dot { background:var(--green); } .s-registered .dot, .s-waitlist .dot { background:var(--amber); }
   .s-declined .dot, .s-withdrawn .dot { background:#6b6660; } .s-pending_verification .dot { background:var(--ink-3); }
+  /* Blocked, waiting for the artist (a new version needed): amber words and a hollow square, not the grey of withdrawn. */
+  .s-blocked { color:var(--amber); } .s-blocked .dot { background:transparent; border:2px solid var(--amber); border-radius:1px; width:9px; height:9px; }
   dl.kv { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; margin:14px 0; font-size:15px; }
   dl.kv dt { color:var(--ink-3); font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; padding-top:3px; }
   dl.kv dd { color:var(--ink); }
@@ -169,7 +171,7 @@
   .btn.cue { background:transparent; color:var(--ink-2); border-color:var(--line-2); }
   .btn.cue.sent { background:var(--ink); color:#000; border-color:var(--ink); }
   .btn.cue.want { color:var(--ink); border-color:var(--ink); box-shadow:inset 0 -3px 0 var(--green); position:relative; z-index:1; }
-  .btn.cue.past { opacity:.45; }
+  .btn.cue.past { color:var(--ink-3); border-color:var(--line); }   /* earlier in the order: quieter, still 4.5:1 (was 45 % opacity) */
   .cuenext { flex-basis:100%; font-size:13px; color:var(--ink-2); } .cuenext b { font-weight:500; color:var(--green); } .cuenext.off { color:var(--amber); }
   .saved-note { margin-left:8px; font-size:12px; color:var(--green); } .saved-note.bad { color:var(--amber); }
   .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }   /* read aloud, not shown */
@@ -547,6 +549,9 @@ document.addEventListener('DOMContentLoaded', function () {
       b.textContent = t[0];
       if (t[0] === 'Files') { var n = t[1][0].querySelectorAll('.file, .sub').length; if (n) { var c = document.createElement('span'); c.className = 'n'; c.textContent = n; b.appendChild(c); } }
       b.addEventListener('click', function () { show(i); });
+      // The tab pattern in full (round-11 re-score): each panel labelled by its tab, each tab naming its panels.
+      b.setAttribute('aria-controls', t[1].map(function (el, k) { if (!el.id) el.id = 'dtp-' + i + '-' + k;
+        el.setAttribute('role', 'tabpanel'); el.setAttribute('aria-labelledby', b.id); return el.id; }).join(' '));
       bar.appendChild(b); return b;
     });
     function show(i) {

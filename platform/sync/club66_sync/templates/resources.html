@@ -3,7 +3,7 @@
 {% block body %}
 <span class="label">Staff · crew</span>
 <h1>Crew</h1>
-<p>The tools behind the old crew page, now behind staff sign-in. Each service still uses its own login and sharing settings.</p>
+<p>The station's working tools and documents in one place. Each opens in its own service with its own sign-in and sharing.</p>
 <div class="choices" style="margin-top:20px">
 {% for label, url in resources %}<a class="choice" href="{{ url }}" target="_blank" rel="noopener noreferrer"><span>{{ label }}</span><span class="small" style="margin-left:auto">{{ url.split('/')[2] }}</span></a>
 {% else %}<p class="small">No crew links yet. Engineering adds them in the portal's settings.</p>{% endfor %}
