@@ -51,7 +51,19 @@
         if (b && !(b.nextElementSibling && b.nextElementSibling.classList.contains('dirty-note'))) { var n = document.createElement('span'); n.className = 'dirty-note'; n.textContent = 'Unsaved'; b.after(n); }
       };
       f.addEventListener('input', mark); f.addEventListener('change', mark);
-      f.addEventListener('submit', function () { dirty.clear(); });
+      // Submitting one form leaves the page: with another form's changes unsaved, it stops and says so (round-11
+      // re-score: "Approve revision" or "Add flyer" dropped typed edits without a word).
+      f.addEventListener('submit', function (e) {
+        var others = Array.from(dirty).filter(function (g) { return g !== f; });
+        if (others.length) {
+          e.preventDefault();
+          bar.hidden = false; what.textContent = 'Unsaved: ' + others.map(nameOf).join(', ');
+          btn.hidden = !others.filter(plain).length;
+          say.textContent = 'Save or undo the changes to ' + others.map(nameOf).join(', ') + ' first: this would leave them unsaved.';
+          say.classList.add('bad'); return;
+        }
+        dirty.delete(f);
+      });
     });
     async function saveAll() {
       var forms = [].slice.call(document.querySelectorAll('form[data-save]')).filter(function (f) { return dirty.has(f); });

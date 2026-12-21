@@ -79,7 +79,7 @@
   {% set _ = rows.append((q.files, plural(q.files, 'file to check', 'files to check'), '/staff?event=' ~ ev.slug ~ '&view=files', 'files')) %}
 {% endif %}
 {% if 'director' in roles %}
-  {% set _ = rows.append((q.graphics_pending, plural(q.graphics_pending, 'graphics revision to approve', 'graphics revisions to approve'), '/staff/events/' ~ ev.slug if ev else '/staff', 'graphics')) %}
+  {% set _ = rows.append((q.graphics_pending, plural(q.graphics_pending, 'graphics revision to approve', 'graphics revisions to approve'), '/staff/events/' ~ ev.slug ~ '/graphics' if ev else '/staff', 'graphics')) %}
   {% set _ = rows.append((q.campaigns_pending, plural(q.campaigns_pending, 'partner campaign to approve', 'partner campaigns to approve'), '/staff/partners', 'partner campaigns')) %}
 {% endif %}
 {% if 'broadcast' in roles and ev %}

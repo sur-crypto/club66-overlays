@@ -3533,3 +3533,46 @@ def test_round_11_rescore_states_said_as_they_are(lenv):
     rows(pg, "UPDATE staff_task SET due_at = now() - interval '1 day', status = 'todo' WHERE id = (SELECT id FROM staff_task LIMIT 1) RETURNING 1")
     assert '<span class="ts-st warn" data-late=1>Late · ' in s.get("/staff/tasks").text
     assert source_label("visual:player") == "Visual loops"
+
+
+def test_round_11_third_review_live_truth_and_records(lenv):
+    """Round-11 third review: stale on-air on most staff pages; a dead input on air read "On air"; a name guessed from the
+    open window shown as confirmed; History's bare "edited" on taking back a held edit; continuity changes not in the
+    event's history; /join by a date key; Today's graphics item on the wrong tab."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    evid = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]["id"]
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '2 days',now() + interval '2 days 1 hour','live/artist-a',%s,'t') RETURNING 1", evid, rid)
+    assert TestClient(client.app).get("/staff/on-air").status_code == 403                       # staff only
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    telemetry(client, {"connected": {"live/artist-a": h}, "inputs": {"live/artist-a": {}},
+                       "on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
+    part = s.get("/staff/on-air?here=today").text
+    assert 'id="part-light"' in part and "airlight" in part and 'data-here="today"' in part
+    assert "No picture or sound from Kerri Chandler" in part                                     # a dead input says so
+    assert "named by their open window" not in part                                              # confirmed by stream code
+    st = s.get("/staff/show/state.json?event=2026-12-18").json()["artists"][rid]
+    assert st["text"] == "On air · no picture or sound"
+    assert 'id="airlight-slot"' in s.get("/staff/today").text and "/staff/on-air?here=" in s.get("/staff/today").text
+    # /join by the public link as well as the key; Studio shows the public one.
+    pub = rows(pg, "SELECT public_slug FROM event WHERE slug='2026-12-18'")[0]["public_slug"]
+    assert client.get(f"/join/{pub}").status_code == 200 and f"/join/{pub}" in s.get("/staff/events/2026-12-18/signup").text
+    # History: taking back a held edit is named; continuity changes are in the event's history.
+    rows(pg, "UPDATE event SET publish_state='published', approved_at=now() WHERE slug='2026-12-18' RETURNING 1")
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    base = dict(csrf=csrf(s, "/staff/events/2026-12-18"), action="save", public_slug=ev["public_slug"], series=ev["series"] or "",
+                starts=ev["starts_at"].astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M"))
+    s.post("/staff/events/2026-12-18", data={**base, "title": "HELD"}, follow_redirects=False)
+    s.post("/staff/events/2026-12-18", data={**base, "title": ev["title"]}, follow_redirects=False)
+    hist = rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"]
+    assert hist[-1]["what"] == "edited: back to the published version, nothing held" and hist[-1]["changed"]["title"] == ["HELD", ev["title"]]
+    s.post("/staff/events/2026-12-18/continuity", data={"csrf": csrf(s, "/staff/events/2026-12-18/continuity"), "action": "notes",
+                                                        "expected_revision": "0", "station_notes": "Loop B at the break"})
+    assert rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"][-1]["what"] == "continuity plan revision 1: notes saved"
+    rows(pg, "INSERT INTO graphics_package (name) VALUES ('P') RETURNING 1")
+    pid = rows(pg, "SELECT id FROM graphics_package")[0]["id"]
+    rows(pg, "INSERT INTO graphics_revision (package_id, revision, spec, created_by) VALUES (%s,1,'{}','x') RETURNING 1", pid)
+    assert 'href="/staff/events/2026-12-18/graphics"' in s.get("/staff/today").text

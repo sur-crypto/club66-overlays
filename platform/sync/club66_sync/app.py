@@ -508,7 +508,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             return False
 
     def event_by_slug(c, slug: str):
-        return c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
+        """By its key, or by its public link (round-11 re-score: the key is the date the show was made for, so a moved
+        show's /join/2026-12-18 read as the wrong date; the public link reads as the show)."""
+        return c.execute("SELECT * FROM event WHERE slug = %s OR public_slug = %s ORDER BY (slug = %s) DESC LIMIT 1",
+                         (slug, slug, slug)).fetchone()
 
     def open_for_signup(ev) -> bool:
         now = datetime.now(timezone.utc)

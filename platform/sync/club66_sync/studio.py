@@ -10,6 +10,7 @@ receives the current event's approved package with its telemetry and caches it.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -183,7 +184,8 @@ def add_studio_routes(app, h) -> None:
         if on_air and on_air.get("id"):
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
-        return h.render(request, "studio.html", tab=tab, ev=ev, fv=fv, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+        poster_v = hashlib.sha1(f"{poster_lineup}|{ev['title']}|{ev['starts_at']}".encode()).hexdigest()[:10]
+        return h.render(request, "studio.html", tab=tab, ev=ev, fv=fv, poster_v=poster_v, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
                         prog_end=prog_end, fillvals=fill_values(ev),
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
@@ -293,6 +295,10 @@ def add_studio_routes(app, h) -> None:
                           "ON CONFLICT(event_id) DO UPDATE SET revision=event_continuity.revision+1,station_notes=coalesce(%s,event_continuity.station_notes),"
                           "updated_by=EXCLUDED.updated_by,updated_at=now()",(ev["id"],notes,v["email"],notes))
                 c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",(v["email"],f"event:{ev['id']}",f"manual continuity plan revision {rev+1}: {action}"))
+                c.execute("UPDATE event SET history = history || %s::jsonb WHERE id = %s",          # the event's own history too
+                          (json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": v["email"],
+                                        "what": f"continuity plan revision {rev+1}: " + {"notes": "notes saved", "add": "standby added",
+                                                "replace": "standby replaced", "remove": "standby removed"}[action]}]), ev["id"]))
         except (ValueError,psycopg.errors.UniqueViolation) as exc:
             return continuity_back(slug,str(exc) if isinstance(exc,ValueError) else "That recording or priority is already assigned.")
         return continuity_back(slug,"Planning revision saved. Manual take only; verify actual source and rights in Master Control.")
@@ -355,6 +361,19 @@ def add_studio_routes(app, h) -> None:
                 if (ev["description"] or "") != description.strip()[:2000]:
                     diff["description"] = "changed"
                 if ev["publish_state"] == "published":
+                    # Against what the editor saw (published values with any held edits), so the history says what this
+                    # save changed, including taking a held edit back (round-11 re-score: a bare "edited").
+                    seen = dict(ev)
+                    for k, val in (ev.get("pending") or {}).items():
+                        seen[k] = datetime.fromisoformat(val) if k in ("starts_at", "ends_at") and val else val
+                    diff = {k: [a, b] for k, a, b in (
+                        ("title", seen["title"], title.strip()), ("subtitle", seen["subtitle"] or "", subtitle.strip()[:120]),
+                        ("series", seen["series"] or "", series.strip()[:80]), ("edition", seen["edition"], new_ed),
+                        ("public link", seen["public_slug"], ps), ("starts", when(seen["starts_at"]), when(s)), ("ends", when(seen["ends_at"]), when(e)),
+                        ("graphics", f"r{ev['graphics_revision']}" if ev["graphics_package_id"] else "CLUB66 default",
+                         f"r{pkg_rev}" if pkg_id else "CLUB66 default")) if a != b}
+                    if (seen["description"] or "") != description.strip()[:2000]:
+                        diff["description"] = "changed"
                     # Held, not public (round-11 reviews; addendum 03): club66.tv keeps the published version until
                     # someone publishes the changes. The graphics choice has its own approval and applies now.
                     new = {"title": title.strip(), "subtitle": subtitle.strip()[:120] or None, "series": series.strip()[:80] or None,
@@ -366,7 +385,9 @@ def add_studio_routes(app, h) -> None:
                               (Jsonb(held) if held else None, pkg_id, pkg_rev, ev["id"]))
                     if held == was and "graphics" not in diff:
                         return back(slug, "Saved: nothing had changed.")
-                    log(c, ev["id"], v["email"], "edited (held until published)" if held else "edited", {"changed": diff}, bump=not held)
+                    what = ("edited (held until published)" if held else
+                            "edited: back to the published version, nothing held" if was else "edited")
+                    log(c, ev["id"], v["email"], what, {"changed": diff} if diff else None, bump=not held)
                     return back(slug, "Saved, not public yet: “Publish changes” puts them on club66.tv." if held else "Saved.")
                 # A published event edited stays published only for details; its time or link moving needs re-approval.
                 state = ev["publish_state"]

@@ -19,7 +19,7 @@
   .frame { aspect-ratio:16/9; background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px); border:1px solid var(--line); position:relative; container-type:inline-size; overflow:hidden; }
   .ac { position:absolute; left:4.2cqw; bottom:3.8cqw; background:#060606; padding:1.2cqw 2.2cqw 1.2cqw 1.6cqw; display:flex; flex-direction:column; gap:.4cqw; border-left:2px solid var(--accent); max-width:80%; }
   .ac-l { font-size:max(9px, .8cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
-  .ac-n { font-size:max(14px, 2.4cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; }
+  .ac-n { font-size:max(14px, 2.4cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ac-s { font-size:max(9px, .85cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
   .hist { list-style:none; font-size:var(--t-s); color:var(--ink-2); padding:0; } .hist li { padding:6px 0; border-bottom:1px solid var(--line); }
   .revs { margin-top:24px; } .revlist { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
@@ -60,7 +60,7 @@
       <div class="field"><label class="l" for="ends">Ends (Pacific)</label><input id="ends" name="ends" type="datetime-local" step="300" value="{{ fv.ends_at | pt_input if fv.ends_at else '' }}">{% if not fv.ends_at and prog_end %}<div class="hint">Empty: the programme ends {{ prog_end | pt_time }} ({{ prog_end | day_pt }}).</div>{% endif %}</div>
     </div>
     <div class="field"><label class="l" for="public_slug">Public link</label><input id="public_slug" name="public_slug" type="text" maxlength="61" value="{{ fv.public_slug }}">
-      <div class="hint">club66.tv/live/{{ fv.public_slug }}. Changing the time or the link takes the event back to draft.</div></div>
+      <div class="hint">club66.tv/live/{{ fv.public_slug }}. {% if ev.publish_state == 'published' %}Changes here are saved without going public: “Publish changes” puts them on club66.tv.{% else %}Changing the time or the link takes the event back to draft.{% endif %}</div></div>
     <div class="field"><label class="l" for="description">Description <span class="small">(public once published)</span></label><textarea id="description" name="description" maxlength="2000">{{ fv.description or '' }}</textarea></div>
     <div class="field"><label class="l" for="package">Graphics</label>
       <select id="package" name="package"><option value="">CLUB66 default</option>
@@ -96,7 +96,7 @@
 <section aria-labelledby="poster-h">
   <h2 id="poster-h">Lineup poster</h2>
   <div class="card">
-    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/poster.jpg?r={{ range(100000)|random }}" alt="Lineup poster preview" width="1080" height="1350" style="aspect-ratio:1080 / 1350">
+    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/poster.jpg?v={{ poster_v }}" alt="Lineup poster preview" width="1080" height="1350" style="aspect-ratio:1080 / 1350">
     <form method="post" action="/staff/events/{{ ev.slug }}/poster" style="margin-top:12px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label class="l" for="poster-lineup">Lineup <span class="small">(one name per line; a blank line starts the next, smaller size)</span></label>
@@ -180,7 +180,8 @@
     n.style.fontSize = '';
     if (!n.clientWidth) return;
     var size = parseFloat(getComputedStyle(n).fontSize);
-    while (n.scrollWidth > n.clientWidth && size > 4) { size -= 0.5; n.style.fontSize = size + 'px'; }   // as small as the engine's own, scaled (round-11 review: cut at 390)
+    while (n.scrollWidth > n.clientWidth && size > 7) { size -= 0.5; n.style.fontSize = size + 'px'; }   // legible on a phone (round-11 re-score: 4–5 px)
+    n.title = n.textContent;     // what no longer fits here is shown in full on hover; on air it shrinks to fit
   }
   document.querySelectorAll('.frame').forEach(function (f) {
     var n = f.querySelector('.ac-n'); if (!n) return;
@@ -211,9 +212,9 @@
   <h2 id="reg-h">Signup</h2>
   {% set listed = ev.registration_state == 'open' and ev.reply_by > now and ev.starts_at > now %}
   <p class="small">{% if listed %}Listed on <a href="/join" target="_blank" rel="noopener">sync.club66.tv/join<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> and taking signups at
-    <a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">/join/{{ ev.slug }}<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> until {{ ev.reply_by | day_pt }} (Pacific).
+    <a href="/join/{{ ev.public_slug }}" target="_blank" rel="noopener">/join/{{ ev.public_slug }}<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> until {{ ev.reply_by | day_pt }} (Pacific).
   {% elif ev.registration_state == 'open' %}Open, but the deadline or the show has passed, so it is not listed and takes no signups.
-  {% else %}Not listed on /join, and /join/{{ ev.slug }} takes no signups.{% endif %}
+  {% else %}Not listed on /join, and /join/{{ ev.public_slug }} takes no signups.{% endif %}
   {{ nregs }} signed up so far with a confirmed email. The line-up is never shown publicly.</p>
   <form method="post" action="/staff/events/{{ ev.slug }}/registration" data-save="signup">
     <input type="hidden" name="csrf" value="{{ csrf }}">

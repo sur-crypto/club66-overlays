@@ -53,6 +53,7 @@
 {# Cues are read aloud and shown in the tab's title, so an artist busy in OBS sees "Standby" (round-3 review: cues were
    silent). No sound: musicians often capture desktop audio in OBS, and a tone would go out on air. #}
 <p class="vh" id="cue-say" role="alert"></p>
+<p class="notice bad" id="gr-stale" role="status" hidden></p>
 {# On air whether or not anyone sent a cue (round-5 review: only row 6 of the status table said so). #}
 <div id="onair" class="onair"{% if not live.on_air %} hidden{% endif %}><span class="dot" aria-hidden="true"></span><b>On air</b>{% set slot_at = reg.prog_start or reg.slot_starts_at or reg.starts_at %}{% set ahead = now < slot_at %}<span id="onair-note" data-slot="{{ slot_at | iso }}">{{ "You are being broadcast now." if live.window == "show" else ("You are being broadcast now, " ~ ("ahead of" if ahead else "after") ~ " your slot. If you didn't expect this, stop streaming in OBS.") }}</span></div>
 
@@ -166,10 +167,24 @@
   const baseTitle = document.title;
   if (location.hash === '#after') { const d = document.getElementById('after'); if (d) d.open = true; }
   let wasAir = {{ 'true' if live.on_air else 'false' }};
+  // Stale or signed out, said (round-11 re-score: failures were swallowed and "ON AIR" could stay up indefinitely).
+  let lastOk = Date.now(), outNote = '';
+  const staleEl = document.getElementById('gr-stale');
   async function poll() {
-    let s; try { s = await (await fetch(`/me/registrations/${RID}/live/status`, { cache: 'no-store' })).json(); } catch (e) { return; }
+    let s;
+    try {
+      const r = await fetch(`/me/registrations/${RID}/live/status`, { cache: 'no-store' });
+      if (r.redirected && /\/login/.test(new URL(r.url).pathname)) { outNote = 'Signed out: this page has stopped updating. Sign in again to see your status.'; return; }
+      if (!r.ok) return;
+      s = await r.json();
+    } catch (e) { return; }
+    lastOk = Date.now(); outNote = '';
     show(s);
   }
+  setInterval(() => {
+    const msg = outNote || (Date.now() - lastOk > 20000 ? 'This page has not updated for over 20 seconds: what you see may be out of date. Check your connection.' : '');
+    if (staleEl && staleEl.textContent !== msg) { staleEl.textContent = msg; staleEl.hidden = !msg; }
+  }, 2000);
   function show(s) {
     const card = $('grcard'), closedLine = $('gr-closed');
     if (card && closedLine && (s.window || s.connected)) { card.hidden = false; closedLine.hidden = true; }

@@ -198,9 +198,10 @@
   .dtabs, .atabs { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid var(--line-2); margin:14px 0 18px; position:relative; }
   .dtabs::-webkit-scrollbar, .atabs::-webkit-scrollbar { display:none; }
   /* A tab strip wider than the screen fades only at an edge with more beyond it (Event Studio's six tabs on a phone). */
-  .atabs.more-r { -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent); mask-image:linear-gradient(90deg, #000 88%, transparent); }
-  .atabs.more-l:not(.more-r) { -webkit-mask-image:linear-gradient(270deg, #000 88%, transparent); mask-image:linear-gradient(270deg, #000 88%, transparent); }
-  .atabs.more-l.more-r { -webkit-mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  /* Every sideways strip, not only the tabs (round-11 re-score: Signups' links and Visuals' filters clipped with no cue). */
+  :is(.atabs, .evacts, .seg, .queues, .jump).more-r { -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent); mask-image:linear-gradient(90deg, #000 88%, transparent); }
+  :is(.atabs, .evacts, .seg, .queues, .jump).more-l:not(.more-r) { -webkit-mask-image:linear-gradient(270deg, #000 88%, transparent); mask-image:linear-gradient(270deg, #000 88%, transparent); }
+  :is(.atabs, .evacts, .seg, .queues, .jump).more-l.more-r { -webkit-mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
   .dtabs button, .atabs a { flex:none; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; background:none; border:0;
                              border-bottom:2px solid transparent; margin-bottom:-1px; color:var(--text-dim); font:inherit; font-size:14px; cursor:pointer;
                              text-decoration:none; white-space:nowrap; }
@@ -284,6 +285,7 @@
   .dot { width:6px; height:6px; }
   .notice { border-left:1px solid var(--text-main); font-size:13px; }
   .notice.bad { border-left-color:var(--amber); }   /* "Not saved: …" and refusals: the warning edge */
+  #airlight-slot { display:contents; }   /* the header light's refresh slot is not a box of its own */
   footer { font-family:var(--font-mono); font-size:12px; letter-spacing:.5px; color:var(--text-date); }
   footer a { display:inline-block; min-height:24px; padding:4px 0; color:inherit; }   /* 24 px targets (WCAG 2.5.8) */
   .errsum { border:1px solid var(--red); background:transparent; }
@@ -457,9 +459,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <nav>
       {% if viewer %}
         {% set home = '/staff/today' if viewer.kind == 'staff' else '/me' %}
-        {% if viewer.kind == 'staff' and path and path.startswith('/staff') %}{% set oab = on_air_now() %}{% if oab.state == 'air' and oab.who %}{% set offb = oab.who | rejectattr('in_slot') | list %}
-        {# On air on every staff page, in the header (round-9 review: in the menu it hid pages). Amber outside the running order; the page banner says why. #}
-        <a class="airlight{{ ' off' if offb }}" href="/staff/show{{ ('?event=' ~ oab.who[0].slug) if oab.who[0].slug }}"{% if offb %} title="Outside the running order"{% endif %}><span class="dot" aria-hidden="true"></span><span class="t">On air<span class="nm">: {{ oab.who | map(attribute='stage_name') | join(', ') }}</span>{% if offb %}<span class="vh"> (outside the running order)</span>{% endif %}</span></a>{% endif %}{% endif %}
+        {% if viewer.kind == 'staff' and path and path.startswith('/staff') %}<span id="airlight-slot">{% include "_airlight.html" %}</span>{% endif %}
         <a class="label" href="{{ home }}"{% if path == home and viewer.kind != 'staff' %} aria-current="page"{% endif %}>{{ 'Staff' if viewer.kind == 'staff' else 'Your page' }}</a>
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="label signout" type="submit">Sign out</button></form>
       {% elif path != '/login' %}
@@ -570,6 +570,25 @@ document.addEventListener('DOMContentLoaded', function () {
     d.querySelectorAll('a[href^="#"]').forEach(function (a) { a.addEventListener('click', function () {
       var id = a.getAttribute('href').slice(1); tabs.forEach(function (t, i) { t[1].forEach(function (el) { if (el.id === id) show(i); }); }); }); });
   });
+  // On air, kept current on every staff page that does not refresh itself (round-11 re-score: the header light and the
+  // On air element were drawn once). Show night and the Emergency page have their own, faster refresh.
+  (function () {
+    var slot = document.getElementById('airlight-slot');
+    if (!slot || document.getElementById('live-part') || /^\/staff\/emergency/.test(location.pathname)) return;
+    async function upd() {
+      if (document.hidden) return;
+      var panel = document.querySelector('.oair[data-here]');
+      try {
+        var r = await fetch('/staff/on-air?here=' + encodeURIComponent(panel ? panel.getAttribute('data-here') : ''), { cache: 'no-store' });
+        if (!r.ok || r.redirected) return;
+        var t = document.createElement('template'); t.innerHTML = await r.text();
+        var L = t.content.getElementById('part-light'), P = t.content.querySelector('#part-panel .oair');
+        if (L && slot.innerHTML.trim() !== L.innerHTML.trim()) slot.innerHTML = L.innerHTML;
+        if (panel && P && panel.outerHTML !== P.outerHTML) panel.replaceWith(P);
+      } catch (e) {}
+    }
+    setInterval(upd, 15000);
+  })();
   // A sideways strip opens with its chosen item in view (re-score 4: on a phone the active filter sat off-screen).
   document.querySelectorAll('.queues, .evacts, .seg, .jump, .atabs').forEach(function (strip) {
     var on = strip.querySelector('.on, [aria-current], [aria-pressed="true"]');

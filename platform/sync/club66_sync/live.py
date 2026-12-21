@@ -556,17 +556,29 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                 code = (t.get("connected") or {}).get(sid)
                 pick = next((r for r in mine if code and h.link_token and
                              hashlib.sha256(code_for(r).encode()).hexdigest() == code), None)
+                guessed = not pick
                 if not pick:
                     open_now = [r for r in mine if any(w[0] <= now < w[1] for w in windows(r, now))]
                     pick = open_now[0] if len(open_now) == 1 else None
                 if pick:
                     who.append({"id": pick["id"], "stage_name": pick["stage_name"], "ingest_input": sid, "slug": pick["slug"],
                                 "label": source_label(sid),
-                                "in_slot": bool(pick["prog_start"] and pick["prog_start"] <= now < pick["prog_end"])})
+                                "in_slot": bool(pick["prog_start"] and pick["prog_start"] <= now < pick["prog_end"]),
+                                # round-11 re-score: a dead input on air read "On air"; a name from the open window
+                                # alone was shown as if the engine had confirmed it
+                                "quiet": not any(received((t.get("inputs") or {}).get(sid, {}))), "guessed": guessed})
         name = {w["ingest_input"]: f"{w['stage_name']} ({w['label']})" for w in who}
         return {"state": "safe" if safe else "air", "who": who,
                 "picture": name.get(video) or source_label(video), "sound": name.get(audio) or source_label(audio)}
     app.state.on_air_now = on_air_now
+
+    @app.get("/staff/on-air")
+    def on_air_part(request: Request, here: str = ""):
+        """The header's on-air light and the On air element, server-rendered, for every staff page to refresh (round-11
+        re-score: outside Show night both were drawn once and went stale)."""
+        if not h.staff_viewer(request):
+            return JSONResponse({"error": "sign in"}, 403)
+        return h.render(request, "_on_air_part.html", here=here[:20])
 
     # ---------------------------------------------------------------- show night (re-score 4, 20 Dec)
     # One screen for the evening: both lanes in order, what is on now and next, each live artist's connection, test,
@@ -633,7 +645,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         if not ls.get("engine"):
             text, cls = "Engine not reporting", ""
         elif ls.get("on_air"):
-            text, cls = "On air", "air"
+            text, cls = ("On air", "air") if ls.get("receiving") else ("On air · no picture or sound", "air warn")
         elif ls.get("receiving"):
             text, cls = "Connected · receiving", "ok"
         elif ls.get("connected"):

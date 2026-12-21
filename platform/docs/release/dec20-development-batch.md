@@ -54,6 +54,7 @@ fix; all clean.
 | Round 10 review | 79.5 | 70 |
 | Round 11 review (after amendment 01: Studio in tabs, live first on phones) | 74.5 | 65.5 |
 | Round 11 re-score (after the review's fixes) | 76 | 66 |
+| Round 11 third review (after the re-score's fixes) | 75.5 | 64 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -542,3 +543,24 @@ with an 80-character title, inside the 844 px screen).
 
 1. **Edits to a published event are held until published** (D-020) and the database change `027_event_pending.sql`,
    with its rollback, runs with the deployment.
+
+### Round 11 third review (new reviewer): artist 75.5, staff 64
+
+It tested what no check covered (an expired session, stale data, a dead input on air, form submits other than the header
+buttons). Each finding was checked in the code and confirmed; fixed:
+
+| Found | Fixed |
+|---|---|
+| Show night signed out still said "Updated just now"; a cue to the login page showed "Saved" | Detected: "Signed out: this page has stopped updating"; a cue says "Not sent: you were signed out"; a sent cue says "Sent" |
+| On air drawn once on every staff page but Show night and Emergency | The header light and the On air element refresh every 15 s from one server-rendered piece (`/staff/on-air`) |
+| A dead input on air read "On air" | "On air · no picture or sound" on Show night; "No picture or sound from …" in the On air element |
+| Staleness grey, 13 px, far down, not announced; the green room swallowed failures | A notice at the top of Show night and the green room, announced once, when not updated for 20 s or signed out |
+| Any form submit in Event Studio dropped other forms' unsaved edits | A submit with another form unsaved stops and says what to save first |
+| The Details hint said a time change goes back to draft on a published event | Says the change is held until "Publish changes" |
+| History: a bare "edited" on taking back a held edit; continuity changes missing | Changes against what the editor saw; "back to the published version, nothing held"; continuity plan changes in the event's history |
+| /join/2026-12-18 for a 25 Dec show (the key is the date the show was made for) | /join takes the public link too, and staff pages show that |
+| Strips clipped at 390 with no cue | Every sideways strip fades where more is hidden |
+| Today's graphics item opened Details | Opens Graphics |
+| Polish | The named monospace font is loaded; the preview keeps names legible on a phone (7 px floor, full name on hover); the poster preview caches; leaving mid-upload asks; the artist's checklist rows show they open; the on-air name guessed from an open window is labelled |
+
+Not changed: the show key itself (stable links and the archive command use it).

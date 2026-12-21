@@ -1,0 +1,3 @@
+{# What /staff/on-air sends: the header light and the On air element, for staff pages to swap in (round-11 re-score). #}
+<div id="part-light">{% include "_airlight.html" %}</div>
+<div id="part-panel">{% set oan = on_air_now() %}{% include "_on_air.html" %}</div>

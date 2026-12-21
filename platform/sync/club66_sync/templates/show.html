@@ -111,6 +111,7 @@
   {% if not showing %}<a href="/staff/resources#master-control">How to open Master Control</a>{% endif %}
   {% if showing and evs and evs | length > 1 %}<details class="small pickfold"><summary>Change show</summary>{% include "_show_picker.html" %}</details>{% endif %}</div>
 {% if not showing %}{% include "_show_picker.html" %}{% endif %}
+<p class="notice bad" id="sn-stale" role="status" hidden></p>
 <div id="live-part">{% include "_show_live.html" %}</div>
 <p class="small sn-upd" id="sn-upd" aria-live="off"></p>
 <p class="vh" id="sn-say" role="status" aria-live="polite"></p>
@@ -126,7 +127,7 @@
   // readers; a change of who is next is announced, nothing else.
   (function () {
     var ev = {{ ev.slug | tojson }}, part = document.getElementById('live-part'), upd = document.getElementById('sn-upd'),
-        say = document.getElementById('sn-say'), last = Date.now(), hoverK = null, sending = {}, msgs = {}, prev = {}, nextSaid = null;
+        say = document.getElementById('sn-say'), last = Date.now(), signedOut = false, staleEl = document.getElementById('sn-stale'), hoverK = null, sending = {}, msgs = {}, prev = {}, nextSaid = null;
     var keyed = function (root) { var m = {}; root.querySelectorAll('[data-k]').forEach(function (n) { m[n.getAttribute('data-k')] = n; }); return m; };
     var outer = function (n) { var c = n.cloneNode(true); c.querySelectorAll('[data-k]').forEach(function (k) { k.replaceWith(document.createComment(k.getAttribute('data-k'))); }); return c.outerHTML; };
     var nextNames = function (root) { return Array.prototype.map.call(root.querySelectorAll('[data-next]'), function (n) { return n.textContent.replace(/\s*\(.*\)\s*$/, '').trim(); }).join(' · '); };
@@ -163,6 +164,11 @@
       });
       var ago = Math.round((Date.now() - last) / 1000);
       upd.textContent = ago > 20 ? 'Not updated for ' + ago + ' s: check the connection' : 'Updated ' + (ago < 2 ? 'just now' : ago + ' s ago');
+      // Said at the top, in words that do not change every second (round-11 re-score: grey, 13 px, 1,480 px down, not
+      // announced; a signed-out page kept saying "Updated just now").
+      var stale = signedOut ? 'Signed out: this page has stopped updating. Sign in again to see the show live.'
+        : ago > 20 ? 'This page has not updated for over 20 seconds: what you see may be out of date. Check the connection.' : '';
+      if (staleEl.textContent !== stale) staleEl.textContent = stale; staleEl.hidden = !stale;
       showMsgs();
     }
     function apply(fresh, force) {
@@ -199,6 +205,8 @@
       try {
         var r = await fetch('/staff/show?event=' + encodeURIComponent(ev) + '&part=live', { cache: 'no-store' });
         if (!r.ok) return;
+        if (r.redirected && /\/login/.test(new URL(r.url).pathname)) { signedOut = true; tick(); return; }   // not fresh: say so
+        signedOut = false;
         var d = Date.parse(r.headers.get('date') || ''); if (d) skew = d + 500 - Date.now();   // whole seconds: take the middle
         var t = document.createElement('template'); t.innerHTML = await r.text();
         var fresh = document.createElement('div'); fresh.appendChild(t.content);
@@ -221,8 +229,11 @@
       var m;
       try {
         var r = await fetch(f.getAttribute('action'), { method: 'POST', body: fd, cache: 'no-store' });   // not f.action: a button is named action
-        var done = r.ok ? (new URL(r.url).searchParams.get('done') || 'Saved') : '';
-        m = r.ok ? { text: done, bad: /^Not /.test(done) } : { text: 'Not sent: the portal answered ' + r.status + '. Try again.', bad: true };
+        var out = /\/login/.test(new URL(r.url).pathname);
+        var done = r.ok && !out ? (new URL(r.url).searchParams.get('done') || 'Sent') : '';
+        m = out ? { text: 'Not sent: you were signed out. Sign in again, then send it.', bad: true }
+          : r.ok ? { text: done, bad: /^Not /.test(done) } : { text: 'Not sent: the portal did not accept it (' + r.status + '). Try again.', bad: true };
+        if (out) { signedOut = true; tick(); }
       } catch (err) { m = { text: 'Not sent: the portal did not answer. Try again.', bad: true }; }
       m.until = Date.now() + 8000; msgs[k] = m; say.textContent = who + ': ' + m.text;
       delete sending[k];

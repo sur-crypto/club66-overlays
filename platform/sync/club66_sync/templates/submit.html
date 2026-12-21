@@ -150,6 +150,8 @@
     });
   }
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  let busy = 0;
+  window.addEventListener('beforeunload', (e) => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
 
   for (const card of document.querySelectorAll('.up')) {
     const kind = card.dataset.kind, input = card.querySelector('input[type=file]');
@@ -209,7 +211,7 @@
         catch (e) { input.value = ''; return showErr(e.message); }
         localStorage.setItem(key, JSON.stringify(sess));
       }
-      let cancelled=false;
+      let cancelled=false; busy++;                    // leaving mid-upload asks first (round-11 re-score)
       const cancel=card.querySelector('.cancel-upload');
       if(cancel){cancel.disabled=false;cancel.onclick=async()=>{
         try{await post(`${PREFIX}/uploads/${sess.id}/cancel`);cancelled=true;localStorage.removeItem(key);pstat.textContent='Cancelled';cancel.disabled=true;}
@@ -248,6 +250,7 @@
         showErr(e.message + '. Choose the same file again to carry on from where it stopped.');
         pstat.textContent = '';
       } finally {
+        busy = Math.max(0, busy - 1);
         if(cancel)cancel.disabled=true;
         card.querySelector('.pick').hidden = false; input.value = '';
       }
