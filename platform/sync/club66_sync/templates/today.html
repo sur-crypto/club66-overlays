@@ -6,10 +6,9 @@
   .next { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; margin:0 0 4px; color:var(--ink-2); }
   .next strong { font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); }
   .show { border:1px solid var(--line-2); background:var(--panel); padding:18px 20px 0; margin-top:36px; }
-  .ready { margin:-1px -20px 0; border-top:1px solid var(--line); }   /* -1px: sits on the milestones' last line */
-  .ready summary { padding:14px 20px; min-height:48px; cursor:pointer; color:var(--ink-2); line-height:1.5; }
-  .ready summary .label { margin-right:10px; } .ready .open { color:var(--amber); } .ready .done { color:var(--green); }
-  .ready[open] summary { border-bottom:1px solid var(--line); } .ready > p, .ready > dl { padding:0 20px; } .ready > dl { padding-bottom:14px; }
+  .gng { margin:0 -20px; padding:14px 20px; color:var(--ink-2); line-height:1.7; } .gng .label { margin-right:10px; } .gng .open { color:var(--amber); }
+  .gng a { display:inline-block; min-height:24px; }
+  .ms .ev { color:var(--ink-3); line-height:1.35; } .ms .ev.ok { color:var(--ink-2); } .ms .late .ev { color:var(--amber); }
   .show h2 { margin:0 0 4px; }
   .ms { list-style:none; margin:12px -20px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); border-top:1px solid var(--line); }
   .ms li { border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
@@ -31,7 +30,7 @@
     .ms { grid-template-columns:1fr; }
     .ms li { border-right:0; }
     .ms a { display:grid; grid-template-columns:3.6em minmax(0, 1fr) auto; align-items:baseline; gap:2px 10px; min-height:44px; padding:10px 14px; }
-    .ms .who { display:none; } .ms .ms-st { text-align:right; }
+    .ms .who { display:none; } .ms .ms-st { text-align:right; } .ms .ev { grid-column:2 / -1; }
     .ms li.m-done { display:none; }   /* done milestones fold away on a phone; the heading counts them */
   }
   @media (max-width:900px) { .cols { grid-template-columns:1fr; } }
@@ -57,23 +56,14 @@
 {% set ago = days_between(ev.starts_at, now) %}
 {% set aired = (now - ev.starts_at).total_seconds() > 43200 %}
 {% set late_ms = milestones | rejectattr('status', 'equalto', 'done') | selectattr('due_at', 'lt', now) | list %}
-{% if readiness %}
-  {% set open_items = [] %}
-  {% for key, label in [('publish','public event'),('lineup','lineup'),('graphics','graphics'),('files','recorded sets'),('tests','live checks')] if not readiness.checks[key] %}{% set _ = open_items.append(label) %}{% endfor %}
-  {% if not readiness.policy_revision %}{% set _ = open_items.append('continuity') %}{% endif %}
-  {% if readiness.standby_current < readiness.standby_total or not readiness.standby_total %}{% set _ = open_items.append('standby') %}{% endif %}
-  {% if not readiness.rehearsal_done %}{% set _ = open_items.append('rehearsal') %}{% endif %}
-{% endif %}
-{# The show in one line, then the state of the show in one line: late milestones and readiness, both linking to the
-   detail below. Two reviews asked for opposite things (readiness smaller; readiness first): this keeps the summary on
-   the first screen and the detail out of the way (re-score 3, 20 Dec). #}
+{# The show in one line, then its state in one line. Readiness is the milestone timeline alone (Director, 20 Dec, after
+   the round-3 review: Today showed readiness four ways); the automatic checks are its evidence. #}
 <p class="next"><span class="label">Next show</span> <strong>{{ ev.title }}</strong>
   <span>{{ ev.starts_at | pt }} · {{ ('aired ' ~ ('today' if ago < 1 else ('yesterday' if ago == 1 else ago ~ ' days ago')) ~ ' · next: archive, publishing and the edition report') if aired else ('today' if days <= 0 else ('tomorrow' if days == 1 else 'in ' ~ days ~ ' days')) }}
   · {{ {'draft': 'not published yet', 'approved': 'approved, not published', 'published': 'published on club66.tv', 'withdrawn': 'withdrawn'}[ev.publish_state] }}
   · <a href="/staff/events/{{ ev.slug }}">Event Studio</a>{% if not aired and days <= 1 %} · <a href="/staff/show?event={{ ev.slug }}">Show night</a>{% endif %}</span></p>
 <p class="state">
   {% if late_ms %}<span><a class="late" href="#tl-h">{{ late_ms | length }} {{ plural(late_ms | length, 'milestone', 'milestones') }} late</a>: {{ late_ms | map(attribute='title') | join(', ') }}.</span>{% else %}<span class="ok">No milestone late.</span>{% endif %}
-  {% if readiness %}<a href="#ready-detail" class="{{ 'late' if open_items else 'ok' }}">Readiness: {{ (open_items | length ~ ' of 8 planning checks open') if open_items else 'all 8 planning checks met' }}</a>{% endif %}
 </p>
 {% endif %}
 
@@ -136,25 +126,24 @@
         <span class="tm">{{ 'T−' ~ m.t_minus if m.t_minus > 0 else ('Show' if m.t_minus == 0 else 'T+' ~ (-m.t_minus)) }}</span>
         <span class="mt">{{ m.title }}</span>
         <span class="ms-st">{{ '✓ Done' if m.status == 'done' else ('Late · ' if late else '') ~ (statuses[m.status] if m.status != 'done' else '') }}</span>
+        {% set why = readiness.checks.get(m.milestone) if readiness else none %}
+        {% set missing = {'publish': 'not on club66.tv yet', 'graphics': 'graphics revision not approved',
+                          'lineup': (q.review ~ ' to review') if q.review else 'nobody confirmed yet',
+                          'files': (q.files ~ ' ' ~ plural(q.files, 'file', 'files') ~ ' to check') if q.files else 'recorded sets not all approved',
+                          'tests': (q.no_soundcheck ~ ' not passed yet') if q.no_soundcheck else 'live inputs not all set'} %}
+        {% if why %}<span class="ev ok small">{{ 'Checked: ' if m.updated_by == 'system' else '' }}{{ why }}</span>
+        {% elif m.milestone in missing and m.status != 'done' %}<span class="ev small">{{ missing[m.milestone] }}</span>{% endif %}
         <span class="who small">{{ m.owner_email.split('@')[0] if m.owner_email else 'No owner' }}</span>
       </a>
     </li>
     {% endfor %}
   </ol>
   {% if readiness %}
-  <details class="ready">
-    <summary><span class="label">Transmission readiness</span> {{ ('open: ' ~ open_items | join(', ')) if open_items else 'all met' }}</summary>
-    <p class="small" id="ready-detail">Planning checks only — actual staged files, destination rights, engine acknowledgments and live rehearsal must be verified separately. This is not a go/no-go clearance.</p>
-    <dl class="kv">
-    {% for key,label in [('publish','Public event'),('lineup','Lineup'),('graphics','Graphics'),('files','Recorded sets'),('tests','Live checks')] %}
-      <dt>{{ label }}</dt><dd>{{ readiness.checks[key] or 'Needs attention' }}</dd>
-    {% endfor %}
-    <dt>Programme</dt><dd>{{ readiness.planned }} planned music slots · <a href="/staff/programme?event={{ ev.slug }}">Review</a></dd>
-    <dt>Continuity</dt><dd>{{ ('Manual plan rev ' ~ readiness.policy_revision) if readiness.policy_revision else 'Not configured' }} · <a href="/staff/events/{{ ev.slug }}/continuity">Review</a></dd>
-    <dt>Standby</dt><dd>{{ readiness.standby_current }}/{{ readiness.standby_total }} with current upload approval · engine identity/readiness unverified</dd>
-    <dt>Rehearsal milestone</dt><dd>{{ 'Marked done in tracker; verify evidence' if readiness.rehearsal_done else 'Outstanding' }}</dd>
-    </dl>
-  </details>
+  <p class="gng small"><span class="label">Before go / no-go</span>
+    continuity plan {{ ('rev ' ~ readiness.policy_revision) if readiness.policy_revision else '<span class="open">not set</span>' | safe }} (<a href="/staff/events/{{ ev.slug }}/continuity">review</a>)
+    · standby files <span class="{{ 'open' if readiness.standby_current < readiness.standby_total or not readiness.standby_total }}">{{ readiness.standby_current }} of {{ readiness.standby_total }} approved</span>
+    · {{ readiness.planned }} music {{ plural(readiness.planned, 'slot', 'slots') }} planned (<a href="/staff/programme?event={{ ev.slug }}">Programme</a>).
+    Automatic checks mark milestones done as evidence; the rehearsal and go / no-go decide.</p>
   {% endif %}
 </section>
 {% endif %}

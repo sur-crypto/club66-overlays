@@ -2203,7 +2203,10 @@ def test_today_readiness_does_not_treat_artwork_as_recording_or_missing_live_inp
     rows(pg,"UPDATE event_registration SET status='confirmed',slot_starts_at=now()+interval '2 days' WHERE id=%s RETURNING id",rid)
     page=s.get("/staff/today")
     assert page.status_code==200
-    assert "Transmission readiness" in page.text and "Not configured" in page.text
+    # One readiness view (Director, 20 Dec): the timeline with the checks' evidence, and one go / no-go line.
+    assert "Transmission readiness" not in page.text and "planning checks" not in page.text
+    assert "Before go / no-go" in page.text and 'continuity plan <span class="open">not set</span>' in page.text
+    assert "live inputs not all set" in page.text                                   # a live artist with no input
     assert rows(pg,"SELECT status FROM staff_task WHERE milestone='tests'")[0]["status"]!="done"
 
 
@@ -2393,8 +2396,11 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     before, visual = snap(), rows(pg, "SELECT * FROM programme_slot WHERE lane = 'visual'")
     a_slot = next(x for x in before if x["registration_id"] and str(x["registration_id"]) == a)
 
+    # One editor, on Programme (Director, 20 Dec); Signups shows the order and the way there.
+    signups = s.get("/staff?event=2026-12-18").text
+    assert 'draggable="true"' not in signups and "Change it on Programme" in signups
     # The panel lists the show's artists as draggable rows with Up/Down; an unscheduled signup to review starts unticked.
-    page = s.get("/staff?event=2026-12-18").text
+    page = s.get("/staff/programme?event=2026-12-18").text
     assert 'id="running-order"' in page and page.count('draggable="true"') == 3 and "Move Honey Dijon up" in page
     assert f'name="include" value="{a}" checked' in page and f'name="include" value="{c3}">' in page
     assert f'value="{pt(show)}"' in page and "file:guest" in page

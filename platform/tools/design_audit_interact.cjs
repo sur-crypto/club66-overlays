@@ -68,7 +68,10 @@ const [P, staff, out] = process.argv.slice(2);
   await page.goto(P + '/staff/today', { waitUntil: 'load' });              // the show's milestones are made here
   await page.goto(P + '/staff/tasks', { waitUntil: 'load' });
   await page.evaluate(() => { window.__noReload = 1; });
-  const st = page.locator('form.auto select[name="status"]').first();
+  const firstRow = page.locator('table.tt tbody tr').first();
+  check('Tracker: rows read as text until Edit', !(await firstRow.locator('select[name="status"]').isVisible()));
+  await firstRow.locator('.tedit').click();                                 // Edit opens owner, date and status
+  const st = firstRow.locator('select[name="status"]');
   const was = await st.inputValue(), to = was === 'doing' ? 'todo' : 'doing';
   await st.focus();
   await st.selectOption(to);
@@ -77,8 +80,11 @@ const [P, staff, out] = process.argv.slice(2);
                                           focus: document.activeElement && document.activeElement.name }));
   check('Tracker: a status change saves in place', !tr.reload && /Saved/.test(tr.note), tr.note);
   check('Tracker: focus stays on the field', tr.focus === 'status', tr.focus);
+  await firstRow.locator('.tedit').click();                                 // Done: the row reads its new status
+  check('Tracker: the row shows the new status', (await firstRow.locator('td:last-child .ro').textContent()).trim() === (to === 'doing' ? 'Doing' : 'To do'));
   await page.reload({ waitUntil: 'load' });
   check('Tracker: the change is kept', (await page.locator('form.auto select[name="status"]').first().inputValue()) === to);
+  await page.locator('table.tt tbody tr').first().locator('.tedit').click();
   await page.locator('form.auto select[name="status"]').first().selectOption(was);   // leave it as it was
   await page.waitForFunction(() => /Saved/.test((document.querySelector('form.auto .saved-note') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
   check('no console errors', errors.length === 0, errors.join(' | '));

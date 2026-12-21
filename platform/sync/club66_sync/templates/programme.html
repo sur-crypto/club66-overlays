@@ -29,6 +29,7 @@
   .sf label input, .sf label select { font-size:14px; letter-spacing:0; text-transform:none; }
   .sf .row, .sf p { grid-column:1 / -1; } .sf .row { display:flex; gap:8px; }
   .gone { color:var(--amber); font-style:normal; }
+{% include "_running_order_css.html" %}
 </style>
 {% endblock %}
 {% block body %}
@@ -101,7 +102,8 @@
   {% if timeline and timeline[lane] %}
   <p class="small">Engine: {{ 'carrying ' ~ (timeline[lane].current.name or (timeline[lane].current.source | source_label)) if timeline[lane].current else 'nothing scheduled now' }}{% if timeline[lane].held %} · <b style="color:var(--amber)">held: {{ timeline[lane].held }}</b>{% endif %}</p>
   {% endif %}
-  {% if slots | selectattr('lane','equalto',lane) | list %}
+  {% if lane == 'music' and ro %}{% include "_running_order.html" %}
+  {% elif slots | selectattr('lane','equalto',lane) | list %}
   <details class="card">
     <summary>Edit running order</summary>
     <form method="post" action="/staff/programme/running-order" class="sf">

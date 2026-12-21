@@ -649,10 +649,12 @@ def add_programme_routes(app, h) -> None:
                               "WHERE s.event_id = %s AND s.status = 'planned' ORDER BY s.starts_at", (ev["id"],)).fetchall() if ev else []
             people = c.execute("SELECT id, stage_name, format, visuals, ingest_input FROM event_registration WHERE event_id = %s "
                                "AND status IN ('confirmed', 'registered') ORDER BY stage_name", (ev["id"],)).fetchall() if ev else []
+            v = h.staff_viewer(request)
+            ro = order_panel(c, ev, request.query_params, app.state.staff_nav(v["email"])["roles"]) if ev and hasattr(app.state, "staff_nav") else None
         t = h.telemetry() or {}
         start = min([s["starts_at"] for s in slots] + ([ev["starts_at"]] if ev else []), default=None)
         end = max([s["ends_at"] for s in slots] + ([ev["starts_at"] + timedelta(hours=3)] if ev else []), default=None)
-        return h.render(request, "programme.html", ev=ev, evs=evs, slots=slots, people=people, error=error,
+        return h.render(request, "programme.html", ev=ev, evs=evs, slots=slots, people=people, error=error, ro=ro,
                         contributions=CONTRIBUTIONS,
                         sources=t.get("sources") or {}, collections=t.get("collections") or [], timeline=t.get("timeline"),
                         span=(start, end), now=datetime.now(timezone.utc))
@@ -723,7 +725,7 @@ def add_programme_routes(app, h) -> None:
     def staff_order(request: Request, action: str, csrf: str, event_id: str, reg: list[str], include: list[str],
                     start: str, gap: str, break_after: str, break_minutes: str, cancel_missing: str, why: str,
                     expected: str, notify: str):
-        """Running order from the staff page (music lane only). Preview renders the plan and its key; apply
+        """Running order from Programme's editor (music lane only). Preview renders the plan and its key; apply
         re-plans under lock and saves only if the key still matches, so a stale preview is refused."""
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
@@ -735,7 +737,7 @@ def add_programme_routes(app, h) -> None:
             return JSONResponse({"error": "Choose an event."}, 422)
         problems = []
         if any(not UUID.fullmatch(i) for i in reg + include):
-            problems.append("The order holds an unknown artist. Reload the staff page.")
+            problems.append("The order holds an unknown artist. Reload Programme.")
         chosen = set(include)
         order = [i for i in reg if i in chosen and UUID.fullmatch(i)]
 
@@ -781,7 +783,7 @@ def add_programme_routes(app, h) -> None:
                     regs = [people[i] for i in order if i in people and people[i]["event_id"] == ev["id"]
                             and people[i]["format"] not in VJ_FORMATS]
                     if len(regs) != len(order):
-                        problems.append("An artist in the order is not on this show's music lane. Reload the staff page.")
+                        problems.append("An artist in the order is not on this show's music lane. Reload Programme.")
                     fields = order_fields(ev["id"], [r["id"] for r in regs], s, g, intermission, cancel, why)
                     rev = running_order_revision(ev, slots, "music")
                     key = order_key(rev, regs, fields)
@@ -800,7 +802,7 @@ def add_programme_routes(app, h) -> None:
                                [x["name"] for x in plan["cancelled"] if status_of[x["slot_id"]] == "confirmed"]
                         return h.render(request, "running_order_staff_preview.html", ev=ev, plan=plan, refusals=refusals,
                                         warnings=plan["warnings"], expected=key, event_id=event_id, state=state, told=told, why=why,
-                                        back="/staff?" + urlencode([("event", ev["slug"])] + state) + "#running-order")
+                                        back="/staff/programme?" + urlencode([("event", ev["slug"])] + state) + "#running-order")
                     if refusals:
                         raise ValueError(refusals[0])
                     moved = [r for r in plan["rows"] if r["change"] == "moved"]
@@ -836,11 +838,11 @@ def add_programme_routes(app, h) -> None:
                         sent.append((str(row["id"]), 1, "scheduled", r["status"]))
                     follow_running_order(c, [sid for sid, _, what, _ in sent if what in ("moved", "scheduled")])
                     c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
-                              (v["email"], f"event:{event_id}", f"music running order set on the staff page: {len(new)} new, "
+                              (v["email"], f"event:{event_id}", f"music running order set on Programme: {len(new)} new, "
                                f"{len(moved)} moved, {len(gone)} cancelled · {why}"[:300]))
             except (ValueError, psycopg.errors.ExclusionViolation) as exc:
                 msg = str(exc) if isinstance(exc, ValueError) else "Overlap detected; no changes saved."
-                return _redirect("/staff?" + urlencode([("event", ev["slug"] if ev else "")] + state + [("ro_error", msg)])
+                return _redirect("/staff/programme?" + urlencode([("event", ev["slug"] if ev else "")] + state + [("ro_error", msg)])
                                  + "#running-order")
             # Emails to artists are an external send: only when staff ticked the box, only after commit, only to
             # confirmed artists, deduplicated per slot revision.
@@ -851,7 +853,7 @@ def add_programme_routes(app, h) -> None:
         counts = collections.Counter(what for _, _, what, _ in sent)
         done = (f"Running order saved: {counts['scheduled']} new, {counts['moved']} moved, {counts['cancelled']} cancelled. "
                 + ("Confirmed artists were emailed their times." if notify == "1" else "No artist was emailed."))
-        return _redirect("/staff?" + urlencode({"event": ev["slug"], "ro_done": done}) + "#running-order")
+        return _redirect("/staff/programme?" + urlencode({"event": ev["slug"], "ro_done": done}) + "#running-order")
 
     @app.post("/staff/programme/order/preview")
     def staff_order_preview(request: Request, csrf: str = Form(""), event_id: str = Form(""), reg: list[str] = Form([]),
