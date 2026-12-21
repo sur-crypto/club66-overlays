@@ -6,8 +6,9 @@ Owner: Eron Surdam (Director) · Drafted by: Adrian Laurent (Engineering) · Rev
 review; conditional approval, conditions met in V1.1, see section 8) · Recorded by: Pending (Marcus Adler) · Approved by:
 Director, 20 December 2026 PT (21 December UTC), on condition the team agrees · Effective: in development from
 20 December PT (Director's instruction); for release, when records signs and the release gates in section 6 pass ·
-Plan: `docs/release/round-11-plan.md` · Drive copy for sign-off (06_OPERATIONS, beside the addenda):
-[CLUB66 — Amendment 01 — … ](https://docs.google.com/document/d/1vQWOiQEYDlf0FHzADDWHODiPDpF_C08NzREGZ-lwSyw/edit)
+Plan: `docs/release/round-11-plan.md` · On Drive in 06_OPERATIONS, beside the addenda:
+[V1.1](https://docs.google.com/document/d/12k-rB4YHlk6mgsXYsnp6u96ZVysvnw5sCweGPyRigCw/edit); previous version:
+[V1, as reviewed](https://docs.google.com/document/d/1vQWOiQEYDlf0FHzADDWHODiPDpF_C08NzREGZ-lwSyw/edit)
 
 Dates are Pacific (PT), the station's operating time, with UTC where a record was stamped in UTC.
 

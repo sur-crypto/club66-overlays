@@ -12,7 +12,10 @@
   .pair { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; align-items:start; }
   @media (max-width:900px) { .pair { grid-template-columns:minmax(0, 1fr); } }
   .pair > section > h2:first-child, .pane > h2:first-child { margin-top:0; }
-  .flyer-pv { display:block; max-width:100%; max-height:420px; width:auto; height:auto; border:1px solid var(--line, rgba(255,255,255,.15)); }
+  /* The box has its final size before the image arrives (round 11 audit: on the Artwork tab the poster is on the first
+     screen, and the form under it moved 0.051 as it loaded): 420 px high, as wide as the image's own proportions allow. */
+  .flyer-pv { display:block; height:420px; width:auto; max-width:100%; object-fit:contain; object-position:left top;
+              border:1px solid var(--line, rgba(255,255,255,.15)); }
   .frame { aspect-ratio:16/9; background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px); border:1px solid var(--line); position:relative; container-type:inline-size; overflow:hidden; }
   .ac { position:absolute; left:4.2cqw; bottom:3.8cqw; background:#060606; padding:1.2cqw 2.2cqw 1.2cqw 1.6cqw; display:flex; flex-direction:column; gap:.4cqw; border-left:2px solid var(--accent); max-width:80%; }
   .ac-l { font-size:max(9px, .8cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
@@ -73,7 +76,7 @@
   <h2 id="flyer-h">Flyer</h2>
   <div class="card">
     {% if ev.flyer_version %}
-    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/flyer.jpg?v={{ ev.flyer_version }}" alt="Current flyer" width="{{ ev.flyer_w }}" height="{{ ev.flyer_h }}">
+    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/flyer.jpg?v={{ ev.flyer_version }}" alt="Current flyer" width="{{ ev.flyer_w }}" height="{{ ev.flyer_h }}" style="aspect-ratio:{{ ev.flyer_w }} / {{ ev.flyer_h }}">
     <p class="small">{{ ev.flyer_w }} × {{ ev.flyer_h }} · version {{ ev.flyer_version }} · <a href="/staff/events/{{ ev.slug }}/flyer.jpg?kind=share&v={{ ev.flyer_version }}" target="_blank" rel="noopener">share image (1200 × 630)<span class="ext"><span class="sr">(opens in a new tab)</span></span></a></p>
     {% else %}<p class="small">No flyer yet. club66.tv shows the event without one, and share links use the CLUB66 image.</p>{% endif %}
     <form method="post" action="/staff/events/{{ ev.slug }}/flyer" enctype="multipart/form-data" class="row" style="margin-top:12px">
@@ -92,7 +95,7 @@
 <section aria-labelledby="poster-h">
   <h2 id="poster-h">Lineup poster</h2>
   <div class="card">
-    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/poster.jpg?r={{ range(100000)|random }}" alt="Lineup poster preview" width="1080" height="1350">
+    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/poster.jpg?r={{ range(100000)|random }}" alt="Lineup poster preview" width="1080" height="1350" style="aspect-ratio:1080 / 1350">
     <form method="post" action="/staff/events/{{ ev.slug }}/poster" style="margin-top:12px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label class="l" for="poster-lineup">Lineup <span class="small">(one name per line; a blank line starts the next, smaller size)</span></label>
