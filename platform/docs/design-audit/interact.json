@@ -132,7 +132,7 @@
  {
   "name": "Studio tabs: each under 1,600 px at 1280",
   "ok": true,
-  "detail": "/details 1502 · /artwork 1478 · /graphics 1338 · /signup 1471 · /continuity 1395 · /history 800"
+  "detail": "/details 1537 · /artwork 1513 · /graphics 1373 · /signup 1506 · /continuity 1430 · /history 800"
  },
  {
   "name": "Studio tabs: nothing scrolls sideways at 390",
@@ -142,7 +142,7 @@
  {
   "name": "Studio tabs at 390: 44 px targets, the chosen tab in view, a fade where more is hidden, the form on the first screen",
   "ok": true,
-  "detail": "[{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":471},{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":471}]"
+  "detail": "[{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":324},{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":324}]"
  },
  {
   "name": "Studio: a failed save keeps what was typed and says why",

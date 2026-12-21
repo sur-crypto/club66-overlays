@@ -612,3 +612,23 @@ scheduled now" under an On air banner. Polish: an invited VJ is not asked a set 
 bar for screen readers; the On air tag carries a symbol; staff page titles end "CLUB66 staff"; space between Today's
 banner and the show line. Not done (structural): the page name as the h1 on the three show pages, a shorter Signups
 header, the show picker in Event Studio, inline status in Tracker, choosing an archived set from a list.
+
+### After the round-12 review: structural items, two faults from the full runs
+
+The page name is the heading on Signups, Programme and Event Studio, with the show on one line under it and the shared
+picker folded to "Change show"; Event Studio has the same switcher (`/staff/events?event=…`). Signups on a phone: in
+the All, Confirmed and Live sets queues the running-order summary is left to wider screens, since the list gives the
+same times in order and Programme is linked above (the queues without confirmed times keep it). Publishing: a cut set
+was matched to an artist by name alone, newest booking first, so an artist booked again would have been offered last
+month's set under the coming show; a set is now matched only to a show that has happened, the artist's first show that
+ended after the recording began (from the cut tool's file name), and each row gives the show's date. The audit has a
+local archive with November's cut sets, so the list is captured; the round-12 review only saw the typed path.
+
+Found by the full runs and fixed: the Graphics preview moved the page by 0.033 on a phone as the name shrank to fit
+after the first paint and the "cut short" note appeared in the paragraph below (the note is now inside the frame, the
+name's line keeps its height, the name is fitted as the frame is read and again when the web font arrives: 0); Event
+Studio's Programme, Signups and Public page links were under 24 px once the date left their line (24 px, capitalised).
+Not done: Tracker's inline status (kept: rows read as text until Edit, a decision already taken).
+
+Full audit on 5f862fa, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift on portal pages 0.010; browser checks 44 of 44 and 3 of 3. Portal tests: 155 pass.

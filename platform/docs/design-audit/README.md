@@ -171,3 +171,14 @@ Round 12 (open items from the round-11 reviews: Signups links under More, owner 
 wraps, set length for loops, check-email help, Publishing heading and smaller items): one full run, published whole,
 live states as before. 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow
 failure; worst layout shift on portal pages 0.012; browser checks 44 of 44 and 3 of 3 after the captures.
+
+After the round-12 review's structural items (the page name as the heading on Signups, Programme and Event Studio with
+the show on one line under it; Event Studio's show switcher; Signups' header on a phone; cut sets matched to the show
+they were cut from) and two faults the full runs found (the Graphics preview moved the page by 0.033 on a phone as the
+name shrank to fit; Event Studio's header links were under 24 px once the date left their line): one full run on
+5f862fa, published whole, live states as before. The fixture now has November's cut sets in a local archive, so
+Publishing is captured with its list (one artist allowed to publish, one not, one file matching no signup). 80 captures;
+axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout
+shift on portal pages 0.010; browser checks 44 of 44 and 3 of 3 after the captures. Text under 12 px only inside the
+Graphics preview, which draws the on-air card at the frame's scale. The audit names the element holding a shifted text
+node.
