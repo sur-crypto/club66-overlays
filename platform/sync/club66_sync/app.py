@@ -375,6 +375,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.globals["days_between"] = days_between
     env.globals["archive_programme_days"] = archive_programme_days
     env.globals["google_signin"] = bool(google_client_id and google_client_secret)   # Sign in with Google is configured
+    env.globals["on_air_now"] = lambda: app.state.on_air_now() if hasattr(app.state, "on_air_now") else {"state": "unknown", "who": []}
     env.filters["source_label"] = source_label
     env.filters["day_short"] = lambda d: d.astimezone(PT).strftime("%a %-d %b") if d else ""   # "Thu 10 Dec", for tight rows
     # A stored ISO timestamp (event history) as staff read dates: "Sun 20 Dec 2026, 9:41 AM" Pacific.

@@ -249,19 +249,6 @@ def add_staff_ops_routes(app, h) -> None:
         q["output"] = None if not t else "stopped" if oa.get("stopped") else (   # "Engine reporting" in green while the
             "on air: safe slate and silence" if str(oa.get("video") or "").startswith("safe")  # output was the safe slate)
             and str(oa.get("audio") or "safe").startswith("safe") else "on air")
-        # Who is on air, and whether the running order has them now (round-6 review: Today said "on air" in green, with
-        # no name, while Show night said "not their slot"). The input names the artist: inputs are never shared.
-        q["on_air"] = []
-        ins = [x for x in (oa.get("video"), oa.get("audio")) if x and str(x).startswith("live/")]
-        if t and ins and not oa.get("stopped"):
-            from .app import source_label
-            with h.db() as c:
-                q["on_air"] = [{**r, "label": source_label(r["ingest_input"])} for r in c.execute(
-                    "SELECT r.stage_name, r.ingest_input, EXISTS (SELECT 1 FROM programme_slot s WHERE s.registration_id = r.id "
-                    "AND s.status = 'planned' AND s.starts_at <= now() AND s.ends_at > now()) AS in_slot, "
-                    "(SELECT e.slug FROM event e WHERE e.id = r.event_id) AS slug FROM event_registration r "
-                    "WHERE r.ingest_input = ANY(%s) AND r.status IN ('confirmed', 'registered') ORDER BY r.updated_at DESC",
-                    (list(set(ins)),)).fetchall()]
         return h.render(request, "today.html", roles=roles, role_names=ROLE_NAMES,
                         role_labels=[label for k, label in ROLES if k in roles], ev=ev, mine=mine, milestones=milestones,
                         q=q, unowned=unowned, now=now, statuses=dict(STATUSES), readiness=readiness)

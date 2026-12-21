@@ -151,6 +151,15 @@
   .skip { position:absolute; left:8px; top:-60px; z-index:50; padding:10px 14px; background:var(--ink); color:#000; text-decoration:none; }
   .skip:focus { top:8px; } main:focus { outline:none; }
   .errsum { scroll-margin-top:16px; }   /* not flush against the top edge when jumped to */
+  /* On air now: one element for every staff page; red tally when a live artist is on air, amber outside the running
+     order, the safe slate or stopped, grey when unknown. */
+  .oair { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; margin:14px 0 0; padding:10px 14px; border:1px solid var(--line-2); color:var(--ink-2); font-size:14px; }
+  .oair .k { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
+  .oair b { font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); font-size:16px; }
+  .oair .dot { width:12px; height:12px; border-radius:50%; background:var(--red); flex:none; }
+  .oair.air { border-color:var(--red); background:rgba(229,72,77,.12); } .oair.air.offslot { border-color:var(--amber); }
+  .oair.safe, .oair.stopped { border-color:var(--amber); } .oair.safe .dot { background:var(--amber); } .oair.stopped b, .oair.safe b { color:var(--amber); }
+  .oair.unknown b { color:var(--ink-3); } .oair .flag { color:var(--amber); } .oair a { display:inline-block; min-height:24px; }
   .saved-note { margin-left:8px; font-size:12px; color:var(--green); } .saved-note.bad { color:var(--amber); }
   .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }   /* read aloud, not shown */
   .tiles { display:grid; grid-template-columns:repeat(var(--cols, 2), minmax(0, 1fr)); gap:8px; border:0; padding:0; margin:0; }

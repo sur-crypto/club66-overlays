@@ -519,9 +519,40 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                              "extract(epoch FROM now() - created_at)::float AS age_s FROM emergency_command "
                              "ORDER BY created_at DESC LIMIT 1").fetchone()
         t = fresh_telemetry()
+        oan = on_air_now()                          # the same words as every staff page, names included
         return JSONResponse({"engine": bool(t), "age_s": round(time.time() - state["at"], 1) if state["at"] else None,
                              "on_air": t and t.get("on_air"), "alerts": t and t.get("alerts"),
+                             "words": {"picture": oan["picture"], "sound": oan["sound"],
+                                       "off": [w["stage_name"] for w in oan["who"] if not w["in_slot"]]},
                              "last": last and {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in last.items()}})
+
+    def on_air_now() -> dict:
+        """What is going out, in words, for every staff page (round-7 review: Today, Show night, Programme, Emergency and
+        the signup detail each said something different). state: unknown | stopped | safe | air; who: the live artists
+        on air, each with their input and whether the running order has them now; picture and sound in words."""
+        from .app import source_label
+        t = fresh_telemetry()
+        if not t:
+            return {"state": "unknown", "who": [], "picture": "", "sound": ""}
+        oa = t.get("on_air") or {}
+        video, audio = str(oa.get("video") or ""), str(oa.get("audio") or "")
+        if oa.get("stopped"):
+            return {"state": "stopped", "who": [], "picture": "", "sound": ""}
+        safe = video.startswith("safe") and (audio or "safe").startswith("safe")
+        who = []
+        ins = sorted({x for x in (video, audio) if x.startswith("live/")})
+        if ins:
+            with h.db() as c:
+                who = [{**r, "label": source_label(r["ingest_input"])} for r in c.execute(
+                    "SELECT r.id, r.stage_name, r.ingest_input, (SELECT e.slug FROM event e WHERE e.id = r.event_id) AS slug, "
+                    "EXISTS (SELECT 1 FROM programme_slot s WHERE s.registration_id = r.id AND s.status = 'planned' "
+                    "AND s.starts_at <= now() AND s.ends_at > now()) AS in_slot FROM event_registration r "
+                    "WHERE r.ingest_input = ANY(%s) AND r.status IN ('confirmed', 'registered') ORDER BY r.updated_at DESC",
+                    (ins,)).fetchall()]
+        name = {w["ingest_input"]: f"{w['stage_name']} ({w['label']})" for w in who}
+        return {"state": "safe" if safe else "air", "who": who,
+                "picture": name.get(video) or source_label(video), "sound": name.get(audio) or source_label(audio)}
+    app.state.on_air_now = on_air_now
 
     # ---------------------------------------------------------------- show night (re-score 4, 20 Dec)
     # One screen for the evening: both lanes in order, what is on now and next, each live artist's connection, test,

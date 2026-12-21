@@ -104,6 +104,7 @@
   .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--red); }
   .act-log { list-style:none; margin:0; padding:0; } .act-log li { padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; color:var(--ink-2); }
   .notice.bad { border-color:var(--red); }
+  .onair-line b { color:var(--red); font-weight:500; letter-spacing:.06em; text-transform:uppercase; }
   .ro-sum { margin:6px 0 18px; color:var(--ink-2); line-height:1.7; overflow-wrap:anywhere; } .ro-sum .label { margin-right:10px; }
   .ro-sum .t { font-family:var(--font-mono); font-size:12px; } .ro-sum a { display:inline-block; min-height:24px; }   /* 24 px target */
   /* Phones and narrow windows: the list, or one signup (with a way back), never both squeezed. */
@@ -253,7 +254,11 @@
         <p class="small" style="margin-top:12px">Availability: {{ r.availability or 'not given' }}</p>
       {% elif r.status == 'confirmed' %}
         {% set files = subs.get(r.id, []) %}
-        {% if files | selectattr('technical_status', 'equalto', 'pending') | list or files | selectattr('rights_status', 'equalto', 'pending') | list %}
+        {% set oan = on_air_now() if r.ingest_input else none %}{% set mine = (oan.who | selectattr('id', 'equalto', r.id) | first) if oan else none %}
+        {% if mine %}
+          {# The same fact as every staff page (round-7 review: "Ready for the show" while the artist was on air). #}
+          <p class="onair-line"><b>On air now</b>{% if mine and not mine.in_slot %}, outside their slot in the running order{% endif %}. <a href="/staff/show?event={{ ev.slug }}">Show night</a></p>
+        {% elif files | selectattr('technical_status', 'equalto', 'pending') | list or files | selectattr('rights_status', 'equalto', 'pending') | list %}
           <p>Check the {{ 'file' if files | length == 1 else 'files' }} below: sound and rights each need an OK.</p><a class="btn sm" href="#files">Go to files</a>
         {% elif r.format in recorded and not files %}
           <p>Recording not received yet{% if ev.recordings_due %}; due {{ ev.recordings_due | day_pt }}{% endif %}.</p>

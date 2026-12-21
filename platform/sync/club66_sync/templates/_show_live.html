@@ -1,19 +1,7 @@
 {# The part of Show night that refreshes itself every few seconds (round-2 review: it went stale). Each block with a
    data-k is updated on its own, so a row someone is using is never replaced under them. #}
-{# What is on air now, from the engine (re-score after round 2: Show night said "Engine reporting" in green while the
-   Emergency page said "ON AIR · SAFE SLATE AND SILENCE"). The words match the Emergency page. #}
-{% set oa = (t.on_air if t else none) or {} %}
-{% set live_rows = rows | selectattr('live') | list %}
-{% set who_v = live_rows | selectattr('reg.ingest_input', 'equalto', oa.video) | map(attribute='name') | first if oa.video else none %}
-{% set who_a = live_rows | selectattr('reg.ingest_input', 'equalto', oa.audio) | map(attribute='name') | first if oa.audio else none %}
-{% set safe_only = t and (oa.video or '').startswith('safe') and (oa.audio or 'safe').startswith('safe') %}
-<div class="sn-out {{ 'off' if not t else ('stopped' if oa.stopped else ('safe' if safe_only else 'air')) }}" data-k="out" role="group" aria-label="Output">
-  <span class="k">Output</span>
-  {% if not t %}<b>Unknown</b> <span>the engine is not reporting: check Master Control</span>
-  {% elif oa.stopped %}<b>Stopped</b> <span>nothing is going out</span>
-  {% else %}<span class="dot" aria-hidden="true"></span><b>{{ 'On air · safe slate and silence' if safe_only else 'On air' }}</b>
-  {% if not safe_only %}<span>picture: {{ who_v ~ ' (' ~ (oa.video | source_label) ~ ')' if who_v else oa.video | source_label }} · sound: {{ who_a ~ ' (' ~ (oa.audio | source_label) ~ ')' if who_a else oa.audio | source_label }}</span>{% endif %}{% endif %}
-</div>
+{# What is going out, in the words every staff page uses (one element: _on_air.html). #}
+<div data-k="out">{% set oan = on_air_now() %}{% set here = 'show' %}{% include "_on_air.html" %}</div>
 <div class="sn-now" aria-label="Clock and next changes" data-k="now">
   <span><span class="big" id="sn-clock">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>
   {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}{% set nx = rows | selectattr('slot.lane', 'equalto', lane) | selectattr('next') | first %}

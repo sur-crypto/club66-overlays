@@ -98,11 +98,7 @@
   </ul>
   {% endif %}
   {% if clear %}<p class="small clear">{{ 'Nothing waiting' if not hot else 'Nothing else waiting' }}: {{ clear | map(attribute=3) | join(', ') }}.</p>{% endif %}
-  {% if q.on_air %}{% set off = q.on_air | rejectattr('in_slot') | list %}
-  <p class="onair-now{{ ' off' if off }}"><span class="dot" aria-hidden="true"></span><b>On air now</b>
-    {% for a in q.on_air %}{{ a.stage_name }} ({{ a.label }}){{ ' · outside the running order' if not a.in_slot }}{{ ', ' if not loop.last }}{% endfor %}
-    · <a href="/staff/show{{ ('?event=' ~ q.on_air[0].slug) if q.on_air[0].slug }}">Show night</a></p>
-  {% endif %}
+  {% set oan = on_air_now() %}{% if oan.state in ('air', 'safe', 'stopped') %}{% set here = 'today' %}{% include "_on_air.html" %}{% endif %}
   <p class="small engine {{ 'ok' if q.engine else 'off' }}">{{ ('Engine reporting · output ' ~ q.output ~ '.') if q.engine else 'Engine not reporting (normal when it is switched off between shows).' }}
     <a href="/staff/emergency">Emergency page</a></p>
 </section>

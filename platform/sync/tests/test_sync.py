@@ -2868,7 +2868,7 @@ def test_cues_follow_the_running_order(lenv):
     p = part()
     assert "cue: Connect (automatic)" in p and "<!DOCTYPE" not in p and "On now" not in p
     assert 'class="st warn late"' in p and "cues wait at Connect" in p              # loud: their set is about to start
-    assert "<b>On air · safe slate and silence</b>" in p                             # the output, from the engine
+    assert "<b>Safe slate and silence</b>" in p                                      # the output, from the engine
     h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
     inputs = {"live/artist-b": {"audio_live": True, "level_db": [-12]}}
     connected = {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "safe:silence", "stopped": False}, "inputs": inputs}
@@ -3153,7 +3153,11 @@ def test_today_names_who_is_on_air_and_flags_it_outside_the_running_order(lenv):
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
     telemetry(client, {"on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
     page = s.get("/staff/today").text
-    assert "On air now" in page and "Kerri Chandler (Live input A) · outside the running order" in page
+    assert "On air now" in page and "sound: Kerri Chandler (Live input A)" in page and "Kerri Chandler is outside the running order" in page
+    assert "Kerri Chandler is outside the running order" in s.get("/staff/programme?event=2026-12-18").text   # the same element
+    assert "outside their slot" in s.get(f"/staff?event=2026-12-18&sel={rid}").text                     # and the signup detail
+    st = s.get("/staff/emergency/state").json()
+    assert st["words"]["sound"] == "Kerri Chandler (Live input A)" and st["words"]["off"] == ["Kerri Chandler"]
 
 
 
