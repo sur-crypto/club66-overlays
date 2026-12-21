@@ -406,3 +406,35 @@ staff menu, hid menu items at 1280-1440 px, cut its own words and lost its botto
 
 1. **One next-show action**: Event Studio's button now makes the show on Programme's date rule (the second-to-last
    Friday), not 35 days later.
+
+## Round 10 review and what it found
+
+A new reviewer scored **artist 79.5, staff 70**. Round 9's move of the on-air light into the header caused a
+regression on phones: "ON AIR: KERRI C…" cropped, and "Sign out" broke onto two lines. Fixed in 81b18b2, with the rest:
+
+| Found | Fixed |
+|---|---|
+| Phone header: the on-air light cropped the artist's name and pushed "Sign out" onto two lines (round-9 regression) | On a phone the light is a dot and "On air" (the name stays for screen readers); "Sign out" stays on one line. Two new browser checks measure the rendered line boxes, not the text |
+| On air turned amber in the header when the artist was outside their slot, but stayed red on the rows; amber already means late or to review | On air is red everywhere; "Outside the running order" / "Not their slot" is a separate amber tag |
+| "Staff" in the header marked current beside "Today"; Archive lit Publishing in the menu | Staff is not marked for staff pages; Archive is its own menu entry (programming, Director) |
+| Today's eyebrow listed the viewer's roles, not the page | "Staff · today" |
+| Crew links read differently from the pages they open | "Visuals" and "Audience" |
+| Tracker: two controls called "Open"; the status filter and every Edit unnamed for screen readers | The show picker's button reads "Switch"; the filter is the "Status" group; each Edit names its task |
+| An artist on air ahead of their slot was told "you're next" | Their page and the green room say they are on air ahead of their slot, and to stop streaming in OBS if they did not expect it |
+| "After the show" on the artist's page did not say what was missing or where to go | "recording: not kept · choose", linked to that section of the green room, which opens on arrival |
+
+Portal tests: 142 pass. Full audit after the fixes, published whole: 70 captures; axe 0; targets 0; focus not shown 0;
+console errors 0; no sideways scroll; worst layout shift on portal pages 0.010; browser checks 28 of 28.
+
+### Round 10: the Director's approval before release
+
+1. **Archive in the staff menu** for programming and the Director (the page existed; it was reached through Publishing).
+2. **The artist's off-slot message** ("If you didn't expect this, stop streaming in OBS and tell us").
+
+### Still open after round 10
+
+- Staff phones: live content starts low on Show night and Today.
+- Event Studio is one long form (about 4,100 px on a desktop) with one save bar.
+- The show picker switches on its button, not on change. This is deliberate (WCAG 3.2.2).
+- Master Control on a phone shifts layout (0.097). This is the engine console, so it needs Sophia's review.
+- The reviewer's polish list (spacing and wording, none on air).

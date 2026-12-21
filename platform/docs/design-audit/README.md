@@ -127,3 +127,9 @@ pushing the phone menu off screen: fixed); worst layout shift on portal pages 0.
 After the round-9 review's fixes: one full run, published whole, live states as before. 70 captures; axe 0; targets 0;
 focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.021;
 browser checks 26 of 26 (new: every main staff menu item fully visible at 1280; the on-air light has all four borders).
+
+After the round-10 review's fixes: one full run, published whole, live states as before. 70 captures; axe 0; targets 0;
+focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.010;
+browser checks 28 of 28 (new: on a phone "Sign out" keeps to one line and the on-air light reads "On air". The first
+version of that check read `innerText`, which includes the clipped screen-reader name, and failed a header that drew
+correctly: it now reads only drawn text and fails if the label is cut off).

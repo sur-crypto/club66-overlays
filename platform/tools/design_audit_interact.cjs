@@ -88,7 +88,14 @@ async function afterCaptures() {
   const head = await pp.evaluate(() => { const so = document.querySelector('header.top .signout'); const a = document.querySelector('a.airlight');
     const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; };
     return { signout: so ? lines(so) === 1 : true,
-             light: a ? a.innerText.trim() : 'none' }; });
+             // What a sighted person reads: text whose element box is drawn (the name and the off-slot note are clipped
+             // to 1 px for screen readers, and innerText still returns them), and the label not cut off by its ellipsis.
+             light: a ? (() => { const w = document.createTreeWalker(a, NodeFilter.SHOW_TEXT); let s = '', n;
+               while ((n = w.nextNode())) { let e = n.parentElement, drawn = true;
+                 for (; e && e !== a.parentElement; e = e.parentElement) { const r = e.getBoundingClientRect(); if (r.width <= 1 || r.height <= 1) { drawn = false; break; } }
+                 if (drawn) s += n.textContent; }
+               const t = a.querySelector('.t'); const cut = t && t.scrollWidth > t.clientWidth + 1;
+               return s.replace(/\s+/g, ' ').trim() + (cut ? ' [cut off]' : ''); })() : 'none' }; });
   check('phone header: Sign out on one line', head.signout);
   check('phone header: the light reads "On air"', head.light === 'none' || /^ON AIR$|^On air$/i.test(head.light), head.light);
   await ph.close();

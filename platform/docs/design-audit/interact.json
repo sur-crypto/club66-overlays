@@ -10,6 +10,16 @@
   "detail": "whole"
  },
  {
+  "name": "phone header: Sign out on one line",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "phone header: the light reads \"On air\"",
+  "ok": true,
+  "detail": "On air"
+ },
+ {
   "name": "refresh leaves the page in place",
   "ok": true,
   "detail": ""
