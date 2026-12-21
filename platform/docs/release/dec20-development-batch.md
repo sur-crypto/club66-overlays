@@ -53,6 +53,7 @@ fix; all clean.
 | Round 9 review | 79.5 | 68.5 |
 | Round 10 review | 79.5 | 70 |
 | Round 11 review (after amendment 01: Studio in tabs, live first on phones) | 74.5 | 65.5 |
+| Round 11 re-score (after the review's fixes) | 76 | 66 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -493,3 +494,28 @@ sideways scroll; worst layout shift on portal pages 0.018; browser checks 41 of 
 Still open: confirmation pages (check email, signed up) have no captures and no resend or change-email action; Show
 night is not captured during an in-slot set; the Tracker's Edit link and show picker default; the Artwork tab's button
 widths; the poster's 24-hour time (modelled on the TWO YEARS poster).
+
+### Round 11 re-score after the fixes (new reviewer)
+
+**Artist 76, staff 66** (74.5 and 65.5 before the fixes; 79.5 and 70 in round 10). Findings, each checked in the code
+by engineering after the review, all confirmed; not fixed yet:
+
+1. Show night's countdown rounds days ("in 5 days") where Today counts calendar days ("in 4 days"); `days_between`
+   already fixed this once. The NEXT row's new countdown repeats it.
+2. Edits to a published event go public without approval (the Director's decision above).
+3. Tracker on a phone drops "Late"; a status change in place clears "Late" until reload.
+4. Files: "Received" (not reviewed yet) has the same green dot as "Approved for the show"; "New version needed" has
+   the grey of withdrawn.
+5. Show night shows planned times only; "On now" follows the schedule even when nothing started (actual start and end
+   are recorded).
+6. Contrast: finished rows at 55 % opacity and sent cue buttons at 45 % fall below 4.5:1; the signup detail's script tabs
+   lack tabpanel, aria-controls and aria-labelledby.
+7. An interrupted upload resumes only if the artist picks the same file again; nothing says so on return.
+8. Live artists and VJs are given no date for their connection test (staff track one).
+
+Recent work worse than the pattern: on a phone during the show the music NEXT row starts at 826 px while the Visuals
+"next" line is on the first screen; Event Studio's red "Take off club66.tv" sits about 8 px under "Make the next show"
+on a phone; the Graphics preview's sample name is cut short beside "Long names shrink to fit". Polish: engine names in
+the On air element ("picture: Visuals: player"), "Cues from 6 PM" without a day, Continuity's top gap and wording,
+upload errors in raw form, no resend on an expired confirmation, red used for ordinary destructive buttons, Signups'
+link strip clipped on a phone, the poster's 24-hour time.
