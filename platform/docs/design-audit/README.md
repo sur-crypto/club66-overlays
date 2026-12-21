@@ -103,3 +103,7 @@ her to air; every capture after that shows it (Show night, her green room, Today
 (an upload in progress on a slow connection). 70 captures; axe 0; text under 12 px 3 (Event Studio's miniature
 preview); targets 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on
 portal pages 0.01 (Master Control on a phone 0.097 with a live input on air: the engine's console, open).
+
+After the round-5 review's fixes: one full run, published whole, live states as before. 70 captures; axe 0; targets 0;
+focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.011;
+browser checks 23 of 23.

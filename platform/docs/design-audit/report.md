@@ -8,70 +8,70 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 
 | Surface | Screen | State | Width | Axe rules failed | Text < 12px | Targets < 24px | Tab stops | Focus not shown | Focus off-screen | Sideways scroll | 200% zoom reflow | Console errors | Shot |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Artist Sync | Sessions open for registration (/join) | one session open | 375 | 0 | 0 | 0 | 10 | 0 | 0 |  |  | 0 | [join-list](shots/join-list-375.jpg) |
-| Artist Sync | Sessions open for registration (/join) | one session open | 1280 | 0 | 0 | 0 | 10 | 0 | 0 |  | ok | 0 | [join-list](shots/join-list-1280.jpg) |
-| Artist Sync | Signup (musician) | open, empty | 375 | 0 | 0 | 0 | 17 | 0 | 0 |  |  | 0 | [join](shots/join-375.jpg) |
-| Artist Sync | Signup (musician) | open, empty | 430 | 0 | 0 | 0 | 17 | 0 | 0 |  |  | 0 | [join](shots/join-430.jpg) |
-| Artist Sync | Signup (musician) | open, empty | 768 | 0 | 0 | 0 | 17 | 0 | 0 |  |  | 0 | [join](shots/join-768.jpg) |
-| Artist Sync | Signup (musician) | open, empty | 1280 | 0 | 0 | 0 | 17 | 0 | 0 |  | ok | 0 | [join](shots/join-1280.jpg) |
-| Artist Sync | Email confirmation | expired link | 390 | 0 | 0 | 0 | 6 | 0 | 0 |  |  | 0 | [verify-expired](shots/verify-expired-390.jpg) |
-| Artist Sync | Sign-in link | expired link | 390 | 0 | 0 | 0 | 6 | 0 | 0 |  |  | 0 | [session-expired](shots/session-expired-390.jpg) |
-| Artist Sync | Unknown page | 404 | 390 | 0 | 0 | 0 | 8 | 0 | 0 |  |  | 0 | [not-found](shots/not-found-390.jpg) |
-| Artist Sync | Signup (VJ invitation) | open, VJ role | 390 | 0 | 0 | 0 | 19 | 0 | 0 |  |  | 0 | [join-vj](shots/join-vj-390.jpg) |
-| Artist Sync | Signup (VJ invitation) | open, VJ role | 1280 | 0 | 0 | 0 | 19 | 0 | 0 |  | ok | 0 | [join-vj](shots/join-vj-1280.jpg) |
-| Artist Sync | Signup | closed | 390 | 0 | 0 | 0 | 7 | 0 | 0 |  |  | 0 | [join-closed](shots/join-closed-390.jpg) |
-| Artist Sync | Signup | invalid link | 390 | 0 | 0 | 0 | 6 | 0 | 0 |  |  | 0 | [join-404](shots/join-404-390.jpg) |
-| Artist Sync | Sign in | empty | 390 | 0 | 0 | 0 | 8 | 0 | 0 |  |  | 0 | [login](shots/login-390.jpg) |
-| Artist Sync | Sign in | empty | 1280 | 0 | 0 | 0 | 8 | 0 | 0 |  | ok | 0 | [login](shots/login-1280.jpg) |
-| Artist Sync | Artist home (live musician) | confirmed | 375 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [me-live](shots/me-live-375.jpg) |
-| Artist Sync | Artist home (live musician) | confirmed | 768 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [me-live](shots/me-live-768.jpg) |
-| Artist Sync | Artist home (live musician) | confirmed | 1280 | 0 | 0 | 0 | 13 | 0 | 0 |  | ok | 0 | [me-live](shots/me-live-1280.jpg) |
-| Artist Sync | Artist home (recorded set) | confirmed, file approved | 390 | 0 | 0 | 0 | 12 | 0 | 0 |  |  | 0 | [me-recorded](shots/me-recorded-390.jpg) |
-| Artist Sync | Artist home (VJ) | confirmed | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [me-vj](shots/me-vj-390.jpg) |
-| Artist Sync | Files and tracklist | file approved, with a loudness suggestion | 390 | 0 | 0 | 0 | 10 | 0 | 0 |  |  | 0 | [submit](shots/submit-390.jpg) |
-| Artist Sync | Files and tracklist | file approved, with a loudness suggestion | 1280 | 0 | 0 | 0 | 10 | 0 | 0 |  | ok | 0 | [submit](shots/submit-1280.jpg) |
-| Artist Sync | Green room (musician) | engine up, not connected | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [green-room](shots/green-room-390.jpg) |
-| Artist Sync | Green room (musician) | engine up, not connected | 1280 | 0 | 0 | 0 | 13 | 0 | 0 |  | ok | 0 | [green-room](shots/green-room-1280.jpg) |
-| Artist Sync | Green room (VJ) | engine up, not connected | 390 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [green-room-vj](shots/green-room-vj-390.jpg) |
-| Artist Sync | Artist home | unauthorized (signed out) | 390 | 0 | 0 | 0 | 8 | 0 | 0 |  |  | 0 | [me-signed-out](shots/me-signed-out-390.jpg) |
-| Operations | Signups and review | all signups, mixed states | 390 | 0 | 0 | 0 | 37 | 0 | 0 |  |  | 0 | [staff](shots/staff-390.jpg) |
-| Operations | Signups and review | all signups, mixed states | 768 | 0 | 0 | 0 | 37 | 0 | 0 |  |  | 0 | [staff](shots/staff-768.jpg) |
+| Artist Sync | Sessions open for registration (/join) | one session open | 375 | 0 | 0 | 0 | 11 | 0 | 0 |  |  | 0 | [join-list](shots/join-list-375.jpg) |
+| Artist Sync | Sessions open for registration (/join) | one session open | 1280 | 0 | 0 | 0 | 11 | 0 | 0 |  | ok | 0 | [join-list](shots/join-list-1280.jpg) |
+| Artist Sync | Signup (musician) | open, empty | 375 | 0 | 0 | 0 | 19 | 0 | 0 |  |  | 0 | [join](shots/join-375.jpg) |
+| Artist Sync | Signup (musician) | open, empty | 430 | 0 | 0 | 0 | 19 | 0 | 0 |  |  | 0 | [join](shots/join-430.jpg) |
+| Artist Sync | Signup (musician) | open, empty | 768 | 0 | 0 | 0 | 19 | 0 | 0 |  |  | 0 | [join](shots/join-768.jpg) |
+| Artist Sync | Signup (musician) | open, empty | 1280 | 0 | 0 | 0 | 19 | 0 | 0 |  | ok | 0 | [join](shots/join-1280.jpg) |
+| Artist Sync | Email confirmation | expired link | 390 | 0 | 0 | 0 | 7 | 0 | 0 |  |  | 0 | [verify-expired](shots/verify-expired-390.jpg) |
+| Artist Sync | Sign-in link | expired link | 390 | 0 | 0 | 0 | 7 | 0 | 0 |  |  | 0 | [session-expired](shots/session-expired-390.jpg) |
+| Artist Sync | Unknown page | 404 | 390 | 0 | 0 | 0 | 9 | 0 | 0 |  |  | 0 | [not-found](shots/not-found-390.jpg) |
+| Artist Sync | Signup (VJ invitation) | open, VJ role | 390 | 0 | 0 | 0 | 21 | 0 | 0 |  |  | 0 | [join-vj](shots/join-vj-390.jpg) |
+| Artist Sync | Signup (VJ invitation) | open, VJ role | 1280 | 0 | 0 | 0 | 21 | 0 | 0 |  | ok | 0 | [join-vj](shots/join-vj-1280.jpg) |
+| Artist Sync | Signup | closed | 390 | 0 | 0 | 0 | 8 | 0 | 0 |  |  | 0 | [join-closed](shots/join-closed-390.jpg) |
+| Artist Sync | Signup | invalid link | 390 | 0 | 0 | 0 | 7 | 0 | 0 |  |  | 0 | [join-404](shots/join-404-390.jpg) |
+| Artist Sync | Sign in | empty | 390 | 0 | 0 | 0 | 9 | 0 | 0 |  |  | 0 | [login](shots/login-390.jpg) |
+| Artist Sync | Sign in | empty | 1280 | 0 | 0 | 0 | 9 | 0 | 0 |  | ok | 0 | [login](shots/login-1280.jpg) |
+| Artist Sync | Artist home (live musician) | confirmed | 375 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [me-live](shots/me-live-375.jpg) |
+| Artist Sync | Artist home (live musician) | confirmed | 768 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [me-live](shots/me-live-768.jpg) |
+| Artist Sync | Artist home (live musician) | confirmed | 1280 | 0 | 0 | 0 | 14 | 0 | 0 |  | ok | 0 | [me-live](shots/me-live-1280.jpg) |
+| Artist Sync | Artist home (recorded set) | confirmed, file approved | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [me-recorded](shots/me-recorded-390.jpg) |
+| Artist Sync | Artist home (VJ) | confirmed | 390 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [me-vj](shots/me-vj-390.jpg) |
+| Artist Sync | Files and tracklist | file approved, with a loudness suggestion | 390 | 0 | 0 | 0 | 11 | 0 | 0 |  |  | 0 | [submit](shots/submit-390.jpg) |
+| Artist Sync | Files and tracklist | file approved, with a loudness suggestion | 1280 | 0 | 0 | 0 | 11 | 0 | 0 |  | ok | 0 | [submit](shots/submit-1280.jpg) |
+| Artist Sync | Green room (musician) | engine up, not connected | 390 | 0 | 0 | 0 | 12 | 0 | 0 |  |  | 0 | [green-room](shots/green-room-390.jpg) |
+| Artist Sync | Green room (musician) | engine up, not connected | 1280 | 0 | 0 | 0 | 12 | 0 | 0 |  | ok | 0 | [green-room](shots/green-room-1280.jpg) |
+| Artist Sync | Green room (VJ) | engine up, not connected | 390 | 0 | 0 | 0 | 16 | 0 | 0 |  |  | 0 | [green-room-vj](shots/green-room-vj-390.jpg) |
+| Artist Sync | Artist home | unauthorized (signed out) | 390 | 0 | 0 | 0 | 9 | 0 | 0 |  |  | 0 | [me-signed-out](shots/me-signed-out-390.jpg) |
+| Operations | Signups and review | all signups, mixed states | 390 | 0 | 0 | 0 | 38 | 0 | 0 |  |  | 0 | [staff](shots/staff-390.jpg) |
+| Operations | Signups and review | all signups, mixed states | 768 | 0 | 0 | 0 | 38 | 0 | 0 |  |  | 0 | [staff](shots/staff-768.jpg) |
 | Operations | Signups and review | all signups, mixed states | 1280 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [staff](shots/staff-1280.jpg) |
 | Operations | Signups and review | all signups, mixed states | 1440 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [staff](shots/staff-1440.jpg) |
 | Operations | Signups and review | all signups, mixed states | 1920 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [staff](shots/staff-1920.jpg) |
-| Operations | Signups: to review | queue view | 390 | 0 | 0 | 0 | 30 | 0 | 0 |  |  | 0 | [staff-review-queue](shots/staff-review-queue-390.jpg) |
-| Operations | Signups: to review | queue view | 1280 | 0 | 0 | 0 | 38 | 0 | 0 |  | ok | 0 | [staff-review-queue](shots/staff-review-queue-1280.jpg) |
-| Operations | Signup detail | one signup chosen | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [staff-detail](shots/staff-detail-390.jpg) |
+| Operations | Signups: to review | queue view | 390 | 0 | 0 | 0 | 31 | 0 | 0 |  |  | 0 | [staff-review-queue](shots/staff-review-queue-390.jpg) |
+| Operations | Signups: to review | queue view | 1280 | 0 | 0 | 0 | 39 | 0 | 0 |  | ok | 0 | [staff-review-queue](shots/staff-review-queue-1280.jpg) |
+| Operations | Signup detail | one signup chosen | 390 | 0 | 0 | 0 | 17 | 0 | 0 |  |  | 0 | [staff-detail](shots/staff-detail-390.jpg) |
 | Operations | Signup detail | one signup chosen | 1280 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [staff-detail](shots/staff-detail-1280.jpg) |
 | Operations | Signups: search | search 'house' | 1280 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [staff-search](shots/staff-search-1280.jpg) |
-| Operations | Show night | rundown, live artists, cues closed | 390 | 0 | 0 | 0 | 26 | 0 | 0 |  |  | 0 | [show](shots/show-390.jpg) |
-| Operations | Show night | rundown, live artists, cues closed | 1280 | 0 | 0 | 0 | 33 | 0 | 0 |  | ok | 0 | [show](shots/show-1280.jpg) |
-| Operations | Show night | rundown, live artists, cues closed | 1440 | 0 | 0 | 0 | 33 | 0 | 0 |  | ok | 0 | [show](shots/show-1440.jpg) |
-| Operations | Today (role home) | next show, milestones | 390 | 0 | 0 | 0 | 25 | 0 | 0 |  |  | 0 | [today](shots/today-390.jpg) |
-| Operations | Today (role home) | next show, milestones | 1280 | 0 | 0 | 0 | 34 | 0 | 0 |  | ok | 0 | [today](shots/today-1280.jpg) |
-| Operations | Today (role home) | next show, milestones | 1920 | 0 | 0 | 0 | 34 | 0 | 0 |  | ok | 0 | [today](shots/today-1920.jpg) |
-| Operations | Tracker | show milestones | 390 | 0 | 0 | 0 | 28 | 0 | 0 |  |  | 0 | [tasks](shots/tasks-390.jpg) |
-| Operations | Tracker | show milestones | 1280 | 0 | 0 | 0 | 35 | 0 | 0 |  | ok | 0 | [tasks](shots/tasks-1280.jpg) |
-| Operations | Team and roles | no roles yet | 390 | 0 | 0 | 0 | 16 | 0 | 0 |  |  | 0 | [team](shots/team-390.jpg) |
-| Operations | Team and roles | no roles yet | 1280 | 0 | 0 | 0 | 23 | 0 | 0 |  | ok | 0 | [team](shots/team-1280.jpg) |
-| Operations | Archive permissions | confirmed artists | 390 | 0 | 0 | 0 | 11 | 0 | 0 |  |  | 0 | [archive](shots/archive-390.jpg) |
-| Operations | Archive permissions | confirmed artists | 1280 | 0 | 0 | 0 | 18 | 0 | 0 |  | ok | 0 | [archive](shots/archive-1280.jpg) |
-| Operations | Visuals review | engine reporting | 390 | 0 | 0 | 0 | 17 | 0 | 0 |  |  | 0 | [visuals](shots/visuals-390.jpg) |
-| Operations | Visuals review | engine reporting | 1280 | 0 | 0 | 0 | 24 | 0 | 0 |  | ok | 0 | [visuals](shots/visuals-1280.jpg) |
-| Operations | Two-lane programme | planning, brief fixture | 390 | 0 | 0 | 0 | 33 | 0 | 0 |  |  | 0 | [programme](shots/programme-390.jpg) |
+| Operations | Show night | rundown, live artists, cues closed | 390 | 0 | 0 | 0 | 27 | 0 | 0 |  |  | 0 | [show](shots/show-390.jpg) |
+| Operations | Show night | rundown, live artists, cues closed | 1280 | 0 | 0 | 0 | 34 | 0 | 0 |  | ok | 0 | [show](shots/show-1280.jpg) |
+| Operations | Show night | rundown, live artists, cues closed | 1440 | 0 | 0 | 0 | 34 | 0 | 0 |  | ok | 0 | [show](shots/show-1440.jpg) |
+| Operations | Today (role home) | next show, milestones | 390 | 0 | 0 | 0 | 26 | 0 | 0 |  |  | 0 | [today](shots/today-390.jpg) |
+| Operations | Today (role home) | next show, milestones | 1280 | 0 | 0 | 0 | 35 | 0 | 0 |  | ok | 0 | [today](shots/today-1280.jpg) |
+| Operations | Today (role home) | next show, milestones | 1920 | 0 | 0 | 0 | 35 | 0 | 0 |  | ok | 0 | [today](shots/today-1920.jpg) |
+| Operations | Tracker | show milestones | 390 | 0 | 0 | 0 | 29 | 0 | 0 |  |  | 0 | [tasks](shots/tasks-390.jpg) |
+| Operations | Tracker | show milestones | 1280 | 0 | 0 | 0 | 36 | 0 | 0 |  | ok | 0 | [tasks](shots/tasks-1280.jpg) |
+| Operations | Team and roles | no roles yet | 390 | 0 | 0 | 0 | 17 | 0 | 0 |  |  | 0 | [team](shots/team-390.jpg) |
+| Operations | Team and roles | no roles yet | 1280 | 0 | 0 | 0 | 24 | 0 | 0 |  | ok | 0 | [team](shots/team-1280.jpg) |
+| Operations | Archive permissions | confirmed artists | 390 | 0 | 0 | 0 | 12 | 0 | 0 |  |  | 0 | [archive](shots/archive-390.jpg) |
+| Operations | Archive permissions | confirmed artists | 1280 | 0 | 0 | 0 | 19 | 0 | 0 |  | ok | 0 | [archive](shots/archive-1280.jpg) |
+| Operations | Visuals review | engine reporting | 390 | 0 | 0 | 0 | 18 | 0 | 0 |  |  | 0 | [visuals](shots/visuals-390.jpg) |
+| Operations | Visuals review | engine reporting | 1280 | 0 | 0 | 0 | 25 | 0 | 0 |  | ok | 0 | [visuals](shots/visuals-1280.jpg) |
+| Operations | Two-lane programme | planning, brief fixture | 390 | 0 | 0 | 0 | 34 | 0 | 0 |  |  | 0 | [programme](shots/programme-390.jpg) |
 | Operations | Two-lane programme | planning, brief fixture | 1280 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [programme](shots/programme-1280.jpg) |
 | Operations | Two-lane programme | planning, brief fixture | 1920 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [programme](shots/programme-1920.jpg) |
-| Operations | Publishing | empty | 390 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [publishing](shots/publishing-390.jpg) |
-| Operations | Publishing | empty | 1280 | 0 | 0 | 0 | 21 | 0 | 0 |  | ok | 0 | [publishing](shots/publishing-1280.jpg) |
-| Emergency | Independent emergency page | engine reporting | 390 | 0 | 0 | 0 | 12 | 0 | 0 |  |  | 0 | [emergency](shots/emergency-390.jpg) |
-| Emergency | Independent emergency page | engine reporting | 1280 | 0 | 0 | 0 | 19 | 0 | 0 |  | ok | 0 | [emergency](shots/emergency-1280.jpg) |
-| Operations | Event Studio | published, default graphics | 390 | 0 | 0 | 0 | 22 | 0 | 0 |  |  | 0 | [studio](shots/studio-390.jpg) |
-| Operations | Event Studio | published, default graphics | 1280 | 0 | 3 | 0 | 32 | 0 | 0 |  | ok | 0 | [studio](shots/studio-1280.jpg) |
-| Operations | Audience notifications | empty | 390 | 0 | 0 | 0 | 12 | 0 | 0 |  |  | 0 | [audience](shots/audience-390.jpg) |
-| Operations | Audience notifications | empty | 1280 | 0 | 0 | 0 | 19 | 0 | 0 |  | ok | 0 | [audience](shots/audience-1280.jpg) |
-| Operations | Partner marks | empty, no director set | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [partners](shots/partners-390.jpg) |
-| Operations | Partner marks | empty, no director set | 1280 | 0 | 0 | 0 | 20 | 0 | 0 |  | ok | 0 | [partners](shots/partners-1280.jpg) |
-| Operations | Crew resources | none configured | 390 | 0 | 0 | 0 | 16 | 0 | 0 |  |  | 0 | [resources](shots/resources-390.jpg) |
+| Operations | Publishing | empty | 390 | 0 | 0 | 0 | 15 | 0 | 0 |  |  | 0 | [publishing](shots/publishing-390.jpg) |
+| Operations | Publishing | empty | 1280 | 0 | 0 | 0 | 22 | 0 | 0 |  | ok | 0 | [publishing](shots/publishing-1280.jpg) |
+| Emergency | Independent emergency page | engine reporting | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [emergency](shots/emergency-390.jpg) |
+| Emergency | Independent emergency page | engine reporting | 1280 | 0 | 0 | 0 | 20 | 0 | 0 |  | ok | 0 | [emergency](shots/emergency-1280.jpg) |
+| Operations | Event Studio | published, default graphics | 390 | 0 | 0 | 0 | 23 | 0 | 0 |  |  | 0 | [studio](shots/studio-390.jpg) |
+| Operations | Event Studio | published, default graphics | 1280 | 0 | 3 | 0 | 33 | 0 | 0 |  | ok | 0 | [studio](shots/studio-1280.jpg) |
+| Operations | Audience notifications | empty | 390 | 0 | 0 | 0 | 13 | 0 | 0 |  |  | 0 | [audience](shots/audience-390.jpg) |
+| Operations | Audience notifications | empty | 1280 | 0 | 0 | 0 | 20 | 0 | 0 |  | ok | 0 | [audience](shots/audience-1280.jpg) |
+| Operations | Partner marks | empty, no director set | 390 | 0 | 0 | 0 | 14 | 0 | 0 |  |  | 0 | [partners](shots/partners-390.jpg) |
+| Operations | Partner marks | empty, no director set | 1280 | 0 | 0 | 0 | 21 | 0 | 0 |  | ok | 0 | [partners](shots/partners-1280.jpg) |
+| Operations | Crew resources | none configured | 390 | 0 | 0 | 0 | 17 | 0 | 0 |  |  | 0 | [resources](shots/resources-390.jpg) |
 | Public | Transmission share page | upcoming | 390 | 0 | 0 | 0 | 5 | 0 | 0 |  |  | 0 | [share](shots/share-390.jpg) |
 | Public | Transmission share page | upcoming | 1280 | 0 | 0 | 0 | 5 | 0 | 0 |  | ok | 0 | [share](shots/share-1280.jpg) |
 | Master Control | Master Control | running, no live inputs | 1280 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [master-control](shots/master-control-1280.jpg) |
@@ -92,62 +92,62 @@ long-task time is shown as a hint only.
 
 | Screen | Width | Profile | LCP ms | CLS | Long-task ms | Requests | KB |
 |---|---|---|---|---|---|---|---|
-| Sessions open for registration (/join) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 516 | 0 | 11 | 4 | 90 |
-| Sessions open for registration (/join) | 1280 | desktop: unthrottled | 84 | 0 | 0 | 4 | 90 |
-| Signup (musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 544 | 0 | 28 | 4 | 50 |
-| Signup (musician) | 1280 | desktop: unthrottled | 96 | 0 | 0 | 4 | 101 |
-| Email confirmation | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 424 | 0 | 0 | 4 | 87 |
+| Sessions open for registration (/join) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 504 | 0 | 8 | 4 | 50 |
+| Sessions open for registration (/join) | 1280 | desktop: unthrottled | 116 | 0 | 0 | 4 | 91 |
+| Signup (musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 536 | 0 | 50 | 4 | 46 |
+| Signup (musician) | 1280 | desktop: unthrottled | 104 | 0 | 0 | 4 | 46 |
+| Email confirmation | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 456 | 0 | 0 | 4 | 50 |
 | Sign-in link | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 428 | 0 | 0 | 4 | 87 |
-| Unknown page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 460 | 0 | 0 | 4 | 87 |
-| Signup (VJ invitation) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 552 | 0 | 44 | 4 | 50 |
-| Signup (VJ invitation) | 1280 | desktop: unthrottled | 120 | 0 | 0 | 4 | 101 |
-| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 532 | 0 | 24 | 4 | 50 |
-| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 440 | 0 | 0 | 4 | 50 |
-| Sign in | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 448 | 0 | 0 | 4 | 88 |
-| Sign in | 1280 | desktop: unthrottled | 68 | 0 | 0 | 4 | 88 |
-| Artist home (live musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 524 | 0 | 23 | 4 | 46 |
-| Artist home (live musician) | 1280 | desktop: unthrottled | 104 | 0 | 0 | 4 | 46 |
-| Artist home (recorded set) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 548 | 0 | 31 | 4 | 50 |
-| Artist home (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 540 | 0 | 36 | 4 | 50 |
-| Files and tracklist | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 452 | 0 | 0 | 4 | 100 |
-| Files and tracklist | 1280 | desktop: unthrottled | 96 | 0 | 0 | 4 | 100 |
-| Green room (musician) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 564 | 0.009 | 20 | 5 | 50 |
-| Green room (musician) | 1280 | desktop: unthrottled | 124 | 0 | 0 | 5 | 99 |
-| Green room (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 548 | 0 | 39 | 5 | 46 |
-| Artist home | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 624 | 0 | 0 | 5 | 89 |
-| Signups and review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 556 | 0 | 0 | 4 | 50 |
-| Signups and review | 1280 | desktop: unthrottled | 188 | 0 | 2 | 4 | 92 |
-| Signups: to review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 512 | 0.002 | 13 | 4 | 50 |
-| Signups: to review | 1280 | desktop: unthrottled | 164 | 0 | 0 | 4 | 111 |
-| Signup detail | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 528 | 0 | 2 | 4 | 50 |
-| Signup detail | 1280 | desktop: unthrottled | 172 | 0 | 0 | 4 | 46 |
-| Signups: search | 1280 | desktop: unthrottled | 196 | 0 | 0 | 4 | 114 |
-| Show night | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 524 | 0 | 10 | 4 | 50 |
-| Show night | 1280 | desktop: unthrottled | 96 | 0 | 0 | 4 | 89 |
-| Today (role home) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 480 | 0 | 0 | 4 | 102 |
-| Today (role home) | 1280 | desktop: unthrottled | 136 | 0 | 0 | 4 | 102 |
-| Tracker | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 564 | 0 | 14 | 4 | 50 |
-| Tracker | 1280 | desktop: unthrottled | 144 | 0 | 0 | 4 | 24 |
-| Team and roles | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 492 | 0 | 0 | 4 | 96 |
-| Team and roles | 1280 | desktop: unthrottled | 108 | 0 | 0 | 4 | 96 |
+| Unknown page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 456 | 0 | 0 | 4 | 50 |
+| Signup (VJ invitation) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 588 | 0 | 42 | 4 | 50 |
+| Signup (VJ invitation) | 1280 | desktop: unthrottled | 88 | 0 | 0 | 4 | 81 |
+| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 532 | 0 | 22 | 4 | 50 |
+| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 444 | 0 | 0 | 4 | 50 |
+| Sign in | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 464 | 0 | 0 | 4 | 50 |
+| Sign in | 1280 | desktop: unthrottled | 80 | 0 | 0 | 4 | 46 |
+| Artist home (live musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 604 | 0 | 48 | 4 | 50 |
+| Artist home (live musician) | 1280 | desktop: unthrottled | 92 | 0 | 0 | 4 | 93 |
+| Artist home (recorded set) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 588 | 0 | 34 | 4 | 50 |
+| Artist home (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 556 | 0 | 32 | 4 | 50 |
+| Files and tracklist | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 472 | 0 | 0 | 4 | 100 |
+| Files and tracklist | 1280 | desktop: unthrottled | 88 | 0 | 0 | 4 | 100 |
+| Green room (musician) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 560 | 0.009 | 37 | 5 | 50 |
+| Green room (musician) | 1280 | desktop: unthrottled | 176 | 0 | 0 | 5 | 79 |
+| Green room (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 636 | 0 | 62 | 5 | 50 |
+| Artist home | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 668 | 0 | 17 | 5 | 50 |
+| Signups and review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 568 | 0 | 26 | 4 | 50 |
+| Signups and review | 1280 | desktop: unthrottled | 208 | 0 | 0 | 4 | 92 |
+| Signups: to review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 536 | 0 | 22 | 4 | 50 |
+| Signups: to review | 1280 | desktop: unthrottled | 176 | 0 | 0 | 4 | 112 |
+| Signup detail | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 528 | 0 | 1 | 4 | 50 |
+| Signup detail | 1280 | desktop: unthrottled | 176 | 0 | 0 | 4 | 95 |
+| Signups: search | 1280 | desktop: unthrottled | 168 | 0 | 0 | 4 | 114 |
+| Show night | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 544 | 0 | 28 | 4 | 50 |
+| Show night | 1280 | desktop: unthrottled | 160 | 0 | 0 | 4 | 112 |
+| Today (role home) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 540 | 0 | 0 | 4 | 50 |
+| Today (role home) | 1280 | desktop: unthrottled | 124 | 0 | 0 | 4 | 102 |
+| Tracker | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 484 | 0 | 0 | 4 | 50 |
+| Tracker | 1280 | desktop: unthrottled | 96 | 0 | 0 | 4 | 129 |
+| Team and roles | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 520 | 0.002 | 0 | 4 | 97 |
+| Team and roles | 1280 | desktop: unthrottled | 88 | 0 | 0 | 4 | 75 |
 | Archive permissions | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 476 | 0 | 0 | 4 | 96 |
-| Archive permissions | 1280 | desktop: unthrottled | 100 | 0 | 0 | 4 | 96 |
-| Visuals review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 460 | 0 | 0 | 4 | 97 |
-| Visuals review | 1280 | desktop: unthrottled | 100 | 0 | 0 | 4 | 97 |
-| Two-lane programme | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 484 | 0 | 21 | 4 | 50 |
-| Two-lane programme | 1280 | desktop: unthrottled | 124 | 0 | 0 | 4 | 46 |
-| Publishing | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 480 | 0 | 0 | 4 | 95 |
-| Publishing | 1280 | desktop: unthrottled | 100 | 0 | 0 | 4 | 95 |
-| Independent emergency page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 504 | 0 | 0 | 6 | 50 |
-| Independent emergency page | 1280 | desktop: unthrottled | 108 | 0 | 0 | 6 | 79 |
-| Event Studio | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 488 | 0.002 | 0 | 5 | 218 |
-| Event Studio | 1280 | desktop: unthrottled | 176 | 0 | 0 | 5 | 173 |
-| Audience notifications | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 504 | 0 | 0 | 4 | 93 |
-| Audience notifications | 1280 | desktop: unthrottled | 116 | 0 | 0 | 4 | 93 |
-| Partner marks | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 508 | 0.002 | 0 | 4 | 50 |
-| Partner marks | 1280 | desktop: unthrottled | 88 | 0 | 0 | 4 | 46 |
-| Crew resources | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 492 | 0 | 0 | 4 | 93 |
-| Transmission share page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 400 | 0.01 | 8 | 5 | 29 |
-| Transmission share page | 1280 | desktop: unthrottled | 116 | 0.003 | 0 | 5 | 8 |
-| Master Control | 1280 | desktop: unthrottled | 132 | 0.027 | 2 | 29 | 360 |
-| Master Control | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 1400 | 0.097 | 65 | 20 | 223 |
+| Archive permissions | 1280 | desktop: unthrottled | 96 | 0 | 0 | 4 | 46 |
+| Visuals review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 484 | 0 | 0 | 4 | 97 |
+| Visuals review | 1280 | desktop: unthrottled | 80 | 0 | 0 | 4 | 75 |
+| Two-lane programme | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 476 | 0 | 17 | 4 | 50 |
+| Two-lane programme | 1280 | desktop: unthrottled | 188 | 0 | 0 | 4 | 112 |
+| Publishing | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 580 | 0 | 6 | 4 | 50 |
+| Publishing | 1280 | desktop: unthrottled | 112 | 0 | 0 | 4 | 96 |
+| Independent emergency page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 528 | 0 | 0 | 6 | 50 |
+| Independent emergency page | 1280 | desktop: unthrottled | 108 | 0 | 0 | 6 | 100 |
+| Event Studio | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 556 | 0.011 | 76 | 5 | 218 |
+| Event Studio | 1280 | desktop: unthrottled | 128 | 0 | 2 | 5 | 265 |
+| Audience notifications | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 516 | 0 | 0 | 4 | 50 |
+| Audience notifications | 1280 | desktop: unthrottled | 96 | 0 | 0 | 4 | 94 |
+| Partner marks | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 548 | 0.002 | 0 | 4 | 99 |
+| Partner marks | 1280 | desktop: unthrottled | 140 | 0 | 0 | 4 | 99 |
+| Crew resources | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 528 | 0 | 0 | 4 | 94 |
+| Transmission share page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 404 | 0.01 | 39 | 5 | 29 |
+| Transmission share page | 1280 | desktop: unthrottled | 112 | 0.003 | 0 | 5 | 6 |
+| Master Control | 1280 | desktop: unthrottled | 132 | 0.027 | 0 | 29 | 248 |
+| Master Control | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 1520 | 0.097 | 107 | 20 | 230 |

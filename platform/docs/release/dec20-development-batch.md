@@ -46,6 +46,7 @@ fix; all clean.
 | Round 2 review | 73.5 | 59 |
 | Re-score after the round-2 fixes | 70.5 | 57.5 |
 | Round 3 review | 74.5 | 64 |
+| Round 5 review (live states captured) | 73.5 | 65.5 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -275,3 +276,34 @@ Partners' table pushed the page sideways on a phone (its first phone capture); t
 and level meter after the first paint (layout shift 0.077), and its "test open" note broke a sentence around the
 artist's own time. All fixed. Master Control on a phone shifts 0.095 when a live input is on air (under the 0.1
 limit): it is the engine's console, outside this review, and an engine change needs Sophia's review, so it is open.
+
+## Round 5 review and what it found
+
+A new reviewer, with an artist really on air in the captures, scored **artist 73.5, staff 65.5** (the highest staff
+score so far; no regressions; every measurement clean). Fixed in 610aa9d:
+
+| Found | Fixed |
+|---|---|
+| A set could be released days before the show; the artist agreed to "after the show" | Not before the artist's slot has ended, unless scheduled for after it; early drafts are scheduled for just after the slot; Publishing says when each set becomes publishable |
+| Google sign-in left a waiting signup unconfirmed, ended on a dead end for a new address, and the signup form had no Google option | Google confirms waiting signups with the same steps as the email link; a new address is signed in and sent to the sessions, or back to the signup form, where its address is filled in and needs no link; "Continue with Google" on the signup form |
+| The green room showed being on air only in row 6, unless a cue was sent; the artist's home said "connect when it opens" while on air | A full-width ON AIR banner whenever on air, in the tab title and read aloud; "Get set up" folds once connected; the home page follows the engine (on air, connected, window open) |
+| Show night called an artist on air "Next" | Red edge and "On air" (with "not their slot" when so) |
+| A single-key "/" shortcut that could not be turned off (WCAG 2.1.4, level A); no main landmark or skip link | "/" removed (Ctrl/Cmd+K stays); j/k only while focus is in the signup list; `<main>` and "Skip to content" on every page |
+| Signups had no filled main action | Confirm is filled |
+
+### Still open after round 5 (design decisions, not started)
+
+1. One shared "On air now" element on Today, Programme and Emergency (Show night has it), and Programme's engine line
+   naming who is on air off schedule.
+2. The visual lane's running order still uses the slot-by-slot form; the music lane has the drag editor.
+3. One show switcher across staff pages (four patterns today); one disclosure marker (▶ and + both used).
+4. Show night's cue buttons: the cue the running order calls for next filled, past cues dimmed.
+5. Decline or Waitlist on a confirmed artist removes their slot without a confirmation or an email; Undo does not
+   restore the slot.
+6. Polish listed in the round-5 review (artist upload cancel, Today's wording, engineering text, base.html tokens).
+7. Master Control on a phone: layout shift 0.097 with a live input on air (engine; needs Sophia's review).
+
+### Round 5 fixes: the Director's approval before release
+
+1. **Publishing waits for the set to air** (a release before then must be scheduled for after it).
+2. **Google sign-in starts a session for any proven address** and confirms that address's waiting signups.
