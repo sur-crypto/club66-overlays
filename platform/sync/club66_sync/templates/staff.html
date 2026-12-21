@@ -65,6 +65,9 @@
   .list a { display:flex; justify-content:space-between; gap:12px; padding:12px; min-height:56px; text-decoration:none; color:var(--ink-2); }
   .list a:hover { background:#121212; }
   .list a[aria-current] { background:#171717; box-shadow:inset 3px 0 0 var(--ink); }
+  /* Opened by default beside the list on a wide screen; on a phone or tablet nothing is open, so nothing is marked
+     (round-13 review: the first row looked and announced as current). */
+  @media (max-width:900px) { .list a[data-auto] { background:none; box-shadow:none; } }
   .list .who { display:grid; gap:2px; min-width:0; } .list .nm { color:var(--ink); font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .list .st { display:grid; justify-items:end; gap:3px; flex:none; text-align:right; }
   .list .status { font-size:12px; }
@@ -132,7 +135,7 @@
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · signups</span>
+<span class="label">CLUB66 staff</span>
 {% if ev %}
 <div class="pre{{ ' picked' if explicit }}">
 <h1>Signups</h1>
@@ -173,7 +176,7 @@
       {% set files = subs.get(r.id, []) %}
       {% set tocheck = files | selectattr('technical_status', 'equalto', 'pending') | list | length + files | selectattr('rights_status', 'equalto', 'pending') | list | length %}
       {% set ls = live.get(r.id) %}
-      <li id="r-{{ r.id }}"><a href="{{ qs(keep, sel=r.id) }}"{% if detail and detail.id == r.id %} aria-current="true"{% endif %}>
+      <li id="r-{{ r.id }}"><a href="{{ qs(keep, sel=r.id) }}"{% if detail and detail.id == r.id %} aria-current="true"{% if not explicit %} data-auto{% endif %}{% endif %}>
         <span class="who"><span class="nm">{{ r.stage_name }}</span>
           <span class="small">{{ 'VJ · ' if r.format in vj_formats }}{{ r.requested_minutes }} min{% if r.genres %} · {{ r.genres[:2] | join(', ') }}{% endif %}{% if r.city %} · {{ r.city }}{% endif %}</span></span>
         <span class="st">
@@ -430,6 +433,11 @@
 {% endif %}
 
 <script>
+  (function () {                                    // see .list a[data-auto]: said only where it is shown
+    var a = document.querySelector('.list a[data-auto]'); if (!a || !window.matchMedia) return;
+    var mq = matchMedia('(max-width:900px)'), set = function () { if (mq.matches) a.removeAttribute('aria-current'); else a.setAttribute('aria-current', 'true'); };
+    set(); if (mq.addEventListener) mq.addEventListener('change', set);
+  })();
   document.querySelectorAll('select.autosub').forEach(function (s) { s.addEventListener('change', function () { c66Save(s.form, s); }); });
   // j / k move through the list, Enter opens: only while focus is in the list (WCAG 2.1.4, round-5 review).
   document.addEventListener('keydown', function (e) {

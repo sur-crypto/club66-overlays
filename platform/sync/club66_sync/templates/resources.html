@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Crew resources · CLUB66 staff{% endblock %}
 {% block body %}
-<span class="label">Staff · crew</span>
-<h1>Crew</h1>
+<span class="label">CLUB66 staff</span>
+<h1>Crew resources</h1>
 <p>The station's working tools and documents in one place. Each opens in its own service with its own sign-in and sharing.</p>
 <div class="choices" style="margin-top:20px">
 {% for label, url in resources %}<a class="choice" href="{{ url }}" target="_blank" rel="noopener noreferrer"><span>{{ label }}</span><span class="small" style="margin-left:auto">{{ url.split('/')[2] }}</span></a>

@@ -295,7 +295,7 @@ def checklist(r, sb: dict, now: datetime) -> list[tuple]:
             out.append(("done", "After the show", "keep and publish" if r.get("live_publish_ok") else
                         "keep, don't publish" if r.get("live_archive_ok") else "don't keep", "live"))
         else:
-            out.append(("optional", "After the show", "recording: not answered, so not kept · choose", "live"))
+            out.append(("optional", "After the show", "keep a recording of your set? Not answered, so not kept · choose", "live"))
     return out
 
 
@@ -587,6 +587,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         base_url=base_url, secret=link_token or secrets.token_hex(32), limiter=limiter, client_ip=client_ip, formats=FORMATS,
         pt=PT, fmt_pt=fmt_pt, fmt_day_pt=fmt_day_pt))
 
+    def invitation_to(c, nominated: str, event_id) -> str | None:
+        """The address a VJ invitation went to (lowercased), if the musician's signup still asks for that VJ."""
+        r = c.execute("SELECT lower(vj_email) AS to_ FROM event_registration WHERE id = %s AND event_id = %s "
+                      "AND visuals = 'own_vj' AND vj_email IS NOT NULL", (nominated, event_id)).fetchone()
+        return r["to_"] if r else None
+
     @app.get("/join/{slug}")
     def join_form(request: Request, slug: str):
         with db() as c:
@@ -605,6 +611,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                               "AND (NOT staff_coordinated OR verified_at IS NOT NULL) "
                               "ORDER BY updated_at DESC NULLS LAST, created_at DESC LIMIT 1", (v["email"],)).fetchone()
         nom = request.query_params.get("n", "")
+        if UUID_RE.fullmatch(nom or ""):
+            with db() as c:                             # an invitation that no longer applies: a plain VJ signup
+                nom = nom if invitation_to(c, nom, ev["id"]) else ""
         form = {"role": "visual", "nominated": nom} if request.query_params.get("as") == "vj" and UUID_RE.fullmatch(nom or "") else \
             ({"role": "visual"} if request.query_params.get("as") == "vj" else {})
         if v and v["kind"] == "artist" and not prefill:
@@ -690,6 +699,17 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 minutes = ev["default_set_minutes"]
             if len(form["availability"]) > 300 or len(form["notes"]) > 1000:
                 errors["notes"] = "That's longer than we can take here; keep it brief."
+            if form["role"] == "visual" and UUID_RE.fullmatch(form["nominated"] or ""):
+                # Round-13 review: an invited VJ who used another address was signed up unlinked, with no word.
+                to = invitation_to(c, form["nominated"], ev["id"])
+                if not to:
+                    form["nominated"] = ""
+                    errors["requested_minutes"] = ("The invitation that brought you here no longer applies. "
+                                                   "Choose a set length to sign up on your own.")
+                elif to != form["email"].lower() and "email" not in errors:
+                    errors["email"] = ("This invitation was sent to another email address. Sign up with the address "
+                                       "it came to, so we can link you to the set of the musician who asked for you.")
+                    form["invite_elsewhere"] = True             # the way on, under the field (not a second error)
             tzname = form["tz"] if form["tz"] in available_timezones() else None
             if errors:
                 return render(request, "join.html", 422, ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=True,
@@ -1482,7 +1502,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 return False
             return True
         filtered = [r for r in regs if match(r)]
-        qcount = {k: sum(1 for r in filtered if k in member[r["id"]]) for k, _ in QUEUES}
+        qcount = {k: sum(1 for r in regs if k in member[r["id"]]) for k, _ in QUEUES}   # the whole show (round-13 review: a search showed "0 to review")
         view = view if view in dict(QUEUES) else "all"
         if "view" not in request.query_params and not sel and qcount.get("review"):
             view = "review"          # triage first: signups waiting for a decision (staff UX review, 20 Dec)

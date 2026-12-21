@@ -55,7 +55,7 @@
 <p class="vh" id="cue-say" role="alert"></p>
 <p class="notice bad" id="gr-stale" role="status" hidden></p>
 {# On air whether or not anyone sent a cue (round-5 review: only row 6 of the status table said so). #}
-<div id="onair" class="onair"{% if not live.on_air %} hidden{% endif %}><span class="dot" aria-hidden="true"></span><b>On air</b>{% set slot_at = reg.prog_start or reg.slot_starts_at or reg.starts_at %}{% set ahead = now < slot_at %}<span id="onair-note" data-slot="{{ slot_at | iso }}">{{ "You are being broadcast now." if live.window == "show" else ("You are being broadcast now, " ~ ("ahead of" if ahead else "after") ~ " your slot. If you didn't expect this, stop streaming in OBS.") }}</span></div>
+<div id="onair" class="onair"{% if not live.on_air %} hidden{% endif %}><span class="dot" aria-hidden="true"></span><b>On air</b>{% set slot_at = reg.prog_start or reg.slot_starts_at or reg.starts_at %}{% set ahead = now < slot_at %}<span id="onair-note" data-slot="{{ slot_at | iso }}" data-now="{{ now | iso }}">{{ "You are being broadcast now." if live.window == "show" else ("You are being broadcast now, " ~ ("ahead of" if ahead else "after") ~ " your slot. If you didn't expect this, stop streaming in OBS.") }}</span></div>
 
 {# Before the window opens the page leads with when it opens and what to do; the status panel, all "waiting", comes
    back the moment the window opens or they connect (re-score 4, 20 Dec). #}
@@ -170,10 +170,14 @@
   // Stale or signed out, said (round-11 re-score: failures were swallowed and "ON AIR" could stay up indefinitely).
   let lastOk = Date.now(), outNote = '';
   const staleEl = document.getElementById('gr-stale');
+  // The server's clock, not the phone's (round-13 review: "ahead of" or "after your slot" followed the device clock;
+  // Show night uses the server's): from the page, then from each answer's Date header.
+  let skew = (Date.parse($('onair-note').dataset.now) || Date.now()) - Date.now();
   async function poll() {
     let s;
     try {
       const r = await fetch(`/me/registrations/${RID}/live/status`, { cache: 'no-store' });
+      const sd = Date.parse(r.headers.get('date') || ''); if (!isNaN(sd)) skew = sd - Date.now();
       if (r.redirected && /\/login/.test(new URL(r.url).pathname)) { outNote = 'Signed out: this page has stopped updating. Sign in again to see your status.'; return; }
       if (!r.ok) return;
       s = await r.json();
@@ -221,7 +225,7 @@
     } else { cue.hidden = true; }
     $('onair').hidden = !s.on_air;
     $('onair-note').textContent = s.window === 'show' ? 'You are being broadcast now.'
-      : 'You are being broadcast now, ' + (Date.now() < Date.parse($('onair-note').dataset.slot) ? 'ahead of' : 'after') + " your slot. If you didn't expect this, stop streaming in OBS.";
+      : 'You are being broadcast now, ' + (Date.now() + skew < Date.parse($('onair-note').dataset.slot) ? 'ahead of' : 'after') + " your slot. If you didn't expect this, stop streaming in OBS.";
     if (s.on_air && !wasAir && !s.cue) $('cue-say').textContent = "You're on air.";   // read aloud when it starts
     wasAir = !!s.on_air;
     document.title = (s.cue ? '● ' + s.cue.text + ' · ' : s.on_air ? '● ON AIR · ' : '') + baseTitle;

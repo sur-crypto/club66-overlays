@@ -18,7 +18,9 @@
   .tt td { padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
   /* Every size: a row reads as text; Edit opens its owner, date and status (Director, 20 Dec, after the round-3 review:
      on a desktop the Tracker was a grid of open controls). The task cell stays a table cell; the grid is inside it. */
-  .tt .tcell { display:grid; gap:2px; position:relative; padding-right:60px; }
+  .tt .tcell { display:grid; gap:2px; position:relative; }   /* Edit sits under the title now: no room kept on the right (round-13 review) */
+  .tt .thd { display:contents; }
+  .tt .ts-st { white-space:nowrap; }   /* "To do" whole */
   .tt .ro { display:block; color:var(--ink-2); padding-top:2px; } .tt .ro.warn { color:var(--amber); }
   .tt tr:not(.open) form.auto { display:none; } .tt tr.open .ro { display:none; }
   .tt .tm { font-size:var(--t-xs); letter-spacing:var(--track-caps); color:var(--ink-3); }
@@ -47,14 +49,14 @@
     /* about 90 px a task: a plain row, the T-minus beside the title, one meta line, the next action as text */
     .tt tr { border:0; border-bottom:1px solid var(--line); margin:0; padding:8px 0; position:relative; }
     .tt td.task { display:block; padding:0; }
-    .tt .tm { display:inline; margin-right:8px; } .tt .ttl { display:inline; }
+    .tt .thd { display:block; } .tt .tm { display:inline; margin-right:8px; } .tt .ttl { display:inline; }   /* one line (round-13 review) */
     .tt .tcell > .small { display:none; }   /* the role is in the summary line (round-8 review: it printed twice) */
     .tt td { border:0; padding:6px 12px; } }
   .auto-note { display:block; margin-top:4px; }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · tracker</span>
+<span class="label">CLUB66 staff</span>
 <h1>Tracker</h1>
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 
@@ -82,8 +84,7 @@
   {% for t in rows %}{% set late = t.status != 'done' and t.due_at and t.due_at < now %}
   <tr id="t-{{ t.id }}" class="s-{{ t.status }}{{ ' late' if late }}">
     <td class="task"><div class="tcell">
-      {% if t.t_minus is not none %}<span class="tm">{{ 'T−' ~ t.t_minus if t.t_minus > 0 else ('Show' if t.t_minus == 0 else 'T+' ~ (-t.t_minus)) }}</span>{% endif %}
-      <span class="ttl">{{ t.title }}</span>
+      <span class="thd">{% if t.t_minus is not none %}<span class="tm">{{ 'T−' ~ t.t_minus if t.t_minus > 0 else ('Show' if t.t_minus == 0 else 'T+' ~ (-t.t_minus)) }}</span>{% endif %}<span class="ttl">{{ t.title }}</span></span>
       {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}</span>{% endif %}
       {% set owner = (people | selectattr('email', 'equalto', t.owner_email) | map(attribute='name') | first) if t.owner_email else '' %}
       <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or 'No owner' }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · <span class="ts-st{{ ' warn' if late }}"{{ ' data-late=1' if late }}>{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span>{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
@@ -166,7 +167,7 @@
   })();
   document.querySelectorAll('.tedit').forEach(function (b) {
     b.addEventListener('click', function () { var tr = b.closest('tr'), open = tr.classList.toggle('open');
-      b.setAttribute('aria-expanded', open ? 'true' : 'false'); b.textContent = open ? 'Done' : 'Edit'; });
+      b.setAttribute('aria-expanded', open ? 'true' : 'false'); b.textContent = open ? 'Close' : 'Edit'; });   // not "Done", a status here (round-13 review)
   });
 </script>
 {% endblock %}

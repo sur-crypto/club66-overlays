@@ -1,7 +1,7 @@
 // Design audit: interaction checks a still capture cannot show (re-score after round 2, 20 Dec: Show night's
 // refresh could swallow a press and reset a screen reader; the states that matter had no evidence).
 //
-//   node design_audit_interact.cjs <portal url> <staff session> <out dir>
+//   node design_audit_interact.cjs <portal url> <staff session> <out dir> [before <artist session>]
 //   node design_audit_interact.cjs <portal url> <staff session> <out dir> after <artist session> <registration> <file>
 //
 // Run by design_audit.py (AUDIT_INTERACT=1) while its portal and fixtures are up. Writes interact.json (or
@@ -168,7 +168,7 @@ async function afterCaptures() {
                                           focus: document.activeElement && document.activeElement.name }));
   check('Tracker: a status change saves in place', !tr.reload && /Saved/.test(tr.note), tr.note);
   check('Tracker: focus stays on the field', tr.focus === 'status', tr.focus);
-  await firstRow.locator('.tedit').click();                                 // Done: the row reads its new status
+  await firstRow.locator('.tedit').click();                                 // Close: the row reads its new status
   // A late task stays "Late · …" while it is not done (round-11 re-score: any change cleared Late until a reload).
   const roEl = firstRow.locator('td:last-child .ro'), wasLate = await roEl.evaluate((e) => e.hasAttribute('data-late'));
   const shown = (await roEl.textContent()).trim(), want = (wasLate ? 'Late · ' : '') + (to === 'doing' ? 'Doing' : 'To do');
@@ -377,6 +377,45 @@ async function afterCaptures() {
   check('Show night signed out: says it stopped updating', so.shown && /Signed out/.test(so.text), so.text);
   await phs.addCookies([{ name: 'c66_s', value: staff, url: P }]);
   await phs.close();
+  // Round-13 review: on the artist's page only the On air chip changed, so it could read "Confirmed" beside "You're on
+  // air now". When the answer changes, the whole show card is drawn again from the server, said once, not drawn again.
+  if (artist) {
+    const ak = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    await ak.addCookies([{ name: 'c66_s', value: artist, url: P }]);
+    const ap = await ak.newPage();
+    await ap.clock.install();
+    await ap.goto(P + '/me', { waitUntil: 'load' });
+    const first = await ap.evaluate(() => { const c = document.querySelector('.status[data-rid]');
+      return c ? { rid: c.getAttribute('data-rid'), on: c.getAttribute('data-on') } : null; });
+    const name = 'Artist page: when on air changes, the whole card is drawn again and said once';
+    if (!first) check(name, false, 'no live status on /me');
+    else {
+      const flip = first.on === '1' ? '0' : '1';
+      let draws = 0;
+      await ap.route('**/live/status', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ on_air: flip === '1' }) }));
+      await ap.route(P + '/me', async (r) => {       // the server's card, marked, as it would be once the state changed
+        if (r.request().resourceType() !== 'fetch') return r.continue();
+        draws++;
+        const res = await r.fetch(); let body = await res.text();
+        const i = body.indexOf('id="show-' + first.rid + '"'), j = body.indexOf('</section>', i);
+        const card = body.slice(i, j).replace('data-on="' + first.on + '"', 'data-on="' + flip + '"')
+          .replace('<span class="label">Next</span>', '<span class="label">Next</span><b id="redrawn" hidden></b>');
+        await r.fulfill({ response: res, body: body.slice(0, i) + card + body.slice(j) });
+      });
+      await ap.clock.fastForward(16000);
+      await ap.waitForFunction(() => !!document.getElementById('redrawn'), null, { timeout: 8000 }).catch(() => {});
+      const got = await ap.evaluate(() => { const c = document.querySelector('.status[data-rid]');
+        return { redrawn: !!document.getElementById('redrawn'), on: c && c.getAttribute('data-on'), said: document.getElementById('me-said').textContent,
+                 local: [...document.querySelectorAll('.card [data-utc]')].every((e) => e.textContent), focus: document.activeElement === document.body }; });
+      await ap.evaluate(() => { document.getElementById('me-said').textContent = ''; });
+      await ap.clock.fastForward(16000);
+      await ap.waitForTimeout(1500);
+      const again = await ap.evaluate(() => document.getElementById('me-said').textContent);
+      check(name, got.redrawn && got.on === flip && got.said && got.local && got.focus && draws === 1 && !again,
+            JSON.stringify({ ...got, draws, again }));
+    }
+    await ak.close();
+  }
 
   await browser.close();
   fs.writeFileSync(path.join(out, 'interact.json'), JSON.stringify(checks, null, 1));

@@ -69,9 +69,15 @@
     setTimeout(() => { delete b.dataset.armed; b.classList.remove('armed'); b.textContent = t; }, 3000);
   }));
   const set = (id, text, cls) => { const e = $(id); if (e.textContent !== text) e.textContent = text; e.className = (cls && cls.startsWith('emack') ? '' : 'v ') + (cls || ''); };
+  // The output line in words and a symbol (brief: words and symbols as well as colour; round-13 review: ON AIR had no
+  // dot here, unlike every other on-air mark). The symbol is not read aloud: the words are.
+  const out = (text, cls) => { const sym = /^ON AIR/.test(text) ? '\u25cf' : text === 'STOPPED' ? '\u25a0' : '?';
+    ['out', 'out-top'].forEach((id) => { const e = $(id); if (!e) return; e.className = 'v ' + (cls || '');
+      if (e.dataset.t === text) return; e.dataset.t = text; e.textContent = '';
+      const m = document.createElement('span'); m.setAttribute('aria-hidden', 'true'); m.textContent = sym + ' '; e.append(m, text); }); };
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   async function poll() {
-    let s; try { s = await (await fetch('/staff/emergency/state', { cache: 'no-store' })).json(); } catch (e) { set('eng', 'Portal not responding', 'bad'); set('out-top', 'Unknown: portal not responding', 'bad'); return; }
+    let s; try { s = await (await fetch('/staff/emergency/state', { cache: 'no-store' })).json(); } catch (e) { set('eng', 'Portal not responding', 'bad'); out('Unknown: portal not responding', 'bad'); return; }
     set('eng', s.engine ? `Reporting (${s.age_s} s ago)` : (s.age_s ? `Not reporting for ${Math.round(s.age_s)} s: use the terminal route below` : 'Not reporting'), s.engine ? 'ok' : 'bad');
     const oa = s.on_air || {};
     // On air with only the slate and silence is the safe state, not an alarm: say so, in amber (design pass, 20 Dec:
@@ -79,8 +85,7 @@
     const safeOnly = String(oa.video || '').startsWith('safe:') && String(oa.audio || 'safe:').startsWith('safe:');
     const outText = !s.engine ? 'Unknown: engine not reporting' : oa.stopped ? 'STOPPED' : safeOnly ? 'ON AIR · SAFE SLATE AND SILENCE' : 'ON AIR',
           outCls = oa.stopped || safeOnly ? 'warn' : (s.engine ? 'bad' : 'bad');
-    set('out', outText, outCls);
-    set('out-top', outText, outCls);
+    out(outText, outCls);
     // Sources in words, as on the staff pages (round-2 review: "safe:slate · safe:silence" was shown raw).
     const words = (x) => ({ 'safe:slate': 'safe slate', 'safe:silence': 'silence', 'live/artist-a': 'live input A', 'live/artist-b': 'live input B',
                             'live/vj-a': 'VJ input A', 'live/vj-b': 'VJ input B', 'visual:auto': 'automatic visuals' })[x]

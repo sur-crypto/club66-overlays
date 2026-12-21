@@ -629,9 +629,12 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                                   (f"File approved · v{u['version']}", "ok") if u["technical_status"] == "approved" and u["rights_status"] == "approved" and u["rights_live"] else
                                   (f"File v{u['version']}: " + ("sound and rights being checked" if u["technical_status"] != "rejected" else "needs a new version"), "warn"))(files.get(reg["id"]) if reg else None),
                          "opens_at": min((w[0] for w in wins if w[0] > now), default=None), "ended": ended,
+                         # Ended with no start acknowledged by the engine: not "Done" (round-13 review: a no-show read
+                         # as done and folded away). Said, and kept in view; only what was seen on air folds.
+                         "missed": ended and sl["actual_start"] is None,
                          # Folds into "N sets done" only two minutes after it ended, so the rows do not move at the
                          # moment cues are being pressed (independent review of amendment 01, Q2).
-                         "folds": ended and (sl["actual_end"] or sl["ends_at"]) <= now - FOLD_SETTLE,
+                         "folds": ended and sl["actual_start"] is not None and (sl["actual_end"] or sl["ends_at"]) <= now - FOLD_SETTLE,
                          "now": not ended and (sl["actual_start"] is not None or sl["starts_at"] <= now)})
         for lane in ("music", "visual"):
             nxt = next((r for r in rows if r["slot"]["lane"] == lane and not r["ended"] and not r["now"]

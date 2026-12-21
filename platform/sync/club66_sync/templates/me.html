@@ -48,12 +48,12 @@
 {% for r in regs %}
 {% set n = nexts[r.id] %}{% set sb = subs.get(r.id, {}) %}
 {% set live_ok = r.format in live_formats and r.status == 'confirmed' %}
-<section class="card" aria-labelledby="t-{{ r.id }}">
+<section class="card" id="show-{{ r.id }}" aria-labelledby="t-{{ r.id }}">
   <div class="me-head">
     <h2 class="me-title" id="t-{{ r.id }}">{{ r.title }}</h2>
     {% set lv = live_now.get(r.id) if live_now else none %}
-    {% if lv and lv.on_air %}<span class="status s-onair"{% if lv is not none %} data-rid="{{ r.id }}" data-st="{{ r.status }}" data-label="{{ labels[r.status] }}"{% endif %}><span class="dot"></span>On air</span>{# round-7 review: "Confirmed" while on air #}
-    {% else %}<span class="status s-{{ r.status }}"{% if lv is not none %} data-rid="{{ r.id }}" data-st="{{ r.status }}" data-label="{{ labels[r.status] }}"{% endif %}><span class="dot"></span>{{ labels[r.status] }}</span>{% endif %}
+    {% if lv and lv.on_air %}<span class="status s-onair"{% if lv is not none %} data-rid="{{ r.id }}" data-on="1"{% endif %}><span class="dot"></span>On air</span>{# round-7 review: "Confirmed" while on air #}
+    {% else %}<span class="status s-{{ r.status }}"{% if lv is not none %} data-rid="{{ r.id }}" data-on="0"{% endif %}><span class="dot"></span>{{ labels[r.status] }}</span>{% endif %}
   </div>
   {% set sl = slots.get(r.id) %}
   {% if r.status == 'confirmed' and sl %}
@@ -116,21 +116,42 @@
 {% else %}
 <p>You haven't signed up for anything yet. <a href="/join">See the sessions open for signup</a>.</p>
 {% endfor %}
+<p class="sr" role="status" id="me-said"></p>
 <script>
-  // "On air" kept current while the page is open (round-12 review: drawn once, it could still say ON AIR after the
-  // artist stopped). Only shows with a live connection carry data-rid; the green room has the full status.
+  // On air kept current while the page is open. When it changes, the whole show card is drawn again from the server,
+  // so its status, Next and the withdraw note agree (round-13 review: only the chip changed, and it read "Confirmed"
+  // beside "You're on air now"). Only shows with a live connection carry data-rid; the green room has the full status.
   (function () {
-    var chips = document.querySelectorAll('.status[data-rid]'); if (!chips.length || !window.fetch) return;
+    if (!document.querySelector('.status[data-rid]') || !window.fetch || !window.DOMParser) return;
+    async function redraw(rid) {
+      var r = await fetch('/me', { cache: 'no-store' });
+      if (!r.ok || r.redirected) return null;
+      var doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      var fresh = doc.getElementById('show-' + rid), old = document.getElementById('show-' + rid);
+      if (!fresh || !old) return null;
+      var had = old.contains(document.activeElement);
+      fresh = document.importNode(fresh, true);
+      old.replaceWith(fresh);
+      fresh.querySelectorAll('[data-utc]').forEach(c66Local);
+      if (had) { var h = document.getElementById('t-' + rid); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+      return fresh.querySelector('.status[data-rid]');
+    }
     async function upd() {
       if (document.hidden) return;
+      var chips = document.querySelectorAll('.status[data-rid]');
       for (var i = 0; i < chips.length; i++) {
-        var c = chips[i];
+        var c = chips[i], rid = c.getAttribute('data-rid');
         try {
-          var r = await fetch('/me/registrations/' + c.getAttribute('data-rid') + '/live/status', { cache: 'no-store' });
+          var r = await fetch('/me/registrations/' + rid + '/live/status', { cache: 'no-store' });
           if (!r.ok || r.redirected) continue;
-          var on = !!(await r.json()).on_air;
-          c.className = 'status ' + (on ? 's-onair' : 's-' + c.getAttribute('data-st'));
-          c.lastChild.textContent = on ? 'On air' : c.getAttribute('data-label');
+          var on = (await r.json()).on_air ? '1' : '0', was = c.getAttribute('data-on');
+          if (on === was) continue;
+          var chip = await redraw(rid);
+          if (chip) {
+            if (chip.getAttribute('data-on') !== was)              // said once, when it really changed
+              document.getElementById('me-said').textContent = chip.getAttribute('data-on') === '1' ? 'You are on air.' : 'You are off air.';
+            chip.setAttribute('data-on', on);                       // never drawn again for the same answer
+          }
         } catch (e) {}
       }
     }

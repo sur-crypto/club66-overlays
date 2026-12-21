@@ -44,6 +44,9 @@
   .att a { display:flex; gap:14px; align-items:baseline; padding:10px 4px; text-decoration:none; color:var(--ink-2); min-height:44px; }
   .att b { font-family:var(--font-mono); font-size:15px; font-weight:400; min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-3); }
   .att li.hot b { color:var(--amber); } .att li.hot span { color:var(--ink); }
+  /* Each row opens its queue: an arrow says so (round-13 review: links with no cue). Not read aloud. */
+  .att a::after { content:"\2192"; content:"\2192" / ""; margin-left:auto; padding-left:12px; color:var(--ink-3); }
+  .att a:hover::after { color:var(--ink); }
   .att li:not(.hot) span { color:var(--ink-3); }   /* nothing to do: recede, so a real count stands out (design pass, 20 Dec) */
   .onair-now { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:14px 0 0; padding:10px 12px; border:1px solid var(--red); color:var(--ink-2); }
   .onair-now b { font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink); } .onair-now.off { border-color:var(--amber); }
@@ -52,7 +55,7 @@
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · today</span>
+<span class="label">CLUB66 staff</span>
 <h1>Today</h1>
 {# While something is on air it comes first, before the show's own lines, which repeat the same show (amendment
    CLUB66-ENG-AMD-2026-01, B2). The safe slate and stopped keep their place below them. #}

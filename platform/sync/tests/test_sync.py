@@ -1188,9 +1188,13 @@ def test_staff_invites_nominated_vj_and_the_link_is_made_only_for_that_email(len
     assert "Kerri Chandler" in inv["subject"] and "picture only" in inv["text"]
     url = re.search(r"https://sync\.test(/join/2026-12-18\?as=vj&n=[0-9a-f-]{36})", inv["text"]).group(1)
     assert f"n={rid}" in url
-    # Someone else using the invitation link is not linked to Kerri.
+    # Someone else using the invitation link is not linked to Kerri, and is told so instead of being signed up unlinked
+    # without a word (round-13 review); signing up on their own is the way on.
     other = TestClient(client.app)
-    assert vj_signup(other, email="else@example.com", name="Else", nominated=rid).status_code == 200
+    r = vj_signup(other, email="else@example.com", name="Else", nominated=rid)
+    assert r.status_code == 422 and "This invitation was sent to another email address" in r.text
+    assert 'href="/join/2026-12-18?as=vj">Sign up as a VJ on your own instead</a>' in r.text and "Please fix 1 thing " in r.text
+    assert vj_signup(other, email="else@example.com", name="Else").status_code == 200
     vjc = TestClient(client.app)
     assert "asked for you as their VJ" in vjc.get(url).text
     assert vj_signup(vjc, email="lumen@example.com", nominated=rid).status_code == 200
@@ -1201,6 +1205,10 @@ def test_staff_invites_nominated_vj_and_the_link_is_made_only_for_that_email(len
     assert "signed up as Lumen" in s.get(f"/staff?sel={rid}").text
     assert "<dt>Nominated by</dt><dd>Kerri Chandler" in s.get(f"/staff?sel={lumen}").text
     assert "vj_nominated_by" in s.get("/staff/export.csv?event=2026-12-18").text
+    # An invitation the musician has since dropped is a plain VJ signup, with its own set length.
+    rows(pg, "UPDATE event_registration SET visuals = 'club66', vj_email = NULL WHERE id = %s RETURNING 1", rid)
+    page = TestClient(client.app).get(url).text
+    assert "asked for you as their VJ" not in page and 'name="requested_minutes"' in page
 
 
 def test_vj_gets_only_vj_inputs_and_a_window_from_the_programme(lenv):
@@ -2645,7 +2653,7 @@ def test_artist_home_shows_where_they_are(lenv):
     check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
     page = check()
     assert "start a test in your green room" in page and "Connection details" not in page and ">Slot<" not in page   # only real steps
-    assert 'class="optional"' in page and "recording: not answered, so not kept · choose" in page and "live#after" in page                                    # optional, not a to-do
+    assert 'class="optional"' in page and "keep a recording of your set? Not answered, so not kept · choose" in page and "live#after" in page                                    # optional, not a to-do
     assert f'href="/me/registrations/{rid}/live"' in page                                                    # each row goes where it is done
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert "test open until" in check() and "open now" in client.get("/me").text
@@ -3413,6 +3421,8 @@ def test_show_night_leads_with_what_is_live_while_the_show_is_on(lenv):
     for a, b, t in (("-3 hours", "-2 hours", "First"), ("-2 hours", "-1 hour", "Second"), ("-1 hour", "+1 hour", "Third"), ("+1 hour", "+2 hours", "Fourth")):
         rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
                  f"(%s,'music',now() + interval '{a}',now() + interval '{b}','file:x',%s,'t') RETURNING 1", ev["id"], t)
+    played = "UPDATE programme_slot SET actual_start = starts_at, actual_end = ends_at WHERE ends_at <= now() RETURNING 1"
+    rows(pg, played)                                   # the engine saw the finished sets go out
     page = s.get("/staff/show?event=2026-12-18").text
     assert 'class="sn showing" id="sn"' in page and 'data-showing="1"' in page
     fold = page.split('data-fold="music"')[1].split("</details>")[0]
@@ -3424,9 +3434,19 @@ def test_show_night_leads_with_what_is_live_while_the_show_is_on(lenv):
     part = s.get("/staff/show?event=2026-12-18&part=live").text                                     # the refresh carries it
     assert 'data-showing="1"' in part and 'data-fold="music"' in part
     # Every set finished, half an hour on: the whole lane folds, and the show is still "on" until then.
-    rows(pg, "UPDATE programme_slot SET starts_at = starts_at - interval '2 hours 10 minutes', ends_at = ends_at - interval '2 hours 10 minutes' RETURNING 1")
+    for sl in rows(pg, "SELECT id FROM programme_slot ORDER BY starts_at"):     # earliest first: slots may not overlap
+        rows(pg, "UPDATE programme_slot SET starts_at = starts_at - interval '2 hours 10 minutes', ends_at = ends_at - interval '2 hours 10 minutes' "
+                 "WHERE id = %s RETURNING 1", sl["id"])
+    rows(pg, played)
     page = s.get("/staff/show?event=2026-12-18").text
     assert "4 sets done" in page and page.count("<details") == page.count("</details>")
+    # Round-13 review: a set the engine never started read "Done" and folded away. It is said, and stays in view.
+    rows(pg, "UPDATE programme_slot SET actual_start = NULL, actual_end = NULL WHERE title = 'Second' RETURNING 1")
+    page = s.get("/staff/show?event=2026-12-18").text
+    fold = page.split('data-fold="music"')[1].split("</details>")[0]
+    assert "1 set done" in fold and "First" in fold and "Second" not in fold
+    second = page.split('data-name="Second"')[1].split("</li>")[0]
+    assert '<span class="tag missed">Not seen on air</span>' in second and "Done" not in second
 
 
 def test_today_puts_on_air_first_while_something_is_on_air(lenv):
@@ -3454,7 +3474,8 @@ def test_amendment_01_review_conditions_settle_countdown_and_guards(lenv):
                  f"(%s,'music',now() + interval '{a}',now() + interval '{b}','file:x',%s,'t') RETURNING 1", ev["id"], t)
     page = s.get("/staff/show?event=2026-12-18").text
     assert 'class="sn showing"' in page and '<details class="small sn-done"' not in page            # one minute: not yet
-    rows(pg, "UPDATE programme_slot SET starts_at = starts_at - interval '3 minutes', ends_at = ends_at - interval '3 minutes' "
+    rows(pg, "UPDATE programme_slot SET starts_at = starts_at - interval '3 minutes', ends_at = ends_at - interval '3 minutes', "
+             "actual_start = starts_at - interval '3 minutes', actual_end = ends_at - interval '3 minutes' "   # seen on air: it folds
              "WHERE title = 'Just ended' RETURNING 1")
     page = s.get("/staff/show?event=2026-12-18").text
     assert "1 set done" in page.split('id="lane-music"')[1].split("</section>")[0]                      # three minutes: folded
@@ -3615,6 +3636,7 @@ def test_round_12_review_said_as_it_is(lenv):
     assert 'data-save="continuity notes"' in cont and "REVOKED" not in cont
     prog = s.get("/staff/programme?event=2026-12-18").text
     assert "nothing scheduled now" not in prog
+    rows(pg, "UPDATE event_registration SET visuals='own_vj', vj_name='Lumen', vj_email='lumen@example.com' WHERE id=%s RETURNING 1", rid)
     vj = client.get(f"/join/2026-12-18?as=vj&n={rid}").text
     assert "Set length, in minutes" not in vj                                                        # follows the musician
     for path in ("/staff/partners", "/staff/audience", "/staff/resources", "/staff/emergency", "/staff/events/2026-12-18"):
@@ -3694,3 +3716,32 @@ def test_signups_header_on_a_phone_does_not_repeat_the_list(lenv):
     for view, hidden in (("all", True), ("confirmed", True), ("live", True), ("review", False), ("waiting", False)):
         page = s.get(f"/staff?event=2026-12-18&view={view}").text
         assert ('<p class="ro-sum small in-list">' in page) == hidden and '<span class="label">Running order</span>' in page, view
+
+
+def test_round_13_review_said_and_shown_as_it_is(lenv):
+    """Round-13 review: Tracker's open editor said "Done"; a phone marked the first signup current with nothing open; a
+    search counted the queues again ("0 to review" with one waiting); fields under 16 px on phones; Emergency's output
+    had no symbol; the green room compared slot times with the phone's clock; eyebrows repeated the heading."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    tasks = s.get("/staff/tasks").text
+    assert "b.textContent = open ? 'Close' : 'Edit'" in tasks and "'Done' : 'Edit'" not in tasks
+    assert "padding-right:60px" not in tasks and '<span class="thd">' in tasks
+    page = s.get("/staff?event=2026-12-18&view=all").text                        # nothing chosen: the first is shown beside
+    assert 'aria-current="true" data-auto>' in page and ".list a[data-auto] { background:none; box-shadow:none; }" in page
+    assert ' data-auto>' not in s.get(f"/staff?event=2026-12-18&view=all&sel={rid}").text   # chosen: marked everywhere
+    found = s.get("/staff?event=2026-12-18&q=nobody-matches-this").text            # a search narrows the list, not the counts
+    assert '<b>1</b><span>To review</span>' in found and "0 signups matching" in found
+    base = s.get("/staff/today").text
+    assert "font-size:max(16px, 1em) !important" in base and "padding:12px 0; min-height:44px; font-size:16px; }" in base
+    assert '.att a::after { content:"\\2192"' in base and '<span class="label">CLUB66 staff</span>' in base
+    assert "Staff · today" not in base and "code { font-family:var(--font-mono)" in base
+    emer = s.get("/staff/emergency").text
+    assert "'\\u25cf'" in emer and "'\\u25a0'" in emer and "m.setAttribute('aria-hidden', 'true')" in emer
+    assert "<h1>Crew resources</h1>" in s.get("/staff/resources").text
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    green = client.get(f"/me/registrations/{rid}/live").text
+    assert 'data-now="' in green and "Date.now() + skew < Date.parse" in green and "r.headers.get('date')" in green
+    me = client.get("/me").text
+    assert f'id="show-{rid}"' in me

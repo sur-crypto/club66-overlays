@@ -47,6 +47,7 @@
   .rundown .sn-when { font-family:var(--font-mono); font-size:14px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
   .rundown .tag { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); margin-top:2px; }
   .rundown li.now .tag { color:var(--ink); }
+  .rundown .tag.missed { color:var(--amber); }   /* ended with no start seen from the engine: not "Done" */
   .rundown .who { color:var(--ink); font-size:15px; display:inline-block; }   /* the name wraps as a whole, not "Ojo de / Agua" */
   .rundown .how { color:var(--ink-3); font-size:13px; margin-left:8px; white-space:nowrap; }
   .rundown .st { font-size:14px; margin-top:4px; color:var(--ink-2); }
@@ -99,7 +100,7 @@
 {% endblock %}
 {% block body %}
 <div class="sn{{ ' showing' if showing }}" id="sn" data-now="{{ now | iso }}">
-<span class="label sn-eyebrow">Staff · show night</span>
+<span class="label sn-eyebrow">CLUB66 staff</span>
 <div class="sn-title"><h1>Show night</h1>{% if ev %}<span class="sn-tclock"><span class="sn-clockv">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>{% endif %}</div>
 {% if done %}<div class="notice" role="status">{{ done }}</div>{% endif %}
 {% if not ev %}

@@ -164,6 +164,8 @@
   .oair.safe, .oair.stopped { border-color:var(--amber); } .oair.safe .dot { background:var(--amber); } .oair.stopped b, .oair.safe b { color:var(--amber); }
   .oair.unknown b { color:var(--ink-3); } .oair .flag { color:var(--amber); } .oair a { display:inline-block; min-height:24px; }
   .showline { display:flex; flex-wrap:wrap; gap:2px 14px; align-items:baseline; margin:0 0 8px; color:var(--ink-2); }
+  /* A command is copied whole: it does not break inside a word (round-13 review: "archive-cut" split on a phone). */
+  code { font-family:var(--font-mono); font-size:.92em; white-space:nowrap; }
   .showline strong { font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); }
   /* Event Studio's links under the show line stand alone (no sentence around them since the show line took the date):
      24 px targets (round-12 audit). */
@@ -196,7 +198,7 @@
   .tile .ts { font-size:12px; line-height:1.35; color:var(--text-date); }
   .tile:has(> input:checked) .ts { color:var(--text-dim); }
   .tile:has(> input:checked)::after { content:"✓"; position:absolute; top:5px; right:8px; font-size:12px; color:var(--text-main); }
-  .tile.sm:has(> input:checked)::after { content:none; }
+  .tile.sm:has(> input:checked)::after { top:2px; right:5px; }   /* the same ✓ as the other tiles (round-13 review) */
   .tiles + .hint { margin-top:8px; }
   /* Three options do not fit side by side on a phone: compact rows, title then its line. */
   @media (max-width:480px) { .tiles.t3 { --cols:1; } .tiles.t3 .tile { min-height:52px; flex-direction:row; flex-wrap:wrap; justify-content:flex-start; align-content:center; align-items:baseline; gap:2px 10px; } }
@@ -235,7 +237,11 @@
   /* Inputs: the site's borderless field with a rule under it. */
   input[type=text], input[type=email], input[type=url], input[type=password], select, textarea, input[type=datetime-local],
   input[type=date], input[type=time], input[type=number], input[type=tel], input[type=search] {
-    background:transparent; border:0; border-bottom:1px solid var(--field-line); border-radius:0; padding:12px 0; min-height:44px; font-size:15px; }
+    background:transparent; border:0; border-bottom:1px solid var(--field-line); border-radius:0; padding:12px 0; min-height:44px; font-size:16px; }
+  /* iPhone Safari zooms the page into a field under 16 px when it gets focus (round-13 review): on phones and touch
+     screens no field is smaller, whatever a page sets for its own. */
+  @media (max-width:900px), (pointer:coarse) {
+    input:not([type=file]):not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size:max(16px, 1em) !important; } }
   /* The chevron again: "background:transparent" above wiped it, so selects read as static text (design pass, 20 Dec). */
   select { padding-right:28px; background-color:transparent; text-overflow:ellipsis;
            background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);

@@ -47,8 +47,12 @@ with psycopg.connect(DSN, autocommit=True) as c:
     # The show is always five days ahead of the audit run (signups close in three, files due in four), so every capture
     # shows an upcoming show: with the seed's fixed date, runs after 18 Dec captured post-show states (UX review, 20 Dec).
     ev, show_at = c.execute(
-        "UPDATE event SET starts_at = date_trunc('day', now()) + interval '5 days 3 hours', reply_by = now() + interval '3 days', "
-        "recordings_due = date_trunc('day', now()) + interval '4 days', series = 'Friday Sessions', edition = 1, "
+        # Deadlines as the portal stores them, the end of a day in Pacific time (round-13 review: "end of day Pacific"
+        # beside a mid-afternoon time): signups close two days before the show's Pacific date, files are due the day before.
+        "UPDATE event SET starts_at = date_trunc('day', now()) + interval '5 days 3 hours', "
+        "reply_by = ((((date_trunc('day', now()) + interval '5 days 3 hours') AT TIME ZONE 'America/Los_Angeles')::date - 2) + time '23:59:59') AT TIME ZONE 'America/Los_Angeles', "
+        "recordings_due = ((((date_trunc('day', now()) + interval '5 days 3 hours') AT TIME ZONE 'America/Los_Angeles')::date - 1) + time '23:59:59') AT TIME ZONE 'America/Los_Angeles', "
+        "series = 'Friday Sessions', edition = 1, "
         "publish_state = 'published', approved_at = now(), public_slug = 'two-years', "
         "description = 'Two years of CLUB66: music and moving image, live.' WHERE slug = '2026-12-18' RETURNING id, starts_at").fetchone()
     nov = c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due, registration_open) VALUES "
@@ -245,10 +249,11 @@ try:
         # One set already finished, for the interaction checks only (Show night folds finished sets while the show is
         # on: amendment CLUB66-ENG-AMD-2026-01). Taken out again before the captures, so they show the brief's fixture.
         with psycopg.connect(DSN, autocommit=True) as c:
-            c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
-                      "(%s,'music',now() - interval '90 minutes',now() - interval '30 minutes','file:warmup','Warm-up mix','audit-interact')", (ev,))
+            c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, actual_start, actual_end, source, title, updated_by) VALUES "
+                      "(%s,'music',now() - interval '90 minutes',now() - interval '30 minutes',now() - interval '90 minutes',now() - interval '30 minutes',"
+                      "'file:warmup','Warm-up mix','audit-interact')", (ev,))   # seen on air by the engine: it folds
         try:
-            ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT)]).returncode == 0
+            ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT), "before", S["artist"]]).returncode == 0
         finally:
             with psycopg.connect(DSN, autocommit=True) as c:
                 c.execute("DELETE FROM programme_slot WHERE updated_by = 'audit-interact'")

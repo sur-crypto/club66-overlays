@@ -67,7 +67,7 @@
       <label class="tile"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}><span class="tt">DJ or musician</span></label>
       <label class="tile"><input type="radio" name="role" value="visual" {% if role == 'visual' %}checked{% endif %}><span class="tt">Visual artist (VJ)</span></label>
     </div>
-    {% if f.nominated %}<div class="hint">A musician on this show asked for you as their VJ. Sign up with the email they gave us and we'll link you up.</div>{% endif %}
+    {% if f.nominated %}<div class="hint">A musician on this show asked for you as their VJ. Sign up with the email address this invitation was sent to, and we'll link you to their set.</div>{% endif %}
   </fieldset>
   <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
@@ -84,6 +84,7 @@
            value="{{ f.email or (p.email if p else '') }}" {% if p %}readonly{% endif %}>
     <div class="hint">{% if viewer and viewer.kind == 'artist' %}Confirmed: you're signed in with this address.{% else %}We'll send a link to confirm it's you. No password needed.{% endif %}</div>
     {% if errors.email %}<div class="err" id="err-email">{{ errors.email }}</div>{% endif %}
+    {% if f.invite_elsewhere and errors.email %}<div class="hint"><a href="/join/{{ ev.slug }}?as=vj">Sign up as a VJ on your own instead</a> (not linked to a musician's set).</div>{% endif %}
   </div>
 
 

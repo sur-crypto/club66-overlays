@@ -3,7 +3,7 @@
    the roles that can open it. #}
 {% set states = {'draft': 'Draft: private', 'approved': 'Approved: not public yet', 'published': 'Published on club66.tv', 'withdrawn': 'Withdrawn: not public'} %}
 {% set can_cont = snav and (snav.roles | select('in', ['director', 'programming', 'broadcast']) | list) %}
-<span class="label">Staff · Event Studio</span>
+<span class="label">CLUB66 staff</span>
 <h1>Event Studio</h1>
 {% set pick_path = "/staff/events" %}{% include "_show_line.html" %}
 <p class="st-meta"><a href="/staff/programme?event={{ ev.slug }}">Programme</a> · <a href="/staff?event={{ ev.slug }}">Signups</a>
