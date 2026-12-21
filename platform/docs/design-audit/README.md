@@ -123,3 +123,7 @@ pages 0.011; browser checks 24 of 24.
 After the round-8 review's fixes: one full run, published whole, live states as before. 70 captures; axe 0; targets 0;
 focus not shown 0; console errors 0; no sideways scroll or reflow failure (a first run caught the new on-air light
 pushing the phone menu off screen: fixed); worst layout shift on portal pages 0.012; browser checks 24 of 24.
+
+After the round-9 review's fixes: one full run, published whole, live states as before. 70 captures; axe 0; targets 0;
+focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.021;
+browser checks 26 of 26 (new: every main staff menu item fully visible at 1280; the on-air light has all four borders).

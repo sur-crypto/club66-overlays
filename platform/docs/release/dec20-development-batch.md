@@ -50,6 +50,7 @@ fix; all clean.
 | Round 6 review | 71.5 | 67 |
 | Round 7 review | 74.5 | 65 |
 | Round 8 review (after the five design decisions) | 79.5 | 70.5 |
+| Round 9 review | 79.5 | 68.5 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -384,3 +385,24 @@ matters on air, fixed in 8bac118 with the rest:
 
 Still open: Signups on a phone has a lot of controls before the first signup; Event Studio's long page and half-width
 signup section; page names that differ between menu and heading; the polish list in the review.
+
+## Round 9 review and what it found
+
+A new reviewer scored **artist 79.5, staff 68.5**. The staff score fell because round 8's on-air light, placed in the
+staff menu, hid menu items at 1280-1440 px, cut its own words and lost its bottom border in its normal state. Fixed in
+1dc27a0 and 721cdaf:
+
+| Found | Fixed |
+|---|---|
+| On-air light in the menu hid Tracker, Visuals and others; cut its words; lost a border when in-slot (round-8 regression) | In the header beside Staff / Sign out; its own border rule; the name ellipsed; new browser checks for menu visibility at 1280 and the light's borders |
+| Two next-show actions with different date rules and copies | One (`make_next_show`): second-to-last Friday, 7 PM Pacific; details, graphics and programme layout copied; Event Studio's "Make the next show" uses it |
+| Today called "Visuals cleared" late with nothing to do | Visuals and partners milestones check themselves |
+| An unanswered recording question worded three ways | "Not answered, so not kept" everywhere |
+| The artist's tab bar vanished on Your page; recorded artists never had it | Shown whenever more than one page applies, on Your page too |
+| Green room: banner flush with the line above; ON AIR twice | Space above; the On air status row hides while the banner shows |
+| Signups' show picker top-right, elsewhere under the title | Under the title everywhere |
+
+### Round 9: the Director's approval before release
+
+1. **One next-show action**: Event Studio's button now makes the show on Programme's date rule (the second-to-last
+   Friday), not 35 days later.

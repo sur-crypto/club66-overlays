@@ -1,5 +1,15 @@
 [
  {
+  "name": "staff menu: every main item fully visible at 1280",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "on-air light: whole, all four borders",
+  "ok": true,
+  "detail": "whole"
+ },
+ {
   "name": "refresh leaves the page in place",
   "ok": true,
   "detail": ""
