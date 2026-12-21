@@ -542,13 +542,26 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         who = []
         ins = sorted({x for x in (video, audio) if x.startswith("live/")})
         if ins:
+            # Who is on an input is who the engine says is connected to it: the stream code it reports, as the green
+            # room checks (round-8 review: by input alone, a later show's input named last month's artist too).
+            # Without a reported code, the signup whose connection window is open now; otherwise nobody by name.
+            now = datetime.now(timezone.utc)
             with h.db() as c:
-                who = [{**r, "label": source_label(r["ingest_input"])} for r in c.execute(
-                    "SELECT r.id, r.stage_name, r.ingest_input, (SELECT e.slug FROM event e WHERE e.id = r.event_id) AS slug, "
-                    "EXISTS (SELECT 1 FROM programme_slot s WHERE s.registration_id = r.id AND s.status = 'planned' "
-                    "AND s.starts_at <= now() AND s.ends_at > now()) AS in_slot FROM event_registration r "
-                    "WHERE r.ingest_input = ANY(%s) AND r.status IN ('confirmed', 'registered') ORDER BY r.updated_at DESC",
-                    (ins,)).fetchall()]
+                cands = c.execute("SELECT r.*, (SELECT e.slug FROM event e WHERE e.id = r.event_id) AS slug, " + PROG +
+                                  "FROM event_registration r WHERE r.ingest_input = ANY(%s) AND r.status IN ('confirmed', 'registered')",
+                                  (ins,)).fetchall()
+            for sid in ins:
+                mine = [r for r in cands if r["ingest_input"] == sid]
+                code = (t.get("connected") or {}).get(sid)
+                pick = next((r for r in mine if code and h.link_token and
+                             hashlib.sha256(code_for(r).encode()).hexdigest() == code), None)
+                if not pick:
+                    open_now = [r for r in mine if any(w[0] <= now < w[1] for w in windows(r, now))]
+                    pick = open_now[0] if len(open_now) == 1 else None
+                if pick:
+                    who.append({"id": pick["id"], "stage_name": pick["stage_name"], "ingest_input": sid, "slug": pick["slug"],
+                                "label": source_label(sid),
+                                "in_slot": bool(pick["prog_start"] and pick["prog_start"] <= now < pick["prog_end"])})
         name = {w["ingest_input"]: f"{w['stage_name']} ({w['label']})" for w in who}
         return {"state": "safe" if safe else "air", "who": who,
                 "picture": name.get(video) or source_label(video), "sound": name.get(audio) or source_label(audio)}
@@ -570,6 +583,11 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             "WHERE r.event_id = %s", (ev["id"],)).fetchall()}
         slots = c.execute("SELECT * FROM programme_slot WHERE event_id = %s AND status = 'planned' ORDER BY starts_at, lane",
                           (ev["id"],)).fetchall()
+        # A recorded set's readiness: its newest received recording (round-8 review: the row said only "Recorded set").
+        files = {u["registration_id"]: u for u in c.execute(
+            "SELECT DISTINCT ON (u.registration_id) u.registration_id, u.version, u.technical_status, u.rights_status, u.rights_live "
+            "FROM upload u JOIN event_registration r ON r.id = u.registration_id WHERE r.event_id = %s AND u.kind = 'recording' "
+            "AND u.status = 'received' ORDER BY u.registration_id, u.version DESC", (ev["id"],)).fetchall()}
         now = datetime.now(timezone.utc)
         rows = []
         for sl in slots:
@@ -578,6 +596,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             wins = windows(reg, now) if live else []
             open_ = next((w for w in wins if w[0] <= now < w[1]), None)
             ended = sl["actual_end"] is not None or (sl["actual_start"] is None and sl["ends_at"] <= now)
+            ls_ = live_status(reg) if live else None
+            off_ = bool(live and ls_ and ls_.get("on_air") and not (reg["prog_start"] and reg["prog_start"] <= now < reg["prog_end"]))
             rows.append({"slot": sl, "reg": reg, "live": live, "name": (reg["stage_name"] if reg else None) or sl["title"] or "Station",
                          "how": ("Live · " + INPUT_LABEL.get(reg["ingest_input"], "no input yet") if live else
                                  source_label(sl["source"]) if sl["source"] else "Recorded set" if reg else "Station"),
@@ -586,9 +606,15 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                                   "registered": "Not confirmed", "pending_verification": "Not confirmed"}.get(reg["status"]) if reg else None,
                          "asked": reg["requested_minutes"] if reg and reg["requested_minutes"] and abs(
                              (sl["ends_at"] - sl["starts_at"]).total_seconds() / 60 - reg["requested_minutes"]) >= 10 else None,
-                         "ls": (ls_ := live_status(reg) if live else None), "cues_open": bool(open_), "window": open_[2] if open_ else None,
-                         # the cue the running order calls for now (round-7 review: eight equal buttons, no "next")
-                         "want": desired_cue(reg, now, ls_) if live else None,
+                         "ls": ls_, "cues_open": bool(open_), "window": open_[2] if open_ else None,
+                         # the cue the running order calls for now (round-7 review: eight equal buttons, no "next"); none
+                         # while on air outside their slot (round-8 review: "next: You're on air" beside "outside the
+                         # running order")
+                         "want": None if off_ else (desired_cue(reg, now, ls_) if live else None), "air_off_slot": off_,
+                         "file": (lambda u: None if live or not reg or not str(sl["source"] or "").startswith("file:") else
+                                  ("No file yet", "warn") if not u else
+                                  (f"File approved · v{u['version']}", "ok") if u["technical_status"] == "approved" and u["rights_status"] == "approved" and u["rights_live"] else
+                                  (f"File v{u['version']}: " + ("sound and rights being checked" if u["technical_status"] != "rejected" else "needs a new version"), "warn"))(files.get(reg["id"]) if reg else None),
                          "opens_at": min((w[0] for w in wins if w[0] > now), default=None), "ended": ended,
                          "now": not ended and (sl["actual_start"] is not None or sl["starts_at"] <= now)})
         for lane in ("music", "visual"):

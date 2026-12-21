@@ -89,6 +89,8 @@
 {% set hot = rows | selectattr(0) | list %}
 {% set clear = rows | rejectattr(0) | list %}
 
+{# On air first: an incident outranks routine counts (round-8 review). #}
+{% set oan = on_air_now() %}{% if oan.state in ('air', 'safe', 'stopped') %}{% set here = 'today' %}{% include "_on_air.html" %}{% endif %}
 <div class="cols{{ ' solo' if not mine }}">
 <section aria-labelledby="att-h">
   <h2 id="att-h">Needs attention</h2>
@@ -98,7 +100,7 @@
   </ul>
   {% endif %}
   {% if clear %}<p class="small clear">{{ 'Nothing waiting' if not hot else 'Nothing else waiting' }}: {{ clear | map(attribute=3) | join(', ') }}.</p>{% endif %}
-  {% set oan = on_air_now() %}{% if oan.state in ('air', 'safe', 'stopped') %}{% set here = 'today' %}{% include "_on_air.html" %}{% endif %}
+
   <p class="small engine {{ 'ok' if q.engine else 'off' }}">{{ ('Engine reporting · output ' ~ q.output ~ '.') if q.engine else 'Engine not reporting (normal when it is switched off between shows).' }}
     <a href="/staff/emergency">Emergency page</a></p>
 </section>
@@ -145,7 +147,7 @@
   {% if readiness %}
   <p class="gng small"><span class="label">Before go / no-go</span>
     continuity plan {{ ('rev ' ~ readiness.policy_revision) if readiness.policy_revision else '<span class="open">not set</span>' | safe }} (<a href="/staff/events/{{ ev.slug }}/continuity">review</a>)
-    · standby files <span class="{{ 'open' if readiness.standby_current < readiness.standby_total or not readiness.standby_total }}">{{ readiness.standby_current }} of {{ readiness.standby_total }} approved</span>
+    · {% if readiness.standby_total %}standby files <span class="{{ 'open' if readiness.standby_current < readiness.standby_total }}">{{ readiness.standby_current }} of {{ readiness.standby_total }} approved</span>{% else %}no standby files yet{% endif %}
     · {{ readiness.planned }} music {{ plural(readiness.planned, 'slot', 'slots') }} planned (<a href="/staff/programme?event={{ ev.slug }}">Programme</a>).
     Automatic checks mark milestones done as evidence; the rehearsal and go / no-go decide.</p>
   {% endif %}

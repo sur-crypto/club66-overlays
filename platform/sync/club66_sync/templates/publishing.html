@@ -10,6 +10,8 @@
   .pubst { font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; }
   .pub-published { color:var(--green); } .pub-needs_operator, .pub-failed { color:var(--amber); } .pub-withdrawn { color:var(--ink-3); }
   .later { color:var(--amber); }
+  @media (max-width:640px) { table thead { display:none; } table, table tbody, table tr, table td { display:block; width:auto; }
+    table tr { border-bottom:1px solid var(--line); padding:8px 0; } table td { border:0; padding:3px 0; } }
 </style>
 {% endblock %}
 {% block body %}
@@ -70,8 +72,9 @@
 </table>
 {% if unmatched %}<p class="small" style="margin-top:8px">Not matched to an artist: {{ unmatched | map(attribute='file') | join(', ') }}.</p>{% endif %}
 {% elif archive_sets %}<p class="small later">The archive could not be listed just now; use "Other file" below.</p>
-{% else %}<p class="small">The archive is not connected to the portal yet, so set files are entered by hand below.</p>{% endif %}
-<details class="small" style="margin-top:12px"{% if not archive_sets %} open{% endif %}><summary>Other file (enter its storage path)</summary>
+{% endif %}
+{# Without the archive list, the path form is the way, not an "other" one (round-8 review). #}
+{% if archive_sets and listing is not none %}<details class="small" style="margin-top:12px"><summary>Other file (enter its storage path)</summary>{% else %}<div>{% endif %}
 
 <form method="post" action="/staff/publishing/new" class="act" style="gap:10px;flex-wrap:wrap;display:flex;align-items:flex-end">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -81,8 +84,8 @@
     <input id="pub-object" type="text" name="archive_object" placeholder="gs://…-archive/sets/programme-…-01-artist.m4a"></div>
   <button class="btn sm" type="submit">Prepare</button>
 </form>
-<p class="small">From the archive's list of cut sets. Only sets of artists who allowed keeping and publishing can be released.</p>
-</details>
+<p class="small">Paste the set's path from the archive bucket (the cut tool's .m4a file). Only sets of artists who allowed keeping and publishing can be released.</p>
+{% if archive_sets and listing is not none %}</details>{% else %}</div>{% endif %}
 
 <h2>Deliveries</h2>
 <table>

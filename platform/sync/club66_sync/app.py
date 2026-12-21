@@ -385,7 +385,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.globals["pt_span"] = pt_span
     env.globals["pt_times"] = pt_times
     env.filters["ts_pt"] = lambda t: datetime.fromtimestamp(t, PT).strftime("%-I:%M").replace(":00", "") + \
-        datetime.fromtimestamp(t, PT).strftime(" %p").lower()
+        datetime.fromtimestamp(t, PT).strftime(" %p")          # "7 PM", as every other time (round-8 review: "7 pm")
     connect_src = " ".join(["'self'", *(storage.upload_hosts if storage else [])])
     limiter = RateLimiter()
     staff = {e.strip().lower() for e in staff_emails if e.strip()}
@@ -1505,7 +1505,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             # Running order panel: the show's music artists in order, to drag and preview (programme.order_plan).
             ro = order_panel(c, ev, request.query_params, app.state.staff_nav(me)["roles"]) if ev else None
         keep = {"event": ev["slug"] if ev else "", "view": view, "q": q.strip(), "kind": kind, "owner": owner}
+        from .live import CUE_ORDER
         return render(request, "staff.html", ev=ev, evs=evs, regs=shown, formats=FORMATS, counts=counts, subs=subs, live=live,
+                      cue_order=CUE_ORDER,
                       queues=QUEUES, qcount=qcount, view=view, q=q.strip(), kind=kind, owner=owner, keep=keep,
                       detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me,
                       filtered=len(filtered) != len(regs),

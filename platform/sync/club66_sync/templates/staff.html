@@ -105,6 +105,7 @@
   .act-log { list-style:none; margin:0; padding:0; } .act-log li { padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; color:var(--ink-2); }
   .notice.bad { border-color:var(--red); }
   .onair-line b { color:var(--red); font-weight:500; letter-spacing:.06em; text-transform:uppercase; }
+  .cues { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:6px 0; }
   .ro-sum { margin:6px 0 18px; color:var(--ink-2); line-height:1.7; overflow-wrap:anywhere; } .ro-sum .label { margin-right:10px; }
   .ro-sum .t { font-family:var(--font-mono); font-size:12px; } .ro-sum a { display:inline-block; min-height:24px; }   /* 24 px target */
   /* Phones and narrow windows: the list, or one signup (with a way back), never both squeezed. */
@@ -396,9 +397,8 @@
            On air looked like any other cue). The values sent are unchanged. #}
         {% set cue_label = {'connect': 'Connect', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
         {% if ls.window %}
-        {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}<button class="btn sm {{ '' if r.cue == name else 'ghost' }}{{ ' cue-air' if name == 'on_air' }}" name="action" value="cue:{{ name }}" type="submit">{{ cue_label[name] }}</button>{% endfor %}
-        {% if r.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear</button>
-        <span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
+        <div class="cues">{% set cur, want, off_slot = r.cue, none, false %}{% include "_cue_row.html" %}</div>
+        {% if r.cue %}<span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
         {% else %}<span class="small">Cues open with a connection test or two hours before their set. On the night, use <a href="/staff/show?event={{ ev.slug if ev else '' }}#r-{{ r.id }}">Show night</a>.</span>{% endif %}
       </form>
       <p class="small">A cue is a message in their green room; it changes nothing on air. Taking them to air is in <a href="/staff/resources#master-control">Master Control</a>.</p>

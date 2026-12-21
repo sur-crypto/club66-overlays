@@ -3154,8 +3154,14 @@ def test_today_names_who_is_on_air_and_flags_it_outside_the_running_order(lenv):
     rid = verified(client, outbox, fmt="live_audio_set")
     s = staff_of(client, outbox)
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
-    telemetry(client, {"on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
+    # Round-8 review: inputs are reused between shows. An older signup on the same input must not be named.
+    old = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="old@example.com")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() - interval '30 days', ingest_input='live/artist-a', "
+             "stage_name='Last Month' WHERE id=%s RETURNING 1", old)
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    telemetry(client, {"connected": {"live/artist-a": h}, "on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
     page = s.get("/staff/today").text
+    assert "Last Month" not in page.split("On air now")[1].split("</div>")[0]
     assert "On air now" in page and "sound: Kerri Chandler (Live input A)" in page and "Kerri Chandler is outside the running order" in page
     assert "Kerri Chandler is outside the running order" in s.get("/staff/programme?event=2026-12-18").text   # the same element
     assert "outside their slot" in s.get(f"/staff?event=2026-12-18&sel={rid}").text                     # and the signup detail
@@ -3263,3 +3269,20 @@ def test_publishing_lists_cut_sets_from_the_archive(env, tmp_path):
     assert "Not matched to an artist: programme-20261218-02-someone-else.m4a" in page
     assert ".mp4" not in page.split("Archived live sets")[1].split("Other file")[0]          # sound files only
     assert "Other file (enter its storage path)" in page
+
+
+
+def test_show_night_says_whether_a_recorded_set_is_ready(lenv):
+    """Round-8 review: a recorded set's row said only "Recorded set"."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox)
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day' WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '1 day',now() + interval '1 day 1 hour','file:kerri-chandler',%s,'t') RETURNING id", ev["id"], rid)
+    assert "No file yet" in s.get("/staff/show?event=2026-12-18").text
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+             "rights_status, rights_live, rights_declared_at, completed_at) VALUES (%s,'recording',1,'o/x','mix.wav','audio/wav',10,'received',"
+             "'approved','approved',true,now(),now()) RETURNING id", rid)
+    assert "File approved · v1" in s.get("/staff/show?event=2026-12-18").text

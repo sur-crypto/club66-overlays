@@ -162,6 +162,14 @@
   .oair.unknown b { color:var(--ink-3); } .oair .flag { color:var(--amber); } .oair a { display:inline-block; min-height:24px; }
   .showpick { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 10px; margin:6px 0 14px; } .showpick .l { width:100%; margin:0; }
   .showpick select { width:auto; min-width:min(320px, 100%); flex:1 1 220px; max-width:420px; }
+  /* The cue control (_cue_row.html), shared by Show night and the signup detail. */
+  .cueseg { display:inline-flex; flex-wrap:nowrap; margin-right:8px; }
+  .cueseg .btn.cue { border-radius:0; } .cueseg .btn.cue + .btn.cue { margin-left:-1px; }
+  .btn.cue { background:transparent; color:var(--ink-2); border-color:var(--line-2); }
+  .btn.cue.sent { background:var(--ink); color:#000; border-color:var(--ink); }
+  .btn.cue.want { color:var(--ink); border-color:var(--ink); box-shadow:inset 0 -3px 0 var(--green); position:relative; z-index:1; }
+  .btn.cue.past { opacity:.45; }
+  .cuenext { flex-basis:100%; font-size:13px; color:var(--ink-2); } .cuenext b { font-weight:500; color:var(--green); } .cuenext.off { color:var(--amber); }
   .saved-note { margin-left:8px; font-size:12px; color:var(--green); } .saved-note.bad { color:var(--amber); }
   .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }   /* read aloud, not shown */
   .tiles { display:grid; grid-template-columns:repeat(var(--cols, 2), minmax(0, 1fr)); gap:8px; border:0; padding:0; margin:0; }
@@ -248,10 +256,15 @@
   details.opt > summary::before { content:"+"; width:16px; color:var(--text-date); } details.opt[open] > summary::before { content:"–"; }
   details.opt[open] > summary { margin-bottom:6px; }
   /* One disclosure marker everywhere (round-7 review: the browser's triangle beside the house "+"). */
-  details:is(.card, .small, .edit, .mored) > summary { cursor:pointer; list-style:none; }
-  details:is(.card, .small, .edit, .mored) > summary::-webkit-details-marker { display:none; }
-  details:is(.card, .small, .edit, .mored) > summary::before { content:"+"; display:inline-block; width:16px; margin-right:6px; color:var(--text-date); font-family:var(--font-mono); }
-  details:is(.card, .small, .edit, .mored)[open] > summary::before { content:"\2013"; }
+  details:is(.card, .small, .edit) > summary { cursor:pointer; list-style:none; }
+  details:is(.card, .small, .edit) > summary::-webkit-details-marker { display:none; }
+  details:is(.card, .small, .edit) > summary::before { content:"+"; display:inline-block; width:16px; margin-right:6px; color:var(--text-date); font-family:var(--font-mono); }
+  details:is(.card, .small, .edit)[open] > summary::before { content:"\2013"; }
+  details.mored > summary { cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:6px; } details.mored > summary::-webkit-details-marker { display:none; }
+  details.mored.on > summary { color:var(--ink); text-decoration:underline; text-underline-offset:4px; }
+  .airlight { display:inline-flex; align-items:center; gap:6px; min-height:24px; color:var(--ink); text-decoration:none; font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase;
+              padding:2px 8px; border:1px solid var(--red); max-width:22em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .airlight .dot { width:8px; height:8px; border-radius:50%; background:var(--red); flex:none; } .airlight.off { border-color:var(--amber); }
   .btn.sm { min-height:36px; font-size:12px; letter-spacing:.08em; }
   .btn.danger { border-color:rgba(229,72,77,.6); color:#f2b8ba; }
   .card { background:var(--card-bg); border:1px solid var(--line-color); }
@@ -445,8 +458,13 @@ document.addEventListener('DOMContentLoaded', function () {
     {% set ns = namespace(cur='Emergency' if path == '/staff/emergency' else ('Find' if path.startswith('/staff/find') else 'Staff pages')) %}{% for href, label in nav.main + nav.more %}{% if cur(href) | trim %}{% set ns.cur = label %}{% endif %}{% endfor %}
     <details class="pmenu"><summary aria-label="Staff pages, now on {{ ns.cur }}"><span>{{ ns.cur }}</span><i class="chev" aria-hidden="true"></i></summary>
       <div class="menu">{% for href, label in nav.main + nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>
-    {% if nav.more %}<details class="mored"><summary>More</summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
-    <button class="find" type="button" id="pal-open" aria-haspopup="dialog">Find <kbd>Ctrl K</kbd></button>
+    {# More names the page you are on when it is one of its own (round-8 review: no "you are here" for them). #}
+    {% set mns = namespace(cur='') %}{% for href, label in nav.more %}{% if cur(href) | trim %}{% set mns.cur = label %}{% endif %}{% endfor %}
+    {% if nav.more %}<details class="mored{{ ' on' if mns.cur }}"><summary>More{% if mns.cur %} · <span aria-current="page">{{ mns.cur }}</span>{% endif %}<i class="chev" aria-hidden="true"></i></summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
+    {# On air, on every staff page (round-8 review): red with the name, amber when outside the running order. #}
+    {% set oab = on_air_now() %}{% if oab.state == 'air' and oab.who %}{% set offb = oab.who | rejectattr('in_slot') | list %}
+    <a class="airlight{{ ' off' if offb }}" href="/staff/show{{ ('?event=' ~ oab.who[0].slug) if oab.who[0].slug }}" title="{{ 'Outside the running order' if offb else 'On air' }}"><span class="dot" aria-hidden="true"></span>On air: {{ oab.who | map(attribute='stage_name') | join(', ') }}{{ ' (outside the running order)' if offb }}</a>{% endif %}
+    <button class="find" type="button" id="pal-open" aria-haspopup="dialog">Find <kbd class="kmod">Ctrl K</kbd></button>
     <a href="/staff/emergency" class="em"{% if path == '/staff/emergency' %} aria-current="page"{% endif %}>Emergency</a>
   </nav>
   <dialog class="pal" id="pal" aria-label="Find a page, person, show or task">
@@ -559,6 +577,7 @@ document.addEventListener('DOMContentLoaded', function () {
   if (window.c66Watch) c66Watch.disconnect();
   var tz = document.querySelector('input[name=tz]');
   if (tz && !tz.value) { try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} }
+  if (/Mac|iPhone|iPad/.test(navigator.platform || '')) document.querySelectorAll('kbd.kmod').forEach(function (k) { k.textContent = '\u2318 K'; });
   // Save a form in place, beside the control that changed (round-3 review: owner and status selects submitted on change,
   // reloading the page and losing focus, WCAG 3.2.2; on Windows a closed select fires change at every arrow key). The
   // form posts in the background after a short pause, the page and focus stay, and a note beside the control says

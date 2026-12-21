@@ -1,0 +1,9 @@
+{# The one cue control, on Show night and in a signup's Live tab (round-8 review: two different ones). Three joined
+   groups in the order of a set; the sent cue filled, the cue the running order calls for outlined and named, earlier
+   ones dimmed. Needs cur (the sent cue or none), want, off_slot, cue_order. #}
+{% set cl = {'connect': 'Connect', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
+{% set curo = cue_order.get(cur, 0) if cur else 0 %}
+{% for group in [['connect', 'standby', '60s'], ['on_air'], ['5min', 'extend', 'wrap', 'complete']] %}<span class="cueseg" role="group">{% for name in group %}<button class="btn sm cue{{ ' sent' if cur == name }}{{ ' want' if want == name and cur != name }}{{ ' past' if cur and cur != name and cue_order[name] < curo }}" name="action" value="cue:{{ name }}" type="submit"{% if cur == name %} aria-pressed="true"{% endif %}>{{ cl[name] }}</button>{% endfor %}</span>{% endfor %}
+{% if cur %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear cue</button>{% endif %}
+{% if off_slot %}<span class="cuenext off">On air outside their slot: the running order calls for no cue.</span>
+{% elif want and want != cur %}<span class="cuenext">Next by the running order: <b>{{ cl[want] }}</b></span>{% endif %}
