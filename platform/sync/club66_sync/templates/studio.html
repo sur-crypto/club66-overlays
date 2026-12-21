@@ -2,7 +2,12 @@
 {% block wrapclass %}wide{% endblock %}
 {% block title %}Event Studio · {{ ev.title }} · CLUB66{% endblock %}
 {% block head %}
-<style>.flyer-pv{display:block;max-width:100%;max-height:420px;width:auto;height:auto;border:1px solid var(--line, rgba(255,255,255,.15))}</style>
+<style>.flyer-pv{display:block;max-width:100%;max-height:420px;width:auto;height:auto;border:1px solid var(--line, rgba(255,255,255,.15))}  /* The save bar: fixed to the bottom of the window while anything is unsaved. */
+  .savebar { position:sticky; bottom:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:24px -20px 0;
+             padding:12px 20px; background:#0b0b0b; border-top:1px solid var(--line-2); }
+  .savebar .sb-what { color:var(--amber); font-size:14px; } .savebar .sb-say { font-size:13px; color:var(--ink-2); } .savebar .sb-say.bad { color:var(--amber); }
+  html.js .plain-save { display:none; }
+</style>
 <style>
   .st { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin:18px 0 8px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; }
@@ -69,7 +74,7 @@
 <div class="cols">
 <section id="details" class="js-fold">
   <h2>Event details</h2>
-  <form method="post" action="/staff/events/{{ ev.slug }}" class="card">
+  <form method="post" action="/staff/events/{{ ev.slug }}" class="card" data-save="details">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
     <div class="field"><label class="l" for="title">Title</label><input id="title" name="title" type="text" maxlength="80" required value="{{ ev.title }}"></div>
     <div class="field"><label class="l" for="subtitle">Subtitle <span class="small">(optional)</span></label><input id="subtitle" name="subtitle" type="text" maxlength="120" value="{{ ev.subtitle or '' }}"></div>
@@ -89,7 +94,7 @@
         {% for p in pkgs %}<option value="{{ p.id }}:{{ p.revision }}" {{ 'selected' if current and current.id == p.id and current.revision == p.revision }}>{{ p.name }} · rev {{ p.revision }}{{ '' if p.approved_at else ' (not approved)' }}</option>{% endfor %}
       </select>
       <div class="hint">Only an approved revision goes on air; otherwise the engine keeps the CLUB66 default.</div></div>
-    <button class="btn" type="submit">Save details</button>
+    <button class="btn plain-save" type="submit">Save details</button>
   </form>
 
   <h2 id="flyer-h">Flyer</h2>
@@ -137,7 +142,7 @@
   <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “{{ pv.intermission }}”.</p>
 
   <h2 id="graphics-h">Graphics package</h2>
-  <form method="post" action="/staff/graphics" class="card">
+  <form method="post" action="/staff/graphics" class="card" data-save="a new graphics revision">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
     {% set sp = (current.spec if current else default_spec) %}
     {% if current %}<input type="hidden" name="package_id" value="{{ current.id }}"><p class="small">Saving makes revision {{ current.revision + 1 }} of “{{ current.name }}”.</p>
@@ -153,7 +158,7 @@
       <div class="field"><label class="l" for="upnext_window_min">"Up next" in the last (min of a set, 0 = off)</label><input id="upnext_window_min" name="upnext_window_min" type="text" inputmode="decimal" value="{{ ((sp.upnext_window_s or 0) / 60) | round(1) | string | replace('.0','') }}"></div>
       <div class="field"><label class="l" for="upnext_every_min">"Up next" every (min)</label><input id="upnext_every_min" name="upnext_every_min" type="text" inputmode="decimal" value="{{ ((sp.upnext_every_s or 240) / 60) | round(1) | string | replace('.0','') }}"></div>
     </div>
-    <button class="btn" type="submit">Save as new revision</button>
+    <button class="btn plain-save" type="submit">Save as new revision</button>
   </form>
   {% if current and not current.approved_at %}
   <form method="post" action="/staff/graphics" style="margin-top:-6px">
@@ -193,7 +198,7 @@
   {% elif ev.registration_state == 'open' %}Open, but the deadline or the show has passed, so it is not listed and takes no signups.
   {% else %}Not listed on /join, and /join/{{ ev.slug }} takes no signups.{% endif %}
   {{ nregs }} signed up so far with a confirmed email. The line-up is never shown publicly.</p>
-  <form method="post" action="/staff/events/{{ ev.slug }}/registration">
+  <form method="post" action="/staff/events/{{ ev.slug }}/registration" data-save="signup">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <fieldset class="field"><legend class="l">State</legend>
       <div class="segs">{% for k, label in reg_states %}<label class="choice"><input type="radio" name="state" value="{{ k }}"{{ ' checked' if ev.registration_state == k }}><span>{{ label }}</span></label>{% endfor %}</div>
@@ -206,7 +211,7 @@
     <fieldset class="field"><legend class="l">Formats offered</legend>
       <div class="choices">{% for k, label in formats.items() %}<label class="choice"><input type="checkbox" name="formats" value="{{ k }}"{{ ' checked' if not ev.registration_formats or k in ev.registration_formats }}><span>{{ label }}</span></label>{% endfor %}</div>
     </fieldset>
-    <button class="btn" type="submit">Save signup</button>
+    <button class="btn plain-save" type="submit">Save signup</button>
   </form>
   {% if interest %}
   <div class="interest">
@@ -264,18 +269,59 @@
     jump.querySelectorAll('a[href^="#"]').forEach(function (a) { a.addEventListener('click', function () { openFor(a.getAttribute('href').slice(1)); }); });
   })();
 </script>
+{# One save bar for the sections that are plain saves: details, graphics, signup (Director, 21 Dec, after the round-3
+   review: seven separate saves). Actions (approve, publish, flyer, poster, approve graphics) stay where they are.
+   Without scripts each section keeps its own Save button. #}
+<div class="savebar" id="savebar" role="region" aria-label="Unsaved changes" hidden>
+  <span class="sb-what" id="sb-what"></span>
+  <button class="btn primary" type="button" id="sb-save">Save changes</button>
+  <span class="sb-say" id="sb-say" role="status"></span>
+</div>
 <script>
-  // Unsaved changes: mark the form's Save, and ask before leaving the page.
+  // Unsaved changes: the save bar names what is unsaved and saves it all; leaving the page asks first. Other forms
+  // (actions) still mark themselves unsaved beside their button.
   (function () {
-    var dirty = new Set();
+    var dirty = new Set(), bar = document.getElementById('savebar'), what = document.getElementById('sb-what'),
+        say = document.getElementById('sb-say'), btn = document.getElementById('sb-save');
+    var plain = function (f) { return f.hasAttribute('data-save'); };
+    function show() {
+      var names = [].slice.call(document.querySelectorAll('form[data-save]')).filter(function (f) { return dirty.has(f); })
+        .map(function (f) { return f.getAttribute('data-save'); });
+      bar.hidden = !names.length;
+      what.textContent = names.length ? 'Unsaved: ' + names.join(', ') : '';
+    }
     document.querySelectorAll('form[method=post]').forEach(function (f) {
       var mark = function () {
         if (dirty.has(f)) return; dirty.add(f);
+        if (plain(f)) { show(); return; }
         var b = f.querySelector('button[type=submit][value=save]') || f.querySelector('button[type=submit]:not([name])') || f.querySelector('button[type=submit]');
         if (b && !(b.nextElementSibling && b.nextElementSibling.classList.contains('dirty-note'))) { var n = document.createElement('span'); n.className = 'dirty-note'; n.textContent = 'Unsaved'; b.after(n); }
       };
       f.addEventListener('input', mark); f.addEventListener('change', mark);
       f.addEventListener('submit', function () { dirty.clear(); });
+    });
+    async function saveAll() {
+      var forms = [].slice.call(document.querySelectorAll('form[data-save]')).filter(function (f) { return dirty.has(f); });
+      if (!forms.length) return;
+      for (var i = 0; i < forms.length; i++) if (!forms[i].reportValidity()) return;   // the browser points at the field
+      btn.disabled = true; say.textContent = 'Saving…'; var said = [], failed = null;
+      for (var j = 0; j < forms.length; j++) {
+        var f = forms[j];
+        try {
+          var r = await fetch(f.getAttribute('action'), { method: 'POST', body: new FormData(f), cache: 'no-store' });
+          var m = new URL(r.url).searchParams.get('msg') || (r.ok ? 'Saved.' : 'Not saved: the portal answered ' + r.status + '.');
+          if (!r.ok || /not saved/i.test(m) || /\/login/.test(new URL(r.url).pathname)) { failed = f.getAttribute('data-save') + ': ' + m; break; }
+          dirty.delete(f); said.push(m);
+        } catch (e) { failed = f.getAttribute('data-save') + ': not saved, the portal did not answer.'; break; }
+      }
+      btn.disabled = false;
+      if (failed) { say.textContent = (said.length ? said.join(' ') + ' ' : '') + failed; say.classList.add('bad'); show(); return; }
+      dirty.clear();                                   // everything saved: show the page as saved, with what was said
+      location.href = location.pathname + '?msg=' + encodeURIComponent(said.join(' ')) + location.hash;
+    }
+    btn.addEventListener('click', saveAll);
+    document.addEventListener('keydown', function (e) {           // Ctrl / Cmd + S saves too
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !bar.hidden) { e.preventDefault(); saveAll(); }
     });
     window.addEventListener('beforeunload', function (e) { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
   })();

@@ -2971,6 +2971,20 @@ def test_a_confirmed_artists_change_of_set_is_a_request(lenv):
     assert "they'll be in touch" in client.get("/me?updated=2").text
 
 
+def test_event_studio_has_its_own_menu_entry_and_says_not_saved(env):
+    client, outbox, pg = env
+    s = _staff_client(client.app, outbox, STAFF)
+    r = s.get("/staff/events", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/staff/events/")
+    page = s.get(r.headers["location"]).text
+    nav = page.split('class="staffnav"')[1].split("</nav>")[0]
+    assert 'href="/staff/events" aria-current="page"' in nav and 'href="/staff" aria-current' not in nav
+    assert 'id="savebar"' in page and page.count('data-save=') == 3
+    slug = r.headers["location"].rsplit("/", 1)[1]
+    bad = s.post(f"/staff/events/{slug}", data={"csrf": csrf(s, f"/staff/events/{slug}"), "action": "save", "title": ""}, follow_redirects=False)
+    assert "Not saved" in urllib.parse.unquote_plus(bad.headers["location"])
+
+
 def test_a_withdrawn_artists_slot_is_flagged(lenv):
     client, outbox, pg = lenv
     rid = verified(client, outbox, fmt="live_audio_set")

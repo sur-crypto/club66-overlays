@@ -24,6 +24,7 @@ PAGES = [
     ("/staff/today", "Today", set(ROLE_NAMES)),
     ("/staff", "Signups", {"director", "programming"}),
     ("/staff/programme", "Programme", {"director", "programming", "broadcast", "visuals"}),
+    ("/staff/events", "Event Studio", {"director", "programming"}),
     ("/staff/show", "Show night", {"director", "programming", "broadcast"}),
     ("/staff/tasks", "Tracker", set(ROLE_NAMES)),
     ("/staff/visuals", "Visuals", {"visuals", "director"}),
@@ -204,6 +205,9 @@ def add_staff_ops_routes(app, h) -> None:
                              "WHERE t.owner_email = %s AND t.status <> 'done' ORDER BY t.due_at NULLS LAST LIMIT 30", (me,)).fetchall()
             milestones = c.execute("SELECT * FROM staff_task WHERE event_id = %s AND milestone IS NOT NULL ORDER BY t_minus DESC",
                                    (ev["id"],)).fetchall() if ev else []
+            # By date, and on the same date in the milestones' own order (line-up and files before go / no-go).
+            rank = {k: i for i, (k, *_) in enumerate(MILESTONES)}
+            milestones.sort(key=lambda m: (m["due_at"], rank.get(m["milestone"], 99)))
             unowned = c.execute("SELECT count(*) AS n FROM staff_task WHERE owner_email IS NULL AND status <> 'done' "
                                 "AND role = ANY(%s)", (list(roles),)).fetchone()["n"]
             q = {}

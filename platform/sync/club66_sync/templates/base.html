@@ -414,7 +414,7 @@ document.addEventListener('DOMContentLoaded', function () {
   </header>
   {% if viewer and viewer.kind == 'staff' and path and path.startswith('/staff') %}
   {% set nav = snav or {'main': [('/staff/today', 'Today'), ('/staff', 'Signups'), ('/staff/programme', 'Programme'), ('/staff/tasks', 'Tracker')], 'more': []} %}
-  {% macro cur(href) %}{% if path == href or (href not in ('/staff', '/staff/today') and path.startswith(href)) or (href == '/staff' and (path.startswith('/staff/events') or path.startswith('/staff/archive'))) %} aria-current="page"{% endif %}{% endmacro %}
+  {% macro cur(href) %}{% if path == href or (href not in ('/staff', '/staff/today') and path.startswith(href)) or (href == '/staff/publishing' and path.startswith('/staff/archive')) %} aria-current="page"{% endif %}{% endmacro %}
   <nav class="staffnav" aria-label="Staff">
     <div class="main">{% for href, label in nav.main %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div>
     {% set ns = namespace(cur='Emergency' if path == '/staff/emergency' else ('Find' if path.startswith('/staff/find') else 'Staff pages')) %}{% for href, label in nav.main + nav.more %}{% if cur(href) | trim %}{% set ns.cur = label %}{% endif %}{% endfor %}

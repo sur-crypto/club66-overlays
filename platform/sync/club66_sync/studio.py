@@ -269,6 +269,16 @@ def add_studio_routes(app, h) -> None:
             return continuity_back(slug,str(exc) if isinstance(exc,ValueError) else "That recording or priority is already assigned.")
         return continuity_back(slug,"Planning revision saved. Manual take only; verify actual source and rights in Master Control.")
 
+    @app.get("/staff/events")
+    def studio_home(request: Request):
+        """Event Studio's own menu entry (Director, 21 Dec): the next show's studio, or the latest show's."""
+        if not h.staff_viewer(request):
+            return RedirectResponse("/login?staff_login=true", status_code=303)
+        with h.db() as c:
+            ev = c.execute("SELECT slug FROM event WHERE starts_at > now() - interval '12 hours' ORDER BY starts_at LIMIT 1").fetchone() \
+                or c.execute("SELECT slug FROM event ORDER BY starts_at DESC LIMIT 1").fetchone()
+        return RedirectResponse(f"/staff/events/{ev['slug']}" if ev else "/staff/programme", status_code=303)
+
     @app.post("/staff/events/{slug}")
     def studio_save(request: Request, slug: str, csrf: str = Form(""), action: str = Form("save"),
                     title: str = Form(""), subtitle: str = Form(""), series: str = Form(""), edition: str = Form(""),
@@ -286,16 +296,16 @@ def add_studio_routes(app, h) -> None:
                     s = datetime.fromisoformat(starts).replace(tzinfo=PT) if starts else ev["starts_at"]
                     e = datetime.fromisoformat(ends).replace(tzinfo=PT) if ends else None
                 except ValueError:
-                    return back(slug, "Check the start and end.")
+                    return back(slug, "Not saved: check the start and end.")
                 ps = (public_slug or ev["public_slug"]).strip().lower()
                 if not SLUG.match(ps):
-                    return back(slug, "Public link: lowercase letters, digits and hyphens.")
+                    return back(slug, "Not saved: public link: lowercase letters, digits and hyphens.")
                 if e and e <= s:
-                    return back(slug, "The end must be after the start.")
+                    return back(slug, "Not saved: the end must be after the start.")
                 if not 1 <= len(title.strip()) <= 80:
-                    return back(slug, "Title: 1 to 80 characters.")
+                    return back(slug, "Not saved: title: 1 to 80 characters.")
                 if c.execute("SELECT 1 FROM event WHERE public_slug = %s AND id <> %s", (ps, ev["id"])).fetchone():
-                    return back(slug, "That public link is already used by another event.")
+                    return back(slug, "Not saved: that public link is already used by another event.")
                 pkg_id, pkg_rev = None, None
                 if package:
                     pid, _, rev = package.partition(":")

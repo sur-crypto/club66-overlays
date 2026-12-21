@@ -87,6 +87,21 @@ const [P, staff, out] = process.argv.slice(2);
   await page.locator('table.tt tbody tr').first().locator('.tedit').click();
   await page.locator('form.auto select[name="status"]').first().selectOption(was);   // leave it as it was
   await page.waitForFunction(() => /Saved/.test((document.querySelector('form.auto .saved-note') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  // Event Studio: one save bar names what is unsaved and saves it, then the page shows it saved.
+  await page.goto(P + '/staff/events', { waitUntil: 'load' });
+  check('Studio: no save bar while nothing changed', await page.locator('#savebar').isHidden());
+  const sub = page.locator('#subtitle'), oldSub = await sub.inputValue();
+  await page.evaluate(() => { const d = document.getElementById('subtitle').closest('details'); if (d) d.open = true; });
+  await sub.fill(oldSub + ' (audit)');
+  check('Studio: the bar names what is unsaved', /Unsaved: details/.test(await page.textContent('#sb-what')));
+  await Promise.all([page.waitForURL(/msg=/, { timeout: 10000 }).catch(() => {}), page.click('#sb-save')]);
+  await page.waitForLoadState('load');
+  const sv = { url: page.url(), say: await page.textContent('#sb-say').catch(() => ''), sub: await page.locator('#subtitle').inputValue() };
+  check('Studio: saved, and the page says so', /msg=Saved/.test(sv.url) && await page.locator('#savebar').isHidden() && sv.sub.trim() === (oldSub + ' (audit)').trim(),
+        `${sv.url.split('?')[1] || sv.url} · bar hidden: ${await page.locator('#savebar').isHidden()} · sub: ${sv.sub} · what: ${await page.textContent('#sb-what')}`);
+  await page.evaluate(() => { const d = document.getElementById('subtitle').closest('details'); if (d) d.open = true; });
+  await page.locator('#subtitle').fill(oldSub);                              // leave it as it was
+  await Promise.all([page.waitForURL(/msg=/, { timeout: 10000 }).catch(() => {}), page.click('#sb-save')]);
   check('no console errors', errors.length === 0, errors.join(' | '));
 
   await browser.close();
