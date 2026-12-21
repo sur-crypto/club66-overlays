@@ -51,6 +51,8 @@ fix; all clean.
 | Round 7 review | 74.5 | 65 |
 | Round 8 review (after the five design decisions) | 79.5 | 70.5 |
 | Round 9 review | 79.5 | 68.5 |
+| Round 10 review | 79.5 | 70 |
+| Round 11 review (after amendment 01: Studio in tabs, live first on phones) | 74.5 | 65.5 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -454,3 +456,37 @@ checks 8–10 added. Fixed from it: unsaved changes guarded on every Studio tab 
 the state buttons stopped while anything is unsaved; NEXT counts down on its own row; the Visuals "next" line stays on
 a phone; finished sets fold two minutes after they end. Her sign-off is recorded as approved on her terms; records
 (Marcus Adler) pending.
+
+## Round 11 review and what it found
+
+A new reviewer scored **artist 74.5, staff 65.5**, both down (79.5 and 70 in round 10). Scores move between reviewers,
+but this one found real faults, most of them older than this round and missed by earlier reviewers, and three that this
+round made. Every finding was checked in the code before it was fixed (26247db):
+
+| Found | Fixed |
+|---|---|
+| Signup settings saved the valid fields and said "Not saved" | All or nothing: with an error, nothing is saved, and the page says why |
+| History: "edited" for every save; three fields recorded; signup changes and graphics approvals missing | Each save records what changed, from and to; no line when nothing changed; signup settings and graphics revisions saved and approved are in the event's history |
+| Green room: ON AIR broke onto two lines beside its note | Kept on one line |
+| Show night's clock and countdowns ran on the device's clock | The server's clock, corrected from every refresh |
+| The Graphics preview started from a different default than its form; long names cut at 390 | Starts as the form; says what the engine draws until a package is approved; shrinks names as far as the engine does |
+| On a phone during the show the clock was hidden from screen readers (this round) | Read out |
+| On a phone the live row's facts ran into "Live · Input A" (this round) | Their own line |
+| Continuity kept its old type inside the Studio (this round) | The other tabs' section headings; sentence case; no engine ids in labels |
+| Polish | Signups marks on air in red words; Team's checkboxes level with their labels; one Emergency link on Show night; one wording for an unanswered recording question; no "tell us" without a way to; no "(tomorrow)" for 24–48 h away |
+
+The audit now captures the Graphics tab with a package (revisions and Approve) and labels the green room as it is.
+
+### Round 11: the Director's decision
+
+1. **Edits to a published event go public without re-approval.** Only a change of time or public link sends it back to
+   draft; a new title or description is public at once (the form says so). The brief asks to "separate draft from
+   approved/published". Recommendation: hold edits to a published event's public fields as a pending version that goes
+   public when approved, with the published version staying live meanwhile. It needs a database change (the pending
+   fields), so it is not built.
+2. **The artist's off-slot message** (round 10, approval 2) now ends "stop streaming in OBS: the show team sees it too"
+   instead of "and tell us", which had no way to tell anyone.
+
+Still open: confirmation pages (check email, signed up) have no captures and no resend or change-email action; Show
+night is not captured during an in-slot set; the Tracker's Edit link and show picker default; the Artwork tab's button
+widths; the poster's 24-hour time (modelled on the TWO YEARS poster).

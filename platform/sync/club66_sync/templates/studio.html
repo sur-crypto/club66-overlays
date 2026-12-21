@@ -133,7 +133,7 @@
       <li class="{{ 'pinned' if p.revision == ev.graphics_revision }}">
         <span class="tm">r{{ p.revision }}</span>
         <span class="rv-d">{{ p.spec.card_label or 'Now playing' }} · {{ (p.spec.sub_line or '')[:48] }}
-          <span class="small">{{ 'approved by ' ~ p.approved_by if p.approved_at else 'not approved' }}</span></span>
+          <span class="small">{{ ('approved by ' ~ (p.approved_by or '').split('@')[0]) if p.approved_at else 'not approved' }}</span></span>
         <span class="rv-s">{% if on_air_rev and on_air_rev[1] == p.revision and on_air_rev[0] == ev.graphics_package_id | string %}<span class="status s-confirmed"><span class="dot"></span>On air</span>
           {% elif p.revision == ev.graphics_revision %}<span class="status">Chosen</span>{% endif %}</span>
         {% if p.approved_at and p.revision != ev.graphics_revision %}

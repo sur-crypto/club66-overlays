@@ -3468,6 +3468,8 @@ def test_round_11_review_signup_all_or_nothing_and_a_history_that_says_what_chan
     gp(action="approve", package_id=pid, revision="1")
     whats = [h["what"] for h in rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"]]
     assert "graphics revision 1 saved (not approved yet)" in whats and "graphics revision 1 approved for air" in whats
-    # The preview starts as the form: the default sub-line, filled.
+    rows(pg, "UPDATE event SET graphics_package_id = %s, graphics_revision = 1 WHERE slug='2026-12-18' RETURNING 1", pid)
+    assert "approved by " + STAFF.split("@")[0] in s.get(base + "/graphics").text           # who approved it (was blank)
+    # The preview starts as the form: the chosen revision's sub-line ("{title}"), filled.
     g = s.get(base + "/graphics").text
-    assert 'id="pv-s">' + ev["title"] + " · club66.tv<" in g.replace("&#39;", "'")
+    assert 'id="pv-s">' + ev["title"] + "<" in g and 'value="{title}"' in g

@@ -157,7 +157,7 @@ def add_studio_routes(app, h) -> None:
             ev = c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
             if not ev:
                 return RedirectResponse("/staff/programme", status_code=303)
-            pkgs = c.execute("SELECT p.id, p.name, p.kind, r.revision, r.spec, r.approved_at, r.created_by, r.created_at "
+            pkgs = c.execute("SELECT p.id, p.name, p.kind, r.revision, r.spec, r.approved_at, r.approved_by, r.created_by, r.created_at "
                              "FROM graphics_package p JOIN graphics_revision r ON r.package_id = p.id "
                              "ORDER BY p.name, r.revision DESC").fetchall()
             current = next((p for p in pkgs if ev["graphics_package_id"] == p["id"] and ev["graphics_revision"] == p["revision"]), None)
