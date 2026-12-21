@@ -348,3 +348,19 @@ measurement held). Fixed in 5fc897e:
 
 1. **Decline, Waitlist and Back to review on a confirmed artist need one confirmation**, and are refused while the
    artist is on air.
+
+## Round 8 (Director, 21 Dec: "approved continue"): the five design decisions
+
+| Decision | Done |
+|---|---|
+| One "On air now" element | `on_air_now()` and `_on_air.html`: the same words (who, input, inside or outside the running order, picture and sound) on Show night, Today and Programme; Emergency's live update names the artists; the signup detail says "On air now" |
+| Show night's cue row | Three joined groups (before air, on air, ending); the sent cue filled, the cue the running order calls for outlined and named, earlier cues dimmed |
+| One show switcher, one disclosure marker | `_show_picker.html` on Signups, Tracker, Show night, Programme and Archive, remembered across them for the browser session (a link naming a show wins); + / – everywhere |
+| One running-order editor | The visual lane uses the same drag editor (lengths and gaps kept, same checks, preview then apply) |
+| Archived live sets from a list | With `SYNC_ARCHIVE_BUCKET` and list access, Publishing lists the cut set files matched to their artists; the typed path only under "Other file" |
+
+### Round 8: the Director's approval before release
+
+1. **The portal may list the archive bucket's `sets/`** (read-only list access for the portal server's account on the
+   archive bucket, and `SYNC_ARCHIVE_BUCKET` in its settings). Without it Publishing keeps the typed path.
+2. **The show chosen on one staff page is remembered** on the others for the browser session (a cookie, `c66_show`).
