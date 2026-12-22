@@ -37,7 +37,7 @@
   .status.s-onair { color:var(--red); } .status.s-onair .dot { background:var(--red); }
 </style>
 <p class="small">Signed in as {{ email }}</p>
-<h1>Your page</h1>
+<h1>Your shows</h1>{# the first tab is "Shows"; Files and Green room match their tabs too (round 22) #}
 {% if updated == 3 %}<div class="notice" role="status">You're signed up. We've emailed you a receipt; we'll email again when your slot is confirmed.</div>
 {% elif updated == 2 %}<div class="notice" role="status">Your details are saved. Your format and set length stay as confirmed: we've told the team you asked to change them, and they'll be in touch.</div>
 {% elif updated %}<div class="notice" role="status">Your details are saved.</div>{% endif %}
@@ -68,7 +68,7 @@
   {# One email with the final time, not one per change (Director, 22 Dec): said here, short, and not while on air (round 18). #}
   {% if schedule_final(r) %}<p class="small me-final">Your final time: if it changes, we email you.</p>
   {% else %}{% set fin = final_schedule_at(r) %}{# own time first, as every time on the card (round-19 review: a bare Pacific date) #}
-  <p class="small me-final lead-local"><span class="pt">Can change until {{ fin | due_pt }}; we email your final time then.</span><span class="local deadline-local" data-utc="{{ fin | minute_ceil | iso }}" data-label="Can change until"></span></p>{% endif %}
+  <p class="small me-final lead-local"><span class="pt">Your time can change until {{ fin | due_pt }}; we email your final time then.</span><span class="local deadline-local" data-utc="{{ fin | minute_ceil | iso }}" data-label="Can change until"></span></p>{% endif %}
   {% endif %}
   {% if r.status == 'confirmed' and sl and with_whom.get(r.id) %}<p class="small me-with">Music in your slot (Pacific): {% for m in with_whom[r.id] %}{% set f = [m.starts_at, sl.starts_at] | max %}{% set t = [m.ends_at, sl.ends_at] | min %}{{ m.name }} {{ pt_times(f, t) }}{% if m.ends_at > sl.ends_at %} (their set runs to {{ m.ends_at | pt_time }}){% endif %}{% if m.starts_at < sl.starts_at %} (from {{ m.starts_at | pt_time }}){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
 

@@ -2031,25 +2031,28 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 prep = (("Send your video" if vj else "Send your recording") + " by " + fmt_day_pt(reg["recordings_due"])
                         + " (end of day Pacific)."
                         if reg["format"] in RECORDED and reg["recordings_due"] else
-                        "Your green room has your streaming settings: run your connection test there any time before the show."
+                        "Your green room has your streaming settings: run your connection test there by "
+                        + fmt_day_pt(reg["starts_at"] - timedelta(days=2)) + " (two days before the show)."
                         + (" Your feed is picture only; the music comes from the artist on air." if vj else ""))
                 if is_move:                                   # a change, said as one, not a second "you're confirmed"
                     sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
                            f"New time: {reg['title']}, {fmt_pt(slot_at)}", "Your time has changed",
                            [f"{reg['stage_name']}, your {'visuals' if vj else 'set'} for {reg['title']} is now "
-                            f"{say_times(slot_at, slot_at + timedelta(minutes=reg['requested_minutes']), reg.get('timezone'))}."],
+                            f"{say_times(slot_at, slot_at + timedelta(minutes=length), reg.get('timezone'))}."],   # the length given (round 22)
                            ("Your CLUB66 page", f"{base_url}/me"), rid)
                 else:
                     sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
                            f"Confirmed: {reg['title']}, {fmt_pt(slot_at)}", "You're confirmed",
                            [f"{reg['stage_name']}, you're confirmed for {reg['title']}.",
-                            f"Your {'visuals' if vj else 'set'}: {say_times(slot_at, slot_at + timedelta(minutes=reg['requested_minutes']), reg.get('timezone'))}.",
+                            f"Your {'visuals' if vj else 'set'}: {say_times(slot_at, slot_at + timedelta(minutes=length), reg.get('timezone'))}.",
                             prep, (f"Times can still change until {fmt_day_pt(final_schedule_at(reg))}, when we email your "
                                    "final schedule; your page always shows the current one." if not quiet_final_passed(reg)
                                    else "This is your final time. If it changes, we email you.")],
                            ("Your CLUB66 page", f"{base_url}/me"), rid)
             elif action in ("waitlist", "decline", "registered"):
                 status = {"waitlist": "waitlist", "decline": "declined", "registered": "registered"}[action]
+                had = c.execute("SELECT starts_at, ends_at FROM programme_slot WHERE registration_id = %s AND status = 'planned' "
+                                "ORDER BY starts_at LIMIT 1", (rid,)).fetchone()   # its real end, for the email (round 22)
                 try:
                     with c.transaction():
                         withdrawn = withdraw_slots(c, rid, sv["email"], f"artist {'waitlisted' if status == 'waitlist' else status}", now)
@@ -2064,7 +2067,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 # told and kept preparing). Someone not yet confirmed is not emailed (said on Signups).
                 if reg["status"] == "confirmed" and reg["slot_starts_at"]:
                     vj = reg["format"] in VJ_FORMATS
-                    when = say_times(reg["slot_starts_at"], reg["slot_starts_at"] + timedelta(minutes=reg["requested_minutes"]), reg.get("timezone"))
+                    when = (say_times(had["starts_at"], had["ends_at"], reg.get("timezone")) if had else
+                            say_times(reg["slot_starts_at"], reg["slot_starts_at"] + timedelta(minutes=reg["requested_minutes"]), reg.get("timezone")))
                     lane = "visuals" if vj else "set"
                     body = {"waitlist": [f"{reg['stage_name']}, your {lane} for {reg['title']} ({when}) is released: we can't fit it into "
                                          "this show after all.", "You're on the waitlist: if a slot opens, we email you."],
@@ -2148,7 +2152,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         else:
             title, lines = "Something went wrong", ["Please try again in a moment."]
         return render(request, "message.html", exc.status_code, title=title, lines=lines,
-                      links=[("/join", "Sessions open for signup"), ("/me", "Your page"), ("https://club66.tv", "CLUB66.TV")])
+                      links=[("/join", "Sessions open for signup"), ("/me", "Your page"), ("https://club66.tv", "club66.tv")])
 
     return app
 

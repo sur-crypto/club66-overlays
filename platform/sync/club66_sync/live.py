@@ -684,6 +684,11 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         then leads with what is live: the picker folds, finished sets fold, and on a phone the clock joins the title."""
         if any(r["live"] and (r["ls"] or {}).get("on_air") for r in rows):
             return True
+        # A slot far from the others (days early) does not stretch the show (round-22 review: an early test slot kept
+        # Show night "on" for four days): the window is the sets within a day of the last one to start.
+        if rows:
+            latest = max(r["slot"]["starts_at"] for r in rows)
+            rows = [r for r in rows if r["slot"]["ends_at"] >= latest - timedelta(hours=24)]
         if not rows:
             return False
         first, last = min(r["slot"]["starts_at"] for r in rows), max(r["slot"]["ends_at"] for r in rows)

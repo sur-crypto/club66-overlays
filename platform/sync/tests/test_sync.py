@@ -1228,6 +1228,7 @@ def test_vj_gets_only_vj_inputs_and_a_window_from_the_programme(lenv):
     s = staff_of(client, outbox)
     tok = csrf(s, "/staff")
     later = (datetime.now(timezone.utc) + timedelta(hours=5)).astimezone(PT_ZONE)
+    rows(pg, "UPDATE event SET starts_at = now() + interval '3 hours', ends_at = NULL RETURNING 1")   # slots belong to their show (round 22)
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": later.strftime("%Y-%m-%dT%H:%M")})
     assert "Your visuals: " in mails(outbox, "lumen@example.com", "Confirmed")[0]["text"]
     assert rows(pg, "SELECT ingest_input FROM event_registration")[0]["ingest_input"] == "live/vj-a"   # given on confirming
@@ -2366,6 +2367,8 @@ def test_staff_coordinated_full_upload_programme_and_rollback_guard(senv):
     from datetime import datetime,timedelta
     start=(datetime.now(PT_ZONE)+timedelta(days=2)).replace(minute=0,second=0,microsecond=0)
     end=start+timedelta(hours=1)
+    with psycopg.connect(pg, autocommit=True) as _c:                    # the show around its slot (round 22)
+        _c.execute("UPDATE event SET starts_at=%s, ends_at=NULL WHERE id=%s", (start - timedelta(hours=1), reg["event_id"]))
     s.post(f"/staff/registrations/{rid}",data={"csrf":tok,"action":"confirm","slot":start.strftime("%Y-%m-%dT%H:%M")})
     response=s.post("/staff/programme/slots",data={"csrf":tok,"event_id":str(reg["event_id"]),
                     "lane":"music","start":start.strftime("%Y-%m-%dT%H:%M"),"end":end.strftime("%Y-%m-%dT%H:%M"),
@@ -4149,3 +4152,24 @@ def test_round_21_review_a_released_booking_is_told_and_live_state_is_not_invent
     url = f"/join/2026-12-18?as=vj&n={rid2}"
     assert "asked for you as their VJ" in TestClient(client.app).get(url).text
     assert 'value="vj_collection"' not in TestClient(client.app).get(url).text and 'value="vj_collection"' in client.get("/join/2026-12-18").text
+
+
+def test_round_22_review_the_email_end_is_the_given_length_and_slots_belong_to_their_show(lenv):
+    """Round-22 review: the confirmation email ended the set at the length asked, not the length given; the test
+    deadline read "any time before the show"; a slot days before its show counted as a set done."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
+    rows(pg, "UPDATE event_registration SET requested_minutes = 30 WHERE id = %s RETURNING 1", rid)
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T20:00"), "minutes": "60",
+                                                "email_choice": "1", "email": "1"})
+    conf, = mails(outbox, "kerri@example.com", "Confirmed")
+    assert "8–9 PM Pacific" in conf["text"], conf["text"]                      # 60 minutes given, not the 30 asked
+    assert "run your connection test there by " in conf["text"] and "(two days before the show)" in conf["text"]
+    # A slot belongs to its show: one days before it is refused.
+    ev = rows(pg, "SELECT * FROM event")[0]
+    early = (ev["starts_at"] - timedelta(days=3)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    early_end = (ev["starts_at"] - timedelta(days=3) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    r = slot(s, str(ev["id"]), "music", early, early_end, "file:warmup")
+    assert "A slot belongs to its show" in urllib.parse.unquote_plus(r.headers["location"])

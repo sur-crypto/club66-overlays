@@ -248,7 +248,7 @@
           }
         }
         if(cancelled)return;
-        if(cancel)cancel.disabled=true;
+        if(cancel){cancel.disabled=true;cancel.hidden=true;}   // finished or stopped: no greyed button left (round 22)
         bar.style.width = '100%'; bar.parentNode.setAttribute('aria-valuenow', 100); pstat.textContent = 'Checking…'; say('Upload finished. Checking it…');
         await post(`${PREFIX}/uploads/${sess.id}/complete`);
         localStorage.removeItem(key);
@@ -267,7 +267,7 @@
         pstat.textContent = '';
       } finally {
         busy = Math.max(0, busy - 1);
-        if(cancel)cancel.disabled=true;
+        if(cancel){cancel.disabled=true;cancel.hidden=true;}   // finished or stopped: no greyed button left (round 22)
         card.querySelector('.pick').hidden = false; input.value = '';
       }
     });

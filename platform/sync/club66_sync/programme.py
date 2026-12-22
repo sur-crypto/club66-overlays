@@ -1028,6 +1028,12 @@ def add_programme_routes(app, h) -> None:
             s, e = parse_pt(start), parse_pt(end)
             if lane not in ("music", "visual") or not s or not e or e <= s or s <= datetime.now(timezone.utc)+timedelta(minutes=1):
                 return _redirect(back + "&error=" + "Check the lane, start and end.")
+            # A slot belongs to its show: from six hours before it starts to its end (or twelve hours after its start)
+            # (round-22 review: a slot days early counted as a set done and kept Show night "on").
+            show_end = ev["ends_at"] or ev["starts_at"] + timedelta(hours=12)
+            if s < ev["starts_at"] - timedelta(hours=6) or e > show_end + timedelta(hours=1):
+                return _redirect(back + "&" + urlencode({"error": f"A slot belongs to its show: between {_pt(ev['starts_at'] - timedelta(hours=6))} "
+                                                                  f"and {_pt(show_end)}."}))
             if not valid_source(lane, source.strip()):
                 return _redirect(back + "&error=" + "Choose a source that fits this lane.")
             reg = registration_id if UUID.fullmatch(registration_id or "") else None

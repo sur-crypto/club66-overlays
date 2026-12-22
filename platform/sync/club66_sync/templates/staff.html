@@ -181,7 +181,7 @@
       {% set tocheck = files | selectattr('technical_status', 'equalto', 'pending') | list | length + files | rejectattr('technical_status', 'in', ['pending', 'rejected']) | selectattr('rights_status', 'equalto', 'pending') | list | length %}
       {% set ls = live.get(r.id) %}
       <li id="r-{{ r.id }}"><a href="{{ qs(keep, sel=r.id) }}"{% if detail and detail.id == r.id %} aria-current="true"{% if not explicit %} data-auto{% endif %}{% endif %}>
-        <span class="who"><span class="nm">{{ r.stage_name }}</span>
+        <span class="who"><span class="nm" title="{{ r.stage_name }}">{{ r.stage_name }}</span>
           <span class="small">{{ 'VJ · ' if r.format in vj_formats }}{{ r.requested_minutes }} min{% if r.genres %} · {{ r.genres[:2] | join(', ') }}{% endif %}{% if r.city %} · {{ r.city }}{% endif %}</span></span>
         <span class="st">
           <span class="status s-{{ r.status }}"><span class="dot"></span>{{ STATUS[r.status] }}</span>

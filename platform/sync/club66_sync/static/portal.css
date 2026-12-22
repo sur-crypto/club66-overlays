@@ -286,7 +286,8 @@
   details:is(.card, .small, .edit, .setup) > summary::before { content:"+"; display:inline-block; width:16px; margin-right:6px; color:var(--text-date); font-family:var(--font-mono); }
   details:is(.card, .small, .edit, .setup)[open] > summary::before { content:"\2013"; }
   details.mored > summary { cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:6px; } details.mored > summary::-webkit-details-marker { display:none; }
-  details.mored.on > summary { color:var(--ink); text-decoration:underline; text-underline-offset:4px; }
+  details.mored.on > summary { color:var(--ink); }   /* the page's name is underlined, as a main item; not "More ·" (round 22) */
+  details.mored.on > summary > span[aria-current] { text-decoration:underline; text-underline-offset:4px; }
   /* The page named beside More never takes the main items' room (round-20 review: "Visuals review" clipped at 1280). */
   details.mored > summary > span[aria-current] { display:inline-block; max-width:8em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
   header.top nav a.airlight { display:inline-flex; align-items:center; gap:8px; min-height:32px; min-width:0; padding:0 10px; color:var(--ink); text-decoration:none;
