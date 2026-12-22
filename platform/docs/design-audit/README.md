@@ -261,3 +261,9 @@ check now runs on every staff page and found one more fault before publishing (C
 500 px), fixed in 681d4c8. 82 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no sideways
 scroll or reflow failure; worst layout shift on portal pages 0.018 (Show night on a phone); phone LCP median 888 ms with
 an empty cache; browser checks 45 of 45 and 3 of 3.
+
+After the round-20 polish (the meter's zones, dated Show night rows) and a longer keyboard sweep (120 stops): one full
+run on beaecba, published whole, for the round-21 review. Every portal page was tabbed through to its end, focus shown
+at every stop (only Master Control, out of scope, has more than 120). 82 captures; axe 0; targets 0; focus not shown 0;
+console errors 0; no sideways scroll; worst layout shift on portal pages 0.010; phone LCP median 852 ms with an empty
+cache; browser checks 45 of 45 and 3 of 3.
