@@ -7,7 +7,7 @@ const {controller}=require('./controls.js');
 const html=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8',maxBuffer:12000000});
 const js=html.split('<script>')[1].split('</script>')[0];
 const data=JSON.parse(js.split('const assets=')[1].split(';\n')[0]);
-function mock(navigator){
+function mock(navigator,extra={}){
   const elements={},events={},uniform={},raf=[],videos=[];
   const gl=new Proxy({
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
@@ -46,7 +46,7 @@ function mock(navigator){
   const ctx={Blob,MediaRecorder:Recorder,ImageData:class {constructor(data,width,height){Object.assign(this,{data,width,height})}},Audio:class {play(){return Promise.resolve()} pause(){} load(){} removeAttribute(){}},
     setTimeout:()=>0,clearTimeout:()=>{},document:{getElementById:id=>elements[id],createElement:tag=>{const obj=element(tag);if(tag==='video')videos.push(obj);return obj},addEventListener:(k,v)=>events[k]=v},
     requestAnimationFrame:f=>raf.push(f),Image:function(){return element('img')},
-    window:{navigator,AudioContext,MediaRecorder:Recorder,addEventListener:(k,v)=>events[k]=v},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}}};
+    atob,performance,window:{navigator,AudioContext,MediaRecorder:Recorder,addEventListener:(k,v)=>events[k]=v,...extra},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}}};
   vm.runInNewContext(js,ctx);
   return {read:code=>vm.runInNewContext(code,ctx),added:()=>added,el:elements,ev:events,uniform,gl,videos,frame:t=>raf.shift()(t),state:()=>vm.runInNewContext('model.current()',ctx)};
 }
@@ -544,6 +544,19 @@ test('track tempo: the 126 LOOP reads 126.00 with its first kick on the grid; a 
     for(let i=0;i<R*.25&&i0+i<x.length;i++){const u=i/R;x[i0+i]+=on?.9*Math.exp(-u/.15)*Math.sin(2*Math.PI*50*u*(1+4*Math.exp(-u/.015)))+.4*Math.exp(-u/.003)*rnd()*2:.18*Math.exp(-u/.015)*rnd()*2}}
   const house=detectTempo(x,R),hb=60/123.7,hoff=Math.abs((((house.first-.37)%hb)+hb*1.5)%hb-hb/2);
   assert.equal(house.bpm,123.7);assert(hoff<.01,'house phase '+hoff);
+});
+test('track tempo in the app: the 126 LOOP sets a grid; TAP during the analysis keeps the tapped tempo',async()=>{
+  const wav=Buffer.from(data.beat.split(',')[1],'base64'),at=wav.indexOf('data')+8,rate=wav.readUInt32LE(24),channels=wav.readUInt16LE(22);
+  const pcm=new Float32Array((wav.length-at)/2/channels);for(let i=0;i<pcm.length;i++)pcm[i]=wav.readInt16LE(at+2*channels*i)/32768;
+  const pending=[];
+  class OfflineAudioContext{decodeAudioData(){return new Promise(r=>pending.push(()=>r({length:pcm.length,sampleRate:rate,numberOfChannels:1,getChannelData:()=>pcm})))}}
+  const {el,read}=mock(undefined,{OfflineAudioContext});await settle();
+  const drain=async()=>{for(let i=0;i<20;i++)await settle()};
+  el.demoBeat.click();await drain();assert.equal(pending.length,1);pending.shift()();await drain();
+  assert(Math.abs(read('grid.bpm')-126)<.05,'grid '+read('grid?.bpm'));assert.equal(el.bpm.value,126);assert(Math.abs(+el.note.textContent.match(/Track tempo ([\d.]+) BPM/)[1]-126)<.05,el.note.textContent);
+  el.removeAudio.click();assert.equal(read('grid'),null);
+  el.demoBeat.click();await drain();el.tap.click();pending.shift()();await drain();
+  assert.equal(read('grid'),null,'the tapped tempo stands');
 });
 test('MIDI clock: tempo from the pulses, beats every 24, START and song position, a gap starts over',()=>{
   const {midiClock}=require('./controls.js');

@@ -35,12 +35,15 @@ $('importBank').onchange=async e=>{
 function position(){return sound?sound.currentTime:clock}
 // The beat grid of the loaded track (tempo.js), when one was found: its BPM to a hundredth and the time of its first
 // beat. TAP, a typed BPM and MIDI clock replace it.
-let grid=null;
+let grid=null,tempoJob=0;
 const analyse=tempoThread();
+// TAP, a typed BPM and MIDI clock drop the grid, and any analysis still running.
+function dropGrid(){grid=null;tempoJob++}
 function bpmNow(){return grid?grid.bpm:clamp(Number($('bpm').value)||126,50,200)}
 // Where the music is, in beats: from the track's grid, or from the last TAP or clock beat.
 function beatPosition(){return grid&&sound?(sound.currentTime-grid.first)*grid.bpm/60:(position()-origin)*bpmNow()/60}
 function findTempo(m,file){
+  const job=++tempoJob;
   const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
   if(!Offline)return;
   Promise.resolve().then(()=>file?file.arrayBuffer():Uint8Array.from(atob(assets.beat.split(',')[1]),c=>c.charCodeAt(0)).buffer)
@@ -49,7 +52,7 @@ function findTempo(m,file){
     for(let c=0;c<buffer.numberOfChannels;c++){const ch=buffer.getChannelData(c);for(let i=0;i<n;i++)data[i]+=ch[i]/buffer.numberOfChannels}
     return analyse({data,rate:buffer.sampleRate});
   }).then(r=>{
-    if(sound!==m||!r)return;
+    if(sound!==m||job!==tempoJob||!r)return;
     grid={bpm:r.bpm,first:r.first};$('bpm').value=Math.round(r.bpm);barGroup=null;dirty=true;
     note('Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
   }).catch(()=>{});
@@ -68,7 +71,7 @@ function animated(v,dt){
   return modulate(v,$('target').value,+$('depth').value,envelope);
 }
 $('tap').onclick=()=>{
-  grid=null;
+  dropGrid();
   const value=tempo(taps,performance.now());
   if(value)$('bpm').value=value;
   origin=position();$('mode').value='pulse';dirty=true;
@@ -79,7 +82,7 @@ $('mode').onchange=()=>{
   if(['bass','high'].includes($('mode').value)&&!sound)note('Choose 126 LOOP or load an audio file for reactive motion.');
 };
 $('bpm').onchange=()=>{
-  grid=null;
+  dropGrid();
   $('bpm').value=clamp(Math.round(+$('bpm').value||126),50,200);
   origin=position();dirty=true;
 };
@@ -101,7 +104,7 @@ function removeSound(){
     sound=null;
   }
   if(songURL)URL.revokeObjectURL(songURL);
-  songURL=null;envelope=origin=taps.length=0;grid=null;
+  songURL=null;envelope=origin=taps.length=0;dropGrid();
   $('trackName').textContent='NO TRACK';$('removeAudio').disabled=true;
   $('mode').value='off';dirty=true;
 }
