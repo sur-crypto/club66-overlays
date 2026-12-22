@@ -274,3 +274,8 @@ regressions and were not published: the Show night title clock's new day pushed 
 screen (4ce80a4), and the one-line Emergency commands needed keyboard access (5c78e0e). 82 captures; axe 0; targets 0;
 focus not shown 0; every portal page tabbed to its end; console errors 0; no sideways scroll; worst layout shift 0.010;
 phone LCP median 812 ms with an empty cache; browser checks 45 of 45 and 3 of 3.
+
+After the last round-21 polish (Show night's "on air now" for the next artist already on air; Today's done milestones
+open on a phone): one full run on 4fd5741, published whole, for the round-22 review. 82 captures; axe 0; targets 0;
+focus not shown 0; every portal page tabbed to its end; console errors 0; worst layout shift 0.010; phone LCP median
+812 ms; browser checks 45 of 45 and 3 of 3.
