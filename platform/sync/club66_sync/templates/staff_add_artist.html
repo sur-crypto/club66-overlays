@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Add artist · CLUB66 staff{% endblock %}
 {% block body %}
+<div class="measure">{# a reading width inside the full-width staff page (round 20) #}
 <span class="label">Staff · signups</span>
 <p><a href="/staff?event={{ ev.slug }}">← Signups</a> · <a href="/staff/programme?event={{ ev.slug }}">Programme</a></p>
 <h1>Add artist</h1>
@@ -28,4 +29,5 @@
 function sync(){const v=fmt.value.startsWith('vj_');block.hidden=!v;box.required=v;}
 fmt.addEventListener('change',sync);sync();})();
 </script>
+</div>
 {% endblock %}

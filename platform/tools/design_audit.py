@@ -245,7 +245,7 @@ try:
         ("studio-history", "Operations", "Event Studio: History", "changes so far", P + "/staff/events/2026-12-18/history", S["staff"], [PHONE, LAPTOP]),
         ("audience", "Operations", "Audience notifications", "empty", P + "/staff/audience", S["staff"], [PHONE, LAPTOP]),
         ("partners", "Operations", "Partner marks", "empty, no director set", P + "/staff/partners", S["staff"], [PHONE, LAPTOP]),
-        ("resources", "Operations", "Crew resources", "none configured", P + "/staff/resources", S["staff"], [PHONE]),
+        ("resources", "Operations", "Crew resources", "none configured", P + "/staff/resources", S["staff"], [PHONE, LAPTOP]),
         ("share", "Public", "Transmission share page", "upcoming", P + "/live/two-years", None, [PHONE, LAPTOP]),
         ("master-control", "Master Control", "Master Control", "running, no live inputs", E + "/", None, [LAPTOP, WIDE, DESK]),
         ("master-control-phone", "Master Control", "Master Control", "phone width", E + "/", None, [PHONE]),

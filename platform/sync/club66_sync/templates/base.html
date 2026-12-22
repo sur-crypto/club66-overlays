@@ -15,7 +15,8 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>{# round-5 review: 10 to 12 menu stops before the content #}
-<div class="wrap {% block wrapclass %}{% endblock %}">
+{# Every staff page is full width, so the staff menu never squeezes (round-20 audit: Crew resources cut it to 500 px). #}
+<div class="wrap {% block wrapclass %}{% endblock %}{{ ' wide' if viewer and viewer.kind == 'staff' and path.startswith('/staff') }}">
   <header class="top">
     <a href="/" aria-label="CLUB66"><img src="/logo.png" alt="Club66"></a>
     <nav>
@@ -39,7 +40,7 @@
       <div class="menu">{% for href, label in nav.main + nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>
     {# More names the page you are on when it is one of its own (round-8 review: no "you are here" for them). #}
     {% set mns = namespace(cur='') %}{% for href, label in nav.more %}{% if cur(href) | trim %}{% set mns.cur = label %}{% endif %}{% endfor %}
-    {% if nav.more %}<details class="mored{{ ' on' if mns.cur }}"><summary>More{% if mns.cur %} · <span aria-current="page">{{ mns.cur }}</span>{% endif %}<i class="chev" aria-hidden="true"></i></summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
+    {% if nav.more %}<details class="mored{{ ' on' if mns.cur }}"><summary>More{% if mns.cur %} · <span aria-current="page" title="{{ mns.cur }}">{{ mns.cur }}</span>{% endif %}<i class="chev" aria-hidden="true"></i></summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
     <button class="find" type="button" id="pal-open" aria-haspopup="dialog">Find <kbd class="kmod">Ctrl K</kbd></button>
     <a href="/staff/emergency" class="em"{% if path == '/staff/emergency' %} aria-current="page"{% endif %}>Emergency</a>
   </nav>
