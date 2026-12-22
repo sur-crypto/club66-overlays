@@ -9,7 +9,7 @@
 {% block share %}<meta property="og:site_name" content="CLUB66"><meta property="og:image" content="{{ base_url }}/icon.png">{% endblock %}
 <link rel="stylesheet" href="/fonts/inter.css">
 <link rel="stylesheet" href="/assets/portal.css?v={{ asset_v["portal.css"] }}">
-<script src="/assets/portal-head.js?v={{ asset_v["portal-head.js"] }}"></script>
+<script>{{ portal_head_js | safe }}</script>
 {% block head %}{% endblock %}
 <script>document.documentElement.classList.add('js');if(window.matchMedia&&matchMedia('(max-width:640px)').matches)document.documentElement.classList.add('fold-phone')</script>
 </head>
@@ -94,6 +94,6 @@
   <main id="main" tabindex="-1">{% block body %}{% endblock %}</main>
   <footer>CLUB66 &middot; <a href="https://club66.tv">club66.tv</a> &middot; <a href="https://club66.tv/terms">Terms</a> &middot; <a href="https://club66.tv/privacy">Privacy</a></footer>
 </div>
-<script src="/assets/portal.js?v={{ asset_v["portal.js"] }}"></script>
+<script src="/assets/portal.js?v={{ asset_v["portal.js"] }}" defer></script>
 </body>
 </html>

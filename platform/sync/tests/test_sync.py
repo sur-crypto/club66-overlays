@@ -3864,7 +3864,8 @@ def test_shared_styles_and_scripts_are_cached_files(lenv):
     link them by a version of their content; the files are kept a year, and a change gets a new address."""
     client, outbox, pg = lenv
     page = client.get("/join").text
-    for n in ("portal.css", "portal-head.js", "portal.js"):
+    assert "function c66Local(el)" in page                                            # what runs before first paint stays in the page
+    for n in ("portal.css", "portal.js"):
         m = re.search(r'/assets/' + re.escape(n) + r'\?v=([0-9a-f]{12})"', page)
         assert m, n
         r = client.get(f"/assets/{n}?v={m.group(1)}")
