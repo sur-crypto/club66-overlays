@@ -2692,7 +2692,7 @@ def test_vj_home_names_the_music_they_play_with(lenv):
     line = page.split('class="small me-with">')[1].split("</p>")[0]
     # Only the part of each set inside the VJ's 90 minutes, and a set that goes on afterwards says so (re-score 4).
     assert line.startswith("Music in your slot (Pacific): Guest A " + pt_times(t0, t0 + td(minutes=60)))
-    assert "Guest B " + pt_times(t0 + td(minutes=60), t0 + td(minutes=90)) + " (their set goes on to" in line
+    assert "Guest B " + pt_times(t0 + td(minutes=60), t0 + td(minutes=90)) + " (to " in line
     assert "Later" not in line and "whole slot" not in page
 
 
@@ -3965,7 +3965,7 @@ def test_one_final_schedule_email_not_one_per_change(lenv):
     me = TestClient(client.app)
     me.post("/login", data={"csrf": csrf(me, "/login"), "email": "kerri@example.com"})
     follow_signin(me, link(mails(outbox, "kerri@example.com", "sign-in link")[-1], "session"))
-    assert "Can still change until" in me.get("/me").text
+    assert "Can change until" in me.get("/me").text
     assert client.app.state.send_final_schedules() == 0                           # not yet
     # The final point: one email with the current time, once.
     rows(pg, "UPDATE notification SET created_at = created_at - interval '2 days' RETURNING 1")   # all sent before it
