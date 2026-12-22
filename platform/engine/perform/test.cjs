@@ -34,6 +34,7 @@ function mock(navigator,extra={}){
   elements.screen.captureStream=()=>({getTracks:()=>tracks,addTrack:()=>added++});
   class Recorder {
     static isTypeSupported(){return true}
+    constructor(stream,options){Recorder.last=options}
     start(){this.state='recording'}
     stop(){this.state='inactive';this.ondataavailable({data:new Blob(['test'])});this.onstop()}
   }
@@ -398,12 +399,13 @@ test('FORMAT: the whole set renders at 9:16, 4:5 and 1:1 from the RENDER short s
   el.vhs.click();el.camera.click();frame(40);assert(Math.abs(uniform.triads-420*9/16*9/16)<1e-9,'triads '+uniform.triads);
 });
 test('record only during playback, add audio when selected, finish on pause',async()=>{
-  const {el,added,frame}=mock();await settle();frame(5);
+  const {el,added,frame,read}=mock();await settle();frame(5);
   el.capture.click();assert.match(el.note.textContent,/PLAY/);
   el.demoBeat.click();el.play.click();el.capture.click();
   assert.equal(added(),1);assert.equal(el.resolution.disabled,true);assert.equal(el.format.disabled,true);
   el.play.click();assert.equal(el.download.hidden,false);assert.equal(el.resolution.disabled,false);
   assert.equal(el.download.download.replace(/\.\w+$/,''),'CLUB66-take-16x9');
+  assert.match(read('MediaRecorder').last.mimeType,/avc1\.640028,mp4a\.40\.2/);assert.equal(read('MediaRecorder').last.videoBitsPerSecond,Math.round(768*432*30*.2));
   el.removeAudio.click();el.play.click();el.capture.click();assert.equal(added(),1);
   el.capture.click();assert.equal(el.capture.textContent,'RECORD');
 });

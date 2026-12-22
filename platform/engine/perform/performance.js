@@ -164,8 +164,12 @@ function startTake(){
       audioTap=ac.createMediaStreamDestination();analyser.connect(audioTap);
       stream.addTrack(audioTap.stream.getAudioTracks()[0]);
     }
-    const type=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-    rec=new MediaRecorder(stream,type?{mimeType:type}:{});
+    // H.264 High with AAC first: what Instagram, TikTok and phones take. Noise and strobes need bits, so about 0.2 bits
+    // a pixel a frame (12 Mbit/s at 1080p) rather than the browser's default of about 2.5.
+    const type=['video/mp4;codecs="avc1.640028,mp4a.40.2"','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
+      .find(t=>MediaRecorder.isTypeSupported(t));
+    const rate={videoBitsPerSecond:Math.min(16e6,Math.round(base.width*base.height*30*.2)),audioBitsPerSecond:192000};
+    rec=new MediaRecorder(stream,type?{mimeType:type,...rate}:rate);
     rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
     rec.onerror=()=>{failed=true;note('Recording failed. Try a lower resolution.')};
     rec.onstop=()=>{

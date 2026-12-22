@@ -1,4 +1,4 @@
-# CLUB66 Analog 12
+# CLUB66 Analog 13
 
 A local visual instrument for [the Analog work order](../../docs/work-orders/wo-analog.md). This prototype has no links to programme control, stream credentials, station audio, artist data, station schedules or broadcast destinations. SIMPLE and PRO are two views of a single private preview. PRO is a look editor in this build. Actual Master Control remains unchanged.
 
@@ -58,6 +58,7 @@ FORMAT, next to SAVE PNG, renders the whole set at 16:9, 9:16, 4:5 or 1:1, so ta
 - The set's tube takes the format's shape. It keeps its 240 lines, and its triads keep their pitch, so the mask, lines and camera moiré look the same at every format. The signal still runs one picture width per line.
 - 16:9 shows the whole clip, letterboxed where needed. The other formats fill the frame and crop the clip's sides, except the CLUB66 card, which stays whole.
 - Takes and stills are named for their format, such as CLUB66-take-9x16.mp4. FORMAT is locked while recording.
+- Takes are H.264 High with AAC where the browser offers it (Chrome and Safari do), as the social platforms want, at about 0.2 bits a pixel a frame: 5.5 Mbit/s at 720p, 12 at 1080p. Noise and strobes need the bits; the browsers' default is about 2.5.
 - Measured at 9:16: Chrome 30 FPS at 1080p with the camera and strobe; the Safari engine 30 FPS at 432p, 21 at 1080p, 15 at 1080p with the camera. On iPad, record vertical takes at 720p or below.
 
 ## Strobe
