@@ -233,3 +233,9 @@ rule; one "to check" rule that lets a failed file leave the queue; deadline mile
 errors in amber; and polish): one full run on 769d1c8, published whole. 80 captures; axe 0; targets under 24 px 0;
 focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.010;
 phone LCP median 832 ms with an empty cache; browser checks 45 of 45 and 3 of 3 after the captures.
+
+After the Director's email rule (22 Dec: one final schedule email, not one per slot change) and a new link from "Check
+your email": one full run, published whole, with one capture added: a real expired confirmation link ("verify-expired",
+which offers a new link) beside the unknown one ("verify-unknown"). 81 captures; axe 0; targets under 24 px 0; focus not
+shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.010; phone LCP
+median 876 ms with an empty cache; browser checks 45 of 45 and 3 of 3 after the captures.

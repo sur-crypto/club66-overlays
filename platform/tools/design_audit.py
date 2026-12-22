@@ -135,6 +135,12 @@ with psycopg.connect(DSN, autocommit=True) as c:
         S[who] = secrets.token_urlsafe(24)
         c.execute("INSERT INTO web_session (token_hash, kind, email, expires_at) VALUES (%s, %s, %s, now() + interval '2 hours')",
                   (hashlib.sha256(S[who].encode()).digest(), kind, email))
+    # A real confirmation link that has expired (round-17 review: the audit showed only an unknown one): the signup is
+    # kept and the page offers a new link.
+    S["expired_verify"] = "audit-expired-confirmation-link"     # a throwaway audit database; named so it reads as one
+    c.execute("INSERT INTO email_token (token_hash, purpose, email, registration_id, expires_at) "
+              "VALUES (%s, 'verify', 'newcomer@example.com', %s, now() - interval '1 hour')",
+              (hashlib.sha256(S["expired_verify"].encode()).digest(), ids["DJ Pending"]))
 
 procs = []
 try:
@@ -202,7 +208,8 @@ try:
     R = [  # id, surface, name, state, url, session, viewports
         ("join-list", "Artist Sync", "Sessions open for registration (/join)", "one session open", P + "/join", None, [SMALL, LAPTOP]),
         ("join", "Artist Sync", "Signup (musician)", "open, empty", P + "/join/2026-12-18", None, [SMALL, LARGEPHONE, TABLET, LAPTOP]),
-        ("verify-expired", "Artist Sync", "Email confirmation", "expired link", P + "/verify/not-a-real-token", None, [PHONE]),
+        ("verify-expired", "Artist Sync", "Email confirmation", "expired link, signup kept", P + f"/verify/{S['expired_verify']}", None, [PHONE]),
+        ("verify-unknown", "Artist Sync", "Email confirmation", "unknown link", P + "/verify/not-a-real-token", None, [PHONE]),
         ("session-expired", "Artist Sync", "Sign-in link", "expired link", P + "/session/not-a-real-token", None, [PHONE]),
         ("not-found", "Artist Sync", "Unknown page", "404", P + "/nothing-here", None, [PHONE]),
         ("join-vj", "Artist Sync", "Signup (VJ invitation)", "open, VJ role", P + f"/join/2026-12-18?as=vj&n={rid('Kerri Chandler')}", None, [PHONE, LAPTOP]),

@@ -785,3 +785,25 @@ show pickers keep Switch; "muted" and "killed" need the engine to report them (l
 
 Full audit on 769d1c8, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 162 pass.
+
+### Director, 22 Dec: one final schedule email, not one per slot change
+
+"Don't alert the artist on every slot change; maybe a final update x days before the show." Built (9c9d3f0):
+
+| When | What the artist gets |
+|---|---|
+| Confirmed | One email with their time, saying it can change until the final date |
+| A move or cancellation before the final date (Programme or Signups) | No email. Their page shows it at once and says when the time becomes final. On Signups, "Email the new time now" is offered, unticked, for a change they must hear about at once |
+| The final date (`SYNC_FINAL_SCHEDULE_DAYS`, default 3 days before the show) | One "Final schedule" email: their time(s), and what is still to do (connection test not run, file not arrived). Once; retried if the send failed; not sent to an artist told their time since (a late booking), nor for a show taken off; logged in staff activity |
+| A change after the final date | Emailed at once, worded as a change ("New time"), not a second "You're confirmed" |
+
+On deploy: a show already inside its final window sends its final schedules within a minute of the portal starting
+(the next show, Saturday 26 December, from Wednesday 23 December, 7 PM Pacific). That is an external send, part of the
+deploy the Director approves.
+
+Also: "Check your email" has "Email me a new link" (round-17 review), for a signup to that show still waiting for that
+address, rate-limited, with the same answer whatever happened.
+
+Full audit, published whole: 81 captures (a real expired confirmation link added); axe 0; targets 0; focus not shown 0;
+console errors 0; no sideways scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3.
+Portal tests: 163 pass.
