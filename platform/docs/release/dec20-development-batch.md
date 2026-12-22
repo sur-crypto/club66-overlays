@@ -63,6 +63,7 @@ fix; all clean.
 | Round 16 review (after the round-15 fixes) | 75.5 | 70.5 |
 | Round 17 review (after the 22 Dec larger items) | 80.5 | 73 |
 | Round 18 review (after the final-schedule email rule) | 76 | 73 |
+| Round 19 review (after the round-18 fixes) | 78 | 75 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -833,3 +834,28 @@ phone Programme timeline names cut short (the list under it has them in full).
 
 Full audit on b976386, published whole: 81 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 164 pass.
+
+### Round 19 review (new reviewer): artist 78, staff 75
+
+Both scores up on round 18. Four must-fix findings, each checked in the code: all confirmed and fixed (263d7d2, 0328a3a):
+
+| Finding | Now |
+|---|---|
+| Cancelling a confirmed artist's only slot left them "booked" at the old time: their page, green room and the final schedule email gave it | Programme refuses that cancel (slot editor and running-order save) and says what to do: move the slot, or waitlist or decline them on Signups, which takes the slot out and updates their page. A confirmed artist always has a time (the database requires it) |
+| The final-schedule date could fall while signup was open, and no screen showed it | Never before signup closes (and at the latest an hour before the show); "Final schedules emailed to artists" is a show milestone on Today and the Tracker, done by itself once every confirmed artist has been sent theirs |
+| The phone Programme timeline cut names through | Names only on a phone, two lines ending "…"; times in the list below |
+| On a VJ signup the error summary's contribution link focused a hidden radio | It focuses the first control that is shown |
+
+Also: the final date on the artist's card in their own time ("Final from, your time: …"); page names match the menu
+("Visuals review", "Archive permissions"); Tracker rows always two lines; Show night marks an on-air row once; Today says
+tests not yet due apart from "nothing waiting", with no empty band; Team's name field labelled on phones; email buttons
+open the artist's page (sign-in only when needed); deadlines say "end of day" only when they are; "Files due (recorded
+sets)"; the Graphics preview says it is scaled; failed emails amber on Signups.
+
+Change to the email rule: the final-schedule date is now "SYNC_FINAL_SCHEDULE_DAYS before the show, or when signup
+closes if that is later". For the 26 December show (signup closes Thursday 24 December, end of day Pacific) the final
+schedules go then, not on Wednesday 23 December.
+
+Full audit on 0328a3a, published whole: 81 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift 0.021 (Show night on a phone, as its live part refreshed; under 0.1); browser checks 45 of 45
+and 3 of 3. Portal tests: 165 pass.

@@ -248,3 +248,9 @@ reflow failure; worst layout shift on portal pages 0.010; phone LCP median 892 m
 
 After the round-18 review's remaining notes (Programme slots as one list, two-line names on the phone timeline, the
 artist's time block in reading order): one full run on ded4706, published whole, for the round-19 review.
+
+After the round-19 review's fixes (a confirmed artist's only slot is not cancelled from Programme; the final-schedule date
+waits for signup to close and is a milestone; names on the phone timeline end in "…"; the VJ error link; and polish):
+one full run on 0328a3a, published whole. 81 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors
+0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.021 (Show night on a phone, as its live part
+refreshed; under 0.1); phone LCP median 864 ms with an empty cache; browser checks 45 of 45 and 3 of 3.
