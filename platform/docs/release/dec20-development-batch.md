@@ -65,6 +65,7 @@ fix; all clean.
 | Round 18 review (after the final-schedule email rule) | 76 | 73 |
 | Round 19 review (after the round-18 fixes) | 78 | 75 |
 | Round 20 review (after the round-19 fixes) | 76 | 72 |
+| Round 21 review (after the round-20 fixes) | 74 | 69.5 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -887,3 +888,28 @@ code was right). Corrected in 86903d5, with the full suite passing (166).
 
 Full audit on 86903d5, published whole: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift 0.018; browser checks 45 of 45 and 3 of 3. Portal tests: 166 pass.
+
+### Round 21 review (new reviewer): artist 74, staff 69.5
+
+The strictest read so far, of the emails and the states behind the screens. Four must-fix findings, each checked in the
+code: all confirmed and fixed (25babd1, 4ce80a4, 5c78e0e):
+
+| Finding | Now |
+|---|---|
+| Waitlist, decline and back to review took a confirmed artist's slot away and told them nothing, though the pages promised a cancellation is emailed | A confirmed artist whose booking ends is always emailed that their slot is released, whatever the date, own time first; Signups, the confirming step and the email rule say so. Someone never confirmed is not emailed |
+| The signup Live tab said "ON AIR · receiving" for an artist on air with no signal | Show night's words and symbols: "On air · no picture or sound", "Connected · no picture or sound" |
+| The artist card's own-time line read "Final schedule emailed" before anything was sent | "Can change until, your time: …" |
+| The change email, the only one after the final schedule, gave Pacific only | Own time first, then Pacific |
+
+Regressions fixed: Emergency commands split mid-word on a phone (now one line each, scrolling in a focusable, named
+box); the Signup tab's rule text names the day-before cap. Polish: the safe-slate mark is a square in the On air panel;
+"Resources" in the menu and on its page; an invited VJ is not offered library loops; Show night's clock gives the day
+when it is not show day (in the main clock only on a phone); the clock group is a labelled group. Not changed: Today on
+a phone keeps done milestones out of the list (they are counted); the receipt and verification emails give the show's
+Pacific time (sent before an artist has a slot); the VJ invitation goes to someone whose time zone is not known yet.
+
+Two full runs before the published one caught my own regressions (the phone cue row pushed below the first screen by
+the new clock day; scrolling command boxes without keyboard access); both fixed before publishing.
+
+Full audit on 5c78e0e, published whole: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 167 pass.

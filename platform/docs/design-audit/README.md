@@ -267,3 +267,10 @@ run on beaecba, published whole, for the round-21 review. Every portal page was 
 at every stop (only Master Control, out of scope, has more than 120). 82 captures; axe 0; targets 0; focus not shown 0;
 console errors 0; no sideways scroll; worst layout shift on portal pages 0.010; phone LCP median 852 ms with an empty
 cache; browser checks 45 of 45 and 3 of 3.
+
+After the round-21 review's fixes (a released booking is emailed; live state from the shared words; change emails in
+the artist's own time; and polish): one full run on 5c78e0e, published whole. Two runs before it caught my own
+regressions and were not published: the Show night title clock's new day pushed the phone cue row below the first
+screen (4ce80a4), and the one-line Emergency commands needed keyboard access (5c78e0e). 82 captures; axe 0; targets 0;
+focus not shown 0; every portal page tabbed to its end; console errors 0; no sideways scroll; worst layout shift 0.010;
+phone LCP median 812 ms with an empty cache; browser checks 45 of 45 and 3 of 3.
