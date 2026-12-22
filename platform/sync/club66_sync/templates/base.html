@@ -8,10 +8,6 @@
 <link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
 {% block share %}<meta property="og:site_name" content="CLUB66"><meta property="og:image" content="{{ base_url }}/icon.png">{% endblock %}
 <link rel="stylesheet" href="/fonts/inter.css">
-{# The text and label faces every page draws first, fetched with the page so they are there before its first paint
-   (round-16 audit: a late font moved a table header by 0.042 once). #}
-<link rel="preload" href="/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/jetbrains-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/portal.css?v={{ asset_v["portal.css"] }}">
 <script>{{ portal_head_js | safe }}</script>
 {% block head %}{% endblock %}
