@@ -60,6 +60,7 @@ fix; all clean.
 | Round 13 review (after the round-12 structural items) | 79 | 70 |
 | Round 14 review (after the round-13 fixes) | 74.5 | 71 |
 | Round 15 review (after the round-14 fixes) | 79.5 | 71.5 |
+| Round 16 review (after the round-15 fixes) | 75.5 | 70.5 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -716,3 +717,28 @@ staff header's "Staff" link; the meter's red zone drawn only when reached.
 
 Full audit on 5c8b3d2, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 158 pass.
+
+### Round 16 review (new reviewer): artist 75.5, staff 70.5
+
+Five must-fix findings and three regressions, each checked in the code; all confirmed and fixed (10388ba, afaeb3e):
+
+| Finding | Now |
+|---|---|
+| A soundcheck passed by hand read exactly as one the engine measured (Show night, Today's readiness, the artist's "You're set for the night") and recorded no one | Records who (db/028 `soundcheck_by`, nullable; the engine's own pass clears it) and logs it; staff see "passed by hand (name)", the artist "marked done by the show team" with a test from their own setup suggested |
+| The Programme slot form nested Contribution inside Contributor's label: the artist picker had no name | One label per control |
+| The signup detail's Files tab counted each file twice | Once |
+| The VJ invitation's disabled "DJ or musician" tile looked selectable | Dimmed, "Not with this invitation" |
+| The artist's next step said "by Thu 24 Dec" with no time or zone | Time and Pacific, the artist's own time under it |
+| A timeline block carried two titles | One |
+
+Polish: Show night's connection states carry a symbol (● on air, ◉ receiving, ◐ no picture or sound, ○ not
+connected, ? unknown); "Music next" says when that artist is already on air (read aloud only on a phone during the
+show); Tracker has "Take it" for a task nobody owns; an invited VJ sees no set length and no music-only link in the
+form's summary. The full run then found two of this round's own faults, fixed in afaeb3e: Take it's accessible name did
+not contain its visible words; the Music next note pushed the cue buttons past a phone's first screen with a long
+title. Not changed: no confirmation on "Pass soundcheck by hand" (it is undone with one press, and now says what it
+is); red on destructive buttons; the Archive id note (asked for by the round-14 review); the meter's red zone; the
+page styles inline.
+
+Full audit on afaeb3e, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 159 pass.

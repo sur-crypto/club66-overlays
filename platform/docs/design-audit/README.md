@@ -207,3 +207,12 @@ session restarted; the revision row stacked on a phone; Today puts Stopped first
 whole, live states as before. 80 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no
 sideways scroll or reflow failure; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3 after
 the captures.
+
+After the round-16 review's fixes (a soundcheck passed by hand says so, to staff and to the artist, and records who;
+one label per control in the Programme slot form; each file counted once; a disabled tile that looks it; the artist's
+next step with its time and zones; symbols on Show night's connection states; Take it in Tracker): a full run on
+10388ba found two of this round's own faults (Take it's accessible name did not contain its visible words; a note
+beside Music next pushed the cue buttons past a phone's first screen with a long title), fixed in afaeb3e. One full run
+on afaeb3e, published whole: 80 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no sideways
+scroll or reflow failure; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3 after the
+captures. show-row-pressed-1280 now shows a soundcheck passed by hand as "passed by hand (producer)".
