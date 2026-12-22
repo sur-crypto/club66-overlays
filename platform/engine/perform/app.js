@@ -10,6 +10,8 @@ const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM','CIRC
 const display={RECEIVER:'BENT TV',FOLD:'SIGNAL',GREEN:'GREEN CRT',MONITOR:'CRT',PRISM:'KALEIDO'};
 let fxTime=0;
 let auto=false, beats=0, hit=false;
+// The instrument opens on the clean picture (MIX 0, no look lit) until a look, scene or MIX is chosen.
+let fresh=true;
 function rotate(enabled){
   auto=enabled;beats=0;pressed('auto',auto);
 }
@@ -26,7 +28,7 @@ function advance(dt){
   beats%=span;
   const v=model.current();
   model.select(order[(order.indexOf(v.name)+1)%order.length]);
-  model.adjust('wet',v.wet);
+  if(!fresh)model.adjust('wet',v.wet);   // from the clean opening, the first look comes in at its own MIX
   clearTrail();refresh();
 }
 function punch(active){
@@ -42,14 +44,17 @@ hold.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!mode
 hold.onkeyup=hold.onblur=hold.onpointercancel=hold.onpointerup=hold.onlostpointercapture=()=>punch(false);
 const base=document.createElement('canvas'),ctx=base.getContext('2d',{alpha:false});
 const card=new Image(),back=new Image(),front=new Image();
-media=card;model.select('RECEIVER');
+// Opening state: every effect amount at zero (FREQ and SPEED are rates and keep their values).
+function blank(){model.select('RECEIVER');for(const k of ['amount','drive','feedback','timebase','wet'])model.adjust(k,0)}
+media=card;blank();
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
 function clearTrail(){historyValid=false;dirty=true}
 function cancelGesture(){pointer=null;model.release();if(hit)punch(false)}
 function refresh(){
   const v=model.current(),[x,y]=model.xy;
   $('tube').hidden=v.name!=='RECEIVER';
-  for(const name of looks) pressed(name.toLowerCase(),name===v.name);
+  if(v.wet)fresh=false;
+  for(const name of looks) pressed(name.toLowerCase(),!fresh&&name===v.name);
   shapes.forEach((id,i)=>pressed(id,v.shape===i));
   pressed('bypass',model.bypass);
   $('point').style.left=x*100+'%'; $('point').style.bottom=y*100+'%';
@@ -84,7 +89,10 @@ function choose(name){
 }
 for(const name of looks) $(name.toLowerCase()).onclick=()=>choose(name);
 shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);clearTrail();refresh()});
-$('reset').onclick=()=>choose(model.current().name);
+$('reset').onclick=()=>{
+  if(!fresh)return choose(model.current().name);
+  rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
+};
 $('bypass').onclick=()=>{cancelGesture();model.toggle();normal();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':'Effects restored.')};
 for(const slot of ['A','B']){
   $('store'+slot).onclick=()=>{model.store(slot);$('recall'+slot).disabled=false;persist(slot)};

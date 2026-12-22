@@ -75,7 +75,7 @@ const settle=()=>new Promise(r=>setImmediate(r));
 test('embedded controls and render loop preserve view state and bypass',async()=>{
   const {el,frame,state,ev,uniform,gl}=mock();await settle();
   frame(1);assert.equal(gl.count,1);assert.equal(uniform.look,12);
-  el.play.click();frame(100);frame(140);assert(uniform.decay>0);
+  el.receiver.click();el.play.click();frame(100);frame(140);assert(uniform.decay>0);
   el.acid.click();frame(180);assert.equal(uniform.look,2);assert.equal(uniform.decay,0);
   const v=state();
   el.edit.click();assert.equal(el.master.hidden,false);el.perform.click();
@@ -102,6 +102,20 @@ test('stale local loads cannot replace a new choice',async()=>{
   assert.equal(el.play.textContent,'PLAY');
   el.file.onchange({target:{files:[{type:'image/svg+xml'}]}});
   assert.match(el.note.textContent,/Select a video/);
+});
+test('opens on the clean picture: MIX 0, no look lit; a look, MIX or AUTO FX brings effects in',async()=>{
+  let {el,frame,uniform,state}=mock();await settle();
+  frame(1);assert.equal(uniform.wet,0);assert.match(el.title.textContent,/CLEAN/);   // MIX 0: the shader returns the source untouched
+  for(const k of ['amount','drive','feedback','timebase'])assert.equal(uniform[k],0,k);
+  assert.equal(['receiver','vhs','acid','monitor'].some(id=>el[id]['aria-pressed']==='true'),false);
+  el.timebase.oninput({target:{value:80}});el.reset.click();frame(20);assert.equal(uniform.wet,0,'RESET keeps the clean opening');assert.equal(uniform.timebase,0);
+  el.vhs.click();frame(40);assert.equal(el.vhs['aria-pressed'],'true');assert(uniform.wet>.9);assert.equal(uniform.timebase,.45);
+  ({el,frame,uniform}=mock());await settle();
+  el.wet.oninput({target:{value:60}});frame(1);assert.equal(uniform.wet,.6);assert.equal(el.receiver['aria-pressed'],'true');
+  ({el,frame,uniform,state}=mock());await settle();
+  el.bpm.value='200';el.period.value='1';el.auto.click();el.play.click();
+  for(let t=1;t<=60;t++)frame(t*40);
+  assert.notEqual(state().name,'RECEIVER');assert(uniform.wet>.9,'the first rotated look comes in at its own MIX');
 });
 // Real WebGL refuses to copy an alpha-less screen into an RGBA texture (GL_INVALID_OPERATION), which left the history
 // frame black in Chrome: no persistence, feedback or trails. The history texture must match the screen.
@@ -267,7 +281,7 @@ test('delay and echo keep recording, long interruptions drop stale data',()=>{
 });
 test('freeze persists through mode switch, bypass clears time and dropout',async()=>{
   const {el,frame,uniform,read}=mock();await settle();
-  el.play.click();for(let i=1;i<20;i++)frame(i*40);
+  el.receiver.click();el.play.click();for(let i=1;i<20;i++)frame(i*40);
   el.freeze.click();el.edit.click();frame(820);assert.equal(read('cache.mode'),'freeze');
   el.loss.click();frame(860);assert(uniform.dropout>.8);
   el.bypass.click();frame(900);assert.equal(read('cache.length'),0);
