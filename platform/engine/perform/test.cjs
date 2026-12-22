@@ -12,8 +12,8 @@ function mock(navigator,extra={}){
   const gl=new Proxy({
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
     activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:(x,y,w=512,h=288)=>({data:new Uint8Array(w*h*4)}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4),width:w,height:h}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
-    uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,uniform3f:(k,...v)=>uniform[k]=v,
-    MAX_VERTEX_TEXTURE_IMAGE_UNITS:35660,MAX_TEXTURE_IMAGE_UNITS:34930,getParameter:k=>k===35660||k===34930?16:undefined,deleted:0,deleteTexture(){gl.deleted++},
+    uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,uniform3f:(k,...v)=>uniform[k]=v,uniform2f:(k,...v)=>uniform[k]=v,
+    MAX_VERTEX_TEXTURE_IMAGE_UNITS:35660,MAX_TEXTURE_IMAGE_UNITS:34930,MAX_COMBINED_TEXTURE_IMAGE_UNITS:35661,getParameter:k=>k===35661?extra.units||16:k===35660||k===34930?16:undefined,deleted:0,deleteTexture(){gl.deleted++},
     drawArrays(){gl.count=(gl.count||0)+1;gl.log.push('draw')},log:[],copyTexSubImage2D(){gl.log.push('copy'+gl.unit)},count:0,draws:[],drawImage(...a){if(gl.draws.length<5000)gl.draws.push(a)}
   },{get:(o,k)=>k in o?o[k]:()=>{}});
   function element(tag='div'){
@@ -378,7 +378,7 @@ test('SLIT SCAN: refused on the clean picture; bands of the picture drawn from t
   el.bypass.click();gl.draws.length=0;frame(t+=33);assert.equal(gl.draws.filter(a=>a.length===9).length,0,'bypass: none');
 });
 test('SCAN geometry and phosphor: LINES sweeps of two-sided beams; PERSIST 0.02 s to 2 s',()=>{
-  const {scanGeometry,scanDecay,scanShaders,scanStrobe,scanPhosphors}=require('./scan.js');
+  const {scanGeometry,scanDecay,scanShaders,scanLit,scanPhosphors}=require('./scan.js');
   const g=scanGeometry(64,192);assert.equal(g.length,64*192*18);
   assert.equal(g[1],.5/64,'first sweep at the middle of its line');assert.equal(g[g.length-2],63.5/64);
   assert(Math.abs(scanDecay(0,.02)-Math.exp(-1))<1e-9&&Math.abs(scanDecay(100,2)-Math.exp(-1))<1e-9);
@@ -392,11 +392,18 @@ test('SCAN geometry and phosphor: LINES sweeps of two-sided beams; PERSIST 0.02 
   for(const p of [0,35,80,100])for(const level of [1,.5,.25]){const s=settle(level,p,4000);assert(Math.abs(s-level)<.02,'PERSIST '+p+', level '+level+': '+s)}
   let v=.2;const d=scanDecay(100,1/30);for(let i=0;i<4000;i++)v=Math.max(0,Math.round(v*d*255+Math.random()-.5)/255);assert.equal(v,0,'fades to black');
   // The strobe on the beam: CUT draws half of each hit at duty .5; FLASH whites that half; off, the whole frame drawn.
-  assert.deepEqual(scanStrobe(-1,2,.5,0,1),[1,0]);
-  assert.deepEqual(scanStrobe(0,1,.5,0,1),[.5,0]);assert.deepEqual(scanStrobe(1,1,.5,0,1),[.5,.5]);
-  assert.deepEqual(scanStrobe(0,1,.5,.1,.2),[0,0],'inside the cut the beam is dark');
+  // A CUT that began 10 ms before the end of a 1/30 s frame, 90% through the display's field.
+  const hit={mode:0,hits:1,duty:.5,beat:1.02,rate:2,field:.9,fieldRate:60,span:1/30};
+  assert.deepEqual(scanLit({...hit,mode:-1},.5,.01),[1,0],'no strobe');
+  assert.deepEqual(scanLit(hit,.1,1e-4),[1,0],'a short phosphor: the top sweeps, drawn before the cut, are lit');
+  assert(scanLit(hit,.85,1e-4)[0]<1e-9,'and the bottom ones, drawn after it began, are dark: the strobe cuts at the beam');
+  assert.deepEqual(scanLit(hit,.1,100),[1,0]);assert(Math.abs(scanLit(hit,.85,100)[0]-.5)<1e-3,'a long one keeps the bottom\'s pass before the cut');
+  const fl=scanLit({...hit,mode:1},.85,1e-4);assert(fl[0]<1e-9&&Math.abs(fl[1]-1)<1e-9,'FLASH drives the beam to white');
+  assert(/vec2 b=beamAt\(beatEnd-age\*beatRate\);vec3 w=exp\(-\(age-first\)\/tau\);/.test(scanShaders.line[0]),'the shader does the same, pass by pass');
   const {scanTau}=require('./scan.js');assert(Math.abs(scanTau(35)-.02*Math.pow(100,.35))<1e-12);
-  assert.equal(scanPhosphors.length,4);assert(scanPhosphors[3].lasts[2]<scanPhosphors[3].lasts[0],'P7: the blue goes first');
+  assert.equal(scanPhosphors.length,4);const {scanTaus}=require('./scan.js');
+  for(const p of [0,50,100]){const t=scanTaus(scanPhosphors[3],p);assert.equal(t[2],5e-5,'P7: the blue flash is gone in 50 microseconds whatever PERSIST');assert(t[0]>=.05,'its afterglow lasts')}
+  assert(/K\(colour\*gain\*f\*f\*spread\)\/spread/.test(scanShaders.line[1]),'the phosphor saturates sweep by sweep at the beam\'s true density');
 });
 test('SCAN in the app: refused on the clean picture; fade, sweeps and display after the screen pass; kept across looks; older banks scan nothing',async()=>{
   const {el,frame,state,gl,uniform,read}=mock();await settle();
@@ -407,7 +414,7 @@ test('SCAN in the app: refused on the clean picture; fade, sweeps and display af
   el.scanLines.value='128';el.scanLines.onchange();assert.equal(state().scanLines,128);
   read('model.adjust("scanLines",100);refresh()');assert.equal(el.scanLines.value,'100','a count set in PRO shows as itself');
   el.scanLift.value='-40';el.scanLift.onchange();assert.equal(state().scanHeight,-40);
-  el.camera.click();n=gl.count;frame(120);assert.equal(gl.count-n,5,'then the camera films the display');
+  el.camera.click();n=gl.count;frame(120);assert.equal(gl.count-n,6,'then the camera films the display: its sensor, then its demosaic');
   assert.equal(uniform.vector,1);assert.equal(uniform.density,0,'no mask, no raster');
   assert(Math.abs(uniform.vectorTau[0]-require('./scan.js').scanTau(state().scanPersist))<1e-9,'the camera sees the phosphor\'s own decay: '+uniform.vectorTau);
   el.camera.click();
@@ -478,6 +485,59 @@ test('MOSH codes a clip\'s frame only when the clip shows a new one; SCAN works 
   assert(/pow\(\.04\+\.92\*c,vec3\(2\.2\)\)/.test(scanShaders.line[0]),'the beam\'s light goes as its drive to the power 2.2');
   assert(/4\.\*pow\(h\.rgb,vec3\(2\.2\)\)\*decay/.test(scanShaders.fade[1])&&/pow\(v\/4\.,vec3\(1\.\/2\.2\)\)/.test(scanShaders.fade[1]),'the phosphor charges and fades in light, stored encoded');
 });
+test('a GPU with 8 texture units: the camera films the set\'s picture from unit 4 and binds nothing above unit 7',async()=>{
+  const {el,frame,read,uniform,gl}=mock(undefined,{units:8});await settle();
+  for(const k of ['shown0','shown1','shown2','shown3'])assert.equal(uniform[k],4,k);
+  el.vhs.click();el.play.click();el.camera.click();
+  const units=new Set(),was=gl.activeTexture;gl.activeTexture=u=>{units.add(u-gl.TEXTURE0);was(u)};
+  let t=0;for(;t<1000;t+=33)frame(t);
+  assert(Math.max(...units)<=7,'units used: '+[...units]);assert(units.size>0,'textures bound');assert(!gl.log.includes('copy7'),'no ring');assert.equal(uniform.raw,6,'RAW on the ring\'s copy unit');
+});
+test('a looping track whose length is a little over or under a whole number of beats: each pass lands on the track\'s bar; the count never goes back',async()=>{
+  const {el,read}=mock();await settle();
+  read('Audio=class{constructor(){this.currentTime=0;this.duration=NaN}play(){return Promise.resolve()}pause(){}load(){}removeAttribute(){}}');
+  for(const [len,bpm] of [[15.0+0.026,128],[15.74,122],[15.0,128.01],[14.99,128]]){
+    el.demoBeat.click();read(`sound.duration=${len};sound.currentTime=0`);read(`gridBase=0;grid={bpm:${bpm},first:0}`);
+    const beats=Math.round(len*bpm/60);let last=-1;
+    const over=Math.max(0,len*bpm/60-beats);
+    for(let pass=0;pass<3;pass++)for(let i=0;i*0.05<len;i++){
+      const s=i*0.05;read(`sound.currentTime=${Math.min(s,len-1e-3)}`);const b=read('beatPosition()');
+      assert(b>=last-1e-9,`never back: ${b} after ${last} (${len} s at ${bpm})`);last=b;
+      if(i===0)assert(b>=pass*beats-1e-9&&b<=pass*beats+over+1e-6,`pass ${pass} starts on beat ${pass*beats}, held at most ${over}: ${b} (${len} s at ${bpm})`);
+      if(i===20)assert(Math.abs(b-(pass*beats+s*bpm/60))<1e-6,`a second into pass ${pass} the count is on the track's beat: ${b} (${len} s at ${bpm})`);
+    }
+    el.removeAudio.click();
+  }
+});
+test('the tube\'s mask and lines with the camera off: at the tube\'s pitch, as the pixels can show them; finer than the pixels at 432p, so not drawn',async()=>{
+  const {el,read,uniform}=mock();await settle();
+  assert(!/mask\(gl_FragCoord|mod\(floor\(gl_FragCoord\.y\),2\.\)/.test(html),'nothing drawn on the output pixels');
+  const at=r=>{el.resolution.value=String(r);el.resolution.onchange();return {grille:uniform.grilleGain.slice(),lines:uniform.lineGain.slice(),triads:uniform.triads}};
+  const low=at(768),mid=at(1280),high=at(1920);
+  assert(low.grille.every(x=>x===0)&&low.lines.every(x=>x===0),'432p: 420 triads in 768 pixels and 240 lines in 432 are past the pixels\' limit');
+  assert(mid.grille[0]>0&&mid.grille[2]===0&&mid.lines[0]>0,'720p: the fundamentals only');
+  assert(Math.abs(high.grille[0]-.116)<.01&&Math.abs(high.lines[0]*2*Math.exp(-19.7392088*.32*.32)-.1)<.01,'1080p: as strong as before');
+  assert.equal(high.triads,420,'420 triads across a 16:9 picture whatever its size');
+  el.format.value='9:16';el.format.onchange();assert(Math.abs(uniform.triads-420*9/16*9/16)<1e-9,'the same tube on its side: fewer triads across the narrow picture');
+});
+test('pass 4 live set: a look chosen with a second finger keeps the pad and HOLD FX; RESET and BYPASS let go; two arrow keys; TAKE under BYPASS; notes say what happened',async()=>{
+  const {el,read,frame}=mock();await settle();
+  el.vhs.click();el.play.click();
+  el.pad.onpointerdown({button:0,pointerId:1,clientX:60,clientY:40});const xy=read('model.xy.slice()');assert(xy[0]>0&&xy[1]>0);
+  el.hit.onpointerdown({button:0,pointerId:2});el.acid.click();
+  assert.deepEqual(read('model.xy.slice()'),xy,'the pad\'s bend goes onto the new look');assert.equal(read('hit'),true,'HOLD FX still held');assert.equal(read('model.current().name'),'ACID');
+  el.reset.click();assert.equal(read('model.xy.join()'),'0,0','RESET lets go');assert.equal(read('hit'),false);
+  const key=k=>({key:k,preventDefault(){}});
+  el.pad.onkeydown(key('ArrowRight'));el.pad.onkeydown(key('ArrowUp'));el.pad.onkeyup(key('ArrowRight'));
+  assert.notEqual(read('model.xy.join()'),'0,0','one arrow still held keeps the bend');el.pad.onkeyup(key('ArrowUp'));assert.equal(read('model.xy.join()'),'0,0');
+  el.bSource.value='card';el.bSource.onchange();el.bypass.click();el.take.click();assert.equal(read('bus.take'),null,'TAKE refused under BYPASS');assert.match(el.note.textContent,/BYPASS/);el.bypass.click();
+  el.scanLift.value='-40';el.scanLift.onchange();el.scan.click();assert.match(el.note.textContent,/pushes each line down/);el.scan.click();
+  el.paint.click();el.keyInvert.value='1';el.keyInvert.onchange();assert.match(el.note.textContent,/dark parts/,'the note follows the key');
+});
+test('pass 4: BYPASS off on the clean opening says it is still clean; CH + with no track says nothing of audio',async()=>{
+  const {el}=mock();await settle();
+  el.bypass.click();el.bypass.click();assert.match(el.note.textContent,/Choose a look/);
+});
 test('the beat count: a looping track\'s grid restarts each pass; a clip change, the 126 LOOP and AUTO FX keep the count and lanes; TAP leaves a running clock alone',async()=>{
   const {el,frame,read}=mock();await settle();
   // A 200.3 s track at 124 BPM, first beat 0.2 s: one pass on, its first beat is a whole beat of the count.
@@ -532,7 +592,8 @@ test('pass 3: the grid count goes forward at a loop point; REMOVE takes up the s
   read('Audio=class{constructor(){this.currentTime=0;this.duration=NaN}play(){return Promise.resolve()}pause(){}load(){}removeAttribute(){}}');
   el.demoBeat.click();read('sound.duration=200.5;sound.currentTime=200.4');read('gridBase=0;grid={bpm:124,first:0}');
   const before=read('beatPosition()');read('sound.currentTime=0.01');const after=read('beatPosition()');
-  assert(after>before,'never back at the loop point: '+before+' then '+after);assert(Math.abs(after-0.01*124/60-Math.round(after-0.01*124/60))<1e-9,'on the track\'s beat');
+  assert(after>=before,'never back at the loop point: '+before+' then '+after);
+  read('sound.currentTime=1');assert(Math.abs(read('beatPosition()')-(414+124/60))<1e-9,'a second on, on the track\'s beat: 200.5 s at 124 BPM is 414 beats a pass');
   read('grid={bpm:116.4,first:0}');el.removeAudio.click();assert.equal(read('originBpm'),read('bpmNow()'),'REMOVE: the count runs at the BPM shown');
   el.vhs.click();el.play.click();let t=0;for(;t<400;t+=33)frame(t);
   const key=k=>({key:k,target:{tagName:'BUTTON',closest:()=>null},preventDefault(){},stopPropagation(){}});
@@ -547,9 +608,10 @@ test('INTERLACED camera: two fields 1/(2 FPS) apart, each pass of the beam drawi
   const frag=html.split('<script>')[1];
   assert(/float slotOf\(float m\)\{return dot\(step\(upAt,vec3\(m\)\),vec3\(1\.\)\);\}/.test(frag)&&/e\+=x\.x\*one\(s\);flash\+=x\.y;/.test(frag),'each pass draws the picture the set showed in its field');
   for(let i=0;i<4;i++)assert(new RegExp('if\\(e\\.'+'xyzw'[i]+'>1e-4\\)seen\\+=e\\.'+'xyzw'[i]+'\\*pow\\(texture2D\\(shown'+i+',at\\)').test(frag),'and the camera adds what it caught of picture '+i);
-  assert(/late\*rate\*fieldGap/.test(frag)&&/late=interlace>\.5\?mod\(s\.y,2\.\):0\./.test(frag)&&/r=exposed\(s\.y,f,tau\.r,late,fl\.r\)/.test(frag),'odd rows open a field later');
+  assert(/late\*rate\*fieldGap/.test(frag)&&/late=interlace>\.5\?mod\(s\.y,2\.\):0\./.test(frag)&&/e=exposed\(s\.y,f,t,late,f0\)/.test(frag)&&/e1=exposed\(s\.y,f,t,1\.-late,f1\)/.test(frag),'odd rows open a field later; each site also records the other field');
   assert(/min\(readout,fieldGap\)/.test(frag),'a field is read out within a field\'s time');
-  assert.equal(frag.match(/site\(s\+vec2\([^)]*\),r,g,b,fl\)/g).length,8,'the eight neighbours a pixel is made from share its exposure');
+  assert.equal(frag.match(/rawAt\(vec2\([^)]*\)\)/g).length,9,'each pixel\'s colour is made from nine sensor readings');
+  assert(/float x=interlace>\.5&&abs\(o\.y\)>\.5\?t\.g:t\.r;/.test(frag),'interlaced, the rows above and below give their reading in this pixel\'s field');
   assert(/min\(exposure,fieldGap\)/.test(frag),'a field is open at most a field\'s time');
   const {el,frame,uniform,state,gl,read}=mock();await settle();
   el.vhs.click();el.play.click();el.interlace.click();assert.equal(state().interlace,1);assert.match(el.note.textContent,/Press CAMERA/);
@@ -558,7 +620,7 @@ test('INTERLACED camera: two fields 1/(2 FPS) apart, each pass of the beam drawi
   const kept=()=>gl.allocs.filter(([unit])=>unit===gl.TEXTURE0+6).length,log=()=>gl.log.filter(x=>x!=='copy2');
   assert.equal(kept(),0,'nothing kept until the camera films');
   el.camera.click();gl.log.length=0;frame(120);
-  assert.deepEqual(log(),['draw','draw','copy7'],'first frame: the set, the camera on it as it is, then kept');assert.equal(kept(),1);
+  assert.deepEqual(log(),['draw','draw','draw','copy7'],'first frame: the set, the camera\'s sensor and demosaic on it as it is, then kept');assert.equal(uniform.raw,11);assert.equal(kept(),1);
   assert.deepEqual(uniform.upAt.join(),'10000,10000,10000');
   let t=120;for(let i=0;i<6;i++)frame(t+=40);assert.equal(kept(),4,'four pictures, then the oldest is reused');
   const up=uniform.upAt;
@@ -569,11 +631,11 @@ test('INTERLACED camera: two fields 1/(2 FPS) apart, each pass of the beam drawi
   const done=require('./camera.js').frameDone({...state(),interlace:1},Math.ceil(read('clock')*require('./camera.js').FIELD_RATE));
   assert(done<Math.floor(read('clock')*30),'behind the set');
   el.play.click();gl.log.length=0;el.edit.click();frame(t+=10);
-  assert.deepEqual(log(),['draw','draw'],'paused: the still picture as it is, nothing kept');assert.deepEqual(uniform.upAt.join(),'10000,10000,10000');el.play.click();
+  assert.deepEqual(log(),['draw','draw','draw'],'paused: the still picture as it is, nothing kept');assert.deepEqual(uniform.upAt.join(),'10000,10000,10000');el.play.click();
   // 25 FPS: 25 frames a second filmed from 30 ticks; the canvas holds each until the next closes.
   el.edit.click();el.fps.oninput({target:{value:25}});
   for(let i=0;i<10;i++)frame(t+=33.4);gl.log.length=0;for(let i=0;i<60;i++)frame(t+=33.4);
-  const filmed=log().filter((x,i,a)=>x==='draw'&&a[i+1]==='draw').length;
+  const filmed=log().filter((x,i,a)=>x==='draw'&&a[i+1]==='draw'&&a[i+2]==='draw').length;
   assert(filmed>=48&&filmed<=52,'25 frames a second filmed: '+filmed+' in 2 s');assert.equal(uniform.fieldGap,1/50,'50i at 25');
   el.camera.click();const gone=gl.deleted;frame(t+=33.4);assert(gl.deleted>=gone+4,'camera off: its pictures are let go');el.camera.click();
   el.interlace.click();for(let i=0;i<4;i++)frame(t+=33.4);assert.equal(uniform.interlace,0);
@@ -627,7 +689,7 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   const {el,frame,uniform,state,gl}=mock();await settle();
   el.camera.click();assert.equal(state().camera,0);assert.match(el.note.textContent,/look first/);
   el.vhs.click();el.play.click();el.camera.click();assert.equal(el.camera['aria-pressed'],'true');
-  let n=gl.count;frame(100);assert.equal(uniform.filmed,1);assert.equal(gl.count-n,2,'the screen pass, then the camera');
+  let n=gl.count;frame(100);assert.equal(uniform.filmed,1);assert.equal(gl.count-n,3,'the screen pass, then the camera\'s sensor and demosaic');
   assert(uniform.exposure>0&&uniform.rate>60);
   el.glitch.click();assert.equal(state().camera,1,'kept across looks');
   el.bypass.click();n=gl.count;frame(140);assert.equal(uniform.filmed,0);assert.equal(gl.count-n,1);

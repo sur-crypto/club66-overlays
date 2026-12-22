@@ -20,7 +20,7 @@ $('exportBank').onclick=()=>{
   if(!model.names().length&&$('recallA').disabled&&$('recallB').disabled)return note('Store a scene first.');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([model.serialize()],{type:'application/json'}));
-  a.download='CLUB66-scenes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  a.download='CLUB66-scenes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);note('Scenes exported: CLUB66-scenes.json.');
 };
 $('importBank').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
@@ -37,9 +37,11 @@ $('importBank').onchange=async e=>{
 // while the page is not drawing).
 let loopsOf=null,loops=0,lastAt=0;
 function trackLength(){const d=sound?.duration;return Number.isFinite(d)&&d>0?d:0}
-// The beats a pass of a looping track moves the count on: its length in beats, up to the next whole beat, so the
-// count goes forward at the loop point and lands on the track's beat.
-function passBeats(){return Math.ceil(trackLength()*grid.bpm/60-1e-6)}
+// The beats a pass of a looping track moves the count on: its length in beats to the nearest whole beat, so each pass
+// lands on the track's own beat and bar. A track a little longer than that (end padding, a tempo read a hair fast)
+// would take the count back at the loop point; the count holds there instead (gridHeld), for that fraction of a beat.
+function passBeats(){return Math.max(1,Math.round(trackLength()*grid.bpm/60))}
+let gridHeld=-Infinity;
 function position(){
   if(!sound)return clock;
   if(loopsOf!==sound){loopsOf=sound;loops=0;lastAt=0}
@@ -52,7 +54,7 @@ function position(){
 let grid=null,tempoJob=0;
 const analyse=tempoThread();
 // TAP, a typed BPM and MIDI clock drop the grid, and any analysis still running.
-function dropGrid(){if(grid&&sound)rebeat(false);grid=null;tempoJob++}
+function dropGrid(){if(grid&&sound)rebeat(false);grid=null;tempoJob++;gridHeld=-Infinity}
 function bpmNow(){return grid?grid.bpm:clamp(Number($('bpm').value)||126,50,200)}
 // Where the music is, in beats, counting on from the start of the set: from the track's grid, or from the last TAP or
 // clock beat at the BPM then. The track's grid starts again with each pass, a whole number of beats on. A clock beat,
@@ -61,7 +63,7 @@ function bpmNow(){return grid?grid.bpm:clamp(Number($('bpm').value)||126,50,200)
 // Under a running MIDI clock the count waits at the next beat rather than run ahead of it (beatCap).
 let beatBase=0,originBpm=126,gridBase=0,beatCap=Infinity;
 function beatPosition(){
-  if(grid&&sound){position();return gridBase+loops*passBeats()+(sound.currentTime-grid.first)*grid.bpm/60}
+  if(grid&&sound){position();return gridHeld=Math.max(gridHeld,gridBase+loops*passBeats()+(sound.currentTime-grid.first)*grid.bpm/60)}
   return Math.min(beatCap,beatBase+(position()-origin)*originBpm/60);
 }
 // Restart the count's reference here (ahead by lead seconds): on a whole beat when a beat was struck, or on the count
@@ -84,8 +86,8 @@ function findTempo(m,file){
     // The count goes on from where it was, moved on by less than a beat onto the track's grid.
     const was=beatPosition();position();
     grid={bpm:r.bpm,first:r.first};
-    gridBase=Math.ceil(was-loops*passBeats()-(m.currentTime-r.first)*r.bpm/60-1e-6);$('bpm').value=Math.round(r.bpm);barGroup=null;dirty=true;
-    note('Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
+    gridBase=Math.ceil(was-loops*passBeats()-(m.currentTime-r.first)*r.bpm/60-1e-6);gridHeld=-Infinity;$('bpm').value=Math.round(r.bpm);barGroup=null;dirty=true;
+    note((run?'':'Press Play for sound. ')+'Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
   }).catch(()=>{});
 }
 function animated(v,dt){
@@ -125,7 +127,10 @@ function transport(next){
   }
   if(!sound)return;
   const current=sound;
-  Promise.all([ac.resume(),current.play()]).catch(()=>{
+  Promise.all([ac.resume(),current.play()]).catch(e=>{
+    // A file that cannot be decoded is dealt with by its error event (WebKit refuses play before it fires one), and
+    // the picture runs on. Only a refused play (no gesture yet) stops the set, so picture and sound start together.
+    if(current.error||e?.name==='NotSupportedError')return;
     if(sound===current&&run){setRun(false);note('Audio unavailable. Try a different file or remove the track.')}
   });
 }

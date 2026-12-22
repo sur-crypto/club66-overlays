@@ -11,8 +11,23 @@ uniform float hue, sat, bri, con, segments, curvature, density;
 uniform float amount, freq, feedback, resonance, clipLevel, zoom, spin, tint, flow, frameStep;
 uniform sampler2D composite;
 uniform float signal;
-// With the camera on (camera.frag) the tube's mask and lines are filmed at their own pitch, not drawn on the pixels.
+// With the camera on (camera.frag) the tube's mask and lines are filmed by it; off, they are drawn here.
 uniform float filmed;
+// The tube's aperture grille (fixed on the glass) and its raster lines (where the deflection puts them), at the tube's
+// own pitch (triads across, lines down), as the output pixels can show them: camera.frag's series, each harmonic
+// weighted by the pixel's box aperture and faded out before the pixels' Nyquist limit, so nothing aliases; at low
+// RENDER they are finer than the pixels and do not show. Mean 1; they act on light. The gains come from app.js.
+uniform float triads, lines;
+uniform vec3 grilleGain;
+uniform vec2 lineGain;
+vec3 tubeMask(float x){
+    vec3 u=6.2831853*(x*triads-(vec3(0.,1.,2.)+.5)/3.);
+    return max(vec3(0.),1.+grilleGain.x*cos(u)+grilleGain.y*cos(2.*u)+grilleGain.z*cos(3.*u));
+}
+float tubeLines(float y,float level){
+    float sigma=.22+.2*level,u=6.2831853*(y*lines-.5),w=-19.7392088*sigma*sigma;
+    return max(0.,1.+2.*exp(w)*lineGain.x*cos(u)+2.*exp(4.*w)*lineGain.y*cos(2.*u));
+}
 // PAINT: the keyer and the loop (see painted()). trail is the loop's gain for this frame.
 uniform float paint, keyClip, keyGain, keyInvert, trail, paintZoom, paintSpin, paintDrift;
 uniform int look, shape;
@@ -24,14 +39,6 @@ vec2 warp(vec2 p) {
     p = p*2.0-1.0;
     p *= 1.0 + p.yx*p.yx*vec2(.045,.065)*curvature;
     return .5*p+.5;
-}
-vec3 mask(vec2 p) {
-    vec3 m = vec3(.93);
-    float x = fract(p.x/3.);
-    if (x < .333) m.r = 1.14;
-    else if (x < .666) m.g = 1.14;
-    else m.b = 1.14;
-    return m;
 }
 // Adapted from CLUB66 vj_gl.py UV and COLOUR expressions at 847c73e.
 vec2 geometry(vec2 uv) {
@@ -138,7 +145,7 @@ vec3 photographed(vec2 p){
       texture2D(decoded,p+dy*3.).rgb+texture2D(decoded,p-dy*3.).rgb);
     vec3 misalign=vec3(hi.r-center.r,0.,lo.b-center.b);
     vec3 beam=spot+.19*glass*misalign+.17*glass*max(halo-.3,0.);
-    beam*=mix(vec3(1.),mask(gl_FragCoord.xy),density*.45*(1.-filmed));
+    beam*=mix(vec3(1.),pow(tubeMask(v_texcoord.x),vec3(1./2.2)),density*.45*(1.-filmed));
     return beam*(1.05-.38*dot(p-.5,p-.5))+.018;
 }
 void main() {
@@ -157,7 +164,7 @@ void main() {
         vec2 dx=vec2(.004,0.);
         vec3 glow=(signalAt(p+dx)+signalAt(p-dx)+signalAt(p+dx.yx)+signalAt(p-dx.yx))*.25;
         c=mix(vec3(l),c,2.*chroma)+.29*max(vec3(0.),glow-.54);
-        c*=mix(vec3(1.),mask(gl_FragCoord.xy),density*(1.-filmed));
+        c*=mix(vec3(1.),pow(tubeMask(v_texcoord.x),vec3(1./2.2)),density*(1.-filmed));
         if (min(p.x,p.y)<0.||max(p.x,p.y)>1.) c=vec3(0.);
     } else if(look==1) {
         vec2 q=p-vec2(.004,0.);
@@ -220,7 +227,8 @@ void main() {
     }
     if(amount>0.&&look!=12)c=circuit(p,c);
     if(look==12)c=grade(c);else c=grade((c-.333)*(1.+drive*.52)+.333);
-    c*=1.-(1.-filmed)*density*mod(floor(gl_FragCoord.y),2.)*(look==0?.20:.11);
+    {vec2 face=look==0||look==12?warp(raw):raw;float lv=dot(pow(clamp(c,0.,1.),vec3(2.2)),vec3(.2126,.7152,.0722));
+     c*=mix(1.,pow(tubeLines(1.-face.y,lv),1./2.2),(1.-filmed)*density*(look==0?1.:.55));}
     vec3 filtered=mix(clamp(c,0.,1.),texture2D(history,raw).rgb,decay);
     // PAINT takes the place of the look's own feedback while it is on. Its keyer is the last stage before the monitor,
     // after MIX, so the loop holds the picture the camera sees and nothing leaks into it.

@@ -16,7 +16,9 @@ h1{font-size:clamp(20px,2.3vw,32px);letter-spacing:-.055em;margin:0}h1 span{font
 button,.upload,select{background:#151515;border:1px solid var(--line);border-radius:0;color:var(--ink);font:600 11px Helvetica,Arial,sans-serif;letter-spacing:.045em;min-height:44px;padding:9px 14px;cursor:pointer;touch-action:manipulation}
 button:focus-visible,select:focus-visible,input:focus-visible,.upload:focus-within,#pad:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(hover:hover){button:hover,.upload:hover{border-color:#aaa}}
-button:disabled,button[aria-disabled=true]{opacity:.42;cursor:default}
+button:disabled,button[aria-disabled=true],select:disabled,.upload:has(input:disabled){opacity:.42;cursor:default}
+/* A long press or a drag anywhere on the instrument selects no text and opens no callout; the name and BPM fields do. */
+main{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}main input:not([type=range]),main textarea{-webkit-user-select:text;user-select:text}
 button[aria-pressed=true]{background:var(--ink);color:#080808;border-color:var(--ink)}
 #bypass[aria-pressed=true],.bank button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#090909}
 #bypass{color:var(--accent)}
@@ -45,22 +47,23 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
 .mix output{font-size:13px;color:var(--ink)}
 /* The thumb is drawn as a thin bar but is 44 px each way to grab (Safari on iPad moves a slider only from its thumb).
    Its centre travels 22 px in from each end, so the track is drawn there too, and its fill ends under the thumb. */
-input[type=range]{--v:0%;display:block;width:100%;appearance:none;border:0;height:44px;margin:4px 0 0;cursor:ew-resize;background:linear-gradient(90deg,var(--accent) var(--v),#393939 var(--v)) 22px 50%/calc(100% - 44px) 4px no-repeat;touch-action:pan-y}
+input[type=range]{--v:0%;display:block;width:100%;appearance:none;border:0;height:44px;margin:4px 0 0;cursor:ew-resize;background:linear-gradient(90deg,var(--accent) var(--v),#636363 var(--v)) 22px 50%/calc(100% - 44px) 4px no-repeat;touch-action:pan-y}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:44px;height:44px;border:0;background:linear-gradient(90deg,transparent 19px,white 19px,white 25px,transparent 25px) center/100% 20px no-repeat}
 input[type=range]::-moz-range-thumb{width:44px;height:44px;border:0;border-radius:0;background:linear-gradient(90deg,transparent 19px,white 19px,white 25px,transparent 25px) center/100% 20px no-repeat}
 .row.bottom{margin:18px 0;flex-wrap:wrap;gap:14px}
 #master{border-bottom:1px solid var(--line);padding-bottom:16px}
 #note{color:#ddd;letter-spacing:0;line-height:1.5;min-height:18px;margin-top:10px}
-/* Wide: the performance sliders, the transport and the tempo row go in the column beside the picture. Wide and tall
-   enough, the picture, its status line and the sampler stay in view while that column scrolls; the picture is sized so
-   the whole of its column fits the window. */
+/* The performance sliders sit under the pad, two to a row, so a finger can work them while another holds the pad.
+   Wide: the transport and the tempo row go in the column beside the picture too. Wide and tall enough, the picture,
+   its status line and the sampler stay in view while that column scrolls; the picture is sized so the whole of its
+   column fits the window, and the status line keeps room for two lines so the sampler does not move under a finger. */
+aside>#macros{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin-top:0}
 @media(min-width:741px){
-.deck>#macros,.deck>.transport,.deck>#tune{grid-column:2}#picture{grid-row:1/span 4}
-.deck>#macros{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px 14px}
+.deck>.transport,.deck>#tune{grid-column:2}#picture{grid-row:1/span 3}
 }
 @media(min-width:741px) and (min-height:560px){
 #picture{position:sticky;top:0;align-self:start;z-index:3;background:#090909;padding-bottom:10px}
-#picture>canvas{width:min(100%,calc((100vh - 340px)*var(--ar)));margin:0 auto}
+#picture>canvas{width:min(100%,calc((100vh - 340px)*var(--ar)));margin:0 auto}#note{min-height:3em}
 @supports(height:100svh){#picture>canvas{width:min(100%,calc((100svh - 340px)*var(--ar)))}}
 }
 /* Otherwise the status line shows over the controls for a few seconds whenever it changes. */
@@ -69,7 +72,9 @@ input[type=range]::-moz-range-thumb{width:44px;height:44px;border:0;border-radiu
 #note.quiet{opacity:0}
 }
 /* A phone: the looks come before the sampler. */
-@media(max-width:740px){#picture{display:contents}aside{order:1}#timebank{order:2}#macros,.transport,#tune{order:3}}
+@media(max-width:740px){#picture{display:contents}aside{order:1}#timebank{order:2}.transport,#tune{order:3}}
+/* A narrow window tall enough (Slide Over, half of Split View, a phone upright): the picture stays at the top. */
+@media(max-width:740px) and (min-height:700px){#screen{position:sticky;top:0;z-index:3}}
 footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:950px){#mixers,#expert{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 20px}button,select,.upload{padding:9px 10px}.deck{grid-template-columns:minmax(0,1.9fr) minmax(236px,1fr)}}
@@ -82,9 +87,11 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #motionLevel{display:block;width:0;height:100%;background:var(--accent)}
 #capture{color:var(--accent)}#capture[aria-pressed=true]{color:#111;background:var(--accent)}
 #download{color:white;text-underline-offset:4px}#download:not([hidden]){display:inline-flex;align-items:center;min-height:44px;padding:0 10px}
-#trackName{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trackName{display:inline-block;vertical-align:middle;width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* PLAY and PAUSE take the same room, so the buttons beside them stay put. */
+#play{min-width:6.4em}
 #tune{flex-wrap:wrap}
-@media(max-width:740px){.transport{gap:6px}.transport select{padding:8px 5px}#trackName{max-width:110px}}
+@media(max-width:740px){.transport{gap:6px}.transport select{padding:8px 5px}#trackName{width:110px}}
 #looks{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
 #looks button{font-size:10px;min-width:0;padding:4px;letter-spacing:.02em}
 /* Held: a finger that drifts must not start a scroll or a text selection, which would let go of it. */
@@ -152,6 +159,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <div class="bank" id="faults" role="group" aria-label="Signal faults: hold to apply"><button id="roll" aria-pressed="false">ROLL</button><button id="tear" aria-pressed="false">TEAR</button><button id="track" aria-pressed="false">TRACK</button></div>
 <div class="row"><span class="label">XY / MOMENTARY</span><output id="xyOut" aria-live="off">0 / 0</output></div>
 <div id="pad" tabindex="0" role="group" aria-label="Hold and drag or use arrow keys. Release to restore."><span>↑ CHROMA</span><span>BEND →</span><span>HOLD + DRAG</span><i id="point"></i></div>
+<section id="macros" aria-label="Performance controls"></section>
 <div class="bank" id="desk"><button id="reset">RESET</button><button id="bypass">BYPASS</button><button id="camera" aria-pressed="false">CAMERA</button><button id="interlace" aria-pressed="false">INTERLACED</button></div>
 <div class="bank" id="strobes"><button id="strobe" aria-pressed="false">STROBE</button><select id="strobeMode" aria-label="Strobe"><option value="cut">CUT</option><option value="flash">FLASH</option><option value="double">DOUBLE</option><option value="hold">HOLD</option></select><select id="strobeRate" aria-label="Strobe rate"><option value=".25">BAR</option><option value=".5">1/2</option><option value="1">1/4</option><option value="2" selected>1/8</option><option value="4">1/16</option><option value="8">1/32</option></select><select id="strobeDuty" aria-label="Strobe length"><option value=".25">25%</option><option value=".5" selected>50%</option><option value=".75">75%</option><option value="1">100%</option></select></div>
 <div class="bank" id="painting"><button id="paint" aria-pressed="false">PAINT</button><select id="keyInvert" aria-label="Key"><option value="0">BRIGHT</option><option value="1">DARK</option></select><select id="paintMotion" aria-label="Paint motion"><option value="still">STILL</option><option value="in">ZOOM IN</option><option value="out">ZOOM OUT</option><option value="spin">SPIN</option><option value="drift">DRIFT</option><option value="" hidden>CUSTOM</option></select><select id="trailMode" aria-label="Trail"><option value="25">SHORT</option><option value="60">LONG</option><option value="100">HOLD</option><option value="" hidden>CUSTOM</option></select></div>
@@ -167,7 +175,6 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <div class="bank" id="motionRow"><button id="motionRec" aria-pressed="false">REC MOTION</button><select id="motionBars" aria-label="Motion length"><option value="4">1 BAR</option><option value="8" selected>2 BARS</option><option value="16">4 BARS</option></select></div>
 </section>
 </aside>
-<section id="macros" aria-label="Performance controls"></section>
 <section class="transport" aria-label="Sound and rhythmic effects">
 <button id="demoBeat">126 LOOP</button><label class="upload">LOAD AUDIO<input type="file" id="song" accept="audio/*"></label>
 <button id="removeAudio" disabled>REMOVE</button><span id="trackName" class="meta">NO TRACK</span>
@@ -178,7 +185,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <button id="tap">TAP</button><label class="label">BPM <input type="number" id="bpm" value="126" min="50" max="200"></label>
 <label class="label">DEPTH <input type="range" id="depth" value="36" min="0" max="100"></label><span id="motionBar"><i id="motionLevel"></i></span>
 </div></div>
-<section id="master" hidden><section id="tube" hidden><p class="label">BENT TV / SIGNAL &amp; GLASS</p><div id="tubeParams"></div></section><section id="signalBox"><p class="label">SIGNAL &amp; TV</p><div id="signalParams"></div></section><section id="cameraBox"><p class="label">CAMERA</p><div id="cameraParams"></div></section><section id="paintBox"><p class="label">PAINT</p><div id="paintParams"></div></section><section id="colourBox"><p class="label">COLOUR</p><div id="colourParams"></div></section><section id="scanBox"><p class="label">SCAN</p><div id="scanParams"></div></section><section id="modBox"><p class="label">LFO DEPTH</p><div id="modParams"><div class="mix"><label for="lfoADepth">LFO A<output id="lfoADepthOut">40</output></label><input id="lfoADepth" type="range" min="0" max="100" value="40"></div><div class="mix"><label for="lfoBDepth">LFO B<output id="lfoBDepthOut">40</output></label><input id="lfoBDepth" type="range" min="0" max="100" value="40"></div></div></section><section id="circuitParams" aria-label="Circuit and feedback parameters"></section><section id="mixers"></section>
+<section id="master" hidden><section id="tube" hidden><p class="label">BENT TV / SIGNAL &amp; GLASS</p><div id="tubeParams"></div></section><section id="signalBox"><p class="label">SIGNAL &amp; TV</p><div id="signalParams"></div></section><section id="cameraBox"><p class="label">CAMERA</p><div id="cameraParams"></div></section><section id="paintBox"><p class="label">PAINT</p><div id="paintParams"></div></section><section id="colourBox"><p class="label">COLOUR</p><div id="colourParams"></div></section><section id="scanBox"><p class="label">SCAN</p><div id="scanParams"></div></section><section id="modBox"><p class="label">LFO DEPTH</p><div id="modParams"><div class="mix"><label for="lfoADepth">LFO A<output id="lfoADepthOut" aria-live="off">40</output></label><input id="lfoADepth" type="range" min="0" max="100" value="40"></div><div class="mix"><label for="lfoBDepth">LFO B<output id="lfoBDepthOut" aria-live="off">40</output></label><input id="lfoBDepth" type="range" min="0" max="100" value="40"></div></div></section><section id="circuitParams" aria-label="Circuit and feedback parameters"></section><section id="mixers"></section>
 <div class="row bottom"><div class="group"><button id="flat">FLAT</button><button id="mirror">MIRROR</button><button id="kaleido">KALEIDO</button></div>
 <label class="label">RENDER <select id="resolution"><option value="384">216p</option><option value="768" selected>432p</option><option value="1280">720p</option><option value="1920">1080p</option></select></label>
 </div><div id="expert"></div></section>

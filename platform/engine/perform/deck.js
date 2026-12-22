@@ -144,7 +144,7 @@ function holdFX(){
 $('loss').onclick=()=>{
   if(model.bypass||!model.current().wet)return note(firstLook('SIGNAL LOSS drops the set\'s signal'));
   if(!run)return note('Press PLAY first: SIGNAL LOSS needs the picture running.');
-  lossAt=clock;clearTrail();
+  lossAt=clock;clearTrail();note('SIGNAL LOSS: the carrier drops for 0.3 s, then the set relocks.');
 };
 const channels=Object.keys(assets.clips);
 $('channel').disabled=!channels.length;

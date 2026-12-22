@@ -51,6 +51,7 @@ function faderNow(){
 function showFader(){
   $('fader').value=String(Math.round(bus.fader));$('fader').style.setProperty('--v',bus.fader+'%');
   $('faderOut').textContent=bus.fader<=0?'A':bus.fader>=100?'B':String(Math.round(bus.fader));
+  $('fader').setAttribute('aria-valuetext',bus.fader<=0?'A':bus.fader>=100?'B':Math.round(bus.fader)+' toward B');
   pressed('take',!!bus.take);
 }
 // PAINT's loop motions, as LOOP ZOOM, SPIN and DRIFT.
@@ -143,6 +144,12 @@ function cancelGesture(){
   pointer=null;model.release();if(hit)punch(false);
   for(const id in fault)if(fault[id]){fault[id]=false;pressed(id,false)}
 }
+// A look, scene or preset chosen with another finger keeps what the first holds: the pad's bend goes onto the new
+// look, and HOLD FX and the faults let go when their own finger lifts. A clean picture, BYPASS and RESET let go of all.
+function keepHeld(change){
+  const xy=pointer!==null?[...model.xy]:null;change();
+  if(!model.current().wet)cancelGesture();else if(xy)model.move(...xy);
+}
 function refresh(){
   const v=model.current(),[x,y]=model.xy;
   $('tube').hidden=v.name!=='RECEIVER';
@@ -170,6 +177,8 @@ function refresh(){
     el.value=Math.round(v[k]);
     el.style.setProperty('--v',100*(+el.value-el.min)/(el.max-el.min)+'%');
     $(k+'Out').textContent=k==='shutter'?'1/'+Math.round(1/exposureFor(v)):k==='tilt'?(v.tilt/10).toFixed(1)+'°':el.value;
+    // What the slider shows, for a screen reader too, where it is not the number the slider holds.
+    if(k==='shutter'||k==='tilt')el.setAttribute('aria-valuetext',k==='shutter'?'1/'+Math.round(1/exposureFor(v))+' s':(v.tilt/10).toFixed(1)+' degrees');
   }
   dirty=true;
 }
@@ -193,13 +202,13 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
   };
 }
 function choose(name){
-  rotate(false);cancelGesture(); model.select(name); clearTrail();refresh();
+  rotate(false);keepHeld(()=>model.select(name));clearTrail();refresh();
   note(model.bypass?'Bypass remains on. Press BYPASS to see the selected look.':'Hold and drag to perform. Release to restore the selected look.');
 }
 for(const name of looks) $(name.toLowerCase()).onclick=()=>choose(name);
 shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);clearTrail();refresh()});
 $('reset').onclick=()=>{
-  if(!fresh)return choose(model.current().name);
+  if(!fresh){cancelGesture();return choose(model.current().name)}
   rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
 };
 const strobeNote=()=>note(strobe.on?'Strobe on the beat: '+$('strobeMode').selectedOptions?.[0]?.textContent+' '+$('strobeRate').selectedOptions?.[0]?.textContent+'.':'Strobe off.');
@@ -233,14 +242,18 @@ $('colour').onclick=()=>{
 };
 for(const k of ['keyInvert','palette','colourBands','colourRate','scanLines','scanPhosphor'])$(k).onchange=()=>{
   model.adjust(k,+$(k).value);refresh();
-  if(k==='palette'&&model.current().colourMix>0)note('Colour: '+$('palette').selectedOptions?.[0]?.textContent+'.');
+  const v=model.current(),shown=$(k).selectedOptions?.[0]?.textContent;
+  if(k==='palette'&&v.colourMix>0)note('Colour: '+shown+'.');
+  else if(k==='keyInvert'&&v.paint>0)note('PAINT: the '+($('keyInvert').value==='1'?'dark':'bright')+' parts of the picture paint into the loop.');
+  else if(k.startsWith('colour')&&v.colourMix>0)note('Colour: '+shown+'.');
+  else if(k.startsWith('scan')&&v.scan>0)note('SCAN: '+shown+'.');
 };
 $('scan').onclick=()=>{
   const on=!(model.current().scan>0);
   if(on&&needsLook('SCAN draws the set on a vector display'))return;
   if(on&&!gpu?.scanReady)return note('This browser cannot run SCAN: its WebGL has no vertex textures.');
   model.adjust('scan',on?1:0);refresh();
-  note(on?'SCAN: the set drives a vector display; brightness lifts each line.':'Scan off.');
+  note(on?'SCAN: the set drives a vector display; brightness '+(model.current().scanHeight<0?'pushes each line down.':'lifts each line.'):'Scan off.');
 };
 $('interlace').onclick=()=>{
   const on=!(model.current().interlace>0);
@@ -353,6 +366,7 @@ $('bMode').onchange=()=>{bus.mode=+$('bMode').value;dirty=true};
 $('fader').oninput=e=>{bus.take=null;bus.fader=+e.target.value;showFader();dirty=true};
 $('take').onclick=()=>{
   if(!bus.on)return note('Choose a source B first.');
+  if(needsLook('TAKE mixes the set to B'))return;
   if(!run)return note('Press PLAY: TAKE runs over a bar from the next beat.');
   bus.take={from:bus.fader,to:bus.fader<50?100:0,start:Math.ceil(beatPosition()-1e-6)};showFader();dirty=true;
   note('TAKE: to '+(bus.take.to?'B':'A')+' over a bar from the next beat.');
@@ -363,10 +377,10 @@ $('camera').onclick=()=>{
   model.adjust('camera',on?1:0);refresh();
   note(on?'Camera on. Shutter, frame rate, framing and focus are in PRO.':'Camera off.');
 };
-$('bypass').onclick=()=>{cancelGesture();model.toggle();normal();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':'Effects restored.')};
+$('bypass').onclick=()=>{cancelGesture();model.toggle();normal();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':fresh?'Bypass off. Choose a look to bring effects in.':'Effects restored.')};
 for(const slot of ['A','B']){
   $('store'+slot).onclick=()=>{model.store(slot);$('recall'+slot).disabled=false;persist(slot)};
-  $('recall'+slot).onclick=()=>{rotate(false);cancelGesture();model.recall(slot);if(!model.current().wet)normal();clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
+  $('recall'+slot).onclick=()=>{rotate(false);keepHeld(()=>model.recall(slot));if(!model.current().wet)normal();clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
 }
 function view(master){
   $('master').hidden=!master;
@@ -391,16 +405,18 @@ for(const el of [canvas,$('pad')]){
   el.onpointermove=track;
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{if(pointer===e.pointerId)release()};
 }
+// The arrow keys held on the pad: the bend goes back when the last of them is let go.
+const arrows=new Set();
 $('pad').onkeydown=e=>{
   if(!e.key.startsWith('Arrow')) return;
-  e.preventDefault();
+  e.preventDefault();arrows.add(e.key);
   const [x,y]=model.xy;
   model.move(x+.08*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),y+.08*((e.key==='ArrowUp')-(e.key==='ArrowDown')));
   refresh();
 };
-$('pad').onkeyup=e=>{if(e.key.startsWith('Arrow'))release()};
+$('pad').onkeyup=e=>{if(e.key.startsWith('Arrow')){arrows.delete(e.key);if(!arrows.size)release()}};
 // Leaving the pad lets go of its arrow-key bend only: a press on another control is not cancelled by it.
-$('pad').onblur=()=>{if(pointer===null){model.release();refresh()}};
+$('pad').onblur=()=>{arrows.clear();if(pointer===null){model.release();refresh()}};
 window.addEventListener('blur',release);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){release();setRun(false)}});
 // Letters work wherever focus is, except where they are typed, or in a menu reached with the keyboard, where they
@@ -410,23 +426,26 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){release();
 const shortcuts={b:'bypass',s:'strobe',p:'paint',c:'colour',m:'motionRec',t:'slit',x:'scan',d:'mosh'};
 let spaced=false,pointed=null;
 // A tap with a second finger while another holds a control sends no click (the browsers click for one-finger taps
-// only). So a touch on a button acts when its own finger lifts over it, and the click that follows a one-finger tap is
-// let go. The mouse, the keyboard and buttons held to apply (with their own pointer handling) keep the click.
-const touched=new Map();
+// only). So a touch on a button acts when its own finger lifts over it, and the browser's own click after it is
+// cancelled: at touchend, and, where a pen sends no touch events, by swallowing the next click from the screen for
+// half a second after the action has run. That click is aimed after the action, so it could land on whatever the
+// action moved under the finger. The mouse, the keyboard and buttons held to apply (with their own pointer handling)
+// keep the browser's click.
+const touched=new Map();let tapGuard=0,lastPointer='mouse';
 document.addEventListener('pointerdown',e=>{
-  pointed=e.target?.closest?.('button,select,a,input,label')??null;
+  pointed=e.target?.closest?.('button,select,a,input,label')??null;lastPointer=e.pointerType||'mouse';
   const b=e.target?.closest?.('button');
   if(e.pointerType&&e.pointerType!=='mouse'&&b&&!b.disabled&&!b.onpointerdown)touched.set(e.pointerId,b);
 },true);
 document.addEventListener('pointerup',e=>{
   const b=touched.get(e.pointerId);touched.delete(e.pointerId);
   if(!b||document.elementFromPoint?.(e.clientX,e.clientY)?.closest?.('button')!==b)return;
-  b.tapped=performance.now()+500;b.click();
+  b.click();tapGuard=performance.now()+500;
 },true);
 document.addEventListener('pointercancel',e=>touched.delete(e.pointerId),true);
+document.addEventListener('touchend',e=>{if(tapGuard>performance.now()&&e.cancelable)e.preventDefault()},{capture:true,passive:false});
 document.addEventListener('click',e=>{
-  const b=e.target?.closest?.('button');
-  if(e.isTrusted&&b?.tapped>performance.now()){b.tapped=0;e.preventDefault();e.stopImmediatePropagation()}
+  if(e.isTrusted&&e.detail>0&&lastPointer!=='mouse'&&tapGuard>performance.now()){tapGuard=0;e.preventDefault();e.stopImmediatePropagation()}
 },true);
 document.addEventListener('keydown',e=>{
   const t=e.target,keyed=t!==pointed&&!(pointed?.tagName==='LABEL'&&pointed.contains?.(t));
@@ -442,6 +461,10 @@ document.addEventListener('keydown',e=>{
 },true);
 // The button under the pointer would also take Space as it is let go.
 document.addEventListener('keyup',e=>{if(e.key===' '&&spaced){spaced=false;e.preventDefault();e.stopPropagation()}},true);
+// How strongly the tube's mask and lines show with the camera off, per unit of DENSITY, against the tube's own contrast:
+// set so that at 1080p their strongest component matches the pixel pattern drawn before them (the grille's fundamental
+// 0.116 at DENSITY 100, the lines' 0.10).
+const MASK_SHOWN=.08,LINES_SHOWN=.4;
 function initGL(){
   const g=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true,depth:false});
   if(!g)throw Error('WebGL unavailable. Open the downloaded HTML in a WebGL-enabled browser.');
@@ -462,14 +485,14 @@ function initGL(){
   const cam=link(assets.camera),cu={};
   const shown=['shown0','shown1','shown2','shown3'];
   for(const k of [...shown,'size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
-    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','interlace','fieldGap','vector','upAt','vectorTau'])
+    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','interlace','fieldGap','vector','upAt','vectorTau','stage','raw','rawLinear'])
     cu[k]=g.getUniformLocation(cam,k);
   // The camera reads the set's pictures on units 8 to 11. Filming, it keeps the set's last four (ring), each with the
   // field it went up in, and films each camera frame once, when the last of its rows has closed, so every pass of the
-  // beam it catches draws the picture the set showed then. Made on first use; a GPU with fewer units films the set's
-  // picture as it is now.
-  const many=g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS)>=12,ring=[],spare=[];let filmedAt=-Infinity;
-  g.useProgram(cam);shown.forEach((k,i)=>g.uniform1i(cu[k],8+i));
+  // beam it catches draws the picture the set showed then. Made on first use. A GPU with fewer than 12 units in all
+  // films the set's picture as it is now, from unit 4.
+  const many=g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>=12,ring=[],spare=[];let filmedAt=-Infinity;
+  g.useProgram(cam);shown.forEach((k,i)=>g.uniform1i(cu[k],many?8+i:4));
   function forget(){for(const s of [...ring,...spare])g.deleteTexture(s.tex);ring.length=spare.length=0;filmedAt=-Infinity}
   function keep(at){
     let slot=ring.length>=4?ring.shift():spare.pop();
@@ -485,6 +508,15 @@ function initGL(){
     slot.at=at;ring.push(slot);
   }
   const film=g.createFramebuffer(),filmTexture=g.createTexture();let filmReady=false;
+  // The camera's RAW picture (camera.frag): half float where the GPU draws into it, else 8 bits. It shares a unit
+  // with the last of the set's pictures (or, with few units, the ring's copy unit): the demosaic reads only RAW.
+  const rawFb=g.createFramebuffer(),rawTex=g.createTexture(),rawUnit=many?11:6;
+  const rawHalf=g.getExtension('OES_texture_half_float'),rawDraws=g.getExtension('EXT_color_buffer_half_float')||g.getExtension('WEBGL_color_buffer_float');
+  let rawLinear=false;
+  g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,rawTex);
+  for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.NEAREST);
+  for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
+  g.useProgram(cam);g.uniform1i(cu.raw,rawUnit);
   g.activeTexture(g.TEXTURE0+4);g.bindTexture(g.TEXTURE_2D,filmTexture);
   for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
   for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
@@ -493,7 +525,7 @@ function initGL(){
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);
   const uniforms={};
-  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history','decoded','composite','signal','filmed'])uniforms[k]=g.getUniformLocation(p,k);
+  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history','decoded','composite','signal','filmed','triads','lines','grilleGain','lineGain'])uniforms[k]=g.getUniformLocation(p,k);
   const u=uniforms;
   for(let i=0;i<4;i++){
     g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,g.createTexture());
@@ -534,14 +566,29 @@ function initGL(){
     g.texImage2D(g.TEXTURE_2D,0,g.RGB,canvas.width,canvas.height,0,g.RGB,g.UNSIGNED_BYTE,null);
     g.activeTexture(g.TEXTURE0+4);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,canvas.width,canvas.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
-    // The camera's pictures are made again, at this size, when it next films.
+    // The camera's pictures are made again, at this size, when it next films; its RAW picture now.
     forget();
+    g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,rawTex);g.bindFramebuffer(g.FRAMEBUFFER,rawFb);
+    rawLinear=!!(rawHalf&&rawDraws);
+    for(const half of rawLinear?[true,false]:[false]){
+      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,canvas.width,canvas.height,0,g.RGBA,half?rawHalf.HALF_FLOAT_OES:g.UNSIGNED_BYTE,null);
+      g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,rawTex,0);
+      rawLinear=half;if(g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE)break;
+    }
+    g.bindFramebuffer(g.FRAMEBUFFER,null);g.activeTexture(g.TEXTURE0);
     g.bindFramebuffer(g.FRAMEBUFFER,film);
     g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,filmTexture,0);
     filmReady=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
     g.bindFramebuffer(g.FRAMEBUFFER,null);
     if(!filmReady)note('This browser cannot render the camera stage.');
     scan.resize(canvas.width,canvas.height);g.useProgram(p);g.viewport(0,0,canvas.width,canvas.height);
+    // The tube's mask and lines with the camera off (analog.frag): at the tube's pitch, as these pixels can show them.
+    // DENSITY sets how strongly they show; at 1080p a DENSITY shows them as strongly as the pixel pattern drawn before.
+    {const u=uniforms,tri=TRIADS*canvas.width/canvas.height*9/16,ft=tri/canvas.width,fl=LINES/canvas.height;
+     const box=f=>(Math.abs(f)<1e-4?1:Math.sin(Math.PI*f)/(Math.PI*f))*Math.min(1,Math.max(0,(.5-f)/.15));
+     g.uniform1f(u.triads,tri);g.uniform1f(u.lines,LINES);
+     g.uniform3f(u.grilleGain,...[1,2,3].map(k=>MASK_SHOWN*2*Math.exp(-2*Math.PI**2*k*k*STRIPE*STRIPE)*box(k*ft)));
+     g.uniform2f(u.lineGain,...[1,2].map(k=>LINES_SHOWN*box(k*fl)));}
     clearTrail();
   }
   function draw(dt){
@@ -627,7 +674,8 @@ function initGL(){
       if(!scanned)scan.clear();
       // The strobe over this frame; paused, over the time the phosphor holds light, which is what it shows.
       const now=beatPosition(),span=dt>0?dt:Math.max(1/30,3*scanTau(v.scanPersist));
-      scan.draw(final?film:null,v,dt,strobing?scanStrobe(strobeModes[strobe.mode],strobe.hits,strobe.duty,now-span*bpmNow()/60,now):[1,0]);
+      scan.draw(final?film:null,v,dt,strobing?{mode:strobeModes[strobe.mode],hits:strobe.hits,duty:strobe.duty,beat:now,rate:bpmNow()/60,
+        field:(FIELD_RATE*clock)%1,fieldRate:FIELD_RATE,span}:null);
       g.useProgram(p);
     }
     scanned=scanning;
@@ -645,7 +693,7 @@ function initGL(){
       const m=cameraModel(v,n===null?clock:n/v.fps,canvas.width,canvas.height),bpm=bpmNow(),now=beatPosition();
       // The pictures, oldest first, and the field each went up in, counted from the field the frame starts in.
       const pictures=n===null?[{tex:filmTexture}]:ring,origin=Math.floor(FIELD_RATE*m.start);
-      for(let i=0;i<4;i++){g.activeTexture(g.TEXTURE0+8+i);g.bindTexture(g.TEXTURE_2D,pictures[Math.min(i,pictures.length-1)].tex)}
+      if(many)for(let i=0;i<4;i++){g.activeTexture(g.TEXTURE0+8+i);g.bindTexture(g.TEXTURE_2D,pictures[Math.min(i,pictures.length-1)].tex)}
       g.uniform3f(cu.upAt,...[1,2,3].map(i=>i<pictures.length?pictures[i].at-origin:1e4));
       if(n!==null)filmedAt=n/v.fps;
       g.uniform2f(cu.size,canvas.width,canvas.height);
@@ -654,7 +702,7 @@ function initGL(){
       if(scanning)g.uniform1f(cu.density,0);
       g.uniform1f(cu.vector,scanning?1:0);
       const kind=scanPhosphors[v.scanPhosphor|0]||scanPhosphors[0];
-      g.uniform3f(cu.vectorTau,...kind.lasts.map(k=>k*scanTau(v.scanPersist)));
+      g.uniform3f(cu.vectorTau,...scanTaus(kind,v.scanPersist));
       g.uniform2f(cu.rot,...m.rot);g.uniform2f(cu.offset,...m.offset);
       g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);
       g.uniform1f(cu.filming,filmed?1:0);g.uniform1f(cu.interlace,woven?1:0);g.uniform1f(cu.fieldGap,1/(2*v.fps));
@@ -663,6 +711,13 @@ function initGL(){
       g.uniform1f(cu.beat,((at%64)+64)%64);g.uniform1f(cu.beatRate,bpm/60);g.uniform1f(cu.fieldNow,(FIELD_RATE*clock)%1);
       // On SCAN's display the strobe has acted on its own beam already.
       g.uniform1f(cu.strobeMode,strobing&&!scanning?strobeModes[strobe.mode]:-1);g.uniform1f(cu.hits,strobe.hits);g.uniform1f(cu.duty,strobe.duty);
+      if(filmed){
+        // The sensor into RAW (RAW is unbound while it is drawn), then the demosaic onto the canvas.
+        if(!many){g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,null)}
+        g.uniform1f(cu.rawLinear,rawLinear?1:0);g.uniform1f(cu.stage,1);
+        g.bindFramebuffer(g.FRAMEBUFFER,rawFb);g.drawArrays(g.TRIANGLE_STRIP,0,4);g.bindFramebuffer(g.FRAMEBUFFER,null);
+        g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,rawTex);g.uniform1f(cu.stage,2);
+      }
       g.drawArrays(g.TRIANGLE_STRIP,0,4);
       g.activeTexture(g.TEXTURE0);
       g.useProgram(p);
@@ -745,14 +800,14 @@ function openMedia(file,embedded,tune=false){
         media=item;mediaURL='';normal();
         // A new station: dead air for a moment, then a signal at its own timing that the set has to find.
         if(!model.bypass&&model.current().wet){lossAt=clock;retune=1+Math.floor(Math.random()*signalField)}
-        $('filename').textContent=file.name;note('Channel changed. Audio continues.');
+        $('filename').textContent=file.name;note(sound?'Channel changed. Audio continues.':'Channel changed.');
       }).catch(()=>{if(token===generation)note('Channel unavailable. Current video kept.')});
       return;
     }
     // A clip pauses the transport, but PLAY pressed while it was still opening means: play this clip.
     const resume=run&&!wasRunning;
     swap(item,url,file.name);
-    if(resume)setRun(true);
+    if(resume){setRun(true);note('Loaded '+file.name+'. Playing. All processing stays in this browser.')}
   };
   item.onerror=()=>{
     if(item===media)swap(null,'','Dusk / 01');
@@ -770,7 +825,7 @@ $('still').onclick=()=>{
   canvas.toBlob(blob=>{
     if(!blob)return;
     const a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);a.download='CLUB66-ANALOG-'+formatTag()+'.png';a.click();
+    a.href=URL.createObjectURL(blob);a.download='CLUB66-ANALOG-'+formatTag()+'.png';a.click();note('PNG saved: '+a.download+'.');
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   });
 };

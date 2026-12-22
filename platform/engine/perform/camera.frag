@@ -35,6 +35,12 @@ uniform vec3 vectorTau;             // the vector display's phosphor time consta
 // camera frame (filming) or now; beatRate is beats per second; fieldNow is how far through its field the set is now.
 uniform float beat, beatRate, fieldNow;
 uniform float strobeMode, hits, duty; // mode -1 off, 0 CUT, 1 FLASH, 2 DOUBLE; hits per beat; share of each hit
+// The camera works as a camera does: the sensor (stage 1) writes each photosite's reading of its own colour, from its
+// own row's exposure, to a RAW picture (raw); the demosaic (stage 2) makes the colour from nine of those readings.
+// Interlaced, each site also records what it reads in the other field, so a pixel's colour comes from its own field.
+// RAW is in light where the GPU draws into half float (rawLinear 1), otherwise encoded into 8 bits.
+uniform float stage, rawLinear;
+uniform sampler2D raw;
 const float PI=3.14159265359;
 const vec3 DECAY=vec3(.4e-3,.06e-3,.012e-3); // P22 phosphors, 1/e decay in seconds: red (10% at about 0.9 ms), green, blue
 
@@ -44,6 +50,12 @@ float hash(vec3 p){
     return fract((p.x+p.y)*p.z);
 }
 // Sensor site (column, row from the top) to screen coordinates (0..1, y from the top).
+vec2 encodeRaw(vec2 v){return rawLinear>.5?v:pow(clamp((v+.0625)/4.0625,0.,1.),vec2(1./2.2));}
+float rawAt(vec2 o){
+    vec4 t=texture2D(raw,(gl_FragCoord.xy+vec2(o.x,-o.y))/size);
+    float x=interlace>.5&&abs(o.y)>.5?t.g:t.r;
+    return rawLinear>.5?x:4.0625*pow(x,2.2)-.0625;
+}
 vec2 toScreen(vec2 s){
     vec2 aspect=vec2(size.x/size.y,1.);
     vec2 d=((s+.5)/size-.5)*aspect;
@@ -149,16 +161,19 @@ void main(){
     vec4 f=vector>.5?vec4(texture2D(shown0,uv).a,texture2D(shown1,uv).a,texture2D(shown2,uv).a,texture2D(shown3,uv).a):
       vec4((21.+lines*clamp(q.y,0.,1.))/262.);
     vec3 tau=vector>.5?vectorTau:DECAY;
-    // The pixel's exposure in each colour, shared by the nine sites it is made from. Progressive, the rows above and
-    // below are read out a row's time earlier and later, which changes their exposure only where a pass of the beam
-    // falls at a window's edge: measured, one or two rows of a frame at 1/2000 s. Giving them their own cost Safari a
-    // sixth of its frame rate at 720p. Interlaced, the camera makes its colour from each field on its own.
-    vec3 fl;
-    vec4 r=exposed(s.y,f,tau.r,late,fl.r),g=exposed(s.y,f,tau.g,late,fl.g),b=exposed(s.y,f,tau.b,late,fl.b);
-    float c=site(s,r,g,b,fl);
-    float l=site(s+vec2(-1.,0.),r,g,b,fl),rt=site(s+vec2(1.,0.),r,g,b,fl);
-    float u=site(s+vec2(0.,-1.),r,g,b,fl),d=site(s+vec2(0.,1.),r,g,b,fl);
-    float corners=.25*(site(s+vec2(-1.,-1.),r,g,b,fl)+site(s+vec2(1.,-1.),r,g,b,fl)+site(s+vec2(-1.,1.),r,g,b,fl)+site(s+vec2(1.,1.),r,g,b,fl));
+    if(stage<1.5){
+        // The sensor: this site's own reading, in its own colour, through its own row's window.
+        float k=mod(s.x,2.)+mod(s.y,2.),t=k<.5?tau.r:k<1.5?tau.g:tau.b,f0,f1;
+        vec4 e=exposed(s.y,f,t,late,f0);
+        float v0=site(s,e,e,e,vec3(f0)),v1=v0;
+        if(interlace>.5){vec4 e1=exposed(s.y,f,t,1.-late,f1);v1=site(s,e1,e1,e1,vec3(f1));}
+        gl_FragColor=vec4(encodeRaw(vec2(v0,v1)),0.,1.);
+        return;
+    }
+    float c=rawAt(vec2(0.));
+    float l=rawAt(vec2(-1.,0.)),rt=rawAt(vec2(1.,0.));
+    float u=rawAt(vec2(0.,-1.)),d=rawAt(vec2(0.,1.));
+    float corners=.25*(rawAt(vec2(-1.,-1.))+rawAt(vec2(1.,-1.))+rawAt(vec2(-1.,1.))+rawAt(vec2(1.,1.)));
     float edges=.25*(l+rt+u+d);
     bool evenX=mod(s.x,2.)<.5,evenY=mod(s.y,2.)<.5;
     vec3 rgb;                                        // bilinear demosaic

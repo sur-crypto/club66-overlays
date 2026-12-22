@@ -79,22 +79,22 @@ $('follow').onclick=()=>{
   midiStatus();
   note(follow?'Following MIDI clock: BPM, pulse and AUTO FX lock to it.':'MIDI clock released. BPM stays at '+$('bpm').value+'.');
 };
-$('learn').onclick=()=>{learning=learning?null:$('binding').value;midiStatus()};
-$('unmap').onclick=()=>{learning=null;unbind($('binding').value);saveMap()};
+$('learn').onclick=()=>{learning=learning?null:$('binding').value;midiStatus();note(learning?'MIDI LEARN: move a control on the device.':'MIDI LEARN off.')};
+$('unmap').onclick=()=>{learning=null;unbind($('binding').value);saveMap();note('MIDI mapping removed.')};
 $('midi').onclick=async()=>{
   if(access){
     for(const port of access.inputs.values())port.onmidimessage=null;
     access.onstatechange=null;access=null;learning=null;follow=false;
     // Released with the connection: the count runs on at the BPM from where it is.
     clearTimeout(clockTimer);if(clockAlive){clockAlive=false;rebeat(false)}
-    $('midi').textContent='CONNECT MIDI';$('learn').disabled=$('follow').disabled=true;midiStatus();return;
+    $('midi').textContent='CONNECT MIDI';$('learn').disabled=$('follow').disabled=true;midiStatus();return note('MIDI disconnected.');
   }
   if(!window.navigator?.requestMIDIAccess)return note('MIDI unavailable here. Touch and keyboard controls remain active.');
   $('midi').disabled=true;
   try{
     access=await window.navigator.requestMIDIAccess({sysex:false});
     access.onstatechange=inputs;inputs();
-    $('learn').disabled=$('follow').disabled=false;$('midi').textContent='DISCONNECT MIDI';
+    $('learn').disabled=$('follow').disabled=false;$('midi').textContent='DISCONNECT MIDI';note('MIDI connected: '+access.inputs.size+' input'+(access.inputs.size===1?'':'s')+'.');
   }catch{note('MIDI unavailable or permission declined.')}
   finally{$('midi').disabled=false}
 };
@@ -114,7 +114,7 @@ $('saveLook').onclick=()=>{
   library(key);persist(name);$('patchName').value='';
 };
 $('loadLook').onclick=()=>{
-  rotate(false);cancelGesture();model.recall($('library').value);
+  rotate(false);keepHeld(()=>model.recall($('library').value));
   if(!model.current().wet)normal();
   clearTrail();refresh();note('Preset loaded. Playback and bypass unchanged.');
 };
