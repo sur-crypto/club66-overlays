@@ -9,7 +9,7 @@ From platform/engine/perform use Python 3.12 with NumPy, Pillow and DejaVuSans-B
     python3 build.py /tmp/CLUB66_Analog_08.html
     node --test test.cjs
 
-Open the resulting local file in a WebGL browser. It starts paused on BENT TV with the CLUB66 type target. The built-in scene, slider values and screen remain local. Use only footage you may process. The image may contain intense colors and moving high-contrast patterns.
+Open the resulting local file in a WebGL browser. It starts paused and clean on the CLUB66 type target; choose a look to bring effects in. The built-in scene, slider values and screen remain local. Use only footage you may process. The image may contain intense colors and moving high-contrast patterns.
 
 - Play the Dusk loop or choose a local video or image. Video is muted and scaled to fit. Press Play after selecting a clip. Space toggles playback when focus is outside buttons and inputs.
 - Keys 1 through 8 select SIGNAL, GREEN CRT, GLITCH, ACID, CRT, VHS, TAPE and KALEIDO. Drag anywhere on the image or grid to add bend horizontally and color vertically. Release to return. Focus the pad and use the arrow keys for momentary keyboard control.
