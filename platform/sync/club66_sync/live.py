@@ -637,8 +637,10 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          "folds": ended and sl["actual_start"] is not None and (sl["actual_end"] or sl["ends_at"]) <= now - FOLD_SETTLE,
                          "now": not ended and (sl["actual_start"] is not None or sl["starts_at"] <= now)})
         for lane in ("music", "visual"):
-            nxt = next((r for r in rows if r["slot"]["lane"] == lane and not r["ended"] and not r["now"]
-                        and not (r["ls"] and r["ls"].get("on_air"))), None)      # on air already: not "next" (round 6)
+            # On air already and their set about to start: not "next" (round 6). On air days or hours before it (a test),
+            # their set is still the next one in the running order (round-15 review: "next" skipped it).
+            early = lambda r: r["ls"] and r["ls"].get("on_air") and r["slot"]["starts_at"] - now <= timedelta(minutes=30)
+            nxt = next((r for r in rows if r["slot"]["lane"] == lane and not r["ended"] and not r["now"] and not early(r)), None)
             if nxt:
                 nxt["next"] = True
         return rows

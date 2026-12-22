@@ -2654,7 +2654,7 @@ def test_artist_home_shows_where_they_are(lenv):
     check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
     page = check()
     assert "start a test in your green room" in page and "Connection details" not in page and ">Slot<" not in page   # only real steps
-    assert 'class="optional"' in page and "the recording of your set is not kept unless you choose" in page and "live#after" in page                                    # optional, not a to-do
+    assert 'class="optional"' in page and "recording: not kept unless you choose" in page and "live#after" in page                                    # optional, not a to-do
     assert f'href="/me/registrations/{rid}/live"' in page                                                    # each row goes where it is done
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert "test open until" in check() and "open now" in client.get("/me").text
@@ -3795,3 +3795,30 @@ def test_round_14_review_found_where_it_is_looked_for(lenv):
     assert 'role="group" aria-label="Before the set"' in det and 'aria-pressed="false"' in det
     green = client.get(f"/me/registrations/{rid}/live").text
     assert "\"You're off air.\"" in green
+
+
+def test_round_15_review_live_state_kept_true_everywhere(lenv):
+    """Round-15 review: the header light stayed as loaded on Show night and Emergency, and said nothing for stopped;
+    Emergency read a signed-out operator as "engine not reporting"; Today put stopped below the milestones; an expired
+    upload session was reused at every try; the revision row broke on a phone."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    telemetry(client, {"on_air": {"video": "safe:slate", "audio": "safe:silence", "stopped": True}})
+    today = s.get("/staff/today").text
+    assert '<a class="airlight warn" href="/staff/emergency"><span class="dot" aria-hidden="true"></span><span class="t">Output stopped</span></a>' in today
+    assert today.index('aria-label="On air now"') < today.index('id="att-h"')                     # stopped first
+    assert '<span class="sym" aria-hidden="true">■</span><b>Stopped</b>' in today
+    assert "setInterval(upd, own ? 5000 : 15000)" in today and "stale('signed out')" in today      # every staff page
+    emer = s.get("/staff/emergency").text
+    assert "Unknown: you are signed out. Sign in again to use this page" in emer and "r.status === 403" in emer
+    sub = s.get("/staff/events/2026-12-18/graphics").text
+    assert ".revlist li { grid-template-columns:32px minmax(0, 1fr);" in sub
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", rid)
+    up = client.get(f"/me/registrations/{rid}/submit").text
+    assert "if (e.status !== 404 && e.status !== 410) throw e;" in up and "start the upload afresh" in up and "%) · keep this page open" in up
+    assert "can be added (" in s.get("/staff/audience").text
+    rows(pg, "INSERT INTO event (slug, title, starts_at, public_slug, reply_by, registration_open) VALUES "
+             "('2026-11-20','NOVEMBER',now() - interval '30 days','2026-11-20',now() - interval '40 days',false) RETURNING 1")
+    closed = client.get("/join/2026-11-20").text                                   # a past show: no invitation to take part
+    assert "An online CLUB66 transmission" in closed and "We'd love you to take part" not in closed and "We&#39;d love you" not in closed

@@ -123,9 +123,9 @@
 </ol>
 </details>
 {% endif %}
-{% set rec_answer = ('keep and publish' if reg.live_publish_ok else ("keep, don't publish" if reg.live_archive_ok else "don't keep")) if reg.live_permissions_at else 'not answered, so not kept' %}
+{% set rec_answer = ('keep and publish' if reg.live_publish_ok else ("keep, don't publish" if reg.live_archive_ok else "don't keep")) if reg.live_permissions_at else 'not kept unless you choose' %}
 <details class="setup after" id="after"{{ ' open' if request_saved }}>
-<summary><h2>After the show</h2><span class="small"> · optional · recording: {{ rec_answer }}</span></summary>
+<summary><h2>After the show</h2><span class="small">optional · recording: {{ rec_answer }}</span></summary>
 <form method="post" action="/me/registrations/{{ reg.id }}/live/permissions" class="card">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if request_saved %}<div class="notice">Saved.</div>{% endif %}

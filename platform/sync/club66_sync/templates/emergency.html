@@ -77,7 +77,12 @@
       const m = document.createElement('span'); m.setAttribute('aria-hidden', 'true'); m.textContent = sym + ' '; e.append(m, text); }); };
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   async function poll() {
-    let s; try { s = await (await fetch('/staff/emergency/state', { cache: 'no-store' })).json(); } catch (e) { set('eng', 'Portal not responding', 'bad'); out('Unknown: portal not responding', 'bad'); return; }
+    // Signed out is said as signed out (round-15 review: a 403 read as "engine not reporting" and sent the operator to
+    // the terminal route). The buttons need a signed-in page too, so it says how to get one back.
+    let s, r;
+    try { r = await fetch('/staff/emergency/state', { cache: 'no-store' }); } catch (e) { set('eng', 'Portal not responding', 'bad'); out('Unknown: portal not responding', 'bad'); return; }
+    if (r.status === 401 || r.status === 403 || r.redirected) { set('eng', 'Unknown: you are signed out. Sign in again to use this page', 'bad'); out('Unknown: signed out', 'bad'); return; }
+    try { s = await r.json(); } catch (e) { set('eng', 'Portal not responding', 'bad'); out('Unknown: portal not responding', 'bad'); return; }
     set('eng', s.engine ? `Reporting (${s.age_s} s ago)` : (s.age_s ? `Not reporting for ${Math.round(s.age_s)} s: use the terminal route below` : 'Not reporting'), s.engine ? 'ok' : 'bad');
     const oa = s.on_air || {};
     // On air with only the slate and silence is the safe state, not an alarm: say so, in amber (design pass, 20 Dec:

@@ -143,7 +143,7 @@
         const why = x.status === 401 || x.status === 403 ? 'Your sign-in has run out: sign in again in this browser'
           : x.status === 413 ? 'That part of the file was too large for the server' : x.status >= 500 ? 'Our server had a problem'
           : 'The upload was refused (code ' + x.status + ')';
-        reject(Object.assign(new Error(why), { fatal: x.status >= 400 && x.status < 500 }));
+        reject(Object.assign(new Error(why), { fatal: x.status >= 400 && x.status < 500, status: x.status }));
       };
       x.onerror = () => reject(new Error('The connection dropped'));
       x.send(blob || null);
@@ -220,10 +220,19 @@
       };}
       prog.hidden = false; pname.textContent = f.name + ' · ' + fmt(f.size); say('Uploading ' + f.name + '. Keep this page open.');
       card.querySelector('.pick').hidden = true;
-      const show = (n) => { bar.style.width = (100 * n / f.size).toFixed(1) + '%'; bar.parentNode.setAttribute('aria-valuenow', Math.round(100 * n / f.size)); pstat.textContent = `Uploading ${fmt(n)} of ${fmt(f.size)} · keep this page open`; };
+      const show = (n) => { bar.style.width = (100 * n / f.size).toFixed(1) + '%'; bar.parentNode.setAttribute('aria-valuenow', Math.round(100 * n / f.size)); pstat.textContent = `Uploading ${fmt(n)} of ${fmt(f.size)} (${Math.floor(100 * n / f.size)}%) · keep this page open`; };
       let done = 0, tries = 0;
       try {
-        done = await put(sess.url, null, 0, f.size);          // how much is already there
+        // How much is already there. An upload session that has run out (Google keeps one about a week) is started
+        // again for the same file, once (round-15 review: the dead one was reused at every try).
+        try { done = await put(sess.url, null, 0, f.size); }
+        catch (e) {
+          if (e.status !== 404 && e.status !== 410) throw e;
+          localStorage.removeItem(key);
+          sess = { fp, ...(await post(`${PREFIX}/registrations/${RID}/uploads`, { kind, filename: f.name, size: f.size, ...rights })) };
+          localStorage.setItem(key, JSON.stringify(sess));
+          done = await put(sess.url, null, 0, f.size);
+        }
         while (done !== -1 && !cancelled) {
           show(done);
           try {
@@ -248,7 +257,11 @@
         have.querySelector('.have-state').textContent = 'Received: being checked';
         have.querySelector('.have-text').textContent = f.name + ' · ' + fmt(f.size);
       } catch (e) {
-        showErr(e.message + '. Choose the same file again to carry on from where it stopped.');
+        // Signed out: the upload waits for them. Refused for another reason: the next try starts clean.
+        const auth = e.status === 401 || e.status === 403;
+        if (e.fatal && !auth) localStorage.removeItem(key);
+        showErr(e.message + (auth ? '. Then choose the same file again to carry on from where it stopped.'
+          : e.fatal ? '. Choose the file again to start the upload afresh.' : '. Choose the same file again to carry on from where it stopped.'));
         pstat.textContent = '';
       } finally {
         busy = Math.max(0, busy - 1);

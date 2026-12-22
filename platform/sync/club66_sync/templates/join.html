@@ -23,7 +23,7 @@
 {% else %}
 <span class="label">{{ ev.subtitle or ev.series or 'CLUB66 session' }}</span>
 <h1>{{ ev.title }}</h1>
-<p>{{ ev.description or "An online CLUB66 transmission: music and moving image, live. We'd love you to take part." }}</p>
+<p>{{ ev.description or "An online CLUB66 transmission: music and moving image, live." ~ (" We'd love you to take part." if open else "") }}</p>
 {% endif %}
 
 <div class="when">
@@ -64,7 +64,7 @@
   <fieldset class="field">
     <legend class="l">You're signing up as</legend>
     <div class="tiles">
-      <label class="tile"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}><span class="tt">DJ or musician</span></label>
+      <label class="tile"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}{% if f.nominated %} disabled{% endif %}><span class="tt">DJ or musician</span></label>
       <label class="tile"><input type="radio" name="role" value="visual" {% if role == 'visual' %}checked{% endif %}><span class="tt">Visual artist (VJ)</span></label>
     </div>
     {% if f.nominated %}<div class="hint">A musician on this show asked for you as their VJ. Sign up with the email address this invitation was sent to{% if f.invited %} ({{ f.invited }}){% endif %}, and we'll link you to their set.</div>{% endif %}

@@ -57,9 +57,10 @@
 {% block body %}
 <span class="label">CLUB66 staff</span>
 <h1>Today</h1>
-{# While something is on air it comes first, before the show's own lines, which repeat the same show (amendment
-   CLUB66-ENG-AMD-2026-01, B2). The safe slate and stopped keep their place below them. #}
-{% set oan = on_air_now() %}{% if oan.state == 'air' %}{% set here = 'today' %}{% include "_on_air.html" %}{% endif %}
+{# What is going out comes first, before the show's own lines (amendment CLUB66-ENG-AMD-2026-01, B2), and so do the
+   safe slate and stopped: an incident outranks routine counts (round-15 review: they sat below the milestones, and
+   with no show coming they were not shown at all). #}
+{% set oan = on_air_now() %}{% if oan.state in ('air', 'safe', 'stopped') %}{% set here = 'today' %}{% include "_on_air.html" %}{% endif %}
 
 {% macro plural(n, one, many) %}{{ one if n == 1 else many }}{% endmacro %}
 {% if ev %}
@@ -97,8 +98,6 @@
 {% set hot = rows | selectattr(0) | list %}
 {% set clear = rows | rejectattr(0) | list %}
 
-{# On air first: an incident outranks routine counts (round-8 review). #}
-{% if oan.state in ('safe', 'stopped') %}{% set here = 'today' %}{% include "_on_air.html" %}{% endif %}
 <div class="cols{{ ' solo' if not mine }}">
 <section aria-labelledby="att-h">
   <h2 id="att-h">Needs attention</h2>

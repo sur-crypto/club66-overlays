@@ -3,8 +3,9 @@
 {% set off = oan.who | rejectattr('in_slot') | list %}
 <div class="oair {{ oan.state }}{{ ' offslot' if off }}" role="group" aria-label="On air now" data-here="{{ here }}">
   <span class="k">On air now</span>
-  {% if oan.state == 'unknown' %}<b>Unknown</b> <span>the engine is not reporting</span>
-  {% elif oan.state == 'stopped' %}<b>Stopped</b> <span>nothing is going out</span>
+  {# A symbol beside every state's words, as the Emergency page has (round-15 review); not read aloud. #}
+  {% if oan.state == 'unknown' %}<span class="sym" aria-hidden="true">?</span><b>Unknown</b> <span>the engine is not reporting</span>
+  {% elif oan.state == 'stopped' %}<span class="sym" aria-hidden="true">■</span><b>Stopped</b> <span>nothing is going out</span>
   {% elif oan.state == 'safe' %}<span class="dot" aria-hidden="true"></span><b>Safe slate and silence</b>
   {% else %}<span class="dot" aria-hidden="true"></span>
     {% if oan.who %}<b>{% for w in oan.who %}{{ w.stage_name }}{{ ', ' if not loop.last }}{% endfor %}</b>

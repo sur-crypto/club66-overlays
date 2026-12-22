@@ -159,6 +159,7 @@
   .oair .k { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
   .oair b { font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); font-size:16px; }
   .oair .dot { width:12px; height:12px; border-radius:50%; background:var(--red); flex:none; }
+  .oair .sym { font-size:14px; line-height:1; color:var(--ink-3); } .oair.stopped .sym { color:var(--amber); }
   .oair.air { border-color:var(--red); background:rgba(229,72,77,.12); }
   .oair .flag { border:1px solid var(--amber); padding:1px 8px; font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase; }
   .oair.safe, .oair.stopped { border-color:var(--amber); } .oair.safe .dot { background:var(--amber); } .oair.stopped b, .oair.safe b { color:var(--amber); }
@@ -295,6 +296,8 @@
               font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase; border:1px solid var(--red); max-width:min(28em, 46vw); }
   header.top nav a.airlight .t { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   header.top nav a.airlight .dot { width:8px; height:8px; border-radius:50%; background:var(--red); flex:none; }
+  header.top nav a.airlight.warn { border-color:var(--amber); } header.top nav a.airlight.warn .dot { background:var(--amber); border-radius:0; }   /* a square: not on air */
+  header.top nav a.airlight.stale { border-style:dashed; opacity:.7; }   /* the last state known, no longer updating */
   /* On air is red, always; "outside the running order" is the page banner's amber tag (round-10 review: two colours). */
   header.top .signout { white-space:nowrap; }
   @media (max-width:640px) { header.top nav a.airlight .nm { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
@@ -594,24 +597,30 @@ document.addEventListener('DOMContentLoaded', function () {
     d.querySelectorAll('a[href^="#"]').forEach(function (a) { a.addEventListener('click', function () {
       var id = a.getAttribute('href').slice(1); tabs.forEach(function (t, i) { t[1].forEach(function (el) { if (el.id === id) show(i); }); }); }); });
   });
-  // On air, kept current on every staff page that does not refresh itself (round-11 re-score: the header light and the
-  // On air element were drawn once). Show night and the Emergency page have their own, faster refresh.
+  // On air, kept current on every staff page (round-11 re-score: the header light and the On air element were drawn
+  // once). Show night and the Emergency page refresh their own On air element; here only their header light, every 5 s
+  // (round-15 review: it stayed as the page was loaded, all evening). An answer that does not come marks the light as
+  // no longer updating instead of leaving it as if it were current.
   (function () {
-    var slot = document.getElementById('airlight-slot');
-    if (!slot || document.getElementById('live-part') || /^\/staff\/emergency/.test(location.pathname)) return;
+    var slot = document.getElementById('airlight-slot'); if (!slot) return;
+    var own = !!document.getElementById('live-part') || /^\/staff\/emergency/.test(location.pathname);
+    var stale = function (why) { var a = slot.querySelector('.airlight'); if (!a || a.classList.contains('stale')) return;
+      a.classList.add('stale'); a.title = 'Not updating: ' + why;
+      var n = document.createElement('span'); n.className = 'vh'; n.textContent = ' (not updating: ' + why + ')'; a.appendChild(n); };
     async function upd() {
       if (document.hidden) return;
-      var panel = document.querySelector('.oair[data-here]');
+      var panel = own ? null : document.querySelector('.oair[data-here]');
       try {
         var r = await fetch('/staff/on-air?here=' + encodeURIComponent(panel ? panel.getAttribute('data-here') : ''), { cache: 'no-store' });
-        if (!r.ok || r.redirected) return;
+        if (r.redirected || r.status === 401 || r.status === 403) return stale('signed out');
+        if (!r.ok) return stale('no answer from the portal');
         var t = document.createElement('template'); t.innerHTML = await r.text();
         var L = t.content.getElementById('part-light'), P = t.content.querySelector('#part-panel .oair');
         if (L && slot.innerHTML.trim() !== L.innerHTML.trim()) slot.innerHTML = L.innerHTML;
         if (panel && P && panel.outerHTML !== P.outerHTML) panel.replaceWith(P);
-      } catch (e) {}
+      } catch (e) { stale('no connection'); }
     }
-    setInterval(upd, 15000);
+    setInterval(upd, own ? 5000 : 15000);
   })();
   // A sideways strip opens with its chosen item in view (re-score 4: on a phone the active filter sat off-screen).
   document.querySelectorAll('.queues, .evacts, .seg, .jump, .atabs').forEach(function (strip) {

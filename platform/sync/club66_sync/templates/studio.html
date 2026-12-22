@@ -34,6 +34,10 @@
   .revs { margin-top:24px; } .revlist { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
   .revlist li { display:grid; grid-template-columns:40px 1fr auto auto; gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
   .revlist li.pinned { color:var(--ink); } .revlist .rv-d { display:grid; } .revlist form { margin:0; }
+  /* A phone: the number, then what it says across the width, its state and button under it (round-15 review: the
+     description was squeezed to 75 px beside them). */
+  @media (max-width:600px) { .revlist li { grid-template-columns:32px minmax(0, 1fr); row-gap:6px; }
+    .revlist li > .rv-s:not(:empty), .revlist li > form { grid-column:2; } .revlist li > .rv-s:empty { display:none; } }
   .segs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; } @media (max-width:600px) { .segs { grid-template-columns:1fr 1fr; } }
   fieldset { border:0; padding:0; }
   legend { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; }
@@ -251,7 +255,7 @@
     </fieldset>
     <div class="two">
       <div class="field"><label class="l" for="rb">Sign up by (Pacific, end of day)</label><input type="date" id="rb" name="reply_by" value="{{ ev.reply_by | pt_date }}"></div>
-      <div class="field"><label class="l" for="rd">Recorded files due</label><input type="date" id="rd" name="recordings_due" value="{{ ev.recordings_due | pt_date if ev.recordings_due else '' }}"></div>
+      <div class="field"><label class="l" for="rd">Recorded files due (Pacific, end of day)</label><input type="date" id="rd" name="recordings_due" value="{{ ev.recordings_due | pt_date if ev.recordings_due else '' }}"></div>
     </div>
     <div class="field"><label class="l" for="dm">Default set length (minutes)</label><input type="number" id="dm" name="default_set_minutes" min="15" max="240" step="5" value="{{ ev.default_set_minutes }}"></div>
     <fieldset class="field"><legend class="l">Formats offered</legend>
