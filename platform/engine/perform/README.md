@@ -31,6 +31,8 @@ PRO exposes BANDS, WAVES, REACT, LOOP GAIN, DELAY and GLASS on this look. Set WA
 
 ### Research and implementation
 
+- [RESEARCH.md](RESEARCH.md) compares this build with GLAZE CRT, STROBFY and comparable analog video instruments, ranks what could come next and sets out the flash-safety rules any strobe must meet. Directions for review only.
+
 - [Glassface on his studio](https://faceworld.video/about) describes taking inspiration from processing shots through CRTs, tape and glitch gear. No attribution to any particular hardware model.
 - [Glassface and the NaeNae Twins on Genius](https://www.youtube.com/watch?v=GTNnz00RVGw) describe using a VHS camera, mirrors and a rotating set in one production. This is context for his visual process, separate from the reel.
 - [Faceworld control manual](https://docs.faceworld.video/glaze/controls.html) distinguishes circuit feedback from trails and brightness-reactive modulation from screen optics. The [comparison guide](https://faceworld.video/product/glaze) points to separate screen and signal controls. No vendor binaries, code or presets were used. No ntsc-rs integration.
