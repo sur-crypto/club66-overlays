@@ -1756,7 +1756,8 @@ def test_tracker_milestones_owner_and_activity(env):
     due = {m["milestone"]: m["due_at"] for m in ms}
     assert due["show"] == ev["starts_at"]
     # Re-score after round 2: line-up and files follow the show's own deadlines, not T-14 and T-7.
-    assert due["lineup"] == min(ev["reply_by"] + timedelta(days=2), ev["starts_at"] - timedelta(days=1))
+    # Two days after signups close, never after T-1, never before signups close (round-17 review), never after the show.
+    assert due["lineup"] == min(max(min(ev["reply_by"] + timedelta(days=2), ev["starts_at"] - timedelta(days=1)), ev["reply_by"]), ev["starts_at"])
     assert due["files"] == min(ev["recordings_due"] + timedelta(days=1), ev["starts_at"] - timedelta(days=1))
     rows(pg, "UPDATE event SET recordings_due = recordings_due - interval '1 day' WHERE id = %s RETURNING 1", ev["id"])
     s.get("/staff/today")
@@ -3555,7 +3556,7 @@ def test_round_11_rescore_states_said_as_they_are(lenv):
     assert re.search(r"Cues from \w{3} \d{1,2} \w{3}, \d", page)                                     # a day when not today
     # The artist is told by when to test (two days before the show, as staff track it).
     me = client.get("/me").text
-    assert re.search(r"run your connection test by \w{3} \d{1,2} \w{3}", me)
+    assert re.search(r"run your connection test by \w+ \d{1,2} \w+, \d{1,2}(:\d\d)? [AP]M Pacific", me)   # as every date (round-17)
     # Files: received and not checked is amber and says so; a new version needed has its own mark.
     rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, "
              "technical_status, rights_status, rights_live, completed_at) VALUES (%s,'recording',1,'o/x','set.wav','audio/wav',100,"
@@ -3898,3 +3899,41 @@ def test_programme_keeps_to_the_programme_and_own_time_reads_as_text(lenv):
     assert rows(pg, "SELECT 1 FROM event WHERE slug = '2026-12-18'")
     css = shared(s)
     assert ".local { font-family:var(--font); font-size:14px;" in css and ".tnum, time, .status" in css and ".local, .tnum" not in css
+
+
+def test_round_17_review_what_airs_and_what_waits_said_true(lenv):
+    """Round-17 review: Event Studio said an unapproved choice meant the station default while an older approved revision
+    would air; a failed file stayed "to check" for good; the files milestone fell due before the artists' deadline; form
+    errors used the on-air red."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    gp = lambda **d: s.post("/staff/graphics", data={"csrf": csrf(s, "/staff/events/2026-12-18/graphics"), "event": "2026-12-18", **d}, follow_redirects=False)
+    gp(name="TWO YEARS", card_label="Now playing", sub_line="{title}", intermission="Next", accent="ink")
+    pid = str(rows(pg, "SELECT id FROM graphics_package")[0]["id"])
+    det = s.get("/staff/events/2026-12-18").text
+    assert "No revision approved yet: the engine draws the CLUB66 default card." in det
+    gp(action="approve", package_id=pid, revision="1")
+    gp(package_id=pid, card_label="Up now", sub_line="{title}", intermission="Next", accent="ink")
+    rows(pg, "UPDATE event SET graphics_revision = 2 WHERE slug='2026-12-18' RETURNING 1")   # r2 chosen, not approved
+    det = s.get("/staff/events/2026-12-18").text
+    assert "the engine draws r1 of “TWO YEARS”, the newest approved revision; r2, chosen, takes over once it is approved" in det
+    assert "otherwise the engine keeps the CLUB66 default" not in det
+    # A file that failed its check, rights not yet reviewed: waiting for a new version, not "to check".
+    rid = verified(client, outbox)
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+             "rights_status, rights_live, rights_declared_at, completed_at) VALUES (%s,'recording',1,'o/x','x.mp4','video/mp4',10,'received',"
+             "'rejected','pending',true,now(),now()) RETURNING id", rid)
+    page = s.get("/staff?event=2026-12-18&view=all").text
+    assert "<b>0</b><span>Files to check</span>" in page and " to check</span>" not in page.split('class="list"')[1]
+    # The files milestone never falls before the artists' own deadline.
+    from club66_sync.staff_ops import milestone_due
+    start = datetime(2026, 12, 27, 3, tzinfo=timezone.utc)
+    late_files = {"starts_at": start, "recordings_due": datetime(2026, 12, 26, 7, 59, 59, tzinfo=timezone.utc)}
+    assert milestone_due(late_files, "files", 1) == late_files["recordings_due"]
+    css = shared(s)
+    assert ".errsum { border:2px solid var(--amber);" in css and '[aria-invalid="true"] { border-bottom-color:var(--amber)' in css
+    assert 'class="em-link"' in s.get("/staff/resources").text
+    live = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="aisha@example.com")   # a live set, no answer yet
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", live)
+    assert "Not answered: no" in s.get("/staff/archive?event=2026-12-18").text                # not their answer: none given
+    assert '<details class="small next-show"><summary>Make the next show</summary>' in det

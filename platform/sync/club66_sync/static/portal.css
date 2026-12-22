@@ -73,7 +73,7 @@
   .choice:has(input:checked) { border-color:var(--ink); background:rgba(233,228,218,.07); color:var(--ink); }
   .choice:has(input:focus-visible) { outline:2px solid var(--focus); outline-offset:2px; }
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
-  .err { color:#f2b8ba; font-size:13px; margin-top:6px; }
+  .err { color:var(--amber); font-size:13px; margin-top:6px; }
   .btn { display:inline-flex; align-items:center; justify-content:center; min-height:50px; padding:0 22px; border:1px solid var(--ink);
          background:var(--ink); color:#0a0a0a; font:inherit; font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase;
          cursor:pointer; text-decoration:none; width:100%; }
@@ -168,6 +168,7 @@
   /* On a wider screen the description wraps in its own space, so the links stay on the first row (round-14 review: at
      1280 they made a second, near-empty row). */
   @media (min-width:900px) { .oair .bus { flex:1 1 0; min-width:18ch; } }
+  .oair .bus { text-wrap:pretty; }   /* no word left alone on its last line (round-17 review: "A)") */
   .showpick { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 10px; margin:6px 0 14px; } .showpick .l { width:100%; margin:0; }
   .showpick select { width:auto; min-width:min(320px, 100%); flex:1 1 220px; max-width:420px; }
   /* The cue control (_cue_row.html), shared by Show night and the signup detail. */
@@ -305,7 +306,7 @@
   #airlight-slot { display:contents; }   /* the header light's refresh slot is not a box of its own */
   footer { font-family:var(--font-mono); font-size:12px; letter-spacing:.5px; color:var(--text-date); }
   footer a { display:inline-block; min-height:24px; padding:4px 0; color:inherit; }   /* 24 px targets (WCAG 2.5.8) */
-  .errsum { border:1px solid var(--red); background:transparent; }
+  .errsum { border:1px solid var(--amber); background:transparent; }
   .err { font-size:12px; }
   /* Staff navigation: the viewer's role set, then More, Search (Ctrl/⌘ K) and Emergency, which is always there. */
   .staffnav { display:flex; align-items:stretch; margin:-18px 0 30px; border-bottom:1px solid var(--line-2); position:relative; }
@@ -325,7 +326,7 @@
                 font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2);
                 text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
   .staffnav a[aria-current] { color:var(--ink); border-bottom-color:transparent; text-decoration:underline; text-underline-offset:4px; }
-  .staffnav a.em { color:#f2b8ba; }
+  .staffnav a.em, a.em-link { color:#f2b8ba; }   /* Emergency, the same wherever it is linked */
   .staffnav details { position:relative; flex:none; }
   .staffnav summary { cursor:pointer; list-style:none; } .staffnav summary::-webkit-details-marker { display:none; }
   .staffnav details[open] summary { color:var(--ink); }
@@ -360,10 +361,11 @@
   dialog.pal li .k { font-size:12px; letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); width:64px; flex:none; }
   dialog.pal li .d { color:var(--ink-3); font-size:13px; margin-left:auto; }
   dialog.pal .hint { padding:8px 16px 12px; margin:0; border-top:1px solid var(--line); }
-  .errsum { border:2px solid var(--red); background:rgba(229,72,77,.08); padding:16px 18px; margin:0 0 26px; outline:none; }
-  .errsum:focus { box-shadow:0 0 0 3px rgba(229,72,77,.35); }
+  /* A form's problems in amber, as every other problem state here (round-17 review: red is for on air and emergency). */
+  .errsum { border:2px solid var(--amber); background:rgba(230,162,60,.08); padding:16px 18px; margin:0 0 26px; outline:none; }
+  .errsum:focus { box-shadow:0 0 0 3px rgba(230,162,60,.35); }
   .errsum h2 { margin:0 0 8px; color:var(--ink); letter-spacing:.08em; font-size:var(--t-s); }
-  .errsum ul { margin:0 0 0 18px; padding:0; } .errsum li { margin:4px 0; } .errsum a { color:#f2b8ba; }
+  .errsum ul { margin:0 0 0 18px; padding:0; } .errsum li { margin:4px 0; } .errsum a { color:var(--amber); }
   .err::before { content:"\26A0\FE0E  "; }
-  [aria-invalid="true"] { border-bottom-color:var(--red) !important; }
-  .field.has-err .choice { border-color:rgba(229,72,77,.5); }
+  [aria-invalid="true"] { border-bottom-color:var(--amber) !important; }
+  .field.has-err .choice { border-color:rgba(230,162,60,.5); }

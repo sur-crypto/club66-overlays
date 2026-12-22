@@ -90,7 +90,7 @@
 {% endif %}
 {% if 'broadcast' in roles and ev %}
   {% set near = days is defined and days <= 2 %}
-  {% set _ = rows.append((q.no_soundcheck if near else 0, plural(q.no_soundcheck, 'live artist has not passed their soundcheck or picture check', 'live artists have not passed their soundcheck or picture check') ~ ' · remind them on Signups', '/staff?event=' ~ ev.slug ~ '&view=live', 'live checks' ~ ((' (' ~ q.no_soundcheck ~ ' still to test themselves)') if q.no_soundcheck and not near else ''))) %}
+  {% set _ = rows.append((q.no_soundcheck if near else 0, plural(q.no_soundcheck, 'live artist has not passed their soundcheck or picture check', 'live artists have not passed their soundcheck or picture check') ~ ' · remind them on Signups', '/staff?event=' ~ ev.slug ~ '&view=live', 'live checks' ~ ((' (' ~ q.no_soundcheck ~ ' not tested yet, due two days before the show)') if q.no_soundcheck and not near else ''))) %}
 {% endif %}
 {% if ev and (roles | select('in', ['director', 'programming', 'broadcast']) | list) %}{% set _ = rows.append((q.gone_slots, plural(q.gone_slots, 'planned slot belongs to an artist no longer confirmed', 'planned slots belong to artists no longer confirmed'), '/staff/programme?event=' ~ ev.slug, 'slots of withdrawn artists')) %}{% endif %}
 {% if 'visuals' in roles %}{% set _ = rows.append((q.clips_to_review, plural(q.clips_to_review, 'acquired clip to review', 'acquired clips to review'), '/staff/visuals', 'clips')) %}{% endif %}

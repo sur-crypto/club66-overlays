@@ -61,7 +61,10 @@ FROM_DEADLINE = {"lineup": ("reply_by", timedelta(days=2)), "files": ("recording
 def milestone_due(ev, key: str, days: int) -> datetime:
     col = FROM_DEADLINE.get(key)
     if col and ev.get(col[0]):           # never after go / no-go (T-1): round-3 review saw them land on show day
-        return min(ev[col[0]] + col[1], ev["starts_at"] - timedelta(days=1))
+        due = min(ev[col[0]] + col[1], ev["starts_at"] - timedelta(days=1))
+        # ...and never before the artists' own deadline (round-17 review: files due the day before the show made
+        # "received and checked" late five hours before they were due), nor after the show starts.
+        return min(max(due, ev[col[0]]), ev["starts_at"])
     return ev["starts_at"] - timedelta(days=days)
 
 
@@ -241,7 +244,7 @@ def add_staff_ops_routes(app, h) -> None:
                                             "WHERE s.event_id = %s AND s.status = 'planned' AND r.status <> 'confirmed'", (ev["id"],)).fetchone()["n"]
                 q["files"] = c.execute("SELECT count(*) AS n FROM upload u JOIN event_registration r ON r.id = u.registration_id "
                                        "WHERE r.event_id = %s AND u.status = 'received' AND (u.technical_status = 'pending' "
-                                       "OR u.rights_status = 'pending')", (ev["id"],)).fetchone()["n"]
+                                       "OR (u.rights_status = 'pending' AND u.technical_status <> 'rejected'))", (ev["id"],)).fetchone()["n"]   # as Signups' queue
                 q["event_state"] = ev["publish_state"]
                 checks=auto_state(c,ev)
                 policy=c.execute("SELECT revision FROM event_continuity WHERE event_id=%s",(ev["id"],)).fetchone()

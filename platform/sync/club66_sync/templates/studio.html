@@ -23,6 +23,8 @@
   .pv-cut { position:absolute; top:8px; left:8px; max-width:calc(100% - 16px); padding:4px 8px; background:rgba(6,6,6,.88);
             border:1px dashed var(--line); font-size:12px; line-height:1.35; color:var(--ink-2); }
   .pv-cut[hidden] { display:none; }
+  details.next-show { margin-top:18px; } details.next-show > summary { min-height:44px; display:inline-flex; align-items:center; }
+  details.next-show form { margin-top:6px; align-items:center; gap:12px; }
   .pv-reads { margin:4px 0 8px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); overflow-wrap:anywhere; }
   .pv-reads .label { margin-right:8px; } .pv-reads b { font-weight:400; }
   .ac-l { font-size:max(9px, .8cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
@@ -79,14 +81,17 @@
       <select id="package" name="package"><option value="">CLUB66 default</option>
         {% for p in pkgs %}<option value="{{ p.id }}:{{ p.revision }}" {{ 'selected' if current and current.id == p.id and current.revision == p.revision }}>{{ p.name }} · rev {{ p.revision }}{{ '' if p.approved_at else ' (not approved)' }}</option>{% endfor %}
       </select>
-      <div class="hint">Only an approved revision goes on air; otherwise the engine keeps the CLUB66 default. <a href="/staff/events/{{ ev.slug }}/graphics">Edit the graphics</a></div></div>
+      <div class="hint">{% include "_graphics_airs.html" %} <a href="/staff/events/{{ ev.slug }}/graphics">Edit the graphics</a></div></div>
     <button class="btn plain-save" type="submit">Save details</button>
   </form>
-  <form method="post" action="/staff/events/{{ ev.slug }}" class="row next-show">
+  {# Folded, so it does not sit under the form like its own Save, and makes a show only when opened and pressed
+     (round-17 review). #}
+  <details class="small next-show"><summary>Make the next show</summary>
+  <form method="post" action="/staff/events/{{ ev.slug }}" class="row">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="duplicate">
-    <button class="btn sm ghost" type="submit">Make the next show</button>
-    <span class="small">A new show on the second-to-last Friday of next month, with these details, graphics and programme layout; signup closed.</span>
-  </form>
+    <span class="small">A new show on the second-to-last Friday of next month, with these details, graphics and programme layout; signup closed, nothing published.</span>
+    <button class="btn sm ghost" type="submit">Make it</button>
+  </form></details>
 </section>
 
 {% elif tab == 'artwork' %}
@@ -172,7 +177,7 @@
   <div class="revs" aria-labelledby="revs-h">
     <h3 id="revs-h" class="label">Revisions · take or roll back</h3>
     <p class="small">{% if not engine %}The engine isn't reporting (normal between shows): what you take here is used when it starts.
-      {% elif on_air_rev %}On air now: revision {{ on_air_rev[1] }}, as the engine reports it.{% else %}The engine is using the station default (the show is more than two hours away, or not approved).{% endif %}</p>
+      {% elif on_air_rev %}On air now: revision {{ on_air_rev[1] }}, as the engine reports it.{% else %}{% include "_graphics_airs.html" %}{% endif %}</p>
     <ol class="revlist">
     {% for p in pkgs if p.id == ev.graphics_package_id %}
       <li class="{{ 'pinned' if p.revision == ev.graphics_revision }}">

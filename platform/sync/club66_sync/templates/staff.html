@@ -176,7 +176,8 @@
     <ul class="list" aria-label="Signups">
     {% for r in regs %}
       {% set files = subs.get(r.id, []) %}
-      {% set tocheck = files | selectattr('technical_status', 'equalto', 'pending') | list | length + files | selectattr('rights_status', 'equalto', 'pending') | list | length %}
+      {# Files, not checks: a file with both checks waiting is one; a failed file waits for its new version (round-17 review). #}
+      {% set tocheck = files | selectattr('technical_status', 'equalto', 'pending') | list | length + files | rejectattr('technical_status', 'in', ['pending', 'rejected']) | selectattr('rights_status', 'equalto', 'pending') | list | length %}
       {% set ls = live.get(r.id) %}
       <li id="r-{{ r.id }}"><a href="{{ qs(keep, sel=r.id) }}"{% if detail and detail.id == r.id %} aria-current="true"{% if not explicit %} data-auto{% endif %}{% endif %}>
         <span class="who"><span class="nm">{{ r.stage_name }}</span>

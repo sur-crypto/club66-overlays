@@ -62,7 +62,7 @@ Signing up is not a booking: we confirm slots by email, and you can change or wi
   <h2 id="fut-h">Hear when signup opens</h2>
   {% if sent == '1' %}<div class="notice" role="status">Thanks. Check your email and confirm; until you do, we won't send anything else.</div>
   {% else %}
-  {% if sent == 'invalid' %}<div class="notice bad" role="alert" style="border-color:var(--red)">Enter a valid email and tick the box to say yes.</div>{% endif %}
+  {% if sent == 'invalid' %}<div class="notice bad" role="alert">Enter a valid email and tick the box to say yes.</div>{% endif %}
   <p class="small">Optional, and separate from signing up: we'll email you when a future session opens. Nothing else, and every email has a one-click way out.</p>
   <form method="post" action="/join/interest">
     <input type="hidden" name="csrf" value="{{ csrf }}">

@@ -14,7 +14,7 @@
 <p>{{ d.event_title }} · {{ 'Recording ' ~ d.filename if d.source_kind == 'upload' else 'Archived set ' ~ d.archive_object }} · <a href="/staff/publishing">All publishing</a></p>
 {% if d.url %}<div class="notice">Published: <a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.url }}</a></div>{% endif %}
 {% if d.error %}<div class="notice" style="border-color:var(--amber)">{{ d.error }}</div>{% endif %}
-{% if blockers %}<div class="notice" style="border-color:var(--red)"><b>Cannot be released yet:</b><ul style="margin:6px 0 0 18px">{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul></div>{% endif %}
+{% if blockers %}<div class="notice bad"><b>Cannot be released yet:</b><ul style="margin:6px 0 0 18px">{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul></div>{% endif %}
 
 {% set editable = d.status in ('draft', 'needs_operator', 'failed') %}
 <form method="post" action="/staff/deliveries/{{ d.id }}" class="card">

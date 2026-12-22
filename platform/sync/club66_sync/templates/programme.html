@@ -77,7 +77,7 @@
 <p class="small">Music and visuals are planned independently on one clock ·
   <a href="/staff?event={{ ev.slug }}">Signups</a> · <a href="/staff/add-artist?event={{ ev.slug }}">+ Add artist</a> · <a href="/staff/events/{{ ev.slug }}">Event Studio</a> · <a href="/staff/emergency">Emergency page</a></p>
 {% set oan = on_air_now() %}{% set here = 'programme' %}{% include "_on_air.html" %}
-{% if error %}<div class="notice" style="border-color:var(--red)">{{ error }}</div>{% endif %}
+{% if error %}<div class="notice bad" role="alert">{{ error }}</div>{% endif %}
 
 {% set t0 = span[0].timestamp() %}{% set t1 = span[1].timestamp() %}{% set w = (t1 - t0) or 1 %}
 <div class="tl" role="group" aria-label="Programme timeline">

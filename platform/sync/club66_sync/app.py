@@ -252,7 +252,7 @@ def next_step(r, sb: dict, ls: dict | None = None) -> dict:
             # show, as the staff milestone "Connection tests, soundchecks and picture checks".
             by = r["starts_at"] - timedelta(days=2) if r.get("starts_at") else None
             # With its time and zone, and the artist's own time beside it (round-16 review: a bare "by Thu 24 Dec").
-            when = (f"by {by.astimezone(PT).strftime('%a %-d %b, %-I:%M %p').replace(':00 ', ' ')} Pacific" if by > now
+            when = (f"by {by.astimezone(PT).strftime('%A %-d %B, %-I:%M %p').replace(':00 ', ' ')} Pacific" if by > now   # as every date here (round-17)
                     else "as soon as you can, before your set") if by else "before the show"
             return {"text": f"Set up OBS and run your connection test {when}: it takes a few minutes, and your "
                             + ("picture check" if vj else "soundcheck") + " passes by itself.",
@@ -1492,7 +1492,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             q.add("waiting")
         if st in ("declined", "withdrawn"):
             q.add("out")
-        if any(f["technical_status"] == "pending" or f["rights_status"] == "pending" for f in files):
+        # To check: its sound check is waiting, or its rights are on a file that has not failed (round-17 review: a file
+        # that failed and awaits a new version stayed in the queue for good while its rights were unreviewed).
+        if any(f["technical_status"] == "pending" or (f["rights_status"] == "pending" and f["technical_status"] != "rejected") for f in files):
             q.add("files")
         return q
 

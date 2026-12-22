@@ -175,6 +175,10 @@ def add_studio_routes(app, h) -> None:
             # The form edits the newest revision of the show's package (round-14 review: after saving r3 the form showed
             # the chosen r2 again, and "Saving makes revision 3" was counted from it).
             draft = next((p for p in pkgs if ev["graphics_package_id"] == p["id"]), None)
+            # What goes on air, by engine_package's own rule: the newest approved revision up to the chosen one (round-17
+            # review: the page said an unapproved choice meant the station default while r1, approved, would air).
+            airs = next((p for p in pkgs if ev["graphics_package_id"] == p["id"] and ev["graphics_revision"]
+                         and p["revision"] <= ev["graphics_revision"] and p["approved_at"]), None)
             ic = request.app.state.interest_counts(c, ev["id"]) if hasattr(request.app.state, "interest_counts") else None
             regs = c.execute("SELECT count(*) AS n FROM event_registration WHERE event_id = %s AND status <> 'pending_verification'",
                              (ev["id"],)).fetchone()["n"]
@@ -199,7 +203,7 @@ def add_studio_routes(app, h) -> None:
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
         poster_v = hashlib.sha1(f"{poster_lineup}|{ev['title']}|{ev['starts_at']}".encode()).hexdigest()[:10]
-        return h.render(request, "studio.html", tab=tab, ev=ev, evs=evs, fv=fv, poster_v=poster_v, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, draft=draft, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+        return h.render(request, "studio.html", tab=tab, ev=ev, evs=evs, fv=fv, poster_v=poster_v, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, draft=draft, airs=airs, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
                         prog_end=prog_end, fillvals=fill_values(ev),
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
