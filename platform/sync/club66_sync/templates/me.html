@@ -68,7 +68,7 @@
   {# One email with the final time, not one per change (Director, 22 Dec): said here, short, and not while on air (round 18). #}
   {% if schedule_final(r) %}<p class="small me-final">Your final time: if it changes, we email you.</p>
   {% else %}{% set fin = final_schedule_at(r) %}{# own time first, as every time on the card (round-19 review: a bare Pacific date) #}
-  <p class="small me-final lead-local"><span class="pt">Can change until {{ fin | pt }}; we email your final time then.</span><span class="local deadline-local" data-utc="{{ fin | iso }}" data-label="Can change until"></span></p>{% endif %}
+  <p class="small me-final lead-local"><span class="pt">Can change until {{ fin | due_pt }}; we email your final time then.</span><span class="local deadline-local" data-utc="{{ fin | minute_ceil | iso }}" data-label="Final from"></span></p>{% endif %}
   {% endif %}
   {% if r.status == 'confirmed' and sl and with_whom.get(r.id) %}<p class="small me-with">Music in your slot (Pacific): {% for m in with_whom[r.id] %}{% set f = [m.starts_at, sl.starts_at] | max %}{% set t = [m.ends_at, sl.ends_at] | min %}{{ m.name }} {{ pt_times(f, t) }}{% if m.ends_at > sl.ends_at %} (their set runs to {{ m.ends_at | pt_time }}){% endif %}{% if m.starts_at < sl.starts_at %} (from {{ m.starts_at | pt_time }}){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
 

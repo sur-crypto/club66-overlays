@@ -378,6 +378,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     app_env = env                                    # tests and tools read the template settings through app.state
     env.filters["pt"] = fmt_pt
     env.filters["day_pt"] = fmt_day_pt
+    env.filters["minute_ceil"] = lambda d: d + timedelta(seconds=1) if d and d.second == 59 else d   # 23:59:59 -> the next day's 0:00
     # A deadline as stored: "end of day" only when it is the end of the Pacific day (round-19 review: always said).
     env.filters["due_pt"] = lambda d: (fmt_day_pt(d) + (", end of day Pacific" if d.astimezone(PT).strftime("%H:%M") == "23:59"
                                        else ", " + d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") + " Pacific")) if d else ""
