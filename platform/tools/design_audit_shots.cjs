@@ -99,12 +99,13 @@ for (const r of routes) {
                    return out; })()) : [],
                title: document.title, h1: (document.querySelector('h1') || {}).textContent || null };
     });
-    // Keyboard: tab through up to 40 stops; every stop must show focus and be scrolled into view.
+    // Keyboard: tab through up to 120 stops (round-20 review: 40 left long staff pages unswept); every stop must show
+    // focus and be scrolled into view.
     // Fresh load first: the focus check above moves the browser's focus starting point to the end of the page.
     const kb = { stops: 0, invisible: [], offscreen: [], trapped: false, wrapped: false };
     await page.goto(r.url, { waitUntil: 'load', timeout: 20000 }); await page.waitForTimeout(300);
     let last = null, repeats = 0;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 120; i++) {
       await page.keyboard.press('Tab');
       const f = await page.evaluate(() => {
         const el = document.activeElement;

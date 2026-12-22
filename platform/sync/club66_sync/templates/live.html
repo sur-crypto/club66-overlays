@@ -10,6 +10,9 @@
   .gr-who { color:var(--text-main); margin:0; } .gr-when { margin:4px 0 0; }
   .gr-closed { color:var(--text-main); font-size:15px; margin:14px 0 0; } .gr-closed p { margin:0 0 6px; }
   .meter { height:8px; background:#111; border:1px solid var(--line); margin:4px 0 6px; position:relative; overflow:hidden; }
+  /* The amber and red zones are marked before the level reaches them, so "keep them out of the red" can be seen
+     (round-20 review). Behind the level, faint; the level draws over them. */
+  .meter { background:linear-gradient(90deg, #111 0 90%, rgba(230,162,60,.22) 90% 98.3%, rgba(229,72,77,.45) 98.3%); }
   /* The meter shows -60 to 0 dB; amber from -6, red above the soundcheck's ceiling (-1 dB: 98.3%), the same numbers the
      soundcheck passes (re-score after round 2: the meter said "too hot" from -3 while the soundcheck passed to -1). */
   .meter i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--green) 0 88%, var(--amber) 90% 98%, var(--red) 98.4%); background-size:var(--w, 300px) 100%; transition:width .2s; }

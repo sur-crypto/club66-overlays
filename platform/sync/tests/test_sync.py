@@ -3954,7 +3954,7 @@ def test_one_final_schedule_email_not_one_per_change(lenv):
     at = lambda h: (show + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
     rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
     late = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="late@example.com")   # booked after the final date
-    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=12))           # signup closed two days ago
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=13))           # signup closed two days ago
     s = staff_of(client, outbox)
     tok = csrf(s, "/staff")
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(1), "email_choice": "1", "email": "1"})
@@ -4008,7 +4008,7 @@ def test_round_18_review_one_email_rule_said_and_kept(lenv):
     s = staff_of(client, outbox)
     ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
     signed = verified(client, outbox, fmt="live_audio_set", email="signed@example.com")      # signed up, not confirmed
-    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=12))           # signup closed
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=13))           # signup closed
     # Before the final date: every form says changes are not emailed until then.
     prog = s.get("/staff/programme?event=2026-12-18").text
     assert "Artists are not emailed changes until" in prog and "The contributor is told" not in prog
@@ -4049,7 +4049,7 @@ def test_round_19_review_a_confirmed_slot_is_not_cancelled_and_the_final_date_wa
     assert client.app.state.final_schedule_at(rows(pg, "SELECT * FROM event")[0]) == show - timedelta(days=1)
     rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=4))
     assert client.app.state.final_schedule_at(rows(pg, "SELECT * FROM event")[0]) == show - timedelta(days=2)
-    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=12))
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=13))
     assert client.app.state.final_schedule_at(rows(pg, "SELECT * FROM event")[0]) == show - timedelta(days=3)
     # ...and it is a milestone on Today and the Tracker.
     s.get("/staff/today?event=2026-12-18")
@@ -4093,7 +4093,7 @@ def test_round_20_review_final_email_in_own_time_and_true_to_the_files(lenv):
     show = (datetime.now(PT_ZONE) + timedelta(days=10)).replace(hour=19, minute=0, second=0, microsecond=0)
     rows(pg, "UPDATE event SET starts_at = %s, recordings_due = %s RETURNING 1", show, show - timedelta(days=4))
     rid = verified(client, outbox, fmt="prerecorded_mix", email="kerri@example.com")
-    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=12))
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=13))
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", show, rid)
     # Artwork only: the recording has not arrived.
     rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
