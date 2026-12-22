@@ -4112,7 +4112,7 @@ def test_round_20_review_final_email_in_own_time_and_true_to_the_files(lenv):
     assert inv and "Their set isn't confirmed yet." in inv[-1]["text"] and "Signing up isn't a booking" in inv[-1]["text"]
     # Menu: short page names, and the one email rule on Signups before the final date.
     nav = s.get("/staff/archive").text
-    assert '<span aria-current="page">Archive</span>' in nav and "<h1>Archive</h1>" in nav
+    assert '<span aria-current="page" title="Archive">Archive</span>' in nav and "<h1>Archive</h1>" in nav
     client.app.state.final_schedule_days = 3
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", show + timedelta(hours=1), mus)
     page = s.get(f"/staff?event=2026-12-18&sel={mus}").text
