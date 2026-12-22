@@ -252,11 +252,13 @@ def next_step(r, sb: dict, ls: dict | None = None) -> dict:
             # show, as the staff milestone "Connection tests, soundchecks and picture checks".
             by = r["starts_at"] - timedelta(days=2) if r.get("starts_at") else None
             # With its time and zone, and the artist's own time beside it (round-16 review: a bare "by Thu 24 Dec").
-            when = (f"by {by.astimezone(PT).strftime('%A %-d %B, %-I:%M %p').replace(':00 ', ' ')} Pacific" if by > now   # as every date here (round-17)
-                    else "as soon as you can, before your set") if by else "before the show"
-            return {"text": f"Set up OBS and run your connection test {when}: it takes a few minutes, and your "
+            # The deadline under the sentence, own time first and Pacific under it, as every artist time (round-18 review).
+            ahead = bool(by and by > now)
+            when = "" if ahead else (" as soon as you can, before your set" if by else " before the show")
+            return {"text": f"Set up OBS and run your connection test{when}: it takes a few minutes, and your "
                             + ("picture check" if vj else "soundcheck") + " passes by itself.",
-                    "href": f"{own}/live", "label": "Open the green room", "at": by if by and by > now else None}
+                    "href": f"{own}/live", "label": "Open the green room", "at": by if ahead else None,
+                    "at_pt": f"By {by.astimezone(PT).strftime('%A %-d %B, %-I:%M %p').replace(':00 ', ' ')} Pacific" if ahead else ""}
         if r.get("soundcheck_by"):
             return {"text": "The show team marked your " + ("picture check" if vj else "soundcheck") + " as done. A test from your own "
                             "setup is still the surest check: you can run one in the green room any time.",
@@ -945,9 +947,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     return render(request, "message.html", 400, title="Link expired",
                                   lines=["This confirmation link has expired. Your signup and details are kept: we can email "
                                          "you a new link."], post=(f"/verify/{tok}/again", "Email me a new link"))
-                return render(request, "message.html", 400, title="Link expired",
-                              lines=["This confirmation link has expired. Sign up again with the same email to get a new one; "
-                                     "your details are kept."], action=("/join", "See sessions open for signup"))
+                # A link with no record here (round-18 review: "expired... your details are kept" for one never sent).
+                return render(request, "message.html", 400, title="Link not valid",
+                              lines=["This confirmation link isn't valid or has expired. If you signed up, sign up again with the "
+                                     "same email: we send a new link and keep your details."], action=("/join", "See sessions open for signup"))
             reg = c.execute("SELECT r.*, e.title, e.starts_at, e.slug FROM event_registration r JOIN event e ON e.id = r.event_id "
                             "WHERE r.id = %s", (t["registration_id"],)).fetchone()
             if not reg or not reg["email"] or reg["email"].lower() != t["email"].lower():
@@ -2020,7 +2023,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                             f"Your {'visuals start' if vj else 'set starts'} {fmt_pt(slot_at)}. Your page shows it in your own time zone.",
                             prep, (f"Times can still change until {fmt_day_pt(final_schedule_at(reg['starts_at']))}, when we email your "
                                    "final schedule; your page always shows the current one." if not quiet_final_passed(reg["starts_at"])
-                                   else "This is your final time. If it changes, we email you straight away.")],
+                                   else "This is your final time. If it changes, we email you.")],
                            ("Your CLUB66 page", f"{base_url}/login"), rid)
             elif action in ("waitlist", "decline", "registered"):
                 status = {"waitlist": "waitlist", "decline": "declined", "registered": "registered"}[action]

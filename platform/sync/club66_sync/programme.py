@@ -641,7 +641,7 @@ def add_programme_routes(app, h) -> None:
         change; a final update x days before the show")."""
         r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title, e.starts_at AS event_starts_at FROM programme_slot s "
                       "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = s.event_id "
-                      "WHERE s.id = %s", (slot_id,)).fetchone()
+                      "WHERE s.id = %s AND r.status = 'confirmed'", (slot_id,)).fetchone()   # never imply a booking (round 18)
         if not r or (expected_revision is not None and r["revision"] != expected_revision):
             return False
         if datetime.now(timezone.utc) < h.final_schedule_at(r["event_starts_at"]):
@@ -693,7 +693,7 @@ def add_programme_routes(app, h) -> None:
                         lines.append(("Your video" if vj else "Your recording") + " has not arrived yet"
                                      + (f": it is due {ev['recordings_due'].astimezone(PT).strftime('%A %-d %B')} (end of day Pacific)."
                                         if ev.get("recordings_due") else "."))
-                    lines.append("Your page shows it in your own time zone. If anything changes from now on, we email you straight away.")
+                    lines.append("Your page shows it in your own time zone. If anything changes from now on, we email you.")
                     if h.notify(c, f"final-schedule:{r['id']}", "final_schedule", r["email"],
                                 f"Final schedule: {ev['title']}, {say(*times[0]).split(' to ')[0]} Pacific", f"Your final {what} time",
                                 lines, ("Your CLUB66 page", f"{h.base_url}/login"), r["id"]):

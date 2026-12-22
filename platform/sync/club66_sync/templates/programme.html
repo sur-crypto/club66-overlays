@@ -66,8 +66,8 @@
   <label>Title (optional)<input type="text" name="title" maxlength="120" value="{{ s.title or '' if s else '' }}"></label>
   <label>Why (for the history)<input type="text" name="why" maxlength="200"></label>
   <div class="row"><button class="btn sm" name="action" value="save" type="submit">{{ 'Save changes' if s else 'Add slot' }}</button>
-    {% if s %}<button class="btn sm danger" name="action" value="cancel" type="submit" onclick="return confirm('Cancel this slot? The contributor is told.')">Cancel slot</button>{% endif %}</div>
-  <p class="small">Changing this {{ 'music' if lane == 'music' else 'visual' }} slot never changes the other lane.</p>
+    {% if s %}<button class="btn sm danger" name="action" value="cancel" type="submit" onclick="return confirm('Cancel this slot?')">Cancel slot</button>{% endif %}</div>
+  <p class="small">Changing this {{ 'music' if lane == 'music' else 'visual' }} slot never changes the other lane. {% include "_email_rule.html" %}</p>
 </form>
 {% endmacro %}
 <span class="label">CLUB66 staff</span>

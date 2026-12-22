@@ -1087,6 +1087,7 @@ def test_two_independent_lanes(lenv):
     # VJ-03: change the visual lane; music revisions stay as they were.
     vslot = rows(pg, "SELECT id FROM programme_slot WHERE lane = 'visual'")[0]["id"]
     before = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
+    rows(pg, "UPDATE event_registration SET status = 'confirmed', slot_starts_at = %s WHERE id = %s RETURNING 1", sd("2026-12-19T03:00:00+00:00"), vj)
     slot(s, ev, "visual", D + "19:00", D + "20:30", "visual:collection:calm", reg=vj, slot_id=str(vslot), expected_revision="1")
     after = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
     assert before == after
@@ -2471,7 +2472,7 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     assert r.status_code == 200 and "Save running order" in r.text, r.text
     assert "file:honey-dijon" in r.text and "live/artist-a" in r.text and "Cancelled" in r.text
     assert "7 PM – 7:45 PM" in r.text and "8 PM – 9 PM" in r.text                   # back to back with a 15 min gap
-    assert 'name="notify" value="1">' in r.text                                     # notify box present, unticked
+    assert 'name="notify" value="1" checked>' in r.text                             # the schedule is final: ticked (round 18)
     expected = re.search(r'name="expected" value="([a-f0-9]{64})"', r.text).group(1)
     assert snap() == before                                                         # preview writes nothing
 
@@ -3558,7 +3559,7 @@ def test_round_11_rescore_states_said_as_they_are(lenv):
     assert re.search(r"Cues from \w{3} \d{1,2} \w{3}, \d", page)                                     # a day when not today
     # The artist is told by when to test (two days before the show, as staff track it).
     me = client.get("/me").text
-    assert re.search(r"run your connection test by \w+ \d{1,2} \w+, \d{1,2}(:\d\d)? [AP]M Pacific", me)   # as every date (round-17)
+    assert re.search(r"By \w+ \d{1,2} \w+, \d{1,2}(:\d\d)? [AP]M Pacific</span><span class=\"local deadline-local\"", me)   # own time first (round 18)
     # Files: received and not checked is amber and says so; a new version needed has its own mark.
     rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, "
              "technical_status, rights_status, rights_live, completed_at) VALUES (%s,'recording',1,'o/x','set.wav','audio/wav',100,"
@@ -3776,7 +3777,7 @@ def test_round_14_review_found_where_it_is_looked_for(lenv):
     assert "Nothing in this queue matches; 1 in <a" in narrowed
     rows(pg, "UPDATE event SET starts_at = starts_at + interval '7 days' WHERE slug='2026-12-18' RETURNING 1")
     arch = s.get("/staff/archive?event=2026-12-18").text
-    assert "2026-12-18 is the id of TWO YEARS" in arch and "it keeps the date the show was first made for" in arch
+    assert "<summary>For the archive cutter on the engine server</summary>" in arch and "c66 archive-cut 2026-12-18" in arch   # folded (round 18)
     g = s.get("/staff/events/2026-12-18/graphics").text
     assert '<p class="pv-reads"><span class="label">The card reads</span>' in g and "getElementById('pv-rs')" in g
     s.post("/staff/graphics", data={"csrf": csrf(s, "/staff/events/2026-12-18/graphics"), "event": "2026-12-18", "name": "TWO YEARS",
@@ -3937,7 +3938,7 @@ def test_round_17_review_what_airs_and_what_waits_said_true(lenv):
     assert 'class="em-link"' in s.get("/staff/resources").text
     live = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="aisha@example.com")   # a live set, no answer yet
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", live)
-    assert "Not answered: no" in s.get("/staff/archive?event=2026-12-18").text                # not their answer: none given
+    assert "No answer</span>" in s.get("/staff/archive?event=2026-12-18").text                # not their answer: none given
     assert '<details class="small next-show"><summary>Make the next show</summary>' in det
 
 
@@ -3964,7 +3965,7 @@ def test_one_final_schedule_email_not_one_per_change(lenv):
     me = TestClient(client.app)
     me.post("/login", data={"csrf": csrf(me, "/login"), "email": "kerri@example.com"})
     follow_signin(me, link(mails(outbox, "kerri@example.com", "sign-in link")[-1], "session"))
-    assert "Times can still change until" in me.get("/me").text
+    assert "Can still change until" in me.get("/me").text
     assert client.app.state.send_final_schedules() == 0                           # not yet
     # The final point: one email with the current time, once.
     rows(pg, "UPDATE notification SET created_at = created_at - interval '2 days' RETURNING 1")   # all sent before it
@@ -3972,7 +3973,7 @@ def test_one_final_schedule_email_not_one_per_change(lenv):
     assert client.app.state.send_final_schedules() == 1 and client.app.state.send_final_schedules() == 0
     fin, = mails(outbox, "kerri@example.com", "Final schedule")
     assert (show + timedelta(hours=2)).strftime("%-I %p") in fin["text"] and "connection test is still to do" in fin["text"]
-    assert "This is your final time" in me.get("/me").text
+    assert "Your final time: if it changes, we email you." in me.get("/me").text
     # After it, a move is emailed at once (ticked by default), and a late booking is not sent a second, final email.
     assert "Email Kerri Chandler the new time</label>" in s.get(f"/staff?event=2026-12-18&sel={rid}").text
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(3), "email_choice": "1", "email": "1"})
@@ -3991,3 +3992,37 @@ def test_one_final_schedule_email_not_one_per_change(lenv):
     assert "a new link is on its way" in r.text and len(mails(outbox, "new@example.com", "Confirm")) == 2
     r = a.post(act, data={"csrf": tok2, "email": "nobody@example.com"})
     assert "a new link is on its way" in r.text and not mails(outbox, "nobody@example.com")
+
+
+def test_round_18_review_one_email_rule_said_and_kept(lenv):
+    """Round-18 review: after the final date the defaults differed by page; a slot change could email an artist who was
+    only signed up; Signups' copy said the opposite of the defaults; Signups showed problems in red."""
+    client, outbox, pg = lenv
+    show = (datetime.now(PT_ZONE) + timedelta(days=10)).replace(hour=19, minute=0, second=0, microsecond=0)
+    rows(pg, "UPDATE event SET starts_at = %s RETURNING 1", show)
+    at = lambda h: (show + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
+    s = staff_of(client, outbox)
+    ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
+    signed = verified(client, outbox, fmt="live_audio_set", email="signed@example.com")      # signed up, not confirmed
+    # Before the final date: every form says changes are not emailed until then.
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert "Artists are not emailed changes until" in prog and "The contributor is told" not in prog
+    page = s.get(f"/staff?event=2026-12-18&sel={signed}&view=all").text
+    assert ".notice.bad { border-color:var(--red); }" not in page and ".rv-rejected { color:var(--amber); }" in page
+    # After it: a slot of an artist who is only signed up is never emailed, moved or cancelled.
+    client.app.state.final_schedule_days = 11
+    assert slot(s, ev, "music", at(0), at(1), "live/artist-a", reg=signed).status_code == 303
+    sid = str(rows(pg, "SELECT id FROM programme_slot WHERE registration_id = %s", signed)[0]["id"])
+    slot(s, ev, "music", at(1), at(2), "live/artist-a", reg=signed, slot_id=sid, expected_revision="1")
+    slot(s, ev, "music", at(1), at(2), "live/artist-a", reg=signed, slot_id=sid, action="cancel", expected_revision="2")
+    assert not mails(outbox, "signed@example.com", "Your set")
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert "The schedule is final: a confirmed artist whose time changes or is cancelled is emailed straight away." in prog
+    # A confirmed artist after it: Signups says moving emails, with the box ticked.
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", show, signed)
+    page = s.get(f"/staff?event=2026-12-18&sel={signed}").text
+    assert "The schedule is final: moving emails the new time unless you untick it." in page
+    assert 'name="email" value="1" checked> Email' in page
+    # An unknown confirmation link is not called expired; recovery pages use the main button.
+    r = client.get("/verify/not-a-real-token")
+    assert "Link not valid" in r.text and "valid or has expired" in r.text and 'class="btn primary" href="/join"' in r.text

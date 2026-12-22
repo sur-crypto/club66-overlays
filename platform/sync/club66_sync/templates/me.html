@@ -24,7 +24,7 @@
   .me-check { list-style:none; margin:16px 0 0; padding:0; border-top:1px solid var(--line-color); font-size:14px; }
   .me-check li { border-bottom:1px solid var(--line-color); }
   .me-check li a { display:grid; grid-template-columns:18px minmax(0, 9em) minmax(0, 1fr) auto; gap:10px; align-items:baseline; min-height:44px; padding:10px 0; text-decoration:none; color:inherit; }
-  .me-check li a::after { content:"\203A"; color:var(--text-dim); font-size:18px; line-height:1; }   /* each row opens its page (round-11 re-score: no visible cue) */
+  .me-check li a::after { content:"\203A" / ""; color:var(--text-dim); font-size:18px; line-height:1; }   /* each row opens its page (round-11 re-score: no visible cue) */
   .me-check li a:hover .it { text-decoration:underline; }
   .me-check .mk { color:var(--text-date); } .me-check .done .mk { color:var(--green); }
   .me-check .it { color:var(--text-dim); } .me-check .st { color:var(--text-main); } .me-check .done .st { color:var(--text-dim); }
@@ -64,14 +64,15 @@
   {% else %}
   <p class="me-when lead-local"><span class="pt">Show: {{ r.starts_at | pt }}</span><span class="local" data-utc="{{ r.starts_at | iso }}"></span></p>
   {% endif %}
-  {% if r.status == 'confirmed' and (sl or r.slot_starts_at) and not show_over(r.starts_at) %}
-  {# One email with the final time, not one per change (Director, 22 Dec): said here, so a change is not a surprise. #}
-  <p class="small me-final">{% if schedule_final(r.starts_at) %}This is your final time. If it changes, we email you straight away.{% else %}Times can still change until {{ final_schedule_at(r.starts_at) | day_pt }}, when we email your final schedule. This page always shows the current one.{% endif %}</p>
+  {% if r.status == 'confirmed' and (sl or r.slot_starts_at) and not show_over(r.starts_at) and not (lv and lv.on_air) %}
+  {# One email with the final time, not one per change (Director, 22 Dec): said here, short, and not while on air (round 18). #}
+  <p class="small me-final">{% if schedule_final(r.starts_at) %}Your final time: if it changes, we email you.{% else %}Can still change until {{ final_schedule_at(r.starts_at) | day_pt }}, when we email your final schedule.{% endif %}</p>
   {% endif %}
 
   <div class="me-next">
     <span class="label">Next</span>
-    <p>{{ n.text }}{% if n.at %}<span class="local deadline-local" data-utc="{{ n.at | iso }}" data-label="Connection test by"></span>{% endif %}</p>
+    <p>{{ n.text }}</p>
+    {% if n.at %}<p class="lead-local me-by"><span class="pt">{{ n.at_pt }}</span><span class="local deadline-local" data-utc="{{ n.at | iso }}" data-label="Connection test by"></span></p>{% endif %}
     {% if n.href %}<a class="btn primary" href="{{ n.href }}">{{ n.label }}</a>{% endif %}
   </div>
   {% if checks[r.id] %}

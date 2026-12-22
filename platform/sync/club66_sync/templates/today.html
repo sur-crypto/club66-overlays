@@ -26,7 +26,8 @@
   .state .late { color:var(--amber); } .state .ok { color:var(--green); } .state a.ok { color:var(--ink-2); }
   .state > a, .state > span > a { display:inline-block; min-height:24px; padding:2px 0; }   /* 24 px targets (WCAG 2.5.8) */
   .clear { color:var(--ink-3); margin-top:12px; }
-  @media (min-width:1100px) { .ms { grid-template-columns:repeat(var(--cols, 6), minmax(0, 1fr)); } }   /* two even rows, no orphan */
+  @media (min-width:1100px) { .ms { grid-template-columns:repeat(var(--cols, 6), minmax(0, 1fr)); }   /* two even rows, no orphan */
+    .ms.odd > li:last-child { grid-column:span 2; } }   /* an odd count: the last one fills the row (round 18) */
   /* Phones: the timeline as one line per milestone (Director's phone round, 20 Dec: Today was 2,000 px). */
   @media (max-width:640px) {
     .ms { grid-template-columns:1fr; }
@@ -51,7 +52,9 @@
   .onair-now { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:14px 0 0; padding:10px 12px; border:1px solid var(--red); color:var(--ink-2); }
   .onair-now b { font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink); } .onair-now.off { border-color:var(--amber); }
   .onair-now .dot { width:10px; height:10px; border-radius:50%; background:var(--red); } .onair-now a { display:inline-block; min-height:24px; }
-  .engine { margin-top:14px; } .engine.ok::before { content:'● '; color:var(--green); } .engine.off::before { content:'○ '; color:var(--ink-3); }
+  /* The mark is the output's state, in its own colour (round-18 review: a green dot beside "on air"). */
+  .engine { margin-top:14px; } .engine.ok::before { content:'● ' / ''; color:var(--red); } .engine.warn::before { content:'■ ' / ''; color:var(--amber); }
+  .engine.off::before { content:'○ ' / ''; color:var(--ink-3); }
 </style>
 {% endblock %}
 {% block body %}
@@ -108,7 +111,7 @@
   {% endif %}
   {% if clear %}<p class="small clear">{{ 'Nothing waiting' if not hot else 'Nothing else waiting' }}: {{ clear | map(attribute=3) | join(', ') }}.</p>{% endif %}
 
-  <p class="small engine {{ 'ok' if q.engine else 'off' }}">{{ ('Engine reporting · output ' ~ q.output ~ '.') if q.engine else 'Engine not reporting (normal when it is switched off between shows).' }}
+  <p class="small engine {{ ('ok' if q.output == 'on air' else 'warn') if q.engine else 'off' }}">{{ ('Engine reporting · output ' ~ q.output ~ '.') if q.engine else 'Engine not reporting (normal when it is switched off between shows).' }}
     <a href="/staff/emergency">Emergency page</a></p>
 </section>
 
@@ -131,7 +134,7 @@
 <section class="show" aria-labelledby="tl-h">
   {% set ndone = milestones | selectattr('status', 'equalto', 'done') | list | length %}
   <h2 id="tl-h">Show timeline{% if ndone %} <span class="small tl-done">· {{ ndone }} done</span>{% endif %}</h2>
-  <ol class="ms" aria-label="Milestones" style="--cols:{{ ((milestones | length) / 2) | round(0, 'ceil') | int }}">
+  <ol class="ms{{ ' odd' if milestones | length is odd }}" aria-label="Milestones" style="--cols:{{ ((milestones | length) / 2) | round(0, 'ceil') | int }}">
     {% for m in milestones %}
     {% set late = m.status != 'done' and m.due_at < now %}
     <li class="m-{{ m.status }}{{ ' late' if late }}">

@@ -52,6 +52,16 @@ document.addEventListener('DOMContentLoaded', function () {
       sum.hidden = false; mark(form);
       sum.scrollIntoView({ block: 'start' }); sum.focus({ preventScroll: true });
     });
+    // A problem's link in the summary goes to the field itself, focused, not to its message (round-18 review).
+    if (sum) sum.addEventListener('click', function (ev) {
+      var a = ev.target.closest('a[href^="#err-"]'); if (!a) return;
+      var key = a.getAttribute('href').slice(5),
+          field = form.querySelector('[data-err="' + key + '"]') || form.querySelector('[name="' + key + '"]:not([type=hidden])');
+      if (!field) return;
+      ev.preventDefault();
+      var box = field.closest('.field') || field;
+      box.scrollIntoView({ block: 'center' }); field.focus({ preventScroll: true });
+    });
     form.addEventListener('input', function (ev) {          // a fixed answer clears its own message
       var key = ev.target.getAttribute('data-err') || ev.target.name, e = document.getElementById('err-' + key);
       if (e && (ev.target.value || ev.target.checked)) { e.remove(); ev.target.removeAttribute('aria-invalid');

@@ -27,7 +27,7 @@ PAGES = [
     ("/staff/events", "Event Studio", {"director", "programming"}),
     ("/staff/show", "Show night", {"director", "programming", "broadcast"}),
     ("/staff/tasks", "Tracker", set(ROLE_NAMES)),
-    ("/staff/visuals", "Visuals", {"visuals", "director"}),
+    ("/staff/visuals", "Visuals review", {"visuals", "director"}),   # not the Programme lane (round 18)
     ("/staff/partners", "Partners", {"partnerships", "director"}),
     ("/staff/publishing", "Publishing", {"programming", "director"}),
     ("/staff/archive", "Archive", {"programming", "director"}),
