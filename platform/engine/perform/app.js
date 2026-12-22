@@ -185,16 +185,16 @@ function initGL(){
     for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
     for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
   }
-  const scan=receiver(), field=document.createElement('canvas');
+  const bent=receiverThread(), field=document.createElement('canvas');
   field.width=512;field.height=288;
   const pixels=field.getContext('2d',{alpha:false,willReadFrequently:true});
   g.uniform1i(u.decoded,2);
   g.activeTexture(g.TEXTURE0+2);
   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,512,288,0,g.RGBA,g.UNSIGNED_BYTE,null);
   // The composite signal chain: the source at 752 x 240 in, the decoded television picture out on texture 3.
-  const chain=signalThread(),raster=document.createElement('canvas'),tube=document.createElement('canvas');
-  raster.width=752;raster.height=240;tube.width=chain.width;tube.height=chain.height;
-  const rasterPixels=raster.getContext('2d',{alpha:false,willReadFrequently:true}),tubePixels=tube.getContext('2d',{alpha:false});
+  const chain=signalThread(),raster=document.createElement('canvas');
+  raster.width=752;raster.height=240;
+  const rasterPixels=raster.getContext('2d',{alpha:false,willReadFrequently:true});
   g.uniform1i(u.composite,3);
   g.activeTexture(g.TEXTURE0+3);
   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,chain.width,chain.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
@@ -226,27 +226,31 @@ function initGL(){
     const sv=routed(v);
     const live=!clean&&(momentary||clock<signalUntil||
       ['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend'].some(k=>sv[k]>0));
-    let screen=null;
+    let screen=null,fresh=false;
     if(live){
       if(!chain.busy){
         rasterPixels.drawImage(base,0,0,752,240);
         chain.submit(rasterPixels.getImageData(0,0,752,240).data,sv,fxTime,{...fault,rf,gap:retune});retune=0;
       }
-      const field=chain.take();screen=field.screen;
-      if(field.fresh){
+      const decoded=chain.take();screen=decoded.screen;fresh=decoded.fresh;
+      if(fresh){
         g.activeTexture(g.TEXTURE0+3);
         g.texSubImage2D(g.TEXTURE_2D,0,0,0,chain.width,chain.height,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(screen.buffer));
-        tubePixels.putImageData(new ImageData(screen,chain.width,chain.height),0,0);
       }
     }else chain.reset();
     // Until the first field of a run is back, looks see the source.
     g.uniform1f(u.signal,screen?1:0);
+    // BENT TV's circuit is fed the decoded picture while the chain runs, otherwise the source.
     if(v.name==='RECEIVER'&&!clean){
-      if(screen)pixels.drawImage(tube,0,0,512,288);
-      else pixels.drawImage(base,0,0,512,288);
-      const data=scan(pixels.getImageData(0,0,512,288).data,v,fxTime);
-      g.activeTexture(g.TEXTURE0+2);
-      g.texSubImage2D(g.TEXTURE_2D,0,0,0,512,288,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(data.buffer));
+      if(!bent.busy){
+        if(screen){if(fresh)bent.submit(screen.slice(),chain.width,chain.height,v,fxTime)}
+        else{pixels.drawImage(base,0,0,512,288);bent.submit(pixels.getImageData(0,0,512,288).data,512,288,v,fxTime)}
+      }
+      const out=bent.take();
+      if(out.fresh){
+        g.activeTexture(g.TEXTURE0+2);
+        g.texSubImage2D(g.TEXTURE_2D,0,0,0,512,288,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(out.picture.buffer));
+      }
     }
     g.uniform1f(u.clock,fxTime);
     g.uniform1f(u.frameStep,step);

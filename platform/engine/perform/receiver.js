@@ -6,6 +6,10 @@ function receiver(w=512,h=288){
   const output=new Uint8ClampedArray(w*h*4);
   const cs=[1,0,-1,0],sn=[0,1,0,-1],tau=2*Math.PI;
   const soft=x=>x/sqrt(1+x*x);
+  // Interpolated sine table for the per-pixel oscillators: within 4e-7 of Math.sin, and several times faster.
+  const N=4096,S=new Float32Array(N+2),toTable=N/tau;
+  for(let k=0;k<=N+1;k++)S[k]=sin(k/toTable);
+  const fsin=a=>{let u=a*toTable;u-=floor(u/N)*N;const i=u|0;return S[i]+(u-i)*(S[i+1]-S[i])};
   return function scan(input,v,t){
     const gain=1+v.drive*.068, amt=v.amount*.01, feedback=v.loopGain*.002;
     const delay=1+round(v.loopDelay*.11),limit=.13+.008*v.clipLevel;
@@ -56,8 +60,8 @@ function receiver(w=512,h=288){
         const l=.42*lum[k]+.58*original;
         track+=.22*(l-track);
         const p=row+4*x;
-        const a=x*bands+phase+react*track+2.4*(l-track)+1.04*sin(.038*x+4*track+t)+.59*sin(.18*x*track+2*t);
-        const osc=sin(a),quad=cos(a);
+        const a=x*bands+phase+react*track+2.4*(l-track)+1.04*fsin(.038*x+4*track+t)+.59*fsin(.18*x*track+2*t);
+        const osc=fsin(a),quad=fsin(a+tau/4);
         const key=soft((track+.45*(l-track)+.145*bottom+.085*osc-.478)*11);
         const red=.378+(.345-.248*key)*soft(1.6*(quad+.23*osc+.84*(rgb[3*k]-l)))+.14*(l-track);
         const green=.5+.52*key;
@@ -75,4 +79,47 @@ function receiver(w=512,h=288){
     return output;
   };
 }
-if(typeof module==='object')module.exports={receiver};
+// Bilinear scale of an RGBA picture to W x H (the decoded 736 x 240 field to BENT TV's 512 x 288).
+function fitTo(src,sw,sh,dst,W,H){
+  if(sw===W&&sh===H){dst.set(src);return dst}
+  for(let y=0;y<H;y++){
+    const fy=Math.max(0,(y+.5)*sh/H-.5),y0=fy|0,y1=Math.min(sh-1,y0+1),wy=fy-y0;
+    for(let x=0;x<W;x++){
+      const fx=Math.max(0,(x+.5)*sw/W-.5),x0=fx|0,x1=Math.min(sw-1,x0+1),wx=fx-x0;
+      const a=4*(y0*sw+x0),b=4*(y0*sw+x1),c=4*(y1*sw+x0),d=4*(y1*sw+x1),o=4*(y*W+x);
+      for(let k=0;k<3;k++){
+        const top=src[a+k]+wx*(src[b+k]-src[a+k]),bottom=src[c+k]+wx*(src[d+k]-src[c+k]);
+        dst[o+k]=top+wy*(bottom-top);
+      }
+      dst[o+3]=255;
+    }
+  }
+  return dst;
+}
+// BENT TV's circuit on its own thread, so the instrument keeps its frame rate. One picture in flight; the result
+// is a frame behind its input. Where a worker cannot start, it runs in line.
+const receiverKeys=['amount','bands','chroma','clipLevel','drive','freq','loopDelay','loopGain','react','resonance','waves'];
+function receiverThread(){
+  let worker=null,scan=null,last=null,fresh=false,busy=false;
+  const fitted=new Uint8ClampedArray(512*288*4);
+  const local=()=>{worker=null;busy=false;scan=scan||receiver()};
+  try{
+    const source=`const receiver=${receiver};const fitTo=${fitTo};const scan=receiver(),fitted=new Uint8ClampedArray(512*288*4);
+onmessage=e=>{const m=e.data;const out=scan(fitTo(new Uint8ClampedArray(m.rgba),m.w,m.h,fitted,512,288),m.v,m.t).slice();
+  postMessage(out,[out.buffer])}`;
+    worker=new Worker(URL.createObjectURL(new Blob([source],{type:'text/javascript'})));
+    worker.onmessage=e=>{busy=false;last=e.data;fresh=true};
+    worker.onerror=e=>{e.preventDefault?.();local()};
+  }catch{local()}
+  return {
+    get busy(){return busy},
+    // rgba is handed over (its buffer moves to the worker): pass a copy of anything still needed.
+    submit(rgba,w,h,v,t){
+      const p={};for(const k of receiverKeys)p[k]=v[k];
+      if(worker){busy=true;worker.postMessage({rgba:rgba.buffer,w,h,v:p,t},[rgba.buffer])}
+      else{last=scan(fitTo(rgba,w,h,fitted,512,288),p,t);fresh=true}
+    },
+    take(){const n=fresh;fresh=false;return {picture:last,fresh:n}},
+  };
+}
+if(typeof module==='object')module.exports={receiver,receiverThread,fitTo};
