@@ -52,7 +52,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql", "028_soundcheck_by.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -3822,3 +3822,32 @@ def test_round_15_review_live_state_kept_true_everywhere(lenv):
              "('2026-11-20','NOVEMBER',now() - interval '30 days','2026-11-20',now() - interval '40 days',false) RETURNING 1")
     closed = client.get("/join/2026-11-20").text                                   # a past show: no invitation to take part
     assert "An online CLUB66 transmission" in closed and "We'd love you to take part" not in closed and "We&#39;d love you" not in closed
+
+
+def test_round_16_review_by_hand_said_as_by_hand(lenv):
+    """Round-16 review: a soundcheck passed by hand read exactly as one the engine measured and recorded no one; the
+    Programme slot form nested two labels; the Files tab counted each file twice; a disabled tile looked selectable; the
+    artist's next step gave a date without a time or zone."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '5 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    me = client.get("/me").text
+    assert "Pacific:" in me.split('class="me-next"')[1].split("</div>")[0] or " Pacific" in me.split('class="me-next"')[1].split("</div>")[0]
+    assert 'class="local deadline-local" data-utc="' in me.split('class="me-next"')[1].split("</div>")[0]
+    s = staff_of(client, outbox)
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": csrf(s, "/staff"), "action": "soundcheck:passed"})
+    reg = rows(pg, "SELECT soundcheck, soundcheck_by FROM event_registration WHERE id=%s", rid)[0]
+    assert reg["soundcheck"] == "passed" and reg["soundcheck_by"] == STAFF.lower()
+    assert rows(pg, "SELECT 1 FROM staff_activity WHERE subject=%s AND what LIKE 'passed their soundcheck by hand%%'", f"registration:{rid}")
+    green = client.get(f"/me/registrations/{rid}/live").text
+    assert "Marked done by the show team" in green and "You're set for the night" not in green
+    assert client.get(f"/me/registrations/{rid}/live/status").json()["by_hand"] is True
+    assert "marked done by the show team" in client.get("/me").text
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": csrf(s, "/staff"), "action": "soundcheck:reset"})
+    assert rows(pg, "SELECT soundcheck_by FROM event_registration WHERE id=%s", rid)[0]["soundcheck_by"] is None
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert "<label>Contributor\n    <select name=\"registration_id\">" in prog and "<label>Contributor\n    {% if" not in prog
+    assert "querySelectorAll('.sub').length" in prog
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]["id"]
+    vj = client.get(f"/join/2026-12-18?as=vj&n={rid}").text                         # not a nomination: a plain VJ form
+    assert ".tile:has(> input:disabled) { opacity:.45;" in vj

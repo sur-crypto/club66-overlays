@@ -251,9 +251,15 @@ def next_step(r, sb: dict, ls: dict | None = None) -> dict:
             # By when (round-11 re-score: staff track the date, artists were never told it): two days before the
             # show, as the staff milestone "Connection tests, soundchecks and picture checks".
             by = r["starts_at"] - timedelta(days=2) if r.get("starts_at") else None
-            when = (f"by {by.astimezone(PT).strftime('%a %-d %b')}" if by > now else "as soon as you can, before your set") if by else "before the show"
+            # With its time and zone, and the artist's own time beside it (round-16 review: a bare "by Thu 24 Dec").
+            when = (f"by {by.astimezone(PT).strftime('%a %-d %b, %-I:%M %p').replace(':00 ', ' ')} Pacific" if by > now
+                    else "as soon as you can, before your set") if by else "before the show"
             return {"text": f"Set up OBS and run your connection test {when}: it takes a few minutes, and your "
                             + ("picture check" if vj else "soundcheck") + " passes by itself.",
+                    "href": f"{own}/live", "label": "Open the green room", "at": by if by and by > now else None}
+        if r.get("soundcheck_by"):
+            return {"text": "The show team marked your " + ("picture check" if vj else "soundcheck") + " as done. A test from your own "
+                            "setup is still the surest check: you can run one in the green room any time.",
                     "href": f"{own}/live", "label": "Open the green room"}
         return {"text": ("Picture check" if vj else "Soundcheck") + " passed. On the night, connect from the green room when it opens.",
                 "href": f"{own}/live", "label": "Open the green room"}
@@ -286,7 +292,7 @@ def checklist(r, sb: dict, now: datetime) -> list[tuple]:
         if not r.get("ingest_input"):
             out.append(("todo", "Connection", "we'll set it up before the show", "live"))
         elif r.get("soundcheck") == "passed":
-            out.append(("done", chk, "passed", "live"))
+            out.append(("done", chk, "marked done by the show team" if r.get("soundcheck_by") else "passed", "live"))
         elif r.get("test_until") and r["test_until"] > now:
             out.append(("todo", chk, f"test open until {r['test_until'].astimezone(PT).strftime('%-I:%M %p')} Pacific: stream to pass", "live"))
         else:

@@ -51,12 +51,13 @@
       {% if cur and cur not in sources and not cur.startswith('visual:') %}<option value="{{ cur }}" selected>{{ cur }}</option>{% endif %}
       {% if not sources %}<option value="{{ cur or ('live/artist-a' if lane == 'music' else 'visual:auto') }}">{{ cur or 'engine not reporting: ' ~ ('live/artist-a' if lane == 'music' else 'visual:auto') }}</option>{% endif %}
     </select></label>
-  <label>Contributor
-    {% if lane == 'music' %}<label>Contribution
+  {# One label, one control (round-16 review: Contribution sat inside Contributor's label, so the artist picker had no name). #}
+  {% if lane == 'music' %}<label>Contribution
     <select name="contribution">{% set cf = (s.contribution if s else '') or '' %}
       <option value="">From the source (live input = live; file = recorded)</option>
       {% for k, v in contributions.items() %}<option value="{{ k }}" {{ 'selected' if cf == k }}>{{ v }}</option>{% endfor %}
     </select></label>{% endif %}
+  <label>Contributor
     <select name="registration_id"><option value="">— (CLUB66)</option>
       {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if s and s.registration_id == p.id }}>{{ p.stage_name }}</option>{% endfor %}
     </select></label>
@@ -88,7 +89,7 @@
     <span class="lane-name">{{ name }}</span>
     {% for s in slots if s.lane == lane %}
       {% set on = timeline and timeline[lane] and timeline[lane].current and timeline[lane].current.id == s.id | string %}
-      <a href="#slot-{{ s.id }}" class="blk{{ ' on' if on }}" title="{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }} · {{ s.title or s.stage_name or '' }}" style="left:{{ (s.starts_at.timestamp() - t0) / w * 100 }}%;width:{{ (s.ends_at.timestamp() - s.starts_at.timestamp()) / w * 100 }}%"
+      <a href="#slot-{{ s.id }}" class="blk{{ ' on' if on }}" style="left:{{ (s.starts_at.timestamp() - t0) / w * 100 }}%;width:{{ (s.ends_at.timestamp() - s.starts_at.timestamp()) / w * 100 }}%"
          title="{{ s.title or s.stage_name or (s.source | source_label) }} · {{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}">
         <b>{{ s.title or s.stage_name or (s.source | source_label) }}</b><span>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}{{ ' · ON AIR' if on }}{% if s.registration_id and s.registration_status != 'confirmed' %}<em class="gone"> · {{ s.registration_status | replace('_', ' ') }}</em>{% endif %}</span></a>
     {% endfor %}

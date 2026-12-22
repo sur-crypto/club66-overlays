@@ -67,7 +67,7 @@
 
   <div class="me-next">
     <span class="label">Next</span>
-    <p>{{ n.text }}</p>
+    <p>{{ n.text }}{% if n.at %}<span class="local deadline-local" data-utc="{{ n.at | iso }}" data-label="By"></span>{% endif %}</p>
     {% if n.href %}<a class="btn primary" href="{{ n.href }}">{{ n.label }}</a>{% endif %}
   </div>
   {% if checks[r.id] %}

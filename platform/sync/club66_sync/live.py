@@ -170,7 +170,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             seen.add(rid)
             since = state["good_since"].setdefault(rid, now)
             if now - since >= SOUNDCHECK_HOLD_S:
-                c.execute("UPDATE event_registration SET soundcheck = 'passed' WHERE id = %s AND soundcheck <> 'passed'", (reg["id"],))
+                c.execute("UPDATE event_registration SET soundcheck = 'passed', soundcheck_by = NULL WHERE id = %s AND soundcheck <> 'passed'", (reg["id"],))
                 what = "soundcheck passed by the system: " + ", ".join(
                     x for x in (("picture " + f"{ls['video']['width']}×{ls['video']['height']}") if ls.get("video") else "",
                                 (f"sound peaking {lv:.0f} dB") if lv is not None and reg["format"] in NEEDS_SOUND else "") if x)
@@ -246,7 +246,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         active = [w for w in wins if w[0] <= now < w[1]]
         t = fresh_telemetry()
         since = state["good_since"].get(str(reg["id"]))
-        out = {"engine": bool(t), "window": active[0][2] if active else None, "soundcheck": reg.get("soundcheck"),
+        out = {"engine": bool(t), "window": active[0][2] if active else None, "soundcheck": reg.get("soundcheck"), "by_hand": bool(reg.get("soundcheck_by")),
                "checking_s": int(time.time() - since) if since else 0, "hold_s": SOUNDCHECK_HOLD_S,
                "opens_at": min((w[0] for w in wins if w[0] > now), default=None),
                "cue": None, "on_air": False, "receiving": False}
@@ -477,8 +477,12 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             elif kind == "test_end":
                 c.execute("UPDATE event_registration SET test_until = NULL WHERE id = %s", (rid,))
             elif kind == "soundcheck":
-                c.execute("UPDATE event_registration SET soundcheck = %s WHERE id = %s",
-                          ("passed" if arg == "passed" else "not_started", rid))
+                # By hand it says so, and who (round-16 review: it read exactly as a pass the engine measured, and
+                # recorded no one). The engine's own pass clears the name.
+                c.execute("UPDATE event_registration SET soundcheck = %s, soundcheck_by = %s WHERE id = %s",
+                          ("passed" if arg == "passed" else "not_started", v["email"] if arg == "passed" else None, rid))
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)", (v["email"], f"registration:{rid}",
+                          "passed their soundcheck by hand, without a signal measured" if arg == "passed" else "reset their soundcheck"))
             elif kind == "newcode":
                 c.execute("UPDATE event_registration SET ingest_generation = ingest_generation + 1 WHERE id = %s", (rid,))
             elif kind == "cue" and arg in CUES:
@@ -647,6 +651,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
 
     def show_state_of(r) -> dict:
         ls = r["ls"] or {}
+        # A symbol beside the words, so states differ by shape as well as colour (brief; round-16 review): ● on air,
+        # ◉ receiving, ◐ connected without picture or sound, ○ not connected, ? unknown.
         if not ls.get("engine"):
             text, cls = "Engine not reporting", ""
         elif ls.get("on_air"):
@@ -667,7 +673,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             cue = {"name": reg["cue"], "acked": bool(reg["cue_ack_at"]), "needs_ack": CUES.get(reg["cue"], ("", False))[1],
                    "auto": reg.get("cue_by") == "system",
                    "paused": reg["cue"] == "extend" and reg.get("cue_by") != "system"}
-        return {"text": text, "cls": cls, "cue": cue, "late": "late" in cls}
+        sym = "?" if text.startswith("Engine") else "●" if text.startswith("On air") else "◉" if text.endswith("receiving") \
+            else "◐" if text.startswith("Connected") else "○"
+        return {"text": text, "cls": cls, "cue": cue, "late": "late" in cls, "sym": sym}
 
     def show_is_on(rows, now) -> bool:
         """The show is on (amendment CLUB66-ENG-AMD-2026-01, A3): from an hour before its first set to half an hour

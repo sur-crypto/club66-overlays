@@ -30,7 +30,7 @@
   <div><span class="label">When</span><span class="v lead-local"><span class="pt">{{ ev.starts_at | pt }}</span><span class="local" data-utc="{{ ev.starts_at | iso }}"></span></span></div>
   <div><span class="label">Sign up by</span><span class="v lead-local"><span class="pt">{{ ev.reply_by | day_pt }}, end of day Pacific</span><span class="local deadline-local" data-utc="{{ ev.reply_by | iso }}"></span></span></div>
   {% if ev.recordings_due %}<div><span class="label">Files due</span><span class="v lead-local"><span class="pt">{{ ev.recordings_due | day_pt }}, end of day Pacific</span><span class="local deadline-local" data-utc="{{ ev.recordings_due | iso }}"></span></span></div>{% endif %}
-  <div><span class="label">Set length</span><span class="v">{{ ev.default_set_minutes }} minutes, longer if there's room</span></div>
+  {% if not (form and form.nominated) %}<div><span class="label">Set length</span><span class="v">{{ ev.default_set_minutes }} minutes, longer if there's room</span></div>{% endif %}{# an invited VJ's slot follows the musician's (round-16 review) #}
 </div>
 
 {% if not open %}
@@ -64,7 +64,7 @@
   <fieldset class="field">
     <legend class="l">You're signing up as</legend>
     <div class="tiles">
-      <label class="tile"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}{% if f.nominated %} disabled{% endif %}><span class="tt">DJ or musician</span></label>
+      <label class="tile"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}{% if f.nominated %} disabled{% endif %}><span class="tt">DJ or musician</span>{% if f.nominated %}<span class="ts">Not with this invitation</span>{% endif %}</label>
       <label class="tile"><input type="radio" name="role" value="visual" {% if role == 'visual' %}checked{% endif %}><span class="tt">Visual artist (VJ)</span></label>
     </div>
     {% if f.nominated %}<div class="hint">A musician on this show asked for you as their VJ. Sign up with the email address this invitation was sent to{% if f.invited %} ({{ f.invited }}){% endif %}, and we'll link you to their set.</div>{% endif %}
@@ -193,7 +193,7 @@
   {% set has_more = f.city or f.genres or f.social_link or f.availability or f.notes or errors.city or errors.genres or errors.social_link or errors.notes
                     or (p and (p.city or p.genres or p.social_link or p.availability or p.notes)) %}
   <details class="opt"{{ ' open' if has_more }}>
-    <summary>More about you <span class="small">(optional: city, style, link, availability, a note)</span></summary>
+    <summary>More about you <span class="small">(optional: city, style, <span data-role="music"{{ ' hidden' if role == 'visual' }}>link, </span>availability, a note)</span></summary>
   <div class="field">
     <label class="l" for="city">City <span class="small">(optional)</span></label>
     <input id="city" name="city" type="text" maxlength="80" autocomplete="address-level2"

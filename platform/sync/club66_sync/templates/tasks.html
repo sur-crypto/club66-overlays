@@ -28,6 +28,8 @@
   .tt tr.s-done .ttl { color:var(--ink-3); text-decoration:line-through; }
   .tt select, .tt input[type=date] { min-height:44px; font-size:14px; padding:8px 10px; width:auto; min-width:150px; }
   .tt .tsum { display:none; font-size:13px; color:var(--ink-2); margin:2px 0 0; }
+  .tt .tacts { display:flex; gap:16px; align-items:center; } .tt .take { margin:0; } .tt .take .linkbtn { min-height:24px; }
+  .tt tr.open .take { display:none; }   /* open, the owner field is right there */
   .tt .tedit { position:static; display:inline-flex; align-items:center; min-height:24px; min-width:24px; margin:2px 0 0; }   /* under the title (round-11 fourth review) */
   .tt .tna { font-size:13px; color:var(--ink-3); margin:2px 0 0; } .tt tr.open .tna { display:none; }
   .tt tr:not(.open) .edit { display:none; }
@@ -89,7 +91,11 @@
       {% set owner = (people | selectattr('email', 'equalto', t.owner_email) | map(attribute='name') | first) if t.owner_email else '' %}
       <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or 'No owner' }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · <span class="ts-st{{ ' warn' if late }}"{{ ' data-late=1' if late }}>{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span>{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
       {% if t.next_action %}<p class="tna">{{ t.next_action }}</p>{% endif %}
-      <button class="tedit linkbtn" type="button" aria-expanded="false" aria-label="Edit {{ t.title }}">Edit</button>
+      <div class="tacts"><button class="tedit linkbtn" type="button" aria-expanded="false" aria-label="Edit {{ t.title }}">Edit</button>
+      {# One press to own a task nobody owns (round-16 review: Today's "take one" led here, where owning it needed Edit). #}
+      {% if not t.owner_email and viewer %}<form method="post" action="/staff/tasks/{{ t.id }}" class="take"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="back" value="{{ request_path }}"><input type="hidden" name="owner" value="{{ viewer.email }}">
+        <button class="linkbtn" type="submit" aria-label="Take {{ t.title }}">Take it</button></form>{% endif %}</div>
       <details class="edit"><summary>{{ t.next_action or 'Add the next action' }}</summary>
         <form method="post" action="/staff/tasks/{{ t.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request_path }}">
