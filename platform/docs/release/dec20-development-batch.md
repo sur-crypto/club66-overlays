@@ -59,6 +59,7 @@ fix; all clean.
 | Round 12 review | 79 | 72 |
 | Round 13 review (after the round-12 structural items) | 79 | 70 |
 | Round 14 review (after the round-13 fixes) | 74.5 | 71 |
+| Round 15 review (after the round-14 fixes) | 79.5 | 71.5 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -691,3 +692,25 @@ phone header height.
 
 Full audit on e9a10ce, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift on portal pages 0.011; browser checks 45 of 45 and 3 of 3. Portal tests: 157 pass.
+
+### Round 15 review (new reviewer): artist 79.5, staff 71.5
+
+Six must-fix findings and three regressions, each checked in the code; all confirmed and fixed (5c8b3d2):
+
+| Finding | Now |
+|---|---|
+| The header's On air light was drawn once on Show night and the Emergency page (left out of the 15 s refresh because they refresh their own banner): after Stop it could say ON AIR all evening | Refreshed on every staff page, every 5 s on those two; an answer that does not come marks it "not updating"; Stopped and the safe slate show in it too, in amber with a square |
+| The Emergency page read a signed-out operator as "engine not reporting" and pointed to the terminal route | Says signed out, and to sign in again |
+| Show night's "Music next" skipped a set whose artist was on air days early (a test) | Only a set about to start (within 30 min) is left out |
+| An upload session that had run out was reused at every try | Started again for the same file, once; another refusal clears it; signed out keeps it for after sign-in |
+| The Graphics revision row broke on a phone (this round's Approve) | Stacked under the revision number |
+| Today put Stopped and the safe slate below the milestones, and with no show coming did not show them | First, as on air is |
+
+Polish: Stopped and Unknown carry a symbol in the On air element; uploads show a percentage; an invited VJ cannot pick
+"DJ or musician"; a past show's page no longer invites people to take part; "Recorded files due (Pacific, end of day)";
+the green room and the artist's page say the same about the recording; the Audience import list says what can be added.
+Not changed: the show pickers' Switch button (WCAG 3.2.2); "on air since" for off-slot; Today's milestone grid; the
+staff header's "Staff" link; the meter's red zone drawn only when reached.
+
+Full audit on 5c8b3d2, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 158 pass.

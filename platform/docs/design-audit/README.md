@@ -200,3 +200,10 @@ e9a10ce, published whole, live states as before. 80 captures; axe 0; targets und
 errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.011; browser checks 45 of 45 and
 3 of 3 after the captures. Text under 12 px only inside the Graphics preview, which draws the on-air card at the
 frame's scale; the line under it now gives the same words at 13 px.
+
+After the round-15 review's fixes (the header's On air light refreshed on every staff page and marked when it stops
+updating, Stopped and the safe slate in it too; Emergency says signed out; Show night's next set kept; an expired upload
+session restarted; the revision row stacked on a phone; Today puts Stopped first): one full run on 5c8b3d2, published
+whole, live states as before. 80 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no
+sideways scroll or reflow failure; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3 after
+the captures.

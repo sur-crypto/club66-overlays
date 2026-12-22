@@ -192,7 +192,7 @@
  {
   "name": "Show night on a phone, show on: the live artist's cue buttons are on the first screen",
   "ok": true,
-  "detail": "{\"cueBottom\":793,\"buttons\":8,\"oair\":275,\"next\":849,\"showing\":true}"
+  "detail": "{\"cueBottom\":793,\"buttons\":8,\"oair\":275,\"next\":570,\"showing\":true}"
  },
  {
   "name": "Show night on a phone, show on: NEXT counts down on its row, and the other lane's next is on the first screen",
