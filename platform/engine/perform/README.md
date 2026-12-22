@@ -61,6 +61,13 @@ FORMAT, next to SAVE PNG, renders the whole set at 16:9, 9:16, 4:5 or 1:1, so ta
 - Takes are H.264 High with AAC where the browser offers it (Chrome and Safari do), as the social platforms want, at about 0.2 bits a pixel a frame: 5.5 Mbit/s at 720p, 12 at 1080p. Noise and strobes need the bits; the browsers' default is about 2.5.
 - Measured at 9:16: Chrome 30 FPS at 1080p with the camera and strobe; the Safari engine 30 FPS at 432p, 21 at 1080p, 15 at 1080p with the camera. On iPad, record vertical takes at 720p or below.
 
+## Modulation
+
+Two LFOs and a motion recorder (mod.js) move the instrument's own knobs on the beat, from the track's grid, TAP, BPM or MIDI clock. They act when the picture is drawn: scenes and the sliders keep what the performer set. Neither is stored with scenes; both stay on across looks.
+
+- LFO A and LFO B: a target (BEND, CHROMA, DRIVE, AMOUNT, FREQ, FEEDBACK, TIMEBASE, MIX, HUE, SNOW, GHOST, ZOOM, ROTATION, HUE STEP, KEY CLIP, LOOP ZOOM, COLOUR MIX, FRAMING, TILT, FOCUS), a shape (SINE, TRIANGLE, RAMP UP, RAMP DOWN, SQUARE, RANDOM, which holds a new value each cycle) and a rate from 4 bars to 1/16. Each swings its knob either side of where it was left; DEPTH (PRO) 100 spans the knob's whole range.
+- REC MOTION (after PLAY) records every knob and the XY pad for 1, 2 or 4 bars from the beat it is pressed on, 24 steps a beat, then loops it on the beat. Press again while recording to stop early (the loop is rounded up to whole beats), or while it plays to clear it. Moving a recorded knob hands it back; holding the pad overrides its recorded BEND and CHROMA. Choosing another look ends a take. M toggles it; LFO A, LFO B and REC MOTION can be mapped to MIDI notes.
+
 ## Paint
 
 PAINT is a keyer and a feedback loop: a camera pointed at the monitor, fed back into the keyer. Where the key passes, the set's picture goes to the monitor; elsewhere the loop does, so what the key lets through is painted into the loop and stays.

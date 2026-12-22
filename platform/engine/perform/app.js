@@ -7,6 +7,23 @@ const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
 const switches=['camera','paint','keyInvert','palette','bands','colourRate'];
+// LFO A and B and the motion recorder (mod.js): performer state, kept across looks, not stored in scenes.
+const lfos={A:{on:false,target:'bend',shape:'sine',rate:3,depth:40},B:{on:false,target:'hue',shape:'triangle',rate:1,depth:40}};
+const motion=motionRecorder(controls.filter(k=>!switches.includes(k)));
+let motionShown='';
+function showMotion(){
+  if(motion.state===motionShown)return;
+  motionShown=motion.state;pressed('motionRec',motionShown!=='idle');
+  $('motionRec').textContent={idle:'REC MOTION',recording:'RECORDING',playing:'MOTION ON'}[motionShown];
+  if(motionShown==='playing')note('Motion loops on the beat: '+motion.lanes.map(k=>(labels[k]||k).toUpperCase()).join(', ')+'. Move a knob to take it back.');
+}
+function moved(v){
+  const beat=beatPosition();
+  let out=motion.step(beat,v,model.xy.some(Boolean)||pointer!==null);
+  showMotion();
+  for(const l of Object.values(lfos))out=applyLFO(out,l,beat);
+  return out;
+}
 // PAINT's loop motions, as LOOP ZOOM, SPIN and DRIFT.
 const motions={still:[0,0,0],in:[15,0,0],out:[-15,0,0],spin:[0,25,0],drift:[0,0,50]};
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
@@ -125,6 +142,7 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
     Object.hasOwn(colourRanges,k)?'colourParams':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':
     Object.hasOwn(signalRanges,k)||Object.hasOwn(timebaseRanges,k)?'signalParams':ranges[k]?'expert':'mixers').append(box);
   $(k).oninput=ev=>{
+    motion.release(k);showMotion();
     if(k!=='wet'&&k!=='speed')rotate(false);
     if(k==='feedback'&&+ev.target.value===0)clearTrail();
     model.adjust(k,+ev.target.value);
@@ -166,6 +184,28 @@ $('colour').onclick=()=>{
 for(const k of ['keyInvert','palette','bands','colourRate'])$(k).onchange=()=>{model.adjust(k,+$(k).value);refresh()};
 $('paintMotion').onchange=()=>{const m=motions[$('paintMotion').value];if(m){['paintZoom','paintSpin','paintDrift'].forEach((k,i)=>model.adjust(k,m[i]));refresh()}};
 $('trailMode').onchange=()=>{if($('trailMode').value){model.adjust('trail',+$('trailMode').value);refresh()}};
+const lfoNames={wet:'MIX'};
+for(const id of ['A','B']){
+  const l=lfos[id],add=(sel,value,text)=>{const o=document.createElement('option');o.value=String(value);o.textContent=text;$(sel).append(o)};
+  for(const k of lfoTargets)add('lfo'+id+'Target',k,lfoNames[k]||(labels[k]||k).toUpperCase());
+  for(const s of lfoShapes)add('lfo'+id+'Shape',s,s==='up'?'RAMP UP':s==='down'?'RAMP DOWN':s.toUpperCase());
+  ['4 BARS','2 BARS','BAR','1/2','1/4','1/8','1/16'].forEach((t,i)=>add('lfo'+id+'Rate',i,t));
+  $('lfo'+id+'Target').value=l.target;$('lfo'+id+'Shape').value=l.shape;$('lfo'+id+'Rate').value=String(l.rate);
+  $('lfo'+id).onclick=()=>{l.on=!l.on;pressed('lfo'+id,l.on);dirty=true;
+    note(l.on?'LFO '+id+' swings '+$('lfo'+id+'Target').selectedOptions?.[0]?.textContent+' on the beat.':'LFO '+id+' off.')};
+  $('lfo'+id+'Target').onchange=()=>{l.target=$('lfo'+id+'Target').value;dirty=true};
+  $('lfo'+id+'Shape').onchange=()=>{l.shape=$('lfo'+id+'Shape').value;dirty=true};
+  $('lfo'+id+'Rate').onchange=()=>{l.rate=+$('lfo'+id+'Rate').value;dirty=true};
+  $('lfo'+id+'Depth').oninput=ev=>{l.depth=+ev.target.value;$('lfo'+id+'DepthOut').textContent=String(l.depth);dirty=true};
+}
+$('motionRec').onclick=()=>{
+  if(motion.state==='idle'){
+    if(!run)return note('Press PLAY first, then REC MOTION, and move the knobs or the pad.');
+    motion.arm(beatPosition(),+$('motionBars').value||8,model.current());
+    note('Recording knob and pad moves for '+$('motionBars').selectedOptions?.[0]?.textContent+'. Press again to stop early.');
+  }else motion.stop(beatPosition());
+  showMotion();dirty=true;
+};
 $('camera').onclick=()=>{
   const on=!model.current().camera;
   if(on&&(model.bypass||!model.current().wet))return note('Choose a look first: the camera films the set.');
@@ -216,6 +256,7 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='s')$('strobe').click();
   if(e.key.toLowerCase()==='p')$('paint').click();
   if(e.key.toLowerCase()==='c')$('colour').click();
+  if(e.key.toLowerCase()==='m')$('motionRec').click();
   if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
 });
 function initGL(){
@@ -294,8 +335,8 @@ function initGL(){
     clearTrail();
   }
   function draw(dt){
-    const current=animated(model.current(),dt);
-    const v=hit?{...current,bend:Math.max(64,current.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85,amount:Math.max(64,current.amount),feedback:Math.max(78,current.feedback),timebase:Math.max(70,current.timebase)}:current,clean=model.bypass||v.wet===0;
+    const scene=model.current(),current=animated(moved(scene),dt);
+    const v=hit?{...current,bend:Math.max(64,current.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85,amount:Math.max(64,current.amount),feedback:Math.max(78,current.feedback),timebase:Math.max(70,current.timebase)}:current,clean=model.bypass||scene.wet===0;
     g.activeTexture(g.TEXTURE0);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,base);
     g.uniform1i(u.look,looks.indexOf(v.name));g.uniform1i(u.shape,v.shape);

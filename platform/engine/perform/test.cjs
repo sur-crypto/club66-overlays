@@ -21,7 +21,7 @@ function mock(navigator,extra={}){
       setAttribute(k,v){this[k]=v},getContext:(kind,options)=>{if(kind==='webgl')gl.options=options;return gl},click(){this.onclick()},
       getBoundingClientRect:()=>({left:0,bottom:100,width:100,height:100}),setPointerCapture(){},
       replaceChildren(...items){this.items=items;this.value=items[0]?.value||''},
-      append(box){for(const id of box.innerHTML.matchAll(/ id="(\w+)"/g))elements[id[1]]=element()},
+      append(box){if(box.innerHTML)for(const id of box.innerHTML.matchAll(/ id="(\w+)"/g))elements[id[1]]=element();else (this.options||=[]).push(box)},
       async decode(){},pause(){},async play(){},
     };
   }
@@ -307,6 +307,49 @@ test('COLOUR in the app: refused on the clean picture; runs the signal chain; th
   assert.deepEqual([state().palette,state().bands,state().colourRate],[2,6,3]);
   el.spiral.click();assert.deepEqual([state().colourMix,state().palette],[100,2],'kept across looks');
   el.colour.click();assert.equal(state().colourMix,0);
+});
+test('LFOs: shapes, bipolar swing about the knob, clamped to its range, locked to the beat',()=>{
+  const {lfoValue,applyLFO}=require('./mod.js');
+  const near=(a,b)=>Math.abs(a-b)<1e-9;
+  assert(near(lfoValue('sine',.25),1)&&near(lfoValue('sine',.75),-1));
+  assert(near(lfoValue('triangle',.25),1)&&near(lfoValue('triangle',.5),0)&&near(lfoValue('triangle',.75),-1));
+  assert(near(lfoValue('up',0),-1)&&near(lfoValue('down',0),1)&&lfoValue('square',.2)===1&&lfoValue('square',.7)===-1);
+  assert.equal(lfoValue('random',3.1),lfoValue('random',3.9),'held for a cycle');assert.notEqual(lfoValue('random',3.1),lfoValue('random',4.1));
+  const v={bend:50,hue:0};
+  assert.equal(applyLFO(v,{on:true,target:'bend',shape:'sine',rate:4,depth:40},.25).bend,70,'1/4: a cycle a beat; 40 swings 20 either side');
+  assert.equal(applyLFO({bend:90},{on:true,target:'bend',shape:'square',rate:4,depth:100},.1).bend,100,'clamped');
+  assert.equal(applyLFO(v,{on:false,target:'bend',shape:'sine',rate:4,depth:40},.25),v);
+});
+test('motion recorder: knobs moved during the take loop on the beat; a knob moved later is handed back; a look change ends the take',()=>{
+  const {motionRecorder}=require('./mod.js');
+  const m=motionRecorder(['drive','bend']),v={name:'VHS',drive:20,bend:0};
+  m.arm(8.3,4,v);assert.equal(m.state,'recording');
+  for(let b=8;b<12;b+=1/30)m.step(b,{...v,drive:b<10?20:80},false);
+  m.step(12.01,v,false);assert.equal(m.state,'playing');assert.deepEqual(m.lanes,['drive'],'bend never moved');
+  assert.equal(m.step(13,v,false).drive,20);assert.equal(m.step(15.5,v,false).drive,80);assert.equal(m.step(17,v,false).drive,20,'loops every 4 beats');
+  m.release('drive');assert.equal(m.state,'idle');assert.equal(m.step(15.5,v,false).drive,20);
+  m.arm(0,8,v);m.step(.5,{...v,bend:60},false);m.step(1,{...v,bend:60},false);m.step(1.5,{...v,name:'TAPE',bend:60},false);
+  assert.equal(m.state,'playing','a new look ends the take');assert.equal(m.step(1.2,v,false).bend,60);assert.equal(m.step(1.2,v,true).bend,0,'the live pad wins');
+  m.clear();m.arm(0,16,v);m.step(.5,{...v,drive:70},false);m.step(2.5,{...v,drive:70},false);m.stop(2.6);
+  assert.equal(m.state,'playing');assert.equal(m.length,3,'stopped early: rounded up to whole beats');
+});
+test('LFO and motion in the app: an LFO swings HUE through its range on the beat; a recorded DRIVE move loops',async()=>{
+  const {el,frame,uniform,state}=mock();await settle();
+  el.vhs.click();el.play.click();
+  el.lfoATarget.value='hue';el.lfoATarget.onchange();el.lfoARate.value='4';el.lfoARate.onchange();el.lfoA.click();
+  assert.equal(el.lfoA['aria-pressed'],'true');
+  let lo=Infinity,hi=-Infinity,t=0;for(;t<1200;t+=33){frame(t);if(uniform.hue!==undefined){lo=Math.min(lo,uniform.hue);hi=Math.max(hi,uniform.hue)}}
+  assert(hi>65&&hi<=72.001&&lo<-65&&lo>=-72.001,'±72 at depth 40: '+lo+' '+hi);
+  el.lfoA.click();
+  el.motionRec.click();assert.equal(el.motionRec.textContent,'RECORDING');
+  const beat=60/126*1000;let start=t;
+  el.drive.oninput({target:{value:10}});for(;t<start+4*beat;t+=33)frame(t);
+  el.drive.oninput({target:{value:90}});for(;t<start+8.6*beat;t+=33)frame(t);
+  assert.equal(el.motionRec.textContent,'MOTION ON');assert.equal(state().drive,90);
+  const seen=new Set();for(;t<start+16.5*beat;t+=33){frame(t);seen.add(Math.round(uniform.drive*100))}
+  assert(seen.has(10)&&seen.has(90),'the take plays back: '+[...seen]);
+  el.drive.oninput({target:{value:55}});frame(t+=33);frame(t+=33);assert.equal(Math.round(uniform.drive*100),55,'handed back');
+  assert.equal(el.motionRec.textContent,'REC MOTION');
 });
 test('CAMERA films the set: refused on the clean picture, kept across looks, off with bypass; older banks film nothing',async()=>{
   const {el,frame,uniform,state,gl}=mock();await settle();

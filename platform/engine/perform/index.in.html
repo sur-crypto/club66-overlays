@@ -69,12 +69,13 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #hit{touch-action:none;user-select:none;-webkit-touch-callout:none}
 #period,#strobes select,#painting select,#colouring select{padding:5px;min-height:44px}
 #strobes select,#painting select,#colouring select{flex:1;min-width:0}
+.lfo select,#motionRow select{padding:5px;min-height:44px;flex:1;min-width:0}#motionRec{flex:2}
 #mixers{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media(max-width:950px){#mixers{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:740px){#pad{min-height:86px}#looks button{min-height:44px}.bar{gap:2px;flex-wrap:wrap;height:auto;padding:10px 0}}
-#tubeParams,#signalParams,#cameraParams,#paintParams,#colourParams,#macros,#circuitParams,#mixers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;padding:16px 0 0;border-top:1px solid var(--line);margin-top:14px}
+#tubeParams,#signalParams,#cameraParams,#paintParams,#colourParams,#modParams,#macros,#circuitParams,#mixers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;padding:16px 0 0;border-top:1px solid var(--line);margin-top:14px}
 #mixers{grid-template-columns:repeat(5,minmax(0,1fr))}
-@media(max-width:950px){#tubeParams,#signalParams,#cameraParams,#paintParams,#colourParams,#macros,#circuitParams,#mixers{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px}}
+@media(max-width:950px){#tubeParams,#signalParams,#cameraParams,#paintParams,#colourParams,#modParams,#macros,#circuitParams,#mixers{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px}}
 #macros{grid-template-columns:repeat(7,minmax(0,1fr))}
 @media(max-width:950px){#macros{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:410px){#tubeParams,#signalParams,#cameraParams,#paintParams,#colourParams,#circuitParams{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -115,6 +116,9 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <div class="bank" id="strobes"><button id="strobe" aria-pressed="false">STROBE</button><select id="strobeMode" aria-label="Strobe"><option value="cut">CUT</option><option value="flash">FLASH</option><option value="double">DOUBLE</option><option value="hold">HOLD</option></select><select id="strobeRate" aria-label="Strobe rate"><option value=".25">BAR</option><option value=".5">1/2</option><option value="1">1/4</option><option value="2" selected>1/8</option><option value="4">1/16</option><option value="8">1/32</option></select><select id="strobeDuty" aria-label="Strobe length"><option value=".25">25%</option><option value=".5" selected>50%</option><option value=".75">75%</option><option value="1">100%</option></select></div>
 <div class="bank" id="painting"><button id="paint" aria-pressed="false">PAINT</button><select id="keyInvert" aria-label="Key"><option value="0">BRIGHT</option><option value="1">DARK</option></select><select id="paintMotion" aria-label="Paint motion"><option value="still">STILL</option><option value="in">ZOOM IN</option><option value="out">ZOOM OUT</option><option value="spin">SPIN</option><option value="drift">DRIFT</option><option value="" hidden>CUSTOM</option></select><select id="trailMode" aria-label="Trail"><option value="25">SHORT</option><option value="60">LONG</option><option value="100">HOLD</option><option value="" hidden>CUSTOM</option></select></div>
 <div class="bank" id="colouring"><button id="colour" aria-pressed="false">COLOUR</button><select id="palette" aria-label="Palette"><option value="0">CLUB66</option><option value="1">HEAT</option><option value="2">ICE</option><option value="3">ACID</option></select><select id="bands" aria-label="Bands"><option value="2">2 BANDS</option><option value="3">3 BANDS</option><option value="4">4 BANDS</option><option value="5">5 BANDS</option><option value="6">6 BANDS</option><option value="8">8 BANDS</option></select><select id="colourRate" aria-label="Colour step"><option value="0">HOLD</option><option value="1">BAR</option><option value="2">1/2</option><option value="3">1/4</option><option value="4">1/8</option><option value="5">1/16</option></select></div>
+<div class="bank lfo" id="lfoRowA"><button id="lfoA" aria-pressed="false">LFO A</button><select id="lfoATarget" aria-label="LFO A target"></select><select id="lfoAShape" aria-label="LFO A shape"></select><select id="lfoARate" aria-label="LFO A rate"></select></div>
+<div class="bank lfo" id="lfoRowB"><button id="lfoB" aria-pressed="false">LFO B</button><select id="lfoBTarget" aria-label="LFO B target"></select><select id="lfoBShape" aria-label="LFO B shape"></select><select id="lfoBRate" aria-label="LFO B rate"></select></div>
+<div class="bank" id="motionRow"><button id="motionRec" aria-pressed="false">REC MOTION</button><select id="motionBars" aria-label="Motion length"><option value="4">1 BAR</option><option value="8" selected>2 BARS</option><option value="16">4 BARS</option></select></div>
 <div class="row"><span class="label">XY / MOMENTARY</span><output id="readout">0 / 0</output></div>
 <div id="pad" tabindex="0" role="group" aria-label="Hold and drag or use arrow keys. Release to restore."><span>↑ CHROMA</span><span>BEND →</span><span>HOLD + DRAG</span><i id="point"></i></div>
 <div class="bank"><button id="reset">RESET</button><button id="bypass">BYPASS</button><button id="camera" aria-pressed="false">CAMERA</button></div>
@@ -135,7 +139,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <button id="tap">TAP</button><label class="label">BPM <input type="number" id="bpm" value="126" min="50" max="200"></label>
 <label class="label">DEPTH <input type="range" id="depth" value="36" min="0" max="100"></label><span id="motionBar"><i id="motionLevel"></i></span>
 </div>
-<section id="master" hidden><section id="tube" hidden><p class="label">BENT TV / SIGNAL &amp; GLASS</p><div id="tubeParams"></div></section><section id="signalBox"><p class="label">SIGNAL &amp; TV</p><div id="signalParams"></div></section><section id="cameraBox"><p class="label">CAMERA</p><div id="cameraParams"></div></section><section id="paintBox"><p class="label">PAINT</p><div id="paintParams"></div></section><section id="colourBox"><p class="label">COLOUR</p><div id="colourParams"></div></section><section id="circuitParams" aria-label="Circuit and feedback parameters"></section><section id="mixers"></section>
+<section id="master" hidden><section id="tube" hidden><p class="label">BENT TV / SIGNAL &amp; GLASS</p><div id="tubeParams"></div></section><section id="signalBox"><p class="label">SIGNAL &amp; TV</p><div id="signalParams"></div></section><section id="cameraBox"><p class="label">CAMERA</p><div id="cameraParams"></div></section><section id="paintBox"><p class="label">PAINT</p><div id="paintParams"></div></section><section id="colourBox"><p class="label">COLOUR</p><div id="colourParams"></div></section><section id="modBox"><p class="label">LFO DEPTH</p><div id="modParams"><div class="mix"><label for="lfoADepth">LFO A<output id="lfoADepthOut">40</output></label><input id="lfoADepth" type="range" min="0" max="100" value="40"></div><div class="mix"><label for="lfoBDepth">LFO B<output id="lfoBDepthOut">40</output></label><input id="lfoBDepth" type="range" min="0" max="100" value="40"></div></div></section><section id="circuitParams" aria-label="Circuit and feedback parameters"></section><section id="mixers"></section>
 <div class="row bottom"><div class="group"><button id="flat">FLAT</button><button id="mirror">MIRROR</button><button id="kaleido">KALEIDO</button></div>
 <label class="label">RENDER <select id="resolution"><option value="384">216p</option><option value="768" selected>432p</option><option value="1280">720p</option><option value="1920">1080p</option></select></label>
 </div><div id="expert"></div></section>
@@ -145,7 +149,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <select id="library" aria-label="Saved presets"></select><button id="loadLook">LOAD</button><button id="deleteLook">DELETE</button></div>
 <div class="tools" id="midiRow"><button id="midi">CONNECT MIDI</button><select id="binding" aria-label="MIDI target"></select><button id="follow" disabled aria-pressed="false">CLOCK</button><button id="learn" disabled>LEARN</button><button id="unmap">UNMAP</button><span class="meta" id="mapping">MIDI OFF</span></div>
 <div role="status" id="note">Choose a clip, then PLAY. B toggles clean video. Add 126 LOOP for sound. Drag the picture or pad. Intense colors and moving patterns.</div>
-<footer><span>LOCAL ONLY / VIDEO INPUT MUTED / NO BROADCAST</span><span>Space · play &nbsp; B · bypass &nbsp; S · strobe &nbsp; P · paint &nbsp; C · colour &nbsp; 1–8 · original looks</span></footer>
+<footer><span>LOCAL ONLY / VIDEO INPUT MUTED / NO BROADCAST</span><span>Space · play &nbsp; B · bypass &nbsp; S · strobe &nbsp; P · paint &nbsp; C · colour &nbsp; M · motion &nbsp; 1–8 · original looks</span></footer>
 </main>
 <script>
 "use strict";
@@ -155,6 +159,7 @@ const assets=/*ASSETS*/;
 /*SIGNAL*/
 /*CAMERA*/
 /*TEMPO*/
+/*MOD*/
 /*SAMPLER*/
 /*APP*/
 /*DECK*/
