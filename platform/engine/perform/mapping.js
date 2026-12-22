@@ -1,7 +1,8 @@
 // Opt-in input only. Learn maps absolute CC to sliders and note-on to buttons.
 const actions=[...macroKeys,'freeze','repeat','reverse','delay','echo','forward','loss','channel','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
 const bindings=new Map();
-let access=null,learning=null;
+let access=null,learning=null,follow=false,clockTimer=0,clockAlive=false;
+const midiTempo=midiClock();
 const midiKey='club66.analog.midi.1';
 function option(value,text){
   const el=document.createElement('option');el.value=value;el.textContent=text;return el;
@@ -15,8 +16,9 @@ function midiStatus(){
   const target=$('binding').value;
   const key=[...bindings].find(([,v])=>v===target)?.[0];
   $('mapping').textContent=learning?'MOVE '+(macroKeys.includes(learning)?'CC':'NOTE'):
-    (access?access.inputs.size+' INPUTS':'MIDI OFF')+' / '+(key||'UNMAPPED');
-  pressed('learn',!!learning);
+    (access?access.inputs.size+' INPUTS':'MIDI OFF')+' / '+(key||'UNMAPPED')+
+    (follow?' / '+(clockAlive?'CLOCK '+$('bpm').value:'NO CLOCK'):'');
+  pressed('learn',!!learning);pressed('follow',follow);
 }
 function saveMap(){
   try{localStorage.setItem(midiKey,JSON.stringify([...bindings]))}
@@ -26,8 +28,25 @@ function saveMap(){
 function unbind(target){
   for(const [key,id] of bindings)if(target===id)bindings.delete(key);
 }
-function message({data}){
-  if(!access||data.length!==3)return;
+// CLOCK follows an external MIDI clock: the BPM, the pulse's phase on every beat, and AUTO FX on the bar.
+function clockMessage(status,data,at){
+  if(status===0xFA)return midiTempo.start();
+  if(status===0xF2&&data.length===3)return midiTempo.locate(data[1]|data[2]<<7);
+  if(status!==0xF8)return;
+  const {beat,index,bpm}=midiTempo.pulse(at);clockAlive=true;
+  if(bpm)$('bpm').value=clamp(Math.round(bpm),50,200);
+  if(!beat)return;
+  // The beat landed between frames: place the origin where the beat fell on the effect clock.
+  origin=position()+(run&&!sound&&stamp?Math.max(0,(at-stamp)/1000):0);dirty=true;
+  if(run&&index>0&&index%(4*(+$('period').value||8))===0)next();
+  // No beat for two seconds (longer than a beat at 50 BPM): the clock is gone, and the BPM stays where it was.
+  clearTimeout(clockTimer);clockTimer=setTimeout(()=>{clockAlive=false;midiStatus()},2000);midiStatus();
+}
+function message(e){
+  const data=e.data;
+  if(!access)return;
+  if(data[0]>=0xF8||data[0]===0xF2){if(follow)clockMessage(data[0],data,e.timeStamp??performance.now());return}
+  if(data.length!==3)return;
   const [status,number,value]=data,kind=status&240;
   if(kind!==176&&(kind!==144||!value))return;
   const cc=kind===176,key=(cc?'CC':'NOTE')+' '+number+' CH '+(1+(status&15));
@@ -46,20 +65,24 @@ function inputs(){
   midiStatus();
 }
 $('binding').onchange=()=>{learning=null;midiStatus()};
+$('follow').onclick=()=>{
+  follow=!follow;midiStatus();
+  note(follow?'Following MIDI clock: BPM, pulse and AUTO FX lock to it.':'MIDI clock released. BPM stays at '+$('bpm').value+'.');
+};
 $('learn').onclick=()=>{learning=learning?null:$('binding').value;midiStatus()};
 $('unmap').onclick=()=>{learning=null;unbind($('binding').value);saveMap()};
 $('midi').onclick=async()=>{
   if(access){
     for(const port of access.inputs.values())port.onmidimessage=null;
-    access.onstatechange=null;access=null;learning=null;
-    $('midi').textContent='CONNECT MIDI';$('learn').disabled=true;midiStatus();return;
+    access.onstatechange=null;access=null;learning=null;follow=false;
+    $('midi').textContent='CONNECT MIDI';$('learn').disabled=$('follow').disabled=true;midiStatus();return;
   }
   if(!window.navigator?.requestMIDIAccess)return note('MIDI unavailable here. Touch and keyboard controls remain active.');
   $('midi').disabled=true;
   try{
     access=await window.navigator.requestMIDIAccess({sysex:false});
     access.onstatechange=inputs;inputs();
-    $('learn').disabled=false;$('midi').textContent='DISCONNECT MIDI';
+    $('learn').disabled=$('follow').disabled=false;$('midi').textContent='DISCONNECT MIDI';
   }catch{note('MIDI unavailable or permission declined.')}
   finally{$('midi').disabled=false}
 };

@@ -507,6 +507,37 @@ test('named presets round-trip, reject excessive banks, keep bypass',async()=>{
   assert.throws(()=>m.store('P:33'));assert.throws(()=>m.store('__proto__'));
   m.forget('P:1');m.store('P:33');assert.equal(m.names().length,32);
 });
+test('MIDI clock: tempo from the pulses, beats every 24, START and song position, a gap starts over',()=>{
+  const {midiClock}=require('./controls.js');
+  const c=midiClock(),step=60000/126/24;let r,beats=[];
+  for(let i=0;i<72;i++){r=c.pulse(1000+i*step+(i%3-1)*1.5);if(r.beat)beats.push(i)}
+  assert.deepEqual(beats,[0,24,48]);assert(Math.abs(r.bpm-126)<.3,'126 BPM through 1.5 ms of jitter: '+r.bpm);
+  c.start();assert.deepEqual([c.pulse(2500).beat,c.pulse(2520).index],[true,0],'START: the next pulse is beat 1');
+  c.locate(8);r=c.pulse(2540);assert.deepEqual([r.beat,r.index],[true,2],'eight sixteenths in: beat 3 begins');
+  r=c.pulse(4000);assert.equal(r.bpm,null,'after a gap the tempo is measured again');
+});
+test('CLOCK follows MIDI clock: BPM, pulse phase on the beat, AUTO FX on the bar; released on disconnect',async()=>{
+  const port={};
+  const {el,frame,read}=mock({requestMIDIAccess:async()=>({inputs:new Map([['device',port]])})});
+  await settle();await el.midi.onclick();assert.equal(el.follow.disabled,false);
+  const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
+  el.bpm.value='126';for(let i=0;i<10;i++)send(i*10,248);assert.equal(el.bpm.value,'126','ignored until CLOCK is on');
+  el.follow.click();assert.equal(el.follow['aria-pressed'],'true');
+  el.vhs.click();el.play.click();el.auto.click();frame(1);
+  const step=60000/120/24;let t=100;
+  send(t,250);
+  for(let i=0;i<48;i++)send(t+=step,248);
+  assert.equal(el.bpm.value,120);assert.match(el.mapping.textContent,/CLOCK 120/);
+  frame(t);const origin=read('origin');frame(t+200);
+  for(let i=0;i<24;i++)send(t+=step,248);
+  assert(read('origin')>origin,'each beat realigns the pulse');
+  const before=read('model.current().name');
+  for(let i=0;i<24*29;i++)send(t+=step,248);
+  assert.equal(read('model.current().name'),before,'31 beats in, the look holds');
+  for(let i=0;i<24;i++)send(t+=step,248);
+  assert.notEqual(read('model.current().name'),before,'beat 33, the first of bar 9, turns the look');
+  await el.midi.onclick();assert.equal(el.follow['aria-pressed'],'false');assert(el.follow.disabled);
+});
 test('MIDI opt-in, learn, note-off filtering, channel match, unmap and disconnect',async()=>{
   let calls=0;const port={};
   const {el,state,read}=mock({requestMIDIAccess:async opts=>{

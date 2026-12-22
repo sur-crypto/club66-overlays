@@ -85,7 +85,9 @@ The 06 offline proof uses the same JS sampler on frame indices. It scripts rever
 
 SAVE stores up to 32 named looks alongside A/B, including the Pro parameters. EXPORT backs up all looks. IMPORT replaces the whole bank after validation and confirmation. Media, time buffers, bypass state, transient modulation and MIDI bindings stay outside the bank.
 
-CONNECT MIDI requests input access only when pressed. Choose a target, press LEARN and move a standard absolute CC knob for a macro or tap a note for a button. The first message binds the control. The next matching message operates it. UNMAP clears that target. Mappings match channel and number across all connected inputs. Disconnect before other MIDI use. Storage is local when available. No SysEx, output, MIDI clock or relative encoder support. If the browser does not offer MIDI access, the on-screen controls still work.
+CONNECT MIDI requests input access only when pressed. Choose a target, press LEARN and move a standard absolute CC knob for a macro or tap a note for a button. The first message binds the control. The next matching message operates it. UNMAP clears that target. Mappings match channel and number across all connected inputs. Disconnect before other MIDI use. Storage is local when available.
+
+CLOCK (after CONNECT MIDI, off by default) follows an external MIDI clock. The BPM is measured from the 24 pulses a beat (the mean interval over the last two beats). The pulse modulation is put back in phase on every beat, at the time the beat arrived rather than the next frame. AUTO FX turns the look on the first beat of each 4, 8, 16 or 32 bar group, counted from the clock's START or song position. The status line shows the clock's BPM, or NO CLOCK after two seconds without a beat, when the BPM stays where it was. No SysEx, output or relative encoder support. If the browser does not offer MIDI access, the on-screen controls still work.
 
 ## Circuit and feedback
 

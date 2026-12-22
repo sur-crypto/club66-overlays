@@ -32,12 +32,18 @@ $('auto').onclick=()=>{
   note(auto?'Rotating FX during playback at the displayed BPM. Bypass freezes rotation.':'FX rotation off.');
 };
 $('period').onchange=()=>{beats=0};
+const idle=()=>!auto||model.bypass||hit||pointer!==null||model.xy.some(Boolean);
 function advance(dt){
-  if(!auto||model.bypass||hit||pointer!==null||model.xy.some(Boolean))return;
+  // Following MIDI clock, the clock's own bars turn the looks (mapping.js).
+  if(idle()||(follow&&clockAlive))return;
   beats+=dt*clamp(+$('bpm').value||126,50,200)/60;
   const span=4*(+$('period').value||8);
   if(beats<span)return;
   beats%=span;
+  next();
+}
+function next(){
+  if(idle())return;
   const v=model.current();
   model.select(order[(order.indexOf(v.name)+1)%order.length]);
   if(!fresh)model.adjust('wet',v.wet);   // from the clean opening, the first look comes in at its own MIX

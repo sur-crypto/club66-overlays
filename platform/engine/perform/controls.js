@@ -116,4 +116,21 @@ function tempo(taps,now){
   if(taps.length<2)return null;
   return clamp(Math.round(60000*(taps.length-1)/(now-taps[0])),50,200);
 }
-if(typeof module==='object') module.exports={controller,knobs,ranges,modulate,pulse,band,tempo};
+// MIDI clock: 24 pulses a quarter note. The tempo is the mean pulse interval over the last two beats (less while
+// the first beats arrive). START puts the next pulse on beat 1; a song position pointer (in sixteenths) moves the
+// count; a gap of half a second starts the estimate again. Each pulse reports whether it begins a beat.
+function midiClock(){
+  const times=[];let count=-1,last=-Infinity;
+  return {
+    start(){count=-1},
+    locate(sixteenths){count=6*sixteenths-1},
+    pulse(now){
+      if(now-last>500)times.length=0;
+      last=now;times.push(now);if(times.length>49)times.shift();
+      count++;
+      const span=now-times[0];
+      return {beat:count%24===0,index:Math.floor(count/24),bpm:times.length>=7&&span>0?60000*(times.length-1)/(24*span):null};
+    },
+  };
+}
+if(typeof module==='object') module.exports={controller,knobs,ranges,modulate,pulse,band,tempo,midiClock};
