@@ -306,6 +306,33 @@ def apply_programme_template(c, src, dst, actor: str, now: datetime) -> dict:
     return {"slots": len(plan), "ends_at": ends}
 
 
+def _zone(tz: str | None):
+    try:
+        return ZoneInfo(tz) if tz and tz != "America/Los_Angeles" else None
+    except Exception:
+        return None
+
+
+def _span_in(a: datetime, b: datetime | None, z) -> str:
+    t = lambda d: d.strftime("%-I:%M %p").replace(":00 ", " ")
+    a = a.astimezone(z)
+    if b is None:
+        return f"{a.strftime('%A %-d %B')}, {t(a)}"
+    b = b.astimezone(z)
+    if b.date() != a.date():
+        return f"{a.strftime('%A %-d %B')}, {t(a)}–{b.strftime('%A %-d %B')}, {t(b)}"
+    first = t(a)[:-3] if a.strftime("%p") == b.strftime("%p") else t(a)     # "7–8 PM", as the artist's page
+    return f"{a.strftime('%A %-d %B')}, {first}–{t(b)}"
+
+
+def say_times(a: datetime, b: datetime | None, tz: str | None) -> str:
+    """A time for an artist's email: their own time first, then Pacific, as on their page (round-20 review: the final
+    schedule gave Pacific only, a day off for an artist in Berlin). An artist on Pacific time gets one."""
+    pt = _span_in(a, b, PT) + " Pacific"
+    z = _zone(tz)
+    return f"{_span_in(a, b, z)} your time ({tz.replace('_', ' ')}); {pt}" if z else pt
+
+
 def follow_running_order(c, slot_ids) -> None:
     """A confirmed artist's time follows their running-order slot, so their own page (and later emails) show the time
     the running order gives them, however the slot moved: running order, Programme page or confirmation."""
@@ -686,8 +713,7 @@ def add_programme_routes(app, h) -> None:
                         [(r["slot_starts_at"], r["slot_starts_at"] + timedelta(minutes=r["requested_minutes"] or 60))] if r["slot_starts_at"] else [])
                     if not times:
                         continue                              # no time to give: staff see them unplaced on Programme
-                    say = lambda a, b: (a.astimezone(PT).strftime("%A %-d %B, %-I:%M %p").replace(":00 ", " ") + " to "
-                                        + b.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") + " Pacific")
+                    say = lambda a, b: say_times(a, b, r.get("timezone"))
                     what = "visuals" if vj else "set"
                     lines = ([f"{r['stage_name']}, here is your final time for {ev['title']}: {say(*times[0])}."] if len(times) == 1 else
                              [f"{r['stage_name']}, here are your final times for {ev['title']}:"] + [f"{say(a, b)}." for a, b in times])
@@ -695,13 +721,20 @@ def add_programme_routes(app, h) -> None:
                         if r.get("soundcheck") != "passed":
                             lines.append("Your connection test is still to do: run it from your green room before the show; "
                                          + ("your picture check" if vj else "your soundcheck") + " passes by itself.")
-                    elif not c.execute("SELECT 1 FROM upload WHERE registration_id = %s AND status = 'received'", (r["id"],)).fetchone():
-                        lines.append(("Your video" if vj else "Your recording") + " has not arrived yet"
-                                     + (f": it is due {ev['recordings_due'].astimezone(PT).strftime('%A %-d %B')} (end of day Pacific)."
-                                        if ev.get("recordings_due") else "."))
-                    lines.append("Your page shows it in your own time zone. If anything changes from now on, we email you.")
+                    else:
+                        # The newest recording, by its checks (round-20 review: artwork, or a rejected file, read as arrived).
+                        up = c.execute("SELECT technical_status FROM upload WHERE registration_id = %s AND kind = 'recording' "
+                                       "AND status = 'received' ORDER BY version DESC LIMIT 1", (r["id"],)).fetchone()
+                        thing = "Your video" if vj else "Your recording"
+                        if not up:
+                            lines.append(thing + " has not arrived yet" + (
+                                f": it is due {ev['recordings_due'].astimezone(PT).strftime('%A %-d %B')} (end of day Pacific)."
+                                if ev.get("recordings_due") else "."))
+                        elif up["technical_status"] == "rejected":
+                            lines.append(thing + " did not pass its check: send a new version from Files on your page.")
+                    lines.append("If anything changes from now on, we email you.")
                     if h.notify(c, f"final-schedule:{r['id']}", "final_schedule", r["email"],
-                                f"Final schedule: {ev['title']}, {say(*times[0]).split(' to ')[0]} Pacific", f"Your final {what} time",
+                                f"Final schedule: {ev['title']}, {_span_in(times[0][0], None, PT)} Pacific", f"Your final {what} time",
                                 lines, ("Your CLUB66 page", f"{h.base_url}/me"), r["id"]):
                         sent += 1
                         c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES ('system', %s, %s)",

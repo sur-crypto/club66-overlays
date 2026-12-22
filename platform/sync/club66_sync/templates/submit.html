@@ -22,7 +22,9 @@
 <h1>{{ 'Staff-assisted files' if assisted else 'Files' }}</h1>
 {% if not assisted %}{% set tab = "files" %}{% include "_artist_tabs.html" %}{% endif %}
 {% if assisted %}<div class="notice">Record actual contributor permission. Uploading does not approve the file; a separate reviewer must approve rights.</div>{% endif %}
-<p>{{ reg.stage_name }} · {{ formats[reg.format] }}{% if reg.format in recorded and reg.recordings_due %} · due {{ reg.recordings_due | day_pt }}, end of day Pacific<span class="local deadline-local" data-utc="{{ reg.recordings_due | iso }}" data-label="Due"></span>{% endif %}</p>
+<p>{{ reg.stage_name }} · {{ formats[reg.format] }}</p>
+{# The deadline own time first, Pacific under it, as on every artist page (round-20 review). #}
+{% if reg.format in recorded and reg.recordings_due %}<p class="lead-local sub-due"><span class="pt">Due {{ reg.recordings_due | due_pt }}</span><span class="local deadline-local" data-utc="{{ reg.recordings_due | iso }}" data-label="Due"></span></p>{% endif %}
 {% if saved == 'tracklist' %}<div class="notice">Tracklist saved.</div>{% endif %}
 {% if saved == 'tracklist-partial' %}<div class="notice">Tracklist saved. Some lines didn't read as "Artist - Title"; we'll check them with you.</div>{% endif %}
 

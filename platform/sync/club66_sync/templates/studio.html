@@ -79,7 +79,7 @@
     <div class="field"><label class="l" for="description">Description <span class="small">(public once published)</span></label><textarea id="description" name="description" maxlength="2000">{{ fv.description or '' }}</textarea></div>
     <div class="field"><label class="l" for="package">Graphics</label>
       <select id="package" name="package"><option value="">CLUB66 default</option>
-        {% for p in pkgs %}<option value="{{ p.id }}:{{ p.revision }}" {{ 'selected' if current and current.id == p.id and current.revision == p.revision }}>{{ p.name }} · rev {{ p.revision }}{{ '' if p.approved_at else ' (not approved)' }}</option>{% endfor %}
+        {% for p in pkgs %}<option value="{{ p.id }}:{{ p.revision }}" {{ 'selected' if current and current.id == p.id and current.revision == p.revision }}>{{ p.name }} · r{{ p.revision }}{{ '' if p.approved_at else ' (not approved)' }}</option>{% endfor %}
       </select>
       <div class="hint">{% include "_graphics_airs.html" %} <a href="/staff/events/{{ ev.slug }}/graphics">Edit the graphics</a></div></div>
     <button class="btn plain-save" type="submit">Save details</button>
@@ -262,6 +262,8 @@
       <div class="field"><label class="l" for="rb">Sign up by (Pacific, end of day)</label><input type="date" id="rb" name="reply_by" value="{{ ev.reply_by | pt_date }}"></div>
       <div class="field"><label class="l" for="rd">Recorded files due (Pacific, end of day)</label><input type="date" id="rd" name="recordings_due" value="{{ ev.recordings_due | pt_date if ev.recordings_due else '' }}"></div>
     </div>
+    {# Where the deadlines that set it are (round-20 review: the final-schedule date showed nowhere here). #}
+    <p class="hint">Artists' final schedules are emailed {{ final_schedule_at(ev) | due_pt }}: {{ final_days() | round | int }} days before the show, or once the line-up is due (two days after signup closes) if that is later. Changes after it are emailed at once.</p>
     <div class="field"><label class="l" for="dm">Default set length (minutes)</label><input type="number" id="dm" name="default_set_minutes" min="15" max="240" step="5" value="{{ ev.default_set_minutes }}"></div>
     <fieldset class="field"><legend class="l">Formats offered</legend>
       <div class="choices">{% for k, label in formats.items() %}<label class="choice"><input type="checkbox" name="formats" value="{{ k }}"{{ ' checked' if not ev.registration_formats or k in ev.registration_formats }}><span>{{ label }}</span></label>{% endfor %}</div>

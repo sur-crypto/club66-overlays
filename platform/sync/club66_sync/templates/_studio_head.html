@@ -18,13 +18,17 @@
     {% if ev.pending %}<button class="btn sm" name="action" value="publish_changes">Publish changes</button><button class="btn sm ghost" name="action" value="discard_changes" onclick="return confirm('Discard the changes not published yet?')">Discard changes</button>{% endif %}
     {# Set apart and named for what it does (design pass, 20 Dec). "Make the next show" is on the Details tab: it is
        not a publishing control (round-11 fourth review), and here it sat 8 px from Take off on a phone. #}
-    {% if ev.publish_state in ('approved', 'published') %}<button class="btn sm danger st-off" name="action" value="withdraw" onclick="return confirm('Take this event off the public site?')">Take off club66.tv</button>{% endif %}
+    {# Folded: on a published show it was the page's most prominent control (round-20 review). Two deliberate presses. #}
+    {% if ev.publish_state in ('approved', 'published') %}<details class="small st-off"><summary>Take off club66.tv</summary>
+      <button class="btn sm danger" name="action" value="withdraw" onclick="return confirm('Take this event off the public site?')">Take it off now</button></details>{% endif %}
   </form>
 </div>
 {% if ev.pending %}{% set names = {'title': 'title', 'subtitle': 'subtitle', 'series': 'series', 'edition': 'edition', 'description': 'description', 'public_slug': 'public link', 'starts_at': 'start', 'ends_at': 'end', 'flyer': 'flyer'} %}
 <p class="st-pending"><span class="status s-registered"><span class="dot"></span>Unpublished changes</span> {% for k in ev.pending %}{{ names.get(k, k) }}{{ ', ' if not loop.last }}{% endfor %}: saved, not on club66.tv until published.</p>{% endif %}
 <style>
   .st-off { margin-inline-start:auto; } .st-break { display:none; }
+  details.st-off > summary { display:inline-flex; align-items:center; min-height:44px; color:var(--ink-2); }
+  details.st-off[open] { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .st-pending { margin:10px 0 0; font-size:14px; color:var(--ink-2); }
   @media (max-width:640px) { .st-acts { row-gap:16px; } .st { padding:10px 0; } }
 </style>

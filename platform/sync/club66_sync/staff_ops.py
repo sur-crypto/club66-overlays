@@ -30,7 +30,7 @@ PAGES = [
     ("/staff/visuals", "Visuals review", {"visuals", "director"}),   # not the Programme lane (round 18)
     ("/staff/partners", "Partners", {"partnerships", "director"}),
     ("/staff/publishing", "Publishing", {"programming", "director"}),
-    ("/staff/archive", "Archive permissions", {"programming", "director"}),   # as its heading (round 19)
+    ("/staff/archive", "Archive", {"programming", "director"}),   # as its heading; short, so More never pushes the menu off (round 20)
     ("/staff/audience", "Audience", {"partnerships", "director"}),
     ("/staff/resources", "Crew resources", {"broadcast", "programming"}),   # not "Crew": not a list of people (round-13 review)
     ("/staff/team", "Team", {"director"}),
@@ -132,11 +132,12 @@ def add_staff_ops_routes(app, h) -> None:
         made = 0
         for key, days, role, title, nxt in MILESTONES:
             due = h.final_schedule_at(ev) if key == "final" and hasattr(h, "final_schedule_at") else milestone_due(ev, key, days)
+            owner = None if key == "final" else default_owner(c, role)       # automatic: nobody's task
             dated = key in FROM_DEADLINE or key == "final"
             t_minus = round((ev["starts_at"] - due).total_seconds() / 86400) if dated else days
             cur = c.execute("INSERT INTO staff_task (event_id, title, next_action, owner_email, role, due_at, milestone, t_minus, created_by) "
                             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (event_id, milestone) DO NOTHING RETURNING id",
-                            (ev["id"], title, nxt, default_owner(c, role), role, due, key, t_minus, actor))
+                            (ev["id"], title, nxt, owner, role, due, key, t_minus, actor))
             made += cur.rowcount
             if dated:                                      # follow the show's deadlines when they change, not a hand date
                 c.execute("UPDATE staff_task SET due_at = %s, t_minus = %s WHERE event_id = %s AND milestone = %s "
@@ -243,7 +244,9 @@ def add_staff_ops_routes(app, h) -> None:
             # By date, and on the same date in the milestones' own order (line-up and files before go / no-go).
             rank = {k: i for i, (k, *_) in enumerate(MILESTONES)}
             milestones.sort(key=lambda m: (m["due_at"], rank.get(m["milestone"], 99)))
+            # The final schedules go by themselves: never "a task with no owner" (round-20 review).
             unowned = c.execute("SELECT count(*) AS n FROM staff_task WHERE owner_email IS NULL AND status <> 'done' "
+                                "AND milestone IS DISTINCT FROM 'final' "
                                 "AND role = ANY(%s)", (list(roles),)).fetchone()["n"]
             q = {}
             readiness = None
@@ -311,7 +314,7 @@ def add_staff_ops_routes(app, h) -> None:
             if who == "me":
                 where.append("t.owner_email = %s"); args.append(me)
             elif who == "unowned":
-                where.append("t.owner_email IS NULL")
+                where.append("t.owner_email IS NULL AND t.milestone IS DISTINCT FROM 'final'")
             if ev:
                 where.append("t.event_id = %s"); args.append(ev["id"])
             rows = c.execute("SELECT t.*, e.title AS event_title, e.slug, (SELECT a.at FROM staff_activity a WHERE a.subject = 'task:' || t.id "

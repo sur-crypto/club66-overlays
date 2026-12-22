@@ -99,11 +99,11 @@
       <span class="thd">{% if t.t_minus is not none %}<span class="tm">{{ 'T−' ~ t.t_minus if t.t_minus > 0 else ('Show' if t.t_minus == 0 else 'T+' ~ (-t.t_minus)) }}</span>{% endif %}<span class="ttl">{{ t.title }}</span></span>
       {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}</span>{% endif %}
       {% set owner = (people | selectattr('email', 'equalto', t.owner_email) | map(attribute='name') | first) if t.owner_email else '' %}
-      <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or 'No owner' }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · <span class="ts-st{{ ' warn' if late }}"{{ ' data-late=1' if late }}>{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span>{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
+      <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or ('Automatic' if t.milestone == 'final' else 'No owner') }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · <span class="ts-st{{ ' warn' if late }}"{{ ' data-late=1' if late }}>{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span>{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
       {% if t.next_action %}<p class="tna" title="{{ t.next_action }}">{{ t.next_action }}</p>{% endif %}
       <div class="tacts"><button class="tedit linkbtn" type="button" aria-expanded="false" aria-label="Edit {{ t.title }}">Edit</button>
       {# One press to own a task nobody owns (round-16 review: Today's "take one" led here, where owning it needed Edit). #}
-      {% if not t.owner_email and viewer %}<form method="post" action="/staff/tasks/{{ t.id }}" class="take"><input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if not t.owner_email and viewer and t.milestone != 'final' %}<form method="post" action="/staff/tasks/{{ t.id }}" class="take"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="back" value="{{ request_path }}"><input type="hidden" name="owner" value="{{ viewer.email }}">
         <button class="linkbtn" type="submit" aria-label="Take it: {{ t.title }}">Take it</button></form>{% endif %}</div>
       <details class="edit"><summary>{{ t.next_action or 'Add the next action' }}</summary>
@@ -114,7 +114,7 @@
           <button class="btn sm" type="submit">Save</button>
         </form></details>
     </div></td>
-    <td><span class="ro">{{ owner or 'No owner' }}</span><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <td><span class="ro">{{ owner or ('Automatic' if t.milestone == 'final' else 'No owner') }}</span><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="back" value="{{ request_path }}">
         <label class="sr" for="o-{{ t.id }}">Owner of {{ t.title }}</label>
         <select id="o-{{ t.id }}" name="owner">

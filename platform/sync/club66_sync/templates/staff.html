@@ -241,11 +241,11 @@
       <p class="small">{% if placement.problem %}{{ placement.problem }}{% else %}Music lane · plays <span title="{{ placement.source }}">{{ placement.source | source_label }}</span>. Refused, with nothing saved, if it overlaps another set.{% endif %}</p>
     {% endif %}{% endmacro %}
     {# A first confirmation is emailed. A move is emailed once the schedule is final; before then it shows on their page
-       and their final schedule email has it (Director, 22 Dec), unless staff choose to tell them now. #}
+       and their final schedule email has it (Director, 22 Dec): the one rule, as on every page (round-20 review: Signups
+       alone offered to email before the final date). #}
     {% macro emailing(r) %}{% if not (r.staff_coordinated and not r.verified_at) %}<input type="hidden" name="email_choice" value="1">
       {% if r.status == 'confirmed' and not schedule_final(ev) %}
-      <label class="check"><input class="r" type="checkbox" name="email" value="1"> Email {{ r.stage_name }} the new time now</label>
-      <p class="hint">Left unticked, their page shows it at once and their final schedule, emailed {{ final_schedule_at(ev) | day_pt }}, has it.</p>
+      <p class="hint">{% include "_email_rule.html" %}</p>
       {% else %}<label class="check"><input class="r" type="checkbox" name="email" value="1" checked> Email {{ r.stage_name }} {{ 'the new time' if r.status == 'confirmed' else 'their time' }}</label>{% endif %}{% endif %}{% endmacro %}
     {# One next step, chosen by state. Everything else is under More actions. #}
     <div class="next">
@@ -329,7 +329,7 @@
           {% if r.status not in ('waitlist', 'withdrawn', 'registered') %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
           {% if r.status not in ('declined', 'withdrawn', 'registered', 'waitlist') %}<button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>{% endif %}
         </form>
-        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming emails the artist their time unless you untick “Email”; their page shows it either way. ' ~ (('The schedule is final: moving emails the new time unless you untick it.') if schedule_final(ev) else ('Moving emails nobody until ' ~ (final_schedule_at(ev) | day_pt) ~ ', when their final schedule goes out, unless you tick “Email the new time now”.')) ~ ' Waitlist and decline do not email.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
+        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming emails the artist their time unless you untick “Email”; their page shows it either way. ' ~ (('The schedule is final: moving emails the new time unless you untick it.') if schedule_final(ev) else ('Moving emails nobody until ' ~ (final_schedule_at(ev) | day_pt) ~ ', when their final schedule goes out.')) ~ ' Waitlist and decline do not email.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
       </details>{% endif %}
     </div>
 

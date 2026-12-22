@@ -67,7 +67,7 @@
       <label class="tile"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}{% if f.nominated %} disabled{% endif %}><span class="tt">DJ or musician</span>{% if f.nominated %}<span class="ts">Not with this invitation</span>{% endif %}</label>
       <label class="tile"><input type="radio" name="role" value="visual" {% if role == 'visual' %}checked{% endif %}><span class="tt">Visual artist (VJ)</span></label>
     </div>
-    {% if f.nominated %}<div class="hint">A musician on this show asked for you as their VJ. Sign up with the email address this invitation was sent to{% if f.invited %} ({{ f.invited }}){% endif %}, and we'll link you to their set.</div>{% endif %}
+    {% if f.nominated %}<div class="hint">A musician who signed up for this show asked for you as their VJ; signing up here is not a booking for either of you. Sign up with the email address this invitation was sent to{% if f.invited %} ({{ f.invited }}){% endif %}, and we'll link you to their set.</div>{% endif %}
   </fieldset>
   <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 

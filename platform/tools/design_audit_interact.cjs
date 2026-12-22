@@ -69,14 +69,22 @@ async function afterCaptures() {
 
   // The staff menu at 1280: every main item fully visible (round-9 review: the on-air light pushed pages out of it),
   // and the on-air light whole, borders included.
+  // On every staff page, not one (round-20 review: a page under More named beside it pushed "Visuals review" off).
+  const navCut = [];
+  for (const sp of ['/staff/today', '/staff', '/staff/programme', '/staff/show', '/staff/tasks', '/staff/visuals', '/staff/publishing',
+                    '/staff/archive', '/staff/team', '/staff/partners', '/staff/audience', '/staff/resources', '/staff/emergency']) {
+    await page.goto(P + sp, { waitUntil: 'load' });
+    const cut = await page.evaluate(() => {
+      const m = document.querySelector('.staffnav .main'); if (!m) return 'no menu';
+      const box = m.getBoundingClientRect();
+      return [...m.querySelectorAll('a')].filter((a) => { const r = a.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1; })
+        .map((a) => a.textContent.trim()).join(', ');
+    });
+    if (cut) navCut.push(sp + ': ' + cut);
+  }
   await page.goto(P + '/staff/today', { waitUntil: 'load' });
-  const navOk = await page.evaluate(() => {
-    const m = document.querySelector('.staffnav .main'); if (!m) return 'no menu';
-    const box = m.getBoundingClientRect();
-    const cut = [...m.querySelectorAll('a')].filter((a) => { const r = a.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1; });
-    return cut.map((a) => a.textContent.trim()).join(', ');
-  });
-  check('staff menu: every main item fully visible at 1280', navOk === '', navOk);
+  const navOk = navCut.join('; ');
+  check('staff menu: every main item fully visible at 1280, on every staff page', navOk === '', navOk);
   const light = await page.evaluate(() => { const a = document.querySelector('a.airlight'); if (!a) return 'none';
     const cs = getComputedStyle(a); return ['Top', 'Right', 'Bottom', 'Left'].every((k) => parseFloat(cs['border' + k + 'Width']) >= 1 && cs['border' + k + 'Color'] !== 'rgba(0, 0, 0, 0)') ? 'whole' : 'broken'; });
   check('on-air light: whole, all four borders', light === 'whole' || light === 'none', light);
@@ -246,6 +254,7 @@ async function afterCaptures() {
   // 8 (independent review). A state button with a change unsaved is stopped and says why; nothing typed is lost. Take
   //    off has its own confirmation: if the guard ever failed, that dialog is dismissed and recorded here.
   dlg.mode = 'dismiss'; dlg.seen = '';
+  await stp.evaluate(() => document.querySelectorAll('.st-acts details').forEach((d) => { d.open = true; }));   // Take off is folded (round 20)
   const off = stp.locator('.st-acts button[value="withdraw"], .st-acts button[value="approve"], .st-acts button[value="publish"]').first();
   await off.click({ timeout: 5000, noWaitAfter: true }).catch(() => {});
   await stp.waitForTimeout(600);

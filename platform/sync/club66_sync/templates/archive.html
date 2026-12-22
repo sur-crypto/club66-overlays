@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block wrapclass %}wide{% endblock %}
-{% block title %}Archive permissions · CLUB66 staff{% endblock %}
+{% block title %}Archive · CLUB66 staff{% endblock %}
 {% block head %}
 <style>
   .ap { width:100%; border-collapse:collapse; margin-top:18px; font-size:var(--t-s); }
@@ -13,7 +13,7 @@
 {% endblock %}
 {% block body %}
 <span class="label">CLUB66 staff</span>
-<h1>Archive permissions</h1>
+<h1>Archive</h1>
 {% set pick_path = "/staff/archive" %}{% include "_show_picker.html" %}
 {% if ev %}
 <p>{{ ev.title }} · {{ ev.starts_at | pt }}. No answer counts as no. Only sets whose artist agreed are kept (private archive) or published. Live artists choose in their green room; a recorded set's answer came with its upload.

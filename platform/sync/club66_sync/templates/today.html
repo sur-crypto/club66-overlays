@@ -153,7 +153,7 @@
                           'visuals': 'clips or VJ imagery still to clear', 'partners': 'placements still to verify'} %}
         {% if why %}<span class="ev ok small">{{ 'Checked: ' if m.updated_by == 'system' else '' }}{{ why }}</span>
         {% elif m.milestone in missing and m.status != 'done' %}<span class="ev small">{{ missing[m.milestone] }}</span>{% endif %}
-        <span class="who small">{{ m.owner_email.split('@')[0] if m.owner_email else 'No owner' }}</span>
+        <span class="who small">{{ m.owner_email.split('@')[0] if m.owner_email else ('Automatic' if m.milestone == 'final' else 'No owner') }}</span>
       </a>
     </li>
     {% endfor %}

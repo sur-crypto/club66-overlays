@@ -286,6 +286,8 @@
   details:is(.card, .small, .edit, .setup)[open] > summary::before { content:"\2013"; }
   details.mored > summary { cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:6px; } details.mored > summary::-webkit-details-marker { display:none; }
   details.mored.on > summary { color:var(--ink); text-decoration:underline; text-underline-offset:4px; }
+  /* The page named beside More never takes the main items' room (round-20 review: "Visuals review" clipped at 1280). */
+  details.mored > summary > span[aria-current] { display:inline-block; max-width:9em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
   header.top nav a.airlight { display:inline-flex; align-items:center; gap:8px; min-height:32px; min-width:0; padding:0 10px; color:var(--ink); text-decoration:none;
               font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase; border:1px solid var(--red); max-width:min(28em, 46vw); }
   header.top nav a.airlight .t { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
@@ -327,6 +329,7 @@
                 text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
   .staffnav a[aria-current] { color:var(--ink); border-bottom-color:transparent; text-decoration:underline; text-underline-offset:4px; }
   .staffnav a.em, a.em-link { color:#f2b8ba; }   /* Emergency, the same wherever it is linked */
+  @media (max-width:640px) { .staffnav a.em[aria-current] { display:none; } }   /* on its own page the page menu names it already (round 20) */
   .staffnav details { position:relative; flex:none; }
   .staffnav summary { cursor:pointer; list-style:none; } .staffnav summary::-webkit-details-marker { display:none; }
   .staffnav details[open] summary { color:var(--ink); }

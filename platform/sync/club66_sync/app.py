@@ -394,16 +394,19 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     # before it, changes show on their page only (Director, 22 Dec: "don't alert the artist on every slot change").
     app.state.final_schedule_days = final_schedule_days
     def final_schedule_at(ev) -> datetime:
-        """ev: the show (or a row with its starts_at and reply_by). SYNC_FINAL_SCHEDULE_DAYS before it, but never while
-        signup is still open (round-19 review: a "final" schedule went out before the line-up could be), and at the
-        latest an hour before the show."""
+        """ev: the show (or a row with its starts_at and reply_by). SYNC_FINAL_SCHEDULE_DAYS before it, but never before
+        the line-up is due (the "Line-up confirmed" milestone: two days after signup closes, by the day before the show;
+        round-19 and round-20 reviews: a "final" schedule went out while the line-up was still being decided), and at
+        the latest an hour before the show."""
+        from .staff_ops import milestone_due
         starts = ev["starts_at"]
         due = starts - timedelta(days=app.state.final_schedule_days)
-        if ev.get("reply_by") and ev["reply_by"] > due:
-            due = ev["reply_by"]
+        if ev.get("reply_by"):
+            due = max(due, milestone_due(ev, "lineup", 14))
         return min(due, starts - timedelta(hours=1))
     app.state.final_schedule_at = final_schedule_at
     env.globals["final_schedule_at"] = final_schedule_at
+    env.globals["final_days"] = lambda: app.state.final_schedule_days
     env.globals["schedule_final"] = lambda ev: datetime.now(timezone.utc) >= final_schedule_at(ev)
     env.globals["show_over"] = lambda starts_at: datetime.now(timezone.utc) >= starts_at
     env.globals["qs"] = lambda keep, **kw: "?" + __import__("urllib.parse").parse.urlencode(
@@ -1898,9 +1901,14 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             notify(c, f"vj-invite:{rid}:{reg['vj_email'].lower()}:{int(time.time() // 86400)}", "vj_invite", reg["vj_email"],
                    f"{reg['stage_name']} would like you on visuals at {reg['title']}",
                    f"VJ for {reg['stage_name']} at {reg['title']}",
-                   [hello, f"{reg['stage_name']} is playing {reg['title']} ({fmt_pt(reg['starts_at'])}) and asked for you on visuals.",
-                    "If you'd like to take part, sign up with this email address: it takes two minutes, and we'll confirm "
-                    "your slot and how to connect by email. A live VJ feed is picture only; the music comes from the artist.",
+                   # Neither of them is booked by this (round-20 review: "is playing" for a musician still in review).
+                   [hello, (f"{reg['stage_name']} is confirmed for {reg['title']} ({fmt_pt(reg['starts_at'])}) and asked for you on visuals."
+                            if reg["status"] == "confirmed" else
+                            f"{reg['stage_name']} has signed up for {reg['title']} ({fmt_pt(reg['starts_at'])}) and asked for you on "
+                            "visuals. Their set isn't confirmed yet."),
+                    "If you'd like to take part, sign up with this email address: it takes two minutes. Signing up isn't a "
+                    "booking: we confirm your slot and how to connect by email. A live VJ feed is picture only; the music "
+                    "comes from the artist.",
                     "If this isn't for you, ignore this email: nothing else will be sent."],
                    ("Sign up as a VJ", f"{base_url}/join/{reg['slug']}?as=vj&n={rid}"), rid)
         return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&done=VJ+invited", status_code=303)
@@ -1936,7 +1944,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         sv = staff_viewer(request)
         if not sv or not csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
-        from .programme import booking_clash, place_music_slot, withdraw_slots
+        from .programme import booking_clash, place_music_slot, say_times, withdraw_slots
         view = view if view in dict(QUEUES) else ""
         def refused(reg, why):
             return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "refused": why,
@@ -2027,13 +2035,14 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 if is_move:                                   # a change, said as one, not a second "you're confirmed"
                     sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
                            f"New time: {reg['title']}, {fmt_pt(slot_at)}", "Your time has changed",
-                           [f"{reg['stage_name']}, your {'visuals' if vj else 'set'} for {reg['title']} now {'start' if vj else 'starts'} {fmt_pt(slot_at)}.",
-                            "Your page shows it in your own time zone."], ("Your CLUB66 page", f"{base_url}/me"), rid)
+                           [f"{reg['stage_name']}, your {'visuals' if vj else 'set'} for {reg['title']} is now "
+                            f"{say_times(slot_at, slot_at + timedelta(minutes=reg['requested_minutes']), reg.get('timezone'))}."],
+                           ("Your CLUB66 page", f"{base_url}/me"), rid)
                 else:
                     sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
                            f"Confirmed: {reg['title']}, {fmt_pt(slot_at)}", "You're confirmed",
                            [f"{reg['stage_name']}, you're confirmed for {reg['title']}.",
-                            f"Your {'visuals start' if vj else 'set starts'} {fmt_pt(slot_at)}. Your page shows it in your own time zone.",
+                            f"Your {'visuals' if vj else 'set'}: {say_times(slot_at, slot_at + timedelta(minutes=reg['requested_minutes']), reg.get('timezone'))}.",
                             prep, (f"Times can still change until {fmt_day_pt(final_schedule_at(reg))}, when we email your "
                                    "final schedule; your page always shows the current one." if not quiet_final_passed(reg)
                                    else "This is your final time. If it changes, we email you.")],

@@ -4,7 +4,7 @@
 {% set at_live = reg.format in live_formats and (reg.status == 'confirmed' or reg.ingest_input) %}
 {% if at_files or at_live %}
 <nav class="atabs" aria-label="{{ reg.title }}">
-  <a href="/me"{% if tab == 'me' %} aria-current="page"{% endif %}>Your page</a>
+  <a href="/me"{% if tab == 'me' %} aria-current="page"{% endif %}>Shows</a>   {# the page is "Your page" already (round 20) #}
   {% if at_files %}<a href="/me/registrations/{{ reg.id }}/submit"{% if tab == 'files' %} aria-current="page"{% endif %}>Files</a>{% endif %}
   {% if at_live %}<a href="/me/registrations/{{ reg.id }}/live"{% if tab == 'live' %} aria-current="page"{% endif %}>Green room</a>{% endif %}
 </nav>
