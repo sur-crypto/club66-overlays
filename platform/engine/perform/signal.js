@@ -36,8 +36,49 @@ function signalChain(){
   let len=0,phase=0,hPos=0,freq=0,vCount=0,vI=0,gain=1,psi=0,burstAmp=.2,killer=80,colour=true,hum=0,fresh=true,bent=0;
   let report={lockedLines:0,syncLines:0,lines:0,retraces:0,colour:true,gain:1};
 
+  // COLOUR: a colorizer ahead of the encoder. A bank of comparators on the picture's luma at even steps; past each one,
+  // its band's colour is added. Each edge is a linear ramp `soft` wide in luma, the comparator's finite gain, and the
+  // encoder's own filters smear the colours along the line as composite does. The palette is turned by a sequencer:
+  // `step` is where it stands at the first active line and `stepRate` how fast it turns, so a step that falls
+  // during the field changes the colours from that line down.
+  const PALETTES=[
+    [[.02,.012,.06],[.035,.035,.89],[1,.008,.48],[.51,1,.015]],          // CLUB66: the brief's violet, magenta and lime
+    [[0,0,0],[.5,0,.05],[1,.35,0],[1,.9,.1],[1,1,1]],                    // HEAT
+    [[0,.02,.08],[0,.2,.9],[0,.85,1],[.9,1,1]],                          // ICE
+    [[.1,.9,.1],[1,0,.8],[1,1,0],[0,0,1]],                               // ACID
+  ], LINE_S=LINE/(4*315e6/88), bandsColour=new Float32Array(27), lut=new Float32Array(3*1024);
+  let coloured=null,lutKey='';
+  function colourise(rgba,p){
+    const mix=(p.colourMix||0)/100;
+    if(mix<=0)return rgba;
+    const pal=PALETTES[p.palette|0]||PALETTES[0],n=max(2,min(8,p.bands|0||4)),soft=.004+.25*(p.colourSoft||0)/100;
+    if(!coloured||coloured.length!==rgba.length)coloured=new Uint8ClampedArray(rgba.length);
+    for(let r=0;r<ROWS;r++){
+      const step=floor((p.colourStep||0)+r*LINE_S*(p.colourRate||0)),key=pal.length+':'+n+':'+soft+':'+step+':'+(p.palette|0);
+      if(key!==lutKey){
+        // The bank's output for every luma, worked out when the palette, its step or the bank changes.
+        lutKey=key;
+        for(let k=0;k<n;k++){const c=pal[(((k+step)%pal.length)+pal.length)%pal.length];bandsColour[3*k]=c[0];bandsColour[3*k+1]=c[1];bandsColour[3*k+2]=c[2]}
+        for(let i=0;i<1024;i++){
+          const l=i/1020;let cr=bandsColour[0],cg=bandsColour[1],cb=bandsColour[2];
+          for(let k=1;k<n;k++){
+            const s=min(1,max(0,(l-k/n)/soft+.5));
+            if(s<=0)break;
+            cr+=s*(bandsColour[3*k]-bandsColour[3*k-3]);cg+=s*(bandsColour[3*k+1]-bandsColour[3*k-2]);cb+=s*(bandsColour[3*k+2]-bandsColour[3*k-1]);
+          }
+          lut[3*i]=255*cr;lut[3*i+1]=255*cg;lut[3*i+2]=255*cb;
+        }
+      }
+      for(let x=0,o=4*r*ACTIVE;x<ACTIVE;x++,o+=4){
+        const R=rgba[o],G=rgba[o+1],B=rgba[o+2],i=3*((306*R+601*G+117*B)>>8);
+        coloured[o]=R+mix*(lut[i]-R);coloured[o+1]=G+mix*(lut[i+1]-G);coloured[o+2]=B+mix*(lut[i+2]-B);coloured[o+3]=255;
+      }
+    }
+    return coloured;
+  }
   // Source picture to luminance and colour difference, through the tape's narrower bandwidth when there is a tape.
-  function raster(rgba,tape){
+  function raster(source,tape,p){
+    const rgba=colourise(source,p);
     const ay=tape?.62:1, ac=tape?.13:.55;
     for(let r=0;r<ROWS;r++){
       let yy=0,uu=0,vv=0,o=r*ACTIVE;
@@ -313,7 +354,7 @@ function signalChain(){
     // rgba: the source at 752 x 240. p: controls. t: effect time in seconds. g: roll, tear, track, rf (0..1), gap.
     process(rgba,p,t,g){
       const tape=p.timebase>0||p.tracking>0||p.crease>0||g.track;
-      raster(rgba,tape);
+      raster(rgba,tape,p);
       framestore((p.framesync||0)/100,t);
       if(fresh){
         // Start locked: two fields in, the receiver positioned at the first line of the second.
@@ -333,7 +374,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','swing'];
+  'crease','framesync','interference','bend','swing','colourMix','palette','bands','colourSoft','colourStep','colourRate'];
 function signalThread(){
   let worker=null,chain=null,last=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};

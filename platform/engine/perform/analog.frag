@@ -13,6 +13,8 @@ uniform sampler2D composite;
 uniform float signal;
 // With the camera on (camera.frag) the tube's mask and lines are filmed at their own pitch, not drawn on the pixels.
 uniform float filmed;
+// PAINT: the keyer and the loop (see painted()). trail is the loop's gain for this frame.
+uniform float paint, keyClip, keyGain, keyInvert, trail, paintZoom, paintSpin, paintDrift;
 uniform int look, shape;
 const vec3 Y = vec3(.299,.587,.114);
 
@@ -89,13 +91,32 @@ vec3 circuit(vec2 p, vec3 base) {
     color+=.24*smoothstep(.83,1.1,level);
     return mix(base,mix(vec3(level),color,chroma),amount);
 }
-vec3 returnPath(vec2 uv,vec3 incoming) {
+// Where a camera pointed at the monitor sees this point of its last frame: framed with zoom, roll and drift.
+vec2 loopCoord(vec2 uv,vec3 incoming,float z,float s,float f) {
     vec2 ratio=vec2(size.x/size.y,1.);
     vec2 p=(uv-.5)*ratio;
-    float a=spin*.137*frameStep;
-    p=mat2(cos(a),sin(a),-sin(a),cos(a))*p*exp(-.145*zoom*frameStep);
-    p+=flow*frameStep*.023*sin(p.yx*13.+vec2(clock,-clock*.75)+incoming.gr*3.);
-    vec2 q=p/ratio+.5;
+    float a=s*.137*frameStep;
+    p=mat2(cos(a),sin(a),-sin(a),cos(a))*p*exp(-.145*z*frameStep);
+    p+=f*frameStep*.023*sin(p.yx*13.+vec2(clock,-clock*.75)+incoming.gr*3.);
+    return p/ratio+.5;
+}
+// PAINT. A keyer, after MIX, switches between the picture and the loop. Its comparator watches the input's luma along the line,
+// through the line's bandwidth, and KEY GAIN sets how hard it switches; past the rails it is fully one or the other.
+// Where the key is off, the loop shows the set's last frame through its own camera, losing a little bandwidth on
+// every pass and fading by its gain: what the key lets through is painted into the loop and stays as long as TRAIL.
+vec3 painted(vec2 uv,vec2 p,vec3 incoming) {
+    vec2 dx=vec2(1./768.,0.);
+    float l=dot(signalAt(p-dx)+2.*signalAt(p)+signalAt(p+dx),Y)*.25;
+    float k=clamp((l-keyClip)*(1.5+58.*keyGain*keyGain)+.5,0.,1.);
+    k=mix(k,1.-k,keyInvert);
+    vec2 q=loopCoord(uv,incoming,paintZoom,paintSpin,paintDrift);
+    vec3 loop=vec3(0.);
+    if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.)
+        loop=(.0625*texture2D(history,q-dx).rgb+.875*texture2D(history,q).rgb+.0625*texture2D(history,q+dx).rgb)*trail;
+    return mix(loop,incoming,k);
+}
+vec3 returnPath(vec2 uv,vec3 incoming) {
+    vec2 q=loopCoord(uv,incoming,zoom,spin,flow);
     if(min(q.x,q.y)<0.||max(q.x,q.y)>1.)return incoming;
     vec3 last=texture2D(history,q).rgb;
     vec3 n=vec3(.57735027);
@@ -201,6 +222,10 @@ void main() {
     if(look==12)c=grade(c);else c=grade((c-.333)*(1.+drive*.52)+.333);
     c*=1.-(1.-filmed)*density*mod(floor(gl_FragCoord.y),2.)*(look==0?.20:.11);
     vec3 filtered=mix(clamp(c,0.,1.),texture2D(history,raw).rgb,decay);
-    if(feedback>0.)filtered=returnPath(raw,filtered);
-    gl_FragColor=vec4(mix(src,filtered,wet),1.);
+    // PAINT takes the place of the look's own feedback while it is on. Its keyer is the last stage before the monitor,
+    // after MIX, so the loop holds the picture the camera sees and nothing leaks into it.
+    if(feedback>0.&&paint<=0.)filtered=returnPath(raw,filtered);
+    vec3 shown=mix(src,filtered,wet);
+    if(paint>0.)shown=painted(raw,p,shown);
+    gl_FragColor=vec4(shown,1.);
 }

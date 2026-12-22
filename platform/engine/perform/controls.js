@@ -18,7 +18,18 @@ const signalRanges={snow:[0,100,0],weakSync:[0,100,0],ghost:[0,100,0],hum:[0,100
 // of the frame the screen fills), TILT (tenths of a degree), FOCUS and HANDHELD. Kept across looks.
 const cameraRanges={camera:[0,1,0],shutter:[0,100,20],fps:[24,60,30],readout:[0,100,95],framing:[0,100,20],
   tilt:[-100,100,12],focus:[0,100,85],handheld:[0,100,35]};
-const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,...signalRanges,...cameraRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
+// PAINT (analog.frag): a keyer switches between the picture and a loop of the set filmed by a camera on the monitor.
+// KEY CLIP is the comparator's level on the input's luma, KEY GAIN how hard it switches, KEY INVERT keys the dark
+// parts instead. TRAIL is how long the loop keeps what it holds (100 holds it); the loop's camera zooms, spins and
+// drifts on its own. Kept across looks.
+const paintRanges={paint:[0,1,0],keyClip:[0,100,55],keyGain:[0,100,60],keyInvert:[0,1,0],trail:[0,100,60],
+  paintZoom:[-100,100,0],paintSpin:[-100,100,0],paintDrift:[0,100,0]};
+// COLOUR (signal.js): a colorizer ahead of the encoder. BANDS comparators at even steps of luma each add their colour
+// from the PALETTE; COLOUR SOFT is how far each comparator's edge spreads; STEP turns the palette on the beat (0
+// off, then once a bar, 1/2, 1/4, 1/8, 1/16). Kept across looks.
+const colourRanges={colourMix:[0,100,0],palette:[0,3,0],bands:[2,8,4],colourSoft:[0,100,15],colourRate:[0,5,0]};
+const carried=[...Object.keys(cameraRanges),...Object.keys(paintRanges),...Object.keys(colourRanges)];
+const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,...signalRanges,...cameraRanges,...paintRanges,...colourRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 function controller(presets,patches={}) {
@@ -29,7 +40,7 @@ function controller(presets,patches={}) {
   function release(){ xy=[0,0]; }
   function select(name){
     if(!Object.hasOwn(presets,name)) throw Error('Unknown look');
-    const filming=scene&&Object.fromEntries(Object.keys(cameraRanges).map(k=>[k,scene[k]]));
+    const filming=scene&&Object.fromEntries(carried.map(k=>[k,scene[k]]));
     scene={name,shape:name==='PRISM'?2:0};
     for(const [i,k] of knobs.entries()) scene[k]=presets[name][i];
     for(const [k,v] of Object.entries(ranges)) scene[k]=v[2];
@@ -52,10 +63,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:6,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:7,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4,5,6].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5,6,7].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -67,6 +78,7 @@ function controller(presets,patches={}) {
           if(bank.version<4&&Object.hasOwn(timebaseRanges,k)){clean[k]=k==='timebase'?0:timebaseRanges[k][2];continue}
           if(bank.version<5&&Object.hasOwn(signalRanges,k)){clean[k]=signalRanges[k][2];continue}
           if(bank.version<6&&Object.hasOwn(cameraRanges,k)){clean[k]=cameraRanges[k][2];continue}
+          if(bank.version<7&&(Object.hasOwn(paintRanges,k)||Object.hasOwn(colourRanges,k))){clean[k]=ranges[k][2];continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}
           if(!Number.isInteger(s[k])||s[k]<lo||s[k]>hi)throw Error('Invalid parameter');
           clean[k]=s[k];

@@ -267,6 +267,47 @@ test('camera: shutter, frame rate and readout set the exposure and the bar\'s dr
   const frag=require('node:fs').readFileSync(__dirname+'/camera.frag','utf8');
   assert(!/clock|\bsin\(/.test(frag),'the camera draws no motion of its own: time enters only as the frame\'s phase');
 });
+test('COLOUR in the signal: comparators band a grey ramp through the encoder; the sequencer steps from the line it lands on',()=>{
+  const {signalChain}=require('./signal.js');
+  const W=752,H=240,ramp=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=255*x/W;ramp.set([v,v,v,255],4*(y*W+x))}
+  const base={afc:30,vhold:30,hhold:30,timebase:0,wow:50,jitter:50,snow:0,weakSync:0,ghost:0,hum:0,tracking:0,crease:0,framesync:0,interference:0,bend:0,swing:0,
+    colourMix:100,palette:0,bands:4,colourSoft:5,colourStep:0,colourRate:0};
+  const run=p=>{const c=signalChain();let s;for(let i=0;i<6;i++)s=c.process(ramp.slice(),p,i/30,{rf:1,gap:0});return (r,x)=>[0,1,2].map(i=>s[4*(r*c.width+x)+i])};
+  const near=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<40);
+  const still=run(base);
+  // CLUB66: black, violet, magenta, lime up the ramp.
+  for(const [x,want] of [[60,[5,4,15]],[250,[10,9,230]],[420,[255,4,124]],[600,[132,255,7]]])assert(near(still(120,x),want),x+': '+still(120,x));
+  // Stepping at 40 steps a second from just before a step: the first lines keep the old palette, the rest turn by one.
+  const stepping=run({...base,colourStep:.97,colourRate:40});
+  assert(near(stepping(2,250),[10,9,230]),'top lines before the step '+stepping(2,250));
+  assert(near(stepping(200,250),[255,4,124]),'lower lines after it '+stepping(200,250));
+  const off=run({...base,colourMix:0});assert(off(120,600).every(v=>Math.abs(v-209)<12),'no colour '+off(120,600));
+});
+test('PAINT: refused on the clean picture; keys the set into its loop; menus set the keyer and loop; kept across looks',async()=>{
+  const {el,frame,uniform,state,ev}=mock();await settle();
+  el.paint.click();assert.equal(state().paint,0);assert.match(el.note.textContent,/look first/);
+  el.vhs.click();el.play.click();frame(40);el.paint.click();assert.equal(el.paint['aria-pressed'],'true');
+  frame(80);assert.equal(uniform.paint,1);assert.equal(uniform.keyInvert,0);assert(Math.abs(uniform.keyClip-.55)<1e-9);
+  assert(Math.abs(uniform.trail-Math.exp(-.04/(.1*Math.pow(100,.6))))<1e-6,'LONG: 1.6 s');
+  el.keyInvert.value='1';el.keyInvert.onchange();el.paintMotion.value='in';el.paintMotion.onchange();el.trailMode.value='100';el.trailMode.onchange();
+  frame(120);assert.deepEqual([uniform.keyInvert,uniform.paintZoom,uniform.trail],[1,.15,1]);
+  el.glitch.click();assert.deepEqual([state().paint,state().keyInvert,state().paintZoom,state().trail],[1,1,15,100],'kept across looks');
+  assert.equal(el.paintMotion.value,'in');el.edit.click();el.paintSpin.oninput({target:{value:40}});assert.equal(el.paintMotion.value,'');
+  ev.keydown({key:'p',target:{tagName:'CANVAS'}});frame(160);assert.equal(uniform.paint,0,'P toggles it');
+  const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('paint',1);m.adjust('colourMix',100);m.store('A');
+  const bank=JSON.parse(m.serialize());bank.version=6;for(const k of ['paint','trail','colourMix','palette'])delete bank.slots.A[k];
+  m.restore(JSON.stringify(bank));m.recall('A');assert.deepEqual([m.current().paint,m.current().colourMix,m.current().trail],[0,0,60]);
+});
+test('COLOUR in the app: refused on the clean picture; runs the signal chain; the sequencer follows the beat',async()=>{
+  const {el,frame,uniform,state,read}=mock();await settle();
+  el.colour.click();assert.equal(state().colourMix,0);
+  el.tunnel.click();el.play.click();frame(40);frame(80);assert.equal(uniform.signal,0,'TUNNEL brings no faults');
+  el.colour.click();assert.equal(state().colourMix,100);frame(120);frame(160);assert.equal(uniform.signal,1,'COLOUR runs the chain');
+  el.palette.value='2';el.palette.onchange();el.bands.value='6';el.bands.onchange();el.colourRate.value='3';el.colourRate.onchange();
+  assert.deepEqual([state().palette,state().bands,state().colourRate],[2,6,3]);
+  el.spiral.click();assert.deepEqual([state().colourMix,state().palette],[100,2],'kept across looks');
+  el.colour.click();assert.equal(state().colourMix,0);
+});
 test('CAMERA films the set: refused on the clean picture, kept across looks, off with bypass; older banks film nothing',async()=>{
   const {el,frame,uniform,state,gl}=mock();await settle();
   el.camera.click();assert.equal(state().camera,0);assert.match(el.note.textContent,/look first/);
@@ -279,7 +320,7 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   el.edit.click();el.shutter.oninput({target:{value:100}});assert.equal(el.shutterOut.textContent,'1/2000');
   el.tilt.oninput({target:{value:-35}});assert.equal(el.tiltOut.textContent,'-3.5°');
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('camera',1);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,6);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,7);
   bank.version=5;for(const k of ['camera','shutter','fps','readout','framing','tilt','focus','handheld'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().camera,0);assert.equal(m.current().fps,30);
 });
@@ -348,7 +389,7 @@ test('the signal chain runs only when a fault is set or held, and stands down af
   el.noiseAmt.oninput({target:{value:0}});for(let t=4520;t<=6400;t+=40)frame(t);assert.equal(uniform.signal,0);
   el.bend.oninput({target:{value:40}});frame(6440);frame(6480);assert.equal(uniform.signal,1,'BEND pulls the oscillator');
   const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,6);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,7);
   bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().tracking,0);assert.equal(m.current().afc,30);
 });
@@ -366,7 +407,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
   el.bypass.click();frame(t+=40);assert.equal(uniform.wet,0);
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('timebase',60);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,6);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,7);
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,60);
   bank.version=3;for(const k of ['timebase','wow','jitter'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,0);assert.equal(m.current().wow,50);

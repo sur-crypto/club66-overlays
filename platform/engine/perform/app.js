@@ -1,9 +1,14 @@
 const $=id=>document.getElementById(id);
 const model=controller(assets.presets,assets.patches), canvas=$('screen');
 const note=s=>{$('note').textContent=s};
-const labels={shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
+  colourMix:'Colour mix',colourSoft:'Colour soft',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
+// Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
+const switches=['camera','paint','keyInvert','palette','bands','colourRate'];
+// PAINT's loop motions, as LOOP ZOOM, SPIN and DRIFT.
+const motions={still:[0,0,0],in:[15,0,0],out:[-15,0,0],spin:[0,25,0],drift:[0,0,50]};
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
 let pointer=null, stamp=0, sampleTime=0, clock=0, media=null, mediaURL='', generation=0;
 const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM','CIRCUIT','TUNNEL','LIQUID','SPIRAL','RECEIVER'];
@@ -94,12 +99,15 @@ function refresh(){
   if(v.wet)fresh=false;
   for(const name of looks) pressed(name.toLowerCase(),!fresh&&name===v.name);
   shapes.forEach((id,i)=>pressed(id,v.shape===i));
-  pressed('bypass',model.bypass);pressed('camera',v.camera>0);
+  pressed('bypass',model.bypass);pressed('camera',v.camera>0);pressed('paint',v.paint>0);pressed('colour',v.colourMix>0);
+  for(const k of ['keyInvert','palette','bands','colourRate'])$(k).value=String(v[k]);
+  $('paintMotion').value=Object.keys(motions).find(m=>motions[m].every((x,i)=>x===v[['paintZoom','paintSpin','paintDrift'][i]]))||'';
+  $('trailMode').value=[25,60,100].includes(v.trail)?String(v.trail):'';
   $('point').style.left=x*100+'%'; $('point').style.bottom=y*100+'%';
   $('readout').textContent=Math.round(100*x)+' / '+Math.round(100*y);
   $('title').textContent='PREVIEW / '+(model.bypass||!v.wet?'CLEAN':(v.name==='PRISM'&&v.shape!==2?'PRISM':display[v.name]||v.name)+(v.shape&&v.name!=='PRISM'?' + '+shapes[v.shape].toUpperCase():''));
   for(const k of controls){
-    if(k==='camera')continue;
+    if(switches.includes(k))continue;
     const el=$(k);
     el.value=Math.round(v[k]);
     el.style.setProperty('--v',100*(+el.value-el.min)/(el.max-el.min)+'%');
@@ -107,13 +115,14 @@ function refresh(){
   }
   dirty=true;
 }
-for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&k!=='camera')]){
+for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!switches.includes(k))]){
   const [min,max]=ranges[k]||[0,100];
   const box=document.createElement('div');
   box.className='mix';
   box.innerHTML='<label for="'+k+'">'+(labels[k]||k).toUpperCase()+'<output id="'+k+'Out"></output></label>'+
     '<input id="'+k+'" type="range" min="'+min+'" max="'+max+'">';
-  $(macroKeys.includes(k)?'macros':Object.hasOwn(cameraRanges,k)?'cameraParams':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':
+  $(macroKeys.includes(k)?'macros':Object.hasOwn(cameraRanges,k)?'cameraParams':Object.hasOwn(paintRanges,k)?'paintParams':
+    Object.hasOwn(colourRanges,k)?'colourParams':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':
     Object.hasOwn(signalRanges,k)||Object.hasOwn(timebaseRanges,k)?'signalParams':ranges[k]?'expert':'mixers').append(box);
   $(k).oninput=ev=>{
     if(k!=='wet'&&k!=='speed')rotate(false);
@@ -141,6 +150,22 @@ $('strobe').onclick=()=>{
 $('strobeMode').onchange=()=>{strobe.mode=$('strobeMode').value;dirty=true};
 $('strobeRate').onchange=()=>{strobe.hits=+$('strobeRate').value;dirty=true};
 $('strobeDuty').onchange=()=>{strobe.duty=+$('strobeDuty').value;dirty=true};
+// PAINT and COLOUR act on the set: they need a look, and stay on across looks.
+const needsLook=what=>{if(model.bypass||!model.current().wet){note('Choose a look first: '+what+'.');return true}return false};
+$('paint').onclick=()=>{
+  const on=!(model.current().paint>0);
+  if(on&&needsLook('PAINT keys the set into its loop'))return;
+  model.adjust('paint',on?1:0);refresh();
+  note(on?'PAINT: the '+($('keyInvert').value==='1'?'dark':'bright')+' parts of the picture paint into the loop.':'Paint off.');
+};
+$('colour').onclick=()=>{
+  const on=!(model.current().colourMix>0);
+  if(on&&needsLook('COLOUR colours the signal'))return;
+  model.adjust('colourMix',on?100:0);refresh();
+};
+for(const k of ['keyInvert','palette','bands','colourRate'])$(k).onchange=()=>{model.adjust(k,+$(k).value);refresh()};
+$('paintMotion').onchange=()=>{const m=motions[$('paintMotion').value];if(m){['paintZoom','paintSpin','paintDrift'].forEach((k,i)=>model.adjust(k,m[i]));refresh()}};
+$('trailMode').onchange=()=>{if($('trailMode').value){model.adjust('trail',+$('trailMode').value);refresh()}};
 $('camera').onclick=()=>{
   const on=!model.current().camera;
   if(on&&(model.bypass||!model.current().wet))return note('Choose a look first: the camera films the set.');
@@ -189,6 +214,8 @@ document.addEventListener('keydown',e=>{
   if(e.key===' '){e.preventDefault();$('play').click()}
   if(e.key.toLowerCase()==='b')$('bypass').click();
   if(e.key.toLowerCase()==='s')$('strobe').click();
+  if(e.key.toLowerCase()==='p')$('paint').click();
+  if(e.key.toLowerCase()==='c')$('colour').click();
   if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
 });
 function initGL(){
@@ -280,8 +307,11 @@ function initGL(){
     const rf=clamp((clock-lossAt-.3)/.14,0,1),momentary=fault.roll||fault.tear||fault.track||rf<1||retune>0;
     if(momentary)signalUntil=clock+1.5;
     const sv=routed(v);
+    // COLOUR's sequencer: steps a beat for each setting of STEP, from the beat grid, TAP, BPM or clock.
+    const perBeat=[0,.25,.5,1,2,4][v.colourRate]||0;
+    sv.colourStep=perBeat?beatPosition()*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
     const live=!clean&&(momentary||clock<signalUntil||
-      ['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend'].some(k=>sv[k]>0));
+      ['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'].some(k=>sv[k]>0));
     let screen=null,fresh=false;
     if(live){
       if(!chain.busy){
@@ -320,6 +350,10 @@ function initGL(){
     for(const k of controls)if(k!=='speed')g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
     g.uniform1f(u.wet,clean?0:v.wet/100);
     g.uniform1f(u.feedback,valid?Math.pow(.986*v.feedback/100,step):0);
+    // The loop holds nothing until the set has drawn a frame; paused, it keeps what it holds. TRAIL 100 holds; below,
+    // the loop's time constant runs from 0.1 s (0) to 10 s (99).
+    g.uniform1f(u.paint,historyValid&&!clean&&v.paint>0?1:0);g.uniform1f(u.keyInvert,v.keyInvert);
+    g.uniform1f(u.trail,v.trail>=100?1:Math.exp(-dt/(.1*Math.pow(100,v.trail/100))));
     g.uniform1f(u.decay,valid?Math.pow(.78*v.decay/100,step):0);
     g.drawArrays(g.TRIANGLE_STRIP,0,4);
     g.activeTexture(g.TEXTURE1);

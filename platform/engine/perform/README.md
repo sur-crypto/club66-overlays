@@ -61,6 +61,25 @@ FORMAT, next to SAVE PNG, renders the whole set at 16:9, 9:16, 4:5 or 1:1, so ta
 - Takes are H.264 High with AAC where the browser offers it (Chrome and Safari do), as the social platforms want, at about 0.2 bits a pixel a frame: 5.5 Mbit/s at 720p, 12 at 1080p. Noise and strobes need the bits; the browsers' default is about 2.5.
 - Measured at 9:16: Chrome 30 FPS at 1080p with the camera and strobe; the Safari engine 30 FPS at 432p, 21 at 1080p, 15 at 1080p with the camera. On iPad, record vertical takes at 720p or below.
 
+## Paint
+
+PAINT is a keyer and a feedback loop: a camera pointed at the monitor, fed back into the keyer. Where the key passes, the set's picture goes to the monitor; elsewhere the loop does, so what the key lets through is painted into the loop and stays.
+
+- The keyer is the last stage before the monitor, after MIX, so the loop holds exactly what is on screen. Its comparator watches the input's luma along the line, through the line's bandwidth. BRIGHT keys the bright parts through, DARK the dark ones. In PRO, KEY CLIP sets the level and KEY GAIN how hard it switches.
+- TRAIL is the loop's gain: SHORT fades in about 0.3 s, LONG in 1.6 s, HOLD keeps everything (PRO: from 0.1 to 10 s, and 100 holds). Each pass loses a little bandwidth along the line, as a camera and monitor do.
+- The loop's camera moves on its own: STILL, ZOOM IN, ZOOM OUT, SPIN or DRIFT; in PRO, LOOP ZOOM, SPIN and DRIFT. PAINT takes the place of a look's own FEEDBACK while it is on.
+- PAINT stays on across looks and is stored with scenes. It needs a look. P toggles it, and it can be mapped to a MIDI note.
+- Checked in Chrome and Safari's engine: at HOLD a painted square stays at full level after its source is gone; at SHORT it fades within 4% of the 0.32 s time constant.
+
+## Colour
+
+COLOUR is a colorizer ahead of the encoder, as in an analog rig: a bank of comparators on the picture's luma at even steps, each adding its band's colour from the palette. The colours then go through the composite encoder and the set's decoder with everything else, so they smear along the line as colorized video does on a composite set, and every look and fault works on them.
+
+- PALETTE: CLUB66 (the brief's violet, magenta and lime over black), HEAT, ICE or ACID. BANDS: 2 to 8 comparators; the palette repeats when there are more bands than colours.
+- STEP turns the palette by one colour on the beat (once a bar to 1/16, from the track's grid, TAP, BPM or MIDI clock); HOLD keeps it still. The sequencer works line by line: a step that falls during a field changes the colours from that line down.
+- In PRO, COLOUR MIX blends the colorizer with the picture, and COLOUR SOFT widens each comparator's edge.
+- COLOUR runs the signal chain while it is on (about 3 ms a field more in the worker). It stays on across looks, is stored with scenes and needs a look. C toggles it, and it can be mapped to a MIDI note.
+
 ## Strobe
 
 STROBE acts on the set's beam, locked to the beat: the track's beat grid, TAP, a typed BPM or MIDI clock.
