@@ -120,6 +120,23 @@ test('PLAY pressed while a clip is opening plays that clip; a clip chosen while 
   el.file.onchange({target:{files:[file]}});videos[1].onloadeddata();
   assert.equal(el.play.textContent,'PLAY');
 });
+test('TIMEBASE under every look: in SIMPLE, WOW and JITTER in PRO, stronger on HOLD FX, older looks keep none',async()=>{
+  const {el,frame,uniform}=mock();await settle();
+  el.titleClip?.click();el.play.click();frame(100);
+  for(const look of ['monitor','acid','spiral','receiver']){el[look].click();frame(140);assert.equal(uniform.timebase,.35,look)}
+  assert.equal(uniform.wow,.5);assert.equal(uniform.jitter,.5);
+  el.timebase.oninput({target:{value:80}});frame(180);assert.equal(uniform.timebase,.8);
+  el.timebase.oninput({target:{value:10}});el.hit.onpointerdown({button:0,pointerId:3});frame(220);assert.equal(uniform.timebase,.7);
+  el.hit.onpointercancel();frame(260);assert.equal(uniform.timebase,.1);
+  el.bypass.click();frame(300);assert.equal(uniform.wet,0);
+  const m=controller(data.presets,data.patches);
+  m.select('MONITOR');m.adjust('timebase',60);m.store('A');
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,4);
+  m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,60);
+  bank.version=3;for(const k of ['timebase','wow','jitter'])delete bank.slots.A[k];
+  m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,0);assert.equal(m.current().wow,50);
+  bank.slots.A.timebase=101;bank.version=4;assert.throws(()=>m.restore(JSON.stringify(bank)));
+});
 const {pulse,tempo,band,modulate}=require('./controls.js');
 test('tempo rejects long pauses, pulse follows tap phase, bounded modulation',()=>{
   const taps=[];

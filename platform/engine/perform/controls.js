@@ -1,12 +1,15 @@
 // Scene snapshots contain settings only. Never persist media or momentary offsets.
 const knobs = ['drive','chroma','bend','syncAmt','decay','noiseAmt','wet'];
-const macroKeys=['amount','freq','drive','feedback','speed','wet'];
+const macroKeys=['amount','freq','drive','feedback','timebase','speed','wet'];
 const dspRanges={amount:[0,100,0],freq:[0,100,42],feedback:[0,100,0],speed:[0,100,50],
   resonance:[0,100,65],clipLevel:[0,100,58],zoom:[-100,100,40],spin:[-100,100,0],
   tint:[-100,100,0],flow:[0,100,0]};
 const tubeRanges={bands:[0,100,39],waves:[0,100,100],react:[0,100,68],
   loopGain:[0,100,38],loopDelay:[0,100,32],glass:[0,100,64]};
-const ranges = {...dspRanges,...tubeRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
+// Tape timebase error, under every look: the picture is never quite still. TIMEBASE sets how much; WOW is the
+// slow drift and sway of the whole picture, JITTER the uneven slips of single lines and small bands.
+const timebaseRanges={timebase:[0,100,35],wow:[0,100,50],jitter:[0,100,50]};
+const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 function controller(presets,patches={}) {
@@ -39,10 +42,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:3,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:4,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -50,6 +53,8 @@ function controller(presets,patches={}) {
         for(const k of [...knobs,'shape',...Object.keys(ranges)]){
           const [lo,hi]=ranges[k]||(k==='shape'?[0,2]:[0,100]);
           if(bank.version<3&&Object.hasOwn(tubeRanges,k)){clean[k]=tubeRanges[k][2];continue}
+          // Looks saved before TIMEBASE stay exactly as they were: none of it.
+          if(bank.version<4&&Object.hasOwn(timebaseRanges,k)){clean[k]=k==='timebase'?0:timebaseRanges[k][2];continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}
           if(!Number.isInteger(s[k])||s[k]<lo||s[k]>hi)throw Error('Invalid parameter');
           clean[k]=s[k];

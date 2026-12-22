@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const model=controller(assets.presets,assets.patches), canvas=$('screen');
 const note=s=>{$('note').textContent=s};
-const labels={loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+const labels={timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
@@ -172,7 +172,7 @@ function initGL(){
   }
   function draw(dt){
     const current=animated(model.current(),dt);
-    const v=hit?{...current,bend:Math.max(64,current.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85,amount:Math.max(64,current.amount),feedback:Math.max(78,current.feedback)}:current,clean=model.bypass||v.wet===0;
+    const v=hit?{...current,bend:Math.max(64,current.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85,amount:Math.max(64,current.amount),feedback:Math.max(78,current.feedback),timebase:Math.max(70,current.timebase)}:current,clean=model.bypass||v.wet===0;
     g.activeTexture(g.TEXTURE0);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,base);
     g.uniform1i(u.look,looks.indexOf(v.name));g.uniform1i(u.shape,v.shape);
@@ -232,7 +232,7 @@ function swap(next,url,name){
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
 $('play').onclick=()=>setRun(!run);
-$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 07')};
+$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 08')};
 $('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';

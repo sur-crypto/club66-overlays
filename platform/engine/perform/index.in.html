@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>CLUB66 / Analog 07</title>
+<title>CLUB66 / Analog 08</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#f4f4f2;--line:#353535;--dim:#adadad;--accent:#ff4d34}
@@ -73,6 +73,8 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #tubeParams,#macros,#circuitParams,#mixers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;padding:16px 0 0;border-top:1px solid var(--line);margin-top:14px}
 #mixers{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:950px){#tubeParams,#macros,#circuitParams,#mixers{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px}}
+#macros{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media(max-width:950px){#macros{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:410px){#tubeParams,#circuitParams{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #timebank{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 #timebank button{flex:1;white-space:nowrap;padding-inline:9px}
@@ -83,9 +85,11 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #library{max-width:192px}#midiRow select{max-width:168px}
 @media(max-width:740px){#timebank button{min-height:44px}#patchName{font-size:16px}}
 #receiver[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}#receiver{min-height:42px}
+/* Safari draws native menus at a fixed 18 px and ignores min-height: draw them here so they meet touch size. */
+select{-webkit-appearance:none;appearance:none;padding-right:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6'%3E%3Cpath d='M.5.5 4.5 5 8.5.5' fill='none' stroke='%23ddd'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;background-size:9px 6px}
 </style>
 <main>
-<header><h1>CLUB66 <span>ANALOG / 07</span></h1>
+<header><h1>CLUB66 <span>ANALOG / 08</span></h1>
 <div class="group"><button id="perform" aria-pressed="true">SIMPLE</button><button id="edit" aria-pressed="false">PRO</button></div></header>
 <div class="bar"><span class="status" id="title">PRIVATE PREVIEW</span><span id="meter">INITIALIZING</span></div>
 <div class="deck">
@@ -94,7 +98,7 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 <div class="tools">
 <button id="play">PLAY</button><button id="ident">CLUB66</button><button id="demo">DUSK</button>
 <label class="upload">OPEN CLIP<input id="file" type="file" accept="video/*,image/jpeg,image/webp,image/png"></label>
-<button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 07</span></div>
+<button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 08</span></div>
 <div class="tools" id="clipRack" hidden><span class="label">CLIPS</span><button id="filmClip" hidden>FILM</button><button id="flowerClip" hidden>FLOWER</button><button id="titleClip" hidden>TWO YEARS</button><button id="gridClip" hidden>LATTICE</button><button id="spinClip" hidden>SPIRAL</button></div>
 </section>
 <aside><button id="receiver" aria-pressed="true">BENT TV &nbsp; / &nbsp; COMPOSITE</button><div class="bank" id="looks">
