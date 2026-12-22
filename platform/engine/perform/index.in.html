@@ -74,7 +74,7 @@ aside>#macros{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin-
 /* A phone: the looks come before the sampler. */
 @media(max-width:740px){#picture{display:contents}aside{order:1}#timebank{order:2}.transport,#tune{order:3}}
 /* A narrow window tall enough (Slide Over, half of Split View, a phone upright): the picture stays at the top. */
-@media(max-width:740px) and (min-height:700px){#screen{position:sticky;top:0;z-index:3}canvas.tall{width:min(100%,calc(44vh*var(--ar)));width:min(100%,calc(44svh*var(--ar)))}html{scroll-padding-top:var(--stuck,0px)}}
+@media(max-width:740px) and (min-height:700px){#screen{position:sticky;top:0;z-index:3}canvas.tall{width:min(100%,calc(44vh*var(--ar)));width:min(100%,calc(44svh*var(--ar)))}html{scroll-padding-top:var(--stuck,0px);scroll-padding-bottom:5em}}
 footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:950px){#mixers,#expert{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 20px}button,select,.upload{padding:9px 10px}.deck{grid-template-columns:minmax(0,1.9fr) minmax(236px,1fr)}}
@@ -86,7 +86,7 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #motionBar{width:54px;height:5px;background:#333;display:inline-block}
 #motionLevel{display:block;width:0;height:100%;background:var(--accent)}
 #capture{color:var(--accent)}#capture[aria-pressed=true]{color:#111;background:var(--accent)}
-#download{color:white;text-underline-offset:4px}#download:not([hidden]){display:inline-flex;align-items:center;min-height:44px;padding:0 10px}
+#download{color:white;text-underline-offset:4px}#download{display:inline-flex;align-items:center;min-height:44px;padding:0 10px}#download[hidden]{display:inline-flex!important;visibility:hidden}
 #trackName{display:inline-block;vertical-align:middle;width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* PLAY and PAUSE take the same room, so the buttons beside them stay put. */
 #play{min-width:6.4em}#capture{min-width:8.2em}

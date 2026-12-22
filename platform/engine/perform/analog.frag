@@ -6,7 +6,7 @@ varying vec2 v_texcoord;
 uniform sampler2D tex, history, decoded;
 uniform float glass;
 uniform vec2 size;
-uniform float clock, drive, chroma, bend, decay, wet;
+uniform float clock, drive, chroma, bend, decay, wet, frameNo;
 uniform float hue, sat, bri, con, segments, curvature, density;
 uniform float amount, freq, feedback, resonance, clipLevel, zoom, spin, tint, flow, frameStep;
 uniform sampler2D composite;
@@ -121,7 +121,7 @@ vec3 painted(vec2 uv,vec2 p,vec3 incoming) {
     if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.)
         loop=(.0625*texture2D(history,q-dx).rgb+.875*texture2D(history,q).rgb+.0625*texture2D(history,q+dx).rgb)*trail
           // Rounded at random as it goes back to 8 bits, so faint paint fades to black instead of sticking.
-          +step(trail,.99999)*(grain(gl_FragCoord.xy+fract(clock*7.31)*97.)-.5)/255.;
+          +step(trail,.99999)*(grain(gl_FragCoord.xy+fract(frameNo*.618034)*97.)-.5)/255.;
     return mix(loop,incoming,k);
 }
 vec3 returnPath(vec2 uv,vec3 incoming) {
@@ -147,7 +147,7 @@ vec3 photographed(vec2 p){
       texture2D(decoded,p+dy*3.).rgb+texture2D(decoded,p-dy*3.).rgb);
     vec3 misalign=vec3(hi.r-center.r,0.,lo.b-center.b);
     vec3 beam=spot+.19*glass*misalign+.17*glass*max(halo-.3,0.);
-    beam*=mix(vec3(1.),pow(tubeMask(v_texcoord.x),vec3(1./2.2)),density*.45*(1.-filmed));
+    beam*=pow(mix(vec3(1.),tubeMask(v_texcoord.x),density*.45*(1.-filmed)),vec3(1./2.2));
     return beam*(1.05-.38*dot(p-.5,p-.5))+.018;
 }
 void main() {
@@ -166,7 +166,7 @@ void main() {
         vec2 dx=vec2(.004,0.);
         vec3 glow=(signalAt(p+dx)+signalAt(p-dx)+signalAt(p+dx.yx)+signalAt(p-dx.yx))*.25;
         c=mix(vec3(l),c,2.*chroma)+.29*max(vec3(0.),glow-.54);
-        c*=mix(vec3(1.),pow(tubeMask(v_texcoord.x),vec3(1./2.2)),density*(1.-filmed));
+        c*=pow(mix(vec3(1.),tubeMask(v_texcoord.x),density*(1.-filmed)),vec3(1./2.2));
         if (min(p.x,p.y)<0.||max(p.x,p.y)>1.) c=vec3(0.);
     } else if(look==1) {
         vec2 q=p-vec2(.004,0.);
@@ -230,13 +230,13 @@ void main() {
     if(amount>0.&&look!=12)c=circuit(p,c);
     if(look==12)c=grade(c);else c=grade((c-.333)*(1.+drive*.52)+.333);
     {vec2 face=look==0||look==12?warp(raw):raw;float lv=dot(pow(clamp(c,0.,1.),vec3(2.2)),vec3(.2126,.7152,.0722));
-     c*=mix(1.,pow(tubeLines(1.-face.y,lv),1./2.2),(1.-filmed)*density*(look==0?1.:.55));}
+     c*=pow(mix(1.,tubeLines(1.-face.y,lv),(1.-filmed)*density*(look==0?1.:.55)),1./2.2);}
     vec3 filtered=mix(clamp(c,0.,1.),texture2D(history,raw).rgb,decay);
     // PAINT takes the place of the look's own feedback while it is on. Its keyer is the last stage before the monitor,
     // after MIX, so the loop holds the picture the camera sees and nothing leaks into it.
     if(feedback>0.&&paint<=0.)filtered=returnPath(raw,filtered);
     // The looks' trails and feedback are rounded at random too as the frame store keeps them in 8 bits.
-    if(decay>0.||feedback>0.)filtered+=(grain(gl_FragCoord.xy+fract(clock*5.17)*89.+17.)-.5)/255.;
+    if(decay>0.||feedback>0.)filtered+=(grain(gl_FragCoord.xy+fract(frameNo*.381966)*89.+17.)-.5)/255.;
     vec3 shown=mix(src,filtered,wet);
     if(paint>0.)shown=painted(raw,p,shown);
     gl_FragColor=vec4(shown,1.);

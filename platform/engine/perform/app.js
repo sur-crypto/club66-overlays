@@ -62,7 +62,7 @@ let scanned=false;
 let pointer=null, stamp=0, sampleTime=0, clock=0, media=null, mediaURL='', generation=0;
 const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM','CIRCUIT','TUNNEL','LIQUID','SPIRAL','RECEIVER'];
 const display={RECEIVER:'BENT TV',FOLD:'SIGNAL',GREEN:'GREEN CRT',MONITOR:'CRT',PRISM:'KALEIDO'};
-let fxTime=0;
+let fxTime=0,frameNo=0;
 let auto=false, beats=0, hit=false;
 // Momentary signal faults (signal.js): ROLL removes vertical sync, TEAR horizontal sync, TRACK detunes the tape.
 const fault={roll:false,tear:false,track:false};
@@ -204,14 +204,13 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
   };
 }
 function choose(name){
-  const recording=motionShown==='recording';
-  rotate(false);keepHeld(()=>model.select(name));clearTrail();refresh();showMotion();
-  note((recording&&motionShown!=='recording'?'REC MOTION stopped: nothing moved. ':'')+(model.bypass?'Bypass remains on. Press BYPASS to see the selected look.':'Hold and drag to perform. Release to restore the selected look.'));
+  rotate(false);keepHeld(()=>model.select(name));clearTrail();refresh();
+  note((model.bypass?'Bypass remains on. Press BYPASS to see the selected look.':'Hold and drag to perform. Release to restore the selected look.'));
 }
 for(const name of looks) $(name.toLowerCase()).onclick=()=>choose(name);
 shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);clearTrail();refresh()});
 $('reset').onclick=()=>{
-  if(!fresh){cancelGesture();choose(model.current().name);return note('RESET: '+model.current().name+' back to its own settings.'+(model.bypass?' Bypass remains on.':''))}
+  if(!fresh){cancelGesture();choose(model.current().name);return note('RESET: '+(display[model.current().name]||model.current().name)+' back to its own settings.'+(model.bypass?' Bypass remains on.':''))}
   rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
   note('RESET: the clean picture, no effects.');
 };
@@ -226,7 +225,11 @@ $('slit').onclick=()=>{
   slit.on=!slit.on;pressed('slit',slit.on);dirty=true;
   slitNote();
 };
-const slitNote=()=>note(slit.on?'Slit scan: each band of the picture from its own moment, up to '+$('slitDepth').selectedOptions?.[0]?.textContent+' ago.':'Slit scan off.');
+// The depth is what the frame store holds at most (48 frames) when the beats asked for are longer.
+const slitNote=()=>{
+  const most=cache.length>1?cache.span/(cache.length-1)*47:1.6,asked=60*slit.beats/bpmNow();
+  note(slit.on?'Slit scan: each band of the picture from its own moment, up to '+(asked>most?most.toFixed(1)+' s (all the frame store holds)':$('slitDepth').selectedOptions?.[0]?.textContent)+' ago.':'Slit scan off.');
+};
 $('slitMode').onchange=()=>{slit.mode=$('slitMode').value;dirty=true};
 $('slitDepth').onchange=()=>{slit.beats=+$('slitDepth').value||1;dirty=true;if(slit.on)slitNote()};
 $('strobeRate').onchange=()=>{strobe.hits=+$('strobeRate').value;dirty=true;if(strobe.on)strobeNote()};
@@ -437,20 +440,21 @@ let spaced=false,pointed=null;
 // A one-finger tap takes focus to the button, as the browser's tap does (a typed BPM is applied, Space no longer
 // presses a button tapped before); a second finger's tap leaves focus where it is, so a held button stays held.
 // The mouse, the keyboard and buttons held to apply (with their own pointer handling) keep the browser's click.
-const touched=new Map();let tapGuard=0,lastPointer='mouse',tappedBy=null;
+const touched=new Map(),downs=new Set();let tapGuard=0,lastPointer='mouse',tappedBy=null;
 document.addEventListener('pointerdown',e=>{
+  downs.add(e.pointerId);
   pointed=e.target?.closest?.('button,select,a,input,label')??null;lastPointer=e.pointerType||'mouse';
   if(!touched.size)tapGuard=0;
   const b=e.target?.closest?.('button');
   if(e.pointerType&&e.pointerType!=='mouse'&&b&&!b.disabled&&!b.onpointerdown)touched.set(e.pointerId,b);
 },true);
 document.addEventListener('pointerup',e=>{
-  const b=touched.get(e.pointerId);touched.delete(e.pointerId);
+  const b=touched.get(e.pointerId);touched.delete(e.pointerId);downs.delete(e.pointerId);
   if(!b||document.elementFromPoint?.(e.clientX,e.clientY)?.closest?.('button')!==b)return;
-  if(!touched.size&&pointer===null&&!hit&&!Object.values(fault).some(Boolean))b.focus?.({preventScroll:true});
+  if(!touched.size&&!downs.size&&pointer===null&&!arrows.size&&!hit&&!Object.values(fault).some(Boolean))b.focus?.({preventScroll:true,focusVisible:false});
   tappedBy=b;b.click();tapGuard=performance.now()+500;
 },true);
-document.addEventListener('pointercancel',e=>touched.delete(e.pointerId),true);
+document.addEventListener('pointercancel',e=>{touched.delete(e.pointerId);downs.delete(e.pointerId)},true);
 document.addEventListener('touchend',e=>{
   if(tappedBy&&e.target?.closest?.('button')===tappedBy){tappedBy=null;if(e.cancelable)e.preventDefault()}
 },{capture:true,passive:false});
@@ -462,7 +466,7 @@ let notedBefore=0;
 document.addEventListener('change',()=>{notedBefore=noted},true);
 document.addEventListener('change',e=>{
   const t=e.target;if(!e.isTrusted||noted!==notedBefore||t.tagName!=='SELECT')return;
-  note((t.getAttribute('aria-label')||t.id)+': '+(t.selectedOptions?.[0]?.textContent||t.value)+'.');
+  note((t.getAttribute('aria-label')||t.labels?.[0]?.firstChild?.textContent?.trim()||t.id)+': '+(t.selectedOptions?.[0]?.textContent||t.value)+'.');
 });
 // In a narrow window the picture stays at the top: what takes focus scrolls into view below it, not under it.
 const stuck=()=>{const s=$('screen');document.documentElement?.style?.setProperty?.('--stuck',(window.getComputedStyle?.(s)?.position==='sticky'?s.offsetHeight+8:0)+'px')};
@@ -545,7 +549,7 @@ function initGL(){
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);
   const uniforms={};
-  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history','decoded','composite','signal','filmed','triads','lines','grilleGain','lineGain'])uniforms[k]=g.getUniformLocation(p,k);
+  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history','decoded','composite','signal','filmed','triads','lines','grilleGain','lineGain','frameNo'])uniforms[k]=g.getUniformLocation(p,k);
   const u=uniforms;
   for(let i=0;i<4;i++){
     g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,g.createTexture());
@@ -674,6 +678,8 @@ function initGL(){
     // The tube's mask and lines are left for the camera to film, and out of the picture SCAN reads.
     g.uniform1f(u.filmed,filmed||scanning?1:0);
     g.uniform1f(u.clock,fxTime);
+    // The loops' random rounding changes every frame, whatever SPEED (a still picture redraws the same).
+    if(dt>0)frameNo=(frameNo+1)%4096;g.uniform1f(u.frameNo,frameNo);
     g.uniform1f(u.frameStep,step);
     for(const k of controls)if(k!=='speed')g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
     g.uniform1f(u.wet,clean?0:v.wet/100);
@@ -693,8 +699,8 @@ function initGL(){
     // phosphor starts dark when SCAN comes on or the picture starts again.
     if(scanning){
       if(!scanned)scan.clear();
-      // The strobe over this frame; paused, over the time the phosphor holds light, which is what it shows.
-      const now=beatPosition(),span=dt>0?dt:Math.max(1/30,3*scanTau(v.scanPersist));
+      // The strobe over this frame; paused, over the last 64 fields (about a second), and before them its long-run share.
+      const now=beatPosition(),span=dt>0?dt:63.5/FIELD_RATE;
       // The field the beam is in at the end of the frame times each sweep's passes, strobing or not.
       scan.draw(final?film:null,v,dt,{...strobing?{mode:strobeModes[strobe.mode],hits:strobe.hits,duty:strobe.duty}:{mode:-1,hits:1,duty:0},
         beat:now,rate:bpmNow()/60,field:(FIELD_RATE*clock)%1,fieldRate:FIELD_RATE,span});

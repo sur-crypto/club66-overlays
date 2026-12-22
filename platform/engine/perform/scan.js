@@ -41,13 +41,14 @@ void main(){
   // The drive never quite cuts the beam off (4% of full), so the sweeps show faintly over black.
   vec3 light=own>.5?pow(.04+.92*c,vec3(2.2)):tint*pow(.04+.92*luma(c),2.2);
   // When in the field the sweep is drawn: its source line's time, top first, after the blanking, as the raster's.
-  when=(21.+240.*(1.-at.y))/262.;
+  // Kept to the 8 bits the phosphor stores it in, so this shader and the fade count the same passes.
+  when=floor((21.+240.*(1.-at.y))/262.*255.+.5)/255.;
   // The strobe acts at the beam: this sweep was drawn once a field, at its own place in the field, in each pass lit as
   // the beam was then. What shows at the end of the frame is each pass's light by what is left of it, colour by colour
   // (the last pass, the one before it by the decay since, and so on), as a share of the light all passes would leave.
   vec3 px=vec3(0.),py=vec3(0.),sum=vec3(0.);
   float first=fract(fieldEnd-when)/fieldRate,passes=0.;
-  for(int k=0;k<8;k++){
+  for(int k=0;k<64;k++){
     float age=first+float(k)/fieldRate;
     if(k>0&&age>span)break;
     vec2 b=beamAt(beatEnd-age*beatRate);vec3 w=exp(-(age-first)/tau);
@@ -91,7 +92,8 @@ void main(){
   // boundaries its place in the field (when) crossed, so a frame of 40 ms charges some sweeps twice and some three
   // times, and one shorter than a field charges some not at all. rate is the fields per time constant, colour by colour.
   bool drew=dot(d.rgb,vec3(1.))>.002;
-  float when=drew?d.a:h.a,n=floor(fieldEnd-when)-floor(fieldEnd-fields-when);
+  // Its time as the line shader drew it, 8 bits (so a sweep drawn and then held counts its passes alike).
+  float when=floor((drew?d.a:h.a)*255.+.5)/255.,n=floor(fieldEnd-when)-floor(fieldEnd-fields-when);
   vec3 decay=running>.5?exp(-n*rate):vec3(0.);
   vec3 v=4.*pow(h.rgb,vec3(2.2))*decay+(1.-decay)*2.*max(d.rgb,0.);
   // Paused (no decay) the screen is this frame's drawing alone, its times too, so a still frame redraws the same.
@@ -140,8 +142,9 @@ function scanLit(s,when,tau){
     if(s.mode===1)return u<s.duty?[0,1]:[1,0];
     const d=s.duty/3;return u<d||(u>=2*d&&u<s.duty)?[0,1]:u<s.duty?[0,0]:[1,0];
   };
+  when=Math.floor(when*255+.5)/255;
   const first=((s.field-when)%1+1)%1/s.fieldRate;let x=0,y=0,sum=0,passes=0;
-  for(let k=0;k<8;k++){
+  for(let k=0;k<64;k++){
     const age=first+k/s.fieldRate;if(k>0&&age>s.span)break;
     const b=beam(s.beat-age*s.rate),w=Math.exp(-(age-first)/tau);x+=w*b[0];y+=w*b[1];sum+=w;passes++;
   }

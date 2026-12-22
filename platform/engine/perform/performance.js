@@ -28,7 +28,7 @@ $('importBank').onchange=async e=>{
   if(file.size>65536)return note('That file is too large for a scene bank.');
   try{
     const text=await file.text();
-    if(!confirm('Replace all named presets and scenes A and B with this bank?'))return;
+    if(!ask('Replace all named presets and scenes A and B with this bank?'))return;
     loadBank(text);persist('Bank');
   }catch{note('Invalid scene bank. Existing scenes were kept.')}
 };
@@ -119,6 +119,7 @@ $('mode').onchange=()=>{
   if(['bass','high'].includes($('mode').value)&&!sound)note('Choose 126 LOOP or load an audio file for reactive motion.');
 };
 $('bpm').onchange=()=>{
+  if(follow&&clockAlive){$('bpm').value=Math.round(originBpm);return note('Following MIDI clock: it sets the BPM. Press CLOCK to release it, then type a BPM.')}
   dropGrid();
   $('bpm').value=clamp(Math.round(+$('bpm').value||126),50,200);
   rebeat(false);dirty=true;note('BPM '+$('bpm').value+'.');
@@ -160,6 +161,9 @@ function loadSound(file){
       analyser=ac.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=.32;
       bins=new Uint8Array(analyser.frequencyBinCount);
       analyser.connect(ac.destination);
+      // WebKit suspends the audio for a dialog (and an interruption) and leaves it so: the track goes silent, BASS and
+      // HATS freeze and a take records nothing. It is resumed as soon as it stops while the set plays.
+      ac.onstatechange=resumeAudio;
     }
     const m=new Audio();
     m.loop=true;m.preload='auto';m.onseeking=()=>{if(sound===m)position()};
@@ -188,8 +192,15 @@ function recordingUI(on){
   for(const id of ['resolution','format','song','demoBeat','demo','ident','file',...Object.keys(assets.clips)])$(id).disabled=on;
   $('removeAudio').disabled=on||!sound;
 }
+function resumeAudio(){if(ac&&run&&sound&&ac.state!=='running'&&ac.state!=='closed')ac.resume?.().catch(()=>{})}
+// A dialog, then the audio resumed: confirm() for SAVE over a name, DELETE and IMPORT.
+function ask(text){const ok=confirm(text);resumeAudio();return ok}
+// A recorder that has stopped delivering (WebKit, after its audio was suspended) never says it has stopped: after
+// 2.5 s the take is finished with what it has, so RECORD and the menus come back.
 function stopTake(){
-  if(capture?.state==='recording')capture.stop();
+  const rec=capture;if(!rec)return;
+  try{if(rec.state!=='inactive')rec.stop()}catch{}
+  setTimeout(()=>{if(capture===rec){const done=rec.onstop;rec.onstop=null;done?.()}},2500);
 }
 function startTake(){
   if(capture)return stopTake();

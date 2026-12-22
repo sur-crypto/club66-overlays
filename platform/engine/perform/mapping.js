@@ -113,7 +113,7 @@ function library(selected){
 $('saveLook').onclick=()=>{
   const name=$('patchName').value.trim(),key='P:'+name;
   if(!name)return note('Enter a name first.');
-  if(model.names().includes(key)&&!confirm('Replace '+name+'?'))return;
+  if(model.names().includes(key)&&!ask('Replace '+name+'?'))return;
   try{model.store(key)}catch{return note('Use up to 32 characters and 32 named looks.')}
   library(key);persist(name);$('patchName').value='';
 };
@@ -124,7 +124,7 @@ $('loadLook').onclick=()=>{
 };
 $('deleteLook').onclick=()=>{
   const key=$('library').value;
-  if(!key||!confirm('Delete '+key.slice(2)+'?'))return;
+  if(!key||!ask('Delete '+key.slice(2)+'?'))return;
   model.forget(key);library();persist('Library');note('Preset '+key.slice(2)+' deleted.');
 };
 library();

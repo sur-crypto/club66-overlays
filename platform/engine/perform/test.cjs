@@ -561,6 +561,20 @@ test('pass 5: a stream of unknown length counts its passes by its decoded length
   e.scan.click();e.scanLift.value='-40';e.scanLift.onchange();assert.match(e.note.textContent,/pushes each line down/);
   e.unmap.onclick();assert.match(e.note.textContent,/^Nothing is mapped to/);
 });
+test('pass 6: SCAN counts passes from one 8-bit time in both shaders, settles over 64 fields; DENSITY mixes in light; the loops\' rounding changes every frame',()=>{
+  const {scanShaders}=require('./scan.js');const frag=require('fs').readFileSync(__dirname+'/analog.frag','utf8');
+  assert(/when=floor\(\(21\.\+240\.\*\(1\.-at\.y\)\)\/262\.\*255\.\+\.5\)\/255\./.test(scanShaders.line[0]),'line');
+  assert(/when=floor\(\(drew\?d\.a:h\.a\)\*255\.\+\.5\)\/255\./.test(scanShaders.fade[1]),'fade');
+  assert(/k<64/.test(scanShaders.line[0]));
+  assert(/pow\(mix\(vec3\(1\.\),tubeMask/.test(frag)&&/pow\(mix\(1\.,tubeLines/.test(frag)&&!/mix\(vec3\(1\.\),pow\(tubeMask/.test(frag),'DENSITY in light');
+  assert(/fract\(frameNo\*/.test(frag)&&!/grain\(gl_FragCoord\.xy\+fract\(clock/.test(frag),'seeded per frame');
+});
+test('pass 6: a BPM typed while MIDI clock is followed is refused, as TAP is',async()=>{
+  const {el,read}=mock();await settle();
+  read('follow=true;clockAlive=true');
+  el.bpm.value='100';el.bpm.onchange();
+  assert.equal(+el.bpm.value,126,'the clock\'s BPM stays');assert.equal(read('bpmNow()'),126);assert.match(el.note.textContent,/^Following MIDI clock/);
+});
 test('the beat count: a looping track\'s grid restarts each pass; a clip change, the 126 LOOP and AUTO FX keep the count and lanes; TAP leaves a running clock alone',async()=>{
   const {el,frame,read}=mock();await settle();
   // A 200.3 s track at 124 BPM, first beat 0.2 s: one pass on, its first beat is a whole beat of the count.

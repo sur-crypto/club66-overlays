@@ -125,9 +125,11 @@ function slitFX(behind){
     if(across)ctx.drawImage(frame,a*fw/w,0,(b-a)*fw/w,fh,a,0,b-a,h);
     else ctx.drawImage(frame,0,a*fh/h,fw,(b-a)*fh/h,0,a,w,b-a);
   };
+  const half=cache.length>1?cache.span/(cache.length-1)/2:0;
   for(let i=0;i<bands;i++){
     // Every band, the newest too, comes from the store, so the picture has one resolution with no seam.
-    const age=behind+slitDelay(slit.mode,(i+.5)/bands,beat)*depth,next=cache.at(age);
+    // The nearest stored frame to each band's moment, so the newest band shows the newest frame.
+    const age=behind+slitDelay(slit.mode,(i+.5)/bands,beat)*depth,next=cache.at(age-half);
     if(next!==frame){copy(i);from=i;frame=next}
   }
   copy(bands);
