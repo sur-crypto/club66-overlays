@@ -228,6 +228,21 @@ test('signal chain: interference tears the picture where its burst crosses, thro
   assert(near>600,'torn rows at the burst: '+near);assert(near>5*far,'mostly at the burst: '+near+' vs '+far);
   const quiet=tv(bar);quiet.run(3);let torn=0;for(let y=0;y<240;y++)if(Math.abs(edgeAt(quiet.px,y)-home)>4)torn++;assert.equal(torn,0);
 });
+test('signal chain: BEND pulls the horizontal oscillator; the AFC pulls back on slow bends, not fast ripples',()=>{
+  const clean=tv(edgeImage);clean.run(3);const home=edgeAt(clean.px,120);
+  const spread=(afc,bend)=>{const {run,px}=tv(edgeImage);run(2,{afc});let sum=0,n=0;
+    for(let f=0;f<12;f++){run(1,{afc,bend});for(let y=0;y<240;y++){const o=edgeAt(px,y)-home;sum+=o*o;n++}}return Math.sqrt(sum/n)};
+  assert(spread(30,0)<1,'no bend, no movement');
+  const slow=spread(0,60),fast=spread(100,60);
+  assert(slow>20,'AFC 0 lets the bend through: '+slow.toFixed(1));assert(fast<slow*.6,'AFC 100 holds it down: '+fast.toFixed(1));
+  assert(fast>5,'but the fast ripple still passes: '+fast.toFixed(1));
+});
+test('the shader draws no damage: SYNC and NOISE are signal knobs, BEND only shapes ACID\'s colour',()=>{
+  const frag=require('fs').readFileSync(__dirname+'/analog.frag','utf8');
+  assert(!/syncAmt|noiseAmt|timebase|dropout/.test(frag));
+  assert.equal((frag.match(/\bbend\b/g)||[]).length,2,'declared, and the ACID stripe density');
+  const rx=require('fs').readFileSync(__dirname+'/receiver.js','utf8');assert(!/syncAmt|noiseAmt|v\.bend/.test(rx));
+});
 // Real WebGL refuses to copy an alpha-less screen into an RGBA texture (GL_INVALID_OPERATION), which left the history
 // frame black in Chrome: no persistence, feedback or trails. The history texture must match the screen.
 test('history texture matches the alpha-less screen so frame copies work in real browsers',async()=>{
@@ -257,7 +272,11 @@ test('the signal chain runs only when a fault is set or held, and stands down af
   el.vhs.click();frame(2480);assert.equal(uniform.signal,1,'VHS brings tracking and snow');
   el.bypass.click();frame(2520);assert.equal(uniform.signal,0);
   el.bypass.click();el.glitch.click();frame(2560);frame(2600);assert.equal(uniform.signal,1,'GLITCH: SYNC breaks the signal');
-  el.syncAmt.oninput({target:{value:0}});for(let t=2640;t<=4400;t+=40)frame(t);assert.equal(uniform.signal,0,'SYNC 0: GLITCH is steady');
+  for(const k of ['syncAmt','bend','noiseAmt'])el[k].oninput({target:{value:0}});
+  for(let t=2640;t<=4400;t+=40)frame(t);assert.equal(uniform.signal,0,'SYNC, BEND and NOISE at 0: GLITCH is steady');
+  el.noiseAmt.oninput({target:{value:30}});frame(4440);frame(4480);assert.equal(uniform.signal,1,'NOISE is snow at the tuner');
+  el.noiseAmt.oninput({target:{value:0}});for(let t=4520;t<=6400;t+=40)frame(t);assert.equal(uniform.signal,0);
+  el.bend.oninput({target:{value:40}});frame(6440);frame(6480);assert.equal(uniform.signal,1,'BEND pulls the oscillator');
   const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
   const bank=JSON.parse(m.serialize());assert.equal(bank.version,5);
   bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];

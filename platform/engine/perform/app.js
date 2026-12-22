@@ -12,11 +12,15 @@ let fxTime=0;
 let auto=false, beats=0, hit=false;
 // Momentary signal faults (signal.js): ROLL removes vertical sync, TEAR horizontal sync, TRACK detunes the tape.
 const fault={roll:false,tear:false,track:false};
-// SYNC breaks the signal in the look's own way: tape looks crease and switch heads badly, GLITCH's frame
-// synchroniser slips, everything else picks up impulse interference. BENT TV's circuit takes SYNC itself.
-const syncFault={VHS:'crease',TAPE:'crease',GLITCH:'framesync',RECEIVER:null};
-const routed=v=>{const to=Object.hasOwn(syncFault,v.name)?syncFault[v.name]:'interference',r={crease:0,framesync:0,interference:0};
-  if(to)r[to]=v.syncAmt;return {...v,...r}};
+// Every knob that used to draw damage now acts on the signal. SYNC breaks it in the look's own way: tape looks
+// crease and switch heads badly, GLITCH's frame synchroniser slips, everything else picks up impulse interference.
+// NOISE is snow at the tuner, on top of SNOW. BEND is pulled into the set's horizontal oscillator; GREEN CRT and
+// SIGNAL add a fast swing to it.
+const syncFault={VHS:'crease',TAPE:'crease',GLITCH:'framesync'};
+const routed=v=>{
+  const r={crease:0,framesync:0,interference:0};r[syncFault[v.name]||'interference']=v.syncAmt;
+  return {...v,...r,snow:Math.min(100,v.snow+v.noiseAmt/3),swing:['GREEN','FOLD'].includes(v.name)?1:0};
+};
 let retune=0, signalUntil=-1;
 // The instrument opens on the clean picture (MIX 0, no look lit) until a look, scene or MIX is chosen.
 let fresh=true;
@@ -220,7 +224,8 @@ function initGL(){
     const rf=clamp((clock-lossAt-.3)/.14,0,1),momentary=fault.roll||fault.tear||fault.track||rf<1||retune>0;
     if(momentary)signalUntil=clock+1.5;
     const sv=routed(v);
-    const live=!clean&&(momentary||clock<signalUntil||['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference'].some(k=>sv[k]>0));
+    const live=!clean&&(momentary||clock<signalUntil||
+      ['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend'].some(k=>sv[k]>0));
     let screen=null;
     if(live){
       if(!chain.busy){
@@ -289,7 +294,7 @@ function swap(next,url,name){
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
 $('play').onclick=()=>setRun(!run);
-$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 10')};
+$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 11')};
 $('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';

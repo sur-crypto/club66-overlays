@@ -12,7 +12,6 @@ function receiver(w=512,h=288){
     const radius=.64+.00345*v.resonance, coeff=2*radius*cos(.44+.022*v.freq);
     const bands=tau*(9+.41*v.bands)/w, react=v.react*.085;
     const sat=v.chroma*.01, blend=v.waves*.01;
-    let seed=1+(floor(t*24)&65535);
     for(let y=0;y<h;y++){
       const row=w*y*4, fy=y/h;
       let i=0,q=0,prev=0,r1=0,r2=0,mean=0;
@@ -31,11 +30,11 @@ function receiver(w=512,h=288){
         bus[x]=signal+amt*(bent-signal);
         mean+=l;
       }
-      const bottom=fy*fy,roll=fy-.48-.3*sin(t*.83);
+      const bottom=fy*fy;
       const weave=sin(fy*18+1.4*t+1.1*sin(fy*31-t));
       const fast=sin(124*fy+weave*3+3*t+1.15*sin(fy*61+2*t));
-      const slip=v.syncAmt*.27*exp(-roll*roll*280);
-      const shift=v.bend*(.43*weave+(.06+.41*bottom)*fast)+slip;
+      // BEND, SYNC and NOISE no longer move or speckle this circuit's picture: they act on the signal it is fed
+      // (signal.js). The weave and fast terms still drive its colour phase.
       const phase=1.7*t+.13*sin(287*fy+2*t)+.32*weave+bottom*1.22*fast+mean/w*1.48;
       let ci=0,cq=0;
       for(let x=0;x<w;x++){
@@ -51,21 +50,20 @@ function receiver(w=512,h=288){
       }
       let track=lum[0];
       for(let x=0;x<w;x++){
-        const k=min(w-1,max(0,round(x+shift)));
+        const k=x;
         const z=row+4*k;
         const original=(.299*input[z]+.587*input[z+1]+.114*input[z+2])/255;
         const l=.42*lum[k]+.58*original;
         track+=.22*(l-track);
         const p=row+4*x;
-        const a=x*bands+phase+react*track+.042*shift+2.4*(l-track)+1.04*sin(.038*x+4*track+t)+.59*sin(.18*x*track+2*t);
+        const a=x*bands+phase+react*track+2.4*(l-track)+1.04*sin(.038*x+4*track+t)+.59*sin(.18*x*track+2*t);
         const osc=sin(a),quad=cos(a);
         const key=soft((track+.45*(l-track)+.145*bottom+.085*osc-.478)*11);
         const red=.378+(.345-.248*key)*soft(1.6*(quad+.23*osc+.84*(rgb[3*k]-l)))+.14*(l-track);
         const green=.5+.52*key;
         const blue=.52-.54*key-.095*quad;
-        seed=(imul(seed,1664525)+1013904223)|0;
         const flare=min(.52,max(0,abs(l-track)-.038)*1.48);
-        const noise=(seed/4294967296)*v.noiseAmt*.006+flare;
+        const noise=flare;
         const power=(.94+.19*soft((track-.16)*9))*(1-.76*bottom*max(0,-key)) + .37*max(0,l-.6);
         const m=blend*sat*(.81+.19*soft(7*abs(track-.46)));
         output[p]=255*(rgb[k*3]*(1-m)+power*red*m+noise);

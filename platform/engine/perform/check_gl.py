@@ -91,7 +91,7 @@ for w,h in ([(768,432)] if '--receiver' in sys.argv else [(768,432),(1920,1080)]
         gl.glUniform1i(at('look'),max(j-1,0))
         values = list(vars(PRESETS[label]).values()) if j else [0]*7
         for k,v in zip('drive chroma bend syncAmt decay noiseAmt wet'.split(),values):
-            gl.glUniform1f(at(k),F(.01*v))
+            if k not in ('syncAmt','noiseAmt'): gl.glUniform1f(at(k),F(.01*v))   # signal-chain knobs, not shader uniforms
         timings=[]
         for i in range(6 if '--receiver' in sys.argv else 24):
             patch(label,1,i>0)
@@ -186,7 +186,7 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perf
             gl.glUniform1i(at('look'),list(PRESETS).index(name))
             gl.glUniform1f(at('clock'),F(t))
             for k,v in zip('drive chroma bend syncAmt decay noiseAmt wet'.split(),vars(values).values()):
-                gl.glUniform1f(at(k), F(v/100))
+                if k not in ('syncAmt','noiseAmt'): gl.glUniform1f(at(k), F(v/100))
             if clean:
                 gl.glUniform1f(at('wet'),F(0))
             trail=(.78*values.decay/100)**(30/24) if previous==name and not clean and not (signal and i==229) else 0

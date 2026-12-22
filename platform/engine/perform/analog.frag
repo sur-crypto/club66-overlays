@@ -6,7 +6,7 @@ varying vec2 v_texcoord;
 uniform sampler2D tex, history, decoded;
 uniform float glass;
 uniform vec2 size;
-uniform float clock, drive, chroma, bend, syncAmt, decay, noiseAmt, wet;
+uniform float clock, drive, chroma, bend, decay, wet;
 uniform float hue, sat, bri, con, segments, curvature, density;
 uniform float amount, freq, feedback, resonance, clipLevel, zoom, spin, tint, flow, frameStep;
 uniform sampler2D composite;
@@ -77,7 +77,7 @@ vec3 circuit(vec2 p, vec3 base) {
     float limit=.12+.88*clipLevel;
     vec2 voltage=clamp(ring*(1.+drive*10.)/limit,-1.,1.);
     float sweep=p.x*(28.+freq*212.)+clock*1.7+lum*6.+
-        voltage.x*2.4+sin(p.y*58.+clock)*(.3+syncAmt*1.8);
+        voltage.x*2.4+.3*sin(p.y*58.+clock);
     float carrier=sin(sweep);
     float level=lum+.21*voltage.y+.14*carrier+.06*sin(clock+10.*p.y);
     vec3 violet=mix(vec3(.02,.04,.94),vec3(.99,.01,.53),.5+.5*carrier);
@@ -126,10 +126,9 @@ void main() {
     vec2 p=geometry(raw);
     if(look==0||look==12) p=warp(p);
     float y=1.-p.y;
-    // SYNC no longer draws anything here: it sets how hard the look's signal is broken (signal.js, app.js).
+    // Nothing here moves the picture: SYNC, BEND and NOISE act on the signal (signal.js, app.js). wave only
+    // animates the colour patterns of SIGNAL and ACID.
     float wave=sin(16.7*y+clock*1.25);
-    float ripple=sin(104.*y-2.3*clock+wave*2.);
-    p.x+=bend*(.061*wave+.022*ripple);
     vec3 c=signalAt(p);
     float l=dot(c,Y);
     if(look==0) {
@@ -149,9 +148,8 @@ void main() {
     } else if(look>=8) {
         c=mix(vec3(l),c,2.*chroma);
     } else if(look==6 || look==7) {
-        // Tears, snow and the interference band come from the signal now; the pad's bend still swings lines.
-        float swing=sin(y*178.+4.*wave+clock*3.);
-        vec2 q=vec2(fract(p.x+bend*.043*swing),p.y);
+        // Tears, snow, the interference band and the swing of the lines all come from the signal.
+        vec2 q=p;
         vec2 dx=vec2(.005,0.);
         float mid=dot(signalAt(q),Y);
         float left=dot(signalAt(q-dx),Y),right=dot(signalAt(q+dx),Y);
@@ -201,7 +199,6 @@ void main() {
     if(amount>0.&&look!=12)c=circuit(p,c);
     if(look==12)c=grade(c);else c=grade((c-.333)*(1.+drive*.52)+.333);
     c*=1.-density*mod(floor(gl_FragCoord.y),2.)*(look==0?.20:.11);
-    c+=noiseAmt*.28*(grain(gl_FragCoord.xy+mod(floor(clock*24.),128.))-.5);
     vec3 filtered=mix(clamp(c,0.,1.),texture2D(history,raw).rgb,decay);
     if(feedback>0.)filtered=returnPath(raw,filtered);
     gl_FragColor=vec4(mix(src,filtered,wet),1.);

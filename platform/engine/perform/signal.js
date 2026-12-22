@@ -14,7 +14,7 @@ function signalChain(){
   const LINE=910, LINES=262, FIELD=signalField;        // +2 samples: half a subcarrier cycle, so dots crawl
   const SYNC=67, BURST0=76, BURSTN=36, ACTIVE0=138, ACTIVE=752, FIRST=21, ROWS=240;
   const VIEW0=146, W=736, VOFF=16, PAD=64, TIP=-.4, EDGE=1;
-  const SIN=[0,1,0,-1], COS=[1,0,-1,0];
+  const SIN=[0,1,0,-1], COS=[1,0,-1,0], BENDGAIN=1.5;
   const {floor,exp,sin,cos,atan2,hypot,min,max,round,PI}=Math;
   const buf=new Float32Array(4*FIELD), tmp=new Float32Array(FIELD+3*PAD), taus=new Float32Array(LINES);
   const Y=new Float32Array(ACTIVE*ROWS), U=new Float32Array(ACTIVE*ROWS), V=new Float32Array(ACTIVE*ROWS);
@@ -33,7 +33,7 @@ function signalChain(){
   const wander=t=>{const i=floor(t);let f=t-i;f=f*f*(3-2*f);return 2*(hash(i,17)+(hash(i+1,17)-hash(i,17))*f)-1};
   const wrap=a=>a-2*PI*round(a/(2*PI));
   // Receiver state. `phase` is the subcarrier phase of buf[0], so the carrier stays continuous when the buffer moves.
-  let len=0,phase=0,hPos=0,freq=0,vCount=0,vI=0,gain=1,psi=0,burstAmp=.2,killer=80,colour=true,hum=0,fresh=true;
+  let len=0,phase=0,hPos=0,freq=0,vCount=0,vI=0,gain=1,psi=0,burstAmp=.2,killer=80,colour=true,hum=0,fresh=true,bent=0;
   let report={lockedLines:0,syncLines:0,lines:0,retraces:0,colour:true,gain:1};
 
   // Source picture to luminance and colour difference, through the tape's narrower bandwidth when there is a tape.
@@ -226,10 +226,18 @@ function signalChain(){
     len=f0+FIELD;
     return s0;
   }
-  // The television, line by line, at its own timing.
-  function receive(p){
+  // The television, line by line, at its own timing. BEND couples a waveform into its horizontal oscillator,
+  // locked to its own vertical scan (as when the vertical deflection leaks into it) and drifting slowly: the
+  // oscillator is pulled sideways line by line and the AFC pulls back, so slow bends are held down, fast ripples
+  // pass, and a hard bend can pull the set out of lock altogether.
+  function receive(p,t){
     const afc=p.afc/100,kp=.012+.35*afc,ki=kp*kp*.3;
     const hFree=LINE+2+.35*p.hhold,vFree=LINES+6+.4*p.vhold;
+    const bend=(p.bend||0)/100*BENDGAIN,swing=p.swing?32:0;
+    const pull=row=>{
+      const y=row/ROWS,wave=sin(16.7*y+1.25*t),ripple=sin(104*y-2.3*t+2*wave);
+      return bend*(45*wave+16*ripple+swing*sin(178*y+4*wave+3*t));
+    };
     let tipSum=0,tipN=0,lines=0,locked=0,synced=0,retraces=0;
     while(hPos+LINE+2*PAD<len){
       const b=floor(hPos),frac=hPos-b;
@@ -269,6 +277,7 @@ function signalChain(){
       // Vertical: the integrated sync triggers retrace only inside the oscillator's lock window.
       vI+=.35*(lineTip/LINE-vI);
       if((vI>.42&&vCount>=vFree-60)||vCount>=vFree){vCount=0;retraces++}else vCount++;
+      const next=bend?pull(vCount-VOFF):0;hPos+=next-bent;bent=next;
       lines++;
     }
     // Video AGC on the sync tip level of accepted pulses; with none to measure it holds.
@@ -310,10 +319,10 @@ function signalChain(){
         // Start locked: two fields in, the receiver positioned at the first line of the second.
         len=PAD+200;buf.fill(0,0,len);phase=0;
         append(p,t-1/30,{...g,gap:0,rf:1});append(p,t,{...g,gap:0});
-        hPos=len-FIELD;freq=-(2+.35*p.hhold);vCount=LINES-5;vI=0;gain=1;psi=0;burstAmp=.2;killer=100;colour=true;
+        hPos=len-FIELD;freq=-(2+.35*p.hhold);vCount=LINES-5;vI=0;gain=1;psi=0;burstAmp=.2;killer=100;colour=true;bent=0;
         fresh=false;
       }else append(p,t,g);
-      receive(p);compact();
+      receive(p,t);compact();
       if(len>3*FIELD){const drop=len-2*FIELD;buf.copyWithin(0,drop,len);len-=drop;hPos=max(PAD+120,hPos-drop);phase=(phase+drop)&3}
       return screen;
     },
@@ -324,7 +333,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference'];
+  'crease','framesync','interference','bend','swing'];
 function signalThread(){
   let worker=null,chain=null,last=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};
