@@ -6,10 +6,12 @@ const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loo
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
-const switches=['camera','paint','keyInvert','palette','bands','colourRate','scan','scanLines','interlace'];
+const switches=['camera','paint','keyInvert','palette','colourBands','colourRate','scan','scanLines','scanPhosphor','interlace'];
 // LFO A and B and the motion recorder (mod.js): performer state, kept across looks, not stored in scenes.
 const lfos={A:{on:false,target:'bend',shape:'sine',rate:3,depth:40},B:{on:false,target:'hue',shape:'triangle',rate:1,depth:40}};
 const motion=motionRecorder(controls.filter(k=>!switches.includes(k)));
+// Any change made to a knob, by slider, button or menu, hands its recorded lane back.
+{const adjust=model.adjust.bind(model);model.adjust=(k,value)=>{motion.release(k);return adjust(k,value)}}
 let motionShown='';
 function showMotion(){
   if(motion.state===motionShown)return;
@@ -39,13 +41,14 @@ function faderNow(){
   return bus.fader;
 }
 function showFader(){
-  $('fader').value=String(Math.round(bus.fader));
+  $('fader').value=String(Math.round(bus.fader));$('fader').style.setProperty('--v',bus.fader+'%');
   $('faderOut').textContent=bus.fader<=0?'A':bus.fader>=100?'B':String(Math.round(bus.fader));
   pressed('take',!!bus.take);
 }
 // PAINT's loop motions, as LOOP ZOOM, SPIN and DRIFT.
 const motions={still:[0,0,0],in:[15,0,0],out:[-15,0,0],spin:[0,25,0],drift:[0,0,50]};
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
+let scanned=false, earlierValid=false;
 let pointer=null, stamp=0, sampleTime=0, clock=0, media=null, mediaURL='', generation=0;
 const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM','CIRCUIT','TUNNEL','LIQUID','SPIRAL','RECEIVER'];
 const display={RECEIVER:'BENT TV',FOLD:'SIGNAL',GREEN:'GREEN CRT',MONITOR:'CRT',PRISM:'KALEIDO'};
@@ -124,7 +127,7 @@ const card=new Image(),back=new Image(),front=new Image();
 function blank(){model.select('RECEIVER');for(const k of ['amount','drive','feedback','timebase','wet'])model.adjust(k,0)}
 media=card;blank();
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
-function clearTrail(){historyValid=false;dirty=true}
+function clearTrail(){historyValid=false;scanned=false;dirty=true}
 function cancelGesture(){
   pointer=null;model.release();if(hit)punch(false);
   for(const id in fault)if(fault[id]){fault[id]=false;pressed(id,false)}
@@ -136,12 +139,12 @@ function refresh(){
   for(const name of looks) pressed(name.toLowerCase(),!fresh&&name===v.name);
   shapes.forEach((id,i)=>pressed(id,v.shape===i));
   pressed('bypass',model.bypass);pressed('camera',v.camera>0);pressed('paint',v.paint>0);pressed('colour',v.colourMix>0);pressed('scan',v.scan>0);pressed('interlace',v.interlace>0);
-  for(const k of ['keyInvert','palette','bands','colourRate','scanLines'])$(k).value=String(v[k]);
+  for(const k of ['keyInvert','palette','colourBands','colourRate','scanLines','scanPhosphor'])$(k).value=String(v[k]);
   $('scanLift').value=[20,40,70,-40].includes(v.scanHeight)?String(v.scanHeight):'';
   $('paintMotion').value=Object.keys(motions).find(m=>motions[m].every((x,i)=>x===v[['paintZoom','paintSpin','paintDrift'][i]]))||'';
   $('trailMode').value=[25,60,100].includes(v.trail)?String(v.trail):'';
   $('point').style.left=x*100+'%'; $('point').style.bottom=y*100+'%';
-  $('readout').textContent=Math.round(100*x)+' / '+Math.round(100*y);
+  $('xyOut').textContent=Math.round(100*x)+' / '+Math.round(100*y);
   $('title').textContent='PREVIEW / '+(model.bypass||!v.wet?'CLEAN':(v.name==='PRISM'&&v.shape!==2?'PRISM':display[v.name]||v.name)+(v.shape&&v.name!=='PRISM'?' + '+shapes[v.shape].toUpperCase():''));
   for(const k of controls){
     if(switches.includes(k))continue;
@@ -208,11 +211,11 @@ $('colour').onclick=()=>{
   if(on&&needsLook('COLOUR colours the signal'))return;
   model.adjust('colourMix',on?100:0);refresh();
 };
-for(const k of ['keyInvert','palette','bands','colourRate','scanLines'])$(k).onchange=()=>{model.adjust(k,+$(k).value);refresh()};
+for(const k of ['keyInvert','palette','colourBands','colourRate','scanLines','scanPhosphor'])$(k).onchange=()=>{model.adjust(k,+$(k).value);refresh()};
 $('scan').onclick=()=>{
   const on=!(model.current().scan>0);
   if(on&&needsLook('SCAN draws the set on a vector display'))return;
-  if(on&&!gpu.scanReady)return note('This browser cannot run SCAN: its WebGL has no vertex textures.');
+  if(on&&!gpu?.scanReady)return note('This browser cannot run SCAN: its WebGL has no vertex textures.');
   model.adjust('scan',on?1:0);refresh();
   note(on?'SCAN: the set drives a vector display; brightness lifts each line.':'Scan off.');
 };
@@ -223,8 +226,9 @@ $('interlace').onclick=()=>{
 };
 $('mosh').onclick=()=>{
   if(!mosh.on&&needsLook('MOSH decodes the source the set is fed'))return;
-  mosh.on=!mosh.on;mosh.codec=null;pressed('mosh',mosh.on);dirty=true;
-  note(mosh.on?'MOSH: key frames are lost. Change clip, TAKE B or CH + and the new motion drags the old picture.':'Mosh off: the next frame is a key frame.');
+  mosh.on=!mosh.on;pressed('mosh',mosh.on);dirty=true;
+  if(!mosh.on){mosh.bloom=false;pressed('bloom',false)}
+  note(mosh.on?'MOSH: key frames are lost. Change clip or press CH + and the new motion moves the old picture.':'Mosh off: the next frame is a key frame.');
 };
 $('bloom').onclick=()=>{
   if(!mosh.on)return note('Press MOSH first.');
@@ -235,19 +239,22 @@ $('moshKey').onchange=()=>{mosh.key=+$('moshKey').value||0;mosh.lastKey=null};
 $('scanLift').onchange=()=>{if($('scanLift').value){model.adjust('scanHeight',+$('scanLift').value);refresh()}};
 $('paintMotion').onchange=()=>{const m=motions[$('paintMotion').value];if(m){['paintZoom','paintSpin','paintDrift'].forEach((k,i)=>model.adjust(k,m[i]));refresh()}};
 $('trailMode').onchange=()=>{if($('trailMode').value){model.adjust('trail',+$('trailMode').value);refresh()}};
-const lfoNames={wet:'MIX'};
+const lfoNames={wet:'MIX',colourMix:'COLOUR'};
 for(const id of ['A','B']){
   const l=lfos[id],add=(sel,value,text)=>{const o=document.createElement('option');o.value=String(value);o.textContent=text;$(sel).append(o)};
   for(const k of lfoTargets)add('lfo'+id+'Target',k,lfoNames[k]||(labels[k]||k).toUpperCase());
-  for(const s of lfoShapes)add('lfo'+id+'Shape',s,s==='up'?'RAMP UP':s==='down'?'RAMP DOWN':s.toUpperCase());
+  for(const s of lfoShapes)add('lfo'+id+'Shape',s,{up:'RAMP ↑',down:'RAMP ↓',triangle:'TRI'}[s]||s.toUpperCase());
   ['4 BARS','2 BARS','BAR','1/2','1/4','1/8','1/16'].forEach((t,i)=>add('lfo'+id+'Rate',i,t));
   $('lfo'+id+'Target').value=l.target;$('lfo'+id+'Shape').value=l.shape;$('lfo'+id+'Rate').value=String(l.rate);
   $('lfo'+id).onclick=()=>{l.on=!l.on;pressed('lfo'+id,l.on);dirty=true;
-    note(l.on?'LFO '+id+' swings '+$('lfo'+id+'Target').selectedOptions?.[0]?.textContent+' on the beat.':'LFO '+id+' off.')};
+    const what=$('lfo'+id+'Target').selectedOptions?.[0]?.textContent;
+    note(!l.on?'LFO '+id+' off.':run?'LFO '+id+' swings '+what+' on the beat.':'LFO '+id+' set on '+what+'. It moves with the beat once you press PLAY.')};
   $('lfo'+id+'Target').onchange=()=>{l.target=$('lfo'+id+'Target').value;dirty=true};
   $('lfo'+id+'Shape').onchange=()=>{l.shape=$('lfo'+id+'Shape').value;dirty=true};
   $('lfo'+id+'Rate').onchange=()=>{l.rate=+$('lfo'+id+'Rate').value;dirty=true};
-  $('lfo'+id+'Depth').oninput=ev=>{l.depth=+ev.target.value;$('lfo'+id+'DepthOut').textContent=String(l.depth);dirty=true};
+  const depth=()=>{$('lfo'+id+'DepthOut').textContent=String(l.depth);$('lfo'+id+'Depth').style.setProperty('--v',l.depth+'%')};
+  $('lfo'+id+'Depth').value=String(l.depth);depth();
+  $('lfo'+id+'Depth').oninput=ev=>{l.depth=+ev.target.value;depth();dirty=true};
 }
 $('motionRec').onclick=()=>{
   if(motion.state==='idle'){
@@ -263,18 +270,19 @@ function dropB(){
 }
 function useB(item){
   if(bus.item?.tagName==='VIDEO'&&bus.item!==item)bus.item.pause();
-  bus.on=true;bus.item=item;dirty=true;
+  bus.on=true;bus.item=item;bus.pending=null;dirty=true;
   if(item?.tagName==='VIDEO'&&run)item.play().catch(()=>{});
 }
-function openB(src,video,keep){
+// A clip or file as B. A later choice made while it loads wins; a file that fails leaves the last one as it was.
+function openB(src,video,loaded,failed){
   const item=video?document.createElement('video'):new Image();
   if(video){item.muted=true;item.playsInline=true;item.loop=true;item.preload='auto'}
   bus.pending=item;
   item[video?'onloadeddata':'onload']=()=>{
-    if(bus.pending!==item)return;
-    bus.pending=null;if(keep)bus.fileItem=item;useB(item);
+    if(bus.pending!==item){failed?.();return}
+    loaded?.(item);useB(item);
   };
-  item.onerror=()=>{if(bus.pending===item){bus.pending=null;note('Cannot open that file as B. Try H.264 MP4 or a still image.')}};
+  item.onerror=()=>{failed?.();if(bus.pending===item){bus.pending=null;$('bSource').value=bus.choice=bus.on?bus.choice:'none';note('Cannot open that file as B. Try H.264 MP4 or a still image.')}};
   item.src=src;
 }
 for(const [id] of Object.entries(assets.clips)){
@@ -288,7 +296,7 @@ $('bSource').onchange=()=>{
   if(choice==='card')useB(card);
   else if(choice==='dusk')useB(null);
   else if(choice==='file'&&bus.fileItem)useB(bus.fileItem);
-  else if(assets.clips[choice])openB(assets.clips[choice],true,false);
+  else if(assets.clips[choice])openB(assets.clips[choice],true);
   note('B: '+$('bSource').selectedOptions?.[0]?.textContent.slice(3)+'. Move the fader or press TAKE.');
 };
 $('fileB').onchange=e=>{
@@ -297,20 +305,24 @@ $('fileB').onchange=e=>{
   if(needsLook('B goes through the vision mixer to the set'))return;
   const video=file.type.startsWith('video/');
   if(!video&&!['image/png','image/jpeg','image/webp'].includes(file.type))return note('Select a video, PNG, JPG or WebP.');
-  if(bus.fileURL)URL.revokeObjectURL(bus.fileURL);
-  bus.fileURL=URL.createObjectURL(file);bus.fileItem=null;
-  let o=[...($('bSource').options||[])].find(x=>x.value==='file');
-  if(!o){o=document.createElement('option');o.value='file';$('bSource').append(o)}
-  o.textContent='B: '+file.name.toUpperCase().slice(0,18);
-  $('bSource').value=bus.choice='file';
-  openB(bus.fileURL,video,true);
-  note('B: '+file.name+'. It stays on this device.');
+  const url=URL.createObjectURL(file),was=bus.choice;
+  openB(url,video,item=>{
+    if(bus.fileURL)URL.revokeObjectURL(bus.fileURL);
+    bus.fileURL=url;bus.fileItem=item;
+    let o=[...($('bSource').options||[])].find(x=>x.value==='file');
+    if(!o){o=document.createElement('option');o.value='file';$('bSource').append(o)}
+    o.textContent='B: '+file.name.toUpperCase().slice(0,18);
+    $('bSource').value=bus.choice='file';
+    note('B: '+file.name+'. It stays on this device.');
+  },()=>{URL.revokeObjectURL(url);$('bSource').value=bus.choice=was});
+  note('Opening B…');
 };
 $('bMode').onchange=()=>{bus.mode=+$('bMode').value;dirty=true};
 $('fader').oninput=e=>{bus.take=null;bus.fader=+e.target.value;showFader();dirty=true};
 $('take').onclick=()=>{
   if(!bus.on)return note('Choose a source B first.');
-  bus.take={from:bus.fader,to:bus.fader<50?100:0,start:beatPosition()};showFader();dirty=true;
+  if(!run)return note('Press PLAY: TAKE runs over a bar from the next beat.');
+  bus.take={from:bus.fader,to:bus.fader<50?100:0,start:Math.ceil(beatPosition()-1e-6)};showFader();dirty=true;
 };
 $('camera').onclick=()=>{
   const on=!model.current().camera;
@@ -356,8 +368,10 @@ $('pad').onblur=release;
 window.addEventListener('blur',release);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){release();setRun(false)}});
 document.addEventListener('keydown',e=>{
-  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||/^(INPUT|BUTTON|SELECT|TEXTAREA|A)$/.test(e.target.tagName))return;
-  if(e.key===' '){e.preventDefault();$('play').click()}
+  // Letters work wherever focus is, except where they are typed or choose an option; Space is left to a focused button.
+  const t=e.target,typing=/^(SELECT|TEXTAREA)$/.test(t.tagName)||(t.tagName==='INPUT'&&t.type!=='range')||t.isContentEditable;
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||typing)return;
+  if(e.key===' '){if(/^(BUTTON|A)$/.test(t.tagName))return;e.preventDefault();$('play').click()}
   if(e.key.toLowerCase()==='b')$('bypass').click();
   if(e.key.toLowerCase()==='s')$('strobe').click();
   if(e.key.toLowerCase()==='p')$('paint').click();
@@ -387,7 +401,7 @@ function initGL(){
   // The camera films the screen pass, which then draws into a texture on unit 4 instead of onto the canvas.
   const cam=link(assets.camera),cu={};
   for(const k of ['screen','size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
-    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','earlier','interlace','fieldGap'])
+    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','earlier','interlace','fieldGap','vector'])
     cu[k]=g.getUniformLocation(cam,k);
   g.useProgram(cam);g.uniform1i(cu.screen,4);g.uniform1i(cu.earlier,6);
   // The interlaced camera's earlier field sees the set's previous picture, kept on unit 6.
@@ -451,7 +465,7 @@ function initGL(){
     g.bindFramebuffer(g.FRAMEBUFFER,null);
     if(!filmReady)note('This browser cannot render the camera stage.');
     scan.resize(base.width,base.height);g.useProgram(p);g.viewport(0,0,base.width,base.height);
-    clearTrail();
+    clearTrail();earlierValid=false;
   }
   function draw(dt){
     const scene=model.current(),current=animated(moved(scene),dt);
@@ -471,8 +485,10 @@ function initGL(){
     const perBeat=[0,.25,.5,1,2,4][v.colourRate]||0;
     sv.colourStep=perBeat?beatPosition()*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
     sv.fader=bus.on?faderNow():0;sv.bMode=bus.mode;sv.aspect=base.width/base.height;
-    const live=!clean&&(momentary||clock<signalUntil||
-      ['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'].some(k=>sv[k]>0)||bus.on);
+    // An LFO swinging a signal fault keeps the chain running through its zero crossings, so the chain is not reset.
+    const faults=['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'];
+    const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||bus.on||
+      Object.values(lfos).some(l=>l.on&&l.depth>0&&faults.includes(l.target)));
     let screen=null,fresh=false;
     if(live){
       if(!chain.busy){
@@ -503,14 +519,16 @@ function initGL(){
         g.texSubImage2D(g.TEXTURE_2D,0,0,0,512,288,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(out.picture.buffer));
       }
     }else bentRun=false;
-    const filmed=!clean&&v.camera>0&&filmReady;
-    // The final pass (camera.frag) films the set, or shows it with the strobe on its beam.
-    const strobing=!clean&&strobe.on&&strobe.mode in strobeModes,final=filmReady&&(filmed||strobing);
-    const woven=filmed&&v.interlace>0;
+    const filmed=!clean&&v.camera>0&&filmReady,scanning=!clean&&v.scan>0&&scan.ready;
+    // The final pass (camera.frag) films the set, or shows it with the strobe on its beam. On SCAN's display the strobe
+    // acts on the display's own beam (scan.js), and its phosphor holds the light.
+    const strobing=!clean&&strobe.on&&strobe.mode in strobeModes,final=filmReady&&(filmed||(strobing&&!scanning));
+    const woven=filmed&&v.interlace>0,weave=woven&&earlierValid&&run&&dt>0;
     // Before the set draws its new picture, keep the one it is replacing for the interlaced camera's earlier field.
-    if(woven&&run&&dt>0){g.bindFramebuffer(g.FRAMEBUFFER,film);g.activeTexture(g.TEXTURE0+6);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height)}
+    if(weave){g.bindFramebuffer(g.FRAMEBUFFER,film);g.activeTexture(g.TEXTURE0+6);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height)}
     g.bindFramebuffer(g.FRAMEBUFFER,final?film:null);
-    g.uniform1f(u.filmed,filmed?1:0);
+    // The tube's mask and lines are left for the camera to film, and out of the picture SCAN reads.
+    g.uniform1f(u.filmed,filmed||scanning?1:0);
     g.uniform1f(u.clock,fxTime);
     g.uniform1f(u.frameStep,step);
     for(const k of controls)if(k!=='speed')g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
@@ -527,14 +545,28 @@ function initGL(){
     // The trail is the set's own picture: copied from the screen pass, before the camera.
     g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height);
     historyValid=!clean;
-    // SCAN redraws the set's picture, just copied to unit 1, as a vector display where the screen pass drew it.
-    if(!clean&&v.scan>0&&scan.ready){scan.draw(final?film:null,v,dt);g.useProgram(p)}
+    // SCAN redraws the set's picture, just copied to unit 1, as a vector display where the screen pass drew it. Its
+    // phosphor starts dark when SCAN comes on or the picture starts again.
+    if(scanning){
+      if(!scanned)scan.clear();
+      // The strobe over this frame; paused, over the time the phosphor holds light, which is what it shows.
+      const now=beatPosition(),span=dt>0?dt:Math.max(1/30,3*scanTau(v.scanPersist));
+      scan.draw(final?film:null,v,dt,strobing?scanStrobe(strobeModes[strobe.mode],strobe.hits,strobe.duty,now-span*bpmNow()/60,now):[1,0]);
+      g.useProgram(p);
+    }
+    scanned=scanning;
+    // Not woven this frame (paused, just turned on, or after a resize): both fields see the picture as it is now.
+    if(woven&&!weave){g.bindFramebuffer(g.FRAMEBUFFER,film);g.activeTexture(g.TEXTURE0+6);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height)}
+    earlierValid=woven;
     if(final){
       g.bindFramebuffer(g.FRAMEBUFFER,null);
       g.useProgram(cam);
       const m=cameraModel(v,clock,base.width,base.height),bpm=bpmNow(),now=beatPosition();
       g.uniform2f(cu.size,base.width,base.height);
       for(const k of ['phase','rate','exposure','readout','scale','triads','lines','density','frame'])g.uniform1f(cu[k],m[k]);
+      // SCAN's display has no mask and no raster lines.
+      if(scanning)g.uniform1f(cu.density,0);
+      g.uniform1f(cu.vector,scanning?1:0);
       g.uniform2f(cu.rot,...m.rot);g.uniform2f(cu.offset,...m.offset);
       g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);
       g.uniform1f(cu.filming,filmed?1:0);g.uniform1f(cu.interlace,woven?1:0);g.uniform1f(cu.fieldGap,1/(2*v.fps));
@@ -606,8 +638,8 @@ function openMedia(file,embedded,tune=false){
   note('Opening local file…');
   const item=video?document.createElement('video'):new Image(),url=embedded?'':URL.createObjectURL(file);
   if(video){
+    // A clip that loops carries on: the frame store, SLIT SCAN's depth and the time effects keep what they hold.
     item.muted=true;item.playsInline=true;item.loop=true;item.preload='auto';
-    item.onseeking=()=>{if(media===item)normal()};
   }
   item[video?'onloadeddata':'onload']=()=>{
     item[video?'onloadeddata':'onload']=null;

@@ -1,14 +1,16 @@
 // Short, timestamped source buffer. No audio, encoded media or shader output.
 function sampler(capacity=48){
-  const frames=[];
+  // Frames dropped by a reset are kept to be drawn over again, so the store never makes more than capacity of them.
+  const frames=[],spare=[];
   let mode='forward', start=0, span=0, scrub=1, last=-Infinity;
+  const drop=()=>{for(const f of frames)spare.push(f.value);frames.length=0};
   function reset(){
-    frames.length=0;last=-Infinity;mode='forward';
+    drop();last=-Infinity;mode='forward';
   }
   function push(t,capture){
     if(!['forward','delay','echo'].includes(mode)||t-last<1/30-.00001)return;
-    if(t-last>.25)frames.length=0;
-    const reuse=frames.length===capacity?frames.shift().value:null;
+    if(t-last>.25)drop();
+    const reuse=frames.length===capacity?frames.shift().value:spare.pop()??null;
     frames.push({t,value:capture(reuse)});last=t;
   }
   function select(next,t,bpm,beats){

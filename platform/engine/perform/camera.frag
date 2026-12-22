@@ -26,6 +26,7 @@ uniform vec2 lineGain;
 uniform float density;              // how much of the tube's structure there is to see
 uniform float frame;                // camera frame number, seeds the sensor noise
 uniform float filming;              // 1 with the camera on
+uniform float vector;               // 1: the set is SCAN's vector display, whose phosphor (scan.js) already holds its light
 // STROBE acts on the set's beam, field by field, locked to the beat. beat is the beat position at the start of the
 // camera frame (filming) or now; beatRate is beats per second; fieldNow is how far through its field the set is now.
 uniform float beat, beatRate, fieldNow;
@@ -71,10 +72,13 @@ vec2 beam(float at){
 // lights screen row y once per field, at (k + f(y)) / rate; the phosphor then decays with time constant tau. Row j
 // opens at phase + rate*readout*j and stays open for rate*exposure fields. Each pass counts by how much of its glow
 // falls inside the window, and by what the beam did on that pass. Short exposures catch some passes and miss others.
-vec2 exposed(float j,float y,float tau){
+// Interlaced, each field is open at most a field's time, and the odd rows' field opens fieldGap after the even rows'.
+float openTime(){return interlace>.5?min(exposure,fieldGap):exposure;}
+vec2 exposed(float j,float y,float tau,float late){
+    if(vector>.5)return vec2(1.,0.);   // a long-persistence display: steady light through any exposure
     float f=(21.+lines*clamp(y,0.,1.))/262.;
-    float a=phase+rate*readout*j/size.y-f+(interlace>.5&&mod(j,2.)>.5?rate*fieldGap:0.);
-    float b=a+rate*exposure,t=rate*tau;
+    float a=phase+rate*readout*j/size.y-f+late*rate*fieldGap;
+    float b=a+rate*openTime(),t=rate*tau;
     vec2 e=vec2(0.);
     for(int i=0;i<5;i++){
         float m=floor(a)+float(i);
@@ -82,26 +86,27 @@ vec2 exposed(float j,float y,float tau){
         float w=m<=a?exp(-(a-m)/t)-exp(-(b-m)/t):1.-exp(-(b-m)/t);
         e+=w*beam(beat+(m+f-phase)/rate*beatRate);
     }
-    return e/(rate*exposure);
+    return e/(rate*openTime());
 }
-// One photosite's reading of its own colour channel.
-float site(vec2 s){
+// One photosite's reading of its own colour channel. odd: the field of the row being read out, so the nine sites one
+// pixel is made from all come from the same field.
+float site(vec2 s,float odd){
     float k=mod(s.x,2.)+mod(s.y,2.);                 // 0 red (even, even), 1 green, 2 blue (odd, odd)
     vec2 q=toScreen(s);
     float light=.003;                                // the dark room and the bezel
     if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.){
         // Interlaced, the even rows' field opened first, while the screen still showed the set's previous picture.
         vec2 at=vec2(q.x,1.-q.y);
-        vec3 picture=pow((interlace>.5&&mod(s.y,2.)<.5?texture2D(earlier,at):texture2D(screen,at)).rgb,vec3(2.2));
+        vec3 picture=pow((interlace>.5&&odd<.5?texture2D(earlier,at):texture2D(screen,at)).rgb,vec3(2.2));
         float level=dot(picture,vec3(.2126,.7152,.0722));
         float c=k<.5?picture.r:k<1.5?picture.g:picture.b;
         float tau=k<.5?DECAY.r:k<1.5?DECAY.g:DECAY.b;
         float structure=max(0.,grille(q.x,k))*max(0.,scan(q.y,level));
-        vec2 e=exposed(s.y,q.y,tau);
+        vec2 e=exposed(s.y,q.y,tau,interlace>.5?odd:0.);
         light=(c*e.x+e.y)*mix(1.,structure,density)+.003;
     }
     // Shot noise grows with the gain a short exposure needs; read noise is the floor.
-    float gain=1./min(1.,rate*exposure);
+    float gain=1./min(1.,rate*openTime());
     float sigma=sqrt(1.2e-4*gain*light)+.0015*gain;
     return light+sigma*3.4641*(hash(vec3(s,frame))-.5);
 }
@@ -116,9 +121,10 @@ void main(){
         return;
     }
     vec2 s=vec2(floor(gl_FragCoord.x),size.y-1.-floor(gl_FragCoord.y));
-    float c=site(s);
-    float l=site(s+vec2(-1.,0.)),r=site(s+vec2(1.,0.)),u=site(s+vec2(0.,-1.)),d=site(s+vec2(0.,1.));
-    float corners=.25*(site(s+vec2(-1.,-1.))+site(s+vec2(1.,-1.))+site(s+vec2(-1.,1.))+site(s+vec2(1.,1.)));
+    float odd=mod(s.y,2.);
+    float c=site(s,odd);
+    float l=site(s+vec2(-1.,0.),odd),r=site(s+vec2(1.,0.),odd),u=site(s+vec2(0.,-1.),odd),d=site(s+vec2(0.,1.),odd);
+    float corners=.25*(site(s+vec2(-1.,-1.),odd)+site(s+vec2(1.,-1.),odd)+site(s+vec2(-1.,1.),odd)+site(s+vec2(1.,1.),odd));
     float edges=.25*(l+r+u+d);
     bool evenX=mod(s.x,2.)<.5,evenY=mod(s.y,2.)<.5;
     vec3 rgb;                                        // bilinear demosaic

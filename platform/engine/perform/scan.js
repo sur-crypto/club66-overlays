@@ -1,26 +1,48 @@
 // CLUB66 SCAN: a scan processor in the manner of the Rutt/Etra, on a vector display. See README.md, "Scan".
 // The set's picture drives the display's deflection: each of LINES horizontal sweeps is pushed up the screen by the
-// brightness under it (HEIGHT; below 0, down) and lit by the picture's own colour, then lands on a phosphor that
-// fades with PERSIST. The camera, when on, films this display instead of the raster tube.
+// brightness under it (HEIGHT; below 0, down) and lit by the picture's colour or the phosphor's own, then lands on a
+// phosphor that fades with PERSIST. The camera, when on, films this display instead of the raster tube.
 const scanShaders={
   // at: x along the sweep (0 to 1), the sweep's place up the picture (0 to 1), and the side of the beam (-1 to 1).
+  // The deflection amplifier has a limited bandwidth, so the brightness that pushes the beam is smoothed along the
+  // sweep. The beam is beam pixels across, measured square to its path; where the path is steep the beam crosses more
+  // screen in the same time, so each point of it gets less light.
   line:[`attribute vec3 at;
-uniform sampler2D picture;uniform float height,beam;uniform vec2 size;
+uniform sampler2D picture;uniform float height,beam,step;uniform vec2 size;uniform vec3 tint;uniform float own;uniform vec2 lit;
 varying vec3 colour;varying float side;
+vec3 look(float x){
+  vec3 s=vec3(0.);
+  for(int i=-2;i<=2;i++)s+=texture2D(picture,vec2(clamp(x+float(i)*step*.5,0.,1.),at.y)).rgb*(i==0?.4:abs(float(i))<1.5?.2:.1);
+  return s;
+}
+float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+vec2 path(float x){return vec2(x,at.y+height*luma(look(x)))*size;}
 void main(){
-  vec3 c=texture2D(picture,at.xy).rgb;
-  float y=at.y+height*dot(c,vec3(.299,.587,.114));
-  // The beam is beam pixels across, whatever the size of the picture.
-  gl_Position=vec4(at.x*2.-1.,y*2.-1.+at.z*beam/size.y,0.,1.);
-  colour=c;side=at.z;
+  vec3 c=look(at.x);
+  vec2 here=vec2(at.x,at.y+height*luma(c))*size,d=path(at.x+step)-path(at.x-step);
+  vec2 n=normalize(vec2(-d.y,d.x));if(n.y<0.)n=-n;
+  vec2 p=(here+n*at.z*beam*.5)/size;
+  gl_Position=vec4(p*2.-1.,0.,1.);
+  vec3 drive=own>.5?c:tint*luma(c);
+  // lit: the strobe on the beam this frame, the share of the picture drawn and the share driven to white.
+  colour=((drive*lit.x+lit.y*(own>.5?vec3(1.):tint))*.92+.04*lit.x)*abs(d.x)/max(length(d),1e-4);
+  side=at.z;
 }`,`precision mediump float;
 varying vec3 colour;varying float side;uniform float gain;
-void main(){float f=1.-side*side;gl_FragColor=vec4((colour*.92+.04)*gain*f*f,1.);}`],
-  // The phosphor fades: blended as phosphor*decay-floor, so 8 bits still reach black.
-  fade:[`attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}`,`precision mediump float;
-uniform float decay;void main(){gl_FragColor=vec4(vec3(1./255.),decay);}`],
+void main(){float f=1.-side*side;gl_FragColor=vec4(colour*gain*f*f*.5,1.);}`],
+  // The phosphor: what it held, faded by decay for each colour, plus this frame's beam, which it charges toward. Stored
+  // at half scale in 8 bits and rounded at random, so faint light fades away as it should instead of sticking.
+  fade:[`attribute vec2 pos;varying vec2 uv;void main(){uv=pos*.5+.5;gl_Position=vec4(pos,0.,1.);}`,`precision mediump float;
+uniform sampler2D held,drawn;uniform vec3 decay;uniform float seed;varying vec2 uv;
+float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+void main(){
+  vec3 v=texture2D(held,uv).rgb*decay+(1.-decay)*texture2D(drawn,uv).rgb;
+  gl_FragColor=vec4(v+(hash(gl_FragCoord.xy+seed)-.5)/255.,1.);
+}`],
+  // The display: the phosphor's light, which saturates gently when driven hard.
   show:[`attribute vec2 pos;varying vec2 uv;void main(){uv=pos*.5+.5;gl_Position=vec4(pos,0.,1.);}`,`precision mediump float;
-uniform sampler2D phosphor;varying vec2 uv;void main(){gl_FragColor=vec4(texture2D(phosphor,uv).rgb,1.);}`],
+uniform sampler2D phosphor;varying vec2 uv;
+void main(){vec3 x=2.*texture2D(phosphor,uv).rgb;gl_FragColor=vec4(mix(x,.75+.25*(1.-exp(-(x-.75)/.25)),step(.75,x)),1.);}`],
 };
 // The vertices of the sweeps: two triangles a segment, SEGMENTS segments a sweep.
 function scanGeometry(lines,segments=192){
@@ -35,10 +57,32 @@ function scanGeometry(lines,segments=192){
   return out;
 }
 // The phosphor's time constant: 0.02 s at PERSIST 0 to 2 s at 100.
-const scanDecay=(persist,dt)=>Math.exp(-Math.max(0,dt)/(.02*Math.pow(100,persist/100)));
+const scanTau=persist=>.02*Math.pow(100,persist/100);
+const scanDecay=(persist,dt)=>Math.exp(-Math.max(0,dt)/scanTau(persist));
+// PHOSPHOR: the colour each emits and how long each colour of its light lasts, relative to PERSIST. P7 is two layers:
+// a short blue flash over a long yellow-green afterglow.
+const scanPhosphors=[
+  {tint:[1,1,1],lasts:[1,1,1]},
+  {tint:[.28,1,.38],lasts:[1,1,1]},
+  {tint:[.92,.94,1],lasts:[1,1,1]},
+  {tint:[.62,.78,1],lasts:[2.5,2.5,.12]},
+];
+// The strobe on the beam over one frame, as camera.frag's beam(): the share of the frame the picture is drawn and the
+// share it is driven to white.
+function scanStrobe(mode,hits,duty,from,to){
+  if(mode<0)return [1,0];
+  let x=0,y=0;const n=8;
+  for(let i=0;i<n;i++){
+    const u=(((from+(to-from)*(i+.5)/n)*hits)%1+1)%1;
+    if(mode===0){x+=u<duty?0:1}
+    else if(mode===1){if(u<duty)y++;else x++}
+    else{const d=duty/3;if(u<d||(u>=2*d&&u<duty))y++;else if(u>=duty)x++}
+  }
+  return [x/n,y/n];
+}
 function scanDisplay(g,quad){
   const ready=g.getParameter(g.MAX_VERTEX_TEXTURE_IMAGE_UNITS)>0;
-  if(!ready)return {ready,resize(){},draw(){}};
+  if(!ready)return {ready,resize(){},draw(){},clear(){}};
   const link=([vs,fs],attr)=>{
     const p=g.createProgram();
     for(const [type,src] of [[g.VERTEX_SHADER,vs],[g.FRAGMENT_SHADER,fs]]){
@@ -51,63 +95,77 @@ function scanDisplay(g,quad){
     return p;
   };
   const line=link(scanShaders.line,'at'),fade=link(scanShaders.fade,'pos'),show=link(scanShaders.show,'pos');
-  const lu={};for(const k of ['picture','height','beam','size','gain'])lu[k]=g.getUniformLocation(line,k);
-  const decayAt=g.getUniformLocation(fade,'decay');
+  const lu={};for(const k of ['picture','height','beam','step','size','gain','tint','own','lit'])lu[k]=g.getUniformLocation(line,k);
+  const fu={};for(const k of ['held','drawn','decay','seed'])fu[k]=g.getUniformLocation(fade,k);
   g.useProgram(line);g.uniform1i(lu.picture,1);
+  g.useProgram(fade);g.uniform1i(fu.held,5);g.uniform1i(fu.drawn,7);
   g.useProgram(show);g.uniform1i(g.getUniformLocation(show,'phosphor'),5);
   const sweeps=g.createBuffer();let built=0,count=0;
-  const phosphor=g.createFramebuffer(),texture=g.createTexture();let w=0,h=0,ok=false;
-  g.activeTexture(g.TEXTURE0+5);g.bindTexture(g.TEXTURE_2D,texture);
-  for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.NEAREST);
-  for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
-  function resize(width,height){
-    w=width;h=height;
-    g.activeTexture(g.TEXTURE0+5);
-    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,w,h,0,g.RGBA,g.UNSIGNED_BYTE,null);
-    g.bindFramebuffer(g.FRAMEBUFFER,phosphor);
-    g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,texture,0);
-    ok=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
-    if(ok){g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT)}
-    g.bindFramebuffer(g.FRAMEBUFFER,null);
+  // Two phosphor textures, read one and write the other each frame, and the frame's sweeps. Made on first use.
+  let w=0,h=0,made=0,ok=false,cur=0,seed=0;
+  const targets=[0,1,2].map(()=>({fb:g.createFramebuffer(),tex:g.createTexture()}));
+  function resize(width,height){w=width;h=height;ok=false}
+  function make(){
+    ok=true;
+    for(const [i,t] of targets.entries()){
+      g.activeTexture(g.TEXTURE0+(i===2?7:5));g.bindTexture(g.TEXTURE_2D,t.tex);
+      for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.NEAREST);
+      for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
+      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,w,h,0,g.RGBA,g.UNSIGNED_BYTE,null);
+      g.bindFramebuffer(g.FRAMEBUFFER,t.fb);
+      g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t.tex,0);
+      ok=ok&&g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
+      g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);
+    }
+    g.bindFramebuffer(g.FRAMEBUFFER,null);g.activeTexture(g.TEXTURE0);
+    made=w*h;
   }
   // Draws the display into target (a framebuffer, or null for the canvas), reading the set's picture on unit 1.
-  function draw(target,v,dt){
+  // lit: the strobe on the beam this frame (scanStrobe).
+  function draw(target,v,dt,lit=[1,0]){
+    if(made!==w*h||!ok)make();
     if(!ok)return false;
-    const lines=Math.round(Math.min(160,Math.max(16,v.scanLines)));
+    const lines=Math.round(Math.min(160,Math.max(16,v.scanLines))),kind=scanPhosphors[v.scanPhosphor|0]||scanPhosphors[0];
     if(lines!==built){
       g.bindBuffer(g.ARRAY_BUFFER,sweeps);const geometry=scanGeometry(lines);
       g.bufferData(g.ARRAY_BUFFER,geometry,g.STATIC_DRAW);built=lines;count=geometry.length/3;
     }
-    g.bindFramebuffer(g.FRAMEBUFFER,phosphor);
-    // Running, the phosphor fades as phosphor*decay-floor and each frame adds its share, so PERSIST sets how long the
-    // light stays, not how bright it is. Paused, the still picture is drawn once at its settled brightness.
-    const still=!(dt>0),decay=still?0:scanDecay(v.scanPersist,dt);
-    if(still){g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT)}
-    g.enable(g.BLEND);
-    if(!still){
-      g.useProgram(fade);g.uniform1f(decayAt,decay);
-      g.blendEquation(g.FUNC_REVERSE_SUBTRACT);g.blendFunc(g.ONE,g.SRC_ALPHA);
-      g.bindBuffer(g.ARRAY_BUFFER,quad);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
-      g.drawArrays(g.TRIANGLE_STRIP,0,4);
-    }
-    // The sweeps add light. Fewer sweeps leave more of the phosphor dark, so each is a little brighter.
+    // This frame's sweeps. The beam's current is fixed, so with fewer sweeps each is drawn longer and brighter.
+    g.bindFramebuffer(g.FRAMEBUFFER,targets[2].fb);g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);
     g.useProgram(line);
-    g.uniform1f(lu.height,v.scanHeight/100*.6);g.uniform1f(lu.beam,Math.max(2.2,h/300));g.uniform2f(lu.size,w,h);
-    g.uniform1f(lu.gain,(.4+1.6*v.scanBeam/100)*Math.sqrt(64/lines)*(1-decay));
-    g.blendEquation(g.FUNC_ADD);g.blendFunc(g.ONE,g.ONE);
+    g.uniform1f(lu.height,v.scanHeight/100*.6);g.uniform1f(lu.beam,Math.max(2.2,h/300));g.uniform1f(lu.step,1/192);
+    g.uniform2f(lu.size,w,h);g.uniform3f(lu.tint,...kind.tint);g.uniform1f(lu.own,(v.scanPhosphor|0)===0?1:0);
+    g.uniform2f(lu.lit,lit[0],lit[1]);g.uniform1f(lu.gain,(.4+1.6*v.scanBeam/100)*64/lines);
+    g.enable(g.BLEND);g.blendEquation(g.FUNC_ADD);g.blendFunc(g.ONE,g.ONE);
     g.bindBuffer(g.ARRAY_BUFFER,sweeps);g.vertexAttribPointer(0,3,g.FLOAT,false,0,0);
     g.drawArrays(g.TRIANGLES,0,count);
     g.disable(g.BLEND);
-    g.bindFramebuffer(g.FRAMEBUFFER,target);
-    g.useProgram(show);
+    // The phosphor charges toward the sweeps and fades by PERSIST; paused, it shows the still picture settled.
+    const next=1-cur;
+    g.bindFramebuffer(g.FRAMEBUFFER,targets[next].fb);
+    g.useProgram(fade);
+    g.activeTexture(g.TEXTURE0+5);g.bindTexture(g.TEXTURE_2D,targets[cur].tex);
+    g.activeTexture(g.TEXTURE0+7);g.bindTexture(g.TEXTURE_2D,targets[2].tex);
+    const persist=v.scanPersist;
+    g.uniform3f(fu.decay,...kind.lasts.map(k=>dt>0?Math.pow(scanDecay(persist,dt),1/k):0));
+    // Paused, the same rounding every time, so a still frame redraws exactly.
+    g.uniform1f(fu.seed,dt>0?(seed=(seed+97.13)%4096):0);
     g.bindBuffer(g.ARRAY_BUFFER,quad);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
     g.drawArrays(g.TRIANGLE_STRIP,0,4);
+    cur=next;
+    g.bindFramebuffer(g.FRAMEBUFFER,target);
+    g.useProgram(show);
+    g.activeTexture(g.TEXTURE0+5);g.bindTexture(g.TEXTURE_2D,targets[cur].tex);
+    g.drawArrays(g.TRIANGLE_STRIP,0,4);
+    g.activeTexture(g.TEXTURE0);
     return true;
   }
+  // A dark phosphor: when SCAN comes on, or the picture starts again.
   function clear(){
     if(!ok)return;
-    g.bindFramebuffer(g.FRAMEBUFFER,phosphor);g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);g.bindFramebuffer(g.FRAMEBUFFER,null);
+    for(const t of targets.slice(0,2)){g.bindFramebuffer(g.FRAMEBUFFER,t.fb);g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT)}
+    g.bindFramebuffer(g.FRAMEBUFFER,null);
   }
   return {ready,resize,draw,clear};
 }
-if(typeof module==='object')module.exports={scanGeometry,scanDecay,scanShaders};
+if(typeof module==='object')module.exports={scanGeometry,scanDecay,scanTau,scanShaders,scanStrobe,scanPhosphors};

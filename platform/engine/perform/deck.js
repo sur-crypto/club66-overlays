@@ -38,24 +38,31 @@ $('seek').onpointercancel=()=>{if(cache.mode==='scratch')normal()};
 // The source's codec first (MOSH), then the sampler, SLIT SCAN, and HOLD on whatever they show.
 function sourceFX(){moshFX();sampleFX();slitFX();holdFX()}
 // MOSH (mosh.js): the source decoded by a codec that loses its key frames. KEY sends one on the beat (0: never).
-const mosh={on:false,bloom:false,key:0,codec:null,canvas:null,pixels:null,lastKey:null};
+// The codec runs in a worker, a frame behind the source; until its first frame is back the source shows.
+const mosh={on:false,bloom:false,key:0,thread:null,live:false,grab:null,shown:null,image:null,lastKey:null};
 function moshFX(){
-  if(!mosh.on||model.bypass||!model.current().wet){mosh.codec=null;return}
+  if(!mosh.on||model.bypass||!model.current().wet){if(mosh.live){mosh.thread.reset();mosh.live=false}return}
   const [cw,ch]=moshSize(base.width,base.height);
-  if(!mosh.codec||mosh.codec.width!==cw||mosh.codec.height!==ch){
-    mosh.canvas=document.createElement('canvas');mosh.canvas.width=cw;mosh.canvas.height=ch;
-    mosh.pixels=mosh.canvas.getContext('2d',{alpha:false,willReadFrequently:true});mosh.codec=moshCodec(cw,ch);mosh.lastKey=null;
+  mosh.thread||=moshThread();
+  if(!mosh.live||mosh.shown.width!==cw||mosh.shown.height!==ch){
+    for(const k of ['grab','shown']){mosh[k]=document.createElement('canvas');mosh[k].width=cw;mosh[k].height=ch}
+    mosh.image=mosh.shown.getContext('2d',{alpha:false}).createImageData(cw,ch);
+    mosh.thread.reset();mosh.live=true;mosh.lastKey=null;
   }
   // Paused, the decoder holds its picture.
-  if(run||!mosh.codec.started){
-    mosh.pixels.drawImage(base,0,0,cw,ch);
-    const frame=mosh.pixels.getImageData(0,0,cw,ch);
+  if((run||!mosh.thread.started)&&!mosh.thread.busy){
+    // Kept in memory for reading: read back from the GPU instead, Safari stalls for 20 ms or more a frame.
+    const grab=mosh.grab.getContext('2d',{alpha:false,willReadFrequently:true});
+    grab.drawImage(base,0,0,cw,ch);
     let keyNow=false;
     if(mosh.key>0){const k=Math.floor(beatPosition()/mosh.key);keyNow=mosh.lastKey!==null&&k!==mosh.lastKey;mosh.lastKey=k}
-    frame.data.set(mosh.codec.frame(frame.data,{keyNow,bloom:mosh.bloom}));
-    mosh.pixels.putImageData(frame,0,0);
+    mosh.thread.submit(grab.getImageData(0,0,cw,ch).data,cw,ch,{keyNow,bloom:mosh.bloom});
   }
-  ctx.drawImage(mosh.canvas,0,0,base.width,base.height);
+  const got=mosh.thread.take();
+  if(got.fresh){
+    mosh.image.data.set(got.out);mosh.shown.getContext('2d',{alpha:false}).putImageData(mosh.image,0,0);
+  }
+  if(mosh.thread.started)ctx.drawImage(mosh.shown,0,0,base.width,base.height);
 }
 function sampleFX(){
   if(model.bypass||!model.current().wet)return;
@@ -98,7 +105,8 @@ function slitFX(){
     else ctx.drawImage(frame,0,a*fh/h,fw,(b-a)*fh/h,0,a,w,b-a);
   };
   for(let i=0;i<bands;i++){
-    const age=slitDelay(slit.mode,(i+.5)/bands,beat)*depth,next=age<1/30?null:cache.at(age);
+    // Every band, the newest too, comes from the store, so the picture has one resolution with no seam.
+    const age=slitDelay(slit.mode,(i+.5)/bands,beat)*depth,next=cache.at(age);
     if(next!==frame){copy(i);from=i;frame=next}
   }
   copy(bands);

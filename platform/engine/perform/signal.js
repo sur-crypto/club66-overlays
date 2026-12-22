@@ -51,7 +51,7 @@ function signalChain(){
   function colourise(rgba,p){
     const mix=(p.colourMix||0)/100;
     if(mix<=0)return rgba;
-    const pal=PALETTES[p.palette|0]||PALETTES[0],n=max(2,min(8,p.bands|0||4)),soft=.004+.25*(p.colourSoft||0)/100;
+    const pal=PALETTES[p.palette|0]||PALETTES[0],n=max(2,min(8,p.colourBands|0||4)),soft=.004+.25*(p.colourSoft||0)/100;
     if(!coloured||coloured.length!==rgba.length)coloured=new Uint8ClampedArray(rgba.length);
     for(let r=0;r<ROWS;r++){
       const step=floor((p.colourStep||0)+r*LINE_S*(p.colourRate||0)),key=pal.length+':'+n+':'+soft+':'+step+':'+(p.palette|0);
@@ -77,25 +77,30 @@ function signalChain(){
     return coloured;
   }
   // The vision mixer, ahead of the colorizer and the encoder. A is the set's source; B a second source through its own
-  // frame synchroniser, so the two are locked. MIX dissolves. NAM, the non-additive mix, takes the brighter of A and
-  // B at the fader's level, colour by colour. KEY keys B in by its own luma, the fader lowering the clip from above
+  // frame synchroniser, so the two are locked. MIX dissolves. NAM, the non-additive mix, takes whichever of A and B
+  // is brighter, each at its gain from the fader (both full at the middle). KEY keys B in by its own luma, the fader lowering the clip from above
   // white to below black. WIPE and IRIS compare the wipe generator's ramp and circle with the fader, a few percent soft.
   let mixed=null;
   function mixer(a,b,p){
     const f=(p.fader||0)/100,mode=p.bMode|0;
     if(!b||b.length!==a.length||f<=0)return a;
     if(!mixed||mixed.length!==a.length)mixed=new Uint8ClampedArray(a.length);
-    const aspect=p.aspect||16/9,reach=Math.hypot(aspect/2,.5)+.05,clip=1.1-1.2*f,edge=1.1*f-.05;
+    // IRIS opens by area, so its radius goes with the square root of the fader.
+    const aspect=p.aspect||16/9,reach=Math.hypot(aspect/2,.5)+.05,clip=1.1-1.2*f,edge=1.1*f-.05,radius=Math.sqrt(f)*(reach+.03)-.015;
+    // NAM: each source at its gain from the fader (both full at the middle), and the brighter one wins, whole pixel.
+    const gA=min(1,2-2*f),gB=min(1,2*f),lum=(c,o)=>(.299*c[o]+.587*c[o+1]+.114*c[o+2])/255;
     for(let r=0;r<ROWS;r++){
       const v=(r+.5)/ROWS-.5;
       for(let x=0,o=4*r*ACTIVE;x<ACTIVE;x++,o+=4){
         if(mode===1){
-          mixed[o]=max(a[o],b[o]*f);mixed[o+1]=max(a[o+1],b[o+1]*f);mixed[o+2]=max(a[o+2],b[o+2]*f);mixed[o+3]=255;continue;
+          const s=lum(b,o)*gB>lum(a,o)*gA,c=s?b:a,g=s?gB:gA;
+          mixed[o]=c[o]*g;mixed[o+1]=c[o+1]*g;mixed[o+2]=c[o+2]*g;mixed[o+3]=255;continue;
         }
         let k=f;
-        if(mode===2)k=((.299*b[o]+.587*b[o+1]+.114*b[o+2])/255-clip)*12+.5;
+        // KEY: B's brightness, through the keyer's own bandwidth along the line, cuts B in over A.
+        if(mode===2)k=((x?.25*lum(b,o-4):.25*lum(b,o))+.5*lum(b,o)+(x<ACTIVE-1?.25*lum(b,o+4):.25*lum(b,o))-clip)*12+.5;
         else if(mode===3)k=(edge-(x+.5)/ACTIVE)/.03+.5;
-        else if(mode===4)k=(f*(reach+.03)-.015-Math.hypot(((x+.5)/ACTIVE-.5)*aspect,v))/.03+.5;
+        else if(mode===4)k=(radius-Math.hypot(((x+.5)/ACTIVE-.5)*aspect,v))/.03+.5;
         k=min(1,max(0,k));
         mixed[o]=a[o]+k*(b[o]-a[o]);mixed[o+1]=a[o+1]+k*(b[o+1]-a[o+1]);mixed[o+2]=a[o+2]+k*(b[o+2]-a[o+2]);mixed[o+3]=255;
       }
@@ -400,7 +405,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','swing','colourMix','palette','bands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
+  'crease','framesync','interference','bend','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
   let worker=null,chain=null,last=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};

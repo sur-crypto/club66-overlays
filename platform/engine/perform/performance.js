@@ -32,16 +32,34 @@ $('importBank').onchange=async e=>{
     loadBank(text);persist('Bank');
   }catch{note('Invalid scene bank. Existing scenes were kept.')}
 };
-function position(){return sound?sound.currentTime:clock}
+// Seconds on the track, counting its loops (a looping track keeps counting up), or the effect clock with no track.
+let loopsOf=null,loops=0,lastAt=0;
+function position(){
+  if(!sound)return clock;
+  if(loopsOf!==sound){loopsOf=sound;loops=0;lastAt=0}
+  const t=sound.currentTime,d=sound.duration;
+  if(d>0&&t<lastAt-d/2)loops++;
+  lastAt=t;return t+loops*(d>0?d:0);
+}
 // The beat grid of the loaded track (tempo.js), when one was found: its BPM to a hundredth and the time of its first
 // beat. TAP, a typed BPM and MIDI clock replace it.
 let grid=null,tempoJob=0;
 const analyse=tempoThread();
 // TAP, a typed BPM and MIDI clock drop the grid, and any analysis still running.
-function dropGrid(){grid=null;tempoJob++}
+function dropGrid(){if(grid&&sound)rebeat(false);grid=null;tempoJob++}
 function bpmNow(){return grid?grid.bpm:clamp(Number($('bpm').value)||126,50,200)}
-// Where the music is, in beats: from the track's grid, or from the last TAP or clock beat.
-function beatPosition(){return grid&&sound?(sound.currentTime-grid.first)*grid.bpm/60:(position()-origin)*bpmNow()/60}
+// Where the music is, in beats, counting on from the start of the set: from the track's grid, or from the last TAP or
+// clock beat at the BPM then. TAP, a clock beat or a new BPM carry the count on, so the bar, the LFOs, TAKE and the
+// motion recorder never jump back.
+// Under a running MIDI clock the count waits at the next beat rather than run ahead of it (beatCap).
+let beatBase=0,originBpm=126,gridBase=0,beatCap=Infinity;
+function beatPosition(){return grid&&sound?gridBase+(position()-grid.first)*grid.bpm/60:Math.min(beatCap,beatBase+(position()-origin)*originBpm/60)}
+// Restart the count's reference here (ahead by lead seconds): on a whole beat when a beat was struck, or on the count
+// given (a MIDI clock beat is exactly one more than the last).
+function rebeat(whole,lead=0,count){
+  const b=beatPosition()+lead*originBpm/60;
+  beatBase=count??(whole?Math.round(b):b);origin=position()+lead;originBpm=bpmNow();beatCap=Infinity;
+}
 function findTempo(m,file){
   const job=++tempoJob;
   const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
@@ -53,6 +71,8 @@ function findTempo(m,file){
     return analyse({data,rate:buffer.sampleRate});
   }).then(r=>{
     if(sound!==m||job!==tempoJob||!r)return;
+    // The count goes on from where it was, moved by less than half a beat onto the track's grid.
+    const was=beatPosition();gridBase=Math.round(was-(position()-r.first)*r.bpm/60);
     grid={bpm:r.bpm,first:r.first};$('bpm').value=Math.round(r.bpm);barGroup=null;dirty=true;
     note('Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
   }).catch(()=>{});
@@ -74,7 +94,7 @@ $('tap').onclick=()=>{
   dropGrid();
   const value=tempo(taps,performance.now());
   if(value)$('bpm').value=value;
-  origin=position();$('mode').value='pulse';dirty=true;
+  rebeat(true);$('mode').value='pulse';dirty=true;
   note(value?'Pulse aligned at '+value+' BPM.':'Tap again on the next beat.');
 };
 $('mode').onchange=()=>{
@@ -84,7 +104,7 @@ $('mode').onchange=()=>{
 $('bpm').onchange=()=>{
   dropGrid();
   $('bpm').value=clamp(Math.round(+$('bpm').value||126),50,200);
-  origin=position();dirty=true;
+  rebeat(false);dirty=true;
 };
 $('target').onchange=$('depth').oninput=()=>{$('depth').style.setProperty('--v',$('depth').value+'%');dirty=true};
 function transport(next){
@@ -99,12 +119,14 @@ function transport(next){
 }
 function removeSound(){
   setRun(false);
+  dropGrid();
   if(sound){
+    const b=beatPosition();
     link.disconnect();sound.onerror=null;sound.removeAttribute('src');sound.load();
-    sound=null;
+    sound=null;beatBase=b;origin=position();
   }
   if(songURL)URL.revokeObjectURL(songURL);
-  songURL=null;envelope=origin=taps.length=0;dropGrid();
+  songURL=null;envelope=taps.length=0;
   $('trackName').textContent='NO TRACK';$('removeAudio').disabled=true;
   $('mode').value='off';dirty=true;
 }
@@ -120,7 +142,7 @@ function loadSound(file){
     const m=new Audio();
     m.loop=true;m.preload='auto';
     link=ac.createMediaElementSource(m);link.connect(analyser);
-    sound=m;
+    const b=beatPosition();sound=m;beatBase=b;origin=position();
     m.onerror=()=>{if(sound===m){removeSound();note('Audio could not be decoded. Try WAV or MP3.')}};
     m.src=file?(songURL=URL.createObjectURL(file)):assets.beat;
     $('trackName').textContent=file?file.name:'126 / DUB LOOP';

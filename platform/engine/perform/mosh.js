@@ -1,87 +1,193 @@
 // CLUB66 MOSH: a block codec whose decoder loses its key frames. See README.md, "Mosh".
-// Each frame is coded as a P-frame would be: 16-pixel macroblocks, a motion vector for each found by block matching
-// on luma, and the residual between the frame and its motion-compensated prediction. The decoder predicts from its
-// own previous output, not the source, so once a key frame is lost every later frame is built on the wrong picture.
-// MOSH drops the key frame the encoder sends at a scene cut; blocks the encoder cannot match it codes intra, and
-// those break through. BLOOM repeats the last frame's motion with no residual, so the picture keeps flowing.
-const MOSH_BLOCK=16,MOSH_RANGE=4,MOSH_CUT=26,MOSH_INTRA=44;
+// The source is coded as a P-frame codec codes it: YCbCr 4:2:0 in 16-pixel macroblocks; a motion vector for each to
+// half a pixel, found by block matching on luma against the encoder's own last reconstruction; the residual between
+// the frame and its motion-compensated prediction through a 4 x 4 DCT, quantised with a dead zone, so small changes
+// are skipped and large ones come back as block texture. A block that costs less coded on its own is coded intra; a
+// frame that is mostly intra is a scene cut, and the encoder sends a key frame. The decoder predicts from its own last
+// picture. MOSH loses the key frames, so after a cut every frame is built on the wrong picture: the old picture is
+// moved by the new motion and the new residual is painted onto it. BLOOM repeats the last P-frame, motion and
+// residual, so the picture keeps flowing and the residual piles up.
 // The codec's frame size: about 480 x 270 worth of pixels in the frame's shape, in whole macroblocks.
 function moshSize(w,h){
-  const cw=Math.max(1,Math.round(Math.sqrt(129600*w/h)/MOSH_BLOCK))*MOSH_BLOCK;
-  return [cw,Math.max(1,Math.round(129600/cw/MOSH_BLOCK))*MOSH_BLOCK];
+  const cw=Math.max(1,Math.round(Math.sqrt(129600*w/h)/16))*16;
+  return [cw,Math.max(1,Math.round(129600/cw/16))*16];
 }
 function moshCodec(W,H){
-  const N=W*H,bx=W/MOSH_BLOCK,by=H/MOSH_BLOCK,LW=W/2,LH=H/2,LB=MOSH_BLOCK/2;
-  let out=new Uint8ClampedArray(N*4),next=new Uint8ClampedArray(N*4),prev=new Uint8ClampedArray(N*4),started=false;
-  let luma=new Uint8Array(LW*LH),prevLuma=new Uint8Array(LW*LH);
-  const mv=new Int8Array(bx*by*2),sad=new Float32Array(bx*by);
-  let cuts=0,intra=0;
-  // Luma at half size, for matching.
-  function lumaOf(src,dst){
-    for(let y=0;y<LH;y++)for(let x=0,i=8*y*W,d=y*LW;x<LW;x++,i+=8){
-      const j=i+4*W;
-      dst[d+x]=((src[i]+src[i+4]+src[j]+src[j+4])*77+(src[i+1]+src[i+5]+src[j+1]+src[j+5])*150+(src[i+2]+src[i+6]+src[j+2]+src[j+6])*29)>>10;
+  const BLOCK=16,RANGE=8,QSTEP=9,DEADZONE=1/6,CUT=.6,CW=W/2,CH=H/2,BX=W/BLOCK,BY=H/BLOCK,N=BX*BY;
+  const plane=(w,h)=>new Float32Array(w*h),picture=()=>({y:plane(W,H),cb:plane(CW,CH),cr:plane(CW,CH)});
+  let src=picture(),enc=picture(),dec=picture(),encNext=picture(),decNext=picture(),started=false;
+  const rq=picture(),srcHalf=plane(CW,CH),refHalf=plane(CW,CH),out=new Uint8ClampedArray(W*H*4);
+  const mv=new Float32Array(N*2),last=new Float32Array(N*2),intraBlock=new Uint8Array(N);
+  let cuts=0,intra=0,skipped=0,pcost=0,icost=0,coded=false;
+  // The 4 x 4 orthonormal DCT, row k = basis k.
+  const C=new Float32Array(16);
+  for(let k=0;k<4;k++)for(let n=0;n<4;n++)C[4*k+n]=(k?Math.SQRT1_2:.5)*Math.cos(Math.PI*(2*n+1)*k/8);
+  const X=new Float32Array(16),T=new Float32Array(16),Y=new Float32Array(16);
+  function toPlanes(rgba){
+    for(let i=0,o=0;i<W*H;i++,o+=4)src.y[i]=.299*rgba[o]+.587*rgba[o+1]+.114*rgba[o+2];
+    for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){
+      const a=4*(2*y*W+2*x),b=a+4*W,d=y*CW+x;
+      const r=(rgba[a]+rgba[a+4]+rgba[b]+rgba[b+4])/4,g=(rgba[a+1]+rgba[a+5]+rgba[b+1]+rgba[b+5])/4,bl=(rgba[a+2]+rgba[a+6]+rgba[b+2]+rgba[b+6])/4;
+      const l=.299*r+.587*g+.114*bl;
+      src.cb[d]=.564*(bl-l)+128;src.cr[d]=.713*(r-l)+128;
+      const i=2*y*W+2*x;srcHalf[d]=(src.y[i]+src.y[i+1]+src.y[i+W]+src.y[i+W+1])/4;
     }
   }
-  // The block's match at (dx,dy) half-size pixels, stopping once it is past limit; longer vectors cost a little more.
-  function cost(x0,y0,dx,dy,limit){
-    if(dx<-MOSH_RANGE||dx>MOSH_RANGE||dy<-MOSH_RANGE||dy>MOSH_RANGE||x0+dx<0||x0+dx+LB>LW||y0+dy<0||y0+dy+LB>LH)return Infinity;
-    let s=(Math.abs(dx)+Math.abs(dy))*2;
-    for(let y=0;y<LB&&s<limit;y++){
-      let a=(y0+y)*LW+x0,c=(y0+y+dy)*LW+x0+dx;
-      for(let x=0;x<LB;x++)s+=Math.abs(luma[a++]-prevLuma[c++]);
+  function halve(from,to){for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){const i=2*y*W+2*x;to[y*CW+x]=(from[i]+from[i+1]+from[i+W]+from[i+W+1])/4}}
+  function toRGBA(p){
+    for(let y=0;y<H;y++)for(let x=0,i=y*W,c=(y>>1)*CW,o=4*i;x<W;x++,i++,o+=4){
+      const l=p.y[i],u=p.cb[c+(x>>1)]-128,v=p.cr[c+(x>>1)]-128;
+      out[o]=l+1.402*v;out[o+1]=l-.344*u-.714*v;out[o+2]=l+1.772*u;out[o+3]=255;
+    }
+    return out;
+  }
+  // A sample at (x, y) in a w x h plane, bilinear, clamped at the edges.
+  function at(p,w,h,x,y){
+    x=Math.min(w-1,Math.max(0,x));y=Math.min(h-1,Math.max(0,y));
+    const x0=x|0,y0=y|0,x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=x-x0,fy=y-y0,r0=y0*w,r1=y1*w;
+    return (p[r0+x0]*(1-fx)+p[r0+x1]*fx)*(1-fy)+(p[r1+x0]*(1-fx)+p[r1+x1]*fx)*fy;
+  }
+  // The match of macroblock (bx, by), as its 8 x 8 half-size block, against the reference moved by (dx, dy) half-size
+  // pixels, stopping once past limit. Longer vectors cost a little more, as their bits do.
+  function cost(bx,by,dx,dy,limit){
+    const x0=bx*8,y0=by*8;
+    if(dx<-RANGE||dx>RANGE||dy<-RANGE||dy>RANGE)return Infinity;
+    let s=(Math.abs(dx)+Math.abs(dy))*4;
+    const whole=dx===Math.floor(dx)&&dy===Math.floor(dy)&&x0+dx>=0&&x0+dx+8<=CW&&y0+dy>=0&&y0+dy+8<=CH;
+    for(let y=0;y<8&&s<limit;y++){
+      const a=(y0+y)*CW+x0;
+      if(whole){let c=(y0+y+dy)*CW+x0+dx;for(let x=0;x<8;x++)s+=Math.abs(srcHalf[a+x]-refHalf[c++])}
+      else for(let x=0;x<8;x++)s+=Math.abs(srcHalf[a+x]-at(refHalf,CW,CH,x0+x+dx,y0+y+dy));
     }
     return s;
   }
-  // As an encoder searches: the zero vector, the neighbours' vectors and this block's last one, then a small diamond
-  // around the best; a full search within MOSH_RANGE (twice that at full size) only when that match is poor.
-  const last=new Int8Array(bx*by*2);
+  // As an encoder searches: the zero vector, the neighbours' vectors and this block's last one, a small diamond around
+  // the best, a full search when that is still poor, then half and quarter steps (a pixel and half a pixel at full
+  // size). Then intra or inter, whichever costs less.
   function estimate(){
-    for(let b=0,j=0;j<by;j++)for(let i=0;i<bx;i++,b++){
-      const x0=i*LB,y0=j*LB;let best=cost(x0,y0,0,0,Infinity),vx=0,vy=0;
-      const tryAt=(dx,dy)=>{const s=cost(x0,y0,dx,dy,best);if(s<best){best=s;vx=dx;vy=dy;return true}return false};
-      if(i>0)tryAt(mv[2*b-2]>>1,mv[2*b-1]>>1);
-      if(j>0)tryAt(mv[2*(b-bx)]>>1,mv[2*(b-bx)+1]>>1);
-      tryAt(last[2*b],last[2*b+1]);
-      for(let step=0;step<MOSH_RANGE*2;step++){
-        const cx=vx,cy=vy;
-        tryAt(cx+1,cy);tryAt(cx-1,cy);tryAt(cx,cy+1);tryAt(cx,cy-1);
+    intra=0;pcost=0;icost=0;
+    for(let b=0,j=0;j<BY;j++)for(let i=0;i<BX;i++,b++){
+      let best=cost(i,j,0,0,Infinity),vx=0,vy=0;
+      const tryAt=(dx,dy)=>{const s=cost(i,j,dx,dy,best);if(s<best){best=s;vx=dx;vy=dy}};
+      if(i>0)tryAt(Math.round(mv[2*b-2]/2),Math.round(mv[2*b-1]/2));
+      if(j>0)tryAt(Math.round(mv[2*(b-BX)]/2),Math.round(mv[2*(b-BX)+1]/2));
+      tryAt(Math.round(last[2*b]/2),Math.round(last[2*b+1]/2));
+      for(let step=0;step<2*RANGE;step++){
+        const cx=vx,cy=vy;tryAt(cx+1,cy);tryAt(cx-1,cy);tryAt(cx,cy+1);tryAt(cx,cy-1);
         if(vx===cx&&vy===cy)break;
       }
-      if(best>10*LB*LB)for(let dy=-MOSH_RANGE;dy<=MOSH_RANGE;dy++)for(let dx=-MOSH_RANGE;dx<=MOSH_RANGE;dx++)tryAt(dx,dy);
-      mv[2*b]=2*vx;mv[2*b+1]=2*vy;last[2*b]=vx;last[2*b+1]=vy;sad[b]=best/(LB*LB);
+      if(best>10*64)for(let dy=-RANGE;dy<=RANGE;dy++)for(let dx=-RANGE;dx<=RANGE;dx++)tryAt(dx,dy);
+      for(const d of [.5,.25]){const cx=vx,cy=vy;for(const [ex,ey] of [[d,0],[-d,0],[0,d],[0,-d],[d,d],[d,-d],[-d,d],[-d,-d]])tryAt(cx+ex,cy+ey)}
+      mv[2*b]=2*vx;mv[2*b+1]=2*vy;
+      // Intra: the block against its own mean, plus what a block's header and DC cost.
+      let mean=0;for(let y=0;y<8;y++)for(let x=0;x<8;x++)mean+=srcHalf[(j*8+y)*CW+i*8+x];mean/=64;
+      let own=256;for(let y=0;y<8;y++)for(let x=0;x<8;x++)own+=Math.abs(srcHalf[(j*8+y)*CW+i*8+x]-mean);
+      intraBlock[b]=own<best?1:0;intra+=intraBlock[b];pcost+=Math.min(own,best);icost+=own;
     }
   }
-  function key(src){out.set(src);prev.set(src);[luma,prevLuma]=[prevLuma,luma];started=true;return out}
-  // src: this frame, RGBA W x H. mosh: key frames at cuts are lost. keyNow: a key frame is sent and arrives.
-  function frame(src,{mosh=true,keyNow=false,bloom=false}={}){
-    lumaOf(src,luma);
-    if(!started||keyNow)return key(src);
-    if(!bloom){
-      estimate();
-      let mean=0;for(let b=0;b<sad.length;b++)mean+=sad[b];mean/=sad.length;
-      // A scene cut: the encoder sends a key frame. Lost, the decoder shows what it had.
-      if(mean>MOSH_CUT){cuts++;if(!mosh)return key(src);prev.set(src);[luma,prevLuma]=[prevLuma,luma];return out}
+  // One 4 x 4 block of residual at index o of a plane w wide: transformed, quantised with a dead zone, and back.
+  // Writes the reconstructed residual to r; returns whether any level survived.
+  function code4(res,w,o,r){
+    let e=0;for(let y=0;y<4;y++)for(let x=0;x<4;x++){const v=res[o+y*w+x];X[4*y+x]=v;e+=Math.abs(v)}
+    // No coefficient can reach a level: the block is skipped.
+    if(e*.5<QSTEP*(1-DEADZONE)){for(let y=0;y<4;y++)for(let x=0;x<4;x++)r[o+y*w+x]=0;return false}
+    for(let k=0;k<4;k++)for(let n=0;n<4;n++){let s=0;for(let m=0;m<4;m++)s+=C[4*k+m]*X[4*m+n];T[4*k+n]=s}
+    let any=false;
+    for(let k=0;k<4;k++)for(let l=0;l<4;l++){
+      let s=0;for(let n=0;n<4;n++)s+=T[4*k+n]*C[4*l+n];
+      const level=Math.floor(Math.abs(s)/QSTEP+DEADZONE);
+      if(level){any=true;Y[4*k+l]=Math.sign(s)*level*QSTEP}else Y[4*k+l]=0;
     }
-    for(let b=0,j=0;j<by;j++)for(let i=0;i<bx;i++,b++){
-      const intraBlock=!bloom&&sad[b]>MOSH_INTRA,ux=mv[2*b],uy=mv[2*b+1];
-      if(intraBlock)intra++;
-      const x0=i*MOSH_BLOCK,inside=x0+ux>=0&&x0+MOSH_BLOCK-1+ux<W;
-      for(let y=j*MOSH_BLOCK;y<(j+1)*MOSH_BLOCK;y++){
-        const ry=Math.min(H-1,Math.max(0,y+uy));
-        if(intraBlock){const o=4*(y*W+x0);next.set(src.subarray(o,o+4*MOSH_BLOCK),o);continue}
-        for(let x=x0,o=4*(y*W+x0),r=4*(ry*W+x0+ux);x<x0+MOSH_BLOCK;x++,o+=4,r+=4){
-          if(!inside)r=4*(ry*W+Math.min(W-1,Math.max(0,x+ux)));
-          if(bloom){next[o]=out[r];next[o+1]=out[r+1];next[o+2]=out[r+2];next[o+3]=255;continue}
-          // Prediction from the decoder's own last picture, plus the residual the encoder found against the source.
-          next[o]=out[r]+src[o]-prev[r];next[o+1]=out[r+1]+src[o+1]-prev[r+1];next[o+2]=out[r+2]+src[o+2]-prev[r+2];next[o+3]=255;
+    if(!any){for(let y=0;y<4;y++)for(let x=0;x<4;x++)r[o+y*w+x]=0;return false}
+    for(let m=0;m<4;m++)for(let l=0;l<4;l++){let s=0;for(let k=0;k<4;k++)s+=C[4*k+m]*Y[4*k+l];T[4*m+l]=s}
+    for(let m=0;m<4;m++)for(let n=0;n<4;n++){let s=0;for(let l=0;l<4;l++)s+=T[4*m+l]*C[4*l+n];r[o+m*w+n]=s}
+    return true;
+  }
+  // One macroblock's region of one plane: s x s at (x0, y0) of a plane w x h, motion (vx, vy) in its own pixels.
+  const residual=plane(W,H);
+  function inter(key,w,h,x0,y0,s,vx,vy){
+    const fx=vx-Math.floor(vx),fy=vy-Math.floor(vy),whole=!fx&&!fy&&x0+vx>=0&&x0+vx+s<=w&&y0+vy>=0&&y0+vy+s<=h;
+    const e=enc[key],d=dec[key],en=encNext[key],dn=decNext[key],r=rq[key],sr=src[key];
+    for(let y=y0;y<y0+s;y++)for(let x=x0;x<x0+s;x++){
+      const i=y*w+x;residual[i]=sr[i]-(whole?e[i+vy*w+vx]:at(e,w,h,x+vx,y+vy));
+    }
+    for(let y=y0;y<y0+s;y+=4)for(let x=x0;x<x0+s;x+=4)if(code4(residual,w,y*w+x,r))skipped--;
+    for(let y=y0;y<y0+s;y++)for(let x=x0;x<x0+s;x++){
+      const i=y*w+x;
+      en[i]=(whole?e[i+vy*w+vx]:at(e,w,h,x+vx,y+vy))+r[i];
+      dn[i]=(whole?d[i+vy*w+vx]:at(d,w,h,x+vx,y+vy))+r[i];
+    }
+  }
+  function copyBlock(key,w,x0,y0,s,from,to){for(let y=y0;y<y0+s;y++){const i=y*w+x0;to[key].set(from[key].subarray(i,i+s),i)}}
+  function key(){for(const k of ['y','cb','cr']){enc[k].set(src[k]);dec[k].set(src[k])}started=true}
+  // rgba: this frame, W x H. keyNow: a key frame is sent and arrives. mosh: key frames at cuts are lost.
+  function frame(rgba,{mosh=true,keyNow=false,bloom=false}={}){
+    if(bloom&&coded){
+      // The last P-frame again: its motion and its residual, onto the decoder's picture.
+      for(let b=0,j=0;j<BY;j++)for(let i=0;i<BX;i++,b++){
+        const vx=last[2*b],vy=last[2*b+1];
+        for(const [k,w,h,s,f] of [['y',W,H,16,1],['cb',CW,CH,8,.5],['cr',CW,CH,8,.5]]){
+          const x0=i*s,y0=j*s,d=dec[k],dn=decNext[k],r=rq[k];
+          for(let y=y0;y<y0+s;y++)for(let x=x0;x<x0+s;x++){const p=y*w+x;dn[p]=intraBlock[b]?d[p]:at(d,w,h,x+vx*f,y+vy*f)+r[p]}
         }
       }
+      [dec,decNext]=[decNext,dec];
+      return toRGBA(dec);
     }
-    [out,next]=[next,out];
-    if(!bloom){prev.set(src);[luma,prevLuma]=[prevLuma,luma]}
-    return out;
+    toPlanes(rgba);
+    if(!started||keyNow){key();return toRGBA(dec)}
+    halve(enc.y,refHalf);
+    estimate();
+    // A scene cut, as encoders find one: coded as a P-frame the frame would cost nearly what it costs as a key frame, so
+    // the encoder sends a key frame. Lost, the decoder keeps what it has; the encoder starts again from the new picture.
+    if(pcost>CUT*icost){
+      cuts++;for(const k of ['y','cb','cr']){enc[k].set(src[k]);if(!mosh)dec[k].set(src[k])}
+      mv.fill(0);return toRGBA(dec);
+    }
+    skipped=N*24;
+    for(let b=0,j=0;j<BY;j++)for(let i=0;i<BX;i++,b++){
+      if(intraBlock[b]){
+        for(const [k,w,s] of [['y',W,16],['cb',CW,8],['cr',CW,8]]){
+          copyBlock(k,w,i*s,j*s,s,src,encNext);copyBlock(k,w,i*s,j*s,s,src,decNext);
+          for(let y=j*s;y<(j+1)*s;y++)rq[k].fill(0,y*w+i*s,y*w+i*s+s);
+        }
+        skipped-=24;continue;
+      }
+      const vx=mv[2*b],vy=mv[2*b+1];
+      inter('y',W,H,i*16,j*16,16,vx,vy);
+      inter('cb',CW,CH,i*8,j*8,8,vx/2,vy/2);inter('cr',CW,CH,i*8,j*8,8,vx/2,vy/2);
+    }
+    [enc,encNext]=[encNext,enc];[dec,decNext]=[decNext,dec];
+    last.set(mv);coded=true;
+    return toRGBA(dec);
   }
-  return {frame,mv,sad,get cuts(){return cuts},get intra(){return intra},get started(){return started},width:W,height:H};
+  return {frame,mv,intraBlock,width:W,height:H,
+    get cuts(){return cuts},get intra(){return intra},get skipped(){return skipped},get started(){return started}};
 }
-if(typeof module==='object')module.exports={moshCodec,moshSize,MOSH_BLOCK};
+// The codec in a worker, a frame behind; in the page if workers are unavailable.
+function moshThread(){
+  let worker=null,codec=null,busy=false,gen=0,last=null,fresh=false,started=false,width=0,height=0;
+  const local=()=>{worker=null;busy=false};
+  try{
+    const source=`const moshCodec=${moshCodec};let codec=null;
+onmessage=e=>{const m=e.data;if(m.reset){codec=null;return}
+  if(!codec||codec.width!==m.w||codec.height!==m.h)codec=moshCodec(m.w,m.h);
+  const out=codec.frame(new Uint8ClampedArray(m.rgba),m.o).slice();postMessage({gen:m.gen,out},[out.buffer])}`;
+    worker=new Worker(URL.createObjectURL(new Blob([source],{type:'text/javascript'})));
+    worker.onmessage=e=>{busy=false;if(e.data.gen===gen){last=e.data.out;fresh=true;started=true}};
+    worker.onerror=e=>{e.preventDefault?.();local()};
+  }catch{local()}
+  return {
+    get busy(){return busy},get started(){return started},get width(){return width},get height(){return height},
+    get threaded(){return !!worker},
+    submit(rgba,w,h,o){
+      width=w;height=h;
+      if(worker){busy=true;worker.postMessage({gen,rgba:rgba.buffer,w,h,o},[rgba.buffer]);return}
+      if(!codec||codec.width!==w||codec.height!==h)codec=moshCodec(w,h);
+      last=codec.frame(rgba,o).slice();fresh=true;started=true;
+    },
+    take(){const n=fresh;fresh=false;return {out:last,fresh:n}},
+    reset(){gen++;last=null;fresh=false;started=false;busy=false;codec=null;if(worker)worker.postMessage({reset:true})},
+  };
+}
+if(typeof module==='object')module.exports={moshCodec,moshSize,moshThread};

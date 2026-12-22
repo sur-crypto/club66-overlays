@@ -28,19 +28,24 @@ function saveMap(){
 function unbind(target){
   for(const [key,id] of bindings)if(target===id)bindings.delete(key);
 }
+let clockBeat=null;
 // CLOCK follows an external MIDI clock: the BPM, the pulse's phase on every beat, and AUTO FX on the bar.
 function clockMessage(status,data,at){
   if(status===0xFA)return midiTempo.start();
   if(status===0xF2&&data.length===3)return midiTempo.locate(data[1]|data[2]<<7);
   if(status!==0xF8)return;
   const {beat,index,bpm}=midiTempo.pulse(at);clockAlive=true;
+  // The clock's tempo; the count takes it up on the next beat.
   if(bpm){dropGrid();$('bpm').value=clamp(Math.round(bpm),50,200)}
   if(!beat)return;
-  // The beat landed between frames: place the origin where the beat fell on the effect clock.
-  origin=position()+(run&&!sound&&stamp?Math.max(0,(at-stamp)/1000):0);dirty=true;
+  // The beat landed between frames: place it where it fell on the effect clock. While the clock runs each beat counts
+  // exactly one; the first after a gap lands on the nearest whole beat.
+  const lead=run&&!sound&&stamp?clamp((at-stamp)/1000,0,.1):0;
+  rebeat(true,lead,clockBeat&&at-clockBeat.at<2000?clockBeat.count+1:undefined);
+  clockBeat={at,count:beatBase};beatCap=beatBase+.999;dirty=true;
   if(run&&index>0&&index%(4*(+$('period').value||8))===0)next();
   // No beat for two seconds (longer than a beat at 50 BPM): the clock is gone, and the BPM stays where it was.
-  clearTimeout(clockTimer);clockTimer=setTimeout(()=>{clockAlive=false;midiStatus()},2000);midiStatus();
+  clearTimeout(clockTimer);clockTimer=setTimeout(()=>{clockAlive=false;rebeat(false);midiStatus()},2000);midiStatus();
 }
 function message(e){
   const data=e.data;
