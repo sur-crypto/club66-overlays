@@ -1,6 +1,9 @@
 const $=id=>document.getElementById(id);
 const model=controller(assets.presets,assets.patches), canvas=$('screen');
-const note=s=>{$('note').textContent=s};
+// The status line. Where it shows over the controls (a phone, a short window) it fades a few seconds after it changes.
+let noteTimer=0;
+function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first. ':'Choose a look first: ')+what+'.'}
+const note=s=>{const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
   colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
@@ -11,13 +14,18 @@ const switches=['camera','paint','keyInvert','palette','colourBands','colourRate
 const lfos={A:{on:false,target:'bend',shape:'sine',rate:3,depth:40},B:{on:false,target:'hue',shape:'triangle',rate:1,depth:40}};
 const motion=motionRecorder(controls.filter(k=>!switches.includes(k)));
 // Any change made to a knob, by slider, button or menu, hands its recorded lane back.
-{const adjust=model.adjust.bind(model);model.adjust=(k,value)=>{motion.release(k);return adjust(k,value)}}
-let motionShown='';
+// AUTO FX and the opening state set MIX themselves (set), which leaves a recorded MIX lane playing.
+const set=model.adjust.bind(model);
+model.adjust=(k,value)=>{motion.release(k);return set(k,value)};
+let motionShown='',lanesShown='';
 function showMotion(){
-  if(motion.state===motionShown)return;
-  motionShown=motion.state;pressed('motionRec',motionShown!=='idle');
+  const lanes=motion.lanes.map(k=>(labels[k]||k).toUpperCase()).join(', ');
+  if(motion.state===motionShown&&lanes===lanesShown)return;
+  const was=motionShown;motionShown=motion.state;lanesShown=lanes;pressed('motionRec',motionShown!=='idle');
   $('motionRec').textContent={idle:'REC MOTION',recording:'RECORDING',playing:'MOTION ON'}[motionShown];
-  if(motionShown==='playing')note('Motion loops on the beat: '+motion.lanes.map(k=>(labels[k]||k).toUpperCase()).join(', ')+'. Move a knob to take it back.');
+  if(motionShown==='playing')note('Motion loops on the beat: '+lanes+'. Move a knob to take it back.');
+  else if(motionShown==='idle'&&was==='recording')note('Nothing moved, so nothing was recorded.');
+  else if(motionShown==='idle'&&was==='playing')note('Motion off. Every knob is yours again.');
 }
 function moved(v){
   const beat=beatPosition();
@@ -98,7 +106,7 @@ function next(){
   if(idle())return;
   const v=model.current();
   model.select(order[(order.indexOf(v.name)+1)%order.length]);
-  if(!fresh)model.adjust('wet',v.wet);   // from the clean opening, the first look comes in at its own MIX
+  if(!fresh)set('wet',v.wet);   // from the clean opening, the first look comes in at its own MIX
   clearTrail();refresh();
 }
 function punch(active){
@@ -114,7 +122,7 @@ hold.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!mode
 hold.onkeyup=hold.onblur=hold.onpointercancel=hold.onpointerup=hold.onlostpointercapture=()=>punch(false);
 for(const id of Object.keys(fault)){
   const button=$(id),set=on=>{
-    if(on&&(model.bypass||!model.current().wet))return note('Choose a look first: the signal faults act on the effect path.');
+    if(on&&(model.bypass||!model.current().wet))return note(firstLook('the signal faults act on the effect path'));
     fault[id]=on;pressed(id,on);dirty=true;
   };
   button.onpointerdown=e=>{if(e.button!==0)return;button.setPointerCapture(e.pointerId);set(true)};
@@ -124,7 +132,7 @@ for(const id of Object.keys(fault)){
 const base=document.createElement('canvas'),ctx=base.getContext('2d',{alpha:false});
 const card=new Image(),back=new Image(),front=new Image();
 // Opening state: every effect amount at zero (FREQ and SPEED are rates and keep their values).
-function blank(){model.select('RECEIVER');for(const k of ['amount','drive','feedback','timebase','wet'])model.adjust(k,0)}
+function blank(){model.select('RECEIVER');for(const k of ['amount','drive','feedback','timebase','wet'])set(k,0)}
 media=card;blank();
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
 function clearTrail(){historyValid=false;scanned=false;dirty=true}
@@ -184,7 +192,7 @@ $('reset').onclick=()=>{
   rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
 };
 $('strobe').onclick=()=>{
-  if(!strobe.on&&(model.bypass||!model.current().wet))return note('Choose a look first: the strobe acts on the set.');
+  if(!strobe.on&&(model.bypass||!model.current().wet))return note(firstLook('the strobe acts on the set'));
   strobe.on=!strobe.on;pressed('strobe',strobe.on);dirty=true;
   note(strobe.on?'Strobe on the beat: '+$('strobeMode').selectedOptions?.[0]?.textContent+' '+$('strobeRate').selectedOptions?.[0]?.textContent+'.':'Strobe off.');
 };
@@ -199,7 +207,7 @@ $('slitDepth').onchange=()=>{slit.beats=+$('slitDepth').value||1;dirty=true};
 $('strobeRate').onchange=()=>{strobe.hits=+$('strobeRate').value;dirty=true};
 $('strobeDuty').onchange=()=>{strobe.duty=+$('strobeDuty').value;dirty=true};
 // PAINT and COLOUR act on the set: they need a look, and stay on across looks.
-const needsLook=what=>{if(model.bypass||!model.current().wet){note('Choose a look first: '+what+'.');return true}return false};
+const needsLook=what=>{if(model.bypass||!model.current().wet){note(firstLook(what));return true}return false};
 $('paint').onclick=()=>{
   const on=!(model.current().paint>0);
   if(on&&needsLook('PAINT keys the set into its loop'))return;
@@ -228,6 +236,7 @@ $('mosh').onclick=()=>{
   if(!mosh.on&&needsLook('MOSH decodes the source the set is fed'))return;
   mosh.on=!mosh.on;pressed('mosh',mosh.on);dirty=true;
   if(!mosh.on){mosh.bloom=false;pressed('bloom',false)}
+  $('bloom').setAttribute('aria-disabled',String(!mosh.on));
   note(mosh.on?'MOSH: key frames are lost. Change clip or press CH + and the new motion moves the old picture.':'Mosh off: the next frame is a key frame.');
 };
 $('bloom').onclick=()=>{
@@ -268,21 +277,31 @@ function dropB(){
   if(bus.item?.tagName==='VIDEO')bus.item.pause();
   bus.on=false;bus.choice='none';bus.item=null;bus.pending=null;bus.take=null;showFader();dirty=true;
 }
-function useB(item){
+// choice: the menu's value for it, which the menu then shows.
+function useB(item,choice){
   if(bus.item?.tagName==='VIDEO'&&bus.item!==item)bus.item.pause();
-  bus.on=true;bus.item=item;bus.pending=null;dirty=true;
+  bus.on=true;bus.item=item;bus.pending=null;bus.choice=choice;$('bSource').value=choice;dirty=true;
   if(item?.tagName==='VIDEO'&&run)item.play().catch(()=>{});
 }
-// A clip or file as B. A later choice made while it loads wins; a file that fails leaves the last one as it was.
-function openB(src,video,loaded,failed){
+// A clip or file as B. A later choice made while it loads wins and this one is let go (gone); one that fails leaves B
+// and the menu as they were; one that fails once it is showing takes B off.
+function openB(src,video,choice,loaded,gone){
   const item=video?document.createElement('video'):new Image();
   if(video){item.muted=true;item.playsInline=true;item.loop=true;item.preload='auto'}
   bus.pending=item;
   item[video?'onloadeddata':'onload']=()=>{
-    if(bus.pending!==item){failed?.();return}
-    loaded?.(item);useB(item);
+    if(bus.pending!==item){gone?.();return}
+    loaded?.(item);useB(item,choice);
   };
-  item.onerror=()=>{failed?.();if(bus.pending===item){bus.pending=null;$('bSource').value=bus.choice=bus.on?bus.choice:'none';note('Cannot open that file as B. Try H.264 MP4 or a still image.')}};
+  item.onerror=()=>{
+    if(bus.pending===item){
+      bus.pending=null;$('bSource').value=bus.choice;gone?.();
+      note('Cannot open that as B. Try H.264 MP4 or a still image.');
+    }else if(bus.item===item){
+      if(bus.fileItem===item){bus.fileItem=null;$('bSource').querySelector?.('option[value="file"]')?.remove()}
+      dropB();$('bSource').value='none';gone?.();note('B stopped: it could not be read.');
+    }else if(bus.fileItem!==item)gone?.();
+  };
   item.src=src;
 }
 for(const [id] of Object.entries(assets.clips)){
@@ -292,11 +311,10 @@ $('bSource').onchange=()=>{
   const choice=$('bSource').value;
   if(choice==='none'){dropB();return note('B off.')}
   if(needsLook('B goes through the vision mixer to the set')){$('bSource').value=bus.choice;return}
-  bus.choice=choice;
-  if(choice==='card')useB(card);
-  else if(choice==='dusk')useB(null);
-  else if(choice==='file'&&bus.fileItem)useB(bus.fileItem);
-  else if(assets.clips[choice])openB(assets.clips[choice],true);
+  if(choice==='card')useB(card,choice);
+  else if(choice==='dusk')useB(null,choice);
+  else if(choice==='file'&&bus.fileItem)useB(bus.fileItem,choice);
+  else if(assets.clips[choice])openB(assets.clips[choice],true,choice);
   note('B: '+$('bSource').selectedOptions?.[0]?.textContent.slice(3)+'. Move the fader or press TAKE.');
 };
 $('fileB').onchange=e=>{
@@ -305,16 +323,15 @@ $('fileB').onchange=e=>{
   if(needsLook('B goes through the vision mixer to the set'))return;
   const video=file.type.startsWith('video/');
   if(!video&&!['image/png','image/jpeg','image/webp'].includes(file.type))return note('Select a video, PNG, JPG or WebP.');
-  const url=URL.createObjectURL(file),was=bus.choice;
-  openB(url,video,item=>{
+  const url=URL.createObjectURL(file);
+  openB(url,video,'file',item=>{
     if(bus.fileURL)URL.revokeObjectURL(bus.fileURL);
     bus.fileURL=url;bus.fileItem=item;
     let o=[...($('bSource').options||[])].find(x=>x.value==='file');
     if(!o){o=document.createElement('option');o.value='file';$('bSource').append(o)}
-    o.textContent='B: '+file.name.toUpperCase().slice(0,18);
-    $('bSource').value=bus.choice='file';
+    o.textContent='B: '+file.name.toUpperCase().slice(0,18);fitMenu($('bSource'));
     note('B: '+file.name+'. It stays on this device.');
-  },()=>{URL.revokeObjectURL(url);$('bSource').value=bus.choice=was});
+  },()=>{URL.revokeObjectURL(url);if(bus.fileURL===url)bus.fileURL=''});
   note('Opening B…');
 };
 $('bMode').onchange=()=>{bus.mode=+$('bMode').value;dirty=true};
@@ -326,7 +343,7 @@ $('take').onclick=()=>{
 };
 $('camera').onclick=()=>{
   const on=!model.current().camera;
-  if(on&&(model.bypass||!model.current().wet))return note('Choose a look first: the camera films the set.');
+  if(on&&(model.bypass||!model.current().wet))return note(firstLook('the camera films the set'));
   model.adjust('camera',on?1:0);refresh();
   note(on?'Camera on. Shutter, frame rate, framing and focus are in PRO.':'Camera off.');
 };
@@ -367,21 +384,26 @@ $('pad').onkeyup=e=>{if(e.key.startsWith('Arrow'))release()};
 $('pad').onblur=release;
 window.addEventListener('blur',release);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){release();setRun(false)}});
+// Letters work wherever focus is, except where they are typed, or in a menu reached with the keyboard, where they
+// choose an option. Space plays, except on a button or link reached with the keyboard. A menu or button last used with
+// the pointer keeps focus, so the keys are taken here before it sees them. (The browser's own record of how focus
+// came, :focus-visible, turns to the keyboard as soon as a key is pressed, so the last pointer press is kept here.)
+const shortcuts={b:'bypass',s:'strobe',p:'paint',c:'colour',m:'motionRec',t:'slit',x:'scan',d:'mosh'};
+let spaced=false,pointed=null;
+document.addEventListener('pointerdown',e=>{pointed=e.target?.closest?.('button,select,a,input,label')??null},true);
 document.addEventListener('keydown',e=>{
-  // Letters work wherever focus is, except where they are typed or choose an option; Space is left to a focused button.
-  const t=e.target,typing=/^(SELECT|TEXTAREA)$/.test(t.tagName)||(t.tagName==='INPUT'&&t.type!=='range')||t.isContentEditable;
+  const t=e.target,keyed=t!==pointed&&!(pointed?.tagName==='LABEL'&&pointed.contains?.(t));
+  const typing=t.tagName==='TEXTAREA'||(t.tagName==='INPUT'&&t.type!=='range')||t.isContentEditable||(t.tagName==='SELECT'&&keyed);
   if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||typing)return;
-  if(e.key===' '){if(/^(BUTTON|A)$/.test(t.tagName))return;e.preventDefault();$('play').click()}
-  if(e.key.toLowerCase()==='b')$('bypass').click();
-  if(e.key.toLowerCase()==='s')$('strobe').click();
-  if(e.key.toLowerCase()==='p')$('paint').click();
-  if(e.key.toLowerCase()==='c')$('colour').click();
-  if(e.key.toLowerCase()==='m')$('motionRec').click();
-  if(e.key.toLowerCase()==='t')$('slit').click();
-  if(e.key.toLowerCase()==='x')$('scan').click();
-  if(e.key.toLowerCase()==='d')$('mosh').click();
-  if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
-});
+  const id=shortcuts[e.key.toLowerCase()];
+  if(e.key===' '){if(/^(BUTTON|A)$/.test(t.tagName)&&keyed)return;spaced=true;$('play').click()}
+  else if(id)$(id).click();
+  else if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
+  else return;
+  e.preventDefault();e.stopPropagation();
+},true);
+// The button under the pointer would also take Space as it is let go.
+document.addEventListener('keyup',e=>{if(e.key===' '&&spaced){spaced=false;e.preventDefault();e.stopPropagation()}},true);
 function initGL(){
   const g=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true,depth:false});
   if(!g)throw Error('WebGL unavailable. Open the downloaded HTML in a WebGL-enabled browser.');
@@ -401,7 +423,7 @@ function initGL(){
   // The camera films the screen pass, which then draws into a texture on unit 4 instead of onto the canvas.
   const cam=link(assets.camera),cu={};
   for(const k of ['screen','size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
-    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','earlier','interlace','fieldGap','vector'])
+    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','earlier','interlace','fieldGap','vector','newAt','vectorTau'])
     cu[k]=g.getUniformLocation(cam,k);
   g.useProgram(cam);g.uniform1i(cu.screen,4);g.uniform1i(cu.earlier,6);
   // The interlaced camera's earlier field sees the set's previous picture, kept on unit 6.
@@ -443,28 +465,30 @@ function initGL(){
   const scan=scanDisplay(g,quad);g.useProgram(p);
   g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);
   function resize(){
-    // RENDER sets the short side (216p to 1080p); FORMAT the shape. Sides are kept even for the video encoders.
+    // RENDER sets the short side (216p to 1080p); FORMAT the shape. Sides are kept even for the video encoders. The
+    // source picture the set is fed is drawn at most 720 lines: what the signal carries is far less, and copying a
+    // larger picture to the GPU each frame costs Safari most of a frame.
     const short=+$('resolution').value*9/16,[a,b]=($('format').value||'16:9').split(':').map(Number);
-    const even=x=>2*Math.round(x/2);
-    canvas.width=base.width=a>=b?even(short*a/b):short;
-    canvas.height=base.height=a>=b?short:even(short*b/a);
-    canvas.style.aspectRatio=base.width+'/'+base.height;canvas.style.setProperty('--ar',base.width/base.height);
+    const even=x=>2*Math.round(x/2),fed=Math.min(short,720);
+    canvas.width=a>=b?even(short*a/b):short;canvas.height=a>=b?short:even(short*b/a);
+    base.width=a>=b?even(fed*a/b):fed;base.height=a>=b?fed:even(fed*b/a);
+    canvas.style.aspectRatio=canvas.width+'/'+canvas.height;canvas.style.setProperty('--ar',canvas.width/canvas.height);
     canvas.classList?.toggle('tall',a<b*1.5);
-    g.viewport(0,0,base.width,base.height);g.uniform2f(u.size,base.width,base.height);
+    g.viewport(0,0,canvas.width,canvas.height);g.uniform2f(u.size,canvas.width,canvas.height);
     g.activeTexture(g.TEXTURE1);
     // The screen has no alpha (alpha:false), and WebGL refuses to copy it into an RGBA texture (GL_INVALID_OPERATION in
     // Chrome/ANGLE), which left the history frame black: no persistence, feedback or trails. The shader reads .rgb only.
-    g.texImage2D(g.TEXTURE_2D,0,g.RGB,base.width,base.height,0,g.RGB,g.UNSIGNED_BYTE,null);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGB,canvas.width,canvas.height,0,g.RGB,g.UNSIGNED_BYTE,null);
     g.activeTexture(g.TEXTURE0+4);
-    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,base.width,base.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,canvas.width,canvas.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
     g.activeTexture(g.TEXTURE0+6);
-    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,base.width,base.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,canvas.width,canvas.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
     g.bindFramebuffer(g.FRAMEBUFFER,film);
     g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,filmTexture,0);
     filmReady=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
     g.bindFramebuffer(g.FRAMEBUFFER,null);
     if(!filmReady)note('This browser cannot render the camera stage.');
-    scan.resize(base.width,base.height);g.useProgram(p);g.viewport(0,0,base.width,base.height);
+    scan.resize(canvas.width,canvas.height);g.useProgram(p);g.viewport(0,0,canvas.width,canvas.height);
     clearTrail();earlierValid=false;
   }
   function draw(dt){
@@ -484,11 +508,12 @@ function initGL(){
     // COLOUR's sequencer: steps a beat for each setting of STEP, from the beat grid, TAP, BPM or clock.
     const perBeat=[0,.25,.5,1,2,4][v.colourRate]||0;
     sv.colourStep=perBeat?beatPosition()*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
-    sv.fader=bus.on?faderNow():0;sv.bMode=bus.mode;sv.aspect=base.width/base.height;
+    sv.fader=bus.on?faderNow():0;sv.bMode=bus.mode;sv.aspect=canvas.width/canvas.height;
     // An LFO swinging a signal fault keeps the chain running through its zero crossings, so the chain is not reset.
     const faults=['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'];
     const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||bus.on||
-      Object.values(lfos).some(l=>l.on&&l.depth>0&&faults.includes(l.target)));
+      Object.values(lfos).some(l=>l.on&&l.depth>0&&faults.includes(l.target))||
+      motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)));
     let screen=null,fresh=false;
     if(live){
       if(!chain.busy){
@@ -523,9 +548,10 @@ function initGL(){
     // The final pass (camera.frag) films the set, or shows it with the strobe on its beam. On SCAN's display the strobe
     // acts on the display's own beam (scan.js), and its phosphor holds the light.
     const strobing=!clean&&strobe.on&&strobe.mode in strobeModes,final=filmReady&&(filmed||(strobing&&!scanning));
-    const woven=filmed&&v.interlace>0,weave=woven&&earlierValid&&run&&dt>0;
-    // Before the set draws its new picture, keep the one it is replacing for the interlaced camera's earlier field.
-    if(weave){g.bindFramebuffer(g.FRAMEBUFFER,film);g.activeTexture(g.TEXTURE0+6);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height)}
+    // Filming, the set's picture changes while the camera's rows are open: keep the one it is replacing (unit 6), so
+    // each pass of the beam the camera catches draws the picture the set showed then.
+    const woven=filmed&&v.interlace>0,weave=filmed&&earlierValid&&run&&dt>0;
+    if(weave){g.bindFramebuffer(g.FRAMEBUFFER,film);g.activeTexture(g.TEXTURE0+6);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,canvas.width,canvas.height)}
     g.bindFramebuffer(g.FRAMEBUFFER,final?film:null);
     // The tube's mask and lines are left for the camera to film, and out of the picture SCAN reads.
     g.uniform1f(u.filmed,filmed||scanning?1:0);
@@ -543,7 +569,7 @@ function initGL(){
     g.activeTexture(g.TEXTURE1);
     // Overwrite the previous texture even on bypass.
     // The trail is the set's own picture: copied from the screen pass, before the camera.
-    g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height);
+    g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,canvas.width,canvas.height);
     historyValid=!clean;
     // SCAN redraws the set's picture, just copied to unit 1, as a vector display where the screen pass drew it. Its
     // phosphor starts dark when SCAN comes on or the picture starts again.
@@ -555,25 +581,30 @@ function initGL(){
       g.useProgram(p);
     }
     scanned=scanning;
-    // Not woven this frame (paused, just turned on, or after a resize): both fields see the picture as it is now.
-    if(woven&&!weave){g.bindFramebuffer(g.FRAMEBUFFER,film);g.activeTexture(g.TEXTURE0+6);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height)}
-    earlierValid=woven;
+    // No change to catch this frame (paused, just turned on, or after a resize): every pass sees the picture as it is.
+    if(filmed&&!weave){g.bindFramebuffer(g.FRAMEBUFFER,film);g.activeTexture(g.TEXTURE0+6);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,canvas.width,canvas.height)}
+    earlierValid=filmed;
     if(final){
       g.bindFramebuffer(g.FRAMEBUFFER,null);
       g.useProgram(cam);
-      const m=cameraModel(v,clock,base.width,base.height),bpm=bpmNow(),now=beatPosition();
-      g.uniform2f(cu.size,base.width,base.height);
+      const m=cameraModel(v,clock,canvas.width,canvas.height),bpm=bpmNow(),now=beatPosition();
+      g.uniform2f(cu.size,canvas.width,canvas.height);
       for(const k of ['phase','rate','exposure','readout','scale','triads','lines','density','frame'])g.uniform1f(cu[k],m[k]);
-      // SCAN's display has no mask and no raster lines.
+      // SCAN's display has no mask and no raster lines; its phosphor's time constants are PERSIST's, by colour.
       if(scanning)g.uniform1f(cu.density,0);
       g.uniform1f(cu.vector,scanning?1:0);
+      const kind=scanPhosphors[v.scanPhosphor|0]||scanPhosphors[0];
+      g.uniform3f(cu.vectorTau,...kind.lasts.map(k=>k*scanTau(v.scanPersist)));
+      // When the set's newest picture arrived (now), in fields from the camera frame's start.
+      g.uniform1f(cu.newAt,weave?m.phase+(clock-m.start)*m.rate:-1e4);
       g.uniform2f(cu.rot,...m.rot);g.uniform2f(cu.offset,...m.offset);
       g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);
       g.uniform1f(cu.filming,filmed?1:0);g.uniform1f(cu.interlace,woven?1:0);g.uniform1f(cu.fieldGap,1/(2*v.fps));
       // The beat at the start of the camera frame, or now; kept under 64 beats so the shader keeps its precision.
       const at=filmed?now-(clock-m.start)*bpm/60:now;
       g.uniform1f(cu.beat,((at%64)+64)%64);g.uniform1f(cu.beatRate,bpm/60);g.uniform1f(cu.fieldNow,(FIELD_RATE*clock)%1);
-      g.uniform1f(cu.strobeMode,strobing?strobeModes[strobe.mode]:-1);g.uniform1f(cu.hits,strobe.hits);g.uniform1f(cu.duty,strobe.duty);
+      // On SCAN's display the strobe has acted on its own beam already.
+      g.uniform1f(cu.strobeMode,strobing&&!scanning?strobeModes[strobe.mode]:-1);g.uniform1f(cu.hits,strobe.hits);g.uniform1f(cu.duty,strobe.duty);
       g.drawArrays(g.TRIANGLE_STRIP,0,4);
       g.useProgram(p);
     }
@@ -611,7 +642,8 @@ function setRun(next){
 function swap(next,url,name){
   setRun(false);normal();cancelGesture();beats=0;
   if(mediaURL)URL.revokeObjectURL(mediaURL);
-  media=next;mediaURL=url;clock=fxTime=0;clearTrail();refresh();
+  // The effect clock runs on: the beat count, the receiver's timers and the frame store are all on it.
+  media=next;mediaURL=url;fxTime=0;clearTrail();refresh();
   $('filename').textContent=name;
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
@@ -690,7 +722,7 @@ function tick(time){
     if(run)advance(dt);
     try{
       drawSource();gpu.draw(dt);dirty=false;
-      const info=base.width+' × '+base.height;
+      const info=canvas.width+' × '+canvas.height;
       if(!run)$('meter').textContent=info+' / PAUSED';
       else if(!sampleTime){sampleTime=time;frameCount=0;$('meter').textContent=info}
       else if(++frameCount&&time-sampleTime>=1000){
@@ -702,8 +734,18 @@ function tick(time){
   requestAnimationFrame(tick);
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;setRun(false);release();clearTrail();note('Graphics context lost. Reload the file to restart.')});
+// Each menu in the performance rows at least as wide as its longest choice and its arrow, so none is cut short: a row
+// that cannot fit them wraps instead.
+const measure=document.createElement('canvas').getContext?.('2d');
+function fitMenu(s){
+  if(!measure||typeof getComputedStyle!=='function')return;
+  const cs=getComputedStyle(s),space=parseFloat(cs.letterSpacing)||0;measure.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
+  let w=0;for(const o of s.options)w=Math.max(w,measure.measureText(o.textContent).width+space*o.textContent.length);
+  s.style.minWidth=Math.ceil(w+parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+4)+'px';
+}
 async function boot(){
   refresh();
+  document.querySelectorAll?.('aside select,#timebank select').forEach(fitMenu);
   try{
     gpu=initGL();gpu.resize();
     card.src=assets.ident;back.src=assets.back;front.src=assets.front;

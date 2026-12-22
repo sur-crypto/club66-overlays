@@ -13,10 +13,10 @@ header,footer,.row,.bar,.group,.bank,.tools{display:flex;align-items:center;gap:
 header,footer,.row,.bar{justify-content:space-between}
 header{height:80px;border-bottom:1px solid var(--line)}
 h1{font-size:clamp(20px,2.3vw,32px);letter-spacing:-.055em;margin:0}h1 span{font-weight:400;color:var(--dim);margin-left:8px}
-button,.upload,select{background:#151515;border:1px solid var(--line);border-radius:0;color:var(--ink);font:600 11px Helvetica,Arial,sans-serif;letter-spacing:.045em;min-height:40px;padding:9px 14px;cursor:pointer;touch-action:manipulation}
+button,.upload,select{background:#151515;border:1px solid var(--line);border-radius:0;color:var(--ink);font:600 11px Helvetica,Arial,sans-serif;letter-spacing:.045em;min-height:44px;padding:9px 14px;cursor:pointer;touch-action:manipulation}
 button:focus-visible,select:focus-visible,input:focus-visible,.upload:focus-within,#pad:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(hover:hover){button:hover,.upload:hover{border-color:#aaa}}
-button:disabled{opacity:.42;cursor:default}
+button:disabled,button[aria-disabled=true]{opacity:.42;cursor:default}
 button[aria-pressed=true]{background:var(--ink);color:#080808;border-color:var(--ink)}
 #bypass[aria-pressed=true],.bank button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#090909}
 #bypass{color:var(--accent)}
@@ -43,19 +43,33 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
 #expert{margin:0;border-top:none}
 .mix label{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;letter-spacing:.05em;font-size:11px}
 .mix output{font-size:13px;color:var(--ink)}
-input[type=range]{--v:0%;display:block;width:100%;appearance:none;border:0;height:36px;margin:4px 0 0;cursor:ew-resize;background:linear-gradient(90deg,var(--accent) var(--v),#393939 var(--v)) center/100% 4px no-repeat;touch-action:pan-y}
+input[type=range]{--v:0%;display:block;width:100%;appearance:none;border:0;height:44px;margin:4px 0 0;cursor:ew-resize;background:linear-gradient(90deg,var(--accent) var(--v),#393939 var(--v)) center/100% 4px no-repeat;touch-action:pan-y}
 input[type=range]::-webkit-slider-thumb{appearance:none;background:white;width:6px;height:20px}
 input[type=range]::-moz-range-thumb{background:white;width:6px;height:20px;border:0;border-radius:0}
 .row.bottom{margin:18px 0;flex-wrap:wrap;gap:14px}
 #master{border-bottom:1px solid var(--line);padding-bottom:16px}
-#note{color:#ddd;letter-spacing:0;line-height:1.5;min-height:18px}
+#note{color:#ddd;letter-spacing:0;line-height:1.5;min-height:18px;margin-top:10px}
+/* Wide and tall enough: the picture, its status line and the sampler stay in view while the controls beside it scroll.
+   The picture is sized so the whole column fits the window. */
+@media(min-width:741px) and (min-height:560px){
+.deck>section{position:sticky;top:0;align-self:start;z-index:3;background:#090909;padding-bottom:10px}
+.deck>section>canvas{width:min(100%,calc((100vh - 340px)*var(--ar)));margin:0 auto}
+@supports(height:100svh){.deck>section>canvas{width:min(100%,calc((100svh - 340px)*var(--ar)))}}
+}
+/* Otherwise the status line shows over the controls for a few seconds whenever it changes. */
+@media(max-width:740px),(max-height:559px){
+#note{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:9;margin:0;background:#0b0b0bf0;border:1px solid var(--line);padding:9px 12px;pointer-events:none;transition:opacity .4s}
+#note.quiet{opacity:0}
+}
+/* A phone: the looks come before the sampler. */
+@media(max-width:740px){.deck>section{display:contents}aside{order:1}#timebank{order:2}}
 footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:950px){#mixers,#expert{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 20px}button,select,.upload{padding:9px 10px}.deck{grid-template-columns:minmax(0,1.9fr) minmax(236px,1fr)}}
 @media(max-width:740px){.deck{display:flex;flex-direction:column;gap:16px}header{height:63px}.bar{height:37px}aside{gap:9px}#pad{min-height:118px}.bank button{min-height:44px}#mixers,#expert{margin-top:12px;padding:14px 0 6px;gap:8px 16px;grid-template-columns:repeat(3,minmax(0,1fr))}.tools{margin-top:9px}.group,.bank,.tools{gap:5px}h1 span{font:10px monospace;display:block;letter-spacing:.04em;margin:0}.mix label{font-size:10px}.mix output{font-size:11px}small,.label,.meta,footer,.bar,.status{font-size:10px}.tools #filename{display:none}button,.upload,select{font-size:10px;padding:9px}.row.bottom{margin:12px 0}footer{padding-top:6px}}
 .transport{border-top:1px solid var(--line);padding-top:14px;margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 .transport label{letter-spacing:.05em;font:11px monospace;color:#bbb}
-#tune input[type=number]{font:15px monospace;background:#121212;color:white;border:1px solid #383838;width:68px;height:40px;text-align:center}
+#tune input[type=number]{font:15px monospace;background:#121212;color:white;border:1px solid #383838;width:68px;height:44px;text-align:center}
 #depth{--v:36%;width:104px;display:inline-block;vertical-align:middle;accent-color:var(--accent)}
 #motionBar{width:54px;height:5px;background:#333;display:inline-block}
 #motionLevel{display:block;width:0;height:100%;background:var(--accent)}
@@ -66,10 +80,13 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 @media(max-width:740px){.transport{gap:6px}.transport select{padding:8px 5px}#trackName{max-width:110px}}
 #looks{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
 #looks button{font-size:10px;min-width:0;padding:4px;letter-spacing:.02em}
-#hit{touch-action:none;user-select:none;-webkit-touch-callout:none}
-#period,#strobes select,#painting select,#colouring select{padding:5px;min-height:44px}
-#strobes select,#painting select,#colouring select{flex:1;min-width:0}
-.lfo select,#motionRow select,#bRow select,#slits select,#scanning select,#moshing select{padding:5px;min-height:44px;flex:1;min-width:0}#motionRec{flex:2}
+/* Held: a finger that drifts must not start a scroll or a text selection, which would let go of it. */
+#hit,#faults button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* Menus in the side column wrap to a line of their own rather than cut their text; the arrow keeps its room. */
+aside .bank{flex-wrap:wrap}aside .bank:not(#looks) button{white-space:nowrap}
+#period,#strobes select,#painting select,#colouring select{padding:5px 19px 5px 6px;background-position:right 6px center;min-height:44px}
+#strobes select,#painting select,#colouring select{flex:1}
+.lfo select,#motionRow select,#bRow select,#slits select,#scanning select,#moshing select{padding:5px 19px 5px 6px;background-position:right 6px center;min-height:44px;flex:1}#motionRec{flex:2}
 #bRow .upload{flex:1;justify-content:center;min-height:44px}#faderRow{align-items:center}#fader{flex:3;min-width:0}#faderOut{width:36px;text-align:right}
 #mixers{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media(max-width:950px){#mixers{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -80,7 +97,7 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #macros{grid-template-columns:repeat(7,minmax(0,1fr))}
 @media(max-width:950px){#macros{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:410px){#tubeParams,#signalParams,#cameraParams,#paintParams,#colourParams,#circuitParams{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#extras{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px 22px;border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+#extras{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px 22px;border-top:1px solid var(--line);padding-top:12px}
 #extras .bank button{min-height:44px}#extras select{min-height:44px}#desk{flex-wrap:wrap}#desk button{min-width:max-content}
 #fader{height:44px}#modParams input[type=range]{height:44px}
 #timebank{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
@@ -88,10 +105,11 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #timebank button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
 #seek{flex:2;min-width:130px;--v:100%;touch-action:none}
 #timing{min-width:62px}#named,#midiRow{flex-wrap:wrap;margin:10px 0}
-#patchName{background:#151515;border:1px solid var(--line);padding:11px;color:white;max-width:148px}
-#library{max-width:192px}#midiRow select{max-width:168px}
+#patchName{background:#151515;border:1px solid var(--line);padding:11px;color:white;max-width:148px;min-height:44px}
+#library{max-width:192px;min-width:120px}
+#edit,#tap{min-width:44px}.upload{min-width:max-content}#midiRow select{max-width:168px}
 @media(max-width:740px){#timebank button{min-height:44px}#patchName{font-size:16px}}
-#receiver[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}#receiver{min-height:42px}
+#receiver[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
 /* Safari draws native menus at a fixed 18 px and ignores min-height: draw them here so they meet touch size. */
 select{-webkit-appearance:none;appearance:none;padding-right:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6'%3E%3Cpath d='M.5.5 4.5 5 8.5.5' fill='none' stroke='%23ddd'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;background-size:9px 6px}
 </style>
@@ -107,6 +125,12 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <label class="upload">OPEN CLIP<input id="file" type="file" accept="video/*,image/jpeg,image/webp,image/png"></label>
 <select id="format" aria-label="Format"><option value="16:9" selected>16:9</option><option value="9:16">9:16</option><option value="4:5">4:5</option><option value="1:1">1:1</option></select><button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 14</span></div>
 <div class="tools" id="clipRack" hidden><span class="label">CLIPS</span><button id="filmClip" hidden>FILM</button><button id="flowerClip" hidden>FLOWER</button><button id="titleClip" hidden>TWO YEARS</button><button id="gridClip" hidden>LATTICE</button><button id="spinClip" hidden>SPIRAL</button></div>
+<div role="status" id="note">Choose a clip, then PLAY. B toggles clean video. Add 126 LOOP for sound. Drag the picture or pad. Intense colors and moving patterns.</div>
+<section id="timebank" aria-label="Video sampler">
+<output id="timing">SOURCE</output><select id="division" aria-label="Length in beats"><option value=".25">¼ BEAT</option><option value=".5">½ BEAT</option><option value="1" selected>1 BEAT</option></select>
+<button id="freeze">FREEZE</button><button id="repeat">REPEAT</button><button id="reverse">REVERSE</button><button id="delay">DELAY</button><button id="echo">ECHO</button>
+<button id="scratch">SCRATCH</button><input id="seek" type="range" min="0" max="100" value="100" aria-label="Scratch buffered video">
+<button id="forward">LIVE</button><button id="loss">SIGNAL LOSS</button><button id="channel">CH +</button></section>
 </section>
 <aside><button id="receiver" aria-pressed="true">BENT TV &nbsp; / &nbsp; COMPOSITE</button><div class="bank" id="looks">
 <button id="circuit">CIRCUIT</button><button id="tunnel">TUNNEL</button><button id="liquid">LIQUID</button><button id="spiral">SPIRAL</button>
@@ -114,7 +138,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <button id="monitor">CRT</button><button id="vhs">VHS</button><button id="tape">TAPE</button><button id="prism">KALEIDO</button></div>
 
 <div class="bank"><button id="auto" aria-pressed="false">AUTO FX</button>
-<select id="period" aria-label="Rotate every"><option value="4">4 bars</option><option value="8" selected>8 bars</option><option value="16">16 bars</option><option value="32">32 bars</option></select>
+<select id="period" aria-label="Rotate every"><option value="4">4 BARS</option><option value="8" selected>8 BARS</option><option value="16">16 BARS</option><option value="32">32 BARS</option></select>
 <button id="hit" aria-pressed="false">HOLD FX</button></div>
 <div class="bank" id="faults" role="group" aria-label="Signal faults: hold to apply"><button id="roll" aria-pressed="false">ROLL</button><button id="tear" aria-pressed="false">TEAR</button><button id="track" aria-pressed="false">TRACK</button></div>
 <div class="row"><span class="label">XY / MOMENTARY</span><output id="xyOut">0 / 0</output></div>
@@ -123,22 +147,17 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <div class="bank" id="strobes"><button id="strobe" aria-pressed="false">STROBE</button><select id="strobeMode" aria-label="Strobe"><option value="cut">CUT</option><option value="flash">FLASH</option><option value="double">DOUBLE</option><option value="hold">HOLD</option></select><select id="strobeRate" aria-label="Strobe rate"><option value=".25">BAR</option><option value=".5">1/2</option><option value="1">1/4</option><option value="2" selected>1/8</option><option value="4">1/16</option><option value="8">1/32</option></select><select id="strobeDuty" aria-label="Strobe length"><option value=".25">25%</option><option value=".5" selected>50%</option><option value=".75">75%</option><option value="1">100%</option></select></div>
 <div class="bank" id="painting"><button id="paint" aria-pressed="false">PAINT</button><select id="keyInvert" aria-label="Key"><option value="0">BRIGHT</option><option value="1">DARK</option></select><select id="paintMotion" aria-label="Paint motion"><option value="still">STILL</option><option value="in">ZOOM IN</option><option value="out">ZOOM OUT</option><option value="spin">SPIN</option><option value="drift">DRIFT</option><option value="" hidden>CUSTOM</option></select><select id="trailMode" aria-label="Trail"><option value="25">SHORT</option><option value="60">LONG</option><option value="100">HOLD</option><option value="" hidden>CUSTOM</option></select></div>
 <div class="bank" id="colouring"><button id="colour" aria-pressed="false">COLOUR</button><select id="palette" aria-label="Palette"><option value="0">CLUB66</option><option value="1">HEAT</option><option value="2">ICE</option><option value="3">ACID</option></select><select id="colourBands" aria-label="Bands"><option value="2">2 BANDS</option><option value="3">3 BANDS</option><option value="4">4 BANDS</option><option value="5">5 BANDS</option><option value="6">6 BANDS</option><option value="8">8 BANDS</option></select><select id="colourRate" aria-label="Colour step"><option value="0">HOLD</option><option value="1">BAR</option><option value="2">1/2</option><option value="3">1/4</option><option value="4">1/8</option><option value="5">1/16</option></select></div>
-</aside></div>
-<section id="timebank" aria-label="Video sampler">
-<output id="timing">SOURCE</output><select id="division" aria-label="Length in beats"><option value=".25">¼ beat</option><option value=".5">½ beat</option><option value="1" selected>1 beat</option></select>
-<button id="freeze">FREEZE</button><button id="repeat">REPEAT</button><button id="reverse">REVERSE</button><button id="delay">DELAY</button><button id="echo">ECHO</button>
-<button id="scratch">SCRATCH</button><input id="seek" type="range" min="0" max="100" value="100" aria-label="Scratch buffered video">
-<button id="forward">SOURCE</button><button id="loss">SIGNAL LOSS</button><button id="channel">CH +</button></section>
 <section id="extras" aria-label="More effects">
 <div class="bank" id="slits"><button id="slit" aria-pressed="false">SLIT SCAN</button><select id="slitMode" aria-label="Slit scan"><option value="down">DOWN</option><option value="up">UP</option><option value="across">ACROSS</option><option value="wave">WAVE</option></select><select id="slitDepth" aria-label="Slit scan depth"><option value=".25">1/4 BEAT</option><option value=".5">1/2 BEAT</option><option value="1" selected>1 BEAT</option><option value="2">2 BEATS</option><option value="3">3 BEATS</option></select></div>
-<div class="bank" id="moshing"><button id="mosh" aria-pressed="false">MOSH</button><button id="bloom" aria-pressed="false">BLOOM</button><select id="moshKey" aria-label="Key frames"><option value="0">NO KEY</option><option value="1">KEY 1 BEAT</option><option value="4">KEY 1 BAR</option><option value="8">KEY 2 BARS</option><option value="16">KEY 4 BARS</option></select></div>
+<div class="bank" id="moshing"><button id="mosh" aria-pressed="false">MOSH</button><button id="bloom" aria-pressed="false" aria-disabled="true">BLOOM</button><select id="moshKey" aria-label="Key frames"><option value="0">NO KEY</option><option value="1">KEY 1 BEAT</option><option value="4">KEY 1 BAR</option><option value="8">KEY 2 BARS</option><option value="16">KEY 4 BARS</option></select></div>
 <div class="bank" id="scanning"><button id="scan" aria-pressed="false">SCAN</button><select id="scanLines" aria-label="Scan lines"><option value="32">32 LINES</option><option value="48">48 LINES</option><option value="64">64 LINES</option><option value="96">96 LINES</option><option value="128">128 LINES</option></select><select id="scanPhosphor" aria-label="Phosphor"><option value="0">RGB</option><option value="1">P31</option><option value="2">P4</option><option value="3">P7</option></select><select id="scanLift" aria-label="Scan height"><option value="20">LOW</option><option value="40">MID</option><option value="70">HIGH</option><option value="-40">DOWN</option><option value="" hidden>CUSTOM</option></select></div>
 <div class="bank" id="bRow"><select id="bSource" aria-label="Source B"><option value="none">B: NONE</option><option value="card">B: CLUB66</option><option value="dusk">B: DUSK</option></select><select id="bMode" aria-label="B mix"><option value="0">MIX</option><option value="1">NAM</option><option value="2">KEY</option><option value="3">WIPE</option><option value="4">IRIS</option></select><label class="upload">OPEN B<input id="fileB" type="file" accept="video/*,image/jpeg,image/webp,image/png"></label></div>
-<div class="bank" id="faderRow"><button id="take">TAKE</button><input id="fader" type="range" min="0" max="100" value="0" aria-label="A/B fader"><output id="faderOut">A</output></div>
+<div class="bank" id="faderRow"><button id="take" aria-pressed="false">TAKE</button><input id="fader" type="range" min="0" max="100" value="0" aria-label="A/B fader"><output id="faderOut">A</output></div>
 <div class="bank lfo" id="lfoRowA"><button id="lfoA" aria-pressed="false">LFO A</button><select id="lfoATarget" aria-label="LFO A target"></select><select id="lfoAShape" aria-label="LFO A shape"></select><select id="lfoARate" aria-label="LFO A rate"></select></div>
 <div class="bank lfo" id="lfoRowB"><button id="lfoB" aria-pressed="false">LFO B</button><select id="lfoBTarget" aria-label="LFO B target"></select><select id="lfoBShape" aria-label="LFO B shape"></select><select id="lfoBRate" aria-label="LFO B rate"></select></div>
 <div class="bank" id="motionRow"><button id="motionRec" aria-pressed="false">REC MOTION</button><select id="motionBars" aria-label="Motion length"><option value="4">1 BAR</option><option value="8" selected>2 BARS</option><option value="16">4 BARS</option></select></div>
 </section>
+</aside></div>
 <section id="macros" aria-label="Performance controls"></section>
 <section class="transport" aria-label="Sound and rhythmic effects">
 <button id="demoBeat">126 LOOP</button><label class="upload">LOAD AUDIO<input type="file" id="song" accept="audio/*"></label>
@@ -159,8 +178,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <input id="patchName" placeholder="Name this look" aria-label="New preset name" maxlength="32"><button id="saveLook">SAVE</button>
 <select id="library" aria-label="Saved presets"></select><button id="loadLook">LOAD</button><button id="deleteLook">DELETE</button></div>
 <div class="tools" id="midiRow"><button id="midi">CONNECT MIDI</button><select id="binding" aria-label="MIDI target"></select><button id="follow" disabled aria-pressed="false">CLOCK</button><button id="learn" disabled>LEARN</button><button id="unmap">UNMAP</button><span class="meta" id="mapping">MIDI OFF</span></div>
-<div role="status" id="note">Choose a clip, then PLAY. B toggles clean video. Add 126 LOOP for sound. Drag the picture or pad. Intense colors and moving patterns.</div>
-<footer><span>LOCAL ONLY / VIDEO INPUT MUTED / NO BROADCAST</span><span>Space · play &nbsp; B · bypass &nbsp; S · strobe &nbsp; P · paint &nbsp; C · colour &nbsp; T · slit scan &nbsp; X · scan &nbsp; D · mosh &nbsp; M · motion &nbsp; 1–8 · original looks</span></footer>
+<footer><span>LOCAL ONLY / VIDEO INPUT MUTED / NO BROADCAST</span><span>Space · play &nbsp; B · bypass &nbsp; S · strobe &nbsp; P · paint &nbsp; C · colour &nbsp; T · slit scan &nbsp; X · scan &nbsp; D · mosh &nbsp; M · motion &nbsp; 1–8 · SIGNAL to KALEIDO</span></footer>
 </main>
 <script>
 "use strict";

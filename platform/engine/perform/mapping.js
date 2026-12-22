@@ -40,8 +40,10 @@ function clockMessage(status,data,at){
   if(!beat)return;
   // The beat landed between frames: place it where it fell on the effect clock. While the clock runs each beat counts
   // exactly one; the first after a gap lands on the nearest whole beat.
+  // A count moved on meanwhile (a new BPM) is not taken back.
   const lead=run&&!sound&&stamp?clamp((at-stamp)/1000,0,.1):0;
-  rebeat(true,lead,clockBeat&&at-clockBeat.at<2000?clockBeat.count+1:undefined);
+  const reading=beatPosition()+lead*originBpm/60;
+  rebeat(true,lead,clockBeat&&at-clockBeat.at<2000?Math.max(clockBeat.count+1,Math.ceil(reading-.25)):undefined);
   clockBeat={at,count:beatBase};beatCap=beatBase+.999;dirty=true;
   if(run&&index>0&&index%(4*(+$('period').value||8))===0)next();
   // No beat for two seconds (longer than a beat at 50 BPM): the clock is gone, and the BPM stays where it was.
@@ -71,7 +73,10 @@ function inputs(){
 }
 $('binding').onchange=()=>{learning=null;midiStatus()};
 $('follow').onclick=()=>{
-  follow=!follow;midiStatus();
+  follow=!follow;
+  // Released, the count runs on at the BPM from where it is, not held at the clock's next beat.
+  if(!follow&&clockAlive){clearTimeout(clockTimer);clockAlive=false;rebeat(false)}
+  midiStatus();
   note(follow?'Following MIDI clock: BPM, pulse and AUTO FX lock to it.':'MIDI clock released. BPM stays at '+$('bpm').value+'.');
 };
 $('learn').onclick=()=>{learning=learning?null:$('binding').value;midiStatus()};

@@ -20,28 +20,25 @@ function sampler(capacity=48){
     if(next!=='freeze'&&last-frames[0].t+.00001<duration)return false;
     mode=next;start=t;span=duration;return true;
   }
-  function read(t){
+  // How far behind the newest frame the store is playing at time t, in seconds; null when it shows the live picture.
+  function behind(t){
     if(mode==='forward'||!frames.length)return null;
-    let offset=0;
-    if(mode==='scratch')offset=(1-scrub)*(last-frames[0].t);
-    if(mode==='delay'||mode==='echo'){
-      offset=span;
-      if(last-frames[0].t+.00001<span)return null;
-    }
+    if(mode==='scratch')return (1-scrub)*(last-frames[0].t);
+    if(mode==='delay'||mode==='echo')return last-frames[0].t+.00001<span?null:span;
     if(mode==='repeat'||mode==='reverse'){
       const phase=((t-start)%span+span)%span;
-      offset=mode==='repeat'?span-phase:phase;
+      return mode==='repeat'?span-phase:phase;
     }
-    for(let i=frames.length-1;i>=0;i--)if(frames[i].t<=last-offset+1e-6)return frames[i].value;
-    return frames[0].value;
+    return 0;
   }
+  function read(t){const o=behind(t);return o===null?null:at(o)}
   // The frame stored age seconds before the newest, or the oldest there is.
   function at(age){
     if(!frames.length)return null;
     for(let i=frames.length-1;i>=0;i--)if(frames[i].t<=last-age+1e-6)return frames[i].value;
     return frames[0].value;
   }
-  return {push,select,read,reset,at,get mode(){return mode},get length(){return frames.length},
+  return {push,select,read,reset,at,behind,get mode(){return mode},get length(){return frames.length},
     get span(){return frames.length?last-frames[0].t:0},
     scrub(x){scrub=Math.min(1,Math.max(0,x))}};
 }

@@ -1,9 +1,10 @@
 // CLUB66 MOSH: a block codec whose decoder loses its key frames. See README.md, "Mosh".
 // The source is coded as a P-frame codec codes it: YCbCr 4:2:0 in 16-pixel macroblocks; a motion vector for each to
-// half a pixel, found by block matching on luma against the encoder's own last reconstruction; the residual between
+// a quarter pixel, found by block matching on luma against the encoder's own last reconstruction; the residual between
 // the frame and its motion-compensated prediction through a 4 x 4 DCT, quantised with a dead zone, so small changes
-// are skipped and large ones come back as block texture. A block that costs less coded on its own is coded intra; a
-// frame that is mostly intra is a scene cut, and the encoder sends a key frame. The decoder predicts from its own last
+// are skipped and large ones come back as block texture. A block that costs less coded on its own is coded intra,
+// through the same transform and quantiser; a frame that costs nearly as much predicted as coded on its own is a scene
+// cut, and the encoder sends a key frame. Every reconstruction is clipped to the 8-bit range, as decoders do. The decoder predicts from its own last
 // picture. MOSH loses the key frames, so after a cut every frame is built on the wrong picture: the old picture is
 // moved by the new motion and the new residual is painted onto it. BLOOM repeats the last P-frame, motion and
 // residual, so the picture keeps flowing and the residual piles up.
@@ -17,7 +18,8 @@ function moshCodec(W,H){
   const plane=(w,h)=>new Float32Array(w*h),picture=()=>({y:plane(W,H),cb:plane(CW,CH),cr:plane(CW,CH)});
   let src=picture(),enc=picture(),dec=picture(),encNext=picture(),decNext=picture(),started=false;
   const rq=picture(),srcHalf=plane(CW,CH),refHalf=plane(CW,CH),out=new Uint8ClampedArray(W*H*4);
-  const mv=new Float32Array(N*2),last=new Float32Array(N*2),intraBlock=new Uint8Array(N);
+  const mv=new Float32Array(N*2),last=new Float32Array(N*2),intraBlock=new Uint8Array(N),lastIntra=new Uint8Array(N);
+  const clip=v=>v<0?0:v>255?255:v;
   let cuts=0,intra=0,skipped=0,pcost=0,icost=0,coded=false;
   // The 4 x 4 orthonormal DCT, row k = basis k.
   const C=new Float32Array(16);
@@ -62,8 +64,8 @@ function moshCodec(W,H){
     return s;
   }
   // As an encoder searches: the zero vector, the neighbours' vectors and this block's last one, a small diamond around
-  // the best, a full search when that is still poor, then half and quarter steps (a pixel and half a pixel at full
-  // size). Then intra or inter, whichever costs less.
+  // the best, a full search when that is still poor, then half, quarter and eighth steps (a pixel, half a pixel and a
+  // quarter of a pixel at full size). Then intra or inter, whichever costs less.
   function estimate(){
     intra=0;pcost=0;icost=0;
     for(let b=0,j=0;j<BY;j++)for(let i=0;i<BX;i++,b++){
@@ -77,7 +79,7 @@ function moshCodec(W,H){
         if(vx===cx&&vy===cy)break;
       }
       if(best>10*64)for(let dy=-RANGE;dy<=RANGE;dy++)for(let dx=-RANGE;dx<=RANGE;dx++)tryAt(dx,dy);
-      for(const d of [.5,.25]){const cx=vx,cy=vy;for(const [ex,ey] of [[d,0],[-d,0],[0,d],[0,-d],[d,d],[d,-d],[-d,d],[-d,-d]])tryAt(cx+ex,cy+ey)}
+      for(const d of [.5,.25,.125]){const cx=vx,cy=vy;for(const [ex,ey] of [[d,0],[-d,0],[0,d],[0,-d],[d,d],[d,-d],[-d,d],[-d,-d]])tryAt(cx+ex,cy+ey)}
       mv[2*b]=2*vx;mv[2*b+1]=2*vy;
       // Intra: the block against its own mean, plus what a block's header and DC cost.
       let mean=0;for(let y=0;y<8;y++)for(let x=0;x<8;x++)mean+=srcHalf[(j*8+y)*CW+i*8+x];mean/=64;
@@ -114,28 +116,36 @@ function moshCodec(W,H){
     for(let y=y0;y<y0+s;y+=4)for(let x=x0;x<x0+s;x+=4)if(code4(residual,w,y*w+x,r))skipped--;
     for(let y=y0;y<y0+s;y++)for(let x=x0;x<x0+s;x++){
       const i=y*w+x;
-      en[i]=(whole?e[i+vy*w+vx]:at(e,w,h,x+vx,y+vy))+r[i];
-      dn[i]=(whole?d[i+vy*w+vx]:at(d,w,h,x+vx,y+vy))+r[i];
+      en[i]=clip((whole?e[i+vy*w+vx]:at(e,w,h,x+vx,y+vy))+r[i]);
+      dn[i]=clip((whole?d[i+vy*w+vx]:at(d,w,h,x+vx,y+vy))+r[i]);
     }
   }
-  function copyBlock(key,w,x0,y0,s,from,to){for(let y=y0;y<y0+s;y++){const i=y*w+x0;to[key].set(from[key].subarray(i,i+s),i)}}
+  // An intra block: the picture itself, about mid-grey, through the transform and quantiser. Both pictures get it; it
+  // leaves no residual for BLOOM.
+  function intraCode(k,w,x0,y0,s){
+    const sr=src[k],en=encNext[k],dn=decNext[k],r=rq[k];
+    for(let y=y0;y<y0+s;y++)for(let x=x0;x<x0+s;x++)residual[y*w+x]=sr[y*w+x]-128;
+    for(let y=y0;y<y0+s;y+=4)for(let x=x0;x<x0+s;x+=4)if(code4(residual,w,y*w+x,r))skipped--;
+    for(let y=y0;y<y0+s;y++)for(let x=x0;x<x0+s;x++){const i=y*w+x;en[i]=dn[i]=clip(128+r[i]);r[i]=0}
+  }
   function key(){for(const k of ['y','cb','cr']){enc[k].set(src[k]);dec[k].set(src[k])}started=true}
   // rgba: this frame, W x H. keyNow: a key frame is sent and arrives. mosh: key frames at cuts are lost.
   function frame(rgba,{mosh=true,keyNow=false,bloom=false}={}){
+    // A key frame arrives whatever else is going on.
+    if(!started||keyNow){toPlanes(rgba);key();return toRGBA(dec)}
     if(bloom&&coded){
-      // The last P-frame again: its motion and its residual, onto the decoder's picture.
+      // The last coded frame again: its motion and its residual, onto the decoder's picture; its intra blocks hold.
       for(let b=0,j=0;j<BY;j++)for(let i=0;i<BX;i++,b++){
         const vx=last[2*b],vy=last[2*b+1];
         for(const [k,w,h,s,f] of [['y',W,H,16,1],['cb',CW,CH,8,.5],['cr',CW,CH,8,.5]]){
           const x0=i*s,y0=j*s,d=dec[k],dn=decNext[k],r=rq[k];
-          for(let y=y0;y<y0+s;y++)for(let x=x0;x<x0+s;x++){const p=y*w+x;dn[p]=intraBlock[b]?d[p]:at(d,w,h,x+vx*f,y+vy*f)+r[p]}
+          for(let y=y0;y<y0+s;y++)for(let x=x0;x<x0+s;x++){const p=y*w+x;dn[p]=lastIntra[b]?d[p]:clip(at(d,w,h,x+vx*f,y+vy*f)+r[p])}
         }
       }
       [dec,decNext]=[decNext,dec];
       return toRGBA(dec);
     }
     toPlanes(rgba);
-    if(!started||keyNow){key();return toRGBA(dec)}
     halve(enc.y,refHalf);
     estimate();
     // A scene cut, as encoders find one: coded as a P-frame the frame would cost nearly what it costs as a key frame, so
@@ -146,19 +156,13 @@ function moshCodec(W,H){
     }
     skipped=N*24;
     for(let b=0,j=0;j<BY;j++)for(let i=0;i<BX;i++,b++){
-      if(intraBlock[b]){
-        for(const [k,w,s] of [['y',W,16],['cb',CW,8],['cr',CW,8]]){
-          copyBlock(k,w,i*s,j*s,s,src,encNext);copyBlock(k,w,i*s,j*s,s,src,decNext);
-          for(let y=j*s;y<(j+1)*s;y++)rq[k].fill(0,y*w+i*s,y*w+i*s+s);
-        }
-        skipped-=24;continue;
-      }
+      if(intraBlock[b]){intraCode('y',W,i*16,j*16,16);intraCode('cb',CW,i*8,j*8,8);intraCode('cr',CW,i*8,j*8,8);continue}
       const vx=mv[2*b],vy=mv[2*b+1];
       inter('y',W,H,i*16,j*16,16,vx,vy);
       inter('cb',CW,CH,i*8,j*8,8,vx/2,vy/2);inter('cr',CW,CH,i*8,j*8,8,vx/2,vy/2);
     }
     [enc,encNext]=[encNext,enc];[dec,decNext]=[decNext,dec];
-    last.set(mv);coded=true;
+    last.set(mv);lastIntra.set(intraBlock);coded=true;
     return toRGBA(dec);
   }
   return {frame,mv,intraBlock,width:W,height:H,

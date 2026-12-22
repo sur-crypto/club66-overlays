@@ -4,7 +4,7 @@ let lossAt=-10, nextChannel=0;
 function showMode(){
   for(const id of modes)pressed(id,cache.mode===id);
   pressed('forward',cache.mode==='forward');
-  $('timing').textContent=cache.mode==='forward'?'SOURCE':cache.mode.toUpperCase();
+  $('timing').textContent=cache.mode==='forward'?'LIVE':cache.mode.toUpperCase();
   dirty=true;
 }
 function normal(){
@@ -36,7 +36,7 @@ $('seek').oninput=()=>{
 $('seek').onchange=()=>{if(cache.mode==='scratch')normal()};
 $('seek').onpointercancel=()=>{if(cache.mode==='scratch')normal()};
 // The source's codec first (MOSH), then the sampler, SLIT SCAN, and HOLD on whatever they show.
-function sourceFX(){moshFX();sampleFX();slitFX();holdFX()}
+function sourceFX(){moshFX();sampleFX();holdFX()}
 // MOSH (mosh.js): the source decoded by a codec that loses its key frames. KEY sends one on the beat (0: never).
 // The codec runs in a worker, a frame behind the source; until its first frame is back the source shows.
 const mosh={on:false,bloom:false,key:0,thread:null,live:false,grab:null,shown:null,image:null,lastKey:null};
@@ -73,12 +73,16 @@ function sampleFX(){
     c.getContext('2d',{alpha:false}).drawImage(base,0,0,c.width,c.height);
     return c;
   });
+  // SLIT SCAN reads the store from where the sampler is playing, so it works on whatever the sampler shows.
+  const behind=cache.behind(clock),slitting=slitReady();
+  if(slitting&&cache.mode!=='echo')return slitFX(behind??0);
+  if(slitting)slitFX(0);
   const sample=cache.read(clock);
   if(!sample)return;
   if(cache.mode==='echo'){
     ctx.save();ctx.globalCompositeOperation='lighten';ctx.globalAlpha=.65;
   }
-  ctx.drawImage(sample,0,0,base.width,base.height);
+  if(slitting)slitFX(behind);else ctx.drawImage(sample,0,0,base.width,base.height);
   if(cache.mode==='echo')ctx.restore();
 }
 // SLIT SCAN: the frame store read with its address offset band by band, so each band of lines (or of columns) is
@@ -90,10 +94,10 @@ function slitDelay(mode,u,beat){
   if(mode==='wave')return .5-.5*Math.cos(2*Math.PI*(u-beat/4));
   return u;
 }
-function slitFX(){
-  if(!slit.on||model.bypass||!model.current().wet||cache.length<2)return;
+function slitReady(){return slit.on&&!model.bypass&&model.current().wet&&cache.length>=2&&cache.span>0}
+// behind: where in the store the sampler is playing, seconds behind its newest frame.
+function slitFX(behind){
   const depth=Math.min(cache.span,60*slit.beats/bpmNow());
-  if(!(depth>0))return;
   const w=base.width,h=base.height,across=slit.mode==='across',size=across?w:h,beat=beatPosition();
   const bands=Math.min(120,Math.max(8,Math.round(size/6)));
   // Neighbouring bands from the same stored frame are copied as one.
@@ -106,7 +110,7 @@ function slitFX(){
   };
   for(let i=0;i<bands;i++){
     // Every band, the newest too, comes from the store, so the picture has one resolution with no seam.
-    const age=slitDelay(slit.mode,(i+.5)/bands,beat)*depth,next=cache.at(age);
+    const age=behind+slitDelay(slit.mode,(i+.5)/bands,beat)*depth,next=cache.at(age);
     if(next!==frame){copy(i);from=i;frame=next}
   }
   copy(bands);

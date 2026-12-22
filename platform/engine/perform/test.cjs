@@ -12,7 +12,7 @@ function mock(navigator,extra={}){
   const gl=new Proxy({
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
     activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:(x,y,w=512,h=288)=>({data:new Uint8Array(w*h*4)}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4),width:w,height:h}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
-    uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,
+    uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,uniform3f:(k,...v)=>uniform[k]=v,
     MAX_VERTEX_TEXTURE_IMAGE_UNITS:35660,getParameter:k=>k===35660?16:undefined,
     drawArrays(){gl.count=(gl.count||0)+1;gl.log.push('draw')},log:[],copyTexSubImage2D(){gl.log.push('copy'+gl.unit)},count:0,draws:[],drawImage(...a){if(gl.draws.length<5000)gl.draws.push(a)}
   },{get:(o,k)=>k in o?o[k]:()=>{}});
@@ -294,7 +294,7 @@ test('PAINT: refused on the clean picture; keys the set into its loop; menus set
   frame(120);assert.deepEqual([uniform.keyInvert,uniform.paintZoom,uniform.trail],[1,.15,1]);
   el.glitch.click();assert.deepEqual([state().paint,state().keyInvert,state().paintZoom,state().trail],[1,1,15,100],'kept across looks');
   assert.equal(el.paintMotion.value,'in');el.edit.click();el.paintSpin.oninput({target:{value:40}});assert.equal(el.paintMotion.value,'');
-  ev.keydown({key:'p',target:{tagName:'CANVAS'}});frame(160);assert.equal(uniform.paint,0,'P toggles it');
+  ev.keydown({key:'p',target:{tagName:'CANVAS'},preventDefault(){},stopPropagation(){}});frame(160);assert.equal(uniform.paint,0,'P toggles it');
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('paint',1);m.adjust('colourMix',100);m.store('A');
   const bank=JSON.parse(m.serialize());bank.version=6;for(const k of ['paint','trail','colourMix','palette'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.deepEqual([m.current().paint,m.current().colourMix,m.current().trail],[0,0,60]);
@@ -399,7 +399,7 @@ test('SCAN geometry and phosphor: LINES sweeps of two-sided beams; PERSIST 0.02 
   assert.equal(scanPhosphors.length,4);assert(scanPhosphors[3].lasts[2]<scanPhosphors[3].lasts[0],'P7: the blue goes first');
 });
 test('SCAN in the app: refused on the clean picture; fade, sweeps and display after the screen pass; kept across looks; older banks scan nothing',async()=>{
-  const {el,frame,state,gl}=mock();await settle();
+  const {el,frame,state,gl,uniform}=mock();await settle();
   el.scan.click();assert.equal(state().scan,0);assert.match(el.note.textContent,/look first/);
   el.vhs.click();el.play.click();frame(40);
   el.scan.click();assert.equal(state().scan,1);assert.equal(el.scan['aria-pressed'],'true');
@@ -407,6 +407,8 @@ test('SCAN in the app: refused on the clean picture; fade, sweeps and display af
   el.scanLines.value='128';el.scanLines.onchange();assert.equal(state().scanLines,128);
   el.scanLift.value='-40';el.scanLift.onchange();assert.equal(state().scanHeight,-40);
   el.camera.click();n=gl.count;frame(120);assert.equal(gl.count-n,5,'then the camera films the display');
+  assert.equal(uniform.vector,1);assert.equal(uniform.density,0,'no mask, no raster');
+  assert(Math.abs(uniform.vectorTau[0]-require('./scan.js').scanTau(state().scanPersist))<1e-9,'the camera sees the phosphor\'s own decay: '+uniform.vectorTau);
   el.camera.click();
   el.play.click();n=gl.count;el.scanLines.onchange();frame(160);assert.equal(gl.count-n,4,'paused: the still picture settled, then the display');
   el.scanPhosphor.value='3';el.scanPhosphor.onchange();assert.equal(state().scanPhosphor,3);
@@ -438,6 +440,15 @@ test('MOSH codec: decodes exactly while keyed; a lost key frame at a cut leaves 
   // Half-pixel motion: a pattern moving 3 px a frame is found as 3, not rounded to 2 or 4.
   const ramp=s=>img((x,y)=>{const v=128+90*Math.sin((x+s)/5)*Math.cos(y/6);return [v,v,v]});
   const hp=moshCodec(W,H);hp.frame(ramp(0));hp.frame(ramp(3));assert.equal(hp.mv[2*(1*6+2)],3,'3 px a frame: '+hp.mv[2*(1*6+2)]);
+  // A quarter pixel: 0.75 px a frame is found as 0.75.
+  const qp=moshCodec(W,H);qp.frame(ramp(0));qp.frame(ramp(.75));assert.equal(qp.mv[2*(1*6+2)],.75,'0.75 px: '+qp.mv[2*(1*6+2)]);
+  // Clipped as decoders clip: BLOOM driven to white leaves no hidden overrange, so a darkening picture brings it down.
+  const bright=(s,d=0)=>img(x=>{const v=200+50*Math.sin((x+s)/7)-d;return [v,v,v]}),green=a=>{let s=0;for(let i=1;i<a.length;i+=4)s+=a[i];return s/(a.length/4)};
+  const burn=moshCodec(W,H);for(let i=0;i<4;i++)burn.frame(bright(2*i));for(let i=0;i<40;i++)burn.frame(bright(8),{bloom:true});
+  let dark;for(let i=0;i<40;i++)dark=burn.frame(bright(8,2*i));assert(green(dark)<220,'comes down from white: '+green(dark));
+  // KEY arrives under BLOOM.
+  const arrived=burn.frame(bright(3),{bloom:true,keyNow:true}),want=bright(3);let miss=0;for(let i=0;i<want.length;i+=4)miss+=Math.abs(arrived[i+1]-want[i+1]);
+  assert(miss/(want.length/4)<2.5,'a key frame under BLOOM: '+miss/(want.length/4));
   const fresh=moshCodec(W,H);fresh.frame(A(0));const still=fresh.frame(A(1),{bloom:true});assert(diff(still,A(1))<2.5,'BLOOM before any P-frame codes the frame normally');
   const bl=moshCodec(W,H);bl.frame(A(0));bl.frame(A(1));const before=bl.frame(A(2)).slice();
   let flow=bl.frame(A(2),{bloom:true});flow=bl.frame(A(2),{bloom:true}).slice();flow=bl.frame(A(2),{bloom:true});
@@ -454,11 +465,62 @@ test('MOSH in the app: refused on the clean picture; the codec decodes the sourc
   el.bloom.click();el.mosh.click();assert.equal(read('mosh.bloom'),false,'MOSH off takes BLOOM off');el.mosh.click();
   el.bypass.click();frame(t+=33);assert.equal(read('mosh.live'),false,'bypass drops the codec');
 });
-test('INTERLACED camera: two fields 1/(2 FPS) apart, the earlier one seeing the set\'s previous picture; stored with scenes; older banks progressive',async()=>{
+test('the beat count: a looping track\'s grid restarts each pass; a clip change, the 126 LOOP and AUTO FX keep the count and lanes; TAP leaves a running clock alone',async()=>{
+  const {el,frame,read}=mock();await settle();
+  // A 200.3 s track at 124 BPM, first beat 0.2 s: one pass on, its first beat is a whole beat of the count.
+  read('Audio=class{constructor(){this.currentTime=0;this.duration=NaN}play(){return Promise.resolve()}pause(){}load(){}removeAttribute(){}}');
+  el.demoBeat.click();read('sound.duration=200.3;sound.currentTime=199.9');read('gridBase=0;grid={bpm:124,first:0.2}');
+  read('beatPosition()');read('sound.currentTime=0.2');const b=read('beatPosition()');assert(Math.abs(b-Math.round(b))<1e-9,'whole beat after a loop: '+b);
+  read('sound.currentTime=0.3;sound.onseeking();sound.currentTime=0.2');assert.equal(read('loops'),1,'a seek back without a wrap counts nothing');
+  read('sound.currentTime=200');read('sound.onseeking()');read('sound.currentTime=0.2;sound.onseeking()');assert.equal(read('loops'),2,'the seek to the start counts a pass');
+  el.removeAudio.click();
+  // A clip change keeps the count, a TAKE and a recording.
+  el.vhs.click();el.play.click();let t=0;for(;t<3000;t+=33)frame(t);
+  const before=read('beatPosition()');el.ident.click();assert(Math.abs(read('beatPosition()')-before)<1e-9,'clip change keeps the count');
+  // 126 LOOP after a typed 90: the count takes 126 up at once.
+  el.bpm.value='90';el.bpm.onchange();el.demoBeat.click();assert.equal(read('originBpm'),126);el.removeAudio.click();
+  // AUTO FX turning the look keeps a recorded MIX lane.
+  el.play.click();for(let i=0;i<10;i++)frame(t+=33);
+  el.motionBars.value='4';el.motionRec.click();el.wet.oninput({target:{value:40}});for(let i=0;i<20;i++)frame(t+=33);el.wet.oninput({target:{value:95}});
+  while(read('motion.state')==='recording')frame(t+=33);assert.equal(read('motion.lanes.join()'),'wet');
+  read('next()');assert.equal(read('motion.lanes.join()'),'wet','kept across looks');
+  // TAP under a running clock leaves the count to the clock.
+  read('follow=true;clockAlive=true');const c=read('beatBase');el.tap.click();assert.equal(read('beatBase'),c);assert.match(el.note.textContent,/Following MIDI clock/);
+  read('follow=false;clockAlive=false');
+});
+test('SLIT SCAN on the sampler: bands read from where it plays; Source B: a later choice wins, the menu always shows what is on',async()=>{
+  const {el,frame,read,gl,videos}=mock();await settle();
+  el.vhs.click();el.play.click();let t=0;for(;t<3000;t+=33)frame(t);
+  el.slit.click();el.division.value='1';el.repeat.click();assert.equal(read('cache.mode'),'repeat');
+  const ids=new Map(),id=o=>{if(!ids.has(o))ids.set(o,ids.size);return ids.get(o)},pictures=new Set();
+  for(let i=0;i<20;i++){gl.draws.length=0;frame(t+=33);pictures.add(gl.draws.filter(a=>a.length===9).map(a=>id(a[0])).join())}
+  assert(pictures.size>10,'REPEAT moves the slit picture: '+pictures.size);
+  el.forward.click();
+  el.fileB.onchange({target:{files:[{name:'big.mp4',type:'video/mp4'}]}});const pending=videos.at(-1);
+  el.bSource.value='card';el.bSource.onchange();pending.onloadeddata();
+  assert.equal(read('bus.item===card'),true);assert.equal(el.bSource.value,'card');assert.equal(read('bus.choice'),'card');
+  el.fileB.onchange({target:{files:[{name:'bad.mp4',type:'video/mp4'}]}});videos.at(-1).onerror();
+  assert.equal(el.bSource.value,'card','a file that fails leaves the menu on what is showing');assert.equal(read('bus.item===card'),true);
+});
+test('keys: a menu or button last used with the pointer still passes the shortcuts on; reached with the keyboard it keeps its own',async()=>{
+  const {el,ev,read}=mock();await settle();
+  let stopped=0;const press=(key,tagName,keyed)=>{const target={tagName,closest:()=>target};if(!keyed)ev.pointerdown({target});ev.keydown({key,target,preventDefault(){},stopPropagation(){stopped++}})};
+  el.vhs.click();
+  press('b','SELECT',false);assert.equal(read('model.bypass'),true,'B from a menu picked with the pointer');assert.equal(stopped,1,'and the menu never sees it');
+  press('b','SELECT',true);assert.equal(read('model.bypass'),true,'a menu reached with the keyboard keeps its letters');
+  press('b','INPUT',false);assert.equal(read('model.bypass'),true,'typing');
+  press('b','BUTTON',true);assert.equal(read('model.bypass'),false,'letters on a button');
+  const run=read('run');press(' ','BUTTON',false);assert.equal(read('run'),!run,'Space on a button clicked with the pointer plays');
+  press(' ','BUTTON',true);assert.equal(read('run'),!run,'Space on a button reached with the keyboard is the button\'s');
+  el.bypass.click();assert.match(el.note.textContent,/BYPASS/);el.strobe.click();assert.match(el.note.textContent,/BYPASS is on/,'refused under BYPASS says so');
+});
+test('INTERLACED camera: two fields 1/(2 FPS) apart, each pass of the beam drawing the picture the set showed then; stored with scenes; older banks progressive',async()=>{
   const frag=html.split('<script>')[1];
-  assert(/interlace>\.5&&odd<\.5\?texture2D\(earlier,at\)/.test(frag),'even rows read the earlier picture');
-  assert(/late\*rate\*fieldGap/.test(frag)&&/exposed\(s\.y,q\.y,tau,interlace>\.5\?odd:0\.\)/.test(frag),'odd rows open a field later');
-  assert.equal(frag.match(/site\(s[^)]*\),odd\)/g).length,8,'the eight neighbours a pixel is made from share its row\'s field');
+  assert(/e\+=m<cut\?vec4\(x,0\.,0\.\):vec4\(0\.,0\.,x\)/.test(frag)&&/cut=newAt-f/.test(frag),'passes before the newest picture arrived draw the earlier one');
+  assert(/was\*e\.x\+e\.y\+c\*e\.z\+e\.w/.test(frag)&&/texture2D\(earlier,at\)/.test(frag),'and the camera adds both');
+  assert(/late\*rate\*fieldGap/.test(frag)&&/late=interlace>\.5\?mod\(s\.y,2\.\):0\./.test(frag)&&/e0=exposed\(s\.y,f,tau\.r,late\)/.test(frag),'odd rows open a field later');
+  assert(/min\(readout,fieldGap\)/.test(frag),'a field is read out within a field\'s time');
+  assert.equal(frag.match(/site\(s[^)]*\),e0,e1,e2\)/g).length,8,'the eight neighbours a pixel is made from share its row\'s exposure');
   assert(/min\(exposure,fieldGap\)/.test(frag),'a field is open at most a field\'s time');
   const {el,frame,uniform,state,gl}=mock();await settle();
   el.vhs.click();el.play.click();el.interlace.click();assert.equal(state().interlace,1);assert.match(el.note.textContent,/Press CAMERA/);
@@ -469,6 +531,7 @@ test('INTERLACED camera: two fields 1/(2 FPS) apart, the earlier one seeing the 
   assert.deepEqual(gl.log.filter(x=>x!=='copy2'),['draw','copy7','draw'],'first frame: drawn, then copied to the earlier field');
   gl.log.length=0;frame(160);assert.deepEqual(gl.log.filter(x=>x!=='copy2'),['copy7','draw','draw'],'running: the previous picture kept first');
   assert.equal(uniform.interlace,1);assert.equal(uniform.fieldGap,1/60);
+  assert(uniform.newAt>=0&&uniform.newAt<2.1,'the new picture arrives within the camera frame: '+uniform.newAt);
   el.play.click();gl.log.length=0;el.edit.click();frame(170);
   assert.deepEqual(gl.log.filter(x=>x!=='copy2'),['draw','copy7','draw'],'paused: the still picture in both fields');el.play.click();
   el.edit.click();el.fps.oninput({target:{value:25}});frame(200);assert.equal(uniform.fieldGap,1/50,'50i at 25');
@@ -549,7 +612,7 @@ test('STROBE: refused on the clean picture; CUT, FLASH and DOUBLE on the beam in
   el.camera.click();el.strobeMode.value='hold';el.strobeMode.onchange();n=gl.count;frame(380);
   assert.equal(gl.count-n,1,'HOLD needs no final pass');assert.notEqual(read('heldHit'),null);
   el.bypass.click();n=gl.count;frame(420);assert.equal(gl.count-n,1);assert.equal(read('heldHit'),null,'bypass releases the hold');
-  el.bypass.click();ev.keydown({key:'s',target:{tagName:'CANVAS'}});assert.equal(read('strobe.on'),false,'S toggles it');
+  el.bypass.click();ev.keydown({key:'s',target:{tagName:'CANVAS'},preventDefault(){},stopPropagation(){}});assert.equal(read('strobe.on'),false,'S toggles it');
 });
 test('BENT TV opens on a picture made in line; a picture still in flight from an earlier run is dropped',()=>{
   const sent=[];let instance;
@@ -657,11 +720,12 @@ test('scene import is atomic and excludes media, transient gesture and bypass',(
   assert.throws(()=>m.restore('{"version":1,"slots":{}}'));
 });
 test('FORMAT: the whole set renders at 9:16, 4:5 and 1:1 from the RENDER short side; the tube keeps its triad pitch',async()=>{
-  const {el,frame,uniform}=mock();await settle();frame(5);
+  const {el,frame,uniform,read}=mock();await settle();frame(5);
   for(const [format,w,h] of [['9:16',432,768],['4:5',432,540],['1:1',432,432],['16:9',768,432]]){
     el.format.value=format;el.format.onchange();frame(10);assert.deepEqual([el.screen.width,el.screen.height],[w,h],format);
   }
   el.resolution.value='1920';el.format.value='9:16';el.format.onchange();frame(20);assert.deepEqual([el.screen.width,el.screen.height],[1080,1920]);
+  assert.deepEqual(read('[base.width,base.height].join()'),'720,1280','the set is fed at most 720 lines');
   el.vhs.click();el.camera.click();frame(40);assert(Math.abs(uniform.triads-420*9/16*9/16)<1e-9,'triads '+uniform.triads);
 });
 test('record only during playback, add audio when selected, finish on pause',async()=>{

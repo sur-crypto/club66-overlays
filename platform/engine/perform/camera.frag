@@ -8,7 +8,8 @@
 precision highp float;
 #endif
 uniform sampler2D screen;           // the set's picture, as the screen pass drew it (display-encoded)
-uniform sampler2D earlier;          // the screen as the earlier field saw it: the set's previous picture
+uniform sampler2D earlier;          // the set's previous picture, before its newest arrived
+uniform float newAt;                // when the set's newest picture arrived, in fields from the camera frame's start
 uniform float interlace;            // 1: the frame is two fields, even rows then odd rows fieldGap seconds later
 uniform float fieldGap;
 uniform vec2 size;                  // sensor sites (= output pixels)
@@ -26,7 +27,8 @@ uniform vec2 lineGain;
 uniform float density;              // how much of the tube's structure there is to see
 uniform float frame;                // camera frame number, seeds the sensor noise
 uniform float filming;              // 1 with the camera on
-uniform float vector;               // 1: the set is SCAN's vector display, whose phosphor (scan.js) already holds its light
+uniform float vector;               // 1: the set is SCAN's vector display; its picture's alpha is each sweep's time in the field
+uniform vec3 vectorTau;             // the vector display's phosphor time constants, seconds, by colour
 // STROBE acts on the set's beam, field by field, locked to the beat. beat is the beat position at the start of the
 // camera frame (filming) or now; beatRate is beats per second; fieldNow is how far through its field the set is now.
 uniform float beat, beatRate, fieldNow;
@@ -68,42 +70,51 @@ vec2 beam(float at){
     float d=duty/3.;
     return u<d||(u>=2.*d&&u<duty)?vec2(0.,1.):u<duty?vec2(0.):vec2(1.,0.);
 }
-// Light a row collects while it is open, relative to the mean, from the picture (x) and from flashes (y). The beam
-// lights screen row y once per field, at (k + f(y)) / rate; the phosphor then decays with time constant tau. Row j
-// opens at phase + rate*readout*j and stays open for rate*exposure fields. Each pass counts by how much of its glow
-// falls inside the window, and by what the beam did on that pass. Short exposures catch some passes and miss others.
-// Interlaced, each field is open at most a field's time, and the odd rows' field opens fieldGap after the even rows'.
+// Light a row collects while it is open, relative to the mean: from the set's earlier picture (x), flashes while it
+// showed (y), its newest picture (z) and flashes since (w). The beam lights a point of the screen once per field, at
+// (k + f) / rate (f: how far through the field the beam reaches it); the phosphor then decays with time constant tau.
+// Passes from newAt on draw the newest picture. Row j opens at phase + rate*readout*j and stays open for rate*exposure
+// fields. Each pass counts by how much of its glow falls inside the window, and by what the beam did on that pass;
+// the passes before the window, which only a long phosphor leaves any light from, are summed as a train. Short
+// exposures catch some passes and miss others. Interlaced, each field is read out and open within a field's time,
+// and the odd rows' field opens fieldGap after the even rows'.
 float openTime(){return interlace>.5?min(exposure,fieldGap):exposure;}
-vec2 exposed(float j,float y,float tau,float late){
-    if(vector>.5)return vec2(1.,0.);   // a long-persistence display: steady light through any exposure
-    float f=(21.+lines*clamp(y,0.,1.))/262.;
-    float a=phase+rate*readout*j/size.y-f+late*rate*fieldGap;
-    float b=a+rate*openTime(),t=rate*tau;
-    vec2 e=vec2(0.);
+float readTime(){return interlace>.5?min(readout,fieldGap):readout;}
+vec4 exposed(float j,float f,float tau,float late){
+    float a=phase+rate*readTime()*j/size.y-f+late*rate*fieldGap;
+    float b=a+rate*openTime(),t=max(rate*tau,1e-5),cut=newAt-f,m0=floor(a);
+    vec4 e=vec4(0.);
+    if(t>.05){
+        float k=exp(-1./t);
+        vec2 train=beam(beat+(m0-1.+f-phase)/rate*beatRate)*(exp(-(a-m0)/t)-exp(-(b-m0)/t))*k/(1.-k);
+        e+=m0-1.<cut?vec4(train,0.,0.):vec4(0.,0.,train);
+    }
     for(int i=0;i<5;i++){
-        float m=floor(a)+float(i);
+        float m=m0+float(i);
         if(m>b)break;
-        float w=m<=a?exp(-(a-m)/t)-exp(-(b-m)/t):1.-exp(-(b-m)/t);
-        e+=w*beam(beat+(m+f-phase)/rate*beatRate);
+        vec2 x=(m<=a?exp(-(a-m)/t)-exp(-(b-m)/t):1.-exp(-(b-m)/t))*beam(beat+(m+f-phase)/rate*beatRate);
+        e+=m<cut?vec4(x,0.,0.):vec4(0.,0.,x);
     }
     return e/(rate*openTime());
 }
-// One photosite's reading of its own colour channel. odd: the field of the row being read out, so the nine sites one
-// pixel is made from all come from the same field.
-float site(vec2 s,float odd){
+// One photosite's reading of its own colour channel, given the exposure (exposed) of each channel. The nine sites one
+// pixel is made from share the pixel's exposure: they are a row apart at most, a few hundredths of a millisecond, and
+// all in the same field.
+float site(vec2 s,vec4 e0,vec4 e1,vec4 e2){
     float k=mod(s.x,2.)+mod(s.y,2.);                 // 0 red (even, even), 1 green, 2 blue (odd, odd)
     vec2 q=toScreen(s);
     float light=.003;                                // the dark room and the bezel
     if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.){
-        // Interlaced, the even rows' field opened first, while the screen still showed the set's previous picture.
         vec2 at=vec2(q.x,1.-q.y);
-        vec3 picture=pow((interlace>.5&&odd<.5?texture2D(earlier,at):texture2D(screen,at)).rgb,vec3(2.2));
+        vec4 now=texture2D(screen,at);
+        vec3 picture=pow(now.rgb,vec3(2.2));
         float level=dot(picture,vec3(.2126,.7152,.0722));
         float c=k<.5?picture.r:k<1.5?picture.g:picture.b;
-        float tau=k<.5?DECAY.r:k<1.5?DECAY.g:DECAY.b;
         float structure=max(0.,grille(q.x,k))*max(0.,scan(q.y,level));
-        vec2 e=exposed(s.y,q.y,tau,interlace>.5?odd:0.);
-        light=(c*e.x+e.y)*mix(1.,structure,density)+.003;
+        vec4 e=k<.5?e0:k<1.5?e1:e2;
+        float was=c;
+        if(e.x>0.){vec3 p=pow(texture2D(earlier,at).rgb,vec3(2.2));was=k<.5?p.r:k<1.5?p.g:p.b;}
+        light=(was*e.x+e.y+c*e.z+e.w)*mix(1.,structure,density)+.003;
     }
     // Shot noise grows with the gain a short exposure needs; read noise is the floor.
     float gain=1./min(1.,rate*openTime());
@@ -121,10 +132,16 @@ void main(){
         return;
     }
     vec2 s=vec2(floor(gl_FragCoord.x),size.y-1.-floor(gl_FragCoord.y));
-    float odd=mod(s.y,2.);
-    float c=site(s,odd);
-    float l=site(s+vec2(-1.,0.),odd),r=site(s+vec2(1.,0.),odd),u=site(s+vec2(0.,-1.),odd),d=site(s+vec2(0.,1.),odd);
-    float corners=.25*(site(s+vec2(-1.,-1.),odd)+site(s+vec2(1.,-1.),odd)+site(s+vec2(-1.,1.),odd)+site(s+vec2(1.,1.),odd));
+    // The pixel's row is read out in its own field (odd rows a field later when interlaced). The raster reaches a line
+    // at its place down the screen; SCAN's sweeps at their own source line's time (the phosphor's alpha).
+    float late=interlace>.5?mod(s.y,2.):0.;
+    vec2 q=toScreen(s);
+    float f=vector>.5?texture2D(screen,vec2(q.x,1.-q.y)).a:(21.+lines*clamp(q.y,0.,1.))/262.;
+    vec3 tau=vector>.5?vectorTau:DECAY;
+    vec4 e0=exposed(s.y,f,tau.r,late),e1=exposed(s.y,f,tau.g,late),e2=exposed(s.y,f,tau.b,late);
+    float c=site(s,e0,e1,e2);
+    float l=site(s+vec2(-1.,0.),e0,e1,e2),r=site(s+vec2(1.,0.),e0,e1,e2),u=site(s+vec2(0.,-1.),e0,e1,e2),d=site(s+vec2(0.,1.),e0,e1,e2);
+    float corners=.25*(site(s+vec2(-1.,-1.),e0,e1,e2)+site(s+vec2(1.,-1.),e0,e1,e2)+site(s+vec2(-1.,1.),e0,e1,e2)+site(s+vec2(1.,1.),e0,e1,e2));
     float edges=.25*(l+r+u+d);
     bool evenX=mod(s.x,2.)<.5,evenY=mod(s.y,2.)<.5;
     vec3 rgb;                                        // bilinear demosaic

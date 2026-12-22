@@ -33,13 +33,16 @@ $('importBank').onchange=async e=>{
   }catch{note('Invalid scene bank. Existing scenes were kept.')}
 };
 // Seconds on the track, counting its loops (a looping track keeps counting up), or the effect clock with no track.
+// A loop is seen as the time going back: each frame, and when the track seeks back to its start (so loops are counted
+// while the page is not drawing).
 let loopsOf=null,loops=0,lastAt=0;
+function trackLength(){const d=sound?.duration;return Number.isFinite(d)&&d>0?d:0}
 function position(){
   if(!sound)return clock;
   if(loopsOf!==sound){loopsOf=sound;loops=0;lastAt=0}
-  const t=sound.currentTime,d=sound.duration;
-  if(d>0&&t<lastAt-d/2)loops++;
-  lastAt=t;return t+loops*(d>0?d:0);
+  const t=sound.currentTime,d=trackLength();
+  if(d&&t<lastAt-d/2)loops++;
+  lastAt=t;return t+loops*d;
 }
 // The beat grid of the loaded track (tempo.js), when one was found: its BPM to a hundredth and the time of its first
 // beat. TAP, a typed BPM and MIDI clock replace it.
@@ -49,11 +52,15 @@ const analyse=tempoThread();
 function dropGrid(){if(grid&&sound)rebeat(false);grid=null;tempoJob++}
 function bpmNow(){return grid?grid.bpm:clamp(Number($('bpm').value)||126,50,200)}
 // Where the music is, in beats, counting on from the start of the set: from the track's grid, or from the last TAP or
-// clock beat at the BPM then. TAP, a clock beat or a new BPM carry the count on, so the bar, the LFOs, TAKE and the
-// motion recorder never jump back.
+// clock beat at the BPM then. The track's grid starts again with each pass, a whole number of beats on. A clock beat,
+// a new BPM or the grid carry the count on and never take it back, so the bar, the LFOs, TAKE and the motion recorder
+// never jump back; TAP puts the beat where it is struck, the nearest whole beat.
 // Under a running MIDI clock the count waits at the next beat rather than run ahead of it (beatCap).
 let beatBase=0,originBpm=126,gridBase=0,beatCap=Infinity;
-function beatPosition(){return grid&&sound?gridBase+(position()-grid.first)*grid.bpm/60:Math.min(beatCap,beatBase+(position()-origin)*originBpm/60)}
+function beatPosition(){
+  if(grid&&sound){position();return gridBase+loops*Math.round(trackLength()*grid.bpm/60)+(sound.currentTime-grid.first)*grid.bpm/60}
+  return Math.min(beatCap,beatBase+(position()-origin)*originBpm/60);
+}
 // Restart the count's reference here (ahead by lead seconds): on a whole beat when a beat was struck, or on the count
 // given (a MIDI clock beat is exactly one more than the last).
 function rebeat(whole,lead=0,count){
@@ -71,8 +78,9 @@ function findTempo(m,file){
     return analyse({data,rate:buffer.sampleRate});
   }).then(r=>{
     if(sound!==m||job!==tempoJob||!r)return;
-    // The count goes on from where it was, moved by less than half a beat onto the track's grid.
-    const was=beatPosition();gridBase=Math.round(was-(position()-r.first)*r.bpm/60);
+    // The count goes on from where it was, moved on by less than a beat onto the track's grid.
+    const was=beatPosition();position();
+    gridBase=Math.ceil(was-loops*Math.round(trackLength()*r.bpm/60)-(m.currentTime-r.first)*r.bpm/60-1e-6);
     grid={bpm:r.bpm,first:r.first};$('bpm').value=Math.round(r.bpm);barGroup=null;dirty=true;
     note('Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
   }).catch(()=>{});
@@ -91,6 +99,7 @@ function animated(v,dt){
   return modulate(v,$('target').value,+$('depth').value,envelope);
 }
 $('tap').onclick=()=>{
+  if(follow&&clockAlive)return note('Following MIDI clock: it sets the beat. Press CLOCK to release it, then TAP.');
   dropGrid();
   const value=tempo(taps,performance.now());
   if(value)$('bpm').value=value;
@@ -140,7 +149,7 @@ function loadSound(file){
       analyser.connect(ac.destination);
     }
     const m=new Audio();
-    m.loop=true;m.preload='auto';
+    m.loop=true;m.preload='auto';m.onseeking=()=>{if(sound===m)position()};
     link=ac.createMediaElementSource(m);link.connect(analyser);
     const b=beatPosition();sound=m;beatBase=b;origin=position();
     m.onerror=()=>{if(sound===m){removeSound();note('Audio could not be decoded. Try WAV or MP3.')}};
@@ -148,7 +157,7 @@ function loadSound(file){
     $('trackName').textContent=file?file.name:'126 / DUB LOOP';
     $('removeAudio').disabled=false;
     $('mode').value=file?'bass':'pulse';
-    if(!file)$('bpm').value='126';
+    if(!file){$('bpm').value='126';rebeat(false)}
     note('Press Play for sound. BASS and HATS follow the audio. PULSE follows the BPM. Finding the tempo.');
     findTempo(m,file);
   }catch{removeSound();note('Web Audio unavailable in this browser. Use TAP for silent motion.')}
@@ -190,7 +199,7 @@ function startTake(){
     // a pixel a frame (12 Mbit/s at 1080p) rather than the browser's default of about 2.5.
     const type=['video/mp4;codecs="avc1.640028,mp4a.40.2"','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
       .find(t=>MediaRecorder.isTypeSupported(t));
-    const rate={videoBitsPerSecond:Math.min(16e6,Math.round(base.width*base.height*30*.2)),audioBitsPerSecond:192000};
+    const rate={videoBitsPerSecond:Math.min(16e6,Math.round(canvas.width*canvas.height*30*.2)),audioBitsPerSecond:192000};
     rec=new MediaRecorder(stream,type?{mimeType:type,...rate}:rate);
     rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
     rec.onerror=()=>{failed=true;note('Recording failed. Try a lower resolution.')};
