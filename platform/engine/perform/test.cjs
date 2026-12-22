@@ -129,8 +129,10 @@ function tv(img=barsLine){
   const run=(n,p={},g={})=>{for(let i=0;i<n;i++){t+=1/30;out=chain.process(img,{...quiet,...p},t,{...steady,...g})}return chain.report};
   const px=(x,y)=>[...out.subarray(4*(y*736+x),4*(y*736+x)+3)];
   const brightRow=()=>{let best=-1,max=-1;for(let y=0;y<240;y++){let s=0;for(let x=100;x<600;x+=5)s+=px(x,y).reduce((a,b)=>a+b);if(s>max){max=s;best=y}}return best};
-  return {run,px,brightRow,report:()=>chain.report};
+  return {run,px,brightRow,report:()=>chain.report,time:()=>t};
 }
+const edgeImage=picture(x=>x<376?[0,0,0]:[220,220,220]);
+const edgeAt=(px,y)=>{let x=0;while(x<735&&px(x,y)[0]<110)x++;return x};
 test('signal chain: a clean signal locks on every line and decodes colour within a few levels',()=>{
   const {run,px,brightRow}=tv();const r=run(3);
   assert.equal(r.syncLines,262);assert.equal(r.lockedLines,262);assert.equal(r.colour,true);
@@ -183,6 +185,49 @@ test('signal chain: the set follows slow tape wow; a slower AFC lets more of it 
   const fast=spread(100),slow=spread(0);
   assert(slow>fast*1.5,'AFC 0 spread '+slow.toFixed(2)+' vs AFC 100 '+fast.toFixed(2));
 });
+test('signal chain: a glitching frame synchroniser slips whole bands while the set stays locked',()=>{
+  const clean=tv(edgeImage);clean.run(3);const home=edgeAt(clean.px,120);
+  const {run,px}=tv(edgeImage);let slipped=0;run(2,{framesync:100});
+  for(let f=0;f<14;f++){
+    const r=run(1,{framesync:100});assert.equal(r.lockedLines,262,'the synchroniser regenerates sync');
+    for(let b=0;b<23;b++){
+      const r0=Math.ceil(b*240/23)+1,r1=Math.floor((b+1)*240/23)-2,xs=[];
+      for(let y=r0;y<=r1;y++)xs.push(edgeAt(px,y));
+      assert(Math.max(...xs)-Math.min(...xs)<=3,'a band moves as one');
+      if(Math.abs(xs[0]-home)>20)slipped++;
+    }
+  }
+  assert(slipped>10,'bands slipped: '+slipped);
+});
+test('signal chain: a creased tape and an early head switch break the lines they cross, and only those',()=>{
+  const clean=tv(edgeImage);clean.run(3);const home=edgeAt(clean.px,60);
+  const {run,px,time}=tv(edgeImage);let bottom=0,quiet=0,quietN=0;
+  for(let f=0;f<20;f++){
+    run(1,{crease:100});
+    const crease=240*(((.78+.13*time())%1+1)%1);
+    for(let y=0;y<240;y+=2){
+      const off=Math.abs(edgeAt(px,y)-home);
+      if(y>=214&&y<=220&&off>6)bottom++;
+      if(y<200&&Math.abs(y-crease)>30&&Math.abs(y-crease+240)>30){quietN++;if(off>3)quiet++}
+    }
+  }
+  assert(bottom>30,'head switch skews the bottom lines: '+bottom);
+  assert(quiet/quietN<.04,'lines away from the crease and the switch stay put: '+quiet+'/'+quietN);
+});
+test('signal chain: interference tears the picture where its burst crosses, through the sync separator',()=>{
+  // A dark picture, as the separator is most exposed where the line ends in black.
+  const bar=picture(x=>x>=300&&x<312?[220,220,220]:[0,0,0]);
+  const clean=tv(bar);clean.run(3);const home=edgeAt(clean.px,120);
+  const {run,px,time}=tv(bar);let near=0,far=0;
+  for(let f=0;f<60;f++){
+    run(1,{interference:67,afc:70});
+    const band=262*(1-(((time()*.21+.3)%1)+1)%1)-21;
+    // The burst, and the lines below it while the flywheel recovers.
+    for(let y=0;y<240;y++)if(Math.abs(edgeAt(px,y)-home)>4){let d=y-band;d-=262*Math.round(d/262);d>-25&&d<70?near++:far++}
+  }
+  assert(near>600,'torn rows at the burst: '+near);assert(near>5*far,'mostly at the burst: '+near+' vs '+far);
+  const quiet=tv(bar);quiet.run(3);let torn=0;for(let y=0;y<240;y++)if(Math.abs(edgeAt(quiet.px,y)-home)>4)torn++;assert.equal(torn,0);
+});
 // Real WebGL refuses to copy an alpha-less screen into an RGBA texture (GL_INVALID_OPERATION), which left the history
 // frame black in Chrome: no persistence, feedback or trails. The history texture must match the screen.
 test('history texture matches the alpha-less screen so frame copies work in real browsers',async()=>{
@@ -204,13 +249,15 @@ test('the signal chain runs only when a fault is set or held, and stands down af
   const {el,frame,uniform}=mock();await settle();
   frame(1);assert.equal(uniform.signal,0,'clean opening');
   el.roll.onpointerdown({button:0,pointerId:5});frame(20);assert.equal(uniform.signal,0,'no faults on the clean picture');
-  el.glitch.click();el.play.click();frame(40);frame(80);assert.equal(uniform.signal,0,'GLITCH brings no faults');
+  el.tunnel.click();el.play.click();frame(40);frame(80);assert.equal(uniform.signal,0,'TUNNEL brings no faults');
   el.roll.onpointerdown({button:0,pointerId:5});assert.equal(el.roll['aria-pressed'],'true');frame(120);assert.equal(uniform.signal,1);
   el.roll.onpointerup();frame(160);assert.equal(uniform.signal,1,'still running while it relocks');
   for(let t=200;t<=2400;t+=40)frame(t);assert.equal(uniform.signal,0,'stands down');
   el.ghost.oninput({target:{value:30}});frame(2440);assert.equal(uniform.signal,1);
   el.vhs.click();frame(2480);assert.equal(uniform.signal,1,'VHS brings tracking and snow');
   el.bypass.click();frame(2520);assert.equal(uniform.signal,0);
+  el.bypass.click();el.glitch.click();frame(2560);frame(2600);assert.equal(uniform.signal,1,'GLITCH: SYNC breaks the signal');
+  el.syncAmt.oninput({target:{value:0}});for(let t=2640;t<=4400;t+=40)frame(t);assert.equal(uniform.signal,0,'SYNC 0: GLITCH is steady');
   const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
   const bank=JSON.parse(m.serialize());assert.equal(bank.version,5);
   bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];

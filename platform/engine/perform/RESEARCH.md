@@ -28,7 +28,7 @@ Seven-knob SIMPLE row and PRO editor (GLAZE's EASY/ADVANCED), a composite circui
 
 ## Ranked gaps
 
-Status, Analog 09: gaps 2 and 3 are built as faults on a composite signal (README, "Signal"). Rolling-shutter capture, strobe and the rest are not started.
+Status, Analog 10: gaps 2 and 3 are built as faults on a composite signal (README, "Signal"), and the looks' drawn damage now comes from the signal too. Rolling-shutter capture, strobe and the rest are not started.
 
 1. **Camera filming the screen (GLAZE CAPTURE).** Rolling-shutter exposure bands that drift with shutter and refresh, plus moiré and rainbow. The most Glassface-specific layer; he films CRTs. Shader: a band term from `fract(y*angle + t*(refresh-shutter))` over the screen pass, moiré from the mask beating against a second grid. Cheap.
 2. **DAMAGE as momentary gestures.** Vertical roll of the real picture with the blanking bar and an overshoot on relock; tracking band; dropouts (white streak, line hold, chroma loss); ghost echoes; hum band. Sources: GLAZE, [ntsc-rs](https://mltframework.org/plugins/FilterOpenfx-wtf-vala^ntscrs/), [Sapphire TV Damage](https://borisfx.com/documentation/sapphire/ofx/tvdamage/) and [VHS Damage](https://borisfx.com/documentation/sapphire/ofx/vhsdamage/). Cheap. The audience reads these as a real deck failing.

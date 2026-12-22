@@ -28,14 +28,15 @@ PATCHES = {
     "SPIRAL": dict(feedback=96, zoom=-46, spin=65, tint=43, density=0),
 }
 
-# Signal faults (signal.js) are off by default. These looks bring their own amounts; GLITCH, KALEIDO and the
-# feedback looks stay steady. Starting values for the Director's review.
+# Signal faults (signal.js) are off by default. These looks bring their own amounts; SYNC (the presets above) adds
+# each look's own break (app.js). GREEN CRT and SIGNAL sit on a faster AFC, so interference tears them more.
+# Starting values for the Director's review.
 TIMEBASE = {
     "VHS": dict(timebase=45, wow=50, jitter=65, tracking=12, snow=6),
     "TAPE": dict(timebase=35, wow=65, jitter=40, tracking=6),
     "RECEIVER": dict(timebase=30, ghost=25, snow=10),
-    "FOLD": dict(timebase=25, hum=25),
-    "GREEN": dict(timebase=20, snow=8),
+    "FOLD": dict(timebase=25, hum=25, snow=6, afc=60),
+    "GREEN": dict(timebase=20, snow=20, afc=70),
     "ACID": dict(timebase=20),
     "CIRCUIT": dict(timebase=15),
     "MONITOR": dict(timebase=10, jitter=25),

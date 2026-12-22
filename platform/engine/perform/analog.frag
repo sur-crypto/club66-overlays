@@ -126,10 +126,10 @@ void main() {
     vec2 p=geometry(raw);
     if(look==0||look==12) p=warp(p);
     float y=1.-p.y;
-    float wave=sin(16.7*y+clock*1.25+syncAmt*3.*sin(32.*y-clock));
+    // SYNC no longer draws anything here: it sets how hard the look's signal is broken (signal.js, app.js).
+    float wave=sin(16.7*y+clock*1.25);
     float ripple=sin(104.*y-2.3*clock+wave*2.);
-    float d=(y-(.5+.38*sin(.9*clock)))/.043;
-    p.x+=bend*(.061*wave+.022*ripple)+.058*syncAmt*exp(-d*d);
+    p.x+=bend*(.061*wave+.022*ripple);
     vec3 c=signalAt(p);
     float l=dot(c,Y);
     if(look==0) {
@@ -139,7 +139,7 @@ void main() {
         c*=mix(vec3(1.),mask(gl_FragCoord.xy),density);
         if (min(p.x,p.y)<0.||max(p.x,p.y)>1.) c=vec3(0.);
     } else if(look==1) {
-        vec2 q=p-vec2(.004+.012*syncAmt,0.);
+        vec2 q=p-vec2(.004,0.);
         vec2 dx=vec2(.005,0.);
         vec3 soft=(signalAt(q-2.*dx)+2.*signalAt(q-dx)+3.*signalAt(q)+2.*signalAt(q+dx)+signalAt(q+2.*dx))/9.;
         float grey=dot(soft,Y);
@@ -149,23 +149,16 @@ void main() {
     } else if(look>=8) {
         c=mix(vec3(l),c,2.*chroma);
     } else if(look==6 || look==7) {
-        float line=floor(y*310.);
-        float field=floor(clock*16.);
-        float jitter=grain(vec2(line,mod(field,128.)))-.5;
-        float band=1.-smoothstep(.0,.066,abs(fract(y-.21*clock+.3)-.5));
-        float snow=grain(floor(gl_FragCoord.xy*vec2(.53,1.))+mod(field,128.));
-        float torn=syncAmt*(band+.19*step(.963,jitter+.5));
+        // Tears, snow and the interference band come from the signal now; the pad's bend still swings lines.
         float swing=sin(y*178.+4.*wave+clock*3.);
-        float slip=(.004+.042*torn)*jitter+.068*torn;
-        vec2 q=vec2(fract(p.x+slip+bend*.043*swing),p.y);
+        vec2 q=vec2(fract(p.x+bend*.043*swing),p.y);
         vec2 dx=vec2(.005,0.);
         float mid=dot(signalAt(q),Y);
         float left=dot(signalAt(q-dx),Y),right=dot(signalAt(q+dx),Y);
         float edge=abs(left-right);
         if(look==6){
             float halo=dot(signalAt(q-4.*dx)+signalAt(q+4.*dx),Y)*.5;
-            float beam=.78*mid+.33*edge+.18*halo+.23*band;
-            beam+=noiseAmt*(snow-.46)*(.72+1.7*band)+.08*jitter;
+            float beam=.78*mid+.33*edge+.18*halo;
             c=vec3(.07,1.13,.19)*beam+vec3(.76,.2,.46)*smoothstep(.73,1.12,beam);
             c+=chroma*vec3(.02,.29,.04)*max(0.,left-mid);
         }else{
@@ -174,9 +167,8 @@ void main() {
             float foot=smoothstep(.49,.92,y);
             float carrier=mix(raw.x,q.x,.24+.74*foot)*128.+1.3*sin(9.*q.x+clock)+clock*2.;
             carrier+=9.*(.55*mid+.23*left+.22*right)+.49*wave;
-            carrier+=syncAmt*(.38*jitter+foot*3.7*sin(145.*y+wave*2.+clock*4.));
             float stripe=sin(carrier);
-            float key=.8*mid+.24*edge+.256*foot+.14*stripe+.075*wave+.06*jitter;
+            float key=.8*mid+.24*edge+.256*foot+.14*stripe+.075*wave;
             float lime=smoothstep(.35,.50,key);
             float pink=smoothstep(-.7,.68,stripe);
             vec3 dark=mix(vec3(.035,.035,.89),vec3(1.,.008,.48),pink);
@@ -185,28 +177,15 @@ void main() {
             vec3 ink=mix(dark,hot,lime);
             ink=mix(ink,vec3(.025,.022,.055),foot*(1.-lime)*.91);
             ink+=vec3(.23,.17,.41)*smoothstep(.87,1.2,mid+.36*edge);
-            c=mix(signalAt(q),ink,chroma)+noiseAmt*(.36+band)*(snow-.5);
+            c=mix(signalAt(q),ink,chroma);
         }
     } else if(look==3) {
-        // Head switching near the lower edge, moving tape crease and color delay.
-        float crease=1.-smoothstep(0.,.038,abs(y-fract(.78+.13*clock)));
-        float bottom=smoothstep(.91,.99,y);
-        float jitter=grain(vec2(floor(y*240.),floor(clock*18.)))-.5;
-        vec2 q=p+vec2(syncAmt*(crease*(.024+.045*jitter)+bottom*.11*jitter),0.);
-        q.y=floor(q.y*240.)/240.;
-        vec3 yy=signalAt(q);
-        vec3 cc=.5*signalAt(q-vec2(.009,0.))+.3*signalAt(q-vec2(.016,0.))+.2*signalAt(q-vec2(.028,0.));
-        c=vec3(dot(yy,Y))+2.*chroma*(cc-dot(cc,Y));
-        c+=noiseAmt*(bottom+crease)*(grain(gl_FragCoord.xy+floor(clock*18.))-.5);
+        // Head switching, the tape crease and colour delay come from the tape in the signal chain.
+        c=vec3(l)+2.*chroma*(c-l);
     } else if(look==4) {
-        // Held horizontal slices with independently displaced red and blue.
-        float tick=floor(clock*7.);
-        float seed=grain(vec2(floor(y*23.),tick));
-        float cut=smoothstep(.58,.98,seed)*syncAmt;
-        float shift=(grain(vec2(tick,seed))-.5)*cut*.48;
-        vec2 q=vec2(fract(p.x+shift),p.y);
-        vec2 dx=vec2(chroma*(.006+cut*.052),0.);
-        c=vec3(signalAt(q+dx).r,signalAt(q).g,signalAt(q-dx).b);
+        // The slices come from the frame synchroniser in the signal chain. Here only the tube's misconvergence.
+        vec2 dx=vec2(chroma*.006,0.);
+        c=vec3(signalAt(p+dx).r,c.g,signalAt(p-dx).b);
     } else if(look==5) {
         vec2 dx=vec2(.003*chroma,0.);
         c=vec3(signalAt(p+dx).r,c.g,signalAt(p-dx).b);

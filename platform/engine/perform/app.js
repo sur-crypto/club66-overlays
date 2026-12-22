@@ -12,6 +12,11 @@ let fxTime=0;
 let auto=false, beats=0, hit=false;
 // Momentary signal faults (signal.js): ROLL removes vertical sync, TEAR horizontal sync, TRACK detunes the tape.
 const fault={roll:false,tear:false,track:false};
+// SYNC breaks the signal in the look's own way: tape looks crease and switch heads badly, GLITCH's frame
+// synchroniser slips, everything else picks up impulse interference. BENT TV's circuit takes SYNC itself.
+const syncFault={VHS:'crease',TAPE:'crease',GLITCH:'framesync',RECEIVER:null};
+const routed=v=>{const to=Object.hasOwn(syncFault,v.name)?syncFault[v.name]:'interference',r={crease:0,framesync:0,interference:0};
+  if(to)r[to]=v.syncAmt;return {...v,...r}};
 let retune=0, signalUntil=-1;
 // The instrument opens on the clean picture (MIX 0, no look lit) until a look, scene or MIX is chosen.
 let fresh=true;
@@ -214,12 +219,13 @@ function initGL(){
     // 1.5 s after any fault so the relock is seen; with no fault set it stands down and looks see the clean source.
     const rf=clamp((clock-lossAt-.3)/.14,0,1),momentary=fault.roll||fault.tear||fault.track||rf<1||retune>0;
     if(momentary)signalUntil=clock+1.5;
-    const live=!clean&&(momentary||clock<signalUntil||['timebase','snow','weakSync','ghost','hum','tracking'].some(k=>v[k]>0));
+    const sv=routed(v);
+    const live=!clean&&(momentary||clock<signalUntil||['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference'].some(k=>sv[k]>0));
     let screen=null;
     if(live){
       if(!chain.busy){
         rasterPixels.drawImage(base,0,0,752,240);
-        chain.submit(rasterPixels.getImageData(0,0,752,240).data,v,fxTime,{...fault,rf,gap:retune});retune=0;
+        chain.submit(rasterPixels.getImageData(0,0,752,240).data,sv,fxTime,{...fault,rf,gap:retune});retune=0;
       }
       const field=chain.take();screen=field.screen;
       if(field.fresh){
@@ -283,7 +289,7 @@ function swap(next,url,name){
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
 $('play').onclick=()=>setRun(!run);
-$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 09')};
+$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 10')};
 $('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';

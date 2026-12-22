@@ -1,8 +1,9 @@
 // CLUB66 composite signal chain. See README.md, "Signal".
 // Each frame is encoded as one field of composite video: horizontal sync, colour burst, a vertical interval of
 // equalising and broad pulses, and active video with colour on a subcarrier sampled at four times its frequency.
-// Faults act on that signal: a tape deck's timing error, head switching, mistracking and dropout compensation,
-// then a link with sync crush, ghosts, loss of carrier, snow and hum. A modeled television then has to lock to
+// Faults act on that signal: a studio frame synchroniser that glitches, a tape deck's timing error, head
+// switching, a creased tape, mistracking and dropout compensation, then a link with sync crush, ghosts, impulse
+// interference, loss of carrier, snow and hum. A modeled television then has to lock to
 // whatever arrives: AGC, a sync separator, a horizontal flywheel (AFC), a vertical oscillator with a hold
 // control, a burst-locked colour reference with automatic colour control and a colour killer, a notch Y/C
 // separator and a demodulator. Rolls, tears, snow, ghosts and colour loss are the receiver's response to the
@@ -17,6 +18,8 @@ function signalChain(){
   const {floor,exp,sin,cos,atan2,hypot,min,max,round,PI}=Math;
   const buf=new Float32Array(4*FIELD), tmp=new Float32Array(FIELD+3*PAD), taus=new Float32Array(LINES);
   const Y=new Float32Array(ACTIVE*ROWS), U=new Float32Array(ACTIVE*ROWS), V=new Float32Array(ACTIVE*ROWS);
+  const sY=new Float32Array(ACTIVE*ROWS), sU=new Float32Array(ACTIVE*ROWS), sV=new Float32Array(ACTIVE*ROWS);
+  let stored=false, gn=0;
   const yl=new Float32Array(W+16), ul=new Float32Array(W+16), vl=new Float32Array(W+16);
   const screen=new Uint8ClampedArray(W*ROWS*4);
   const gauss=new Float32Array(65536);
@@ -46,6 +49,32 @@ function signalChain(){
       }
     }
   }
+  // A digital frame synchroniser in the studio path, glitching. It writes each line of the picture into memory and
+  // reads it out against its own clean reference, so the set stays locked whatever happens inside. Seven times a
+  // second, some of its 23 bands of lines go wrong: the write address slips (the band wraps sideways, as circular
+  // line memory does), luminance and colour are stored separately and slip by different amounts (colour comes off
+  // the picture), or the write is inhibited and the band holds what it had.
+  function framestore(amount,t){
+    if(amount<=0){stored=false;return}
+    if(!stored){sY.set(Y);sU.set(U);sV.set(V);stored=true}
+    const tick=floor(t*7),BANDS=23;
+    for(let b=0;b<BANDS;b++){
+      const r0=floor(b*ROWS/BANDS),r1=floor((b+1)*ROWS/BANDS),seed=hash(b,tick);
+      const s=Math.max(0,Math.min(1,(seed-.58)/.4)),cut=amount*s*s*(3-2*s);
+      if(cut<=0){sY.set(Y.subarray(r0*ACTIVE,r1*ACTIVE),r0*ACTIVE);sU.set(U.subarray(r0*ACTIVE,r1*ACTIVE),r0*ACTIVE);
+        sV.set(V.subarray(r0*ACTIVE,r1*ACTIVE),r0*ACTIVE);continue}
+      if(hash(b+.5,tick)<.45*cut)continue;                       // write inhibited: the band holds
+      const shY=round((hash(tick,seed)-.5)*cut*.48*ACTIVE),shC=shY+round((hash(seed,tick+.3)-.5)*cut*.11*ACTIVE);
+      for(let r=r0;r<r1;r++){
+        const o=r*ACTIVE;
+        for(let x=0;x<ACTIVE;x++){
+          const xy=((x-shY)%ACTIVE+ACTIVE)%ACTIVE,xc=((x-shC)%ACTIVE+ACTIVE)%ACTIVE;
+          sY[o+x]=Y[o+xy];sU[o+x]=U[o+xc];sV[o+x]=V[o+xc];
+        }
+      }
+    }
+    Y.set(sY);U.set(sU);V.set(sV);
+  }
   // One field of composite video at buf[s0...]. roll removes vertical sync, tear removes horizontal sync.
   function encode(s0,roll,tear){
     buf.fill(0,s0,s0+FIELD);
@@ -65,10 +94,25 @@ function signalChain(){
     }
   }
   // The deck's timing error, line by line: wow and flutter, uneven slips, a hair of jitter, and the step where the
-  // heads switch six lines before vertical sync. The whole line moves, sync and burst included.
+  // heads switch six lines before vertical sync. The whole line moves, sync and burst included. A crease in the
+  // tape lifts it off the heads as it passes: the lines it crosses jump sideways, and the crease runs down the
+  // picture field by field. With a crease the head switch also sits early, up in the picture, and steps harder,
+  // so the bottom lines skew while the set's flywheel catches up.
   function timebase(s0,p,t){
-    const tb=p.timebase/100,wow=p.wow/100,jit=p.jitter/100;
-    if(!tb){taus.fill(0);return false}
+    const tb=p.timebase/100,wow=p.wow/100,jit=p.jitter/100,crease=(p.crease||0)/100;
+    taus.fill(0);
+    if(!tb&&!crease)return false;
+    const switchLine=LINES-6-round(22*crease),swing=(hash(floor(t*60),13)<.5?-1:1);
+    const jump=crease*(10+24*hash(floor(t*60),21))*swing;
+    if(crease){
+      const centre=FIRST+ROWS*(((.78+.13*t)%1+1)%1),half=3+6*crease,tick=floor(t*18);
+      for(let l=0;l<LINES;l++){
+        const d=(l-centre)/half;
+        if(Math.abs(d)<3)taus[l]+=crease*exp(-d*d)*(18+34*(hash(l,tick)-.5));
+        if(l>=switchLine)taus[l]+=jump+crease*5*(hash(l,tick+.7)-.5);
+      }
+    }
+    if(tb){
     const moment=t*11+.8*wander(t*1.7+31),slot=floor(moment),size=2+floor(9*hash(slot,3)),ease=(1-(moment-slot))**2;
     const step=(4+7*hash(floor(t*60),9))*(hash(floor(t*60),13)<.5?-1:1);
     for(let l=0;l<LINES;l++){
@@ -78,7 +122,8 @@ function signalChain(){
       const band=floor((l+20*hash(slot,7))/size);
       const slip=hash(band,slot)>.86?(hash(band,slot+.5)-.5)*ease:0;
       const hair=hash(l,floor(t*60))-.5;
-      taus[l]=tb*(wow*(14*drift+22*sway+6*flutter)+jit*(48*slip+2.4*hair+(l>=LINES-6?step:0)));
+      taus[l]+=tb*(wow*(14*drift+22*sway+6*flutter)+jit*(48*slip+2.4*hair+(l>=switchLine?step:0)));
+    }
     }
     tmp.set(buf.subarray(s0-PAD,s0+FIELD),0);tmp.fill(0,FIELD+PAD);
     for(let l=0;l<LINES;l++){
@@ -86,39 +131,67 @@ function signalChain(){
       for(let x=0;x<LINE;x++){const j=j0+l*LINE+x;buf[ls+x]=tmp[j]+f*(tmp[j+1]-tmp[j])}
     }
     // Switching transient on the line where the heads change over.
-    const hs=s0+(LINES-6)*LINE;
-    for(let x=0;x<40;x++)buf[hs+x]+=jit*tb*.5*gauss[(seed+x*31)&65535];
+    const hs=s0+switchLine*LINE;
+    for(let x=0;x<40+200*crease;x++)buf[hs+x]+=(jit*tb*.5+.8*crease)*gauss[(seed+x*31)&65535];
     return true;
+  }
+  // The crease also starves the heads of RF on the lines it crosses, and the switch line is noisy.
+  function creaseLoss(s0,p,t){
+    const crease=(p.crease||0)/100;
+    if(!crease)return;
+    const centre=FIRST+ROWS*(((.78+.13*t)%1+1)%1),half=3+6*crease,switchLine=LINES-6-round(22*crease);
+    for(let l=0;l<LINES;l++){
+      const d=(l-centre)/half,env=1-crease*(.92*exp(-d*d)+(l>=switchLine&&l<switchLine+3?.5:0));
+      if(env<.985)rfLine(s0,l,env);
+    }
   }
   // Mistracking: the playback RF falls in a band. The FM demodulator clicks (white and black streaks with a tail),
   // and where RF is lost the dropout compensator repeats the line above.
   function tracking(s0,amount,t){
     if(amount<=0)return;
     const centre=LINES*(.74+.12*wander(t*.3)),half=4+26*amount;
-    let n=floor(rand()*65536);
     for(let l=0;l<LINES;l++){
       const d=(l-centre)/half,env=1-amount*(.18+.82*exp(-d*d));
-      if(env>.985)continue;
-      const ls=s0+l*LINE,sigma=min(.6,.22*(1/max(env,.15)-1));
-      for(let x=0;x<LINE;x++)buf[ls+x]+=sigma*gauss[(n+=7)&65535];
-      for(let c=floor(rand()*14*(1-env)**1.5);c>0;c--){
-        const at=ls+floor(rand()*LINE),amp=(rand()<.72?1:-1)*(.55+.6*rand()),tail=6+44*rand();
-        for(let k=0;k<tail*3&&at+k<s0+FIELD;k++)buf[at+k]+=amp*exp(-k/tail);
-      }
-      if(env<.62)for(let c=floor(rand()*5*(.62-env)/.62*3);c>0;c--){
-        const at=ls+floor(rand()*LINE),span=30+floor(rand()*280);
-        for(let k=0;k<span&&at+k<s0+FIELD;k++)buf[at+k]=buf[at+k-LINE];
+      if(env<.985)rfLine(s0,l,env);
+    }
+  }
+  // One line played back with only env of its RF: FM noise, clicks, and the dropout compensator.
+  function rfLine(s0,l,env){
+    const ls=s0+l*LINE,sigma=min(.6,.22*(1/max(env,.15)-1));
+    for(let x=0;x<LINE;x++)buf[ls+x]+=sigma*gauss[(gn+=7)&65535];
+    for(let c=floor(rand()*14*(1-env)**1.5);c>0;c--){
+      const at=ls+floor(rand()*LINE),amp=(rand()<.72?1:-1)*(.55+.6*rand()),tail=6+44*rand();
+      for(let k=0;k<tail*3&&at+k<s0+FIELD;k++)buf[at+k]+=amp*exp(-k/tail);
+    }
+    if(env<.62)for(let c=floor(rand()*5*(.62-env)/.62*3);c>0;c--){
+      const at=ls+floor(rand()*LINE),span=30+floor(rand()*280);
+      for(let k=0;k<span&&at+k<s0+FIELD;k++)buf[at+k]=buf[at+k-LINE];
+    }
+  }
+  // Impulse interference from an appliance on the mains: bursts that drift up through the picture, and strays
+  // between them. Picked up at the aerial, so the tuner sees extra carrier: negative modulation turns each impulse
+  // toward black and sync, with a ringing tail. Impulses that land just ahead of a sync pulse look like sync to the
+  // separator, and the flywheel pulls the line early: the picture tears where the burst is.
+  function interference(s0,end,amount,t){
+    if(amount<=0)return;
+    const centre=LINES*(1-(((t*.21+.3)%1)+1)%1),half=16;
+    for(let ls=s0,l=0;ls<end;ls+=LINE,l++){
+      let d=l-centre;d-=LINES*round(d/LINES);d/=half;
+      for(let c=floor(rand()+amount*(.06+6*exp(-d*d)));c>0;c--){
+        const at=ls+floor(rand()*LINE),a=amount*(.5+.9*rand()),tau=6+22*rand();
+        for(let k=0;k<3*tau&&at+k<end;k++)buf[at+k]=max(TIP-.08,buf[at+k]-a*exp(-k/tau)*cos(.08*k));
       }
     }
   }
   // The link: sync crushed by an overdriven amplifier, multipath ghosts, carrier level and receiver noise, hum.
-  function link(s0,end,p,rf){
+  function link(s0,end,p,rf,t){
     const crush=p.weakSync/100,ghost=p.ghost/100,snow=p.snow/100,humAmp=.2*p.hum/100;
     if(crush>0){const floorLevel=TIP+.37*crush;for(let i=s0;i<end;i++)if(buf[i]<floorLevel)buf[i]=floorLevel}
     if(ghost>0){
       const d1=18+round(30*ghost),d2=2*d1+11,a1=.5*ghost,a2=-.22*ghost;
       for(let i=end-1;i>=s0;i--)buf[i]+=a1*buf[i-d1]+a2*buf[i-d2];
     }
+    interference(s0,end,(p.interference||0)/100,t);
     // The tuner. Negative modulation: sync tip is full carrier, white about an eighth. Its AGC holds the carrier
     // level, so as the carrier fades the gain rises and so does the noise; with no carrier the detector puts out
     // its own noise envelope, which reads as bright snow, and the odd noise peak looks like sync.
@@ -140,15 +213,16 @@ function signalChain(){
     hum=(hum+2*PI*1.001*(end-s0)/FIELD)%(2*PI);
   }
   function append(p,t,g){
-    const s0=len,tape=p.timebase>0||p.tracking>0||g.track;
+    const s0=len;
     if(g.gap>0){                                             // a tuner between stations: no signal at all
-      const n=min(floor(g.gap),FIELD);buf.fill(0,len,len+n);link(len,len+n,p,0);len+=n;
+      const n=min(floor(g.gap),FIELD);buf.fill(0,len,len+n);link(len,len+n,p,0,t);len+=n;
     }
     const f0=len;
     encode(f0,g.roll,g.tear);
     timebase(f0,p,t);
     tracking(f0,g.track?1:p.tracking/100,t);
-    link(f0,f0+FIELD,p,g.rf);
+    creaseLoss(f0,p,t);
+    link(f0,f0+FIELD,p,g.rf,t);
     len=f0+FIELD;
     return s0;
   }
@@ -229,8 +303,9 @@ function signalChain(){
     width:W,height:ROWS,
     // rgba: the source at 752 x 240. p: controls. t: effect time in seconds. g: roll, tear, track, rf (0..1), gap.
     process(rgba,p,t,g){
-      const tape=p.timebase>0||p.tracking>0||g.track;
+      const tape=p.timebase>0||p.tracking>0||p.crease>0||g.track;
       raster(rgba,tape);
+      framestore((p.framesync||0)/100,t);
       if(fresh){
         // Start locked: two fields in, the receiver positioned at the first line of the second.
         len=PAD+200;buf.fill(0,0,len);phase=0;
@@ -248,7 +323,8 @@ function signalChain(){
 }
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
-const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'];
+const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
+  'crease','framesync','interference'];
 function signalThread(){
   let worker=null,chain=null,last=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};
