@@ -1,4 +1,4 @@
-# CLUB66 Analog 13
+# CLUB66 Analog 14
 
 A local visual instrument for [the Analog work order](../../docs/work-orders/wo-analog.md). This prototype has no links to programme control, stream credentials, station audio, artist data, station schedules or broadcast destinations. SIMPLE and PRO are two views of a single private preview. PRO is a look editor in this build. Actual Master Control remains unchanged.
 
