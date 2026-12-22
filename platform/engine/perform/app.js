@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const model=controller(assets.presets,assets.patches), canvas=$('screen');
 const note=s=>{$('note').textContent=s};
-const labels={timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+const labels={snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
@@ -10,6 +10,9 @@ const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM','CIRC
 const display={RECEIVER:'BENT TV',FOLD:'SIGNAL',GREEN:'GREEN CRT',MONITOR:'CRT',PRISM:'KALEIDO'};
 let fxTime=0;
 let auto=false, beats=0, hit=false;
+// Momentary signal faults (signal.js): ROLL removes vertical sync, TEAR horizontal sync, TRACK detunes the tape.
+const fault={roll:false,tear:false,track:false};
+let retune=0, signalUntil=-1;
 // The instrument opens on the clean picture (MIX 0, no look lit) until a look, scene or MIX is chosen.
 let fresh=true;
 function rotate(enabled){
@@ -42,6 +45,15 @@ hold.onpointerdown=e=>{
 };
 hold.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!model.bypass)punch(true)}};
 hold.onkeyup=hold.onblur=hold.onpointercancel=hold.onpointerup=hold.onlostpointercapture=()=>punch(false);
+for(const id of Object.keys(fault)){
+  const button=$(id),set=on=>{
+    if(on&&(model.bypass||!model.current().wet))return note('Choose a look first: the signal faults act on the effect path.');
+    fault[id]=on;pressed(id,on);dirty=true;
+  };
+  button.onpointerdown=e=>{if(e.button!==0)return;button.setPointerCapture(e.pointerId);set(true)};
+  button.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();set(true)}};
+  button.onkeyup=button.onblur=button.onpointercancel=button.onpointerup=button.onlostpointercapture=()=>set(false);
+}
 const base=document.createElement('canvas'),ctx=base.getContext('2d',{alpha:false});
 const card=new Image(),back=new Image(),front=new Image();
 // Opening state: every effect amount at zero (FREQ and SPEED are rates and keep their values).
@@ -49,7 +61,10 @@ function blank(){model.select('RECEIVER');for(const k of ['amount','drive','feed
 media=card;blank();
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
 function clearTrail(){historyValid=false;dirty=true}
-function cancelGesture(){pointer=null;model.release();if(hit)punch(false)}
+function cancelGesture(){
+  pointer=null;model.release();if(hit)punch(false);
+  for(const id in fault)if(fault[id]){fault[id]=false;pressed(id,false)}
+}
 function refresh(){
   const v=model.current(),[x,y]=model.xy;
   $('tube').hidden=v.name!=='RECEIVER';
@@ -74,7 +89,8 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k))]){
   box.className='mix';
   box.innerHTML='<label for="'+k+'">'+(labels[k]||k).toUpperCase()+'<output id="'+k+'Out"></output></label>'+
     '<input id="'+k+'" type="range" min="'+min+'" max="'+max+'">';
-  $(macroKeys.includes(k)?'macros':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':ranges[k]?'expert':'mixers').append(box);
+  $(macroKeys.includes(k)?'macros':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':
+    Object.hasOwn(signalRanges,k)||Object.hasOwn(timebaseRanges,k)?'signalParams':ranges[k]?'expert':'mixers').append(box);
   $(k).oninput=ev=>{
     if(k!=='wet'&&k!=='speed')rotate(false);
     if(k==='feedback'&&+ev.target.value===0)clearTrail();
@@ -153,9 +169,9 @@ function initGL(){
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);
   const uniforms={};
-  for(const k of [...controls,'size','look','frameStep','dropout','clock','shape','tex','history','decoded'])uniforms[k]=g.getUniformLocation(p,k);
+  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history','decoded','composite','signal'])uniforms[k]=g.getUniformLocation(p,k);
   const u=uniforms;
-  for(let i=0;i<3;i++){
+  for(let i=0;i<4;i++){
     g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,g.createTexture());
     for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
     for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
@@ -166,6 +182,13 @@ function initGL(){
   g.uniform1i(u.decoded,2);
   g.activeTexture(g.TEXTURE0+2);
   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,512,288,0,g.RGBA,g.UNSIGNED_BYTE,null);
+  // The composite signal chain: the source at 752 x 240 in, the decoded television picture out on texture 3.
+  const chain=signalThread(),raster=document.createElement('canvas'),tube=document.createElement('canvas');
+  raster.width=752;raster.height=240;tube.width=chain.width;tube.height=chain.height;
+  const rasterPixels=raster.getContext('2d',{alpha:false,willReadFrequently:true}),tubePixels=tube.getContext('2d',{alpha:false});
+  g.uniform1i(u.composite,3);
+  g.activeTexture(g.TEXTURE0+3);
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,chain.width,chain.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
   g.uniform1i(u.tex,0);g.uniform1i(u.history,1);
   g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);
   function resize(){
@@ -187,14 +210,34 @@ function initGL(){
     const valid=historyValid&&!clean&&dt>0&&dt<=.125;
     const step=clamp(dt*30,.5,3.75);
     fxTime+=dt*v.speed/50;
+    // SIGNAL LOSS and CH +: the carrier is gone for 0.3 s and returns over 0.14 s. The receiver keeps running for
+    // 1.5 s after any fault so the relock is seen; with no fault set it stands down and looks see the clean source.
+    const rf=clamp((clock-lossAt-.3)/.14,0,1),momentary=fault.roll||fault.tear||fault.track||rf<1||retune>0;
+    if(momentary)signalUntil=clock+1.5;
+    const live=!clean&&(momentary||clock<signalUntil||['timebase','snow','weakSync','ghost','hum','tracking'].some(k=>v[k]>0));
+    let screen=null;
+    if(live){
+      if(!chain.busy){
+        rasterPixels.drawImage(base,0,0,752,240);
+        chain.submit(rasterPixels.getImageData(0,0,752,240).data,v,fxTime,{...fault,rf,gap:retune});retune=0;
+      }
+      const field=chain.take();screen=field.screen;
+      if(field.fresh){
+        g.activeTexture(g.TEXTURE0+3);
+        g.texSubImage2D(g.TEXTURE_2D,0,0,0,chain.width,chain.height,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(screen.buffer));
+        tubePixels.putImageData(new ImageData(screen,chain.width,chain.height),0,0);
+      }
+    }else chain.reset();
+    // Until the first field of a run is back, looks see the source.
+    g.uniform1f(u.signal,screen?1:0);
     if(v.name==='RECEIVER'&&!clean){
-      pixels.drawImage(base,0,0,512,288);
+      if(screen)pixels.drawImage(tube,0,0,512,288);
+      else pixels.drawImage(base,0,0,512,288);
       const data=scan(pixels.getImageData(0,0,512,288).data,v,fxTime);
       g.activeTexture(g.TEXTURE0+2);
       g.texSubImage2D(g.TEXTURE_2D,0,0,0,512,288,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(data.buffer));
     }
     g.uniform1f(u.clock,fxTime);
-    g.uniform1f(u.dropout,clean?0:Math.max(0,1-(clock-lossAt)/.44));
     g.uniform1f(u.frameStep,step);
     for(const k of controls)if(k!=='speed')g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
     g.uniform1f(u.wet,clean?0:v.wet/100);
@@ -240,7 +283,7 @@ function swap(next,url,name){
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
 $('play').onclick=()=>setRun(!run);
-$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 08')};
+$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 09')};
 $('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
@@ -275,7 +318,8 @@ function openMedia(file,embedded,tune=false){
         if(old?.tagName==='VIDEO')old.pause();
         if(mediaURL)URL.revokeObjectURL(mediaURL);
         media=item;mediaURL='';normal();
-        if(!model.bypass&&model.current().wet)lossAt=clock;
+        // A new station: dead air for a moment, then a signal at its own timing that the set has to find.
+        if(!model.bypass&&model.current().wet){lossAt=clock;retune=1+Math.floor(Math.random()*signalField)}
         $('filename').textContent=file.name;note('Channel changed. Audio continues.');
       }).catch(()=>{if(token===generation)note('Channel unavailable. Current video kept.')});
       return;

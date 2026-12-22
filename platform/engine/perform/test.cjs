@@ -11,7 +11,7 @@ function mock(navigator){
   const elements={},events={},uniform={},raf=[],videos=[];
   const gl=new Proxy({
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],
-    activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:()=>({data:new Uint8Array(512*288*4)}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
+    activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:(x,y,w=512,h=288)=>({data:new Uint8Array(w*h*4)}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
     uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,
     drawArrays(){gl.count=(gl.count||0)+1},count:0
   },{get:(o,k)=>k in o?o[k]:()=>{}});
@@ -43,7 +43,7 @@ function mock(navigator){
     createMediaElementSource(){return {connect(){},disconnect(){}}}
     createMediaStreamDestination(){return {stream:{getAudioTracks:()=>tracks}}}
   }
-  const ctx={Blob,MediaRecorder:Recorder,Audio:class {play(){return Promise.resolve()} pause(){} load(){} removeAttribute(){}},
+  const ctx={Blob,MediaRecorder:Recorder,ImageData:class {constructor(data,width,height){Object.assign(this,{data,width,height})}},Audio:class {play(){return Promise.resolve()} pause(){} load(){} removeAttribute(){}},
     setTimeout:()=>0,clearTimeout:()=>{},document:{getElementById:id=>elements[id],createElement:tag=>{const obj=element(tag);if(tag==='video')videos.push(obj);return obj},addEventListener:(k,v)=>events[k]=v},
     requestAnimationFrame:f=>raf.push(f),Image:function(){return element('img')},
     window:{navigator,AudioContext,MediaRecorder:Recorder,addEventListener:(k,v)=>events[k]=v},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}}};
@@ -117,6 +117,72 @@ test('opens on the clean picture: MIX 0, no look lit; a look, MIX or AUTO FX bri
   for(let t=1;t<=60;t++)frame(t*40);
   assert.notEqual(state().name,'RECEIVER');assert(uniform.wet>.9,'the first rotated look comes in at its own MIX');
 });
+// The signal chain on its own: faults go into the composite signal and the modeled television has to cope.
+const {signalChain}=require('./signal.js');
+function picture(draw){const img=new Uint8ClampedArray(752*240*4);for(let y=0;y<240;y++)for(let x=0;x<752;x++)img.set([...draw(x,y),255],4*(y*752+x));return img}
+const bars=[[191,191,191],[191,191,0],[0,191,191],[0,191,0],[191,0,191],[191,0,0],[0,0,191]];
+const barsLine=picture((x,y)=>y===120?[255,255,255]:bars[Math.floor(x*7/752)]);
+const quiet={timebase:0,wow:50,jitter:50,snow:0,weakSync:0,ghost:0,hum:0,tracking:0,afc:30,vhold:30,hhold:30};
+const steady={roll:false,tear:false,track:false,rf:1,gap:0};
+function tv(img=barsLine){
+  const chain=signalChain();let t=0,out;
+  const run=(n,p={},g={})=>{for(let i=0;i<n;i++){t+=1/30;out=chain.process(img,{...quiet,...p},t,{...steady,...g})}return chain.report};
+  const px=(x,y)=>[...out.subarray(4*(y*736+x),4*(y*736+x)+3)];
+  const brightRow=()=>{let best=-1,max=-1;for(let y=0;y<240;y++){let s=0;for(let x=100;x<600;x+=5)s+=px(x,y).reduce((a,b)=>a+b);if(s>max){max=s;best=y}}return best};
+  return {run,px,brightRow,report:()=>chain.report};
+}
+test('signal chain: a clean signal locks on every line and decodes colour within a few levels',()=>{
+  const {run,px,brightRow}=tv();const r=run(3);
+  assert.equal(r.syncLines,262);assert.equal(r.lockedLines,262);assert.equal(r.colour,true);
+  assert.equal(brightRow(),120,'line 21 of the signal is the top row of the picture');
+  let e=0,n=0;
+  for(let y=10;y<230;y+=7)for(let x=20;x<716;x+=9){if(y===120)continue;const c=bars[Math.floor((x+8)*7/752)],o=px(x,y);for(let i=0;i<3;i++){e+=Math.abs(o[i]-c[i]);n++}}
+  assert(e/n<6,'mean colour error '+(e/n).toFixed(1));
+});
+test('signal chain: without vertical sync the set free-runs and rolls; it relocks once sync falls in its window',()=>{
+  const {run,brightRow}=tv();run(3);
+  // Each field the picture moves up by the difference between the set's free-running scan and the 262-line field.
+  const steps=vhold=>{run(2,{vhold},{roll:true});const rows=[];for(let i=0;i<8;i++){run(1,{vhold},{roll:true});rows.push(brightRow())}
+    return rows.slice(1).map((r,i)=>rows[i]-r).filter(d=>d>0)};
+  const slow=steps(30),fast=steps(80);
+  assert(slow.length>3&&slow.every(d=>Math.abs(d-18)<=2),'V HOLD 30: '+slow);
+  assert(fast.length>3&&fast.every(d=>Math.abs(d-38)<=2),'V HOLD 80: '+fast);
+  let back=0;for(let i=0;i<60&&brightRow()!==120;i++){run(1);back++}
+  assert.equal(brightRow(),120);run(10);assert.equal(brightRow(),120,'stays locked');assert(back<45,'relocked in '+back+' frames');
+});
+test('signal chain: without horizontal sync the flywheel coasts, drifts to free run and tears; it relocks',()=>{
+  const edge=picture(x=>x<376?[0,0,0]:[220,220,220]);
+  const {run,px}=tv(edge);run(3);
+  const spread=()=>{const xs=[];for(let y=0;y<240;y+=8){let x=0;while(x<735&&px(x,y)[0]<110)x++;xs.push(x)}return Math.max(...xs)-Math.min(...xs)};
+  assert(spread()<4,'straight edge when locked');
+  const r=run(4,{},{tear:true});assert.equal(r.lockedLines,0);assert(r.syncLines<12,'only the vertical interval pulses');
+  assert(spread()>200,'torn: the edge wanders '+spread()+' samples');
+  assert.equal(run(8).lockedLines,262);assert(spread()<4);
+});
+test('signal chain: loss of carrier brings snow at full gain; colour returns fields after the picture',()=>{
+  const {run,px}=tv();run(3);
+  let r=run(6,{},{rf:0});assert(r.lockedLines<10,'no lock in snow');assert.equal(r.colour,false);
+  let sum=0;for(let y=0;y<240;y+=3)for(let x=0;x<736;x+=3){const o=px(x,y);sum+=o[0];assert(o[0]===o[1]&&o[1]===o[2],'colour killer: snow is grey')}
+  assert(sum/(80*246)>70,'snow is bright: '+(sum/(80*246)).toFixed(0));
+  const colour=[];for(let i=0;i<8;i++)colour.push(run(1).colour);
+  assert.equal(colour[0],false,'colour waits for steady burst');assert.equal(colour.at(-1),true);
+});
+test('signal chain: a multipath ghost lands at its delay and strength',()=>{
+  const bar=picture(x=>x>=300&&x<312?[255,255,255]:[0,0,0]);
+  const clean=tv(bar),ghost=tv(bar);clean.run(3);ghost.run(3,{ghost:50});
+  const d=18+Math.round(30*.5),row=100,luma=(t,x)=>t.px(x,row).reduce((a,b)=>a+b)/3;
+  const echo=298+d;   // the bar's centre, source 306 of 752, is sample 298 of the 736 the tube shows
+  assert(luma(ghost,echo)-luma(clean,echo)>30,'echo '+luma(ghost,echo).toFixed(0)+' vs '+luma(clean,echo).toFixed(0));
+  assert(luma(clean,echo+30)<12&&luma(ghost,echo+30)<12);
+});
+test('signal chain: the set follows slow tape wow; a slower AFC lets more of it through',()=>{
+  const edge=picture(x=>x<376?[0,0,0]:[220,220,220]);
+  const spread=afc=>{const {run,px}=tv(edge);run(2);const xs=[];
+    for(let f=0;f<10;f++){run(1,{timebase:100,wow:100,jitter:0,afc});for(let y=20;y<220;y+=10){let x=300;while(x<500&&px(x,y)[0]<110)x++;xs.push(x)}}
+    const m=xs.reduce((a,b)=>a+b)/xs.length;return Math.sqrt(xs.reduce((a,b)=>a+(b-m)**2,0)/xs.length)};
+  const fast=spread(100),slow=spread(0);
+  assert(slow>fast*1.5,'AFC 0 spread '+slow.toFixed(2)+' vs AFC 100 '+fast.toFixed(2));
+});
 // Real WebGL refuses to copy an alpha-less screen into an RGBA texture (GL_INVALID_OPERATION), which left the history
 // frame black in Chrome: no persistence, feedback or trails. The history texture must match the screen.
 test('history texture matches the alpha-less screen so frame copies work in real browsers',async()=>{
@@ -134,6 +200,22 @@ test('PLAY pressed while a clip is opening plays that clip; a clip chosen while 
   el.file.onchange({target:{files:[file]}});videos[1].onloadeddata();
   assert.equal(el.play.textContent,'PLAY');
 });
+test('the signal chain runs only when a fault is set or held, and stands down after the relock',async()=>{
+  const {el,frame,uniform}=mock();await settle();
+  frame(1);assert.equal(uniform.signal,0,'clean opening');
+  el.roll.onpointerdown({button:0,pointerId:5});frame(20);assert.equal(uniform.signal,0,'no faults on the clean picture');
+  el.glitch.click();el.play.click();frame(40);frame(80);assert.equal(uniform.signal,0,'GLITCH brings no faults');
+  el.roll.onpointerdown({button:0,pointerId:5});assert.equal(el.roll['aria-pressed'],'true');frame(120);assert.equal(uniform.signal,1);
+  el.roll.onpointerup();frame(160);assert.equal(uniform.signal,1,'still running while it relocks');
+  for(let t=200;t<=2400;t+=40)frame(t);assert.equal(uniform.signal,0,'stands down');
+  el.ghost.oninput({target:{value:30}});frame(2440);assert.equal(uniform.signal,1);
+  el.vhs.click();frame(2480);assert.equal(uniform.signal,1,'VHS brings tracking and snow');
+  el.bypass.click();frame(2520);assert.equal(uniform.signal,0);
+  const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,5);
+  bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];
+  m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().tracking,0);assert.equal(m.current().afc,30);
+});
 test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; HOLD FX; older looks keep none',async()=>{
   const {el,frame,uniform}=mock();await settle();
   assert.equal(controller(data.presets).current().timebase,0,'off without a look preset');
@@ -148,11 +230,11 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
   el.bypass.click();frame(t+=40);assert.equal(uniform.wet,0);
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('timebase',60);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,4);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,5);
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,60);
   bank.version=3;for(const k of ['timebase','wow','jitter'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,0);assert.equal(m.current().wow,50);
-  bank.slots.A.timebase=101;bank.version=4;assert.throws(()=>m.restore(JSON.stringify(bank)));
+  bank.slots.A.timebase=101;bank.version=5;assert.throws(()=>m.restore(JSON.stringify(bank)));
 });
 const {pulse,tempo,band,modulate}=require('./controls.js');
 test('tempo rejects long pauses, pulse follows tap phase, bounded modulation',()=>{
@@ -283,9 +365,9 @@ test('freeze persists through mode switch, bypass clears time and dropout',async
   const {el,frame,uniform,read}=mock();await settle();
   el.receiver.click();el.play.click();for(let i=1;i<20;i++)frame(i*40);
   el.freeze.click();el.edit.click();frame(820);assert.equal(read('cache.mode'),'freeze');
-  el.loss.click();frame(860);assert(uniform.dropout>.8);
+  el.loss.click();frame(860);assert.equal(uniform.signal,1,'SIGNAL LOSS runs the signal chain');
   el.bypass.click();frame(900);assert.equal(read('cache.length'),0);
-  assert.equal(read('cache.mode'),'forward');assert.equal(uniform.dropout,0);
+  assert.equal(read('cache.mode'),'forward');assert.equal(uniform.signal,0);
   assert.equal(uniform.wet,0);assert.equal(el.play.textContent,'PAUSE');
 });
 test('newest tuned channel wins and keeps audio playing',{skip:!data.clips.titleClip},async()=>{

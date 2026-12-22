@@ -169,7 +169,7 @@ if len(sys.argv)==3 and sys.argv[2] in ('--motion','--groove','--signal','--perf
                 gl.glUniform1f(at('curvature'),F(.14))
             elif perform:
                 step=trace[i]
-                gl.glUniform1f(at('dropout'),F(step['cut']))
+                # SIGNAL LOSS now runs in the browser's signal chain (signal.js), not in this shader, so a cut is a cut here.
                 pic=srcframes[step['frame']]
                 if step['mode']=='echo':
                     pic=np.maximum(srcframes[i],(pic*.65).astype(np.uint8))

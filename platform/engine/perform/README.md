@@ -1,4 +1,4 @@
-# CLUB66 Analog 08
+# CLUB66 Analog 09
 
 A local visual instrument for [the Analog work order](../../docs/work-orders/wo-analog.md). This prototype has no links to programme control, stream credentials, station audio, artist data, station schedules or broadcast destinations. SIMPLE and PRO are two views of a single private preview. PRO is a look editor in this build. Actual Master Control remains unchanged.
 
@@ -6,7 +6,7 @@ A local visual instrument for [the Analog work order](../../docs/work-orders/wo-
 
 From platform/engine/perform use Python 3.12 with NumPy, Pillow and DejaVuSans-Bold.ttf to bundle the existing dusk generator, presets, GLSL and UI into one HTML file.
 
-    python3 build.py /tmp/CLUB66_Analog_08.html
+    python3 build.py /tmp/CLUB66_Analog_09.html
     node --test test.cjs
 
 Open the resulting local file in a WebGL browser. It starts paused and clean on the CLUB66 type target; choose a look to bring effects in. The built-in scene, slider values and screen remain local. Use only footage you may process. The image may contain intense colors and moving high-contrast patterns.
@@ -17,11 +17,24 @@ Open the resulting local file in a WebGL browser. It starts paused and clean on 
 - STORE A and B save base values including geometry and grade. RECALL restores those values but leaves bypass and media alone. RESET loads the current look defaults. B toggles clean bypass. SAVE PNG exports the processed canvas without UI.
 - A/B settings persist if local storage works. Export the bank before closing on devices that restrict local file storage. Imported banks replace A/B after validation and confirmation. No account, remote services, third-party scripts or uploads. The local recording tool uses MediaRecorder when available. Motion proofs below use a separate local test.
 
-## Timebase
+## Signal
 
-TIMEBASE adds tape timebase error under every look: the instability a time base corrector removes on a real deck, so the picture is never quite still. WOW drifts and sways the whole picture, with a faint ripple travelling down it at an uneven pace. JITTER slips bands of two to ten lines sideways at irregular moments and lets them ease back, makes every line tremble by a hair, and tears the last lines at the head switch. TIMEBASE sits in SIMPLE; WOW and JITTER are in PRO.
+Faults act on a composite video signal, and a modeled television has to lock to it (signal.js). Each frame becomes one field: 262 lines of 910 samples at four times the colour subcarrier, with horizontal sync, colour burst, equalising and broad pulses in the vertical interval, and colour on a subcarrier that crawls from field to field. The television works from that signal alone. AGC sets its gain from the sync tip. A sync separator slices off sync. A flywheel (AFC) follows the horizontal pulses, and a vertical oscillator with a hold control catches the vertical pulse. A colour reference locks to the burst, with automatic colour control and a colour killer, and a notch filter and demodulator recover the picture. Rolls, tears, snow, ghosts, bounce and colour loss are the set's response to what arrives. Nothing is drawn over the picture. The timing is NTSC-like. This is a creative model, not a calibrated broadcast simulation.
 
-The instrument opens on the clean picture: MIX, AMOUNT, DRIVE, FEEDBACK and TIMEBASE at 0, and no look lit. Choosing a look, a scene, AUTO FX or raising MIX brings effects in; RESET before that keeps it clean. TIMEBASE is off by default. The SIMPLE looks bring their own amount (looks.py): VHS 45 (JITTER 65), TAPE 35 (WOW 65, JITTER 40), BENT TV 30, SIGNAL 25, GREEN CRT and ACID 20, CIRCUIT 15, CRT 10 (JITTER 25). GLITCH, KALEIDO, TUNNEL, LIQUID and SPIRAL stay steady. These are starting values for review. RESET returns to the look's amount. At 100 with WOW and JITTER at 50, the drift reaches about 6 px and slips up to 8 px at 768 wide. HOLD FX raises TIMEBASE to at least 70. Zero gives a stable picture. It follows SPEED and stops while paused. BYPASS and zero MIX stay exact. The shader displaces the source per line of a 288-line raster; the screen, history and feedback stay fixed. It's a creative model, with no claim to match a particular deck. Banks are now version 4, and looks saved earlier load with TIMEBASE at 0.
+- TIMEBASE, WOW and JITTER are the tape deck's timing error: drift and sway, slips of single lines and bands, and the head switch near the bottom. The flywheel follows slow drift, so less of it reaches the screen than is in the signal. A lower AFC lets more through.
+- TRACKING is mistracking: a band of FM noise and white clicks where the head leaves the track, with the deck's dropout compensator repeating the line above. Noise that reaches the vertical integrator makes the picture bounce.
+- SNOW is noise at the tuner, through a negative-modulation detector. With no carrier the screen fills with grey snow at full gain.
+- WEAK SYNC crushes the sync pulses, as an overdriven amplifier does. The AGC raises the gain to find them, the picture blows out and the set loses hold.
+- GHOST adds two reflections of the signal (multipath), the first positive and the second inverted.
+- HUM puts a mains ripple on the signal, a slow bar drifting up the picture.
+- AFC, V HOLD and H HOLD are the set's own controls: how fast the flywheel follows, how fast the picture rolls without vertical sync, and how steep a tear is without horizontal sync.
+- ROLL, TEAR and TRACK are momentary. Hold to strip vertical sync, strip horizontal sync or detune the tracking. On release the set finds the signal again. SIGNAL LOSS removes the carrier for 0.3 s, so the set runs at full gain on snow with colour killed, then relocks with colour returning a field or two after the picture. CH + tunes to a station at a different timing after a moment of dead air, so the set has to find it.
+
+All signal faults are off by default. The SIMPLE looks bring starting values for review (looks.py): VHS TIMEBASE 45 (JITTER 65), TRACKING 12, SNOW 6; TAPE TIMEBASE 35 (WOW 65, JITTER 40), TRACKING 6; BENT TV TIMEBASE 30, GHOST 25, SNOW 10; SIGNAL TIMEBASE 25, HUM 25; GREEN CRT TIMEBASE 20, SNOW 8; ACID 20; CIRCUIT 15; CRT 10 (JITTER 25). GLITCH, KALEIDO, TUNNEL, LIQUID and SPIRAL stay steady. RESET returns to the look's values. HOLD FX raises TIMEBASE to at least 70. TIMEBASE and the ROLL, TEAR and TRACK buttons sit in SIMPLE. The rest are in PRO under SIGNAL & TV.
+
+The chain runs only while a fault is set or held, and for 1.5 s after a momentary one so the relock is seen. Otherwise the looks see the clean source, and BYPASS and zero MIX stay exact. The faults need a look: on the clean picture the buttons ask for one first. The chain runs on its own thread at 736 × 240 and is one frame behind the source. Where a worker cannot start it runs in line. Its effect time follows SPEED and stops while paused. BENT TV takes its input from the decoded picture when the chain is running. Some looks still draw damage of their own in the shader: the tape crease and head switching of VHS, the slices of GLITCH and the torn bands of GREEN CRT and SIGNAL. Those are art-directed, not signal faults. Banks are now version 5, and looks saved earlier load with the signal faults off.
+
+The instrument opens on the clean picture: MIX, AMOUNT, DRIVE, FEEDBACK and TIMEBASE at 0, and no look lit. Choosing a look, a scene, AUTO FX or raising MIX brings effects in. RESET before that keeps it clean.
 
 ## BENT TV in both views
 
@@ -49,7 +62,7 @@ Test material comes from [MDN's CC0 video folder](https://github.com/mdn/interac
 
 Select TWO YEARS, 126 LOOP and PLAY. Wait one beat, choose ½ beat and tap REPEAT. Use SOURCE to return to current video. FREEZE holds one source frame while the shader continues. REVERSE plays the last selected interval backwards on a loop. SCRATCH pins the buffer and the horizontal slider scrubs through it. Release the slider to return. DELAY shows older frames and ECHO lightens the live image using those frames. BYPASS discards captured frames and returns clean video. Music runs independently. Timing is relative to the trigger and the BPM field. There is no automatic downbeat detection.
 
-The sampler stores up to 48 source frames at 512 × 288 at up to 30 fps (about 27 MiB of RGBA pixels plus browser overhead). Sampler playback can look softer than the source. A long interruption discards stale rolling frames. SOURCE and cuts reset the queue. SIGNAL LOSS triggers a brief green static roll. CH + tunes to the next available bundled clip and keeps transport running if already playing. Ordinary source buttons still pause the transport.
+The sampler stores up to 48 source frames at 512 × 288 at up to 30 fps (about 27 MiB of RGBA pixels plus browser overhead). Sampler playback can look softer than the source. A long interruption discards stale rolling frames. SOURCE and cuts reset the queue. SIGNAL LOSS drops the carrier (see Signal). CH + tunes to the next available bundled clip and keeps transport running if already playing. Ordinary source buttons still pause the transport.
 
 The 06 offline proof uses the same JS sampler on frame indices. It scripts reverse, freeze, repeat, scratch and echo against the original 768 × 432 inputs. The proof uses beat-centered dropout envelopes and a maximum blend for the echo approximation. Browser cue timing, downsampling and canvas blending can differ.
 

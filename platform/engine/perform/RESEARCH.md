@@ -28,6 +28,8 @@ Seven-knob SIMPLE row and PRO editor (GLAZE's EASY/ADVANCED), a composite circui
 
 ## Ranked gaps
 
+Status, Analog 09: gaps 2 and 3 are built as faults on a composite signal (README, "Signal"). Rolling-shutter capture, strobe and the rest are not started.
+
 1. **Camera filming the screen (GLAZE CAPTURE).** Rolling-shutter exposure bands that drift with shutter and refresh, plus moiré and rainbow. The most Glassface-specific layer; he films CRTs. Shader: a band term from `fract(y*angle + t*(refresh-shutter))` over the screen pass, moiré from the mask beating against a second grid. Cheap.
 2. **DAMAGE as momentary gestures.** Vertical roll of the real picture with the blanking bar and an overshoot on relock; tracking band; dropouts (white streak, line hold, chroma loss); ghost echoes; hum band. Sources: GLAZE, [ntsc-rs](https://mltframework.org/plugins/FilterOpenfx-wtf-vala^ntscrs/), [Sapphire TV Damage](https://borisfx.com/documentation/sapphire/ofx/tvdamage/) and [VHS Damage](https://borisfx.com/documentation/sapphire/ofx/vhsdamage/). Cheap. The audience reads these as a real deck failing.
 3. **Composite colour faults.** Chroma delay and bleed, hue drift, line-alternating phase (dot crawl), rainbow cross-colour, colour lost on random lines. Add line and frame phase to the BENT TV carrier and decode with a short filter. Cheap to medium. Makes the look read as a signal rather than a filter.
@@ -44,6 +46,8 @@ Seven-knob SIMPLE row and PRO editor (GLAZE's EASY/ADVANCED), a composite circui
 Also small: the camcorder PLAY/date overlay from STROBFY (any text on picture is the Director's call), interlace combing and field ghosts (nearly free).
 
 ## Flash safety (prerequisite for any strobe)
+
+Director, 21 December 2026: no flash guard in the instrument, and damage has to come from breaking the signal, not from an effect drawn over it. The proposal below is not being built. The work order's test of the composed output for flash and red-flash risk before live use still applies.
 
 The work order requires "no abrupt flashing", and the North Star addendum asks for audio reaction "without strobing". Rules:
 - [WCAG 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html): no more than three flashes in any second unless below the general and red thresholds (a flash is a pair of opposite luminance changes of 10% or more with the darker state below 0.80; saturated red counts separately; the area allowance is 25% of a 10° field).

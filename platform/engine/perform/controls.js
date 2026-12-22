@@ -6,10 +6,14 @@ const dspRanges={amount:[0,100,0],freq:[0,100,42],feedback:[0,100,0],speed:[0,10
   tint:[-100,100,0],flow:[0,100,0]};
 const tubeRanges={bands:[0,100,39],waves:[0,100,100],react:[0,100,68],
   loopGain:[0,100,38],loopDelay:[0,100,32],glass:[0,100,64]};
-// Tape timebase error, available under every look. TIMEBASE sets how much and is off unless a look brings it (looks.py);
-// WOW is the slow drift and sway of the whole picture, JITTER the uneven slips of single lines and small bands.
+// Tape timebase error, applied to the composite signal (signal.js). TIMEBASE sets how much and is off unless a look
+// brings it (looks.py); WOW is the slow drift and sway, JITTER the uneven slips of lines and the head switch.
 const timebaseRanges={timebase:[0,100,0],wow:[0,100,50],jitter:[0,100,50]};
-const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
+// Faults on the signal, and the television's own settings: how fast its flywheel follows (AFC) and how far its
+// oscillators run from the signal when they lose it (V HOLD sets roll speed, H HOLD the slant of a tear).
+const signalRanges={snow:[0,100,0],weakSync:[0,100,0],ghost:[0,100,0],hum:[0,100,0],tracking:[0,100,0],
+  afc:[0,100,30],vhold:[0,100,30],hhold:[0,100,30]};
+const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,...signalRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 function controller(presets,patches={}) {
@@ -42,10 +46,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:4,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:5,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -55,6 +59,7 @@ function controller(presets,patches={}) {
           if(bank.version<3&&Object.hasOwn(tubeRanges,k)){clean[k]=tubeRanges[k][2];continue}
           // Looks saved before TIMEBASE stay exactly as they were: none of it.
           if(bank.version<4&&Object.hasOwn(timebaseRanges,k)){clean[k]=k==='timebase'?0:timebaseRanges[k][2];continue}
+          if(bank.version<5&&Object.hasOwn(signalRanges,k)){clean[k]=signalRanges[k][2];continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}
           if(!Number.isInteger(s[k])||s[k]<lo||s[k]>hi)throw Error('Invalid parameter');
           clean[k]=s[k];

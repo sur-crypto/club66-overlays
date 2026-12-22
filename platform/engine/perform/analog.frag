@@ -9,8 +9,8 @@ uniform vec2 size;
 uniform float clock, drive, chroma, bend, syncAmt, decay, noiseAmt, wet;
 uniform float hue, sat, bri, con, segments, curvature, density;
 uniform float amount, freq, feedback, resonance, clipLevel, zoom, spin, tint, flow, frameStep;
-uniform float dropout;
-uniform float timebase, wow, jitter;
+uniform sampler2D composite;
+uniform float signal;
 uniform int look, shape;
 const vec3 Y = vec3(.299,.587,.114);
 
@@ -51,41 +51,12 @@ vec3 grade(vec3 c) {
     c=mix(vec3(l),c,sat);
     return clamp((c+bri-.5)*con+.5,0.,1.);
 }
-// The tape's timebase error for this pixel's line, set once in main(). Zero until then, so src stays clean.
-vec2 tb=vec2(0.);
-vec3 signalAt(vec2 p) { return texture2D(tex,clamp(p+tb,0.,1.)).rgb; }
+// With the signal chain running (signal.js), every look starts from the picture the modeled television decoded.
+vec3 signalAt(vec2 p) { p=clamp(p,0.,1.); return signal>.5?texture2D(composite,p).rgb:texture2D(tex,p).rgb; }
 float grain(vec2 uv) {
     vec3 p=fract(vec3(uv.xyx)*.1031);
     p+=dot(p,p.yzx+33.33);
     return fract((p.x+p.y)*p.z);
-}
-// Smooth random wander in -1..1: never repeats on a cycle the eye can lock onto.
-float wander(float t) {
-    float i=floor(t),f=fract(t);
-    f=f*f*(3.-2.*f);
-    return 2.*mix(grain(vec2(i,17.)),grain(vec2(i+1.,17.)),f)-1.;
-}
-// Tape timebase error, the instability a time base corrector removes. WOW: the whole picture drifts and sways,
-// with a faint ripple travelling down it at an uneven pace. JITTER: bands of a few lines slip sideways at
-// irregular moments and ease back, every line trembles by a hair, and the last lines tear at the head switch.
-vec2 timebaseError(vec2 p) {
-    float y=1.-p.y, t=clock;
-    float line=floor(y*288.);
-    float drift=.65*wander(t*.37)+.35*wander(t*1.13+5.);
-    float sway=wander(t*.23+11.)*(y-.5);
-    float flutter=.6*sin(y*23.+t*2.1+3.*wander(t*.6))+.3*sin(y*61.-t*3.7);
-    float moment=t*11.+.8*wander(t*1.7+31.);
-    float slot=floor(moment);
-    float size=2.+floor(9.*grain(vec2(slot,3.)));
-    float band=floor((line+20.*grain(vec2(slot,7.)))/size);
-    float ease=1.-fract(moment);
-    float slip=step(.86,grain(vec2(band,slot)))*(grain(vec2(band,slot+.5))-.5)*ease*ease;
-    float hair=grain(vec2(line,floor(t*30.)))-.5;
-    float foot=smoothstep(.955,.995,y)*(grain(vec2(line,floor(t*24.)))-.3);
-    // At full TIMEBASE with WOW and JITTER at 50: drift about 6 px, slips up to 8 px at 768 wide.
-    float dx=wow*(.016*drift+.012*sway+.004*flutter)+jitter*(.04*slip+.0016*hair+.04*foot);
-    float dy=wow*.004*wander(t*.29+23.);
-    return timebase*vec2(dx,dy);
 }
 // Damped quadrature FIR over one scanline. Frequency is relative to the
 // sampling grid. Resonance sets the pole radius of the truncated response.
@@ -150,11 +121,10 @@ vec3 photographed(vec2 p){
 }
 void main() {
     vec2 raw=v_texcoord;
-    vec3 src=signalAt(raw);
+    vec3 src=texture2D(tex,raw).rgb;
     if (wet<=0.) { gl_FragColor=vec4(src,1.); return; }
     vec2 p=geometry(raw);
     if(look==0||look==12) p=warp(p);
-    if(timebase>0.) tb=timebaseError(p);
     float y=1.-p.y;
     float wave=sin(16.7*y+clock*1.25+syncAmt*3.*sin(32.*y-clock));
     float ripple=sin(104.*y-2.3*clock+wave*2.);
@@ -175,7 +145,7 @@ void main() {
         float grey=dot(soft,Y);
         c=vec3(.8*l+.2*grey)+(soft-grey)*2.*chroma;
     } else if(look==12){
-        c=photographed(warp(geometry(raw))+tb);
+        c=photographed(warp(geometry(raw)));
     } else if(look>=8) {
         c=mix(vec3(l),c,2.*chroma);
     } else if(look==6 || look==7) {
@@ -255,15 +225,5 @@ void main() {
     c+=noiseAmt*.28*(grain(gl_FragCoord.xy+mod(floor(clock*24.),128.))-.5);
     vec3 filtered=mix(clamp(c,0.,1.),texture2D(history,raw).rgb,decay);
     if(feedback>0.)filtered=returnPath(raw,filtered);
-    if(dropout>0.){
-        float field=floor(clock*22.);
-        float line=grain(vec2(floor(raw.y*112.),field));
-        float snow=grain(floor(gl_FragCoord.xy*vec2(.55,1.))+mod(field,128.));
-        vec2 q=fract(raw+dropout*vec2((line-.5)*.23,.35));
-        vec3 roll=signalAt(q);
-        float green=.08+.8*snow*(.42+.58*line);
-        vec3 failure=mix(roll,vec3(.22,1.,.34)*green,smoothstep(.12,.84,dropout));
-        filtered=mix(filtered,failure,smoothstep(.0,.68,dropout));
-    }
     gl_FragColor=vec4(mix(src,filtered,wet),1.);
 }

@@ -18,8 +18,9 @@ PRESETS.update({
 })
 
 # Shared by the browser and EGL proof. Signed zoom, spin and tint are per return.
+# TIMEBASE and the other signal faults run in the browser's composite signal chain (signal.js), not in this shader.
 DEFAULTS = dict(amount=0, freq=42, feedback=0, speed=50, resonance=65,
-                clipLevel=58, zoom=40, spin=0, tint=0, flow=0, timebase=0, wow=50, jitter=50)
+                clipLevel=58, zoom=40, spin=0, tint=0, flow=0)
 PATCHES = {
     "CIRCUIT": dict(amount=88, freq=32, resonance=84, clipLevel=39, feedback=34, zoom=9, tint=8),
     "TUNNEL": dict(feedback=94, zoom=-75, tint=22, density=0),
@@ -27,14 +28,14 @@ PATCHES = {
     "SPIRAL": dict(feedback=96, zoom=-46, spin=65, tint=43, density=0),
 }
 
-# TIMEBASE (tape timebase error) is off by default. These looks bring their own amount; GLITCH, KALEIDO and the
+# Signal faults (signal.js) are off by default. These looks bring their own amounts; GLITCH, KALEIDO and the
 # feedback looks stay steady. Starting values for the Director's review.
 TIMEBASE = {
-    "VHS": dict(timebase=45, wow=50, jitter=65),
-    "TAPE": dict(timebase=35, wow=65, jitter=40),
-    "RECEIVER": dict(timebase=30),
-    "FOLD": dict(timebase=25),
-    "GREEN": dict(timebase=20),
+    "VHS": dict(timebase=45, wow=50, jitter=65, tracking=12, snow=6),
+    "TAPE": dict(timebase=35, wow=65, jitter=40, tracking=6),
+    "RECEIVER": dict(timebase=30, ghost=25, snow=10),
+    "FOLD": dict(timebase=25, hum=25),
+    "GREEN": dict(timebase=20, snow=8),
     "ACID": dict(timebase=20),
     "CIRCUIT": dict(timebase=15),
     "MONITOR": dict(timebase=10, jitter=25),
