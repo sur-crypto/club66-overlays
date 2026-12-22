@@ -35,8 +35,28 @@ $('seek').oninput=()=>{
 };
 $('seek').onchange=()=>{if(cache.mode==='scratch')normal()};
 $('seek').onpointercancel=()=>{if(cache.mode==='scratch')normal()};
-// The sampler first, then SLIT SCAN, then HOLD on whatever they show.
-function sourceFX(){sampleFX();slitFX();holdFX()}
+// The source's codec first (MOSH), then the sampler, SLIT SCAN, and HOLD on whatever they show.
+function sourceFX(){moshFX();sampleFX();slitFX();holdFX()}
+// MOSH (mosh.js): the source decoded by a codec that loses its key frames. KEY sends one on the beat (0: never).
+const mosh={on:false,bloom:false,key:0,codec:null,canvas:null,pixels:null,lastKey:null};
+function moshFX(){
+  if(!mosh.on||model.bypass||!model.current().wet){mosh.codec=null;return}
+  const [cw,ch]=moshSize(base.width,base.height);
+  if(!mosh.codec||mosh.codec.width!==cw||mosh.codec.height!==ch){
+    mosh.canvas=document.createElement('canvas');mosh.canvas.width=cw;mosh.canvas.height=ch;
+    mosh.pixels=mosh.canvas.getContext('2d',{alpha:false,willReadFrequently:true});mosh.codec=moshCodec(cw,ch);mosh.lastKey=null;
+  }
+  // Paused, the decoder holds its picture.
+  if(run||!mosh.codec.started){
+    mosh.pixels.drawImage(base,0,0,cw,ch);
+    const frame=mosh.pixels.getImageData(0,0,cw,ch);
+    let keyNow=false;
+    if(mosh.key>0){const k=Math.floor(beatPosition()/mosh.key);keyNow=mosh.lastKey!==null&&k!==mosh.lastKey;mosh.lastKey=k}
+    frame.data.set(mosh.codec.frame(frame.data,{keyNow,bloom:mosh.bloom}));
+    mosh.pixels.putImageData(frame,0,0);
+  }
+  ctx.drawImage(mosh.canvas,0,0,base.width,base.height);
+}
 function sampleFX(){
   if(model.bypass||!model.current().wet)return;
   cache.push(clock,old=>{

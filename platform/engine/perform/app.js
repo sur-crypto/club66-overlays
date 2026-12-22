@@ -216,6 +216,17 @@ $('scan').onclick=()=>{
   model.adjust('scan',on?1:0);refresh();
   note(on?'SCAN: the set drives a vector display; brightness lifts each line.':'Scan off.');
 };
+$('mosh').onclick=()=>{
+  if(!mosh.on&&needsLook('MOSH decodes the source the set is fed'))return;
+  mosh.on=!mosh.on;mosh.codec=null;pressed('mosh',mosh.on);dirty=true;
+  note(mosh.on?'MOSH: key frames are lost. Change clip, TAKE B or CH + and the new motion drags the old picture.':'Mosh off: the next frame is a key frame.');
+};
+$('bloom').onclick=()=>{
+  if(!mosh.on)return note('Press MOSH first.');
+  mosh.bloom=!mosh.bloom;pressed('bloom',mosh.bloom);dirty=true;
+  note(mosh.bloom?'BLOOM: the last frame\'s motion repeats.':'Bloom off.');
+};
+$('moshKey').onchange=()=>{mosh.key=+$('moshKey').value||0;mosh.lastKey=null};
 $('scanLift').onchange=()=>{if($('scanLift').value){model.adjust('scanHeight',+$('scanLift').value);refresh()}};
 $('paintMotion').onchange=()=>{const m=motions[$('paintMotion').value];if(m){['paintZoom','paintSpin','paintDrift'].forEach((k,i)=>model.adjust(k,m[i]));refresh()}};
 $('trailMode').onchange=()=>{if($('trailMode').value){model.adjust('trail',+$('trailMode').value);refresh()}};
@@ -349,6 +360,7 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='m')$('motionRec').click();
   if(e.key.toLowerCase()==='t')$('slit').click();
   if(e.key.toLowerCase()==='x')$('scan').click();
+  if(e.key.toLowerCase()==='d')$('mosh').click();
   if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
 });
 function initGL(){

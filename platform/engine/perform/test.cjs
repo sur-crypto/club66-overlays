@@ -389,6 +389,39 @@ test('SCAN in the app: refused on the clean picture; fade, sweeps and display af
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('scan',1);m.store('A');
   const bank=JSON.parse(m.serialize());bank.version=7;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().scan,0);
 });
+test('MOSH codec: decodes exactly while keyed; a lost key frame at a cut leaves the old picture, dragged by the new motion; BLOOM flows; KEY restores',()=>{
+  const {moshCodec,moshSize}=require('./mosh.js');
+  assert.deepEqual(moshSize(1920,1080),[480,272]);assert.deepEqual(moshSize(1080,1920),[272,480]);
+  const W=96,H=64,img=f=>{const a=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++)a.set([...f(x,y),255],4*(y*W+x));return a};
+  // A: a bright square moving right 2 px a frame on a textured ground. B: stripes moving down 2 px a frame.
+  const ground=(x,y)=>40+((x*7+y*13)%23);
+  const A=t=>img((x,y)=>x>=20+2*t&&x<44+2*t&&y>=20&&y<44?[230,230,230]:[ground(x,y),ground(x,y),ground(x,y)]);
+  const B=t=>img((x,y)=>(((y-2*t)>>3)&1)?[200,60,60]:[30,30,120]);
+  const diff=(a,b)=>{let s=0;for(let i=0;i<a.length;i+=4)s+=Math.abs(a[i]-b[i]);return s/(a.length/4)};
+  const c=moshCodec(W,H);
+  for(let t=0;t<6;t++){const o=c.frame(A(t));assert(diff(o,A(t))<1,'decodes the moving square exactly, frame '+t+': '+diff(o,A(t)))}
+  assert.equal(c.mv[2*(1*6+1)],-2,'the square\'s edge is predicted from 2 px to its left, where it was');
+  const last=c.frame(A(6)).slice();
+  let o=c.frame(B(0));assert.equal(c.cuts,1,'the cut is seen');assert(diff(o,last)<1,'the key frame is lost: the old picture holds');
+  for(let t=1;t<6;t++)o=c.frame(B(t));
+  assert(diff(o,B(5))>30,'still not the new picture: '+diff(o,B(5)));
+  assert(diff(o,last)>3,'the old picture has been moved by the new motion: '+diff(o,last));
+  const keyed=c.frame(B(6),{keyNow:true});assert(diff(keyed,B(6))<1,'a key frame restores the picture');
+  const off=moshCodec(W,H);off.frame(A(0),{mosh:false});assert(diff(off.frame(B(0),{mosh:false}),B(0))<1,'without MOSH the cut is keyed');
+  const bl=moshCodec(W,H);bl.frame(A(0));bl.frame(A(1));const before=bl.frame(A(2)).slice();
+  let flow=bl.frame(A(2),{bloom:true});flow=bl.frame(A(2),{bloom:true}).slice();flow=bl.frame(A(2),{bloom:true});
+  assert(diff(flow,before)>3,'BLOOM keeps moving a still source');
+});
+test('MOSH in the app: refused on the clean picture; the codec decodes the source each frame; holds when paused; key frames on the beat',async()=>{
+  const {el,frame,read}=mock();await settle();
+  el.mosh.click();assert.equal(read('mosh.on'),false);assert.match(el.note.textContent,/look first/);
+  el.vhs.click();el.play.click();el.mosh.click();assert.equal(el.mosh['aria-pressed'],'true');
+  let t=0;for(;t<300;t+=33)frame(t);assert.equal(read('mosh.codec.width'),480,'the codec runs at 480 x 272 whatever RENDER is');assert.equal(read('mosh.codec.started'),true);
+  el.bloom.click();assert.equal(read('mosh.bloom'),true);el.bloom.click();
+  el.moshKey.value='4';el.moshKey.onchange();for(;t<2400;t+=33)frame(t);assert.notEqual(read('mosh.lastKey'),null);
+  el.spiral.click();assert.equal(read('mosh.on'),true,'kept across looks');
+  el.bypass.click();frame(t+=33);assert.equal(read('mosh.codec'),null,'bypass drops the codec');
+});
 test('LFOs: shapes, bipolar swing about the knob, clamped to its range, locked to the beat',()=>{
   const {lfoValue,applyLFO}=require('./mod.js');
   const near=(a,b)=>Math.abs(a-b)<1e-9;
