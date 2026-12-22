@@ -189,7 +189,8 @@ $('song').onchange=e=>{
 function recordingUI(on){
   pressed('capture',on);
   $('capture').textContent=on?'STOP REC':'RECORD';
-  for(const id of ['resolution','format','song','demoBeat','demo','ident','file',...Object.keys(assets.clips)])$(id).disabled=on;
+  // Sources are cut during a take as on a mixer; the raster and the track it is recording are not changed.
+  for(const id of ['resolution','format','song','demoBeat'])$(id).disabled=on;
   $('removeAudio').disabled=on||!sound;
 }
 function resumeAudio(){if(ac&&run&&sound&&ac.state!=='running'&&ac.state!=='closed')ac.resume?.().catch(()=>{})}

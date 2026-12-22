@@ -782,13 +782,16 @@ function setRun(next){
   }
   if(bus.item?.tagName==='VIDEO'){if(run)bus.item.play().catch(()=>{});else bus.item.pause()}
 }
+// A new source is cut in, as on a vision mixer with a frame synchroniser: the transport, the track and a take run on,
+// and the look, what the fingers hold, the beat counts, the effect clock, the frame store and the trails carry across
+// the cut. MOSH, PAINT, SLIT SCAN, DELAY and ECHO run through it, and a loop or FREEZE holds the old picture until LIVE.
 function swap(next,url,name){
-  setRun(false);normal();cancelGesture();beats=0;
-  if(mediaURL)URL.revokeObjectURL(mediaURL);
-  // The effect clock runs on: the beat count, the receiver's timers and the frame store are all on it.
-  media=next;mediaURL=url;fxTime=0;clearTrail();refresh();
+  const old=media;
+  if(old!==next&&old?.tagName==='VIDEO')old.pause();
+  if(mediaURL&&mediaURL!==url)URL.revokeObjectURL(mediaURL);
+  media=next;mediaURL=url;dirty=true;refresh();
   $('filename').textContent=name;
-  note('Loaded '+name+'. Press Play. All processing stays in this browser.');
+  note('Loaded '+name+'. '+(run?'Playing.':'Press Play.')+' All processing stays in this browser.');
 }
 $('play').onclick=()=>{setRun(!run);note(run?'Playing.':'Paused.')};
 $('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 14')};
@@ -807,7 +810,7 @@ for(const [id,src] of Object.entries(assets.clips)){
   };
 }
 function openMedia(file,embedded,tune=false){
-  const token=++generation,wasRunning=run;
+  const token=++generation;
   const video=file.type.startsWith('video/');
   if(!video&&!['image/png','image/jpeg','image/webp'].includes(file.type)){note('Select a video, PNG, JPG or WebP.');return}
   note('Opening local file…');
@@ -818,24 +821,26 @@ function openMedia(file,embedded,tune=false){
   }
   item[video?'onloadeddata':'onload']=()=>{
     item[video?'onloadeddata':'onload']=null;
-    if(token!==generation||(capture&&!tune)){if(url)URL.revokeObjectURL(url);return}
-    if(tune&&run){
-      const old=media;
-      item.play().then(()=>{
-        if(token!==generation||!run){item.pause();return}
-        if(old?.tagName==='VIDEO')old.pause();
-        if(mediaURL)URL.revokeObjectURL(mediaURL);
-        media=item;mediaURL='';normal();
-        // A new station: dead air for a moment, then a signal at its own timing that the set has to find.
-        if(!model.bypass&&model.current().wet){lossAt=clock;retune=1+Math.floor(Math.random()*signalField)}
-        $('filename').textContent=file.name;note(sound?'Channel changed. Audio continues.':'Channel changed.');
-      }).catch(()=>{if(token===generation)note('Channel unavailable. Current video kept.')});
-      return;
-    }
-    // A clip pauses the transport, but PLAY pressed while it was still opening means: play this clip.
-    const resume=run&&!wasRunning;
-    swap(item,url,file.name);
-    if(resume){setRun(true);note('Loaded '+file.name+'. Playing. All processing stays in this browser.')}
+    if(token!==generation){if(url)URL.revokeObjectURL(url);return}
+    const cut=()=>{
+      swap(item,url,file.name);
+      if(!tune||!run)return;
+      // A new station: dead air for a moment, then a signal at its own timing that the set has to find.
+      if(!model.bypass&&model.current().wet){lossAt=clock;retune=1+Math.floor(Math.random()*signalField)}
+      note(sound?'Channel changed. Audio continues.':'Channel changed.');
+    };
+    // While the set plays, a clip is cued and cut in once it is moving, so the cut shows no stopped frame. Paused, it
+    // waits on its first frame for PLAY (PLAY pressed while it was opening plays it).
+    if(!video||!run)return cut();
+    item.play().then(()=>{
+      if(token!==generation){item.pause();if(url)URL.revokeObjectURL(url);return}
+      if(!run)item.pause();
+      cut();
+    }).catch(()=>{
+      if(token!==generation)return;
+      if(url)URL.revokeObjectURL(url);
+      note(tune?'Channel unavailable. Current video kept.':'Playback unavailable. Current picture kept. Try another local clip.');
+    });
   };
   item.onerror=()=>{
     if(item===media)swap(null,'','Dusk / 01');

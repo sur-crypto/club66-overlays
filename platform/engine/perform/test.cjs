@@ -95,13 +95,13 @@ test('embedded controls and render loop preserve view state and bypass',async()=
   el.screen.webglcontextlost({preventDefault(){}});frame(380);assert.match(el.note.textContent,/lost/);
 });
 test('stale local loads cannot replace a new choice',async()=>{
-  const {el,videos}=mock();await settle();
+  const {el,videos,read}=mock();await settle();
   const file={name:'demo.mp4',type:'video/mp4'};
   el.file.onchange({target:{files:[file]}});
   el.demo.click();videos[0].onloadeddata();assert.equal(el.filename.textContent,'Dusk / 01');
   el.file.onchange({target:{files:[file]}});videos[1].onloadeddata();
   assert.equal(el.filename.textContent,file.name);assert.equal(videos[1].muted,true);
-  assert.equal(el.play.textContent,'PLAY');
+  assert(!read('run'),'opened paused, it waits for PLAY');
   el.file.onchange({target:{files:[{type:'image/svg+xml'}]}});
   assert.match(el.note.textContent,/Select a video/);
 });
@@ -587,10 +587,11 @@ test('the beat count: a looping track\'s grid restarts each pass; a clip change,
   // A clip change keeps the count, a TAKE and a recording.
   el.vhs.click();el.play.click();let t=0;for(;t<3000;t+=33)frame(t);
   const before=read('beatPosition()');el.ident.click();assert(Math.abs(read('beatPosition()')-before)<1e-9,'clip change keeps the count');
+  assert(read('run'),'a clip change keeps playing');
   // 126 LOOP after a typed 90: the count takes 126 up at once.
   el.bpm.value='90';el.bpm.onchange();el.demoBeat.click();assert.equal(read('originBpm'),126);el.removeAudio.click();
   // AUTO FX turning the look keeps a recorded MIX lane.
-  el.play.click();for(let i=0;i<10;i++)frame(t+=33);
+  for(let i=0;i<10;i++)frame(t+=33);
   el.motionBars.value='4';el.motionRec.click();el.wet.oninput({target:{value:40}});for(let i=0;i<20;i++)frame(t+=33);el.wet.oninput({target:{value:95}});
   while(read('motion.state')==='recording')frame(t+=33);assert.equal(read('motion.lanes.join()'),'wet');
   read('next()');assert.equal(read('motion.lanes.join()'),'wet','kept across looks');
@@ -777,13 +778,14 @@ test('history texture matches the alpha-less screen so frame copies work in real
   assert(history.length>0);
   for(const [,args] of history)assert.deepEqual([args[2],args[6]],[gl.RGB,gl.RGB]);
 });
-test('PLAY pressed while a clip is opening plays that clip; a clip chosen while playing still pauses',async()=>{
-  const {el,videos}=mock();await settle();
+test('PLAY pressed while a clip is opening plays that clip; a clip chosen while playing is cut in and plays on',async()=>{
+  const {el,videos,read}=mock();await settle();
   const file={name:'demo.mp4',type:'video/mp4'};
-  el.file.onchange({target:{files:[file]}});el.play.click();videos[0].onloadeddata();
+  el.file.onchange({target:{files:[file]}});el.play.click();videos[0].onloadeddata();await settle();
   assert.equal(el.filename.textContent,file.name);assert.equal(el.play.textContent,'PAUSE');
-  el.file.onchange({target:{files:[file]}});videos[1].onloadeddata();
-  assert.equal(el.play.textContent,'PLAY');
+  el.file.onchange({target:{files:[{name:'next.mp4',type:'video/mp4'}]}});videos[1].onloadeddata();
+  assert.equal(read('media'),videos[0],'cued: the old clip stays on until the new one moves');await settle();
+  assert.equal(read('media'),videos[1]);assert.equal(el.play.textContent,'PAUSE');assert(read('run'));
 });
 test('the signal chain runs only when a fault is set or held, and stands down after the relock',async()=>{
   const {el,frame,uniform}=mock();await settle();
@@ -985,6 +987,24 @@ test('freeze persists through mode switch, bypass clears time and dropout',async
   el.bypass.click();frame(900);assert.equal(read('cache.length'),0);
   assert.equal(read('cache.mode'),'forward');assert.equal(uniform.signal,0);
   assert.equal(uniform.wet,0);assert.equal(el.play.textContent,'PAUSE');
+});
+test('a source change is a cut: the set plays on with its track, look, held pad, effect clock and frame store',async()=>{
+  const {el,frame,read,videos,uniform}=mock();await settle();
+  el.demoBeat.click();el.vhs.click();el.play.click();let t=0;for(;t<2000;t+=33)frame(t);
+  el.freeze.click();frame(t+=33);assert.equal(read('cache.mode'),'freeze');
+  const audio=read('sound'),held=read('cache.length'),clock=uniform.clock;read('pointer=7');
+  el.file.onchange({target:{files:[{name:'b.mp4',type:'video/mp4'}]}});videos[0].onloadeddata();await settle();frame(t+=33);
+  assert.equal(read('media'),videos[0]);assert(read('run'),'still playing');assert.equal(read('sound'),audio);
+  assert.equal(read('model.current().name'),'VHS');assert.equal(read('pointer'),7,'the pad stays held');
+  assert.equal(read('cache.mode'),'freeze');assert.equal(read('cache.length'),held,'the frame store keeps the old picture');
+  assert(uniform.clock>clock,'the effect clock runs on');
+  assert.match(el.note.textContent,/Loaded b\.mp4\. Playing\./);
+  let stopped=0;videos[0].pause=()=>stopped++;el.ident.click();frame(t+=33);assert(read('run'));assert.equal(stopped,1,'the old clip stops');
+  // Paused, a clip waits for PLAY; a take leaves the sources free and locks the raster and the track.
+  read('pointer=null');el.play.click();el.file.onchange({target:{files:[{name:'c.mp4',type:'video/mp4'}]}});videos[1].onloadeddata();
+  assert(!read('run'));assert.match(el.note.textContent,/Loaded c\.mp4\. Press Play\./);
+  read('recordingUI(true)');assert(!el.file.disabled&&!el.ident.disabled&&!el.gridClip?.disabled,'sources stay free');
+  assert.equal(el.format.disabled,true);assert.equal(el.song.disabled,true);read('recordingUI(false)');
 });
 test('newest tuned channel wins and keeps audio playing',{skip:!data.clips.titleClip},async()=>{
   const {el,frame,videos,read}=mock();await settle();

@@ -1,4 +1,5 @@
-// The source keeps running underneath the loop. Bypass and source changes dump it.
+// The source keeps running underneath the loop. Bypass dumps it; a new source is cut in underneath it, as into a
+// hardware frame store, so a loop or FREEZE holds the old picture until LIVE.
 const cache=sampler(), modes=['freeze','repeat','reverse','delay','echo','scratch'];
 let lossAt=-10, nextChannel=0;
 function showMode(){
