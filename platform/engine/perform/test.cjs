@@ -308,6 +308,37 @@ test('COLOUR in the app: refused on the clean picture; runs the signal chain; th
   el.spiral.click();assert.deepEqual([state().colourMix,state().palette],[100,2],'kept across looks');
   el.colour.click();assert.equal(state().colourMix,0);
 });
+test('vision mixer in the signal: MIX, NAM, KEY, WIPE and IRIS of A and B ahead of the encoder; the fader at A passes A',()=>{
+  const {signalChain}=require('./signal.js');
+  const W=752,H=240,fill=f=>{const a=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++)a.set([...f(x,y),255],4*(y*W+x));return a};
+  const A=fill(()=>[40,40,40]),B=fill(x=>x<W/2?[220,220,220]:[20,20,20]),flatB=fill(()=>[220,220,220]);
+  const base={afc:30,vhold:30,hhold:30,timebase:0,wow:50,jitter:50,snow:0,weakSync:0,ghost:0,hum:0,tracking:0,crease:0,framesync:0,interference:0,bend:0,swing:0,
+    colourMix:0,palette:0,bands:4,colourSoft:5,colourStep:0,colourRate:0,aspect:16/9};
+  const run=(p,b)=>{const c=signalChain();let s;for(let i=0;i<6;i++)s=c.process(A.slice(),{...base,...p},i/30,{rf:1,gap:0},b.slice());return (r,x)=>s[4*(r*c.width+x)+1]};
+  const near=(got,want,what)=>assert(Math.abs(got-want)<14,what+': '+got+' not '+want);
+  near(run({fader:0,bMode:0},flatB)(120,368),40,'fader at A');
+  near(run({fader:50,bMode:0},flatB)(120,368),130,'MIX 50');
+  near(run({fader:50,bMode:1},flatB)(120,368),110,'NAM: the brighter of A and half of B');
+  const key=run({fader:50,bMode:2},B);near(key(120,150),220,'KEY: B white keyed in');near(key(120,600),40,'KEY: B black keyed out');
+  const wipe=run({fader:50,bMode:3},flatB);near(wipe(120,150),220,'WIPE left');near(wipe(120,600),40,'WIPE right');
+  const iris=run({fader:50,bMode:4},flatB);near(iris(120,368),220,'IRIS centre');near(iris(5,10),40,'IRIS corner');
+  near(run({fader:0,bMode:4},flatB)(120,368),40,'IRIS shut');near(run({fader:100,bMode:4},flatB)(5,10),220,'IRIS open');
+  near(run({fader:100,bMode:3},flatB)(120,700),220,'WIPE through');
+});
+test('source B in the app: refused on the clean picture; runs the signal chain; TAKE crosses over a bar on the beat; NONE stops it',async()=>{
+  const {el,frame,uniform,read}=mock();await settle();
+  el.bSource.value='card';el.bSource.onchange();assert.equal(read('bus.on'),false,'refused on the clean picture');
+  el.tunnel.click();el.play.click();frame(40);frame(80);assert.equal(uniform.signal,0);
+  el.bSource.value='card';el.bSource.onchange();assert.equal(read('bus.on'),true);frame(120);frame(160);assert.equal(uniform.signal,1,'B runs the chain');
+  el.bMode.value='3';el.bMode.onchange();assert.equal(read('bus.mode'),3);
+  el.take.click();assert.equal(el.take['aria-pressed'],'true');
+  const beat=60/126*1000;let t=160,mid=null;
+  for(;t<160+4.2*beat;t+=33){frame(t);if(mid===null&&t>160+2*beat)mid=read('bus.fader')}
+  assert(mid>35&&mid<65,'half way at two beats: '+mid);assert.equal(read('bus.fader'),100);assert.equal(el.faderOut.textContent,'B');assert.equal(el.take['aria-pressed'],'false');
+  el.fader.oninput({target:{value:30}});assert.equal(read('bus.fader'),30);assert.equal(el.faderOut.textContent,'30');
+  el.bSource.value='none';el.bSource.onchange();assert.equal(read('bus.on'),false);
+  frame(t+=33);frame(t+=1700);frame(t+=33);assert.equal(uniform.signal,0,'chain stands down without B');
+});
 test('LFOs: shapes, bipolar swing about the knob, clamped to its range, locked to the beat',()=>{
   const {lfoValue,applyLFO}=require('./mod.js');
   const near=(a,b)=>Math.abs(a-b)<1e-9;

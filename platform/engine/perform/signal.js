@@ -76,9 +76,35 @@ function signalChain(){
     }
     return coloured;
   }
+  // The vision mixer, ahead of the colorizer and the encoder. A is the set's source; B a second source through its own
+  // frame synchroniser, so the two are locked. MIX dissolves. NAM, the non-additive mix, takes the brighter of A and
+  // B at the fader's level, colour by colour. KEY keys B in by its own luma, the fader lowering the clip from above
+  // white to below black. WIPE and IRIS compare the wipe generator's ramp and circle with the fader, a few percent soft.
+  let mixed=null;
+  function mixer(a,b,p){
+    const f=(p.fader||0)/100,mode=p.bMode|0;
+    if(!b||b.length!==a.length||f<=0)return a;
+    if(!mixed||mixed.length!==a.length)mixed=new Uint8ClampedArray(a.length);
+    const aspect=p.aspect||16/9,reach=Math.hypot(aspect/2,.5)+.05,clip=1.1-1.2*f,edge=1.1*f-.05;
+    for(let r=0;r<ROWS;r++){
+      const v=(r+.5)/ROWS-.5;
+      for(let x=0,o=4*r*ACTIVE;x<ACTIVE;x++,o+=4){
+        if(mode===1){
+          mixed[o]=max(a[o],b[o]*f);mixed[o+1]=max(a[o+1],b[o+1]*f);mixed[o+2]=max(a[o+2],b[o+2]*f);mixed[o+3]=255;continue;
+        }
+        let k=f;
+        if(mode===2)k=((.299*b[o]+.587*b[o+1]+.114*b[o+2])/255-clip)*12+.5;
+        else if(mode===3)k=(edge-(x+.5)/ACTIVE)/.03+.5;
+        else if(mode===4)k=(f*(reach+.03)-.015-Math.hypot(((x+.5)/ACTIVE-.5)*aspect,v))/.03+.5;
+        k=min(1,max(0,k));
+        mixed[o]=a[o]+k*(b[o]-a[o]);mixed[o+1]=a[o+1]+k*(b[o+1]-a[o+1]);mixed[o+2]=a[o+2]+k*(b[o+2]-a[o+2]);mixed[o+3]=255;
+      }
+    }
+    return mixed;
+  }
   // Source picture to luminance and colour difference, through the tape's narrower bandwidth when there is a tape.
-  function raster(source,tape,p){
-    const rgba=colourise(source,p);
+  function raster(source,tape,p,b){
+    const rgba=colourise(mixer(source,b,p),p);
     const ay=tape?.62:1, ac=tape?.13:.55;
     for(let r=0;r<ROWS;r++){
       let yy=0,uu=0,vv=0,o=r*ACTIVE;
@@ -352,9 +378,9 @@ function signalChain(){
   return {
     width:W,height:ROWS,
     // rgba: the source at 752 x 240. p: controls. t: effect time in seconds. g: roll, tear, track, rf (0..1), gap.
-    process(rgba,p,t,g){
+    process(rgba,p,t,g,b){
       const tape=p.timebase>0||p.tracking>0||p.crease>0||g.track;
-      raster(rgba,tape,p);
+      raster(rgba,tape,p,b);
       framestore((p.framesync||0)/100,t);
       if(fresh){
         // Start locked: two fields in, the receiver positioned at the first line of the second.
@@ -374,14 +400,14 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','swing','colourMix','palette','bands','colourSoft','colourStep','colourRate'];
+  'crease','framesync','interference','bend','swing','colourMix','palette','bands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
   let worker=null,chain=null,last=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};
   try{
     const source=`const signalField=${signalField};const signalChain=${signalChain};const chain=signalChain();
 onmessage=e=>{const m=e.data;if(m.reset)return chain.reset();
-  const screen=chain.process(new Uint8ClampedArray(m.rgba),m.p,m.t,m.g).slice();postMessage({gen:m.gen,screen},[screen.buffer])}`;
+  const screen=chain.process(new Uint8ClampedArray(m.rgba),m.p,m.t,m.g,m.b?new Uint8ClampedArray(m.b):null).slice();postMessage({gen:m.gen,screen},[screen.buffer])}`;
     worker=new Worker(URL.createObjectURL(new Blob([source],{type:'text/javascript'})));
     worker.onmessage=e=>{busy=false;if(e.data.gen===gen){last=e.data.screen;fresh=true}};
     worker.onerror=e=>{e.preventDefault?.();local()};
@@ -389,11 +415,12 @@ onmessage=e=>{const m=e.data;if(m.reset)return chain.reset();
   return {
     width:736,height:240,
     get busy(){return busy},
-    submit(rgba,v,t,g){
+    // rgba: A at 752 x 240; b: B, the same size, or nothing.
+    submit(rgba,v,t,g,b){
       const p={};for(const k of signalKeys)p[k]=v[k];
       running=true;
-      if(worker){busy=true;worker.postMessage({gen,rgba:rgba.buffer,p,t,g},[rgba.buffer])}
-      else{last=chain.process(rgba,p,t,g);fresh=true}
+      if(worker){busy=true;worker.postMessage({gen,rgba:rgba.buffer,p,t,g,b:b?.buffer},b?[rgba.buffer,b.buffer]:[rgba.buffer])}
+      else{last=chain.process(rgba,p,t,g,b||null);fresh=true}
     },
     // The latest field, and whether it is new since the last call.
     take(){const n=fresh;fresh=false;return {screen:last,fresh:n}},

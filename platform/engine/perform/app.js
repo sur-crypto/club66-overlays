@@ -24,6 +24,25 @@ function moved(v){
   for(const l of Object.values(lfos))out=applyLFO(out,l,beat);
   return out;
 }
+// Source B and the vision mixer (signal.js). Performer state, kept across looks, not stored in scenes.
+const bus={on:false,item:null,choice:'none',fileItem:null,fileURL:'',pending:null,mode:0,fader:0,take:null};
+const bRaster=document.createElement('canvas');bRaster.width=752;bRaster.height=240;
+const bPixels=bRaster.getContext('2d',{alpha:false,willReadFrequently:true});
+// TAKE runs the fader to the other side over a bar, on the beat.
+function faderNow(){
+  if(bus.take){
+    const u=clamp((beatPosition()-bus.take.start)/4,0,1);
+    bus.fader=bus.take.from+(bus.take.to-bus.take.from)*u;
+    if(u>=1)bus.take=null;
+    showFader();
+  }
+  return bus.fader;
+}
+function showFader(){
+  $('fader').value=String(Math.round(bus.fader));
+  $('faderOut').textContent=bus.fader<=0?'A':bus.fader>=100?'B':String(Math.round(bus.fader));
+  pressed('take',!!bus.take);
+}
 // PAINT's loop motions, as LOOP ZOOM, SPIN and DRIFT.
 const motions={still:[0,0,0],in:[15,0,0],out:[-15,0,0],spin:[0,25,0],drift:[0,0,50]};
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
@@ -206,6 +225,61 @@ $('motionRec').onclick=()=>{
   }else motion.stop(beatPosition());
   showMotion();dirty=true;
 };
+function dropB(){
+  if(bus.item?.tagName==='VIDEO')bus.item.pause();
+  bus.on=false;bus.choice='none';bus.item=null;bus.pending=null;bus.take=null;showFader();dirty=true;
+}
+function useB(item){
+  if(bus.item?.tagName==='VIDEO'&&bus.item!==item)bus.item.pause();
+  bus.on=true;bus.item=item;dirty=true;
+  if(item?.tagName==='VIDEO'&&run)item.play().catch(()=>{});
+}
+function openB(src,video,keep){
+  const item=video?document.createElement('video'):new Image();
+  if(video){item.muted=true;item.playsInline=true;item.loop=true;item.preload='auto'}
+  bus.pending=item;
+  item[video?'onloadeddata':'onload']=()=>{
+    if(bus.pending!==item)return;
+    bus.pending=null;if(keep)bus.fileItem=item;useB(item);
+  };
+  item.onerror=()=>{if(bus.pending===item){bus.pending=null;note('Cannot open that file as B. Try H.264 MP4 or a still image.')}};
+  item.src=src;
+}
+for(const [id] of Object.entries(assets.clips)){
+  const o=document.createElement('option');o.value=id;o.textContent='B: '+$(id).textContent;$('bSource').append(o);
+}
+$('bSource').onchange=()=>{
+  const choice=$('bSource').value;
+  if(choice==='none'){dropB();return note('B off.')}
+  if(needsLook('B goes through the vision mixer to the set')){$('bSource').value=bus.choice;return}
+  bus.choice=choice;
+  if(choice==='card')useB(card);
+  else if(choice==='dusk')useB(null);
+  else if(choice==='file'&&bus.fileItem)useB(bus.fileItem);
+  else if(assets.clips[choice])openB(assets.clips[choice],true,false);
+  note('B: '+$('bSource').selectedOptions?.[0]?.textContent.slice(3)+'. Move the fader or press TAKE.');
+};
+$('fileB').onchange=e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file)return;
+  if(needsLook('B goes through the vision mixer to the set'))return;
+  const video=file.type.startsWith('video/');
+  if(!video&&!['image/png','image/jpeg','image/webp'].includes(file.type))return note('Select a video, PNG, JPG or WebP.');
+  if(bus.fileURL)URL.revokeObjectURL(bus.fileURL);
+  bus.fileURL=URL.createObjectURL(file);bus.fileItem=null;
+  let o=[...($('bSource').options||[])].find(x=>x.value==='file');
+  if(!o){o=document.createElement('option');o.value='file';$('bSource').append(o)}
+  o.textContent='B: '+file.name.toUpperCase().slice(0,18);
+  $('bSource').value=bus.choice='file';
+  openB(bus.fileURL,video,true);
+  note('B: '+file.name+'. It stays on this device.');
+};
+$('bMode').onchange=()=>{bus.mode=+$('bMode').value;dirty=true};
+$('fader').oninput=e=>{bus.take=null;bus.fader=+e.target.value;showFader();dirty=true};
+$('take').onclick=()=>{
+  if(!bus.on)return note('Choose a source B first.');
+  bus.take={from:bus.fader,to:bus.fader<50?100:0,start:beatPosition()};showFader();dirty=true;
+};
 $('camera').onclick=()=>{
   const on=!model.current().camera;
   if(on&&(model.bypass||!model.current().wet))return note('Choose a look first: the camera films the set.');
@@ -351,13 +425,16 @@ function initGL(){
     // COLOUR's sequencer: steps a beat for each setting of STEP, from the beat grid, TAP, BPM or clock.
     const perBeat=[0,.25,.5,1,2,4][v.colourRate]||0;
     sv.colourStep=perBeat?beatPosition()*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
+    sv.fader=bus.on?faderNow():0;sv.bMode=bus.mode;sv.aspect=base.width/base.height;
     const live=!clean&&(momentary||clock<signalUntil||
-      ['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'].some(k=>sv[k]>0));
+      ['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'].some(k=>sv[k]>0)||bus.on);
     let screen=null,fresh=false;
     if(live){
       if(!chain.busy){
         rasterPixels.drawImage(base,0,0,752,240);
-        chain.submit(rasterPixels.getImageData(0,0,752,240).data,sv,fxTime,{...fault,rf,gap:retune});retune=0;
+        let b=null;
+        if(bus.on){frameInto(bPixels,bus.item,base.width,base.height,752,240);b=bPixels.getImageData(0,0,752,240).data}
+        chain.submit(rasterPixels.getImageData(0,0,752,240).data,sv,fxTime,{...fault,rf,gap:retune},b);retune=0;
       }
       const decoded=chain.take();screen=decoded.screen;fresh=decoded.fresh;
       if(fresh){
@@ -421,22 +498,23 @@ function initGL(){
   }
   return {resize,draw};
 }
-function drawSource(){
-  const w=base.width,h=base.height;
-  // 16:9 shows the whole clip; the other formats fill the frame and crop, except the CLUB66 card, which is kept whole.
-  const fill=w*9!==h*16;
-  if(media){
-    const mw=media.videoWidth||media.naturalWidth,mh=media.videoHeight||media.naturalHeight;
-    const scale=(fill&&media!==card?Math.max:Math.min)(w/mw,h/mh);
-    ctx.fillStyle='black';ctx.fillRect(0,0,w,h);
-    ctx.drawImage(media,(w-mw*scale)/2,(h-mh*scale)/2,mw*scale,mh*scale);
+// A source as it fills a w x h frame, drawn onto c at ow x oh: a clip or still (item), or the DUSK scene (null).
+// 16:9 shows the whole clip; the other formats fill the frame and crop, except the CLUB66 card, which is kept whole.
+function frameInto(c,item,w,h,ow=w,oh=h){
+  const sx=ow/w,sy=oh/h,fill=w*9!==h*16;
+  if(item){
+    const mw=item.videoWidth||item.naturalWidth,mh=item.videoHeight||item.naturalHeight;
+    c.fillStyle='black';c.fillRect(0,0,ow,oh);
+    if(!mw||!mh)return;
+    const scale=(fill&&item!==card?Math.max:Math.min)(w/mw,h/mh);
+    c.drawImage(item,(w-mw*scale)/2*sx,(h-mh*scale)/2*sy,mw*scale*sx,mh*scale*sy);
   }else{
     const motion=.5-.5*Math.cos(.29*clock+1.14),cw=Math.min(768,432*w/h),ch=Math.min(432,768*h/w);
-    ctx.drawImage(back,150*motion+(768-cw)/2,(432-ch)/2,cw,ch,0,0,w,h);
-    ctx.drawImage(front,949*motion+(768-cw)/2,(432-ch)/2,cw,ch,0,0,w,h);
+    c.drawImage(back,150*motion+(768-cw)/2,(432-ch)/2,cw,ch,0,0,ow,oh);
+    c.drawImage(front,949*motion+(768-cw)/2,(432-ch)/2,cw,ch,0,0,ow,oh);
   }
-  sourceFX();
 }
+function drawSource(){frameInto(ctx,media,base.width,base.height);sourceFX()}
 function setRun(next){
   transport(next);
   run=next;stamp=sampleTime=frameCount=0;dirty=true;
@@ -446,6 +524,7 @@ function setRun(next){
     if(run)m.play().catch(()=>{if(m===media&&run){setRun(false);note('Playback unavailable. Try another local clip.')}});
     else m.pause();
   }
+  if(bus.item?.tagName==='VIDEO'){if(run)bus.item.play().catch(()=>{});else bus.item.pause()}
 }
 function swap(next,url,name){
   setRun(false);normal();cancelGesture();beats=0;

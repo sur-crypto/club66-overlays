@@ -68,6 +68,17 @@ Two LFOs and a motion recorder (mod.js) move the instrument's own knobs on the b
 - LFO A and LFO B: a target (BEND, CHROMA, DRIVE, AMOUNT, FREQ, FEEDBACK, TIMEBASE, MIX, HUE, SNOW, GHOST, ZOOM, ROTATION, HUE STEP, KEY CLIP, LOOP ZOOM, COLOUR MIX, FRAMING, TILT, FOCUS), a shape (SINE, TRIANGLE, RAMP UP, RAMP DOWN, SQUARE, RANDOM, which holds a new value each cycle) and a rate from 4 bars to 1/16. Each swings its knob either side of where it was left; DEPTH (PRO) 100 spans the knob's whole range.
 - REC MOTION (after PLAY) records every knob and the XY pad for 1, 2 or 4 bars from the beat it is pressed on, 24 steps a beat, then loops it on the beat. Press again while recording to stop early (the loop is rounded up to whole beats), or while it plays to clear it. Moving a recorded knob hands it back; holding the pad overrides its recorded BEND and CHROMA. Choosing another look ends a take. M toggles it; LFO A, LFO B and REC MOTION can be mapped to MIDI notes.
 
+## Source B
+
+A second picture through a vision mixer at the start of the signal, ahead of the colorizer, the encoder and every fault, so B is taped, ghosted and rolled with A as one signal. B is the CLUB66 card, the DUSK scene, any of the clips, or a file opened with OPEN B (kept on this device). It runs through its own frame synchroniser, so the two are locked.
+
+- MIX dissolves. NAM, the non-additive mix, shows the brighter of A and B at the fader's level, colour by colour.
+- KEY keys B in by its own brightness: the fader lowers the clip from above white to below black, so B's bright parts come in first.
+- WIPE and IRIS compare the fader with the wipe generator's ramp and circle, with a soft edge of a few percent.
+- TAKE runs the fader to the other side over a bar, on the beat. TAKE can be mapped to a MIDI note.
+
+B is refused on the clean picture, like COLOUR and PAINT. It is not stored with scenes and stays across looks.
+
 ## Paint
 
 PAINT is a keyer and a feedback loop: a camera pointed at the monitor, fed back into the keyer. Where the key passes, the set's picture goes to the monitor; elsewhere the loop does, so what the key lets through is painted into the loop and stays.
