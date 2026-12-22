@@ -20,10 +20,12 @@ function midiStatus(){
     (follow?' / '+(clockAlive?'CLOCK '+$('bpm').value:'NO CLOCK'):'');
   pressed('learn',!!learning);pressed('follow',follow);
 }
-function saveMap(){
+// Saved on this device; where the browser refuses, the mapping lasts the session and the note says so.
+function saveMap(quiet){
+  let kept=true;
   try{localStorage.setItem(midiKey,JSON.stringify([...bindings]))}
-  catch{note('Mapping retained for this session only.')}
-  midiStatus();
+  catch{kept=false;if(!quiet)note('Mapping retained for this session only.')}
+  midiStatus();return kept;
 }
 function unbind(target){
   for(const [key,id] of bindings)if(target===id)bindings.delete(key);
@@ -36,7 +38,8 @@ function clockMessage(status,data,at){
   if(status!==0xF8)return;
   const {beat,index,bpm}=midiTempo.pulse(at);clockAlive=true;
   // The clock's tempo; the count takes it up on the next beat.
-  if(bpm){dropGrid();$('bpm').value=clamp(Math.round(bpm),50,200)}
+  // The status line shows the clock's BPM as the field does, not a beat late.
+  if(bpm){dropGrid();const shown=$('bpm').value;$('bpm').value=clamp(Math.round(bpm),50,200);if(String($('bpm').value)!==String(shown))midiStatus()}
   if(!beat)return;
   // The beat landed between frames: place it where it fell on the effect clock. While the clock runs each beat counts
   // exactly one; the first after a gap lands on the nearest whole beat.
@@ -59,7 +62,12 @@ function message(e){
   const cc=kind===176,key=(cc?'CC':'NOTE')+' '+number+' CH '+(1+(status&15));
   if(learning){
     if(cc!==macroKeys.includes(learning))return;
-    unbind(learning);bindings.set(key,learning);learning=null;saveMap();return;
+    // Learned: the note names the key and its target, and the target it was taken from.
+    const nameOf=id=>(labels[id]||$(id).textContent||id).toUpperCase(),was=bindings.get(key);
+    const target=learning;unbind(target);bindings.set(key,target);learning=null;
+    const kept=saveMap(true);
+    note('MIDI: '+key+' now plays '+nameOf(target)+'.'+(was&&was!==target?' '+nameOf(was)+' is unmapped.':'')+(kept?'':' Mapping retained for this session only.'));
+    return;
   }
   const id=bindings.get(key);
   if(!id||$(id).disabled||cc!==macroKeys.includes(id))return;

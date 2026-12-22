@@ -172,6 +172,9 @@ function refresh(){
   $('trailMode').value=[25,60,100].includes(v.trail)?String(v.trail):'';
   $('point').style.left=x*100+'%'; $('point').style.bottom=y*100+'%';
   $('xyOut').textContent=Math.round(100*x)+' / '+Math.round(100*y);
+  // The pad is read as a slider: its value is BEND, and its text gives both axes.
+  $('pad').setAttribute('aria-valuenow',String(Math.round(100*x)));
+  $('pad').setAttribute('aria-valuetext','BEND '+Math.round(100*x)+', CHROMA '+Math.round(100*y));
   $('title').textContent='PREVIEW / '+(model.bypass||!v.wet?'CLEAN':(v.name==='PRISM'&&v.shape!==2?'PRISM':display[v.name]||v.name)+(v.shape&&v.name!=='PRISM'?' + '+shapes[v.shape].toUpperCase():''));
   for(const k of controls){
     if(switches.includes(k))continue;
@@ -319,6 +322,21 @@ function useB(item,choice){
   bus.on=true;bus.item=item;bus.pending=null;bus.choice=choice;$('bSource').value=choice;dirty=true;
   if(item?.tagName==='VIDEO'&&run)item.play().catch(()=>{});
 }
+// A clip goes on screen once it has presented a frame: WebKit's first draw of a local clip that has not yet blocks the
+// page for about a second, which would stall the set, a take and the frame store. One that never says so (a hidden
+// page) goes on after a second.
+function presentedFrame(item){
+  return new Promise(r=>{
+    if(!item.requestVideoFrameCallback)return r();
+    const late=setTimeout(r,1000);item.requestVideoFrameCallback(()=>{clearTimeout(late);r()});
+  });
+}
+// WebKit marks some files' frames (VP9 WebM) as another site's: drawn, they would lock the picture for good, so a file
+// whose pixels cannot be read is refused before it is shown.
+function readable(item){
+  try{const c=document.createElement('canvas');c.width=c.height=1;const x=c.getContext('2d');x.drawImage(item,0,0,1,1);x.getImageData(0,0,1,1);return true}
+  catch{return false}
+}
 // A clip or file as B. A later choice made while it loads wins and this one is let go (gone); one that fails leaves B
 // and the menu as they were; one that fails once it is showing takes B off.
 function openB(src,video,choice,loaded,gone){
@@ -326,8 +344,16 @@ function openB(src,video,choice,loaded,gone){
   if(video){item.muted=true;item.playsInline=true;item.loop=true;item.preload='auto'}
   bus.pending=item;
   item[video?'onloadeddata':'onload']=()=>{
-    if(bus.pending!==item){gone?.();return}
-    loaded?.(item);useB(item,choice);
+    const go=()=>{
+      if(bus.pending!==item){letGo(item);gone?.();return}
+      if(!readable(item)){
+        bus.pending=null;$('bSource').value=bus.choice;letGo(item);gone?.();
+        return note('Cannot read that file as B in this browser. Try H.264 MP4 or a still image.');
+      }
+      loaded?.(item);useB(item,choice);
+    };
+    // While the set plays, a clip goes on as B once it is moving and has shown a frame.
+    if(video&&run&&bus.pending===item)item.play().then(()=>presentedFrame(item)).then(go,go);else go();
   };
   item.onerror=()=>{
     if(bus.pending===item){
@@ -777,7 +803,7 @@ function setRun(next){
   $('play').textContent=next?'PAUSE':'PLAY';
   if(media?.tagName==='VIDEO'){
     const m=media;
-    if(run)m.play().catch(()=>{if(m===media&&run){setRun(false);note('Playback unavailable. Try another local clip.')}});
+    if(run)m.play().catch(()=>{if(m===media&&run){setRun(false);note('Playback unavailable.'+(mediaURL?' Try another local clip.':''))}});
     else m.pause();
   }
   if(bus.item?.tagName==='VIDEO'){if(run)bus.item.play().catch(()=>{});else bus.item.pause()}
@@ -785,13 +811,22 @@ function setRun(next){
 // A new source is cut in, as on a vision mixer with a frame synchroniser: the transport, the track and a take run on,
 // and the look, what the fingers hold, the beat counts, the effect clock, the frame store and the trails carry across
 // the cut. MOSH, PAINT, SLIT SCAN, DELAY and ECHO run through it, and a loop or FREEZE holds the old picture until LIVE.
-function swap(next,url,name){
+// A clip let go stops at once: its decoder is freed and its file is no longer asked for, so a link revoked after it is
+// never fetched again.
+function letGo(item){
+  if(item?.tagName!=='VIDEO')return;
+  item.pause();item.onerror=null;item.removeAttribute?.('src');item.load?.();
+}
+// A loop or FREEZE keeps playing the old picture: the note says so. say=false leaves a newer note in place.
+function swap(next,url,name,say=true){
   const old=media;
-  if(old!==next&&old?.tagName==='VIDEO')old.pause();
+  if(old!==next)letGo(old);
   if(mediaURL&&mediaURL!==url)URL.revokeObjectURL(mediaURL);
   media=next;mediaURL=url;dirty=true;refresh();
   $('filename').textContent=name;
-  note('Loaded '+name+'. '+(run?'Playing.':'Press Play.')+' All processing stays in this browser.');
+  if(!say)return;
+  const held=['freeze','repeat','reverse','scratch'].includes(cache.mode)&&!model.bypass;
+  note('Loaded '+name+'. '+(run?'Playing.':'Press Play.')+(held?' '+cache.mode.toUpperCase()+' plays the old picture until LIVE.':'')+' All processing stays in this browser.');
 }
 $('play').onclick=()=>{setRun(!run);note(run?'Playing.':'Paused.')};
 $('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 14')};
@@ -810,10 +845,13 @@ for(const [id,src] of Object.entries(assets.clips)){
   };
 }
 function openMedia(file,embedded,tune=false){
-  const token=++generation;
   const video=file.type.startsWith('video/');
+  // A refused file leaves a clip still opening alone.
   if(!video&&!['image/png','image/jpeg','image/webp'].includes(file.type)){note('Select a video, PNG, JPG or WebP.');return}
-  note('Opening local file…');
+  const token=++generation;
+  note(embedded?'Opening '+file.name+'…':'Opening local file…');
+  // Anything done while it opens says what it did; the cut then changes the name above the picture and no note.
+  const opened=noted;
   const item=video?document.createElement('video'):new Image(),url=embedded?'':URL.createObjectURL(file);
   if(video){
     // A clip that loops carries on: the frame store, SLIT SCAN's depth and the time effects keep what they hold.
@@ -821,25 +859,30 @@ function openMedia(file,embedded,tune=false){
   }
   item[video?'onloadeddata':'onload']=()=>{
     item[video?'onloadeddata':'onload']=null;
-    if(token!==generation){if(url)URL.revokeObjectURL(url);return}
+    if(token!==generation){letGo(item);if(url)URL.revokeObjectURL(url);return}
     const cut=()=>{
-      swap(item,url,file.name);
+      if(!readable(item)){
+        letGo(item);if(url)URL.revokeObjectURL(url);
+        return note('Cannot read that file in this browser. Try H.264 MP4 or a still image.');
+      }
+      const say=noted===opened;
+      swap(item,url,file.name,say&&!(tune&&run));
       if(!tune||!run)return;
       // A new station: dead air for a moment, then a signal at its own timing that the set has to find.
       if(!model.bypass&&model.current().wet){lossAt=clock;retune=1+Math.floor(Math.random()*signalField)}
-      note(sound?'Channel changed. Audio continues.':'Channel changed.');
+      if(say)note(sound?'Channel changed. Audio continues.':'Channel changed.');
     };
     // While the set plays, a clip is cued and cut in once it is moving, so the cut shows no stopped frame. Paused, it
     // waits on its first frame for PLAY (PLAY pressed while it was opening plays it).
-    if(!video||!run)return cut();
-    item.play().then(()=>{
-      if(token!==generation){item.pause();if(url)URL.revokeObjectURL(url);return}
+    if(!video||!run){if(video)item.pause();return cut()}
+    item.play().then(()=>presentedFrame(item)).then(()=>{
+      if(token!==generation){letGo(item);if(url)URL.revokeObjectURL(url);return}
       if(!run)item.pause();
       cut();
     }).catch(()=>{
       if(token!==generation)return;
-      if(url)URL.revokeObjectURL(url);
-      note(tune?'Channel unavailable. Current video kept.':'Playback unavailable. Current picture kept. Try another local clip.');
+      letGo(item);if(url)URL.revokeObjectURL(url);
+      note(tune?'Channel unavailable. Current picture kept.':'Playback unavailable. Current picture kept.'+(embedded?'':' Try another local clip.'));
     });
   };
   item.onerror=()=>{
@@ -848,6 +891,9 @@ function openMedia(file,embedded,tune=false){
     if(token===generation)note('Cannot decode that file. Try H.264 MP4 or a still image.');
   };
   item.src=embedded||url;
+  // Started inside the tap that chose it: a browser that lets a muted clip play only after a gesture (iPadOS in Low
+  // Power Mode) then lets it play when it is cut in.
+  if(video&&run)item.play().catch(()=>{});
 };
 $('resolution').onchange=$('format').onchange=()=>{if(!capture){normal();gpu?.resize();dirty=true}};
 // Files are named for their format, so takes for different feeds stay apart.

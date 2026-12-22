@@ -536,8 +536,11 @@ test('pass 4 live set: a look chosen with a second finger keeps the pad and HOLD
   assert.deepEqual(read('model.xy.slice()'),xy,'the pad\'s bend goes onto the new look');assert.equal(read('hit'),true,'HOLD FX still held');assert.equal(read('model.current().name'),'ACID');
   el.reset.click();assert.equal(read('model.xy.join()'),'0,0','RESET lets go');assert.equal(read('hit'),false);
   const key=k=>({key:k,preventDefault(){}});
-  el.pad.onkeydown(key('ArrowRight'));el.pad.onkeydown(key('ArrowUp'));el.pad.onkeyup(key('ArrowRight'));
+  el.pad.onkeydown(key('ArrowRight'));el.pad.onkeydown(key('ArrowUp'));
+  assert.equal(el.pad['aria-valuetext'],'BEND '+Math.round(100*read('model.xy[0]'))+', CHROMA '+Math.round(100*read('model.xy[1]')),'the pad reads its value');
+  assert.equal(el.pad['aria-valuenow'],String(Math.round(100*read('model.xy[0]'))));el.pad.onkeyup(key('ArrowRight'));
   assert.notEqual(read('model.xy.join()'),'0,0','one arrow still held keeps the bend');el.pad.onkeyup(key('ArrowUp'));assert.equal(read('model.xy.join()'),'0,0');
+  assert.equal(el.pad['aria-valuetext'],'BEND 0, CHROMA 0','released, it reads zero');
   el.bSource.value='card';el.bSource.onchange();el.bypass.click();el.take.click();assert.equal(read('bus.take'),null,'TAKE refused under BYPASS');assert.match(el.note.textContent,/BYPASS/);el.bypass.click();
   el.scanLift.value='-40';el.scanLift.onchange();el.scan.click();assert.match(el.note.textContent,/pushes each line down/);el.scan.click();
   el.paint.click();el.keyInvert.value='1';el.keyInvert.onchange();assert.match(el.note.textContent,/dark parts/,'the note follows the key');
@@ -1006,6 +1009,22 @@ test('a source change is a cut: the set plays on with its track, look, held pad,
   read('recordingUI(true)');assert(!el.file.disabled&&!el.ident.disabled&&!el.gridClip?.disabled,'sources stay free');
   assert.equal(el.format.disabled,true);assert.equal(el.song.disabled,true);read('recordingUI(false)');
 });
+test('while a clip opens: a refused file leaves it, an action keeps its note; a loop says it holds the old picture',{skip:!data.clips.titleClip},async()=>{
+  const {el,frame,read,videos}=mock();await settle();
+  el.vhs.click();el.play.click();let t=0;for(;t<2000;t+=33)frame(t);
+  el.titleClip.click();assert.equal(el.note.textContent,'Opening '+el.titleClip.textContent+'…');
+  el.file.onchange({target:{files:[{name:'notes.txt',type:'text/plain'}]}});assert.match(el.note.textContent,/^Select a video/);
+  el.strobe.click();const said=el.note.textContent;assert.match(said,/^Strobe/);
+  videos[0].onloadeddata();await settle();
+  assert.equal(read('media'),videos[0],'the refused file did not cancel the clip');assert.equal(el.filename.textContent,el.titleClip.textContent);
+  assert.equal(el.note.textContent,said,'the cut leaves STROBE\'s note');
+  el.freeze.click();frame(t+=33);el.gridClip.click();videos[1].onloadeddata();await settle();
+  assert.match(el.note.textContent,/^Loaded .+\. Playing\. FREEZE plays the old picture until LIVE\./);
+  // A file whose pixels cannot be read (Safari's VP9 WebM) is refused, and the set plays on.
+  const shown=read('media');read('readable=()=>false');
+  el.file.onchange({target:{files:[{name:'v.webm',type:'video/webm'}]}});videos[2].onloadeddata();await settle();
+  assert.equal(read('media'),shown);assert(read('run'));assert.match(el.note.textContent,/^Cannot read that file in this browser/);
+});
 test('newest tuned channel wins and keeps audio playing',{skip:!data.clips.titleClip},async()=>{
   const {el,frame,videos,read}=mock();await settle();
   el.demoBeat.click();el.play.click();frame(100);
@@ -1083,6 +1102,9 @@ test('CLOCK follows MIDI clock: BPM, pulse phase on the beat, AUTO FX on the bar
   const b0=read('beatPosition()'),n0=read('beatBase');let last=b0;
   for(let i=0;i<96;i++){send(t+=step,248);if(i%4===3){frame(t);const b=read('beatPosition()');assert(b>=last-.05,'never back: '+last+' to '+b);last=b}}
   assert.equal(read('beatBase')-n0,4,'four clock beats count four');assert(Number.isInteger(n0));
+  // A new tempo: the status line shows the BPM the field shows, pulse by pulse, not a beat late.
+  const slow=60000/100/24;
+  for(let i=0;i<36;i++){send(t+=slow,248);assert.equal(el.mapping.textContent.match(/CLOCK (\d+)/)?.[1],String(el.bpm.value),'pulse '+i)}
   await el.midi.onclick();assert.equal(el.follow['aria-pressed'],'false');assert(el.follow.disabled);
 });
 test('the beat count goes on through TAP, a new BPM and track loops; a recorded lane is handed back by buttons and menus',async()=>{
@@ -1108,11 +1130,13 @@ test('MIDI opt-in, learn, note-off filtering, channel match, unmap and disconnec
   }});
   await settle();assert.equal(calls,0);await el.midi.onclick();assert.equal(calls,1);
   const send=(...data)=>port.onmidimessage({data});
-  el.binding.value='drive';el.learn.click();send(176,4,60);send(176,4,127);
+  el.binding.value='drive';el.learn.click();send(176,4,60);assert.match(el.note.textContent,/^MIDI: CC 4 CH 1 now plays DRIVE\./);send(176,4,127);
   assert.equal(state().drive,100);send(177,4,0);assert.equal(state().drive,100);
   el.unmap.click();send(176,4,0);assert.equal(state().drive,100);
   el.binding.value='bypass';el.learn.click();send(144,60,80);send(144,60,0);send(128,60,127);
   assert(!read('model.bypass'));send(144,60,85);assert(read('model.bypass'));
+  // Learned again for another target: the note says which target lost the key.
+  el.binding.value='loss';el.learn.click();send(144,60,90);assert.match(el.note.textContent,/^MIDI: NOTE 60 CH 1 now plays .+\. BYPASS is unmapped\./);
   await el.midi.onclick();assert.equal(port.onmidimessage,null);
 });
 test('BENT TV persists Pro signal controls, dry bypass and version 2 upgrade',async()=>{
