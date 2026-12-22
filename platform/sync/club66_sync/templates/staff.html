@@ -239,8 +239,13 @@
       <label class="check"><input class="r" type="checkbox" name="place" value="1"{{ ' checked' if not placement.problem }}> Place in the running order</label>
       <p class="small">{% if placement.problem %}{{ placement.problem }}{% else %}Music lane · plays <span title="{{ placement.source }}">{{ placement.source | source_label }}</span>. Refused, with nothing saved, if it overlaps another set.{% endif %}</p>
     {% endif %}{% endmacro %}
+    {# A first confirmation is emailed. A move is emailed once the schedule is final; before then it shows on their page
+       and their final schedule email has it (Director, 22 Dec), unless staff choose to tell them now. #}
     {% macro emailing(r) %}{% if not (r.staff_coordinated and not r.verified_at) %}<input type="hidden" name="email_choice" value="1">
-      <label class="check"><input class="r" type="checkbox" name="email" value="1" checked> Email {{ r.stage_name }} their time</label>{% endif %}{% endmacro %}
+      {% if r.status == 'confirmed' and not schedule_final(ev.starts_at) %}
+      <label class="check"><input class="r" type="checkbox" name="email" value="1"> Email {{ r.stage_name }} the new time now</label>
+      <p class="hint">Left unticked, their page shows it at once and their final schedule, emailed {{ final_schedule_at(ev.starts_at) | day_pt }}, has it.</p>
+      {% else %}<label class="check"><input class="r" type="checkbox" name="email" value="1" checked> Email {{ r.stage_name }} {{ 'the new time' if r.status == 'confirmed' else 'their time' }}</label>{% endif %}{% endif %}{% endmacro %}
     {# One next step, chosen by state. Everything else is under More actions. #}
     <div class="next">
       <span class="label">Next step</span>

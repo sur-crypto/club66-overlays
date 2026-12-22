@@ -348,7 +348,7 @@ def test_confirm_and_move_email_is_optional(lenv):
     # moving with the box ticked emails the new time
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T21:00"),
                                                 "email_choice": "1", "email": "1"})
-    sent = mails(outbox, "quiet@example.com", "Confirmed")
+    sent = mails(outbox, "quiet@example.com", "New time")                  # a move says so (22 Dec), not "Confirmed" again
     assert len(sent) == 1 and "9:00 PM" in sent[0]["subject"]
 
 
@@ -1068,6 +1068,7 @@ def test_all_recorded_evening_is_ordinary_programming(lenv):
 
 def test_two_independent_lanes(lenv):
     client, outbox, pg = lenv
+    client.app.state.final_schedule_days = 400      # the schedule is final: changes are emailed at once (22 Dec rule)
     rid = verified(client, outbox, fmt="live_av_set")
     vj = verified(TestClient(client.app), outbox, email="vj@example.com")
     s = staff_of(client, outbox)
@@ -2428,6 +2429,7 @@ def _artist(client, outbox, email, name, minutes="60"):
 
 def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(lenv):
     client, outbox, pg = lenv
+    client.app.state.final_schedule_days = 400      # the schedule is final: the save offers to email (22 Dec rule)
     show = (datetime.now(PT_ZONE) + timedelta(days=5)).replace(hour=19, minute=0, second=0, microsecond=0)
     rows(pg, "UPDATE event SET starts_at = %s RETURNING 1", show)
     ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
@@ -3937,3 +3939,55 @@ def test_round_17_review_what_airs_and_what_waits_said_true(lenv):
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", live)
     assert "Not answered: no" in s.get("/staff/archive?event=2026-12-18").text                # not their answer: none given
     assert '<details class="small next-show"><summary>Make the next show</summary>' in det
+
+
+def test_one_final_schedule_email_not_one_per_change(lenv):
+    """Director, 22 Dec: "don't alert the artist on every slot change; maybe a final update x days before the show".
+    A first confirmation is emailed; moves before the final point are not; each confirmed artist gets one final
+    schedule email; after it, a change is emailed at once. Also: Check your email can send a new link."""
+    client, outbox, pg = lenv
+    show = (datetime.now(PT_ZONE) + timedelta(days=10)).replace(hour=19, minute=0, second=0, microsecond=0)
+    rows(pg, "UPDATE event SET starts_at = %s, recordings_due = %s RETURNING 1", show, show - timedelta(days=4))
+    at = lambda h: (show + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
+    rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(1), "email_choice": "1", "email": "1"})
+    first = mails(outbox, "kerri@example.com", "Confirmed")
+    assert len(first) == 1 and "Times can still change until" in first[0]["text"]
+    # Before the final point: the move form leaves the email unticked, and saving it emails nobody.
+    page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Email Kerri Chandler the new time now</label>" in page and "their final schedule, emailed" in page
+    r = s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(2), "email_choice": "1"}, follow_redirects=False)
+    assert "final schedule email on" in urllib.parse.unquote_plus(r.headers["location"])
+    assert not mails(outbox, "kerri@example.com", "New time") and len(mails(outbox, "kerri@example.com")) == 3   # verify, signed up, confirmed
+    me = TestClient(client.app)
+    me.post("/login", data={"csrf": csrf(me, "/login"), "email": "kerri@example.com"})
+    follow_signin(me, link(mails(outbox, "kerri@example.com", "sign-in link")[-1], "session"))
+    assert "Times can still change until" in me.get("/me").text
+    assert client.app.state.send_final_schedules() == 0                           # not yet
+    # The final point: one email with the current time, once.
+    rows(pg, "UPDATE notification SET created_at = created_at - interval '2 days' RETURNING 1")   # all sent before it
+    client.app.state.final_schedule_days = 11                                      # the final point: yesterday
+    assert client.app.state.send_final_schedules() == 1 and client.app.state.send_final_schedules() == 0
+    fin, = mails(outbox, "kerri@example.com", "Final schedule")
+    assert (show + timedelta(hours=2)).strftime("%-I %p") in fin["text"] and "connection test is still to do" in fin["text"]
+    assert "This is your final time" in me.get("/me").text
+    # After it, a move is emailed at once (ticked by default), and a late booking is not sent a second, final email.
+    assert "Email Kerri Chandler the new time</label>" in s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(3), "email_choice": "1", "email": "1"})
+    assert len(mails(outbox, "kerri@example.com", "New time")) == 1
+    late = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="late@example.com")
+    s.post(f"/staff/registrations/{late}", data={"csrf": tok, "action": "confirm", "slot": at(0), "email_choice": "1", "email": "1"})
+    assert len(mails(outbox, "late@example.com", "Confirmed")) == 1 and "Times can still change" not in mails(outbox, "late@example.com", "Confirmed")[0]["text"]
+    assert client.app.state.send_final_schedules() == 0 and not mails(outbox, "late@example.com", "Final schedule")
+    # Check your email: a new link without filling in the form again; the same answer for an unknown address.
+    a = TestClient(client.app)
+    page = signup(a, email="new@example.com", name="New Artist").text
+    assert "Email me a new link" in page
+    act = re.search(r'action="(/join/[^"]+/resend)"', page).group(1)
+    tok2 = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+    r = a.post(act, data={"csrf": tok2, "email": "new@example.com"})
+    assert "a new link is on its way" in r.text and len(mails(outbox, "new@example.com", "Confirm")) == 2
+    r = a.post(act, data={"csrf": tok2, "email": "nobody@example.com"})
+    assert "a new link is on its way" in r.text and not mails(outbox, "nobody@example.com")

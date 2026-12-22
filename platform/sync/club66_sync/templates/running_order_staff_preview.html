@@ -66,8 +66,10 @@
     <input type="hidden" name="event_id" value="{{ event_id }}">
     {% for k, v in state %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     <p>Reason: {{ why }}</p>
+    {% if schedule_final(ev.starts_at) %}
     <label class="choice"><input type="checkbox" name="notify" value="1"><span>Notify artists of their times
       <span class="small" style="display:block">{% if told %}Emails {{ told | join(', ') }}. Only confirmed artists whose set is new, moved or cancelled are emailed.{% else %}No confirmed artist's set changes, so nobody would be emailed.{% endif %} Left unticked, nobody is emailed.</span></span></label>
+    {% else %}<p class="small">Artists are not emailed changes yet: their pages show them at once, and each confirmed artist's final schedule is emailed {{ final_schedule_at(ev.starts_at) | day_pt }}. Changes after that are emailed.</p>{% endif %}
     <p class="small">The engine's on-air state is separate: saving changes the plan, it does not take a source or resume output.</p>
     <div class="acts"><button class="btn" type="submit">Save running order</button>
       <a class="btn ghost" href="{{ back }}">Change the order</a></div>

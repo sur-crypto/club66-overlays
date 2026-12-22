@@ -64,6 +64,10 @@
   {% else %}
   <p class="me-when lead-local"><span class="pt">Show: {{ r.starts_at | pt }}</span><span class="local" data-utc="{{ r.starts_at | iso }}"></span></p>
   {% endif %}
+  {% if r.status == 'confirmed' and (sl or r.slot_starts_at) and not show_over(r.starts_at) %}
+  {# One email with the final time, not one per change (Director, 22 Dec): said here, so a change is not a surprise. #}
+  <p class="small me-final">{% if schedule_final(r.starts_at) %}This is your final time. If it changes, we email you straight away.{% else %}Times can still change until {{ final_schedule_at(r.starts_at) | day_pt }}, when we email your final schedule. This page always shows the current one.{% endif %}</p>
+  {% endif %}
 
   <div class="me-next">
     <span class="label">Next</span>

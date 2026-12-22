@@ -635,22 +635,74 @@ def add_programme_routes(app, h) -> None:
         except ValueError:
             return None
 
-    def tell(c, slot_id, what: str, expected_revision=None):
-        r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title FROM programme_slot s "
+    def tell(c, slot_id, what: str, expected_revision=None) -> bool:
+        """Email a confirmed artist a change to their slot, once their schedule is final. Before then a change shows on
+        their page only, and the final schedule email carries it (Director, 22 Dec: "don't alert the artist on every slot
+        change; a final update x days before the show")."""
+        r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title, e.starts_at AS event_starts_at FROM programme_slot s "
                       "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = s.event_id "
                       "WHERE s.id = %s", (slot_id,)).fetchone()
         if not r or (expected_revision is not None and r["revision"] != expected_revision):
-            return
+            return False
+        if datetime.now(timezone.utc) < h.final_schedule_at(r["event_starts_at"]):
+            return False
         lane = "set" if r["lane"] == "music" else "visual slot"
         start = r["starts_at"].astimezone(PT).strftime("%A %-d %B, %-I:%M %p")
         end = r["ends_at"].astimezone(PT).strftime("%-I:%M %p PT")
         body = ([f"{r['stage_name']}, your {lane} for {r['event_title']} has been cancelled."] if what == "cancelled" else
                 [f"{r['stage_name']}, your {lane} for {r['event_title']} is now {start} to {end}.",
                  "Your page shows it in your own time zone."])
-        h.notify(c, f"slot:{slot_id}:{r['revision']}", "slot_changed", r["email"],
+        return h.notify(c, f"slot:{slot_id}:{r['revision']}", "slot_changed", r["email"],
                  f"Your {lane} for {r['event_title']}: {what}",
                  f"Your {lane} has {'been cancelled' if what == 'cancelled' else 'been scheduled' if what == 'scheduled' else 'moved'}",
                  body, ("Your CLUB66 page", f"{h.base_url}/login"), r["registration_id"])
+
+    def send_final_schedules() -> int:
+        """Each confirmed artist's final schedule, once per signup, when their show's schedule becomes final
+        (final_schedule_at). Not sent to one already told their time since then (a late booking or a move emailed
+        after it), nor for a show taken off. Returns how many were sent."""
+        now = datetime.now(timezone.utc)
+        sent = 0
+        with h.db() as c:
+            evs = [e for e in c.execute("SELECT * FROM event WHERE starts_at > now() AND starts_at < now() + interval '60 days' "
+                                        "AND publish_state <> 'withdrawn'").fetchall() if h.final_schedule_at(e["starts_at"]) <= now]
+            for ev in evs:
+                final_at = h.final_schedule_at(ev["starts_at"])
+                regs = c.execute("SELECT r.* FROM event_registration r WHERE r.event_id = %s AND r.status = 'confirmed' "
+                                 "AND r.email IS NOT NULL AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.registration_id = r.id "
+                                 "AND ((n.dedupe_key = 'final-schedule:' || r.id::text AND n.status <> 'failed') OR (n.kind IN ('confirmed', 'slot_changed') "
+                                 "AND n.status = 'sent' AND n.created_at >= %s)))", (ev["id"], final_at)).fetchall()
+                for r in regs:
+                    vj = r["format"] in VJ_FORMATS
+                    slots = c.execute("SELECT starts_at, ends_at FROM programme_slot WHERE registration_id = %s AND status <> 'cancelled' "
+                                      "ORDER BY starts_at", (r["id"],)).fetchall()
+                    times = [(x["starts_at"], x["ends_at"]) for x in slots] or (
+                        [(r["slot_starts_at"], r["slot_starts_at"] + timedelta(minutes=r["requested_minutes"] or 60))] if r["slot_starts_at"] else [])
+                    if not times:
+                        continue                              # no time to give: staff see them unplaced on Programme
+                    say = lambda a, b: (a.astimezone(PT).strftime("%A %-d %B, %-I:%M %p").replace(":00 ", " ") + " to "
+                                        + b.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") + " Pacific")
+                    what = "visuals" if vj else "set"
+                    lines = ([f"{r['stage_name']}, here is your final time for {ev['title']}: {say(*times[0])}."] if len(times) == 1 else
+                             [f"{r['stage_name']}, here are your final times for {ev['title']}:"] + [f"{say(a, b)}." for a, b in times])
+                    if r["format"] in ("live_av_set", "live_audio_set", "vj_live"):
+                        if r.get("soundcheck") != "passed":
+                            lines.append("Your connection test is still to do: run it from your green room before the show; "
+                                         + ("your picture check" if vj else "your soundcheck") + " passes by itself.")
+                    elif not c.execute("SELECT 1 FROM upload WHERE registration_id = %s AND status = 'received'", (r["id"],)).fetchone():
+                        lines.append(("Your video" if vj else "Your recording") + " has not arrived yet"
+                                     + (f": it is due {ev['recordings_due'].astimezone(PT).strftime('%A %-d %B')} (end of day Pacific)."
+                                        if ev.get("recordings_due") else "."))
+                    lines.append("Your page shows it in your own time zone. If anything changes from now on, we email you straight away.")
+                    if h.notify(c, f"final-schedule:{r['id']}", "final_schedule", r["email"],
+                                f"Final schedule: {ev['title']}, {say(*times[0]).split(' to ')[0]} Pacific", f"Your final {what} time",
+                                lines, ("Your CLUB66 page", f"{h.base_url}/login"), r["id"]):
+                        sent += 1
+                        c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES ('system', %s, %s)",
+                                  (f"registration:{r['id']}", "final schedule emailed: " + "; ".join(say(a, b) for a, b in times)))
+        return sent
+
+    app.state.send_final_schedules = send_final_schedules
 
     @app.get("/staff/programme")
     def programme_page(request: Request, event: str | None = None, error: str = ""):
@@ -861,13 +913,19 @@ def add_programme_routes(app, h) -> None:
                                  + "#running-order")
             # Emails to artists are an external send: only when staff ticked the box, only after commit, only to
             # confirmed artists, deduplicated per slot revision.
+            # Before the schedule is final, tell() sends nothing: the final schedule email carries the times.
+            emailed = 0
             if notify == "1":
                 for sid, revision, what, status in sent:
                     if status == "confirmed":
-                        tell(c, sid, what, revision)
+                        emailed += bool(tell(c, sid, what, revision))
         counts = collections.Counter(what for _, _, what, _ in sent)
+        final_at = h.final_schedule_at(ev["starts_at"])
         done = (f"Running order saved: {counts['scheduled']} new, {counts['moved']} moved, {counts['cancelled']} cancelled. "
-                + ("Confirmed artists were emailed their times." if notify == "1" else "No artist was emailed."))
+                + (f"Artists see it on their pages; their final schedule is emailed {final_at.astimezone(PT).strftime('%A %-d %B')}."
+                   if datetime.now(timezone.utc) < final_at else
+                   f"{emailed} confirmed artist{'s were' if emailed != 1 else ' was'} emailed their new time." if notify == "1"
+                   else "No artist was emailed."))
         return _redirect("/staff/programme?" + urlencode({"event": ev["slug"], "ro_done": done}) + "#running-order")
 
     @app.post("/staff/programme/order/preview")
