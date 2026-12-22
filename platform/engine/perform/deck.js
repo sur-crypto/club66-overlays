@@ -14,7 +14,7 @@ function normal(){
 function timeMode(mode){
   if(mode==='forward'||mode===cache.mode){normal();return}
   if(model.bypass||!model.current().wet)return note('Enable FX and raise MIX first.');
-  const bpm=clamp(+$('bpm').value||126,50,200), beats=+$('division').value||1;
+  const bpm=bpmNow(), beats=+$('division').value||1;
   if(!cache.select(mode,clock,bpm,beats))return note('Play a little longer to fill the buffer, or select a shorter beat.');
   showMode();clearTrail();
   note('Video only. Press SOURCE to return to the current frame.');
@@ -23,7 +23,7 @@ for(const id of [...modes,'forward'])$(id).onclick=()=>timeMode(id);
 $('division').onchange=()=>{
   const mode=cache.mode;
   if(!['forward','scratch','freeze'].includes(mode)){
-    if(!cache.select(mode,clock,clamp(+$('bpm').value||126,50,200),+$('division').value))
+    if(!cache.select(mode,clock,bpmNow(),+$('division').value))
       note('Not enough frames for this length. Previous length retained.');
   }
 };

@@ -507,6 +507,19 @@ test('named presets round-trip, reject excessive banks, keep bypass',async()=>{
   assert.throws(()=>m.store('P:33'));assert.throws(()=>m.store('__proto__'));
   m.forget('P:1');m.store('P:33');assert.equal(m.names().length,32);
 });
+test('track tempo: the 126 LOOP reads 126.00 with its first kick on the grid; a synthetic 123.7 house track to a hundredth',()=>{
+  const {detectTempo}=require('./tempo.js');
+  const wav=Buffer.from(data.beat.split(',')[1],'base64'),at=wav.indexOf('data')+8,rate=wav.readUInt32LE(24),channels=wav.readUInt16LE(22);
+  const pcm=new Float32Array((wav.length-at)/2/channels);for(let i=0;i<pcm.length;i++)pcm[i]=wav.readInt16LE(at+2*channels*i)/32768;
+  const loop=detectTempo(pcm,rate),beat=60/126,off=d=>Math.abs(((d%beat)+beat*1.5)%beat-beat/2);
+  assert(Math.abs(loop.bpm-126)<.05,'loop BPM '+loop.bpm);assert(off(loop.first)<.012,'loop first beat '+loop.first);
+  let s=7;const rnd=()=>((s=(s*16807)%2147483647)/2147483647-.5),R=22050,x=new Float32Array(70*R),b=60/123.7;
+  for(let i=0;i<x.length;i++)x[i]=.02*rnd();
+  for(let t=.37;t<70;t+=b/2){const i0=Math.round(t*R),on=Math.round((t-.37)/b*2)%2===0;
+    for(let i=0;i<R*.25&&i0+i<x.length;i++){const u=i/R;x[i0+i]+=on?.9*Math.exp(-u/.15)*Math.sin(2*Math.PI*50*u*(1+4*Math.exp(-u/.015)))+.4*Math.exp(-u/.003)*rnd()*2:.18*Math.exp(-u/.015)*rnd()*2}}
+  const house=detectTempo(x,R),hb=60/123.7,hoff=Math.abs((((house.first-.37)%hb)+hb*1.5)%hb-hb/2);
+  assert.equal(house.bpm,123.7);assert(hoff<.01,'house phase '+hoff);
+});
 test('MIDI clock: tempo from the pulses, beats every 24, START and song position, a gap starts over',()=>{
   const {midiClock}=require('./controls.js');
   const c=midiClock(),step=60000/126/24;let r,beats=[];

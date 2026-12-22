@@ -25,7 +25,7 @@ let retune=0, signalUntil=-1;
 // The instrument opens on the clean picture (MIX 0, no look lit) until a look, scene or MIX is chosen.
 let fresh=true;
 function rotate(enabled){
-  auto=enabled;beats=0;pressed('auto',auto);
+  auto=enabled;beats=0;barGroup=null;pressed('auto',auto);
 }
 $('auto').onclick=()=>{
   rotate(!auto);
@@ -33,10 +33,15 @@ $('auto').onclick=()=>{
 };
 $('period').onchange=()=>{beats=0};
 const idle=()=>!auto||model.bypass||hit||pointer!==null||model.xy.some(Boolean);
+let barGroup=null;
 function advance(dt){
-  // Following MIDI clock, the clock's own bars turn the looks (mapping.js).
+  // With a track's beat grid, the track's own bars turn the looks; following MIDI clock, the clock's (mapping.js).
+  if(grid&&sound){
+    const group=Math.floor(beatPosition()/(4*(+$('period').value||8))),turn=barGroup!==null&&group!==barGroup;
+    barGroup=group;if(turn)next();return;
+  }
   if(idle()||(follow&&clockAlive))return;
-  beats+=dt*clamp(+$('bpm').value||126,50,200)/60;
+  beats+=dt*bpmNow()/60;
   const span=4*(+$('period').value||8);
   if(beats<span)return;
   beats%=span;

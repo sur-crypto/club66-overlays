@@ -33,11 +33,32 @@ $('importBank').onchange=async e=>{
   }catch{note('Invalid scene bank. Existing scenes were kept.')}
 };
 function position(){return sound?sound.currentTime:clock}
+// The beat grid of the loaded track (tempo.js), when one was found: its BPM to a hundredth and the time of its first
+// beat. TAP, a typed BPM and MIDI clock replace it.
+let grid=null;
+const analyse=tempoThread();
+function bpmNow(){return grid?grid.bpm:clamp(Number($('bpm').value)||126,50,200)}
+// Where the music is, in beats: from the track's grid, or from the last TAP or clock beat.
+function beatPosition(){return grid&&sound?(sound.currentTime-grid.first)*grid.bpm/60:(position()-origin)*bpmNow()/60}
+function findTempo(m,file){
+  const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  if(!Offline)return;
+  Promise.resolve().then(()=>file?file.arrayBuffer():Uint8Array.from(atob(assets.beat.split(',')[1]),c=>c.charCodeAt(0)).buffer)
+  .then(b=>new Offline(1,1,22050).decodeAudioData(b)).then(buffer=>{
+    const n=Math.min(buffer.length,Math.round(126*buffer.sampleRate)),data=new Float32Array(n);
+    for(let c=0;c<buffer.numberOfChannels;c++){const ch=buffer.getChannelData(c);for(let i=0;i<n;i++)data[i]+=ch[i]/buffer.numberOfChannels}
+    return analyse({data,rate:buffer.sampleRate});
+  }).then(r=>{
+    if(sound!==m||!r)return;
+    grid={bpm:r.bpm,first:r.first};$('bpm').value=Math.round(r.bpm);barGroup=null;dirty=true;
+    note('Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
+  }).catch(()=>{});
+}
 function animated(v,dt){
   const mode=$('mode').value;
-  const bpm=clamp(Number($('bpm').value)||126,50,200);
+  const bpm=bpmNow();
   if(mode==='off'||model.bypass||!v.wet)envelope=0;
-  else if(mode==='pulse')envelope=pulse(position()-origin,bpm);
+  else if(mode==='pulse')envelope=pulse(beatPosition()*60/bpm,bpm);
   else if(sound&&analyser&&run){
     analyser.getByteFrequencyData(bins);
     const level=mode==='bass'?band(bins,ac.sampleRate,35,155):band(bins,ac.sampleRate,4600,9600);
@@ -47,6 +68,7 @@ function animated(v,dt){
   return modulate(v,$('target').value,+$('depth').value,envelope);
 }
 $('tap').onclick=()=>{
+  grid=null;
   const value=tempo(taps,performance.now());
   if(value)$('bpm').value=value;
   origin=position();$('mode').value='pulse';dirty=true;
@@ -57,6 +79,7 @@ $('mode').onchange=()=>{
   if(['bass','high'].includes($('mode').value)&&!sound)note('Choose 126 LOOP or load an audio file for reactive motion.');
 };
 $('bpm').onchange=()=>{
+  grid=null;
   $('bpm').value=clamp(Math.round(+$('bpm').value||126),50,200);
   origin=position();dirty=true;
 };
@@ -78,7 +101,7 @@ function removeSound(){
     sound=null;
   }
   if(songURL)URL.revokeObjectURL(songURL);
-  songURL=null;envelope=origin=taps.length=0;
+  songURL=null;envelope=origin=taps.length=0;grid=null;
   $('trackName').textContent='NO TRACK';$('removeAudio').disabled=true;
   $('mode').value='off';dirty=true;
 }
@@ -101,7 +124,8 @@ function loadSound(file){
     $('removeAudio').disabled=false;
     $('mode').value=file?'bass':'pulse';
     if(!file)$('bpm').value='126';
-    note('Press Play for sound. BASS and HATS follow the audio. PULSE follows the BPM.');
+    note('Press Play for sound. BASS and HATS follow the audio. PULSE follows the BPM. Finding the tempo.');
+    findTempo(m,file);
   }catch{removeSound();note('Web Audio unavailable in this browser. Use TAP for silent motion.')}
 }
 $('demoBeat').onclick=()=>loadSound(null);

@@ -34,7 +34,7 @@ function clockMessage(status,data,at){
   if(status===0xF2&&data.length===3)return midiTempo.locate(data[1]|data[2]<<7);
   if(status!==0xF8)return;
   const {beat,index,bpm}=midiTempo.pulse(at);clockAlive=true;
-  if(bpm)$('bpm').value=clamp(Math.round(bpm),50,200);
+  if(bpm){grid=null;$('bpm').value=clamp(Math.round(bpm),50,200)}
   if(!beat)return;
   // The beat landed between frames: place the origin where the beat fell on the effect clock.
   origin=position()+(run&&!sound&&stamp?Math.max(0,(at-stamp)/1000):0);dirty=true;
