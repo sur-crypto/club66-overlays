@@ -62,6 +62,7 @@ fix; all clean.
 | Round 15 review (after the round-14 fixes) | 79.5 | 71.5 |
 | Round 16 review (after the round-15 fixes) | 75.5 | 70.5 |
 | Round 17 review (after the 22 Dec larger items) | 80.5 | 73 |
+| Round 18 review (after the final-schedule email rule) | 76 | 73 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -807,3 +808,28 @@ address, rate-limited, with the same answer whatever happened.
 Full audit, published whole: 81 captures (a real expired confirmation link added); axe 0; targets 0; focus not shown 0;
 console errors 0; no sideways scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3.
 Portal tests: 163 pass.
+
+### Round 18 review (new reviewer): artist 76, staff 73
+
+Four must-fix findings, each checked in the code: all confirmed, all about the edges of the 22 Dec email rule or the
+colour rule, and all fixed (b976386):
+
+| Finding | Now |
+|---|---|
+| After the final date the same change behaved three ways: the running-order save left "email" unticked, Signups ticked it, the slot editor always emailed without saying so | One rule, written once and shown on every form that changes a time: before the final date nobody is emailed; after it a confirmed artist's change is emailed, ticked by default where staff may untick |
+| A slot change could email an artist who was only signed up ("your set has moved"), implying a booking | Slot-change emails go to confirmed artists only |
+| Signups said moving always emails, and that Move slot "emails the new time", while the box was unticked before the final date | The copy follows the rule |
+| Signups alone kept red for refusals, rejected files and failed checks | Amber, with a mark (✕, !) so they differ without colour |
+
+The artist's final-time line is shorter and hidden while they are on air. Polish: the test deadline sits under the
+sentence with own time first; the "signed up" page leads with own time; error summary links focus the field; an unknown
+confirmation link says "not valid or expired"; recovery pages use the main button; Archive "No answer" (counts as no,
+said once), full-width answer line on phones, cutter note folded; Today's output mark takes the output's colour and the
+milestone grid has no empty cell; Signups times carry PT, availability before the time; "Visuals review" in the menu;
+Tracker rows two lines on desktop; the artist page's row arrow is not read aloud. Not changed: headings inside the green
+room's disclosure summaries (HTML allows heading content in a summary; screen readers differ, listed for the human
+test); the Graphics preview's small text (a scaled picture of the 1920 × 1080 card, with "The card reads" beside it);
+phone Programme timeline names cut short (the list under it has them in full).
+
+Full audit on b976386, published whole: 81 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 164 pass.
