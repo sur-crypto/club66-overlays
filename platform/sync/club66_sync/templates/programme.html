@@ -30,6 +30,8 @@
   .sf .row, .sf p { grid-column:1 / -1; } .sf .row { display:flex; gap:8px; }
   .gone { color:var(--amber); font-style:normal; }
 {% include "_running_order_css.html" %}
+  details.setup { margin-top:28px; border-top:1px solid var(--line); padding-top:12px; } details.setup > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; }
+  details.setup > form { margin-top:10px; } .setup-note { margin-top:18px; }
 </style>
 {% endblock %}
 {% block body %}
@@ -136,8 +138,11 @@
 </div>
 {% else %}<p>No shows yet.</p>{% endif %}
 
+{# Setting up, below the show's own programme (round-16 review: one page held the timeline, the running order, the
+   slots, a template copy and next-show creation). The next show is made in one place, Event Studio; here only while
+   there is no show at all. #}
 {% if ev and evs | length > 1 %}
-<h2>Programme template</h2>
+<details class="setup"><summary>Programme template: copy the layout of another show</summary>
 <form method="post" action="/staff/programme/template" class="card" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}">
   <label style="flex:1;min-width:220px" class="small">Copy the programme layout from
@@ -145,18 +150,18 @@
   <button class="btn sm" type="submit">Copy into {{ ev.title }}</button>
   <p class="small" style="flex-basis:100%">Copies Starting soon and the other slots with no artist, at the same times relative to the start, plus the show's length, series, set length, formats and graphics where this show has none. Artists are placed when they are confirmed.</p>
 </form>
+</details>
 {% endif %}
-
-<h2>Next show</h2>
+{% if ev %}<p class="small setup-note">The next show is made in <a href="/staff/events/{{ ev.slug }}">Event Studio</a>, with “Make the next show”: it copies this show's details, graphics and programme layout.</p>
+{% else %}
+<h2>First show</h2>
 <form method="post" action="/staff/events/next" class="card" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label style="flex:1;min-width:220px" class="small">Title<input type="text" name="title" maxlength="80" placeholder="CLUB66 Sessions"></label>
-  <button class="btn sm" type="submit">Create the next monthly show</button>
+  <button class="btn sm" type="submit">Create the first show</button>
   <input type="hidden" name="source" value="{{ ev.slug if ev else '' }}">
-  <p class="small" style="flex-basis:100%">Second-to-last Friday of the month after the latest show, 7 PM Pacific; replies due 9 days before, recordings 4 days before. It copies this show's details, graphics and programme layout; signup stays closed until you open it. Event Studio's "Make the next show" does the same.</p>
+  <p class="small" style="flex-basis:100%">On the second-to-last Friday of next month, 7 PM Pacific; replies due 9 days before, recordings 4 days before. Signup stays closed until you open it in Event Studio, which makes every show after it.</p>
 </form>
-
-
-
+{% endif %}
 
 {% endblock %}

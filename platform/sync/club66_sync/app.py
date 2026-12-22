@@ -377,6 +377,10 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.filters["pt"] = fmt_pt
     env.filters["day_pt"] = fmt_day_pt
     # Query string from the current filters with some values changed (links keep search and filters as they are).
+    # The shared styles and scripts, as files a browser keeps (round-16 review: about 60 KB inline on every page was
+    # never cached). Versioned by their content, so a change is fetched at once and the rest is kept a year.
+    ASSETS = {n: (Path(__file__).resolve().parent / "static" / n).read_bytes() for n in ("portal.css", "portal-head.js", "portal.js")}
+    env.globals["asset_v"] = {n: hashlib.sha256(b).hexdigest()[:12] for n, b in ASSETS.items()}
     env.globals["qs"] = lambda keep, **kw: "?" + __import__("urllib.parse").parse.urlencode(
         {k: v for k, v in {**keep, **kw}.items() if v not in ("", None, "all") or k == "view" and v != "all"})
     env.filters["pt_dom"] = lambda d: d.astimezone(PT).strftime("%-d")
@@ -564,6 +568,13 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         when = ev["starts_at"].astimezone(ZoneInfo("America/Los_Angeles")).strftime("%a %d.%m.%Y · %H:%M PT")
         return Response(share_card(ev["title"], "Artist signup", when), media_type="image/jpeg",
                         headers={"Cache-Control": "public, max-age=600"})
+
+    @app.get("/assets/{name}")
+    def asset(name: str):
+        if name not in ASSETS:
+            return Response(status_code=404)
+        return Response(ASSETS[name], media_type="text/css" if name.endswith(".css") else "text/javascript",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     FONT_DIR = Path(__file__).resolve().parent / "static" / "fonts"
 

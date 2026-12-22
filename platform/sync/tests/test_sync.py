@@ -737,6 +737,11 @@ def lenv(env, tmp_path):
     return c, outbox, pg
 
 
+def shared(c):
+    """The shared styles and scripts every page links (moved out of the pages, round-16 review)."""
+    return "".join(c.get(f"/assets/{n}").text for n in ("portal.css", "portal-head.js", "portal.js"))
+
+
 def staff_of(client, outbox):
     s = TestClient(client.app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
@@ -1931,7 +1936,7 @@ def test_future_invitation_list_is_its_own_consent(env):
 def test_portal_ships_its_own_typeface(env):
     client, _, _ = env
     page = client.get("/join/2026-12-18").text
-    assert '/fonts/inter.css' in page and "--font:'Helvetica Neue','Inter'" in page
+    assert '/fonts/inter.css' in page and "--font:'Helvetica Neue','Inter'" in page + shared(client)
     css = client.get("/fonts/inter.css")
     assert css.status_code == 200 and "unicode-range" in css.text and "inter-cyrillic-400-normal.woff2" in css.text
     f = client.get("/fonts/inter-latin-400-normal.woff2")
@@ -3593,8 +3598,8 @@ def test_round_11_third_review_live_truth_and_records(lenv):
     assert " air" in li
     rows(pg, "UPDATE event SET recordings_due = now() + interval '1 day' WHERE slug='2026-12-18' RETURNING 1")
     join = client.get("/join/2026-12-18").text                                                       # deadlines in their own time, first
-    assert '<span class="v lead-local"><span class="pt">' in join and 'class="local deadline-local" data-utc=' in join and "(dl ? 'before ' : '')" in join
-    assert 'id="airlight-slot"' in s.get("/staff/today").text and "/staff/on-air?here=" in s.get("/staff/today").text
+    assert '<span class="v lead-local"><span class="pt">' in join and 'class="local deadline-local" data-utc=' in join and "(dl ? 'before ' : '')" in join + shared(client)
+    assert 'id="airlight-slot"' in s.get("/staff/today").text and "/staff/on-air?here=" in shared(s)
     # /join by the public link as well as the key; Studio shows the public one.
     pub = rows(pg, "SELECT public_slug FROM event WHERE slug='2026-12-18'")[0]["public_slug"]
     assert client.get(f"/join/{pub}").status_code == 200 and f"/join/{pub}" in s.get("/staff/events/2026-12-18/signup").text
@@ -3658,7 +3663,7 @@ def test_show_pages_name_themselves_and_switch_shows(lenv):
     assert r.status_code == 303 and r.headers["location"] == "/staff/events/2027-01-22"
     # Its links under the show line stand alone now (no date around them): 24 px targets (round-12 audit).
     page = s.get("/staff/events/2026-12-18").text
-    assert '<p class="st-meta"><a href="/staff/programme?event=2026-12-18">Programme</a>' in page and ".st-meta a { display:inline-flex; align-items:center; min-height:24px; }" in page
+    assert '<p class="st-meta"><a href="/staff/programme?event=2026-12-18">Programme</a>' in page and ".st-meta a { display:inline-flex; align-items:center; min-height:24px; }" in page + shared(s)
 
 
 def test_graphics_preview_fits_without_moving_the_page(lenv):
@@ -3736,6 +3741,7 @@ def test_round_13_review_said_and_shown_as_it_is(lenv):
     found = s.get("/staff?event=2026-12-18&q=nobody-matches-this").text            # a search narrows the list, not the counts
     assert '<b>1</b><span>To review</span>' in found and "0 signups matching" in found
     base = s.get("/staff/today").text
+    base += shared(s)
     assert "font-size:max(16px, 1em) !important" in base and "padding:12px 0; min-height:44px; font-size:16px; }" in base
     assert '.att a::after { content:"\\2192"' in base and '<span class="label">CLUB66 staff</span>' in base
     assert "Staff · today" not in base and "code { font-family:var(--font-mono); font-size:max(12px, .92em);" in base   # never under 12 px
@@ -3789,7 +3795,7 @@ def test_round_14_review_found_where_it_is_looked_for(lenv):
     assert 'Approve r2 for air' in revs and 'Approve r1' not in revs
     gp(action="approve", package_id=pid, revision="2")
     assert ">Take r2</button>" in s.get("/staff/events/2026-12-18/graphics").text
-    assert "details.pmenu[open], details.mored[open]" in g and "e.key !== 'Escape'" in g
+    assert "details.pmenu[open], details.mored[open]" in g + shared(s) and "e.key !== 'Escape'" in shared(s)
     rows(pg, "UPDATE event_registration SET test_until = now() + interval '2 hours', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
     det = s.get(f"/staff?event=2026-12-18&sel={rid}").text                                          # its window open: cues
     assert 'role="group" aria-label="Before the set"' in det and 'aria-pressed="false"' in det
@@ -3809,7 +3815,7 @@ def test_round_15_review_live_state_kept_true_everywhere(lenv):
     assert '<a class="airlight warn" href="/staff/emergency"><span class="dot" aria-hidden="true"></span><span class="t">Output stopped</span></a>' in today
     assert today.index('aria-label="On air now"') < today.index('id="att-h"')                     # stopped first
     assert '<span class="sym" aria-hidden="true">■</span><b>Stopped</b>' in today
-    assert "setInterval(upd, own ? 5000 : 15000)" in today and "stale('signed out')" in today      # every staff page
+    assert "setInterval(upd, own ? 5000 : 15000)" in shared(s) and "stale('signed out')" in shared(s)  # every staff page
     emer = s.get("/staff/emergency").text
     assert "Unknown: you are signed out. Sign in again to use this page" in emer and "r.status === 403" in emer
     sub = s.get("/staff/events/2026-12-18/graphics").text
@@ -3847,7 +3853,47 @@ def test_round_16_review_by_hand_said_as_by_hand(lenv):
     assert rows(pg, "SELECT soundcheck_by FROM event_registration WHERE id=%s", rid)[0]["soundcheck_by"] is None
     prog = s.get("/staff/programme?event=2026-12-18").text
     assert "<label>Contributor\n    <select name=\"registration_id\">" in prog and "<label>Contributor\n    {% if" not in prog
-    assert "querySelectorAll('.sub').length" in prog
+    assert "querySelectorAll('.sub').length" in shared(s)
     ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]["id"]
     vj = client.get(f"/join/2026-12-18?as=vj&n={rid}").text                         # not a nomination: a plain VJ form
-    assert ".tile:has(> input:disabled) { opacity:.45;" in vj
+    assert ".tile:has(> input:disabled) { opacity:.45;" in shared(client)
+
+
+def test_shared_styles_and_scripts_are_cached_files(lenv):
+    """Round-16 review: about 60 KB of the same styles and scripts went inline in every page and was never cached. Pages
+    link them by a version of their content; the files are kept a year, and a change gets a new address."""
+    client, outbox, pg = lenv
+    page = client.get("/join").text
+    for n in ("portal.css", "portal-head.js", "portal.js"):
+        m = re.search(r'/assets/' + re.escape(n) + r'\?v=([0-9a-f]{12})"', page)
+        assert m, n
+        r = client.get(f"/assets/{n}?v={m.group(1)}")
+        assert r.status_code == 200 and "max-age=31536000, immutable" in r.headers["cache-control"]
+        assert hashlib.sha256(r.content).hexdigest()[:12] == m.group(1)                 # the version is the content
+    assert "<style>\n  :root" not in page and len(page) < 40000                        # no longer inline
+    assert client.get("/assets/../app.py").status_code == 404 and client.get("/assets/other.js").status_code == 404
+
+
+def test_programme_keeps_to_the_programme_and_own_time_reads_as_text(lenv):
+    """Round-16 review: Programme held the timeline, running order, slots, a template copy and a second "make the next
+    show"; the artist's own time was set as whole mono sentences."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    rows(pg, "INSERT INTO event (slug, title, starts_at, public_slug, reply_by) VALUES ('2027-01-22','JANUARY',now() + interval '30 days','2027-01-22',now() + interval '20 days') RETURNING 1")
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert '<details class="setup"><summary>Programme template: copy the layout of another show</summary>' in prog
+    assert 'action="/staff/events/next"' not in prog and 'made in <a href="/staff/events/2026-12-18">Event Studio</a>' in prog
+    rows(pg, "DELETE FROM event WHERE slug <> '2026-12-18' RETURNING 1")
+    import psycopg
+    with psycopg.connect(pg, autocommit=True) as c:                                # the per-test reset keeps this show: put it back
+        c.execute("CREATE TABLE ev_keep AS SELECT * FROM event WHERE slug = '2026-12-18'")
+        c.execute("DELETE FROM event")
+        try:
+            empty = s.get("/staff/programme").text                                 # no show at all: the first is made here
+            assert "<h2>First show</h2>" in empty and "Create the first show" in empty
+        finally:
+            c.execute("INSERT INTO event SELECT * FROM ev_keep")
+            c.execute("DROP TABLE ev_keep")
+    assert rows(pg, "SELECT 1 FROM event WHERE slug = '2026-12-18'")
+    css = shared(s)
+    assert ".local { font-family:var(--font); font-size:14px;" in css and ".tnum, time, .status" in css and ".local, .tnum" not in css

@@ -18,7 +18,10 @@ checkout of that branch: `git am <path to this folder>/000[1-5]-*.patch`.
 `0006-…` stands alone, on the site as it is now (`main` at `765fb65`, V0.66.083 with the shop): the shop's
 "BUY ON BIG CARTEL" button printed a bare ↗ (U+2197), which an iPhone draws as the blue arrow emoji; it now uses
 the site's own line arrow (`externalArrow()`), as Share, Listen and every other external link do. Local branch
-`claude/shop-buy-arrow`; apply on `main` with `git am <path>/0006-*.patch`. Needs only the Director's go to merge.
+`claude/shop-buy-arrow`; apply on `main` with `git am <path>/0006-*.patch`.
+**Merged and deployed 22 Dec on the Director's go-ahead**: PR #43, squash commit `4ac5ef8` on `main`, with the shop
+browser test updated to the new text (it expected the ↗ character); every check passed (regression, browser,
+Netlify preview), and the live club66.tv `script.js` carries the line arrow.
 
 Release needs: legal sign-off on 03A, the warning text and the privacy notice; the Director's go to merge and deploy;
 and, before the privacy text goes live, the whole-broadcast recording rule switched on (ARCHIVE_PROGRAMME_DAYS=30 in
