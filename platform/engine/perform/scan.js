@@ -5,8 +5,11 @@
 const scanShaders={
   // at: x along the sweep (0 to 1), the sweep's place up the picture (0 to 1), and the side of the beam (-1 to 1).
   // The deflection amplifier has a limited bandwidth, so the brightness that pushes the beam is smoothed along the
-  // sweep. The beam is beam pixels across, measured square to its path; where the path is steep the beam crosses more
-  // screen in the same time, so each point of it gets less light.
+  // sweep. The deflection and the beam's drive follow the video voltage (the picture's display-encoded values); the
+  // light the beam makes goes as that drive to the power 2.2, as in any picture tube, and everything after (the beam's
+  // spread, the slope, overlapping sweeps, the phosphor) acts on light. The beam is beam pixels across, measured square
+  // to its path; where the path is steep the beam crosses more screen in the same time, so each point of it gets less
+  // light.
   line:[`attribute vec3 at;
 uniform sampler2D picture;uniform float height,beam,step;uniform vec2 size;uniform vec3 tint;uniform float own;uniform vec2 lit;
 varying vec3 colour;varying float side,when;
@@ -23,19 +26,23 @@ void main(){
   vec2 n=normalize(vec2(-d.y,d.x));if(n.y<0.)n=-n;
   vec2 p=(here+n*at.z*beam*.5)/size;
   gl_Position=vec4(p*2.-1.,0.,1.);
-  vec3 drive=own>.5?c:tint*luma(c);
+  // The drive never quite cuts the beam off (4% of full), so the sweeps show faintly over black.
+  vec3 light=own>.5?pow(.04+.92*c,vec3(2.2)):tint*pow(.04+.92*luma(c),2.2);
   // lit: the strobe on the beam this frame, the share of the picture drawn and the share driven to white.
-  colour=((drive*lit.x+lit.y*(own>.5?vec3(1.):tint))*.92+.04*lit.x)*abs(d.x)/max(length(d),1e-4);
+  colour=(light*lit.x+lit.y*pow(.96,2.2)*(own>.5?vec3(1.):tint))*abs(d.x)/max(length(d),1e-4);
   side=at.z;
   // When in the field the sweep is drawn: its source line's time, top first, after the blanking, as the raster's.
   when=(21.+240.*(1.-at.y))/262.;
 }`,`precision mediump float;
-varying vec3 colour;varying float side,when;uniform float gain;
-void main(){float f=1.-side*side;gl_FragColor=vec4(colour*gain*f*f*.5,when);}`],
-  // The phosphor: what it held, faded by decay for each colour, plus this frame's beam, which it charges toward. Stored
-  // at half scale in 8 bits and rounded at random, so faint light fades away as it should instead of sticking. The
-  // random numbers need full precision (a 16-bit float, as on many phone and tablet GPUs, would bias them); where only
-  // that is offered, the hash is fed small numbers. Alpha keeps the time in the field of the sweep last drawn there.
+varying vec3 colour;varying float side,when;uniform float gain,dither;
+float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+// The sweeps' light at half scale. In 8 bits (no half-float target), rounded at random so faint light adds up right.
+void main(){float f=1.-side*side;gl_FragColor=vec4(colour*gain*f*f*.5+dither*(hash(mod(gl_FragCoord.xy,64.))-.5)/255.,when);}`],
+  // The phosphor: the light it held, faded by decay for each colour, plus this frame's beam, which it charges toward.
+  // Stored in 8 bits as (light / 4) to the power 1/2.2, so its faint glow keeps its precision, and rounded at random,
+  // so faint light fades away as it should instead of sticking. The random numbers need full precision (a 16-bit float,
+  // as on many phone and tablet GPUs, would bias them); where only that is offered, the hash is fed small numbers.
+  // Alpha keeps the time in the field of the sweep last drawn there.
   fade:[`attribute vec2 pos;varying vec2 uv;void main(){uv=pos*.5+.5;gl_Position=vec4(pos,0.,1.);}`,`#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -45,15 +52,16 @@ uniform sampler2D held,drawn;uniform vec3 decay;uniform float seed;varying vec2 
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 void main(){
   vec4 h=texture2D(held,uv),d=texture2D(drawn,uv);
-  vec3 v=h.rgb*decay+(1.-decay)*d.rgb;
+  vec3 v=4.*pow(h.rgb,vec3(2.2))*decay+(1.-decay)*2.*max(d.rgb,0.);
   // Paused (no decay) the screen is this frame's drawing alone, its times too, so a still frame redraws the same.
   bool fresh=dot(d.rgb,vec3(1.))>.002||decay.r+decay.g+decay.b<1e-6;
-  gl_FragColor=vec4(v+(hash(mod(gl_FragCoord.xy,64.)+seed)-.5)/255.,fresh?d.a:h.a);
+  gl_FragColor=vec4(pow(v/4.,vec3(1./2.2))+(hash(mod(gl_FragCoord.xy,64.)+seed)-.5)/255.,fresh?d.a:h.a);
 }`],
-  // The display: the phosphor's light, which saturates gently when driven hard.
+  // The display: the phosphor's light, which saturates gently when driven hard, display-encoded as the set's picture is.
   show:[`attribute vec2 pos;varying vec2 uv;void main(){uv=pos*.5+.5;gl_Position=vec4(pos,0.,1.);}`,`precision mediump float;
 uniform sampler2D phosphor;varying vec2 uv;
-void main(){vec4 p=texture2D(phosphor,uv);vec3 x=2.*p.rgb;gl_FragColor=vec4(mix(x,.75+.25*(1.-exp(-(x-.75)/.25)),step(.75,x)),p.a);}`],
+void main(){vec4 p=texture2D(phosphor,uv);vec3 x=4.*pow(p.rgb,vec3(2.2));x=mix(x,.5+.5*(1.-exp(-(x-.5)/.5)),step(.5,x));
+gl_FragColor=vec4(pow(x,vec3(1./2.2)),p.a);}`],
 };
 // The vertices of the sweeps: two triangles a segment, SEGMENTS segments a sweep.
 function scanGeometry(lines,segments=192){
@@ -106,14 +114,16 @@ function scanDisplay(g,quad){
     return p;
   };
   const line=link(scanShaders.line,'at'),fade=link(scanShaders.fade,'pos'),show=link(scanShaders.show,'pos');
-  const lu={};for(const k of ['picture','height','beam','step','size','gain','tint','own','lit'])lu[k]=g.getUniformLocation(line,k);
+  const lu={};for(const k of ['picture','height','beam','step','size','gain','tint','own','lit','dither'])lu[k]=g.getUniformLocation(line,k);
+  // The sweeps add up in a half-float target where the GPU can draw into one; otherwise in 8 bits, dithered.
+  const half=g.getExtension('OES_texture_half_float'),drawHalf=!!(half&&g.getExtension('EXT_color_buffer_half_float'));
   const fu={};for(const k of ['held','drawn','decay','seed'])fu[k]=g.getUniformLocation(fade,k);
   g.useProgram(line);g.uniform1i(lu.picture,1);
   g.useProgram(fade);g.uniform1i(fu.held,5);g.uniform1i(fu.drawn,7);
   g.useProgram(show);g.uniform1i(g.getUniformLocation(show,'phosphor'),5);
   const sweeps=g.createBuffer();let built=0,count=0;
   // Two phosphor textures, read one and write the other each frame, and the frame's sweeps. Made on first use.
-  let w=0,h=0,made=0,ok=false,cur=0,seed=0;
+  let w=0,h=0,made=0,ok=false,cur=0,seed=0,halfMade=false;
   const targets=[0,1,2].map(()=>({fb:g.createFramebuffer(),tex:g.createTexture()}));
   function resize(width,height){w=width;h=height;ok=false}
   function make(){
@@ -122,10 +132,17 @@ function scanDisplay(g,quad){
       g.activeTexture(g.TEXTURE0+(i===2?7:5));g.bindTexture(g.TEXTURE_2D,t.tex);
       for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.NEAREST);
       for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
-      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,w,h,0,g.RGBA,g.UNSIGNED_BYTE,null);
+      const float=i===2&&drawHalf;
+      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,w,h,0,g.RGBA,float?half.HALF_FLOAT_OES:g.UNSIGNED_BYTE,null);
       g.bindFramebuffer(g.FRAMEBUFFER,t.fb);
       g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t.tex,0);
-      ok=ok&&g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
+      let complete=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
+      if(float&&!complete){
+        g.texImage2D(g.TEXTURE_2D,0,g.RGBA,w,h,0,g.RGBA,g.UNSIGNED_BYTE,null);
+        complete=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
+      }
+      if(i===2)halfMade=float&&complete;
+      ok=ok&&complete;
       g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);
     }
     g.bindFramebuffer(g.FRAMEBUFFER,null);g.activeTexture(g.TEXTURE0);
@@ -148,6 +165,7 @@ function scanDisplay(g,quad){
     g.uniform2f(lu.size,w,h);g.uniform3f(lu.tint,...kind.tint);g.uniform1f(lu.own,(v.scanPhosphor|0)===0?1:0);
     // Light per area of screen does not change with RENDER: where the beam is held at its narrowest, it is dimmer.
     const width=Math.max(2.2,h/300);
+    g.uniform1f(lu.dither,halfMade?0:1);
     g.uniform2f(lu.lit,lit[0],lit[1]);g.uniform1f(lu.gain,(.4+1.6*v.scanBeam/100)*64/lines*(h/300)/width);
     g.enable(g.BLEND);g.blendEquation(g.FUNC_ADD);g.blendFuncSeparate(g.ONE,g.ONE,g.ONE,g.ZERO);
     g.bindBuffer(g.ARRAY_BUFFER,sweeps);g.vertexAttribPointer(0,3,g.FLOAT,false,0,0);

@@ -85,6 +85,8 @@ $('midi').onclick=async()=>{
   if(access){
     for(const port of access.inputs.values())port.onmidimessage=null;
     access.onstatechange=null;access=null;learning=null;follow=false;
+    // Released with the connection: the count runs on at the BPM from where it is.
+    clearTimeout(clockTimer);if(clockAlive){clockAlive=false;rebeat(false)}
     $('midi').textContent='CONNECT MIDI';$('learn').disabled=$('follow').disabled=true;midiStatus();return;
   }
   if(!window.navigator?.requestMIDIAccess)return note('MIDI unavailable here. Touch and keyboard controls remain active.');

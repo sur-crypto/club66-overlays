@@ -43,18 +43,25 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
 #expert{margin:0;border-top:none}
 .mix label{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;letter-spacing:.05em;font-size:11px}
 .mix output{font-size:13px;color:var(--ink)}
-input[type=range]{--v:0%;display:block;width:100%;appearance:none;border:0;height:44px;margin:4px 0 0;cursor:ew-resize;background:linear-gradient(90deg,var(--accent) var(--v),#393939 var(--v)) center/100% 4px no-repeat;touch-action:pan-y}
-input[type=range]::-webkit-slider-thumb{appearance:none;background:white;width:6px;height:20px}
-input[type=range]::-moz-range-thumb{background:white;width:6px;height:20px;border:0;border-radius:0}
+/* The thumb is drawn as a thin bar but is 44 px each way to grab (Safari on iPad moves a slider only from its thumb).
+   Its centre travels 22 px in from each end, so the track is drawn there too, and its fill ends under the thumb. */
+input[type=range]{--v:0%;display:block;width:100%;appearance:none;border:0;height:44px;margin:4px 0 0;cursor:ew-resize;background:linear-gradient(90deg,var(--accent) var(--v),#393939 var(--v)) 22px 50%/calc(100% - 44px) 4px no-repeat;touch-action:pan-y}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:44px;height:44px;border:0;background:linear-gradient(90deg,transparent 19px,white 19px,white 25px,transparent 25px) center/100% 20px no-repeat}
+input[type=range]::-moz-range-thumb{width:44px;height:44px;border:0;border-radius:0;background:linear-gradient(90deg,transparent 19px,white 19px,white 25px,transparent 25px) center/100% 20px no-repeat}
 .row.bottom{margin:18px 0;flex-wrap:wrap;gap:14px}
 #master{border-bottom:1px solid var(--line);padding-bottom:16px}
 #note{color:#ddd;letter-spacing:0;line-height:1.5;min-height:18px;margin-top:10px}
-/* Wide and tall enough: the picture, its status line and the sampler stay in view while the controls beside it scroll.
-   The picture is sized so the whole column fits the window. */
+/* Wide: the performance sliders, the transport and the tempo row go in the column beside the picture. Wide and tall
+   enough, the picture, its status line and the sampler stay in view while that column scrolls; the picture is sized so
+   the whole of its column fits the window. */
+@media(min-width:741px){
+.deck>#macros,.deck>.transport,.deck>#tune{grid-column:2}#picture{grid-row:1/span 4}
+.deck>#macros{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px 14px}
+}
 @media(min-width:741px) and (min-height:560px){
-.deck>section{position:sticky;top:0;align-self:start;z-index:3;background:#090909;padding-bottom:10px}
-.deck>section>canvas{width:min(100%,calc((100vh - 340px)*var(--ar)));margin:0 auto}
-@supports(height:100svh){.deck>section>canvas{width:min(100%,calc((100svh - 340px)*var(--ar)))}}
+#picture{position:sticky;top:0;align-self:start;z-index:3;background:#090909;padding-bottom:10px}
+#picture>canvas{width:min(100%,calc((100vh - 340px)*var(--ar)));margin:0 auto}
+@supports(height:100svh){#picture>canvas{width:min(100%,calc((100svh - 340px)*var(--ar)))}}
 }
 /* Otherwise the status line shows over the controls for a few seconds whenever it changes. */
 @media(max-width:740px),(max-height:559px){
@@ -62,7 +69,7 @@ input[type=range]::-moz-range-thumb{background:white;width:6px;height:20px;borde
 #note.quiet{opacity:0}
 }
 /* A phone: the looks come before the sampler. */
-@media(max-width:740px){.deck>section{display:contents}aside{order:1}#timebank{order:2}}
+@media(max-width:740px){#picture{display:contents}aside{order:1}#timebank{order:2}#macros,.transport,#tune{order:3}}
 footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:950px){#mixers,#expert{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 20px}button,select,.upload{padding:9px 10px}.deck{grid-template-columns:minmax(0,1.9fr) minmax(236px,1fr)}}
@@ -74,7 +81,7 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #motionBar{width:54px;height:5px;background:#333;display:inline-block}
 #motionLevel{display:block;width:0;height:100%;background:var(--accent)}
 #capture{color:var(--accent)}#capture[aria-pressed=true]{color:#111;background:var(--accent)}
-#download{color:white;text-underline-offset:4px}
+#download{color:white;text-underline-offset:4px}#download:not([hidden]){display:inline-flex;align-items:center;min-height:44px;padding:0 10px}
 #trackName{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tune{flex-wrap:wrap}
 @media(max-width:740px){.transport{gap:6px}.transport select{padding:8px 5px}#trackName{max-width:110px}}
@@ -82,6 +89,8 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #looks button{font-size:10px;min-width:0;padding:4px;letter-spacing:.02em}
 /* Held: a finger that drifts must not start a scroll or a text selection, which would let go of it. */
 #hit,#faults button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* A long hold on the pad or the picture neither selects text nor opens a callout; a double tap does not zoom. */
+#pad,canvas{-webkit-user-select:none;-webkit-touch-callout:none}html{touch-action:manipulation}
 /* Menus in the side column wrap to a line of their own rather than cut their text; the arrow keeps its room. */
 aside .bank{flex-wrap:wrap}aside .bank:not(#looks) button{white-space:nowrap}
 #period,#strobes select,#painting select,#colouring select{padding:5px 19px 5px 6px;background-position:right 6px center;min-height:44px}
@@ -107,7 +116,7 @@ aside .bank{flex-wrap:wrap}aside .bank:not(#looks) button{white-space:nowrap}
 #timing{min-width:62px}#named,#midiRow{flex-wrap:wrap;margin:10px 0}
 #patchName{background:#151515;border:1px solid var(--line);padding:11px;color:white;max-width:148px;min-height:44px}
 #library{max-width:192px;min-width:120px}
-#edit,#tap{min-width:44px}.upload{min-width:max-content}#midiRow select{max-width:168px}
+#edit,#tap{min-width:44px}.upload{min-width:max-content}#midiRow select{max-width:none}
 @media(max-width:740px){#timebank button{min-height:44px}#patchName{font-size:16px}}
 #receiver[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
 /* Safari draws native menus at a fixed 18 px and ignores min-height: draw them here so they meet touch size. */
@@ -118,7 +127,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <div class="group"><button id="perform" aria-pressed="true">SIMPLE</button><button id="edit" aria-pressed="false">PRO</button></div></header>
 <div class="bar"><span class="status" id="title">PRIVATE PREVIEW</span><span id="meter">INITIALIZING</span></div>
 <div class="deck">
-<section>
+<section id="picture">
 <canvas width="768" height="432" id="screen" aria-label="Local preview, drag to bend and recolor"></canvas>
 <div class="tools">
 <button id="play">PLAY</button><button id="ident">CLUB66</button><button id="demo">DUSK</button>
@@ -127,7 +136,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <div class="tools" id="clipRack" hidden><span class="label">CLIPS</span><button id="filmClip" hidden>FILM</button><button id="flowerClip" hidden>FLOWER</button><button id="titleClip" hidden>TWO YEARS</button><button id="gridClip" hidden>LATTICE</button><button id="spinClip" hidden>SPIRAL</button></div>
 <div role="status" id="note">Choose a clip, then PLAY. B toggles clean video. Add 126 LOOP for sound. Drag the picture or pad. Intense colors and moving patterns.</div>
 <section id="timebank" aria-label="Video sampler">
-<output id="timing">SOURCE</output><select id="division" aria-label="Length in beats"><option value=".25">¼ BEAT</option><option value=".5">½ BEAT</option><option value="1" selected>1 BEAT</option></select>
+<output id="timing" aria-live="off">LIVE</output><select id="division" aria-label="Length in beats"><option value=".25">¼ BEAT</option><option value=".5">½ BEAT</option><option value="1" selected>1 BEAT</option></select>
 <button id="freeze">FREEZE</button><button id="repeat">REPEAT</button><button id="reverse">REVERSE</button><button id="delay">DELAY</button><button id="echo">ECHO</button>
 <button id="scratch">SCRATCH</button><input id="seek" type="range" min="0" max="100" value="100" aria-label="Scratch buffered video">
 <button id="forward">LIVE</button><button id="loss">SIGNAL LOSS</button><button id="channel">CH +</button></section>
@@ -141,7 +150,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <select id="period" aria-label="Rotate every"><option value="4">4 BARS</option><option value="8" selected>8 BARS</option><option value="16">16 BARS</option><option value="32">32 BARS</option></select>
 <button id="hit" aria-pressed="false">HOLD FX</button></div>
 <div class="bank" id="faults" role="group" aria-label="Signal faults: hold to apply"><button id="roll" aria-pressed="false">ROLL</button><button id="tear" aria-pressed="false">TEAR</button><button id="track" aria-pressed="false">TRACK</button></div>
-<div class="row"><span class="label">XY / MOMENTARY</span><output id="xyOut">0 / 0</output></div>
+<div class="row"><span class="label">XY / MOMENTARY</span><output id="xyOut" aria-live="off">0 / 0</output></div>
 <div id="pad" tabindex="0" role="group" aria-label="Hold and drag or use arrow keys. Release to restore."><span>↑ CHROMA</span><span>BEND →</span><span>HOLD + DRAG</span><i id="point"></i></div>
 <div class="bank" id="desk"><button id="reset">RESET</button><button id="bypass">BYPASS</button><button id="camera" aria-pressed="false">CAMERA</button><button id="interlace" aria-pressed="false">INTERLACED</button></div>
 <div class="bank" id="strobes"><button id="strobe" aria-pressed="false">STROBE</button><select id="strobeMode" aria-label="Strobe"><option value="cut">CUT</option><option value="flash">FLASH</option><option value="double">DOUBLE</option><option value="hold">HOLD</option></select><select id="strobeRate" aria-label="Strobe rate"><option value=".25">BAR</option><option value=".5">1/2</option><option value="1">1/4</option><option value="2" selected>1/8</option><option value="4">1/16</option><option value="8">1/32</option></select><select id="strobeDuty" aria-label="Strobe length"><option value=".25">25%</option><option value=".5" selected>50%</option><option value=".75">75%</option><option value="1">100%</option></select></div>
@@ -152,12 +161,12 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <div class="bank" id="moshing"><button id="mosh" aria-pressed="false">MOSH</button><button id="bloom" aria-pressed="false" aria-disabled="true">BLOOM</button><select id="moshKey" aria-label="Key frames"><option value="0">NO KEY</option><option value="1">KEY 1 BEAT</option><option value="4">KEY 1 BAR</option><option value="8">KEY 2 BARS</option><option value="16">KEY 4 BARS</option></select></div>
 <div class="bank" id="scanning"><button id="scan" aria-pressed="false">SCAN</button><select id="scanLines" aria-label="Scan lines"><option value="32">32 LINES</option><option value="48">48 LINES</option><option value="64">64 LINES</option><option value="96">96 LINES</option><option value="128">128 LINES</option></select><select id="scanPhosphor" aria-label="Phosphor"><option value="0">RGB</option><option value="1">P31</option><option value="2">P4</option><option value="3">P7</option></select><select id="scanLift" aria-label="Scan height"><option value="20">LOW</option><option value="40">MID</option><option value="70">HIGH</option><option value="-40">DOWN</option><option value="" hidden>CUSTOM</option></select></div>
 <div class="bank" id="bRow"><select id="bSource" aria-label="Source B"><option value="none">B: NONE</option><option value="card">B: CLUB66</option><option value="dusk">B: DUSK</option></select><select id="bMode" aria-label="B mix"><option value="0">MIX</option><option value="1">NAM</option><option value="2">KEY</option><option value="3">WIPE</option><option value="4">IRIS</option></select><label class="upload">OPEN B<input id="fileB" type="file" accept="video/*,image/jpeg,image/webp,image/png"></label></div>
-<div class="bank" id="faderRow"><button id="take" aria-pressed="false">TAKE</button><input id="fader" type="range" min="0" max="100" value="0" aria-label="A/B fader"><output id="faderOut">A</output></div>
+<div class="bank" id="faderRow"><button id="take" aria-pressed="false">TAKE</button><input id="fader" type="range" min="0" max="100" value="0" aria-label="A/B fader"><output id="faderOut" aria-live="off">A</output></div>
 <div class="bank lfo" id="lfoRowA"><button id="lfoA" aria-pressed="false">LFO A</button><select id="lfoATarget" aria-label="LFO A target"></select><select id="lfoAShape" aria-label="LFO A shape"></select><select id="lfoARate" aria-label="LFO A rate"></select></div>
 <div class="bank lfo" id="lfoRowB"><button id="lfoB" aria-pressed="false">LFO B</button><select id="lfoBTarget" aria-label="LFO B target"></select><select id="lfoBShape" aria-label="LFO B shape"></select><select id="lfoBRate" aria-label="LFO B rate"></select></div>
 <div class="bank" id="motionRow"><button id="motionRec" aria-pressed="false">REC MOTION</button><select id="motionBars" aria-label="Motion length"><option value="4">1 BAR</option><option value="8" selected>2 BARS</option><option value="16">4 BARS</option></select></div>
 </section>
-</aside></div>
+</aside>
 <section id="macros" aria-label="Performance controls"></section>
 <section class="transport" aria-label="Sound and rhythmic effects">
 <button id="demoBeat">126 LOOP</button><label class="upload">LOAD AUDIO<input type="file" id="song" accept="audio/*"></label>
@@ -168,7 +177,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <select id="target" aria-label="Effect target"><option value="amount">AMOUNT</option><option value="feedback">FEEDBACK</option><option value="freq">FREQ</option><option value="bend">BEND</option><option value="chroma">CHROMA</option><option value="syncAmt">SYNC</option><option value="drive">DRIVE</option></select>
 <button id="tap">TAP</button><label class="label">BPM <input type="number" id="bpm" value="126" min="50" max="200"></label>
 <label class="label">DEPTH <input type="range" id="depth" value="36" min="0" max="100"></label><span id="motionBar"><i id="motionLevel"></i></span>
-</div>
+</div></div>
 <section id="master" hidden><section id="tube" hidden><p class="label">BENT TV / SIGNAL &amp; GLASS</p><div id="tubeParams"></div></section><section id="signalBox"><p class="label">SIGNAL &amp; TV</p><div id="signalParams"></div></section><section id="cameraBox"><p class="label">CAMERA</p><div id="cameraParams"></div></section><section id="paintBox"><p class="label">PAINT</p><div id="paintParams"></div></section><section id="colourBox"><p class="label">COLOUR</p><div id="colourParams"></div></section><section id="scanBox"><p class="label">SCAN</p><div id="scanParams"></div></section><section id="modBox"><p class="label">LFO DEPTH</p><div id="modParams"><div class="mix"><label for="lfoADepth">LFO A<output id="lfoADepthOut">40</output></label><input id="lfoADepth" type="range" min="0" max="100" value="40"></div><div class="mix"><label for="lfoBDepth">LFO B<output id="lfoBDepthOut">40</output></label><input id="lfoBDepth" type="range" min="0" max="100" value="40"></div></div></section><section id="circuitParams" aria-label="Circuit and feedback parameters"></section><section id="mixers"></section>
 <div class="row bottom"><div class="group"><button id="flat">FLAT</button><button id="mirror">MIRROR</button><button id="kaleido">KALEIDO</button></div>
 <label class="label">RENDER <select id="resolution"><option value="384">216p</option><option value="768" selected>432p</option><option value="1280">720p</option><option value="1920">1080p</option></select></label>

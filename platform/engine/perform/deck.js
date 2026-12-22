@@ -12,12 +12,12 @@ function normal(){
   $('seek').value=100;$('seek').style.setProperty('--v','100%');cache.scrub(1);showMode();clearTrail();
 }
 function timeMode(mode){
-  if(mode==='forward'||mode===cache.mode){normal();return}
-  if(model.bypass||!model.current().wet)return note('Enable FX and raise MIX first.');
+  if(mode==='forward'||mode===cache.mode){normal();return note('LIVE: the current frame.')}
+  if(model.bypass||!model.current().wet)return note(firstLook('the sampler replays the set\'s frames'));
   const bpm=bpmNow(), beats=+$('division').value||1;
   if(!cache.select(mode,clock,bpm,beats))return note('Play a little longer to fill the buffer, or select a shorter beat.');
   showMode();clearTrail();
-  note('Video only. Press SOURCE to return to the current frame.');
+  note('Video only. Press LIVE to return to the current frame.');
 }
 for(const id of [...modes,'forward'])$(id).onclick=()=>timeMode(id);
 $('division').onchange=()=>{
@@ -31,6 +31,8 @@ $('seek').oninput=()=>{
   const x=+$('seek').value/100;
   $('seek').style.setProperty('--v',x*100+'%');
   if(cache.mode!=='scratch')timeMode('scratch');
+  // Refused (no look, or too little in the store): the slider goes back to now.
+  if(cache.mode!=='scratch'){$('seek').value=100;$('seek').style.setProperty('--v','100%');return}
   cache.scrub(x);dirty=true;
 };
 $('seek').onchange=()=>{if(cache.mode==='scratch')normal()};
@@ -39,7 +41,21 @@ $('seek').onpointercancel=()=>{if(cache.mode==='scratch')normal()};
 function sourceFX(){moshFX();sampleFX();holdFX()}
 // MOSH (mosh.js): the source decoded by a codec that loses its key frames. KEY sends one on the beat (0: never).
 // The codec runs in a worker, a frame behind the source; until its first frame is back the source shows.
-const mosh={on:false,bloom:false,key:0,thread:null,live:false,grab:null,shown:null,image:null,lastKey:null};
+const mosh={on:false,bloom:false,key:0,thread:null,live:false,grab:null,shown:null,image:null,lastKey:null,seen:-1};
+// A clip presents its own frames (24 or 25 a second, say) while the set ticks at up to 30: the codec codes a frame only
+// when the clip has shown a new one, as a camera or a player feeding an encoder would. A repeated frame would be coded
+// as a P frame with no motion, and BLOOM would then repeat nothing. DUSK and stills are coded every tick, as are clips
+// in a browser without requestVideoFrameCallback.
+const presented={item:null,count:0};
+function newFrame(){
+  if(media?.tagName!=='VIDEO'||!media.requestVideoFrameCallback)return true;
+  if(presented.item!==media){
+    const item=media;presented.item=item;presented.count++;
+    const on=()=>{if(presented.item===item){presented.count++;item.requestVideoFrameCallback(on)}};
+    item.requestVideoFrameCallback(on);
+  }
+  return presented.count!==mosh.seen;
+}
 function moshFX(){
   if(!mosh.on||model.bypass||!model.current().wet){if(mosh.live){mosh.thread.reset();mosh.live=false}return}
   const [cw,ch]=moshSize(base.width,base.height);
@@ -50,7 +66,8 @@ function moshFX(){
     mosh.thread.reset();mosh.live=true;mosh.lastKey=null;
   }
   // Paused, the decoder holds its picture.
-  if((run||!mosh.thread.started)&&!mosh.thread.busy){
+  if((run||!mosh.thread.started)&&!mosh.thread.busy&&(newFrame()||!mosh.thread.started)){
+    mosh.seen=presented.count;
     // Kept in memory for reading: read back from the GPU instead, Safari stalls for 20 ms or more a frame.
     const grab=mosh.grab.getContext('2d',{alpha:false,willReadFrequently:true});
     grab.drawImage(base,0,0,cw,ch);
@@ -125,7 +142,8 @@ function holdFX(){
   if(position-hit<strobe.duty)ctx.drawImage(held,0,0,base.width,base.height);
 }
 $('loss').onclick=()=>{
-  if(!run||model.bypass||!model.current().wet)return note('Press PLAY with FX enabled for signal loss.');
+  if(model.bypass||!model.current().wet)return note(firstLook('SIGNAL LOSS drops the set\'s signal'));
+  if(!run)return note('Press PLAY first: SIGNAL LOSS needs the picture running.');
   lossAt=clock;clearTrail();
 };
 const channels=Object.keys(assets.clips);

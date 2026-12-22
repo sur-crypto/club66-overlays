@@ -13,7 +13,7 @@ function mock(navigator,extra={}){
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
     activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:(x,y,w=512,h=288)=>({data:new Uint8Array(w*h*4)}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4),width:w,height:h}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
     uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,uniform3f:(k,...v)=>uniform[k]=v,
-    MAX_VERTEX_TEXTURE_IMAGE_UNITS:35660,getParameter:k=>k===35660?16:undefined,
+    MAX_VERTEX_TEXTURE_IMAGE_UNITS:35660,MAX_TEXTURE_IMAGE_UNITS:34930,getParameter:k=>k===35660||k===34930?16:undefined,deleted:0,deleteTexture(){gl.deleted++},
     drawArrays(){gl.count=(gl.count||0)+1;gl.log.push('draw')},log:[],copyTexSubImage2D(){gl.log.push('copy'+gl.unit)},count:0,draws:[],drawImage(...a){if(gl.draws.length<5000)gl.draws.push(a)}
   },{get:(o,k)=>k in o?o[k]:()=>{}});
   function element(tag='div'){
@@ -399,12 +399,13 @@ test('SCAN geometry and phosphor: LINES sweeps of two-sided beams; PERSIST 0.02 
   assert.equal(scanPhosphors.length,4);assert(scanPhosphors[3].lasts[2]<scanPhosphors[3].lasts[0],'P7: the blue goes first');
 });
 test('SCAN in the app: refused on the clean picture; fade, sweeps and display after the screen pass; kept across looks; older banks scan nothing',async()=>{
-  const {el,frame,state,gl,uniform}=mock();await settle();
+  const {el,frame,state,gl,uniform,read}=mock();await settle();
   el.scan.click();assert.equal(state().scan,0);assert.match(el.note.textContent,/look first/);
   el.vhs.click();el.play.click();frame(40);
   el.scan.click();assert.equal(state().scan,1);assert.equal(el.scan['aria-pressed'],'true');
   let n=gl.count;frame(80);assert.equal(gl.count-n,4,'screen pass, sweeps, phosphor, display');
   el.scanLines.value='128';el.scanLines.onchange();assert.equal(state().scanLines,128);
+  read('model.adjust("scanLines",100);refresh()');assert.equal(el.scanLines.value,'100','a count set in PRO shows as itself');
   el.scanLift.value='-40';el.scanLift.onchange();assert.equal(state().scanHeight,-40);
   el.camera.click();n=gl.count;frame(120);assert.equal(gl.count-n,5,'then the camera films the display');
   assert.equal(uniform.vector,1);assert.equal(uniform.density,0,'no mask, no raster');
@@ -465,6 +466,18 @@ test('MOSH in the app: refused on the clean picture; the codec decodes the sourc
   el.bloom.click();el.mosh.click();assert.equal(read('mosh.bloom'),false,'MOSH off takes BLOOM off');el.mosh.click();
   el.bypass.click();frame(t+=33);assert.equal(read('mosh.live'),false,'bypass drops the codec');
 });
+test('MOSH codes a clip\'s frame only when the clip shows a new one; SCAN works in light',async()=>{
+  const {el,frame,read,videos}=mock();await settle();
+  el.file.onchange({target:{files:[{name:'demo.mp4',type:'video/mp4'}]}});const v=videos[0],shown=[];v.requestVideoFrameCallback=cb=>shown.push(cb);v.onloadeddata();
+  el.vhs.click();el.play.click();el.mosh.click();
+  let t=0;for(;t<300;t+=33)frame(t);
+  read('globalThis.coded=0;const was=mosh.thread.submit;mosh.thread.submit=(...a)=>{coded++;return was(...a)}');
+  for(let i=0;i<5;i++)frame(t+=33);assert.equal(read('coded'),0,'no new frame from the clip: nothing coded, the picture held');
+  shown.shift()();frame(t+=33);frame(t+=33);assert.equal(read('coded'),1,'one new frame, one coded');
+  const {scanShaders}=require('./scan.js');
+  assert(/pow\(\.04\+\.92\*c,vec3\(2\.2\)\)/.test(scanShaders.line[0]),'the beam\'s light goes as its drive to the power 2.2');
+  assert(/4\.\*pow\(h\.rgb,vec3\(2\.2\)\)\*decay/.test(scanShaders.fade[1])&&/pow\(v\/4\.,vec3\(1\.\/2\.2\)\)/.test(scanShaders.fade[1]),'the phosphor charges and fades in light, stored encoded');
+});
 test('the beat count: a looping track\'s grid restarts each pass; a clip change, the 126 LOOP and AUTO FX keep the count and lanes; TAP leaves a running clock alone',async()=>{
   const {el,frame,read}=mock();await settle();
   // A 200.3 s track at 124 BPM, first beat 0.2 s: one pass on, its first beat is a whole beat of the count.
@@ -514,28 +527,56 @@ test('keys: a menu or button last used with the pointer still passes the shortcu
   press(' ','BUTTON',true);assert.equal(read('run'),!run,'Space on a button reached with the keyboard is the button\'s');
   el.bypass.click();assert.match(el.note.textContent,/BYPASS/);el.strobe.click();assert.match(el.note.textContent,/BYPASS is on/,'refused under BYPASS says so');
 });
+test('pass 3: the grid count goes forward at a loop point; REMOVE takes up the shown BPM; a shortcut does not let go of a hold; a new AUTO FX period does not turn the look; Space after a file chooser plays',async()=>{
+  const {el,ev,frame,read}=mock();await settle();
+  read('Audio=class{constructor(){this.currentTime=0;this.duration=NaN}play(){return Promise.resolve()}pause(){}load(){}removeAttribute(){}}');
+  el.demoBeat.click();read('sound.duration=200.5;sound.currentTime=200.4');read('gridBase=0;grid={bpm:124,first:0}');
+  const before=read('beatPosition()');read('sound.currentTime=0.01');const after=read('beatPosition()');
+  assert(after>before,'never back at the loop point: '+before+' then '+after);assert(Math.abs(after-0.01*124/60-Math.round(after-0.01*124/60))<1e-9,'on the track\'s beat');
+  read('grid={bpm:116.4,first:0}');el.removeAudio.click();assert.equal(read('originBpm'),read('bpmNow()'),'REMOVE: the count runs at the BPM shown');
+  el.vhs.click();el.play.click();let t=0;for(;t<400;t+=33)frame(t);
+  const key=k=>({key:k,target:{tagName:'BUTTON',closest:()=>null},preventDefault(){},stopPropagation(){}});
+  el.hit.onpointerdown({button:0,pointerId:1});assert.equal(read('hit'),true);ev.keydown(key('s'));el.hit.onkeyup(key('s'));assert.equal(read('hit'),true,'a shortcut leaves HOLD FX held');
+  el.hit.onkeyup(key(' '));assert.equal(read('hit'),false);el.strobe.click();
+  el.auto.click();for(let i=0;i<5;i++)frame(t+=33);const look=read('model.current().name');el.period.value='4';el.period.onchange();frame(t+=33);
+  assert.equal(read('model.current().name'),look,'a new period does not turn the look by itself');el.auto.click();
+  const file={tagName:'INPUT',type:'file',closest:()=>file};ev.pointerdown({target:file});const was=read('run');ev.keydown({key:' ',target:file,preventDefault(){},stopPropagation(){}});
+  assert.equal(read('run'),!was,'Space after OPEN CLIP plays');
+});
 test('INTERLACED camera: two fields 1/(2 FPS) apart, each pass of the beam drawing the picture the set showed then; stored with scenes; older banks progressive',async()=>{
   const frag=html.split('<script>')[1];
-  assert(/e\+=m<cut\?vec4\(x,0\.,0\.\):vec4\(0\.,0\.,x\)/.test(frag)&&/cut=newAt-f/.test(frag),'passes before the newest picture arrived draw the earlier one');
-  assert(/was\*e\.x\+e\.y\+c\*e\.z\+e\.w/.test(frag)&&/texture2D\(earlier,at\)/.test(frag),'and the camera adds both');
-  assert(/late\*rate\*fieldGap/.test(frag)&&/late=interlace>\.5\?mod\(s\.y,2\.\):0\./.test(frag)&&/e0=exposed\(s\.y,f,tau\.r,late\)/.test(frag),'odd rows open a field later');
+  assert(/float slotOf\(float m\)\{return dot\(step\(upAt,vec3\(m\)\),vec3\(1\.\)\);\}/.test(frag)&&/e\+=x\.x\*one\(s\);flash\+=x\.y;/.test(frag),'each pass draws the picture the set showed in its field');
+  for(let i=0;i<4;i++)assert(new RegExp('if\\(e\\.'+'xyzw'[i]+'>1e-4\\)seen\\+=e\\.'+'xyzw'[i]+'\\*pow\\(texture2D\\(shown'+i+',at\\)').test(frag),'and the camera adds what it caught of picture '+i);
+  assert(/late\*rate\*fieldGap/.test(frag)&&/late=interlace>\.5\?mod\(s\.y,2\.\):0\./.test(frag)&&/r=exposed\(s\.y,f,tau\.r,late,fl\.r\)/.test(frag),'odd rows open a field later');
   assert(/min\(readout,fieldGap\)/.test(frag),'a field is read out within a field\'s time');
-  assert.equal(frag.match(/site\(s[^)]*\),e0,e1,e2\)/g).length,8,'the eight neighbours a pixel is made from share its row\'s exposure');
+  assert.equal(frag.match(/site\(s\+vec2\([^)]*\),r,g,b,fl\)/g).length,8,'the eight neighbours a pixel is made from share its exposure');
   assert(/min\(exposure,fieldGap\)/.test(frag),'a field is open at most a field\'s time');
-  const {el,frame,uniform,state,gl}=mock();await settle();
+  const {el,frame,uniform,state,gl,read}=mock();await settle();
   el.vhs.click();el.play.click();el.interlace.click();assert.equal(state().interlace,1);assert.match(el.note.textContent,/Press CAMERA/);
   frame(40);frame(80);assert.notEqual(uniform.interlace,1,'nothing to weave without the camera');
-  // The first woven frame has no earlier picture: both fields see this one (copied after the set draws). Then each
-  // frame keeps the picture it replaces, before the set draws.
+  // The first frame filmed sees the picture as it is; each picture is then kept, after the camera, with its field.
+  const kept=()=>gl.allocs.filter(([unit])=>unit===gl.TEXTURE0+6).length,log=()=>gl.log.filter(x=>x!=='copy2');
+  assert.equal(kept(),0,'nothing kept until the camera films');
   el.camera.click();gl.log.length=0;frame(120);
-  assert.deepEqual(gl.log.filter(x=>x!=='copy2'),['draw','copy7','draw'],'first frame: drawn, then copied to the earlier field');
-  gl.log.length=0;frame(160);assert.deepEqual(gl.log.filter(x=>x!=='copy2'),['copy7','draw','draw'],'running: the previous picture kept first');
+  assert.deepEqual(log(),['draw','draw','copy7'],'first frame: the set, the camera on it as it is, then kept');assert.equal(kept(),1);
+  assert.deepEqual(uniform.upAt.join(),'10000,10000,10000');
+  let t=120;for(let i=0;i<6;i++)frame(t+=40);assert.equal(kept(),4,'four pictures, then the oldest is reused');
+  const up=uniform.upAt;
+  assert(up.every((x,i)=>i===0||x>up[i-1])&&up[2]<10,'pictures went up in order, in whole fields: '+up.join());
+  assert(up.every(Number.isInteger),'at vertical sync');
   assert.equal(uniform.interlace,1);assert.equal(uniform.fieldGap,1/60);
-  assert(uniform.newAt>=0&&uniform.newAt<2.1,'the new picture arrives within the camera frame: '+uniform.newAt);
-  el.play.click();gl.log.length=0;el.edit.click();frame(170);
-  assert.deepEqual(gl.log.filter(x=>x!=='copy2'),['draw','copy7','draw'],'paused: the still picture in both fields');el.play.click();
-  el.edit.click();el.fps.oninput({target:{value:25}});frame(200);assert.equal(uniform.fieldGap,1/50,'50i at 25');
-  el.interlace.click();frame(240);assert.equal(uniform.interlace,0);
+  // Frames are filmed once their last rows have closed: behind the set, never ahead of it.
+  const done=require('./camera.js').frameDone({...state(),interlace:1},Math.ceil(read('clock')*require('./camera.js').FIELD_RATE));
+  assert(done<Math.floor(read('clock')*30),'behind the set');
+  el.play.click();gl.log.length=0;el.edit.click();frame(t+=10);
+  assert.deepEqual(log(),['draw','draw'],'paused: the still picture as it is, nothing kept');assert.deepEqual(uniform.upAt.join(),'10000,10000,10000');el.play.click();
+  // 25 FPS: 25 frames a second filmed from 30 ticks; the canvas holds each until the next closes.
+  el.edit.click();el.fps.oninput({target:{value:25}});
+  for(let i=0;i<10;i++)frame(t+=33.4);gl.log.length=0;for(let i=0;i<60;i++)frame(t+=33.4);
+  const filmed=log().filter((x,i,a)=>x==='draw'&&a[i+1]==='draw').length;
+  assert(filmed>=48&&filmed<=52,'25 frames a second filmed: '+filmed+' in 2 s');assert.equal(uniform.fieldGap,1/50,'50i at 25');
+  el.camera.click();const gone=gl.deleted;frame(t+=33.4);assert(gl.deleted>=gone+4,'camera off: its pictures are let go');el.camera.click();
+  el.interlace.click();for(let i=0;i<4;i++)frame(t+=33.4);assert.equal(uniform.interlace,0);
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('interlace',1);m.store('A');
   const bank=JSON.parse(m.serialize());bank.version=8;delete bank.slots.A.interlace;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().interlace,0);
 });

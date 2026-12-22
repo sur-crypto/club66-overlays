@@ -37,6 +37,9 @@ $('importBank').onchange=async e=>{
 // while the page is not drawing).
 let loopsOf=null,loops=0,lastAt=0;
 function trackLength(){const d=sound?.duration;return Number.isFinite(d)&&d>0?d:0}
+// The beats a pass of a looping track moves the count on: its length in beats, up to the next whole beat, so the
+// count goes forward at the loop point and lands on the track's beat.
+function passBeats(){return Math.ceil(trackLength()*grid.bpm/60-1e-6)}
 function position(){
   if(!sound)return clock;
   if(loopsOf!==sound){loopsOf=sound;loops=0;lastAt=0}
@@ -58,7 +61,7 @@ function bpmNow(){return grid?grid.bpm:clamp(Number($('bpm').value)||126,50,200)
 // Under a running MIDI clock the count waits at the next beat rather than run ahead of it (beatCap).
 let beatBase=0,originBpm=126,gridBase=0,beatCap=Infinity;
 function beatPosition(){
-  if(grid&&sound){position();return gridBase+loops*Math.round(trackLength()*grid.bpm/60)+(sound.currentTime-grid.first)*grid.bpm/60}
+  if(grid&&sound){position();return gridBase+loops*passBeats()+(sound.currentTime-grid.first)*grid.bpm/60}
   return Math.min(beatCap,beatBase+(position()-origin)*originBpm/60);
 }
 // Restart the count's reference here (ahead by lead seconds): on a whole beat when a beat was struck, or on the count
@@ -80,8 +83,8 @@ function findTempo(m,file){
     if(sound!==m||job!==tempoJob||!r)return;
     // The count goes on from where it was, moved on by less than a beat onto the track's grid.
     const was=beatPosition();position();
-    gridBase=Math.ceil(was-loops*Math.round(trackLength()*r.bpm/60)-(m.currentTime-r.first)*r.bpm/60-1e-6);
-    grid={bpm:r.bpm,first:r.first};$('bpm').value=Math.round(r.bpm);barGroup=null;dirty=true;
+    grid={bpm:r.bpm,first:r.first};
+    gridBase=Math.ceil(was-loops*passBeats()-(m.currentTime-r.first)*r.bpm/60-1e-6);$('bpm').value=Math.round(r.bpm);barGroup=null;dirty=true;
     note('Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
   }).catch(()=>{});
 }
@@ -126,14 +129,16 @@ function transport(next){
     if(sound===current&&run){setRun(false);note('Audio unavailable. Try a different file or remove the track.')}
   });
 }
+// The picture runs on when a track is removed or replaced; only the sound stops (and the new track starts, if playing).
 function removeSound(){
-  setRun(false);
   dropGrid();
   if(sound){
     const b=beatPosition();
-    link.disconnect();sound.onerror=null;sound.removeAttribute('src');sound.load();
+    sound.pause();link.disconnect();sound.onerror=null;sound.removeAttribute('src');sound.load();
     sound=null;beatBase=b;origin=position();
   }
+  // The count goes on at the BPM shown, not a removed track's fractional tempo.
+  rebeat(false);
   if(songURL)URL.revokeObjectURL(songURL);
   songURL=null;envelope=taps.length=0;
   $('trackName').textContent='NO TRACK';$('removeAudio').disabled=true;
@@ -158,7 +163,8 @@ function loadSound(file){
     $('removeAudio').disabled=false;
     $('mode').value=file?'bass':'pulse';
     if(!file){$('bpm').value='126';rebeat(false)}
-    note('Press Play for sound. BASS and HATS follow the audio. PULSE follows the BPM. Finding the tempo.');
+    if(run)transport(true);
+    note((run?'':'Press Play for sound. ')+'BASS and HATS follow the audio. PULSE follows the BPM. Finding the tempo.');
     findTempo(m,file);
   }catch{removeSound();note('Web Audio unavailable in this browser. Use TAP for silent motion.')}
 }

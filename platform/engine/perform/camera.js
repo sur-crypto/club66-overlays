@@ -3,6 +3,15 @@
 const FIELD_RATE=4*315e6/88/(910*262+2),TRIADS=420,LINES=240,STRIPE=.11;
 // SHUTTER 0..100 runs from 1/30 s to 1/2000 s on a log scale; no exposure is longer than a frame.
 const exposureFor=v=>Math.min(1/v.fps,Math.pow(30/2000,v.shutter/100)/30);
+// How long after a camera frame starts its last row closes, in seconds (camera.frag's readTime + openTime, and the
+// second field's delay when interlaced).
+function closesAfter(v){
+  const gap=1/(2*v.fps),read=v.readout/100/v.fps,open=exposureFor(v);
+  return v.interlace>0?Math.min(read,gap)+Math.min(open,gap)+gap:read+open;
+}
+// The newest camera frame all of whose rows have closed before a picture that goes up in field `field` (counted from
+// time 0, at FIELD_RATE): it can be filmed now, from the pictures that went up before. A frame number, or -Infinity.
+function frameDone(v,field){return Math.ceil((field/FIELD_RATE-closesAfter(v))*v.fps-1e-9)-1}
 function cameraModel(v,time,width,height){
   const fps=v.fps,n=Math.floor(time*fps+1e-9),t=n/fps;
   const field=FIELD_RATE*t;
@@ -26,4 +35,4 @@ function cameraModel(v,time,width,height){
     lineGain:[1,2].map(k=>mtf(k*line,s,c)),
   };
 }
-if(typeof module==='object')module.exports={cameraModel,exposureFor,FIELD_RATE};
+if(typeof module==='object')module.exports={cameraModel,exposureFor,closesAfter,frameDone,FIELD_RATE};
