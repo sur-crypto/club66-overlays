@@ -22,6 +22,9 @@ const routed=v=>{
   return {...v,...r,snow:Math.min(100,v.snow+v.noiseAmt/3),swing:['GREEN','FOLD'].includes(v.name)?1:0};
 };
 let retune=0, signalUntil=-1;
+// STROBE: the set's beam on the beat (camera.frag), or HOLD, a frame store that freezes the picture (deck.js).
+const strobe={on:false,mode:'cut',hits:2,duty:.5};
+const strobeModes={cut:0,flash:1,double:2};
 // The instrument opens on the clean picture (MIX 0, no look lit) until a look, scene or MIX is chosen.
 let fresh=true;
 function rotate(enabled){
@@ -130,6 +133,14 @@ $('reset').onclick=()=>{
   if(!fresh)return choose(model.current().name);
   rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
 };
+$('strobe').onclick=()=>{
+  if(!strobe.on&&(model.bypass||!model.current().wet))return note('Choose a look first: the strobe acts on the set.');
+  strobe.on=!strobe.on;pressed('strobe',strobe.on);dirty=true;
+  note(strobe.on?'Strobe on the beat: '+$('strobeMode').selectedOptions?.[0]?.textContent+' '+$('strobeRate').selectedOptions?.[0]?.textContent+'.':'Strobe off.');
+};
+$('strobeMode').onchange=()=>{strobe.mode=$('strobeMode').value;dirty=true};
+$('strobeRate').onchange=()=>{strobe.hits=+$('strobeRate').value;dirty=true};
+$('strobeDuty').onchange=()=>{strobe.duty=+$('strobeDuty').value;dirty=true};
 $('camera').onclick=()=>{
   const on=!model.current().camera;
   if(on&&(model.bypass||!model.current().wet))return note('Choose a look first: the camera films the set.');
@@ -174,9 +185,10 @@ $('pad').onblur=release;
 window.addEventListener('blur',release);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){release();setRun(false)}});
 document.addEventListener('keydown',e=>{
-  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||/INPUT|BUTTON|SELECT|A/.test(e.target.tagName))return;
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||/^(INPUT|BUTTON|SELECT|TEXTAREA|A)$/.test(e.target.tagName))return;
   if(e.key===' '){e.preventDefault();$('play').click()}
   if(e.key.toLowerCase()==='b')$('bypass').click();
+  if(e.key.toLowerCase()==='s')$('strobe').click();
   if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
 });
 function initGL(){
@@ -197,7 +209,8 @@ function initGL(){
   const p=link(assets.frag);
   // The camera films the screen pass, which then draws into a texture on unit 4 instead of onto the canvas.
   const cam=link(assets.camera),cu={};
-  for(const k of ['screen','size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame'])
+  for(const k of ['screen','size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
+    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty'])
     cu[k]=g.getUniformLocation(cam,k);
   g.useProgram(cam);g.uniform1i(cu.screen,4);
   const film=g.createFramebuffer(),filmTexture=g.createTexture();let filmReady=false;
@@ -293,7 +306,9 @@ function initGL(){
       }
     }else bentRun=false;
     const filmed=!clean&&v.camera>0&&filmReady;
-    g.bindFramebuffer(g.FRAMEBUFFER,filmed?film:null);
+    // The final pass (camera.frag) films the set, or shows it with the strobe on its beam.
+    const strobing=!clean&&strobe.on&&strobe.mode in strobeModes,final=filmReady&&(filmed||strobing);
+    g.bindFramebuffer(g.FRAMEBUFFER,final?film:null);
     g.uniform1f(u.filmed,filmed?1:0);
     g.uniform1f(u.clock,fxTime);
     g.uniform1f(u.frameStep,step);
@@ -307,14 +322,19 @@ function initGL(){
     // The trail is the set's own picture: copied from the screen pass, before the camera.
     g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height);
     historyValid=!clean;
-    if(filmed){
+    if(final){
       g.bindFramebuffer(g.FRAMEBUFFER,null);
       g.useProgram(cam);
-      const m=cameraModel(v,clock,base.width,base.height);
+      const m=cameraModel(v,clock,base.width,base.height),bpm=bpmNow(),now=beatPosition();
       g.uniform2f(cu.size,base.width,base.height);
       for(const k of ['phase','rate','exposure','readout','scale','triads','lines','density','frame'])g.uniform1f(cu[k],m[k]);
       g.uniform2f(cu.rot,...m.rot);g.uniform2f(cu.offset,...m.offset);
       g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);
+      g.uniform1f(cu.filming,filmed?1:0);
+      // The beat at the start of the camera frame, or now; kept under 64 beats so the shader keeps its precision.
+      const at=filmed?now-(clock-m.start)*bpm/60:now;
+      g.uniform1f(cu.beat,((at%64)+64)%64);g.uniform1f(cu.beatRate,bpm/60);g.uniform1f(cu.fieldNow,(FIELD_RATE*clock)%1);
+      g.uniform1f(cu.strobeMode,strobing?strobeModes[strobe.mode]:-1);g.uniform1f(cu.hits,strobe.hits);g.uniform1f(cu.duty,strobe.duty);
       g.drawArrays(g.TRIANGLE_STRIP,0,4);
       g.useProgram(p);
     }

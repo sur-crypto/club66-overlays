@@ -19,7 +19,7 @@ function cameraModel(v,time,width,height){
   const c=Math.abs(Math.cos(tilt)),s=Math.abs(Math.sin(tilt));
   const triad=TRIADS/(width*scale),line=LINES/(height*scale);
   return {
-    phase:field-Math.floor(field),rate:FIELD_RATE,exposure:exposureFor(v),readout:v.readout/100/fps,
+    start:t,phase:field-Math.floor(field),rate:FIELD_RATE,exposure:exposureFor(v),readout:v.readout/100/fps,
     scale,rot:[Math.cos(tilt),Math.sin(tilt)],offset,triads:TRIADS,lines:LINES,density:v.density/100,frame:n%4096,
     grilleGain:[1,2,3].map(k=>2*Math.exp(-2*Math.PI**2*k*k*STRIPE*STRIPE)*mtf(k*triad,c,s)),
     lineGain:[1,2].map(k=>mtf(k*line,s,c)),

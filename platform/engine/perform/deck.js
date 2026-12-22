@@ -35,7 +35,9 @@ $('seek').oninput=()=>{
 };
 $('seek').onchange=()=>{if(cache.mode==='scratch')normal()};
 $('seek').onpointercancel=()=>{if(cache.mode==='scratch')normal()};
-function sourceFX(){
+// The sampler first, then HOLD on whatever it shows.
+function sourceFX(){sampleFX();holdFX()}
+function sampleFX(){
   if(model.bypass||!model.current().wet)return;
   cache.push(clock,old=>{
     const c=old||document.createElement('canvas');
@@ -50,6 +52,15 @@ function sourceFX(){
   }
   ctx.drawImage(sample,0,0,base.width,base.height);
   if(cache.mode==='echo')ctx.restore();
+}
+// STROBE HOLD: a frame store grabs the picture at the start of each hit and shows it for the hit's share.
+let held=null,heldHit=null;
+function holdFX(){
+  if(!strobe.on||strobe.mode!=='hold'||model.bypass||!model.current().wet){heldHit=null;return}
+  const position=beatPosition()*strobe.hits,hit=Math.floor(position);
+  if(!held||held.width!==base.width||held.height!==base.height){held=document.createElement('canvas');held.width=base.width;held.height=base.height;heldHit=null}
+  if(hit!==heldHit){heldHit=hit;held.getContext('2d',{alpha:false}).drawImage(base,0,0)}
+  if(position-hit<strobe.duty)ctx.drawImage(held,0,0,base.width,base.height);
 }
 $('loss').onclick=()=>{
   if(!run||model.bypass||!model.current().wet)return note('Press PLAY with FX enabled for signal loss.');

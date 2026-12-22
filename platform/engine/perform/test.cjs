@@ -282,6 +282,22 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   bank.version=5;for(const k of ['camera','shutter','fps','readout','framing','tilt','focus','handheld'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().camera,0);assert.equal(m.current().fps,30);
 });
+test('STROBE: refused on the clean picture; CUT, FLASH and DOUBLE on the beam in the final pass, HOLD in the frame store',async()=>{
+  const {el,frame,uniform,gl,read,ev}=mock();await settle();
+  el.strobe.click();assert.equal(read('strobe.on'),false);assert.match(el.note.textContent,/look first/);
+  el.vhs.click();el.play.click();el.strobe.click();assert.equal(el.strobe['aria-pressed'],'true');
+  let n=gl.count;frame(100);assert.equal(gl.count-n,2,'the screen pass, then the set\'s beam');
+  assert.deepEqual([uniform.filming,uniform.strobeMode,uniform.hits,uniform.duty],[0,0,2,.5]);
+  assert(uniform.beat>=0&&uniform.beat<64);
+  for(const [mode,value] of [['flash',1],['double',2]]){el.strobeMode.value=mode;el.strobeMode.onchange();frame(n=140+value*40);assert.equal(uniform.strobeMode,value)}
+  el.strobeRate.value='8';el.strobeRate.onchange();el.strobeDuty.value='.25';el.strobeDuty.onchange();frame(300);
+  assert.deepEqual([uniform.hits,uniform.duty],[8,.25]);
+  el.camera.click();frame(340);assert.deepEqual([uniform.filming,uniform.strobeMode],[1,2],'filmed, the camera integrates the strobe');
+  el.camera.click();el.strobeMode.value='hold';el.strobeMode.onchange();n=gl.count;frame(380);
+  assert.equal(gl.count-n,1,'HOLD needs no final pass');assert.notEqual(read('heldHit'),null);
+  el.bypass.click();n=gl.count;frame(420);assert.equal(gl.count-n,1);assert.equal(read('heldHit'),null,'bypass releases the hold');
+  el.bypass.click();ev.keydown({key:'s',target:{tagName:'CANVAS'}});assert.equal(read('strobe.on'),false,'S toggles it');
+});
 test('BENT TV opens on a picture made in line; a picture still in flight from an earlier run is dropped',()=>{
   const sent=[];let instance;
   global.Worker=class{constructor(){instance=this}postMessage(m){sent.push(m)}};

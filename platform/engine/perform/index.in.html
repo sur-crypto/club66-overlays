@@ -66,7 +66,7 @@ footer{padding:16px 0;gap:10px;flex-wrap:wrap}
 #looks{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
 #looks button{font-size:10px;min-width:0;padding:4px;letter-spacing:.02em}
 #hit{touch-action:none;user-select:none;-webkit-touch-callout:none}
-#period{padding:5px;min-height:44px}
+#period,#strobes select{padding:5px;min-height:44px}#strobes select{flex:1;min-width:0}
 #mixers{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media(max-width:950px){#mixers{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:740px){#pad{min-height:86px}#looks button{min-height:44px}.bar{gap:2px;flex-wrap:wrap;height:auto;padding:10px 0}}
@@ -110,6 +110,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <select id="period" aria-label="Rotate every"><option value="4">4 bars</option><option value="8" selected>8 bars</option><option value="16">16 bars</option><option value="32">32 bars</option></select>
 <button id="hit" aria-pressed="false">HOLD FX</button></div>
 <div class="bank" id="faults" role="group" aria-label="Signal faults: hold to apply"><button id="roll" aria-pressed="false">ROLL</button><button id="tear" aria-pressed="false">TEAR</button><button id="track" aria-pressed="false">TRACK</button></div>
+<div class="bank" id="strobes"><button id="strobe" aria-pressed="false">STROBE</button><select id="strobeMode" aria-label="Strobe"><option value="cut">CUT</option><option value="flash">FLASH</option><option value="double">DOUBLE</option><option value="hold">HOLD</option></select><select id="strobeRate" aria-label="Strobe rate"><option value=".25">BAR</option><option value=".5">1/2</option><option value="1">1/4</option><option value="2" selected>1/8</option><option value="4">1/16</option><option value="8">1/32</option></select><select id="strobeDuty" aria-label="Strobe length"><option value=".25">25%</option><option value=".5" selected>50%</option><option value=".75">75%</option><option value="1">100%</option></select></div>
 <div class="row"><span class="label">XY / MOMENTARY</span><output id="readout">0 / 0</output></div>
 <div id="pad" tabindex="0" role="group" aria-label="Hold and drag or use arrow keys. Release to restore."><span>↑ CHROMA</span><span>BEND →</span><span>HOLD + DRAG</span><i id="point"></i></div>
 <div class="bank"><button id="reset">RESET</button><button id="bypass">BYPASS</button><button id="camera" aria-pressed="false">CAMERA</button></div>

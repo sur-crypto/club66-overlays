@@ -51,6 +51,17 @@ CAMERA films the set with a modelled video camera (camera.frag, camera.js). The 
 - Checked 21 December 2026 in Chrome (ANGLE Metal): on a flat field the shader's bar matches a brute-force simulation of beam, phosphor decay and shutter (the same share of rows lit, row profile within 0.03 RMS), and sharp focus shows about four times the colour moiré of soft focus. Chrome holds 30 FPS with the camera on. Playwright WebKit drops from 21–22 to 18–19 FPS.
 - Not modelled: the set's field rate does not follow V HOLD, so the bar keeps its speed while the picture rolls; no interlace (the set runs 240 progressive lines); no glass reflections, bezel, motion blur within an exposure, or the camera's sharpening and compression.
 
+## Strobe
+
+STROBE acts on the set's beam, locked to the beat: the track's beat grid, TAP, a typed BPM or MIDI clock.
+
+- CUT blanks the beam for the first part of each hit. FLASH drives the tube to peak white. DOUBLE flashes twice with a dark gap between. HOLD is a frame store: it grabs the picture at the start of each hit and holds it, a stutter with no change of light.
+- The rate runs from once a bar to 1/32 notes; the length from 25 to 100% of each hit.
+- The beam draws the picture top to bottom once a field, 60.05 times a second, so a strobe change that falls mid-field cuts the picture at the beam: the rows above it are already drawn the new way. With CAMERA on, each sensor row integrates what the beam did on every pass inside its exposure, so the rolling shutter slices the strobe into bands, and a short shutter can catch or miss a flash.
+- STROBE needs a look; BYPASS and zero MIX stop it. S toggles it, and it can be mapped to a MIDI note. It is not stored with scenes.
+- Checked in Chrome: with the camera off, every row of a cut frame matches the beam model, mid-field cuts included; with the camera on, the flash bands match a brute-force simulation within 0.01 RMS.
+- No flash limiter. The Director accepts flicker and strobe, with audience warnings.
+
 ## BENT TV in both views
 
 Start with a moving subject. Select BENT TV, press PLAY and toggle BYPASS to compare with clean input. AMOUNT sets the proportion of the composite signal sent back from the resonant stage. FREQ and DRIVE tune that stage. FEEDBACK remains the frame return. SPEED changes effect time and MIX sets the final wet level.
@@ -86,6 +97,8 @@ The 06 offline proof uses the same JS sampler on frame indices. It scripts rever
 SAVE stores up to 32 named looks alongside A/B, including the Pro parameters. EXPORT backs up all looks. IMPORT replaces the whole bank after validation and confirmation. Media, time buffers, bypass state, transient modulation and MIDI bindings stay outside the bank.
 
 CONNECT MIDI requests input access only when pressed. Choose a target, press LEARN and move a standard absolute CC knob for a macro or tap a note for a button. The first message binds the control. The next matching message operates it. UNMAP clears that target. Mappings match channel and number across all connected inputs. Disconnect before other MIDI use. Storage is local when available.
+
+Loading a track (or the 126 LOOP) finds its tempo and beat grid (tempo.js), off the main thread: onsets from spectral flux in eight bands, the tempo from their autocorrelation weighted towards 120 BPM, related tempos (half, double, 2/3, 3/2, 3/4, 4/3) scored on their metre, then a straight line through the beat onsets for the BPM to a hundredth and the first beat. PULSE, AUTO FX (on the track's own bars), the sampler's beat lengths and STROBE follow the grid. TAP, a typed BPM or MIDI clock replace it. On synthetic house, techno and hip-hop it finds the exact tempo with the beat within 2.5 ms, and the 126 LOOP reads 126.00 on its first kick. Syncopated drum and bass can read at 2/3 of its tempo (116 for 174); TAP or type to correct it. The analysis takes about a second for two minutes of audio.
 
 CLOCK (after CONNECT MIDI, off by default) follows an external MIDI clock. The BPM is measured from the 24 pulses a beat (the mean interval over the last two beats). The pulse modulation is put back in phase on every beat, at the time the beat arrived rather than the next frame. AUTO FX turns the look on the first beat of each 4, 8, 16 or 32 bar group, counted from the clock's START or song position. The status line shows the clock's BPM, or NO CLOCK after two seconds without a beat, when the BPM stays where it was. No SysEx, output or relative encoder support. If the browser does not offer MIDI access, the on-screen controls still work.
 
