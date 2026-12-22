@@ -227,3 +227,9 @@ with an empty cache and no compression, so it shows a first visit at its slowest
 (it was about 550 ms with every style inline): the style file is one more request the first time, then kept. In
 production Caddy gzips it (37 KB to about 8 KB). Font preloads were tried and measured: they cost about 230 ms more and
 were removed.
+
+After the round-17 review's fixes (Event Studio says which graphics revision the engine will draw, by the engine's own
+rule; one "to check" rule that lets a failed file leave the queue; deadline milestones never before the deadline; form
+errors in amber; and polish): one full run on 769d1c8, published whole. 80 captures; axe 0; targets under 24 px 0;
+focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.010;
+phone LCP median 832 ms with an empty cache; browser checks 45 of 45 and 3 of 3 after the captures.

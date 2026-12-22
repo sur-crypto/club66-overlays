@@ -61,6 +61,7 @@ fix; all clean.
 | Round 14 review (after the round-13 fixes) | 74.5 | 71 |
 | Round 15 review (after the round-14 fixes) | 79.5 | 71.5 |
 | Round 16 review (after the round-15 fixes) | 75.5 | 70.5 |
+| Round 17 review (after the 22 Dec larger items) | 80.5 | 73 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -762,3 +763,25 @@ local pending legal sign-off.
 
 Full audit on d168295, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 161 pass.
+
+### Round 17 review (new reviewer): artist 80.5, staff 73
+
+The highest artist score of the series and the second-highest staff score. Three must-fix findings and three
+regressions, each checked in the code; all confirmed and fixed (769d1c8):
+
+| Finding | Now |
+|---|---|
+| Event Studio said an unapproved choice meant the station default; the engine airs the newest approved revision up to the chosen one (r1 here) | The Details hint and the Graphics tab say what the engine will draw, by its own rule |
+| "Files to check" kept a failed file, waiting for its new version, for good while its rights were unreviewed; a file with both checks waiting counted twice on its row | One rule everywhere: its sound check waiting, or rights waiting on a file that has not failed |
+| The files milestone fell due before the artists' file deadline when files were due the day before the show | Deadline milestones never before the deadline, never after the show |
+| Form errors in the on-air red (error summary, fields, Programme, Delivery, join list, running-order preview) | Amber, as every other problem state; Resources' Emergency link as the menu's |
+| The artist's test deadline as "Thu 24 Dec, 7 PM Pacific" with "By, your time" | "Thursday 24 December, 7 PM Pacific", "Connection test by, your time" |
+
+Polish: Archive "Not answered: no" instead of NO; Today's "not tested yet, due two days before the show"; "Make the
+next show" folded on Details (it read as the form's button); no word left alone in the On air element; "5 MIN LEFT" on
+one line in the phone cue row. Not changed: the VJ invitation does not name the musician (the invitation link can be
+forwarded; the line-up is private); waitlist and decline do not email (stated on the page); Tracker's and Archive's
+show pickers keep Switch; "muted" and "killed" need the engine to report them (listed).
+
+Full audit on 769d1c8, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 162 pass.
