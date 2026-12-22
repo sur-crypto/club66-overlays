@@ -19,7 +19,7 @@ PRESETS.update({
 
 # Shared by the browser and EGL proof. Signed zoom, spin and tint are per return.
 DEFAULTS = dict(amount=0, freq=42, feedback=0, speed=50, resonance=65,
-                clipLevel=58, zoom=40, spin=0, tint=0, flow=0)
+                clipLevel=58, zoom=40, spin=0, tint=0, flow=0, timebase=0, wow=50, jitter=50)
 PATCHES = {
     "CIRCUIT": dict(amount=88, freq=32, resonance=84, clipLevel=39, feedback=34, zoom=9, tint=8),
     "TUNNEL": dict(feedback=94, zoom=-75, tint=22, density=0),
@@ -27,7 +27,22 @@ PATCHES = {
     "SPIRAL": dict(feedback=96, zoom=-46, spin=65, tint=43, density=0),
 }
 
+# TIMEBASE (tape timebase error) is off by default. These looks bring their own amount; GLITCH, KALEIDO and the
+# feedback looks stay steady. Starting values for the Director's review.
+TIMEBASE = {
+    "VHS": dict(timebase=45, wow=50, jitter=65),
+    "TAPE": dict(timebase=35, wow=65, jitter=40),
+    "RECEIVER": dict(timebase=30),
+    "FOLD": dict(timebase=25),
+    "GREEN": dict(timebase=20),
+    "ACID": dict(timebase=20),
+    "CIRCUIT": dict(timebase=15),
+    "MONITOR": dict(timebase=10, jitter=25),
+}
+
 PRESETS['RECEIVER'] = Controls(58, 96, 12, 55, 22, 19, 100)
 PATCHES['RECEIVER'] = dict(amount=70, freq=48, resonance=79, clipLevel=44,
                            glass=64, bands=39, waves=100, react=68, loopGain=38, loopDelay=32,
                            density=27, curvature=14)
+for _name, _values in TIMEBASE.items():
+    PATCHES.setdefault(_name, {}).update(_values)

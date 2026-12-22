@@ -6,9 +6,9 @@ const dspRanges={amount:[0,100,0],freq:[0,100,42],feedback:[0,100,0],speed:[0,10
   tint:[-100,100,0],flow:[0,100,0]};
 const tubeRanges={bands:[0,100,39],waves:[0,100,100],react:[0,100,68],
   loopGain:[0,100,38],loopDelay:[0,100,32],glass:[0,100,64]};
-// Tape timebase error, under every look: the picture is never quite still. TIMEBASE sets how much; WOW is the
-// slow drift and sway of the whole picture, JITTER the uneven slips of single lines and small bands.
-const timebaseRanges={timebase:[0,100,35],wow:[0,100,50],jitter:[0,100,50]};
+// Tape timebase error, available under every look. TIMEBASE sets how much and is off unless a look brings it (looks.py);
+// WOW is the slow drift and sway of the whole picture, JITTER the uneven slips of single lines and small bands.
+const timebaseRanges={timebase:[0,100,0],wow:[0,100,50],jitter:[0,100,50]};
 const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));

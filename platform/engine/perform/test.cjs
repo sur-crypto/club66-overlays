@@ -120,15 +120,18 @@ test('PLAY pressed while a clip is opening plays that clip; a clip chosen while 
   el.file.onchange({target:{files:[file]}});videos[1].onloadeddata();
   assert.equal(el.play.textContent,'PLAY');
 });
-test('TIMEBASE under every look: in SIMPLE, WOW and JITTER in PRO, stronger on HOLD FX, older looks keep none',async()=>{
+test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; HOLD FX; older looks keep none',async()=>{
   const {el,frame,uniform}=mock();await settle();
+  assert.equal(controller(data.presets).current().timebase,0,'off without a look preset');
   el.titleClip?.click();el.play.click();frame(100);
-  for(const look of ['monitor','acid','spiral','receiver']){el[look].click();frame(140);assert.equal(uniform.timebase,.35,look)}
-  assert.equal(uniform.wow,.5);assert.equal(uniform.jitter,.5);
-  el.timebase.oninput({target:{value:80}});frame(180);assert.equal(uniform.timebase,.8);
-  el.timebase.oninput({target:{value:10}});el.hit.onpointerdown({button:0,pointerId:3});frame(220);assert.equal(uniform.timebase,.7);
-  el.hit.onpointercancel();frame(260);assert.equal(uniform.timebase,.1);
-  el.bypass.click();frame(300);assert.equal(uniform.wet,0);
+  const expected={vhs:[.45,.5,.65],tape:[.35,.65,.4],receiver:[.3,.5,.5],monitor:[.1,.5,.25],glitch:[0,.5,.5],prism:[0,.5,.5],spiral:[0,.5,.5],tunnel:[0,.5,.5]};
+  let t=140;
+  for(const [look,values] of Object.entries(expected)){el[look].click();frame(t+=40);assert.deepEqual([uniform.timebase,uniform.wow,uniform.jitter],values,look)}
+  el.vhs.click();el.timebase.oninput({target:{value:80}});frame(t+=40);assert.equal(uniform.timebase,.8);
+  el.reset.click();frame(t+=40);assert.equal(uniform.timebase,.45,'RESET returns to the look');
+  el.timebase.oninput({target:{value:10}});el.hit.onpointerdown({button:0,pointerId:3});frame(t+=40);assert.equal(uniform.timebase,.7);
+  el.hit.onpointercancel();frame(t+=40);assert.equal(uniform.timebase,.1);
+  el.bypass.click();frame(t+=40);assert.equal(uniform.wet,0);
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('timebase',60);m.store('A');
   const bank=JSON.parse(m.serialize());assert.equal(bank.version,4);
