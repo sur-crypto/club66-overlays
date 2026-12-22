@@ -172,6 +172,9 @@ def add_studio_routes(app, h) -> None:
                              "FROM graphics_package p JOIN graphics_revision r ON r.package_id = p.id "
                              "ORDER BY p.name, r.revision DESC").fetchall()
             current = next((p for p in pkgs if ev["graphics_package_id"] == p["id"] and ev["graphics_revision"] == p["revision"]), None)
+            # The form edits the newest revision of the show's package (round-14 review: after saving r3 the form showed
+            # the chosen r2 again, and "Saving makes revision 3" was counted from it).
+            draft = next((p for p in pkgs if ev["graphics_package_id"] == p["id"]), None)
             ic = request.app.state.interest_counts(c, ev["id"]) if hasattr(request.app.state, "interest_counts") else None
             regs = c.execute("SELECT count(*) AS n FROM event_registration WHERE event_id = %s AND status <> 'pending_verification'",
                              (ev["id"],)).fetchone()["n"]
@@ -186,7 +189,7 @@ def add_studio_routes(app, h) -> None:
         fv = dict(ev)
         for k, val in (ev.get("pending") or {}).items():
             fv[k] = datetime.fromisoformat(val) if k in ("starts_at", "ends_at") and val else val
-        spec = {**DEFAULT_SPEC, **(current["spec"] if current else {})}     # what the Graphics form holds
+        spec = {**DEFAULT_SPEC, **(draft["spec"] if draft else {})}         # what the Graphics form holds
         preview = {"label": spec["card_label"], "sub": fill(spec["sub_line"], ev), "accent": ACCENTS[spec["accent"]],
                    "intermission": fill(spec["intermission"], ev)}
         t = request.app.state.fresh_telemetry() if hasattr(request.app.state, "fresh_telemetry") else None
@@ -196,7 +199,7 @@ def add_studio_routes(app, h) -> None:
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
         poster_v = hashlib.sha1(f"{poster_lineup}|{ev['title']}|{ev['starts_at']}".encode()).hexdigest()[:10]
-        return h.render(request, "studio.html", tab=tab, ev=ev, evs=evs, fv=fv, poster_v=poster_v, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+        return h.render(request, "studio.html", tab=tab, ev=ev, evs=evs, fv=fv, poster_v=poster_v, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, draft=draft, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
                         prog_end=prog_end, fillvals=fill_values(ev),
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],
@@ -634,8 +637,17 @@ def add_studio_routes(app, h) -> None:
                             (package_id,)).fetchone()["n"]
             c.execute("INSERT INTO graphics_revision (package_id, revision, spec, created_by) VALUES (%s,%s,%s,%s)",
                       (package_id, rev, Jsonb(spec), v["email"]))
+            chosen = False
             if evrow:
                 log(c, evrow["id"], v["email"], f"graphics revision {rev} saved (not approved yet)", None, bump=False)
-        return ret(f"Graphics saved as revision {rev}; approve it before it can go on air.")
+                # The new revision becomes the show's choice only where that changes nothing on air: the show had no
+                # package, or its choice was not approved (the engine draws the station default either way).
+                chosen = bool(c.execute(
+                    "UPDATE event e SET graphics_package_id = %s, graphics_revision = %s WHERE e.id = %s AND (e.graphics_package_id IS NULL "
+                    "OR (e.graphics_package_id = %s AND NOT EXISTS (SELECT 1 FROM graphics_revision r WHERE r.package_id = e.graphics_package_id "
+                    "AND r.revision = e.graphics_revision AND r.approved_at IS NOT NULL))) RETURNING 1",
+                    (package_id, rev, evrow["id"], package_id)).fetchone())
+        return ret(f"Graphics saved as revision {rev}; approve it before it can go on air." if chosen or not evrow else
+                   f"Graphics saved as revision {rev}. The approved revision stays on air until you approve and take {rev}.")
 
     app.state.engine_package = engine_package

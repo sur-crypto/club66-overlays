@@ -48,8 +48,8 @@
   .rundown .tag { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); margin-top:2px; }
   .rundown li.now .tag { color:var(--ink); }
   .rundown .tag.missed { color:var(--amber); }   /* ended with no start seen from the engine: not "Done" */
-  .rundown .who { color:var(--ink); font-size:15px; display:inline-block; }   /* the name wraps as a whole, not "Ojo de / Agua" */
-  .rundown .how { color:var(--ink-3); font-size:13px; margin-left:8px; white-space:nowrap; }
+  .rundown .who { color:var(--ink); font-size:15px; display:inline-block; margin-right:8px; }   /* the name wraps as a whole, not "Ojo de / Agua" */
+  .rundown .how { color:var(--ink-3); font-size:13px; white-space:nowrap; }   /* the gap is the name's: wrapped, it starts at the name's edge (round-14 review) */
   .rundown .st { font-size:14px; margin-top:4px; color:var(--ink-2); }
   .rundown .st.ok { color:var(--green); } .rundown .st.warn { color:var(--amber); } .rundown .st.air { color:var(--ink); font-weight:500; } .rundown .st.air.warn { color:var(--amber); }   /* on air, no picture or sound */
   .rundown .facts { font-size:13px; color:var(--ink-3); margin-top:2px; }
@@ -87,7 +87,10 @@
     .sn.showing .sn-now { gap:2px 16px; font-size:13px; }   /* both lanes' next, one short line each (round-11 re-score) */
     .sn.showing .sn-auto .small { display:none; }          /* automatic cues: one line */
     .sn.showing h1 { margin:0; }
-    .sn.showing .rundown .tag { display:inline; margin:0 0 0 8px; }   /* tags on the time's line */
+    /* Tags on the time's line, the actual times under it, every line from the same edge (round-14 review: a tag that
+       wrapped sat 8 px in). */
+    .sn.showing .rundown .sn-when { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; }
+    .sn.showing .rundown .tag { display:inline; margin:0; order:1; } .sn.showing .rundown .act { order:2; flex-basis:100%; }
     .sn.showing li.air .facts { display:block; }           /* its state line is hidden: keep the facts on their own line */
     .sn.showing .lanes { margin-top:8px; } .sn.showing .sn-auto { margin-top:6px; }
     /* Round 11 audit, an 80-character title: what repeats goes. Emergency is in the menu and the On air element just

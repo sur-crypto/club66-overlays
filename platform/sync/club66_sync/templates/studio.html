@@ -23,6 +23,8 @@
   .pv-cut { position:absolute; top:8px; left:8px; max-width:calc(100% - 16px); padding:4px 8px; background:rgba(6,6,6,.88);
             border:1px dashed var(--line); font-size:12px; line-height:1.35; color:var(--ink-2); }
   .pv-cut[hidden] { display:none; }
+  .pv-reads { margin:4px 0 8px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); overflow-wrap:anywhere; }
+  .pv-reads .label { margin-right:8px; } .pv-reads b { font-weight:400; }
   .ac-l { font-size:max(9px, .8cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
   /* The name's line keeps its height while the name shrinks to fit (round-12 audit: the card is anchored at the bottom,
      so shrinking the line moved the card's top and its text by 0.033 on a phone). */
@@ -129,7 +131,7 @@
 </div>
 
 {% elif tab == 'graphics' %}
-{% set sp = (current.spec if current else default_spec) %}
+{% set sp = (draft.spec if draft else default_spec) %}
 {% set pv = preview %}
 <div class="pair">
 <section aria-labelledby="pv-h">
@@ -157,9 +159,11 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitName(n); });   // measured again in the real font
   });
 </script>
+  {# The card above is drawn at the frame's scale; here is what it says, at a size that can be read (round-14 review). #}
+  <p class="pv-reads"><span class="label">The card reads</span> <span id="pv-rl">{{ pv.label }}</span> / <b>{{ sample_name }}</b> / <span id="pv-rs">{{ pv.sub }}</span></p>
   <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
     <span class="js-only">The preview follows what you type; nothing reaches the screen until a revision is approved.</span>
-    {% if not current %}No package chosen yet: until one is approved, the engine draws the CLUB66 default card (Club66 · {{ ev.series or 'Sessions' }} · club66.tv).{% endif %}</p>
+    {% if not draft %}No package chosen yet: until one is approved, the engine draws the CLUB66 default card (Club66 · {{ ev.series or 'Sessions' }} · club66.tv).{% endif %}</p>
   {% if ev.graphics_package_id %}
   <div class="revs" aria-labelledby="revs-h">
     <h3 id="revs-h" class="label">Revisions · take or roll back</h3>
@@ -177,6 +181,11 @@
         <form method="post" action="/staff/graphics"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
           <input type="hidden" name="package_id" value="{{ p.id }}"><input type="hidden" name="revision" value="{{ p.revision }}">
           <button class="btn sm ghost" name="action" value="take">{{ 'Roll back to r' ~ p.revision if p.revision < (ev.graphics_revision or 0) else 'Take r' ~ p.revision }}</button></form>{% endif %}
+        {# Approve on the revision it approves, not under the form that makes the next one (round-14 review). #}
+        {% if not p.approved_at %}
+        <form method="post" action="/staff/graphics"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
+          <input type="hidden" name="package_id" value="{{ p.id }}"><input type="hidden" name="revision" value="{{ p.revision }}">
+          <button class="btn sm" name="action" value="approve">Approve r{{ p.revision }} for air</button></form>{% endif %}
       </li>
     {% endfor %}
     </ol>
@@ -187,7 +196,7 @@
   <h2 id="graphics-h">Graphics package</h2>
   <form method="post" action="/staff/graphics" class="card" id="gform" data-save="a new graphics revision">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
-    {% if current %}<input type="hidden" name="package_id" value="{{ current.id }}"><p class="small">Saving makes revision {{ current.revision + 1 }} of “{{ current.name }}”.</p>
+    {% if draft %}<input type="hidden" name="package_id" value="{{ draft.id }}"><p class="small">Saving makes revision {{ draft.revision + 1 }} of “{{ draft.name }}”.</p>
     {% else %}<div class="field"><label class="l" for="pname">New package name</label><input id="pname" name="name" type="text" maxlength="80" placeholder="{{ ev.title }}"></div>{% endif %}
     <div class="field"><label class="l" for="card_label">Card label</label><input id="card_label" name="card_label" type="text" maxlength="24" value="{{ sp.card_label }}"></div>
     <div class="field"><label class="l" for="sub_line">Card sub-line</label><input id="sub_line" name="sub_line" type="text" maxlength="120" value="{{ sp.sub_line }}">
@@ -202,11 +211,6 @@
     </div>
     <button class="btn plain-save" type="submit">Save as new revision</button>
   </form>
-  {% if current and not current.approved_at %}
-  <form method="post" action="/staff/graphics" style="margin-top:-6px">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
-    <input type="hidden" name="package_id" value="{{ current.id }}"><input type="hidden" name="revision" value="{{ current.revision }}">
-    <button class="btn sm" name="action" value="approve">Approve revision {{ current.revision }} for air</button></form>{% endif %}
 </section>
 </div>
 <script>
@@ -223,6 +227,7 @@
     }
     function draw() {
       L.textContent = el('card_label').value; S.textContent = fill(el('sub_line').value); I.textContent = fill(el('intermission').value);
+      document.getElementById('pv-rl').textContent = L.textContent; document.getElementById('pv-rs').textContent = S.textContent;
       if (accents[el('accent').value]) card.style.setProperty('--accent', accents[el('accent').value]);
     }
     form.addEventListener('input', draw); form.addEventListener('change', draw);

@@ -227,6 +227,7 @@
     $('onair-note').textContent = s.window === 'show' ? 'You are being broadcast now.'
       : 'You are being broadcast now, ' + (Date.now() + skew < Date.parse($('onair-note').dataset.slot) ? 'ahead of' : 'after') + " your slot. If you didn't expect this, stop streaming in OBS.";
     if (s.on_air && !wasAir && !s.cue) $('cue-say').textContent = "You're on air.";   // read aloud when it starts
+    else if (!s.on_air && wasAir) $('cue-say').textContent = "You're off air.";       // and when it ends (round-14 review)
     wasAir = !!s.on_air;
     document.title = (s.cue ? '● ' + s.cue.text + ' · ' : s.on_air ? '● ON AIR · ' : '') + baseTitle;
   }

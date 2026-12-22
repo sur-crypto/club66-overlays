@@ -28,8 +28,8 @@
 
 <div class="when">
   <div><span class="label">When</span><span class="v lead-local"><span class="pt">{{ ev.starts_at | pt }}</span><span class="local" data-utc="{{ ev.starts_at | iso }}"></span></span></div>
-  <div><span class="label">Sign up by</span><span class="v">{{ ev.reply_by | day_pt }}, end of day Pacific<span class="local deadline-local" data-utc="{{ ev.reply_by | iso }}" data-label="Sign up by"></span></span></div>
-  {% if ev.recordings_due %}<div><span class="label">Files due</span><span class="v">{{ ev.recordings_due | day_pt }}, end of day Pacific<span class="local deadline-local" data-utc="{{ ev.recordings_due | iso }}" data-label="Files due"></span></span></div>{% endif %}
+  <div><span class="label">Sign up by</span><span class="v lead-local"><span class="pt">{{ ev.reply_by | day_pt }}, end of day Pacific</span><span class="local deadline-local" data-utc="{{ ev.reply_by | iso }}"></span></span></div>
+  {% if ev.recordings_due %}<div><span class="label">Files due</span><span class="v lead-local"><span class="pt">{{ ev.recordings_due | day_pt }}, end of day Pacific</span><span class="local deadline-local" data-utc="{{ ev.recordings_due | iso }}"></span></span></div>{% endif %}
   <div><span class="label">Set length</span><span class="v">{{ ev.default_set_minutes }} minutes, longer if there's room</span></div>
 </div>
 
@@ -67,7 +67,7 @@
       <label class="tile"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}><span class="tt">DJ or musician</span></label>
       <label class="tile"><input type="radio" name="role" value="visual" {% if role == 'visual' %}checked{% endif %}><span class="tt">Visual artist (VJ)</span></label>
     </div>
-    {% if f.nominated %}<div class="hint">A musician on this show asked for you as their VJ. Sign up with the email address this invitation was sent to, and we'll link you to their set.</div>{% endif %}
+    {% if f.nominated %}<div class="hint">A musician on this show asked for you as their VJ. Sign up with the email address this invitation was sent to{% if f.invited %} ({{ f.invited }}){% endif %}, and we'll link you to their set.</div>{% endif %}
   </fieldset>
   <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 

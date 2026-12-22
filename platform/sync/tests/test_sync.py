@@ -1192,11 +1192,12 @@ def test_staff_invites_nominated_vj_and_the_link_is_made_only_for_that_email(len
     # without a word (round-13 review); signing up on their own is the way on.
     other = TestClient(client.app)
     r = vj_signup(other, email="else@example.com", name="Else", nominated=rid)
-    assert r.status_code == 422 and "This invitation was sent to another email address" in r.text
+    assert r.status_code == 422 and "This invitation was sent to another address (l\u2022\u2022\u2022@example.com)" in r.text
+    assert "lumen@example.com" not in r.text.lower()                          # said masked, never in full
     assert 'href="/join/2026-12-18?as=vj">Sign up as a VJ on your own instead</a>' in r.text and "Please fix 1 thing " in r.text
     assert vj_signup(other, email="else@example.com", name="Else").status_code == 200
     vjc = TestClient(client.app)
-    assert "asked for you as their VJ" in vjc.get(url).text
+    assert "asked for you as their VJ" in vjc.get(url).text and "sent to (l\u2022\u2022\u2022@example.com)" in vjc.get(url).text
     assert vj_signup(vjc, email="lumen@example.com", nominated=rid).status_code == 200
     vjc.get(link(mails(outbox, "lumen@example.com")[0], "verify"))
     by = {r["stage_name"]: r["nominated_by"] for r in rows(pg, "SELECT stage_name, nominated_by FROM event_registration")}
@@ -1871,7 +1872,7 @@ def test_permanent_registration_calendar(env):
     lst = page.split('aria-label="Sessions open for signup"')[1].split("</ul>")[0]
     assert all(t in lst for t in ("TWO YEARS", "JANUARY", "FEBRUARY")) and lst.index("TWO YEARS") < lst.index("JANUARY") < lst.index("FEBRUARY")
     assert not any(t in page for t in ("MARCH", "APRIL", "MAY", "DEADLINE PASSED"))       # unpublished, closed, withdrawn, past deadline
-    assert 'data-utc=' in lst and "end of day Pacific" in lst and 'data-label="Sign up by"' in lst and 'href="/join/2027-01-22"' in lst
+    assert 'data-utc=' in lst and "end of day Pacific" in lst and '<dd class="lead-local"><span class="pt">' in lst and 'class="local deadline-local" data-utc=' in lst and 'href="/join/2027-01-22"' in lst
     assert "Kerri" not in page                                                             # never the line-up
     assert client.get("/", follow_redirects=False).headers["location"] == "/join"
     # December 18's own link is unchanged; unpublished and closed events take no registrations.
@@ -2653,7 +2654,7 @@ def test_artist_home_shows_where_they_are(lenv):
     check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
     page = check()
     assert "start a test in your green room" in page and "Connection details" not in page and ">Slot<" not in page   # only real steps
-    assert 'class="optional"' in page and "keep a recording of your set? Not answered, so not kept · choose" in page and "live#after" in page                                    # optional, not a to-do
+    assert 'class="optional"' in page and "the recording of your set is not kept unless you choose" in page and "live#after" in page                                    # optional, not a to-do
     assert f'href="/me/registrations/{rid}/live"' in page                                                    # each row goes where it is done
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert "test open until" in check() and "open now" in client.get("/me").text
@@ -2969,7 +2970,7 @@ def test_show_night_names_loops_and_flags_a_slot_longer_than_asked(lenv):
     rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
              "(%s,'visual',now() + interval '1 day',now() + interval '1 day 125 minutes','visual:collection:calm',%s,'t') RETURNING id", ev["id"], rid)
     p = s.get("/staff/show?event=2026-12-18").text
-    assert "Loops: calm" in p and "asked for 90 min" in p and "Recorded set" not in p
+    assert "Loops: calm" in p and "min slot, asked for 90" in p and "Recorded set" not in p
     assert "<b>Unknown</b>" in p                                                    # no engine report: output unknown
 
 
@@ -3591,7 +3592,8 @@ def test_round_11_third_review_live_truth_and_records(lenv):
     li = s.get("/staff/show?event=2026-12-18").text.split(f'<li id="r-{rid}"')[1].split(">")[0]
     assert " air" in li
     rows(pg, "UPDATE event SET recordings_due = now() + interval '1 day' WHERE slug='2026-12-18' RETURNING 1")
-    assert 'data-label="Files due"' in client.get("/join/2026-12-18").text                          # deadlines in their own time
+    join = client.get("/join/2026-12-18").text                                                       # deadlines in their own time, first
+    assert '<span class="v lead-local"><span class="pt">' in join and 'class="local deadline-local" data-utc=' in join and "(dl ? 'before ' : '')" in join
     assert 'id="airlight-slot"' in s.get("/staff/today").text and "/staff/on-air?here=" in s.get("/staff/today").text
     # /join by the public link as well as the key; Studio shows the public one.
     pub = rows(pg, "SELECT public_slug FROM event WHERE slug='2026-12-18'")[0]["public_slug"]
@@ -3745,3 +3747,51 @@ def test_round_13_review_said_and_shown_as_it_is(lenv):
     assert 'data-now="' in green and "Date.now() + skew < Date.parse" in green and "r.headers.get('date')" in green
     me = client.get("/me").text
     assert f'id="show-{rid}"' in me
+
+
+def test_round_14_review_found_where_it_is_looked_for(lenv):
+    """Round-14 review: a search on To review found nothing though a confirmed artist matched; the Archive command's
+    date-shaped id read as the wrong week; the Graphics preview could not be read; Approve sat under the form that makes
+    the next revision; menus did not close on Escape; cue groups had no names; the green room did not say off air."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', genres='{deep house}' WHERE id=%s RETURNING 1", rid)
+    other = TestClient(client.app)
+    signup(other, email="waiting@example.com", name="Waiting One")
+    other.get(link(mails(outbox, "waiting@example.com")[0], "verify"))
+    s = staff_of(client, outbox)
+    assert 'aria-current="page"><b>1</b><span>To review</span>' in s.get("/staff?event=2026-12-18").text   # opens on To review
+    found = s.get("/staff?event=2026-12-18&view=all&q=house").text                                       # the form searches All
+    assert 'id="r-' + str(rid) + '"' in found and '<input type="hidden" name="view" value="all">' in found
+    narrowed = s.get("/staff?event=2026-12-18&view=review&q=house").text
+    assert "Nothing in this queue matches; 1 in <a" in narrowed
+    rows(pg, "UPDATE event SET starts_at = starts_at + interval '7 days' WHERE slug='2026-12-18' RETURNING 1")
+    arch = s.get("/staff/archive?event=2026-12-18").text
+    assert "2026-12-18 is the id of TWO YEARS" in arch and "it keeps the date the show was first made for" in arch
+    g = s.get("/staff/events/2026-12-18/graphics").text
+    assert '<p class="pv-reads"><span class="label">The card reads</span>' in g and "getElementById('pv-rs')" in g
+    s.post("/staff/graphics", data={"csrf": csrf(s, "/staff/events/2026-12-18/graphics"), "event": "2026-12-18", "name": "TWO YEARS",
+                                    "card_label": "Now playing", "sub_line": "{title}", "intermission": "Next", "accent": "ink"})
+    g = s.get("/staff/events/2026-12-18/graphics").text
+    revs = g.split('class="revlist"')[1].split("</ol>")[0]
+    assert 'value="approve">Approve r1 for air</button>' in revs and 'value="approve"' not in g.split('id="gform"')[1].split("</section>")[0]
+    # A show with no package takes the new one as its choice (nothing changes on air: it is not approved). Once r1 is
+    # approved, saving r2 leaves r1 chosen; the form shows r2, which can be approved, then taken.
+    pid = str(rows(pg, "SELECT id FROM graphics_package")[0]["id"])
+    gp = lambda **d: s.post("/staff/graphics", data={"csrf": csrf(s, "/staff/events/2026-12-18/graphics"), "event": "2026-12-18", **d}, follow_redirects=False)
+    gp(action="approve", package_id=pid, revision="1")
+    r = gp(package_id=pid, card_label="Up now", sub_line="{title}", intermission="Next", accent="ink")
+    assert "approved revision stays on air until you approve and take 2" in urllib.parse.unquote(r.headers["location"])
+    assert rows(pg, "SELECT graphics_revision FROM event WHERE slug='2026-12-18'")[0]["graphics_revision"] == 1
+    g = s.get("/staff/events/2026-12-18/graphics").text
+    assert "Saving makes revision 3" in g and 'value="Up now"' in g
+    revs = g.split('class="revlist"')[1].split("</ol>")[0]
+    assert 'Approve r2 for air' in revs and 'Approve r1' not in revs
+    gp(action="approve", package_id=pid, revision="2")
+    assert ">Take r2</button>" in s.get("/staff/events/2026-12-18/graphics").text
+    assert "details.pmenu[open], details.mored[open]" in g and "e.key !== 'Escape'" in g
+    rows(pg, "UPDATE event_registration SET test_until = now() + interval '2 hours', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    det = s.get(f"/staff?event=2026-12-18&sel={rid}").text                                          # its window open: cues
+    assert 'role="group" aria-label="Before the set"' in det and 'aria-pressed="false"' in det
+    green = client.get(f"/me/registrations/{rid}/live").text
+    assert "\"You're off air.\"" in green

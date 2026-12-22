@@ -173,6 +173,9 @@
   details.pickfold { display:inline-block; } details.pickfold > summary { display:inline-flex; align-items:center; min-height:24px; color:var(--ink-2); }
   details.pickfold[open] { display:block; flex-basis:100%; } details.pickfold .showpick { margin-top:8px; }
   .oair-links { display:inline-flex; gap:0 14px; margin-inline-start:auto; white-space:nowrap; }   /* together at the end, not one alone on a line */
+  /* On a wider screen the description wraps in its own space, so the links stay on the first row (round-14 review: at
+     1280 they made a second, near-empty row). */
+  @media (min-width:900px) { .oair .bus { flex:1 1 0; min-width:18ch; } }
   .showpick { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 10px; margin:6px 0 14px; } .showpick .l { width:100%; margin:0; }
   .showpick select { width:auto; min-width:min(320px, 100%); flex:1 1 220px; max-width:420px; }
   /* The cue control (_cue_row.html), shared by Show night and the signup detail. */
@@ -222,7 +225,10 @@
   .date-echo { display:block; min-height:1.4em; margin-top:4px; font-family:var(--font-mono); font-size:13px; color:var(--text-dim); }
   .lead-local { display:flex; flex-direction:column; } .lead-local > .local { order:-1; font-size:15px; margin:0 0 2px; }
   .lead-local > .local + .pt, .lead-local .pt { color:var(--text-dim); font-size:14px; }
-  .deadline-local { display:block; font-size:13px; color:var(--text-dim); }   /* a deadline in the artist's own time (round-11 fourth review) */
+  .deadline-local { display:block; font-size:13px; color:var(--text-dim); }
+  /* In a row of its own, a deadline reads like the show's time: the artist's own time first, Pacific under it (round-14
+     review: deadlines led with Pacific, and their local line repeated the row's label). */
+  .lead-local > .local.deadline-local { color:var(--text-main); font-size:15px; }   /* a deadline in the artist's own time (round-11 fourth review) */
   .when { border-color:var(--line-color); }
   .when .label { font-size:12px; } .when .v { font-size:14px; }
   /* Label column and value column, values left-aligned like /join (re-score 4: right-aligned values wrapped raggedly). */
@@ -439,6 +445,9 @@ document.addEventListener('DOMContentLoaded', function () {
     if (el.textContent) return;
     var d = new Date(el.getAttribute('data-utc')), endAt = el.getAttribute('data-utc-end'), e = endAt ? new Date(endAt) : null;
     if (isNaN(d)) return;
+    // A deadline at the end of a Pacific day (23:59:59) is "before" the next minute: "before 8:00 AM", not "7:59 AM".
+    var dl = el.classList.contains('deadline-local') && d.getUTCSeconds() === 59;
+    if (dl) d = new Date(d.getTime() + 1000);
     var here = ''; try { here = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (x) {}
     if (here === 'America/Los_Angeles' || here === 'US/Pacific') return;
     // One AM/PM when both ends share it ("3:00–4:00 AM UTC"), and no line break inside a time (final review).
@@ -452,7 +461,7 @@ document.addEventListener('DOMContentLoaded', function () {
     else range = join(parts(d, true));
     // A labelled time says what it is ("Connection opens, your time: …"); round-6 review: two bare "Your time" lines.
     var lab = el.getAttribute('data-label');
-    el.textContent = (lab ? lab + ', your time: ' : 'Your time: ') + d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', '   // day first, as every date here (re-score after round 2)
+    el.textContent = (lab ? lab + ', your time: ' : 'Your time: ') + (dl ? 'before ' : '') + d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', '   // day first, as every date here (re-score after round 2)
       + range.replace(/[ \u202f]/g, '\u00a0');
   }
   if (window.MutationObserver) {
@@ -625,6 +634,15 @@ document.addEventListener('DOMContentLoaded', function () {
     };
     el.addEventListener('input', upd); el.addEventListener('change', upd); upd();
   });
+  // The page menu and More close on Escape (focus back on them) or a press outside, as menus do (round-14 review).
+  (function () {
+    var menus = function () { return document.querySelectorAll('details.pmenu[open], details.mored[open]'); };
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      menus().forEach(function (d) { var had = d.contains(document.activeElement); d.open = false; if (had) d.querySelector('summary').focus(); });
+    });
+    document.addEventListener('click', function (e) { menus().forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
+  })();
   if (window.c66Watch) c66Watch.disconnect();
   var tz = document.querySelector('input[name=tz]');
   if (tz && !tz.value) { try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} }

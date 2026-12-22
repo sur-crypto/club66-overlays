@@ -81,8 +81,9 @@
   {% endfor %}
 
   <div class="me-links">
-    {% if live_ok and not (n.href or '').endswith('/live') %}<a href="/me/registrations/{{ r.id }}/live">Green room</a>{% endif %}
-    {% if r.status in submit_statuses and not (n.href or '').endswith('/submit') %}<a href="/me/registrations/{{ r.id }}/submit">Files</a>{% endif %}
+    {# With one show the tabs above already lead there (round-14 review: Files twice on one screen). #}
+    {% if live_ok and active | length != 1 and not (n.href or '').endswith('/live') %}<a href="/me/registrations/{{ r.id }}/live">Green room</a>{% endif %}
+    {% if r.status in submit_statuses and active | length != 1 and not (n.href or '').endswith('/submit') %}<a href="/me/registrations/{{ r.id }}/submit">Files</a>{% endif %}
     {% if r.status != 'withdrawn' %}<a href="/join/{{ r.slug }}">Change details</a>{% endif %}
   </div>
 
@@ -94,7 +95,7 @@
       {% if r.format in vj_formats %}{% if r.reel_link %}<dt>Reel</dt><dd>{{ r.reel_link }}</dd>{% endif %}
       {% else %}<dt>Visuals</dt><dd>{{ visuals[r.visuals] }}{% if r.visuals == 'own_vj' and r.vj_name %}: {{ r.vj_name }}{% endif %}</dd>{% endif %}
       {% if r.genres %}<dt>Style</dt><dd>{{ r.genres | join(', ') }}</dd>{% endif %}
-      {% if r.format in recorded and r.recordings_due %}<dt>Files due</dt><dd>{{ r.recordings_due | day_pt }}, end of day Pacific<span class="local deadline-local" data-utc="{{ r.recordings_due | iso }}" data-label="Files due"></span></dd>{% endif %}
+      {% if r.format in recorded and r.recordings_due %}<dt>Files due</dt><dd class="lead-local"><span class="pt">{{ r.recordings_due | day_pt }}, end of day Pacific</span><span class="local deadline-local" data-utc="{{ r.recordings_due | iso }}"></span></dd>{% endif %}
       {% if r.status in submit_statuses %}
       <dt>{{ ('Video file' if r.format in vj_formats else 'Recording') if r.format in recorded else 'Backup recording' }}</dt><dd>{{ sb.recording.filename if sb.recording else ('Not sent yet' if r.format in recorded else 'Not added (optional)') }}</dd>
       <dt>Artwork</dt><dd>{{ 'Received' if sb.artwork else 'Not added (optional)' }}</dd>

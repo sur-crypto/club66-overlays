@@ -31,7 +31,7 @@ Artists can change their answer any time: a set not yet published is then held b
   {% endfor %}
   </tbody>
 </table>
-<p class="small" style="margin-top:14px">For the archive cutter on the engine server: <a href="/staff/archive-permissions.json?event={{ ev.slug }}">machine-readable file</a> (used by <code>c66 archive-cut {{ ev.slug }}</code>).</p>
+<p class="small" style="margin-top:14px">For the archive cutter on the engine server: <a href="/staff/archive-permissions.json?event={{ ev.slug }}">machine-readable file</a> (used by <code>c66 archive-cut {{ ev.slug }}</code>: {{ ev.slug }} is the id of {{ ev.title }}, {{ ev.starts_at | day_pt }}{% if ev.slug != ev.starts_at | pt_date %}; it keeps the date the show was first made for{% endif %}).</p>{# round-14 review: a date-shaped id under a different show date read as the wrong week #}
 
 {% else %}<p>No shows yet.</p>{% endif %}
 {% endblock %}

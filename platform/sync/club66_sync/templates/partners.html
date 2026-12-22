@@ -48,6 +48,20 @@
   {% else %}<tr><td colspan="6" class="small">No placements.</td></tr>{% endfor %}
   </tbody>
 </table>
+{# Under the placements it adds to, not under Partners (round-14 review). #}
+  <details class="card"><summary>New placement</summary>
+  <form method="post" action="/staff/partners/placement" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label class="l" for="p-c">Campaign</label><select id="p-c" name="campaign_id">{% for c in camps %}<option value="{{ c.id }}">{{ c.sponsor_name }} · {{ c.starts_on }} ({{ c.lifecycle }})</option>{% endfor %}</select></div>
+    <div class="field"><label class="l" for="p-s">Surface</label><select id="p-s" name="surface"><option value="website">Website: mark beside the player (link)</option><option value="broadcast">Broadcast: credit in the sponsor layer (not clickable)</option></select></div>
+    <div class="field"><label class="l" for="p-u">Approved address (website)</label><input id="p-u" name="url" type="url" placeholder="https://"></div>
+    <div class="field"><label class="l" for="p-a">Accessible name</label><input id="p-a" name="accessible_name" type="text" maxlength="120"></div>
+    <div class="field"><label class="l" for="p-d">Disclosure shown with it</label><input id="p-d" name="disclosure_text" type="text" maxlength="80"></div>
+    <div class="field"><label class="l" for="p-st">Website states</label><input id="p-st" name="states" type="text" value="upcoming,live"></div>
+    <div class="field"><label class="l" for="p-de">Broadcast destinations expressly permitted</label><input id="p-de" name="destinations" type="text" placeholder="twitch"></div>
+    <div class="field"><label class="l" for="p-from">From (Pacific)</label><input id="p-from" name="starts" type="datetime-local"></div>
+    <div class="field"><label class="l" for="p-to">Until (Pacific)</label><input id="p-to" name="ends" type="datetime-local"></div>
+    <button class="btn" type="submit">Create (off)</button>
+  </form></details>
 
 <div class="cols">
 <section>
@@ -102,20 +116,6 @@
     <div class="field"><label class="l" for="s-r">Relationship to disclose</label><input id="s-r" name="relationship" type="text" maxlength="200" placeholder="e.g. shared ownership; in-kind support"></div>
     <div class="field"><label class="l" for="s-m">Mark (SVG)</label><input id="s-m" name="mark" type="file" accept=".svg,image/svg+xml"></div>
     <button class="btn" type="submit">Add partner</button>
-  </form></details>
-
-  <details class="card"><summary>New placement</summary>
-  <form method="post" action="/staff/partners/placement" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}">
-    <div class="field"><label class="l" for="p-c">Campaign</label><select id="p-c" name="campaign_id">{% for c in camps %}<option value="{{ c.id }}">{{ c.sponsor_name }} · {{ c.starts_on }} ({{ c.lifecycle }})</option>{% endfor %}</select></div>
-    <div class="field"><label class="l" for="p-s">Surface</label><select id="p-s" name="surface"><option value="website">Website: mark beside the player (link)</option><option value="broadcast">Broadcast: credit in the sponsor layer (not clickable)</option></select></div>
-    <div class="field"><label class="l" for="p-u">Approved address (website)</label><input id="p-u" name="url" type="url" placeholder="https://"></div>
-    <div class="field"><label class="l" for="p-a">Accessible name</label><input id="p-a" name="accessible_name" type="text" maxlength="120"></div>
-    <div class="field"><label class="l" for="p-d">Disclosure shown with it</label><input id="p-d" name="disclosure_text" type="text" maxlength="80"></div>
-    <div class="field"><label class="l" for="p-st">Website states</label><input id="p-st" name="states" type="text" value="upcoming,live"></div>
-    <div class="field"><label class="l" for="p-de">Broadcast destinations expressly permitted</label><input id="p-de" name="destinations" type="text" placeholder="twitch"></div>
-    <div class="field"><label class="l" for="p-from">From (Pacific)</label><input id="p-from" name="starts" type="datetime-local"></div>
-    <div class="field"><label class="l" for="p-to">Until (Pacific)</label><input id="p-to" name="ends" type="datetime-local"></div>
-    <button class="btn" type="submit">Create (off)</button>
   </form></details>
 </section>
 </div>

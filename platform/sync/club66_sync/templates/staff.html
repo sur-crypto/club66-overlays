@@ -152,11 +152,13 @@
 {% endif %}
 
 <nav class="queues" aria-label="Task queues">
-  {% for key, label in queues %}<a href="{{ qs(keep, view=key) }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
+  {% for key, label in queues %}<a href="{{ qs(keep, view=key) }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ 'File to check' if key == 'files' and qcount[key] == 1 else label }}</span></a>{% endfor %}
 </nav>
 
 <form class="tool" role="search" method="get" action="/staff" aria-label="Search and filter signups">
-  <input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="view" value="{{ view }}">
+  {# A search looks through every signup of the show, not only the queue that is open (round-14 review: on To review,
+     "house" found nothing though a confirmed artist plays house); a queue narrows it afterwards. #}
+  <input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="view" value="all">
   <label class="sr" for="f-q">Search signups</label>
   <input type="search" id="f-q" name="q" value="{{ q }}" placeholder="Search name, email, city, genre" autocomplete="off">
   <label class="sr" for="f-k">Who</label>
@@ -185,7 +187,7 @@
           <span class="flags small">{% if r.staff_coordinated %}<span class="f own">Staff coordinated</span>{% endif %}{% if tocheck %}<span class="f warn">{{ tocheck }} to check</span>{% endif %}{% if r.failed_mail %}<span class="f bad">email failed</span>{% endif %}{% if ls and ls.on_air %}<span class="f air">On air</span>{% elif ls and ls.receiving %}<span class="f ok">receiving</span>{% endif %}{% if r.owner_email %}<span class="f own" title="Owner: {{ r.owner_email }}">{{ r.owner_email[:2] | upper }}</span>{% endif %}</span>
         </span></a></li>
     {% else %}
-      <li class="empty small">{% if filtered %}Nothing matches. <a href="{{ qs({'event': ev.slug, 'view': view}) }}">Clear filters</a>{% elif view != 'all' %}Nothing in this queue.{% else %}No signups yet.{% endif %}</li>
+      <li class="empty small">{% if filtered and matched and view != 'all' %}Nothing in this queue matches; {{ matched }} in <a href="{{ qs(keep, view='all') }}">All</a>.{% elif filtered %}Nothing matches. <a href="{{ qs({'event': ev.slug, 'view': view}) }}">Clear filters</a>{% elif view != 'all' %}Nothing in this queue.{% else %}No signups yet.{% endif %}</li>
     {% endfor %}
     </ul>
   </div>

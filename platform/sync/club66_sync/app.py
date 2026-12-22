@@ -295,7 +295,7 @@ def checklist(r, sb: dict, now: datetime) -> list[tuple]:
             out.append(("done", "After the show", "keep and publish" if r.get("live_publish_ok") else
                         "keep, don't publish" if r.get("live_archive_ok") else "don't keep", "live"))
         else:
-            out.append(("optional", "After the show", "keep a recording of your set? Not answered, so not kept · choose", "live"))
+            out.append(("optional", "After the show", "the recording of your set is not kept unless you choose", "live"))
     return out
 
 
@@ -587,6 +587,11 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         base_url=base_url, secret=link_token or secrets.token_hex(32), limiter=limiter, client_ip=client_ip, formats=FORMATS,
         pt=PT, fmt_pt=fmt_pt, fmt_day_pt=fmt_day_pt))
 
+    def masked(email: str) -> str:
+        """l•••@example.com: enough for the invitee to know which address, not enough to read it (round-14 review)."""
+        local, _, domain = email.partition("@")
+        return (local[:1] + "\u2022\u2022\u2022@" + domain) if domain else ""
+
     def invitation_to(c, nominated: str, event_id) -> str | None:
         """The address a VJ invitation went to (lowercased), if the musician's signup still asks for that VJ."""
         r = c.execute("SELECT lower(vj_email) AS to_ FROM event_registration WHERE id = %s AND event_id = %s "
@@ -611,13 +616,17 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                               "AND (NOT staff_coordinated OR verified_at IS NOT NULL) "
                               "ORDER BY updated_at DESC NULLS LAST, created_at DESC LIMIT 1", (v["email"],)).fetchone()
         nom = request.query_params.get("n", "")
+        to = None
         if UUID_RE.fullmatch(nom or ""):
             with db() as c:                             # an invitation that no longer applies: a plain VJ signup
-                nom = nom if invitation_to(c, nom, ev["id"]) else ""
+                to = invitation_to(c, nom, ev["id"])
+                nom = nom if to else ""
         form = {"role": "visual", "nominated": nom} if request.query_params.get("as") == "vj" and UUID_RE.fullmatch(nom or "") else \
             ({"role": "visual"} if request.query_params.get("as") == "vj" else {})
         if v and v["kind"] == "artist" and not prefill:
             form = {**form, "email": v["email"]}       # signed in (e.g. with Google): their proven address
+        if to and form.get("nominated"):
+            form = {**form, "invited": masked(to)}     # which address, without showing it to whoever has the link
         if prefill and prefill["event_id"] != ev["id"] and prefill["format"] not in offered_formats(ev):
             prefill = {**prefill, "format": None}       # that format is not offered this time
         return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS,
@@ -706,9 +715,11 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     form["nominated"] = ""
                     errors["requested_minutes"] = ("The invitation that brought you here no longer applies. "
                                                    "Choose a set length to sign up on your own.")
-                elif to != form["email"].lower() and "email" not in errors:
-                    errors["email"] = ("This invitation was sent to another email address. Sign up with the address "
-                                       "it came to, so we can link you to the set of the musician who asked for you.")
+                else:
+                    form["invited"] = masked(to)
+                if to and to != form["email"].lower() and "email" not in errors:
+                    errors["email"] = (f"This invitation was sent to another address ({masked(to)}). Sign up with that "
+                                       "one, so we can link you to the set of the musician who asked for you.")
                     form["invite_elsewhere"] = True             # the way on, under the field (not a second error)
             tzname = form["tz"] if form["tz"] in available_timezones() else None
             if errors:
@@ -1504,7 +1515,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         filtered = [r for r in regs if match(r)]
         qcount = {k: sum(1 for r in regs if k in member[r["id"]]) for k, _ in QUEUES}   # the whole show (round-13 review: a search showed "0 to review")
         view = view if view in dict(QUEUES) else "all"
-        if "view" not in request.query_params and not sel and qcount.get("review"):
+        if "view" not in request.query_params and not sel and not q.strip() and qcount.get("review"):
             view = "review"          # triage first: signups waiting for a decision (staff UX review, 20 Dec)
         shown = [r for r in filtered if view in member[r["id"]]]
         chosen = next((r for r in regs if str(r["id"]) == sel), None) if sel else None
@@ -1541,7 +1552,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                       cue_order=CUE_ORDER,
                       queues=QUEUES, qcount=qcount, view=view, q=q.strip(), kind=kind, owner=owner, keep=keep,
                       detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me,
-                      filtered=len(filtered) != len(regs),
+                      filtered=len(filtered) != len(regs), matched=len(filtered),
                       done=(request.query_params.get("done") or "") + (" · This queue is clear." if after and not detail else "") or None,
                       error=request.query_params.get("error"), ro=ro, placement=placement, durations=DURATIONS,
                       suggest=suggest, refused=request.query_params.get("refused"),
