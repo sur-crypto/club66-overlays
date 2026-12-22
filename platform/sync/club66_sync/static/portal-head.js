@@ -55,8 +55,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // A problem's link in the summary goes to the field itself, focused, not to its message (round-18 review).
     if (sum) sum.addEventListener('click', function (ev) {
       var a = ev.target.closest('a[href^="#err-"]'); if (!a) return;
+      // The first of the field's controls that is shown: a VJ's form hides the Live / Recorded choice, whose radios
+      // share the key (round-19 review: focus stayed on the link). None shown: the link's own jump to the message.
       var key = a.getAttribute('href').slice(5),
-          field = form.querySelector('[data-err="' + key + '"]') || form.querySelector('[name="' + key + '"]:not([type=hidden])');
+          all = form.querySelectorAll('[data-err="' + key + '"], [name="' + key + '"]:not([type=hidden])'), field = null;
+      for (var i = 0; i < all.length && !field; i++) if (visible(all[i]) && all[i].getClientRects().length) field = all[i];
       if (!field) return;
       ev.preventDefault();
       var box = field.closest('.field') || field;

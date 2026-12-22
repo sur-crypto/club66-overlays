@@ -506,6 +506,11 @@ def order_plan(event, regs, slots, start, gap, intermission, now, cancel_missing
         for s in missing:
             if slot_locked(s, now):
                 refusals.append(f"{_slot_name(s)} has started, finished or is about to start, so it cannot be cancelled.")
+            elif s.get("registration_status") == "confirmed":
+                # A confirmed artist keeps a time: cancelling their slot would leave them "booked" at the old one
+                # (round-19 review). Their booking is ended on Signups, which takes the slot out with it.
+                refusals.append(f"{_slot_name(s)} is confirmed: keep them in the order, or waitlist or decline them on "
+                                "Signups first (that takes their slot out and updates their page).")
             out["cancelled"].append({"slot_id": str(s["id"]), "name": _slot_name(s), "start": s["starts_at"],
                                      "end": s["ends_at"], "source": s["source"], "revision": s["revision"],
                                      "registration_id": str(s["registration_id"]) if s.get("registration_id") else None})
@@ -639,23 +644,24 @@ def add_programme_routes(app, h) -> None:
         """Email a confirmed artist a change to their slot, once their schedule is final. Before then a change shows on
         their page only, and the final schedule email carries it (Director, 22 Dec: "don't alert the artist on every slot
         change; a final update x days before the show")."""
-        r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title, e.starts_at AS event_starts_at FROM programme_slot s "
+        r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title, e.starts_at AS event_starts_at, e.reply_by FROM programme_slot s "
                       "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = s.event_id "
                       "WHERE s.id = %s AND r.status = 'confirmed'", (slot_id,)).fetchone()   # never imply a booking (round 18)
         if not r or (expected_revision is not None and r["revision"] != expected_revision):
             return False
-        if datetime.now(timezone.utc) < h.final_schedule_at(r["event_starts_at"]):
+        if datetime.now(timezone.utc) < h.final_schedule_at({"starts_at": r["event_starts_at"], "reply_by": r["reply_by"]}):
             return False
         lane = "set" if r["lane"] == "music" else "visual slot"
         start = r["starts_at"].astimezone(PT).strftime("%A %-d %B, %-I:%M %p")
         end = r["ends_at"].astimezone(PT).strftime("%-I:%M %p PT")
-        body = ([f"{r['stage_name']}, your {lane} for {r['event_title']} has been cancelled."] if what == "cancelled" else
+        body = ([f"{r['stage_name']}, your {lane} for {r['event_title']} has been cancelled.",
+                 "Your page shows where you stand; the show team will be in touch."] if what == "cancelled" else
                 [f"{r['stage_name']}, your {lane} for {r['event_title']} is now {start} to {end}.",
                  "Your page shows it in your own time zone."])
         return h.notify(c, f"slot:{slot_id}:{r['revision']}", "slot_changed", r["email"],
                  f"Your {lane} for {r['event_title']}: {what}",
                  f"Your {lane} has {'been cancelled' if what == 'cancelled' else 'been scheduled' if what == 'scheduled' else 'moved'}",
-                 body, ("Your CLUB66 page", f"{h.base_url}/login"), r["registration_id"])
+                 body, ("Your CLUB66 page", f"{h.base_url}/me"), r["registration_id"])
 
     def send_final_schedules() -> int:
         """Each confirmed artist's final schedule, once per signup, when their show's schedule becomes final
@@ -665,9 +671,9 @@ def add_programme_routes(app, h) -> None:
         sent = 0
         with h.db() as c:
             evs = [e for e in c.execute("SELECT * FROM event WHERE starts_at > now() AND starts_at < now() + interval '60 days' "
-                                        "AND publish_state <> 'withdrawn'").fetchall() if h.final_schedule_at(e["starts_at"]) <= now]
+                                        "AND publish_state <> 'withdrawn'").fetchall() if h.final_schedule_at(e) <= now]
             for ev in evs:
-                final_at = h.final_schedule_at(ev["starts_at"])
+                final_at = h.final_schedule_at(ev)
                 regs = c.execute("SELECT r.* FROM event_registration r WHERE r.event_id = %s AND r.status = 'confirmed' "
                                  "AND r.email IS NOT NULL AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.registration_id = r.id "
                                  "AND ((n.dedupe_key = 'final-schedule:' || r.id::text AND n.status <> 'failed') OR (n.kind IN ('confirmed', 'slot_changed') "
@@ -696,7 +702,7 @@ def add_programme_routes(app, h) -> None:
                     lines.append("Your page shows it in your own time zone. If anything changes from now on, we email you.")
                     if h.notify(c, f"final-schedule:{r['id']}", "final_schedule", r["email"],
                                 f"Final schedule: {ev['title']}, {say(*times[0]).split(' to ')[0]} Pacific", f"Your final {what} time",
-                                lines, ("Your CLUB66 page", f"{h.base_url}/login"), r["id"]):
+                                lines, ("Your CLUB66 page", f"{h.base_url}/me"), r["id"]):
                         sent += 1
                         c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES ('system', %s, %s)",
                                   (f"registration:{r['id']}", "final schedule emailed: " + "; ".join(say(a, b) for a, b in times)))
@@ -920,7 +926,7 @@ def add_programme_routes(app, h) -> None:
                     if status == "confirmed":
                         emailed += bool(tell(c, sid, what, revision))
         counts = collections.Counter(what for _, _, what, _ in sent)
-        final_at = h.final_schedule_at(ev["starts_at"])
+        final_at = h.final_schedule_at(ev)
         done = (f"Running order saved: {counts['scheduled']} new, {counts['moved']} moved, {counts['cancelled']} cancelled. "
                 + (f"Artists see it on their pages; their final schedule is emailed {final_at.astimezone(PT).strftime('%A %-d %B')}."
                    if datetime.now(timezone.utc) < final_at else
@@ -973,6 +979,15 @@ def add_programme_routes(app, h) -> None:
                 if expected_revision != str(old["revision"]):
                     return _redirect(back+"&error=Slot+changed.+Reload+before+editing.")
             if action == "cancel" and old:
+                # A confirmed artist's only slot in their lane is not cancelled here: they would stay "booked" at the old
+                # time (round-19 review). Move it, or end the booking on Signups, which takes the slot out with it.
+                if old["registration_id"] and c.execute(
+                        "SELECT 1 FROM event_registration r WHERE r.id = %s AND r.status = 'confirmed' AND NOT EXISTS ("
+                        "SELECT 1 FROM programme_slot o WHERE o.registration_id = r.id AND o.lane = %s AND o.status = 'planned' "
+                        "AND o.id <> %s)", (old["registration_id"], old["lane"], slot_id)).fetchone():
+                    return _redirect(back + "&" + urlencode({"error": "This artist is confirmed for this slot: move it instead, or "
+                                                             "waitlist or decline them on Signups (that takes the slot out and "
+                                                             "updates their page)."}))
                 c.execute("UPDATE programme_slot SET status = 'cancelled', revision = revision + 1, updated_by = %s, updated_at = now(), "
                           "history = history || %s::jsonb WHERE id = %s AND event_id = %s",
                           (v["email"], json.dumps([{**entry, "what": "cancelled"}]), slot_id, event_id))

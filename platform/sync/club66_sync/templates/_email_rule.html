@@ -1,7 +1,7 @@
 {#- The one email rule for a change to an artist's time, said the same way wherever a time can change (round-18 review:
     three places behaved differently and the copy promised what the defaults did not do). Needs ev. -#}
-{%- if schedule_final(ev.starts_at) -%}
+{%- if schedule_final(ev) -%}
 The schedule is final: a confirmed artist whose time changes or is cancelled is emailed straight away.
 {%- else -%}
-Artists are not emailed changes until {{ final_schedule_at(ev.starts_at) | day_pt }}, when each confirmed artist's final schedule goes out; their pages show changes at once.
+Artists are not emailed changes until {{ final_schedule_at(ev) | day_pt }}, when each confirmed artist's final schedule goes out; their pages show changes at once.
 {%- endif -%}

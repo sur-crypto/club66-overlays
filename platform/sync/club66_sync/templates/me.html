@@ -20,7 +20,8 @@
   .me-more summary::-webkit-details-marker { display:none; }
   .me-more summary::before { content:"+"; width:18px; color:var(--text-date); } .me-more[open] summary::before { content:"–"; }
   .me-out { margin-top:10px; padding-top:10px; border-top:1px solid var(--line-color); }
-  .me-with { margin:8px 0 0; } .me-final { margin:2px 0 0; }   /* the time, then when it is final, then who plays (round 18) */
+  .me-with { margin:8px 0 0; } .me-final { margin:2px 0 0; }
+  .me-final.lead-local > .local.deadline-local { font-size:14px; margin:0; } .me-final.lead-local > .pt { font-size:13px; }   /* the time, then when it is final, then who plays (round 18) */
   .me-check { list-style:none; margin:16px 0 0; padding:0; border-top:1px solid var(--line-color); font-size:14px; }
   .me-check li { border-bottom:1px solid var(--line-color); }
   .me-check li a { display:grid; grid-template-columns:18px minmax(0, 9em) minmax(0, 1fr) auto; gap:10px; align-items:baseline; min-height:44px; padding:10px 0; text-decoration:none; color:inherit; }
@@ -65,9 +66,11 @@
   {% endif %}
   {% if r.status == 'confirmed' and (sl or r.slot_starts_at) and not show_over(r.starts_at) and not (lv and lv.on_air) %}
   {# One email with the final time, not one per change (Director, 22 Dec): said here, short, and not while on air (round 18). #}
-  <p class="small me-final">{% if schedule_final(r.starts_at) %}Your final time: if it changes, we email you.{% else %}Can change until {{ final_schedule_at(r.starts_at) | day_short }}; we email your final time then.{% endif %}</p>
+  {% if schedule_final(r) %}<p class="small me-final">Your final time: if it changes, we email you.</p>
+  {% else %}{% set fin = final_schedule_at(r) %}{# own time first, as every time on the card (round-19 review: a bare Pacific date) #}
+  <p class="small me-final lead-local"><span class="pt">Can change until {{ fin | pt }}; we email your final time then.</span><span class="local deadline-local" data-utc="{{ fin | iso }}" data-label="Can change until"></span></p>{% endif %}
   {% endif %}
-  {% if r.status == 'confirmed' and sl and with_whom.get(r.id) %}<p class="small me-with">Music in your slot (Pacific): {% for m in with_whom[r.id] %}{% set f = [m.starts_at, sl.starts_at] | max %}{% set t = [m.ends_at, sl.ends_at] | min %}{{ m.name }} {{ pt_times(f, t) }}{% if m.ends_at > sl.ends_at %} (to {{ m.ends_at | pt_time }}){% endif %}{% if m.starts_at < sl.starts_at %} (from {{ m.starts_at | pt_time }}){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
+  {% if r.status == 'confirmed' and sl and with_whom.get(r.id) %}<p class="small me-with">Music in your slot (Pacific): {% for m in with_whom[r.id] %}{% set f = [m.starts_at, sl.starts_at] | max %}{% set t = [m.ends_at, sl.ends_at] | min %}{{ m.name }} {{ pt_times(f, t) }}{% if m.ends_at > sl.ends_at %} (their set runs to {{ m.ends_at | pt_time }}){% endif %}{% if m.starts_at < sl.starts_at %} (from {{ m.starts_at | pt_time }}){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
 
   <div class="me-next">
     <span class="label">Next</span>

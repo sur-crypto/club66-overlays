@@ -37,6 +37,8 @@
   @media (min-width:761px) {
     .tt th:first-child { width:52%; }
     .tt .tcell { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:12px; row-gap:2px; }
+    /* Every row two lines: the next action gives way ("…", whole in Edit) rather than pushing Edit down (round 19). */
+    .tt .tcell > .tna { flex:1 1 0; min-width:6em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .tt .tcell > .small { flex:none; }
     .tt .tcell > :not(.small):not(.tna):not(.tacts) { flex-basis:100%; }
     .tt .thd { display:block; } .tt .tm { display:inline; margin-right:8px; } .tt .ttl { display:inline; }
     .tt .tna { margin:0; } .tt .tacts { gap:12px; } }
@@ -98,7 +100,7 @@
       {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}</span>{% endif %}
       {% set owner = (people | selectattr('email', 'equalto', t.owner_email) | map(attribute='name') | first) if t.owner_email else '' %}
       <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or 'No owner' }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · <span class="ts-st{{ ' warn' if late }}"{{ ' data-late=1' if late }}>{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span>{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
-      {% if t.next_action %}<p class="tna">{{ t.next_action }}</p>{% endif %}
+      {% if t.next_action %}<p class="tna" title="{{ t.next_action }}">{{ t.next_action }}</p>{% endif %}
       <div class="tacts"><button class="tedit linkbtn" type="button" aria-expanded="false" aria-label="Edit {{ t.title }}">Edit</button>
       {# One press to own a task nobody owns (round-16 review: Today's "take one" led here, where owning it needed Edit). #}
       {% if not t.owner_email and viewer %}<form method="post" action="/staff/tasks/{{ t.id }}" class="take"><input type="hidden" name="csrf" value="{{ csrf }}">

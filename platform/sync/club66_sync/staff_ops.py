@@ -30,7 +30,7 @@ PAGES = [
     ("/staff/visuals", "Visuals review", {"visuals", "director"}),   # not the Programme lane (round 18)
     ("/staff/partners", "Partners", {"partnerships", "director"}),
     ("/staff/publishing", "Publishing", {"programming", "director"}),
-    ("/staff/archive", "Archive", {"programming", "director"}),
+    ("/staff/archive", "Archive permissions", {"programming", "director"}),   # as its heading (round 19)
     ("/staff/audience", "Audience", {"partnerships", "director"}),
     ("/staff/resources", "Crew resources", {"broadcast", "programming"}),   # not "Crew": not a list of people (round-13 review)
     ("/staff/team", "Team", {"director"}),
@@ -47,6 +47,9 @@ MILESTONES = [
     ("files", 7, "programming", "Recorded sets received and checked", "Clear Files to check; chase anything missing"),
     ("visuals", 5, "visuals", "Visuals cleared for the show", "Review acquired clips; check VJ imagery clearance"),
     ("partners", 3, "partnerships", "Partner placements verified, or none this show", "Verify placements or mark none"),
+    # The day artists get their one final schedule email (round-19 review: no screen showed it). Dated by
+    # final_schedule_at; done by itself once every confirmed artist with a time has been sent theirs.
+    ("final", 3, "programming", "Final schedules emailed to artists", "Give every confirmed artist a time before this date; the emails go by themselves"),
     ("tests", 2, "broadcast", "Connection tests, soundchecks and picture checks", "Artists test themselves; remind anyone not passed by now"),
     ("gonogo", 1, "director", "Rehearsal and go / no-go", "Run the rehearsal; record the go / no-go decision"),
     ("show", 0, "broadcast", "Master Control and Emergency page open", "Master Control open; Emergency page open on a phone"),
@@ -128,13 +131,14 @@ def add_staff_ops_routes(app, h) -> None:
     def ensure_milestones(c, ev, actor) -> int:
         made = 0
         for key, days, role, title, nxt in MILESTONES:
-            due = milestone_due(ev, key, days)
-            t_minus = round((ev["starts_at"] - due).total_seconds() / 86400) if key in FROM_DEADLINE else days
+            due = h.final_schedule_at(ev) if key == "final" and hasattr(h, "final_schedule_at") else milestone_due(ev, key, days)
+            dated = key in FROM_DEADLINE or key == "final"
+            t_minus = round((ev["starts_at"] - due).total_seconds() / 86400) if dated else days
             cur = c.execute("INSERT INTO staff_task (event_id, title, next_action, owner_email, role, due_at, milestone, t_minus, created_by) "
                             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (event_id, milestone) DO NOTHING RETURNING id",
                             (ev["id"], title, nxt, default_owner(c, role), role, due, key, t_minus, actor))
             made += cur.rowcount
-            if key in FROM_DEADLINE:                       # follow the show's deadlines when they change, not a hand date
+            if dated:                                      # follow the show's deadlines when they change, not a hand date
                 c.execute("UPDATE staff_task SET due_at = %s, t_minus = %s WHERE event_id = %s AND milestone = %s "
                           "AND NOT due_by_hand AND status <> 'done' AND due_at IS DISTINCT FROM %s",
                           (due, t_minus, ev["id"], key, due))
@@ -143,7 +147,7 @@ def add_staff_ops_routes(app, h) -> None:
         return made
 
     # ------------------------------------------------------------------ milestones that check themselves
-    AUTO = {"publish", "lineup", "graphics", "files", "tests", "visuals", "partners"}
+    AUTO = {"publish", "lineup", "graphics", "files", "tests", "visuals", "partners", "final"}
 
     def auto_state(c, ev) -> dict[str, str | None]:
         """For milestones the system can check: a reason string when met, None when not."""
@@ -185,6 +189,17 @@ def add_staff_ops_routes(app, h) -> None:
                        (show_end, ev["starts_at"])).fetchone()
         out["partners"] = (f"{pl['n']} {'placement' if pl['n'] == 1 else 'placements'} verified" if pl["n"] else "no partner placements this show") \
             if not pl["unverified"] else None
+        # Final schedules: due date passed and every confirmed artist who can be emailed has a time and was sent it
+        # (theirs, or a confirmation or change sent after that date). Not met while someone has no time.
+        out["final"] = None
+        if hasattr(h, "final_schedule_at") and datetime.now(timezone.utc) >= h.final_schedule_at(ev) and confirmed:
+            left = c.execute(
+                "SELECT count(*) AS n FROM event_registration r WHERE r.event_id = %s AND r.status = 'confirmed' "
+                "AND NOT (r.staff_coordinated AND r.verified_at IS NULL) AND NOT EXISTS (SELECT 1 FROM notification n "
+                "WHERE n.registration_id = r.id AND n.status = 'sent' AND (n.dedupe_key = 'final-schedule:' || r.id::text "
+                "OR (n.kind IN ('confirmed', 'slot_changed') AND n.created_at >= %s)))",
+                (ev["id"], h.final_schedule_at(ev))).fetchone()["n"]
+            out["final"] = None if left else f"{len(confirmed)} final {'schedule' if len(confirmed) == 1 else 'schedules'} sent"
         if not out["lineup"]:            # "nothing to check" only counts once the line-up is settled
             out["files"] = out["tests"] = None
         return out

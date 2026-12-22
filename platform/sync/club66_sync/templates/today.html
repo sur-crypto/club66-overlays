@@ -22,6 +22,7 @@
   .ms .m-done .mt { color:var(--ink-2); }
   .cols { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; }
   .state { display:flex; flex-wrap:wrap; gap:4px 18px; margin:0 0 30px; color:var(--ink-2); }
+  .cols > section > h2:first-child { margin-top:8px; }   /* the state line's own space is enough (round-19 review: a 70 px band) */
   @media (max-width:640px) { .cols { gap:0; } .state { margin-bottom:12px; } .show { margin-top:26px; } }
   .state .late { color:var(--amber); } .state .ok { color:var(--green); } .state a.ok { color:var(--ink-2); }
   .state > a, .state > span > a { display:inline-block; min-height:24px; padding:2px 0; }   /* 24 px targets (WCAG 2.5.8) */
@@ -93,7 +94,7 @@
 {% endif %}
 {% if 'broadcast' in roles and ev %}
   {% set near = days is defined and days <= 2 %}
-  {% set _ = rows.append((q.no_soundcheck if near else 0, plural(q.no_soundcheck, 'live artist has not passed their soundcheck or picture check', 'live artists have not passed their soundcheck or picture check') ~ ' · remind them on Signups', '/staff?event=' ~ ev.slug ~ '&view=live', 'live checks' ~ ((' (' ~ q.no_soundcheck ~ ' not tested yet, due two days before the show)') if q.no_soundcheck and not near else ''))) %}
+  {% set _ = rows.append((q.no_soundcheck if near else 0, plural(q.no_soundcheck, 'live artist has not passed their soundcheck or picture check', 'live artists have not passed their soundcheck or picture check') ~ ' · remind them on Signups', '/staff?event=' ~ ev.slug ~ '&view=live', 'live checks')) %}
 {% endif %}
 {% if ev and (roles | select('in', ['director', 'programming', 'broadcast']) | list) %}{% set _ = rows.append((q.gone_slots, plural(q.gone_slots, 'planned slot belongs to an artist no longer confirmed', 'planned slots belong to artists no longer confirmed'), '/staff/programme?event=' ~ ev.slug, 'slots of withdrawn artists')) %}{% endif %}
 {% if 'visuals' in roles %}{% set _ = rows.append((q.clips_to_review, plural(q.clips_to_review, 'acquired clip to review', 'acquired clips to review'), '/staff/visuals', 'clips')) %}{% endif %}
@@ -110,6 +111,8 @@
   </ul>
   {% endif %}
   {% if clear %}<p class="small clear">{{ 'Nothing waiting' if not hot else 'Nothing else waiting' }}: {{ clear | map(attribute=3) | join(', ') }}.</p>{% endif %}
+  {# Not due yet, said apart from "nothing waiting" (round-19 review: the same line said both). #}
+  {% if 'broadcast' in roles and ev and q.no_soundcheck and not near %}<p class="small clear">Not due yet: {{ q.no_soundcheck }} {{ plural(q.no_soundcheck, 'live artist has', 'live artists have') }} not tested; tests are due two days before the show.</p>{% endif %}
 
   <p class="small engine {{ ('ok' if q.output == 'on air' else 'warn') if q.engine else 'off' }}">{{ ('Engine reporting · output ' ~ q.output ~ '.') if q.engine else 'Engine not reporting (normal when it is switched off between shows).' }}
     <a href="/staff/emergency">Emergency page</a></p>

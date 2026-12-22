@@ -144,7 +144,7 @@
 {% set pv = preview %}
 <div class="pair">
 <section aria-labelledby="pv-h">
-  <h2 id="pv-h">On-air preview</h2>
+  <h2 id="pv-h">On-air preview <span class="small">· scaled down from 1920 × 1080</span></h2>
   <div class="frame" aria-label="Preview of the artist card over the programme" data-fill='{{ fillvals | tojson }}' data-accents='{{ accents | tojson }}'>
     <span class="pv-cut" id="pv-cut" hidden>Cut short on this screen only: on air the whole name shrinks to fit.</span>
     <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l" id="pv-l">{{ pv.label }}</span><span class="ac-n">{{ sample_name }}</span><span class="ac-s" id="pv-s">{{ pv.sub }}</span></div>

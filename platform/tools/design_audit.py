@@ -56,7 +56,7 @@ with psycopg.connect(DSN, autocommit=True) as c:
         "publish_state = 'published', approved_at = now(), public_slug = 'two-years', "
         "description = 'Two years of CLUB66: music and moving image, live.' WHERE slug = '2026-12-18' RETURNING id, starts_at").fetchone()
     nov = c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due, registration_open) VALUES "
-                    "('2026-11-20', 'CLUB66 Sessions', '2026-11-21 03:00+00', '2026-11-11 08:00+00', '2026-11-16 08:00+00', false) RETURNING id").fetchone()[0]
+                    "('2026-11-20', 'CLUB66 Sessions', '2026-11-21 03:00+00', '2026-11-11 07:59:59+00', '2026-11-16 07:59:59+00', false) RETURNING id   -- end of the Pacific day, as the app stores it").fetchone()[0]
     # November's live sets, cut from its archive recording (round-12 review: Publishing's list of cut sets was never
     # captured). One artist allowed keeping and publishing, one only keeping; a third file matches no signup.
     for email, name, fmt, at, publish in (("mira@example.com", "Mira Okafor", "live_audio_set", "03:00", True),

@@ -1085,6 +1085,7 @@ def test_two_independent_lanes(lenv):
     assert "error" in slot(s, ev, "visual", D + "18:00", D + "19:30", "visual:auto").headers["location"]
     assert "error" in slot(s, ev, "visual", D + "18:00", D + "18:30", "visual:../../etc").headers["location"]
     # VJ-03: change the visual lane; music revisions stay as they were.
+    rows(pg, "UPDATE event SET reply_by = now() - interval '1 day' RETURNING 1")   # ...and signup has closed (round 19)
     vslot = rows(pg, "SELECT id FROM programme_slot WHERE lane = 'visual'")[0]["id"]
     before = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
     rows(pg, "UPDATE event_registration SET status = 'confirmed', slot_starts_at = %s WHERE id = %s RETURNING 1", sd("2026-12-19T03:00:00+00:00"), vj)
@@ -1753,7 +1754,7 @@ def test_tracker_milestones_owner_and_activity(env):
     s = _staff_client(client.app, outbox, STAFF)
     s.get("/staff/today")                                                          # the next show gets its milestones
     ms = rows(pg, "SELECT milestone, t_minus, due_at, status FROM staff_task ORDER BY t_minus DESC")
-    assert ms[0]["milestone"] == "publish" and len(ms) == 11
+    assert ms[0]["milestone"] == "publish" and len(ms) == 12          # with "Final schedules emailed" (round 19)
     ev = rows(pg, "SELECT id, starts_at, reply_by, recordings_due FROM event WHERE slug = '2026-12-18'")[0]
     due = {m["milestone"]: m["due_at"] for m in ms}
     assert due["show"] == ev["starts_at"]
@@ -1763,7 +1764,7 @@ def test_tracker_milestones_owner_and_activity(env):
     assert due["files"] == min(ev["recordings_due"] + timedelta(days=1), ev["starts_at"] - timedelta(days=1))
     rows(pg, "UPDATE event SET recordings_due = recordings_due - interval '1 day' WHERE id = %s RETURNING 1", ev["id"])
     s.get("/staff/today")
-    assert len(rows(pg, "SELECT id FROM staff_task")) == 11                         # never duplicated
+    assert len(rows(pg, "SELECT id FROM staff_task")) == 12                         # never duplicated
     assert rows(pg, "SELECT due_at FROM staff_task WHERE milestone = 'files'")[0]["due_at"] == due["files"] - timedelta(days=1)
     tid = rows(pg, "SELECT id FROM staff_task WHERE milestone = 'lineup'")[0]["id"]
     s.post(f"/staff/tasks/{tid}", data={"csrf": csrf(s, "/staff/tasks"), "due": "2026-12-10", "back": "/staff/tasks"})
@@ -2437,6 +2438,7 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     a = _artist(client, outbox, "a@example.com", "Kerri Chandler", "60")
     b = _artist(client, outbox, "b@example.com", "Honey Dijon", "45")
     c3 = _artist(client, outbox, "c@example.com", "Ben UFO", "30")                     # stays "to review"
+    rows(pg, "UPDATE event SET reply_by = now() - interval '1 day' RETURNING 1")   # signup closed: final (round 19)
     s = staff_of(client, outbox)
     tok = csrf(s, "/staff")
     pt = lambda d: d.strftime("%Y-%m-%dT%H:%M")
@@ -2692,7 +2694,7 @@ def test_vj_home_names_the_music_they_play_with(lenv):
     line = page.split('class="small me-with">')[1].split("</p>")[0]
     # Only the part of each set inside the VJ's 90 minutes, and a set that goes on afterwards says so (re-score 4).
     assert line.startswith("Music in your slot (Pacific): Guest A " + pt_times(t0, t0 + td(minutes=60)))
-    assert "Guest B " + pt_times(t0 + td(minutes=60), t0 + td(minutes=90)) + " (to " in line
+    assert "Guest B " + pt_times(t0 + td(minutes=60), t0 + td(minutes=90)) + " (their set runs to " in line
     assert "Later" not in line and "whole slot" not in page
 
 
@@ -3951,6 +3953,8 @@ def test_one_final_schedule_email_not_one_per_change(lenv):
     rows(pg, "UPDATE event SET starts_at = %s, recordings_due = %s RETURNING 1", show, show - timedelta(days=4))
     at = lambda h: (show + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
     rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
+    late = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="late@example.com")   # booked after the final date
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=12))           # signup closed two days ago
     s = staff_of(client, outbox)
     tok = csrf(s, "/staff")
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(1), "email_choice": "1", "email": "1"})
@@ -3978,11 +3982,11 @@ def test_one_final_schedule_email_not_one_per_change(lenv):
     assert "Email Kerri Chandler the new time</label>" in s.get(f"/staff?event=2026-12-18&sel={rid}").text
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(3), "email_choice": "1", "email": "1"})
     assert len(mails(outbox, "kerri@example.com", "New time")) == 1
-    late = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="late@example.com")
     s.post(f"/staff/registrations/{late}", data={"csrf": tok, "action": "confirm", "slot": at(0), "email_choice": "1", "email": "1"})
     assert len(mails(outbox, "late@example.com", "Confirmed")) == 1 and "Times can still change" not in mails(outbox, "late@example.com", "Confirmed")[0]["text"]
     assert client.app.state.send_final_schedules() == 0 and not mails(outbox, "late@example.com", "Final schedule")
     # Check your email: a new link without filling in the form again; the same answer for an unknown address.
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(hours=2))          # signup open again for this part
     a = TestClient(client.app)
     page = signup(a, email="new@example.com", name="New Artist").text
     assert "Email me a new link" in page
@@ -4004,6 +4008,7 @@ def test_round_18_review_one_email_rule_said_and_kept(lenv):
     s = staff_of(client, outbox)
     ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
     signed = verified(client, outbox, fmt="live_audio_set", email="signed@example.com")      # signed up, not confirmed
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=12))           # signup closed
     # Before the final date: every form says changes are not emailed until then.
     prog = s.get("/staff/programme?event=2026-12-18").text
     assert "Artists are not emailed changes until" in prog and "The contributor is told" not in prog
@@ -4026,3 +4031,50 @@ def test_round_18_review_one_email_rule_said_and_kept(lenv):
     # An unknown confirmation link is not called expired; recovery pages use the main button.
     r = client.get("/verify/not-a-real-token")
     assert "Link not valid" in r.text and "valid or has expired" in r.text and 'class="btn primary" href="/join"' in r.text
+
+
+def test_round_19_review_a_confirmed_slot_is_not_cancelled_and_the_final_date_waits_for_signup(lenv):
+    """Round-19 review: a cancelled slot kept the artist "booked" at the old time and the final schedule confirmed it;
+    the final date could fall while signup was open, and no screen showed it."""
+    client, outbox, pg = lenv
+    show = (datetime.now(PT_ZONE) + timedelta(days=10)).replace(hour=19, minute=0, second=0, microsecond=0)
+    rows(pg, "UPDATE event SET starts_at = %s RETURNING 1", show)
+    at = lambda h: (show + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
+    rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
+    s = staff_of(client, outbox)
+    ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
+    # The final date never falls while signup is open: it waits for signup to close.
+    late_close = show - timedelta(days=1, hours=2)
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", late_close)
+    assert client.app.state.final_schedule_at(rows(pg, "SELECT * FROM event")[0]) == late_close
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=12))
+    assert client.app.state.final_schedule_at(rows(pg, "SELECT * FROM event")[0]) == show - timedelta(days=3)
+    # ...and it is a milestone on Today and the Tracker.
+    s.get("/staff/today?event=2026-12-18")
+    fin = rows(pg, "SELECT due_at, t_minus FROM staff_task WHERE milestone = 'final'")
+    assert len(fin) == 1 and fin[0]["due_at"] == show - timedelta(days=3) and fin[0]["t_minus"] == 3
+    # A confirmed artist's only slot is not cancelled from Programme: they would stay "booked" at the old time. The
+    # booking ends on Signups (waitlist or decline), which takes the slot out with it.
+    s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": at(1), "email_choice": "1", "email": "1"})
+    assert slot(s, ev, "music", at(1), at(2), "live/artist-a", reg=rid).status_code == 303
+    sid = str(rows(pg, "SELECT id FROM programme_slot WHERE registration_id = %s", rid)[0]["id"])
+    r = slot(s, ev, "music", at(1), at(2), "live/artist-a", reg=rid, slot_id=sid, action="cancel", expected_revision="1")
+    assert "is confirmed for this slot: move it instead" in urllib.parse.unquote_plus(r.headers["location"])
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id = %s", sid)[0]["status"] == "planned"
+    from club66_sync.programme import order_plan
+    planned = [{**rows(pg, "SELECT * FROM programme_slot WHERE id = %s", sid)[0], "registration_status": "confirmed", "stage_name": "Kerri Chandler"}]
+    ev_row = rows(pg, "SELECT * FROM event")[0]
+    other = {"id": "00000000-0000-0000-0000-000000000001", "stage_name": "Other", "requested_minutes": 30, "status": "confirmed", "format": "live_audio_set"}
+    plan = order_plan(ev_row, [other], planned, show + timedelta(hours=3), 0, None, datetime.now(timezone.utc), cancel_missing=True)
+    assert any("is confirmed: keep them in the order, or waitlist or decline them" in x for x in plan["refusals"])
+    r = s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "waitlist", "sure": "1"}, follow_redirects=False)
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id = %s", sid)[0]["status"] == "cancelled", (r.status_code, r.text[:300])
+    me = TestClient(client.app)
+    me.post("/login", data={"csrf": csrf(me, "/login"), "email": "kerri@example.com"})
+    follow_signin(me, link(mails(outbox, "kerri@example.com", "sign-in link")[-1], "session"))
+    assert "Your set:" not in me.get("/me").text                                  # waitlisted: no time shown
+    client.app.state.final_schedule_days = 11
+    rows(pg, "UPDATE notification SET created_at = created_at - interval '2 days' RETURNING 1")
+    assert client.app.state.send_final_schedules() == 0 and not mails(outbox, "kerri@example.com", "Final schedule")
+    # Email buttons open the artist's page (sign-in only when needed), not the sign-in form.
+    assert "https://sync.test/me" in mails(outbox, "kerri@example.com", "Confirmed")[0]["text"]

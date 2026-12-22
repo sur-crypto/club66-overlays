@@ -378,6 +378,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     app_env = env                                    # tests and tools read the template settings through app.state
     env.filters["pt"] = fmt_pt
     env.filters["day_pt"] = fmt_day_pt
+    # A deadline as stored: "end of day" only when it is the end of the Pacific day (round-19 review: always said).
+    env.filters["due_pt"] = lambda d: (fmt_day_pt(d) + (", end of day Pacific" if d.astimezone(PT).strftime("%H:%M") == "23:59"
+                                       else ", " + d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") + " Pacific")) if d else ""
     # Query string from the current filters with some values changed (links keep search and filters as they are).
     # The shared styles and scripts, as files a browser keeps (round-16 review: about 60 KB inline on every page was
     # never cached). Versioned by their content, so a change is fetched at once and the rest is kept a year.
@@ -389,10 +392,18 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     # When an artist's time becomes final: one email then with their schedule, and a change after it is emailed at once;
     # before it, changes show on their page only (Director, 22 Dec: "don't alert the artist on every slot change").
     app.state.final_schedule_days = final_schedule_days
-    final_schedule_at = lambda starts_at: starts_at - timedelta(days=app.state.final_schedule_days)
+    def final_schedule_at(ev) -> datetime:
+        """ev: the show (or a row with its starts_at and reply_by). SYNC_FINAL_SCHEDULE_DAYS before it, but never while
+        signup is still open (round-19 review: a "final" schedule went out before the line-up could be), and at the
+        latest an hour before the show."""
+        starts = ev["starts_at"]
+        due = starts - timedelta(days=app.state.final_schedule_days)
+        if ev.get("reply_by") and ev["reply_by"] > due:
+            due = ev["reply_by"]
+        return min(due, starts - timedelta(hours=1))
     app.state.final_schedule_at = final_schedule_at
     env.globals["final_schedule_at"] = final_schedule_at
-    env.globals["schedule_final"] = lambda starts_at: datetime.now(timezone.utc) >= final_schedule_at(starts_at)
+    env.globals["schedule_final"] = lambda ev: datetime.now(timezone.utc) >= final_schedule_at(ev)
     env.globals["show_over"] = lambda starts_at: datetime.now(timezone.utc) >= starts_at
     env.globals["qs"] = lambda keep, **kw: "?" + __import__("urllib.parse").parse.urlencode(
         {k: v for k, v in {**keep, **kw}.items() if v not in ("", None, "all") or k == "view" and v != "all"})
@@ -871,7 +882,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 ("Your slot is already coordinated by CLUB66 staff." if reg["status"] == "confirmed" else
                  "This is not a booking yet. We'll email you when your slot is confirmed, with the time and what to prepare."),
                 "You can change your details or withdraw at any time from your page."],
-               ("Your CLUB66 page", f"{base_url}/login"), reg["id"])
+               ("Your CLUB66 page", f"{base_url}/me"), reg["id"])
         for s in sorted(staff):
             notify(c, f"staff-new:{reg['id']}:{s}", "staff_new", s, f"New signup: {reg['stage_name']}",
                    f"New signup for {reg['title']}",
@@ -1039,7 +1050,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         if not v or v["kind"] != "artist":
             return RedirectResponse("/login?to=me", status_code=303)
         with db() as c:
-            regs = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
+            regs = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due, e.reply_by FROM event_registration r "
                              "JOIN event e ON e.id = r.event_id WHERE lower(r.email) = lower(%s) "
                              "AND (NOT r.staff_coordinated OR r.verified_at IS NOT NULL) ORDER BY e.starts_at",
                              (v["email"],)).fetchall()
@@ -1268,7 +1279,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     f"for {sub['title']}.",
                     "We'll check it and let you know if anything needs changing. You can replace it from your page "
                     "at any time before the show."],
-                   ("Your CLUB66 page", f"{base_url}/login"), sub["rid"])
+                   ("Your CLUB66 page", f"{base_url}/me"), sub["rid"])
             for s_ in sorted(staff):
                 notify(c, f"staff-received:{sid}:{s_}", "staff_submission", s_,
                        f"New {what}: {sub['stage_name']} (v{sub['version']})", f"New {what} to review",
@@ -1363,7 +1374,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                             ("Please upload a new version from your page." if res["status"] == "fail" else
                              "If any of this is intentional, there's nothing to do. Otherwise you can upload a new "
                              "version from your page before the deadline.")],
-                           ("Your CLUB66 page", f"{base_url}/login"), u["rid"])
+                           ("Your CLUB66 page", f"{base_url}/me"), u["rid"])
                 for s_ in sorted(staff):
                     if res["status"] != "ok":
                         notify(c, f"staff-check:{u['id']}:{s_}", "staff_upload_check", s_,
@@ -1481,7 +1492,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     from .staff_ops import add_staff_ops_routes
     add_staff_ops_routes(app, SimpleNamespace(
         db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r), staff=staff,
-        directors={d.strip().lower() for d in director_emails if d.strip()}, telemetry=lambda: app.state.fresh_telemetry()))
+        directors={d.strip().lower() for d in director_emails if d.strip()}, telemetry=lambda: app.state.fresh_telemetry(),
+        final_schedule_at=final_schedule_at))
 
     # ------------------------------------------------------------------ staff resources (replaces the crew page's links)
     @app.get("/staff/resources")
@@ -1933,13 +1945,13 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         # once the schedule is final (see final_schedule_at).
         send_email = email == "1" if email_choice == "1" else None
         with db() as c, c.transaction():
-            reg = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
+            reg = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due, e.reply_by FROM event_registration r "
                             "JOIN event e ON e.id = r.event_id WHERE r.id = %s FOR UPDATE OF r", (rid,)).fetchone()
             if not reg or reg["status"] == "pending_verification":
                 return RedirectResponse("/staff", status_code=303)       # unverified signups cannot be booked
             is_move = reg["status"] == "confirmed"
-            quiet_final_passed = lambda st: datetime.now(timezone.utc) >= final_schedule_at(st)
-            quiet_move = is_move and datetime.now(timezone.utc) < final_schedule_at(reg["starts_at"])
+            quiet_final_passed = lambda ev: datetime.now(timezone.utc) >= final_schedule_at(ev)
+            quiet_move = is_move and datetime.now(timezone.utc) < final_schedule_at(reg)
             if send_email is None:
                 send_email = not quiet_move
             note = staff_note.strip()[:500] or None
@@ -2015,16 +2027,16 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
                            f"New time: {reg['title']}, {fmt_pt(slot_at)}", "Your time has changed",
                            [f"{reg['stage_name']}, your {'visuals' if vj else 'set'} for {reg['title']} now {'start' if vj else 'starts'} {fmt_pt(slot_at)}.",
-                            "Your page shows it in your own time zone."], ("Your CLUB66 page", f"{base_url}/login"), rid)
+                            "Your page shows it in your own time zone."], ("Your CLUB66 page", f"{base_url}/me"), rid)
                 else:
                     sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
                            f"Confirmed: {reg['title']}, {fmt_pt(slot_at)}", "You're confirmed",
                            [f"{reg['stage_name']}, you're confirmed for {reg['title']}.",
                             f"Your {'visuals start' if vj else 'set starts'} {fmt_pt(slot_at)}. Your page shows it in your own time zone.",
-                            prep, (f"Times can still change until {fmt_day_pt(final_schedule_at(reg['starts_at']))}, when we email your "
-                                   "final schedule; your page always shows the current one." if not quiet_final_passed(reg["starts_at"])
+                            prep, (f"Times can still change until {fmt_day_pt(final_schedule_at(reg))}, when we email your "
+                                   "final schedule; your page always shows the current one." if not quiet_final_passed(reg)
                                    else "This is your final time. If it changes, we email you.")],
-                           ("Your CLUB66 page", f"{base_url}/login"), rid)
+                           ("Your CLUB66 page", f"{base_url}/me"), rid)
             elif action in ("waitlist", "decline", "registered"):
                 status = {"waitlist": "waitlist", "decline": "declined", "registered": "registered"}[action]
                 try:
@@ -2047,7 +2059,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                                                 else f"{placed['count']} slot(s) taken out"))
             if what:
                 c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)", (sv["email"], f"registration:{rid}", what))
-        final_on = fmt_day_pt(final_schedule_at(reg["starts_at"]))
+        final_on = fmt_day_pt(final_schedule_at(reg))
         done = {"confirm": ("Confirmed — coordinated by staff; no email sent" if reg["staff_coordinated"] and not reg["verified_at"]
                             else f"Moved; not emailed now: their page shows it, and the final schedule email on {final_on} tells them"
                             if action == "confirm" and is_move and not send_email and quiet_move

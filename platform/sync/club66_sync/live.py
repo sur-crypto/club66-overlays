@@ -456,7 +456,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          f"Your CLUB66 connection test is open", "Connection test open",
                          [f"{reg['stage_name']}, your connection test for {reg['title']} is open for the next 2 hours.",
                           "Open your green room for the OBS settings, then start streaming: you'll see what we receive."],
-                         ("Open your green room", f"{h.base_url}/login"), rid)
+                         ("Open your green room", f"{h.base_url}/me"), rid)
             elif kind == "remind" and reg["email"]:
                 key = f"test-remind:{rid}:{int(time.time() // 86400)}"
                 if c.execute("SELECT 1 FROM notification WHERE dedupe_key = %s AND status = 'sent'", (key,)).fetchone():
@@ -467,7 +467,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          [f"{reg['stage_name']}, your connection test for {reg['title']} takes a few minutes.",
                           "Open your green room, set up OBS with the steps there and start your test: your "
                           + ("picture check" if reg["format"] == "vj_live" else "soundcheck") + " passes by itself."],
-                         ("Open your green room", f"{h.base_url}/login"), rid)
+                         ("Open your green room", f"{h.base_url}/me"), rid)
                 if sent:
                     c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,'reminded them to run their connection test')",
                               (v["email"], f"registration:{rid}"))
@@ -656,7 +656,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         if not ls.get("engine"):
             text, cls = "Engine not reporting", ""
         elif ls.get("on_air"):
-            text, cls = ("On air", "air") if ls.get("receiving") else ("On air · no picture or sound", "air warn")
+            # The row's red tag already says On air (round-19 review: two markers): this line says the signal.
+            text, cls = ("Picture and sound coming in", "air") if ls.get("receiving") else ("On air · no picture or sound", "air warn")
         elif ls.get("receiving"):
             text, cls = "Connected · receiving", "ok"
         elif ls.get("connected"):
@@ -673,7 +674,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             cue = {"name": reg["cue"], "acked": bool(reg["cue_ack_at"]), "needs_ack": CUES.get(reg["cue"], ("", False))[1],
                    "auto": reg.get("cue_by") == "system",
                    "paused": reg["cue"] == "extend" and reg.get("cue_by") != "system"}
-        sym = "?" if text.startswith("Engine") else "●" if text.startswith("On air") else "◉" if text.endswith("receiving") \
+        sym = "?" if text.startswith("Engine") else "●" if text.startswith("On air") else "◉" if text.endswith("receiving") or text.endswith("coming in") \
             else "◐" if text.startswith("Connected") else "○"
         return {"text": text, "cls": cls, "cue": cue, "late": "late" in cls, "sym": sym}
 
