@@ -800,9 +800,10 @@ scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 
 | The final date (`SYNC_FINAL_SCHEDULE_DAYS`, default 3 days before the show) | One "Final schedule" email: their time(s), and what is still to do (connection test not run, file not arrived). Once; retried if the send failed; not sent to an artist told their time since (a late booking), nor for a show taken off; logged in staff activity |
 | A change after the final date | Emailed at once, worded as a change ("New time"), not a second "You're confirmed" |
 
-On deploy: a show already inside its final window sends its final schedules within a minute of the portal starting
-(the next show, Saturday 26 December, from Wednesday 23 December, 7 PM Pacific). That is an external send, part of the
-deploy the Director approves.
+On deploy: a show already inside its final window sends its final schedules within a minute of the portal starting.
+That is an external send, part of the deploy the Director approves. (Correction, 22 Dec: an earlier version of this
+note named "the next show, Saturday 26 December". There is no such show: that date is the design audit's test data,
+which moves TWO YEARS to five days after each run. TWO YEARS aired Friday 18 December.)
 
 Also: "Check your email" has "Email me a new link" (round-17 review), for a signup to that show still waiting for that
 address, rate-limited, with the same answer whatever happened.
@@ -854,8 +855,8 @@ open the artist's page (sign-in only when needed); deadlines say "end of day" on
 sets)"; the Graphics preview says it is scaled; failed emails amber on Signups.
 
 Change to the email rule: the final-schedule date is now "SYNC_FINAL_SCHEDULE_DAYS before the show, or when signup
-closes if that is later". For the 26 December show (signup closes Thursday 24 December, end of day Pacific) the final
-schedules go then, not on Wednesday 23 December.
+closes if that is later" (round 20 moved it to the line-up date; see below). The dates once given here for a "26
+December show" were the audit's test data, not a real show (corrected 22 Dec).
 
 Full audit on 0328a3a, published whole: 81 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift 0.021 (Show night on a phone, as its live part refreshed; under 0.1); browser checks 45 of 45
