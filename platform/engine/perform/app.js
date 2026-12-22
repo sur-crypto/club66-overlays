@@ -2,11 +2,11 @@ const $=id=>document.getElementById(id);
 const model=controller(assets.presets,assets.patches), canvas=$('screen');
 const note=s=>{$('note').textContent=s};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
-const switches=['camera','paint','keyInvert','palette','bands','colourRate'];
+const switches=['camera','paint','keyInvert','palette','bands','colourRate','scan','scanLines'];
 // LFO A and B and the motion recorder (mod.js): performer state, kept across looks, not stored in scenes.
 const lfos={A:{on:false,target:'bend',shape:'sine',rate:3,depth:40},B:{on:false,target:'hue',shape:'triangle',rate:1,depth:40}};
 const motion=motionRecorder(controls.filter(k=>!switches.includes(k)));
@@ -135,8 +135,9 @@ function refresh(){
   if(v.wet)fresh=false;
   for(const name of looks) pressed(name.toLowerCase(),!fresh&&name===v.name);
   shapes.forEach((id,i)=>pressed(id,v.shape===i));
-  pressed('bypass',model.bypass);pressed('camera',v.camera>0);pressed('paint',v.paint>0);pressed('colour',v.colourMix>0);
-  for(const k of ['keyInvert','palette','bands','colourRate'])$(k).value=String(v[k]);
+  pressed('bypass',model.bypass);pressed('camera',v.camera>0);pressed('paint',v.paint>0);pressed('colour',v.colourMix>0);pressed('scan',v.scan>0);
+  for(const k of ['keyInvert','palette','bands','colourRate','scanLines'])$(k).value=String(v[k]);
+  $('scanLift').value=[20,40,70,-40].includes(v.scanHeight)?String(v.scanHeight):'';
   $('paintMotion').value=Object.keys(motions).find(m=>motions[m].every((x,i)=>x===v[['paintZoom','paintSpin','paintDrift'][i]]))||'';
   $('trailMode').value=[25,60,100].includes(v.trail)?String(v.trail):'';
   $('point').style.left=x*100+'%'; $('point').style.bottom=y*100+'%';
@@ -158,7 +159,7 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
   box.innerHTML='<label for="'+k+'">'+(labels[k]||k).toUpperCase()+'<output id="'+k+'Out"></output></label>'+
     '<input id="'+k+'" type="range" min="'+min+'" max="'+max+'">';
   $(macroKeys.includes(k)?'macros':Object.hasOwn(cameraRanges,k)?'cameraParams':Object.hasOwn(paintRanges,k)?'paintParams':
-    Object.hasOwn(colourRanges,k)?'colourParams':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':
+    Object.hasOwn(colourRanges,k)?'colourParams':Object.hasOwn(scanRanges,k)?'scanParams':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':
     Object.hasOwn(signalRanges,k)||Object.hasOwn(timebaseRanges,k)?'signalParams':ranges[k]?'expert':'mixers').append(box);
   $(k).oninput=ev=>{
     motion.release(k);showMotion();
@@ -207,7 +208,15 @@ $('colour').onclick=()=>{
   if(on&&needsLook('COLOUR colours the signal'))return;
   model.adjust('colourMix',on?100:0);refresh();
 };
-for(const k of ['keyInvert','palette','bands','colourRate'])$(k).onchange=()=>{model.adjust(k,+$(k).value);refresh()};
+for(const k of ['keyInvert','palette','bands','colourRate','scanLines'])$(k).onchange=()=>{model.adjust(k,+$(k).value);refresh()};
+$('scan').onclick=()=>{
+  const on=!(model.current().scan>0);
+  if(on&&needsLook('SCAN draws the set on a vector display'))return;
+  if(on&&!gpu.scanReady)return note('This browser cannot run SCAN: its WebGL has no vertex textures.');
+  model.adjust('scan',on?1:0);refresh();
+  note(on?'SCAN: the set drives a vector display; brightness lifts each line.':'Scan off.');
+};
+$('scanLift').onchange=()=>{if($('scanLift').value){model.adjust('scanHeight',+$('scanLift').value);refresh()}};
 $('paintMotion').onchange=()=>{const m=motions[$('paintMotion').value];if(m){['paintZoom','paintSpin','paintDrift'].forEach((k,i)=>model.adjust(k,m[i]));refresh()}};
 $('trailMode').onchange=()=>{if($('trailMode').value){model.adjust('trail',+$('trailMode').value);refresh()}};
 const lfoNames={wet:'MIX'};
@@ -339,6 +348,7 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='c')$('colour').click();
   if(e.key.toLowerCase()==='m')$('motionRec').click();
   if(e.key.toLowerCase()==='t')$('slit').click();
+  if(e.key.toLowerCase()==='x')$('scan').click();
   if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
 });
 function initGL(){
@@ -368,7 +378,7 @@ function initGL(){
   for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
   for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
   g.useProgram(p);
-  g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());
+  const quad=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,quad);
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);
   const uniforms={};
@@ -393,6 +403,8 @@ function initGL(){
   g.activeTexture(g.TEXTURE0+3);
   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,chain.width,chain.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
   g.uniform1i(u.tex,0);g.uniform1i(u.history,1);
+  // SCAN's vector display, with its own phosphor on unit 5.
+  const scan=scanDisplay(g,quad);g.useProgram(p);
   g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);
   function resize(){
     // RENDER sets the short side (216p to 1080p); FORMAT the shape. Sides are kept even for the video encoders.
@@ -414,6 +426,7 @@ function initGL(){
     filmReady=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
     g.bindFramebuffer(g.FRAMEBUFFER,null);
     if(!filmReady)note('This browser cannot render the camera stage.');
+    scan.resize(base.width,base.height);g.useProgram(p);g.viewport(0,0,base.width,base.height);
     clearTrail();
   }
   function draw(dt){
@@ -487,6 +500,8 @@ function initGL(){
     // The trail is the set's own picture: copied from the screen pass, before the camera.
     g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height);
     historyValid=!clean;
+    // SCAN redraws the set's picture, just copied to unit 1, as a vector display where the screen pass drew it.
+    if(!clean&&v.scan>0&&scan.ready){scan.draw(final?film:null,v,dt);g.useProgram(p)}
     if(final){
       g.bindFramebuffer(g.FRAMEBUFFER,null);
       g.useProgram(cam);
@@ -504,7 +519,7 @@ function initGL(){
       g.useProgram(p);
     }
   }
-  return {resize,draw};
+  return {resize,draw,scanReady:scan.ready};
 }
 // A source as it fills a w x h frame, drawn onto c at ow x oh: a clip or still (item), or the DUSK scene (null).
 // 16:9 shows the whole clip; the other formats fill the frame and crop, except the CLUB66 card, which is kept whole.

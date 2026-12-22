@@ -1,7 +1,7 @@
 // CLUB66 modulation: two LFOs and a motion recorder, locked to the beat. See README.md, "Modulation".
 // These are control voltages: they move the instrument's own knobs when the picture is drawn. Scenes never change.
 const lfoTargets=['bend','chroma','drive','amount','freq','feedback','timebase','wet','hue','snow','ghost','zoom','spin','tint',
-  'keyClip','paintZoom','colourMix','framing','tilt','focus'];
+  'keyClip','paintZoom','colourMix','scanHeight','scanPersist','framing','tilt','focus'];
 // Beats a cycle: 4 bars, 2 bars, a bar, 1/2, 1/4, 1/8, 1/16.
 const lfoRates=[16,8,4,2,1,.5,.25];
 const lfoShapes=['sine','triangle','up','down','square','random'];

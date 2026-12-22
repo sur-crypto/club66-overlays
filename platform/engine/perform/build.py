@@ -50,7 +50,7 @@ def build():
               'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text(),
               'camera':(ROOT/'camera.frag').read_text()}
     template=(ROOT/'index.in.html').read_text()
-    for part in ['sampler','deck','mapping','receiver','signal','camera','tempo','mod']:
+    for part in ['sampler','deck','mapping','receiver','signal','camera','tempo','mod','scan']:
         template=template.replace('/*'+part.upper()+'*/',(ROOT/(part+'.js')).read_text())
     return template.replace('/*ASSETS*/',json.dumps(assets)).replace(
         '/*CONTROL*/',(ROOT/'controls.js').read_text()).replace('/*APP*/',(ROOT/'app.js').read_text()).replace(

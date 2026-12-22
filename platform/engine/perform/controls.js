@@ -28,8 +28,11 @@ const paintRanges={paint:[0,1,0],keyClip:[0,100,55],keyGain:[0,100,60],keyInvert
 // from the PALETTE; COLOUR SOFT is how far each comparator's edge spreads; STEP turns the palette on the beat (0
 // off, then once a bar, 1/2, 1/4, 1/8, 1/16). Kept across looks.
 const colourRanges={colourMix:[0,100,0],palette:[0,3,0],bands:[2,8,4],colourSoft:[0,100,15],colourRate:[0,5,0]};
-const carried=[...Object.keys(cameraRanges),...Object.keys(paintRanges),...Object.keys(colourRanges)];
-const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,...signalRanges,...cameraRanges,...paintRanges,...colourRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
+// SCAN (scan.js): the set's picture drives a vector display. LINES sweeps; HEIGHT is how far brightness deflects them
+// (below 0, down); PERSIST the phosphor's time constant, 0.02 s to 2 s; BEAM its brightness. Kept across looks.
+const scanRanges={scan:[0,1,0],scanLines:[16,160,64],scanHeight:[-100,100,40],scanPersist:[0,100,35],scanBeam:[0,100,60]};
+const carried=[...Object.keys(cameraRanges),...Object.keys(paintRanges),...Object.keys(colourRanges),...Object.keys(scanRanges)];
+const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,...signalRanges,...cameraRanges,...paintRanges,...colourRanges,...scanRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 function controller(presets,patches={}) {
@@ -63,10 +66,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:7,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:8,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4,5,6,7].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5,6,7,8].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -79,6 +82,7 @@ function controller(presets,patches={}) {
           if(bank.version<5&&Object.hasOwn(signalRanges,k)){clean[k]=signalRanges[k][2];continue}
           if(bank.version<6&&Object.hasOwn(cameraRanges,k)){clean[k]=cameraRanges[k][2];continue}
           if(bank.version<7&&(Object.hasOwn(paintRanges,k)||Object.hasOwn(colourRanges,k))){clean[k]=ranges[k][2];continue}
+          if(bank.version<8&&Object.hasOwn(scanRanges,k)){clean[k]=ranges[k][2];continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}
           if(!Number.isInteger(s[k])||s[k]<lo||s[k]>hi)throw Error('Invalid parameter');
           clean[k]=s[k];

@@ -13,6 +13,7 @@ function mock(navigator,extra={}){
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
     activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:(x,y,w=512,h=288)=>({data:new Uint8Array(w*h*4)}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
     uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,
+    MAX_VERTEX_TEXTURE_IMAGE_UNITS:35660,getParameter:k=>k===35660?16:undefined,
     drawArrays(){gl.count=(gl.count||0)+1},count:0,draws:[],drawImage(...a){if(gl.draws.length<5000)gl.draws.push(a)}
   },{get:(o,k)=>k in o?o[k]:()=>{}});
   function element(tag='div'){
@@ -364,6 +365,30 @@ test('SLIT SCAN: refused on the clean picture; bands of the picture drawn from t
   el.spiral.click();assert.equal(read('slit.on'),true,'kept across looks');
   el.bypass.click();gl.draws.length=0;frame(t+=33);assert.equal(gl.draws.filter(a=>a.length===9).length,0,'bypass: none');
 });
+test('SCAN geometry and phosphor: LINES sweeps of two-sided beams; PERSIST 0.02 s to 2 s',()=>{
+  const {scanGeometry,scanDecay,scanShaders}=require('./scan.js');
+  const g=scanGeometry(64,192);assert.equal(g.length,64*192*18);
+  assert.equal(g[1],.5/64,'first sweep at the middle of its line');assert.equal(g[g.length-2],63.5/64);
+  assert(Math.abs(scanDecay(0,.02)-Math.exp(-1))<1e-9&&Math.abs(scanDecay(100,2)-Math.exp(-1))<1e-9);
+  assert.equal(scanDecay(50,0),1);
+  assert(/texture2D\(picture,at\.xy\)/.test(scanShaders.line[0]),'the deflection reads the set\'s picture in the vertex shader');
+});
+test('SCAN in the app: refused on the clean picture; fade, sweeps and display after the screen pass; kept across looks; older banks scan nothing',async()=>{
+  const {el,frame,state,gl}=mock();await settle();
+  el.scan.click();assert.equal(state().scan,0);assert.match(el.note.textContent,/look first/);
+  el.vhs.click();el.play.click();frame(40);
+  el.scan.click();assert.equal(state().scan,1);assert.equal(el.scan['aria-pressed'],'true');
+  let n=gl.count;frame(80);assert.equal(gl.count-n,4,'screen pass, phosphor fade, sweeps, display');
+  el.scanLines.value='128';el.scanLines.onchange();assert.equal(state().scanLines,128);
+  el.scanLift.value='-40';el.scanLift.onchange();assert.equal(state().scanHeight,-40);
+  el.camera.click();n=gl.count;frame(120);assert.equal(gl.count-n,5,'then the camera films the display');
+  el.camera.click();
+  el.play.click();n=gl.count;el.scanLines.onchange();frame(160);assert.equal(gl.count-n,3,'paused: the still picture once, then the display');
+  el.spiral.click();assert.equal(state().scan,1,'kept across looks');
+  el.bypass.click();n=gl.count;frame(200);assert.equal(gl.count-n,1,'bypass: none');
+  const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('scan',1);m.store('A');
+  const bank=JSON.parse(m.serialize());bank.version=7;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().scan,0);
+});
 test('LFOs: shapes, bipolar swing about the knob, clamped to its range, locked to the beat',()=>{
   const {lfoValue,applyLFO}=require('./mod.js');
   const near=(a,b)=>Math.abs(a-b)<1e-9;
@@ -419,7 +444,7 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   el.edit.click();el.shutter.oninput({target:{value:100}});assert.equal(el.shutterOut.textContent,'1/2000');
   el.tilt.oninput({target:{value:-35}});assert.equal(el.tiltOut.textContent,'-3.5°');
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('camera',1);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,7);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,8);
   bank.version=5;for(const k of ['camera','shutter','fps','readout','framing','tilt','focus','handheld'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().camera,0);assert.equal(m.current().fps,30);
 });
@@ -488,7 +513,7 @@ test('the signal chain runs only when a fault is set or held, and stands down af
   el.noiseAmt.oninput({target:{value:0}});for(let t=4520;t<=6400;t+=40)frame(t);assert.equal(uniform.signal,0);
   el.bend.oninput({target:{value:40}});frame(6440);frame(6480);assert.equal(uniform.signal,1,'BEND pulls the oscillator');
   const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,7);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,8);
   bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().tracking,0);assert.equal(m.current().afc,30);
 });
@@ -506,7 +531,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
   el.bypass.click();frame(t+=40);assert.equal(uniform.wet,0);
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('timebase',60);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,7);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,8);
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,60);
   bank.version=3;for(const k of ['timebase','wow','jitter'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,0);assert.equal(m.current().wow,50);
