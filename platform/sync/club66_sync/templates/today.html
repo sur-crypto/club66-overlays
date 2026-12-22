@@ -36,6 +36,8 @@
     .ms a { display:grid; grid-template-columns:3.6em minmax(0, 1fr) auto; align-items:baseline; gap:2px 10px; min-height:44px; padding:10px 14px; }
     .ms .who { display:none; } .ms .ms-st { text-align:right; } .ms .ev { grid-column:2 / -1; }
     .ms li.m-done { display:none; }   /* done milestones fold away on a phone; the heading counts them */
+    .ms.show-done li.m-done { display:block; }   /* ...and open with "Show N done" (round-21 review: no way to see them) */
+    .tl-more { display:inline-flex; align-items:center; background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:13px; color:var(--ink-2); text-decoration:underline; text-underline-offset:4px; cursor:pointer; }
   }
   @media (max-width:900px) { .cols { grid-template-columns:1fr; } }
   .work, .att { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
@@ -137,7 +139,8 @@
 <section class="show" aria-labelledby="tl-h">
   {% set ndone = milestones | selectattr('status', 'equalto', 'done') | list | length %}
   <h2 id="tl-h">Show timeline{% if ndone %} <span class="small tl-done">· {{ ndone }} done</span>{% endif %}</h2>
-  <ol class="ms{{ ' odd' if milestones | length is odd }}" aria-label="Milestones" style="--cols:{{ ((milestones | length) / 2) | round(0, 'ceil') | int }}">
+  {% if ndone %}<button type="button" class="linkbtn small tl-more" aria-controls="ms-list" aria-expanded="false" hidden>Show {{ ndone }} done</button>{% endif %}
+  <ol id="ms-list" class="ms{{ ' odd' if milestones | length is odd }}" aria-label="Milestones" style="--cols:{{ ((milestones | length) / 2) | round(0, 'ceil') | int }}">
     {% for m in milestones %}
     {% set late = m.status != 'done' and m.due_at < now %}
     <li class="m-{{ m.status }}{{ ' late' if late }}">
@@ -168,4 +171,15 @@
 </section>
 {% endif %}
 
+<script>
+(function () {   // phones only: done milestones fold away; this opens them
+  var b = document.querySelector('.tl-more'), l = document.getElementById('ms-list');
+  if (!b || !l || !matchMedia('(max-width:640px)').matches) return;
+  b.hidden = false;
+  b.addEventListener('click', function () {
+    var open = l.classList.toggle('show-done'); b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    b.textContent = (open ? 'Hide ' : 'Show ') + b.textContent.replace(/^(Show|Hide) /, '');
+  });
+})();
+</script>
 {% endblock %}
