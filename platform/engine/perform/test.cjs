@@ -389,12 +389,21 @@ test('scene import is atomic and excludes media, transient gesture and bypass',(
   assert.throws(()=>m.restore(JSON.stringify(bank)));assert.deepEqual(JSON.parse(m.serialize()),JSON.parse(raw));
   assert.throws(()=>m.restore('{"version":1,"slots":{}}'));
 });
+test('FORMAT: the whole set renders at 9:16, 4:5 and 1:1 from the RENDER short side; the tube keeps its triad pitch',async()=>{
+  const {el,frame,uniform}=mock();await settle();frame(5);
+  for(const [format,w,h] of [['9:16',432,768],['4:5',432,540],['1:1',432,432],['16:9',768,432]]){
+    el.format.value=format;el.format.onchange();frame(10);assert.deepEqual([el.screen.width,el.screen.height],[w,h],format);
+  }
+  el.resolution.value='1920';el.format.value='9:16';el.format.onchange();frame(20);assert.deepEqual([el.screen.width,el.screen.height],[1080,1920]);
+  el.vhs.click();el.camera.click();frame(40);assert(Math.abs(uniform.triads-420*9/16*9/16)<1e-9,'triads '+uniform.triads);
+});
 test('record only during playback, add audio when selected, finish on pause',async()=>{
   const {el,added,frame}=mock();await settle();frame(5);
   el.capture.click();assert.match(el.note.textContent,/PLAY/);
   el.demoBeat.click();el.play.click();el.capture.click();
-  assert.equal(added(),1);assert.equal(el.resolution.disabled,true);
+  assert.equal(added(),1);assert.equal(el.resolution.disabled,true);assert.equal(el.format.disabled,true);
   el.play.click();assert.equal(el.download.hidden,false);assert.equal(el.resolution.disabled,false);
+  assert.equal(el.download.download.replace(/\.\w+$/,''),'CLUB66-take-16x9');
   el.removeAudio.click();el.play.click();el.capture.click();assert.equal(added(),1);
   el.capture.click();assert.equal(el.capture.textContent,'RECORD');
 });

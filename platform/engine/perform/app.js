@@ -245,8 +245,13 @@ function initGL(){
   g.uniform1i(u.tex,0);g.uniform1i(u.history,1);
   g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);
   function resize(){
-    canvas.width=base.width=+$('resolution').value;
-    canvas.height=base.height=canvas.width*9/16;
+    // RENDER sets the short side (216p to 1080p); FORMAT the shape. Sides are kept even for the video encoders.
+    const short=+$('resolution').value*9/16,[a,b]=($('format').value||'16:9').split(':').map(Number);
+    const even=x=>2*Math.round(x/2);
+    canvas.width=base.width=a>=b?even(short*a/b):short;
+    canvas.height=base.height=a>=b?short:even(short*b/a);
+    canvas.style.aspectRatio=base.width+'/'+base.height;canvas.style.setProperty('--ar',base.width/base.height);
+    canvas.classList?.toggle('tall',a<b*1.5);
     g.viewport(0,0,base.width,base.height);g.uniform2f(u.size,base.width,base.height);
     g.activeTexture(g.TEXTURE1);
     // The screen has no alpha (alpha:false), and WebGL refuses to copy it into an RGBA texture (GL_INVALID_OPERATION in
@@ -343,15 +348,17 @@ function initGL(){
 }
 function drawSource(){
   const w=base.width,h=base.height;
+  // 16:9 shows the whole clip; the other formats fill the frame and crop, except the CLUB66 card, which is kept whole.
+  const fill=w*9!==h*16;
   if(media){
     const mw=media.videoWidth||media.naturalWidth,mh=media.videoHeight||media.naturalHeight;
-    const scale=Math.min(w/mw,h/mh);
+    const scale=(fill&&media!==card?Math.max:Math.min)(w/mw,h/mh);
     ctx.fillStyle='black';ctx.fillRect(0,0,w,h);
     ctx.drawImage(media,(w-mw*scale)/2,(h-mh*scale)/2,mw*scale,mh*scale);
   }else{
-    const motion=.5-.5*Math.cos(.29*clock+1.14);
-    ctx.drawImage(back,150*motion,0,768,432,0,0,w,h);
-    ctx.drawImage(front,949*motion,0,768,432,0,0,w,h);
+    const motion=.5-.5*Math.cos(.29*clock+1.14),cw=Math.min(768,432*w/h),ch=Math.min(432,768*h/w);
+    ctx.drawImage(back,150*motion+(768-cw)/2,(432-ch)/2,cw,ch,0,0,w,h);
+    ctx.drawImage(front,949*motion+(768-cw)/2,(432-ch)/2,cw,ch,0,0,w,h);
   }
   sourceFX();
 }
@@ -426,14 +433,16 @@ function openMedia(file,embedded,tune=false){
   };
   item.src=embedded||url;
 };
-$('resolution').onchange=()=>{if(!capture){normal();gpu?.resize()}};
+$('resolution').onchange=$('format').onchange=()=>{if(!capture){normal();gpu?.resize();dirty=true}};
+// Files are named for their format, so takes for different feeds stay apart.
+const formatTag=()=>($('format').value||'16:9').replace(':','x');
 $('still').onclick=()=>{
   if(!ready)return;
   if(dirty){drawSource();gpu.draw(0);dirty=false}
   canvas.toBlob(blob=>{
     if(!blob)return;
     const a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);a.download='CLUB66-ANALOG.png';a.click();
+    a.href=URL.createObjectURL(blob);a.download='CLUB66-ANALOG-'+formatTag()+'.png';a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   });
 };

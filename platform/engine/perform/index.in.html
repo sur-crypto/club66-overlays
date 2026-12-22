@@ -25,6 +25,7 @@ small,.label,output,footer,.bar,.status,.meta{font:11px/1.4 'SFMono-Regular',Con
 .status{color:var(--ink)}
 .deck{display:grid;grid-template-columns:minmax(0,2.35fr) minmax(298px,1fr);gap:clamp(18px,2.3vw,38px)}
 canvas{width:100%;aspect-ratio:16/9;display:block;background:#141414;touch-action:none}
+canvas.tall{width:min(100%,calc(74vh*var(--ar)));margin:0 auto}
 .tools{margin-top:12px;flex-wrap:wrap}
 .tools #filename{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;flex:1;text-align:right}
 .upload{position:relative;display:inline-flex;align-items:center;overflow:hidden}
@@ -98,7 +99,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <div class="tools">
 <button id="play">PLAY</button><button id="ident">CLUB66</button><button id="demo">DUSK</button>
 <label class="upload">OPEN CLIP<input id="file" type="file" accept="video/*,image/jpeg,image/webp,image/png"></label>
-<button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 12</span></div>
+<select id="format" aria-label="Format"><option value="16:9" selected>16:9</option><option value="9:16">9:16</option><option value="4:5">4:5</option><option value="1:1">1:1</option></select><button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 12</span></div>
 <div class="tools" id="clipRack" hidden><span class="label">CLIPS</span><button id="filmClip" hidden>FILM</button><button id="flowerClip" hidden>FLOWER</button><button id="titleClip" hidden>TWO YEARS</button><button id="gridClip" hidden>LATTICE</button><button id="spinClip" hidden>SPIRAL</button></div>
 </section>
 <aside><button id="receiver" aria-pressed="true">BENT TV &nbsp; / &nbsp; COMPOSITE</button><div class="bank" id="looks">

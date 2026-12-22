@@ -137,7 +137,7 @@ $('song').onchange=e=>{
 function recordingUI(on){
   pressed('capture',on);
   $('capture').textContent=on?'STOP REC':'RECORD';
-  for(const id of ['resolution','song','demoBeat','demo','ident','file',...Object.keys(assets.clips)])$(id).disabled=on;
+  for(const id of ['resolution','format','song','demoBeat','demo','ident','file',...Object.keys(assets.clips)])$(id).disabled=on;
   $('removeAudio').disabled=on||!sound;
 }
 function stopTake(){
@@ -172,7 +172,7 @@ function startTake(){
       const ext=mime.includes('mp4')?'mp4':'webm';
       if(savedURL)URL.revokeObjectURL(savedURL);
       savedURL=URL.createObjectURL(new Blob(parts,{type:mime}));
-      const a=$('download');a.href=savedURL;a.download='CLUB66-take.'+ext;
+      const a=$('download');a.href=savedURL;a.download='CLUB66-take-'+formatTag()+'.'+ext;
       a.textContent='SAVE '+ext.toUpperCase();a.hidden=false;
       note('Save your take now. A new completed take replaces this link.');
     };

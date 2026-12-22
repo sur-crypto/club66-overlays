@@ -40,8 +40,9 @@ function sourceFX(){sampleFX();holdFX()}
 function sampleFX(){
   if(model.bypass||!model.current().wet)return;
   cache.push(clock,old=>{
-    const c=old||document.createElement('canvas');
-    if(!old){c.width=512;c.height=288}
+    // About 512 x 288 worth of pixels, in the frame's shape.
+    const c=old||document.createElement('canvas'),cw=Math.round(Math.sqrt(147456*base.width/base.height)),ch=Math.round(147456/cw);
+    if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch}
     c.getContext('2d',{alpha:false}).drawImage(base,0,0,c.width,c.height);
     return c;
   });

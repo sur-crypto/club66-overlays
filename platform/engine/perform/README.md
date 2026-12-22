@@ -51,6 +51,15 @@ CAMERA films the set with a modelled video camera (camera.frag, camera.js). The 
 - Checked 21 December 2026 in Chrome (ANGLE Metal): on a flat field the shader's bar matches a brute-force simulation of beam, phosphor decay and shutter (the same share of rows lit, row profile within 0.03 RMS), and sharp focus shows about four times the colour moiré of soft focus. Chrome holds 30 FPS with the camera on. Playwright WebKit drops from 21–22 to 18–19 FPS.
 - Not modelled: the set's field rate does not follow V HOLD, so the bar keeps its speed while the picture rolls; no interlace (the set runs 240 progressive lines); no glass reflections, bezel, motion blur within an exposure, or the camera's sharpening and compression.
 
+## Formats
+
+FORMAT, next to SAVE PNG, renders the whole set at 16:9, 9:16, 4:5 or 1:1, so takes and stills come out at the feed's own shape and size: at 1080p, 1080 × 1920, 1080 × 1350 and 1080 × 1080. RENDER sets the short side.
+
+- The set's tube takes the format's shape. It keeps its 240 lines, and its triads keep their pitch, so the mask, lines and camera moiré look the same at every format. The signal still runs one picture width per line.
+- 16:9 shows the whole clip, letterboxed where needed. The other formats fill the frame and crop the clip's sides, except the CLUB66 card, which stays whole.
+- Takes and stills are named for their format, such as CLUB66-take-9x16.mp4. FORMAT is locked while recording.
+- Measured at 9:16: Chrome 30 FPS at 1080p with the camera and strobe; the Safari engine 30 FPS at 432p, 21 at 1080p, 15 at 1080p with the camera. On iPad, record vertical takes at 720p or below.
+
 ## Strobe
 
 STROBE acts on the set's beam, locked to the beat: the track's beat grid, TAP, a typed BPM or MIDI clock.

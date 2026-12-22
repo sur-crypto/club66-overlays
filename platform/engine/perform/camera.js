@@ -17,10 +17,11 @@ function cameraModel(v,time,width,height){
   const sinc=x=>Math.abs(x)<1e-4?1:Math.sin(x)/x;
   const mtf=(f,a,b)=>sinc(Math.PI*f*a)*sinc(Math.PI*f*b)*Math.exp(-2*Math.PI**2*f*f*blur*blur);
   const c=Math.abs(Math.cos(tilt)),s=Math.abs(Math.sin(tilt));
-  const triad=TRIADS/(width*scale),line=LINES/(height*scale);
+  // The tube takes the frame's shape with the same 240 lines, so its triads keep their pitch: 420 across a 16:9 face.
+  const triads=TRIADS*width/height*9/16,triad=triads/(width*scale),line=LINES/(height*scale);
   return {
     start:t,phase:field-Math.floor(field),rate:FIELD_RATE,exposure:exposureFor(v),readout:v.readout/100/fps,
-    scale,rot:[Math.cos(tilt),Math.sin(tilt)],offset,triads:TRIADS,lines:LINES,density:v.density/100,frame:n%4096,
+    scale,rot:[Math.cos(tilt),Math.sin(tilt)],offset,triads,lines:LINES,density:v.density/100,frame:n%4096,
     grilleGain:[1,2,3].map(k=>2*Math.exp(-2*Math.PI**2*k*k*STRIPE*STRIPE)*mtf(k*triad,c,s)),
     lineGain:[1,2].map(k=>mtf(k*line,s,c)),
   };
