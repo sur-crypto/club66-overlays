@@ -422,6 +422,19 @@ test('MOSH in the app: refused on the clean picture; the codec decodes the sourc
   el.spiral.click();assert.equal(read('mosh.on'),true,'kept across looks');
   el.bypass.click();frame(t+=33);assert.equal(read('mosh.codec'),null,'bypass drops the codec');
 });
+test('INTERLACED camera: two fields 1/(2 FPS) apart, the earlier one seeing the set\'s previous picture; stored with scenes; older banks progressive',async()=>{
+  const frag=html.split('<script>')[1];
+  assert(/interlace>\.5&&mod\(s\.y,2\.\)<\.5\?texture2D\(earlier,at\)/.test(frag),'even rows read the earlier picture');
+  assert(/interlace>\.5&&mod\(j,2\.\)>\.5\?rate\*fieldGap/.test(frag),'odd rows open a field later');
+  const {el,frame,uniform,state}=mock();await settle();
+  el.vhs.click();el.play.click();el.interlace.click();assert.equal(state().interlace,1);assert.match(el.note.textContent,/Press CAMERA/);
+  frame(40);frame(80);assert.notEqual(uniform.interlace,1,'nothing to weave without the camera');
+  el.camera.click();frame(120);frame(160);assert.equal(uniform.interlace,1);assert.equal(uniform.fieldGap,1/60);
+  el.edit.click();el.fps.oninput({target:{value:25}});frame(200);assert.equal(uniform.fieldGap,1/50,'50i at 25');
+  el.interlace.click();frame(240);assert.equal(uniform.interlace,0);
+  const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('interlace',1);m.store('A');
+  const bank=JSON.parse(m.serialize());bank.version=8;delete bank.slots.A.interlace;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().interlace,0);
+});
 test('LFOs: shapes, bipolar swing about the knob, clamped to its range, locked to the beat',()=>{
   const {lfoValue,applyLFO}=require('./mod.js');
   const near=(a,b)=>Math.abs(a-b)<1e-9;
@@ -477,7 +490,7 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   el.edit.click();el.shutter.oninput({target:{value:100}});assert.equal(el.shutterOut.textContent,'1/2000');
   el.tilt.oninput({target:{value:-35}});assert.equal(el.tiltOut.textContent,'-3.5°');
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('camera',1);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,8);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,9);
   bank.version=5;for(const k of ['camera','shutter','fps','readout','framing','tilt','focus','handheld'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().camera,0);assert.equal(m.current().fps,30);
 });
@@ -546,7 +559,7 @@ test('the signal chain runs only when a fault is set or held, and stands down af
   el.noiseAmt.oninput({target:{value:0}});for(let t=4520;t<=6400;t+=40)frame(t);assert.equal(uniform.signal,0);
   el.bend.oninput({target:{value:40}});frame(6440);frame(6480);assert.equal(uniform.signal,1,'BEND pulls the oscillator');
   const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,8);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,9);
   bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().tracking,0);assert.equal(m.current().afc,30);
 });
@@ -564,7 +577,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
   el.bypass.click();frame(t+=40);assert.equal(uniform.wet,0);
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('timebase',60);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,8);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,9);
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,60);
   bank.version=3;for(const k of ['timebase','wow','jitter'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,0);assert.equal(m.current().wow,50);

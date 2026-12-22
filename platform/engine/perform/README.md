@@ -51,6 +51,8 @@ CAMERA films the set with a modelled video camera (camera.frag, camera.js). The 
 - Checked 21 December 2026 in Chrome (ANGLE Metal): on a flat field the shader's bar matches a brute-force simulation of beam, phosphor decay and shutter (the same share of rows lit, row profile within 0.03 RMS), and sharp focus shows about four times the colour moiré of soft focus. Chrome holds 30 FPS with the camera on. Playwright WebKit drops from 21–22 to 18–19 FPS.
 - Not modelled: the set's field rate does not follow V HOLD, so the bar keeps its speed while the picture rolls; no interlace (the set runs 240 progressive lines); no glass reflections, bezel, motion blur within an exposure, or the camera's sharpening and compression.
 
+INTERLACED makes the camera an interlaced one (60i at 30 FPS, 50i at 25): each frame is two fields exposed 1/(2 × FPS) s apart, even rows first. The earlier field sees the screen as it was before the set drew its new picture, kept in a texture copied just before the screen pass, so anything that moves between the set's frames combs; the later field's rows open one field later, so the rolling bars and the strobe land differently on alternate rows too. Stored with scenes (bank version 9; older banks load progressive).
+
 ## Formats
 
 FORMAT, next to SAVE PNG, renders the whole set at 16:9, 9:16, 4:5 or 1:1, so takes and stills come out at the feed's own shape and size: at 1080p, 1080 × 1920, 1080 × 1350 and 1080 × 1080. RENDER sets the short side.

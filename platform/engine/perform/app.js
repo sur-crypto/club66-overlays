@@ -6,7 +6,7 @@ const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loo
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
-const switches=['camera','paint','keyInvert','palette','bands','colourRate','scan','scanLines'];
+const switches=['camera','paint','keyInvert','palette','bands','colourRate','scan','scanLines','interlace'];
 // LFO A and B and the motion recorder (mod.js): performer state, kept across looks, not stored in scenes.
 const lfos={A:{on:false,target:'bend',shape:'sine',rate:3,depth:40},B:{on:false,target:'hue',shape:'triangle',rate:1,depth:40}};
 const motion=motionRecorder(controls.filter(k=>!switches.includes(k)));
@@ -135,7 +135,7 @@ function refresh(){
   if(v.wet)fresh=false;
   for(const name of looks) pressed(name.toLowerCase(),!fresh&&name===v.name);
   shapes.forEach((id,i)=>pressed(id,v.shape===i));
-  pressed('bypass',model.bypass);pressed('camera',v.camera>0);pressed('paint',v.paint>0);pressed('colour',v.colourMix>0);pressed('scan',v.scan>0);
+  pressed('bypass',model.bypass);pressed('camera',v.camera>0);pressed('paint',v.paint>0);pressed('colour',v.colourMix>0);pressed('scan',v.scan>0);pressed('interlace',v.interlace>0);
   for(const k of ['keyInvert','palette','bands','colourRate','scanLines'])$(k).value=String(v[k]);
   $('scanLift').value=[20,40,70,-40].includes(v.scanHeight)?String(v.scanHeight):'';
   $('paintMotion').value=Object.keys(motions).find(m=>motions[m].every((x,i)=>x===v[['paintZoom','paintSpin','paintDrift'][i]]))||'';
@@ -215,6 +215,11 @@ $('scan').onclick=()=>{
   if(on&&!gpu.scanReady)return note('This browser cannot run SCAN: its WebGL has no vertex textures.');
   model.adjust('scan',on?1:0);refresh();
   note(on?'SCAN: the set drives a vector display; brightness lifts each line.':'Scan off.');
+};
+$('interlace').onclick=()=>{
+  const on=!(model.current().interlace>0);
+  model.adjust('interlace',on?1:0);refresh();
+  note(on?'INTERLACED: the camera takes each frame as two fields, 1/'+2*model.current().fps+' s apart; motion combs.'+(model.current().camera>0?'':' Press CAMERA to film.'):'Progressive: one exposure a frame.');
 };
 $('mosh').onclick=()=>{
   if(!mosh.on&&needsLook('MOSH decodes the source the set is fed'))return;
@@ -382,9 +387,14 @@ function initGL(){
   // The camera films the screen pass, which then draws into a texture on unit 4 instead of onto the canvas.
   const cam=link(assets.camera),cu={};
   for(const k of ['screen','size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
-    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty'])
+    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','earlier','interlace','fieldGap'])
     cu[k]=g.getUniformLocation(cam,k);
-  g.useProgram(cam);g.uniform1i(cu.screen,4);
+  g.useProgram(cam);g.uniform1i(cu.screen,4);g.uniform1i(cu.earlier,6);
+  // The interlaced camera's earlier field sees the set's previous picture, kept on unit 6.
+  const earlier=g.createTexture();
+  g.activeTexture(g.TEXTURE0+6);g.bindTexture(g.TEXTURE_2D,earlier);
+  for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
+  for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
   const film=g.createFramebuffer(),filmTexture=g.createTexture();let filmReady=false;
   g.activeTexture(g.TEXTURE0+4);g.bindTexture(g.TEXTURE_2D,filmTexture);
   for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
@@ -432,6 +442,8 @@ function initGL(){
     // Chrome/ANGLE), which left the history frame black: no persistence, feedback or trails. The shader reads .rgb only.
     g.texImage2D(g.TEXTURE_2D,0,g.RGB,base.width,base.height,0,g.RGB,g.UNSIGNED_BYTE,null);
     g.activeTexture(g.TEXTURE0+4);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,base.width,base.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
+    g.activeTexture(g.TEXTURE0+6);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,base.width,base.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
     g.bindFramebuffer(g.FRAMEBUFFER,film);
     g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,filmTexture,0);
@@ -494,6 +506,9 @@ function initGL(){
     const filmed=!clean&&v.camera>0&&filmReady;
     // The final pass (camera.frag) films the set, or shows it with the strobe on its beam.
     const strobing=!clean&&strobe.on&&strobe.mode in strobeModes,final=filmReady&&(filmed||strobing);
+    const woven=filmed&&v.interlace>0;
+    // Before the set draws its new picture, keep the one it is replacing for the interlaced camera's earlier field.
+    if(woven&&run&&dt>0){g.bindFramebuffer(g.FRAMEBUFFER,film);g.activeTexture(g.TEXTURE0+6);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height)}
     g.bindFramebuffer(g.FRAMEBUFFER,final?film:null);
     g.uniform1f(u.filmed,filmed?1:0);
     g.uniform1f(u.clock,fxTime);
@@ -522,7 +537,7 @@ function initGL(){
       for(const k of ['phase','rate','exposure','readout','scale','triads','lines','density','frame'])g.uniform1f(cu[k],m[k]);
       g.uniform2f(cu.rot,...m.rot);g.uniform2f(cu.offset,...m.offset);
       g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);
-      g.uniform1f(cu.filming,filmed?1:0);
+      g.uniform1f(cu.filming,filmed?1:0);g.uniform1f(cu.interlace,woven?1:0);g.uniform1f(cu.fieldGap,1/(2*v.fps));
       // The beat at the start of the camera frame, or now; kept under 64 beats so the shader keeps its precision.
       const at=filmed?now-(clock-m.start)*bpm/60:now;
       g.uniform1f(cu.beat,((at%64)+64)%64);g.uniform1f(cu.beatRate,bpm/60);g.uniform1f(cu.fieldNow,(FIELD_RATE*clock)%1);

@@ -17,7 +17,7 @@ const signalRanges={snow:[0,100,0],weakSync:[0,100,0],ghost:[0,100,0],hum:[0,100
 // FPS, READOUT (rolling-shutter readout as a share of the frame period; 0 is a global shutter), FRAMING (how much
 // of the frame the screen fills), TILT (tenths of a degree), FOCUS and HANDHELD. Kept across looks.
 const cameraRanges={camera:[0,1,0],shutter:[0,100,20],fps:[24,60,30],readout:[0,100,95],framing:[0,100,20],
-  tilt:[-100,100,12],focus:[0,100,85],handheld:[0,100,35]};
+  tilt:[-100,100,12],focus:[0,100,85],handheld:[0,100,35],interlace:[0,1,0]};
 // PAINT (analog.frag): a keyer switches between the picture and a loop of the set filmed by a camera on the monitor.
 // KEY CLIP is the comparator's level on the input's luma, KEY GAIN how hard it switches, KEY INVERT keys the dark
 // parts instead. TRAIL is how long the loop keeps what it holds (100 holds it); the loop's camera zooms, spins and
@@ -66,10 +66,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:8,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:9,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4,5,6,7,8].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5,6,7,8,9].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -83,6 +83,7 @@ function controller(presets,patches={}) {
           if(bank.version<6&&Object.hasOwn(cameraRanges,k)){clean[k]=cameraRanges[k][2];continue}
           if(bank.version<7&&(Object.hasOwn(paintRanges,k)||Object.hasOwn(colourRanges,k))){clean[k]=ranges[k][2];continue}
           if(bank.version<8&&Object.hasOwn(scanRanges,k)){clean[k]=ranges[k][2];continue}
+          if(bank.version<9&&k==='interlace'){clean[k]=0;continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}
           if(!Number.isInteger(s[k])||s[k]<lo||s[k]>hi)throw Error('Invalid parameter');
           clean[k]=s[k];

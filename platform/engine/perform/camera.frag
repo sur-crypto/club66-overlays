@@ -8,6 +8,9 @@
 precision highp float;
 #endif
 uniform sampler2D screen;           // the set's picture, as the screen pass drew it (display-encoded)
+uniform sampler2D earlier;          // the screen as the earlier field saw it: the set's previous picture
+uniform float interlace;            // 1: the frame is two fields, even rows then odd rows fieldGap seconds later
+uniform float fieldGap;
 uniform vec2 size;                  // sensor sites (= output pixels)
 uniform float phase;                // fields of the set elapsed at the start of the camera frame, fractional
 uniform float rate;                 // the set's field rate, Hz
@@ -70,7 +73,7 @@ vec2 beam(float at){
 // falls inside the window, and by what the beam did on that pass. Short exposures catch some passes and miss others.
 vec2 exposed(float j,float y,float tau){
     float f=(21.+lines*clamp(y,0.,1.))/262.;
-    float a=phase+rate*readout*j/size.y-f;
+    float a=phase+rate*readout*j/size.y-f+(interlace>.5&&mod(j,2.)>.5?rate*fieldGap:0.);
     float b=a+rate*exposure,t=rate*tau;
     vec2 e=vec2(0.);
     for(int i=0;i<5;i++){
@@ -87,7 +90,9 @@ float site(vec2 s){
     vec2 q=toScreen(s);
     float light=.003;                                // the dark room and the bezel
     if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.){
-        vec3 picture=pow(texture2D(screen,vec2(q.x,1.-q.y)).rgb,vec3(2.2));
+        // Interlaced, the even rows' field opened first, while the screen still showed the set's previous picture.
+        vec2 at=vec2(q.x,1.-q.y);
+        vec3 picture=pow((interlace>.5&&mod(s.y,2.)<.5?texture2D(earlier,at):texture2D(screen,at)).rgb,vec3(2.2));
         float level=dot(picture,vec3(.2126,.7152,.0722));
         float c=k<.5?picture.r:k<1.5?picture.g:picture.b;
         float tau=k<.5?DECAY.r:k<1.5?DECAY.g:DECAY.b;

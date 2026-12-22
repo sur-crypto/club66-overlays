@@ -43,7 +43,7 @@ Status, Analog 14: gaps 2 and 3 are built as faults on a composite signal (READM
 11. **Time effects.** Slit-scan and time displacement from a frame ring buffer ([Signal Culture](https://signalculture.org/sc-modular-apps.html), Resolume). About 10 MB of frames; check iPad memory. Medium to heavy.
 12. **Scan processing (Rutt-Etra) and datamosh.** Iconic but the heaviest; datamosh needs motion estimation. Leave until the target machine is measured.
 
-Also small: the camcorder PLAY/date overlay from STROBFY (any text on picture is the Director's call), interlace combing and field ghosts (nearly free).
+Also small: the camcorder PLAY/date overlay from STROBFY (any text on picture is the Director's call), interlace combing and field ghosts (nearly free; built as the camera's INTERLACED, README "Camera").
 
 ## Flash safety (prerequisite for any strobe)
 
