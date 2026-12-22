@@ -279,10 +279,10 @@
   details.opt > summary::before { content:"+"; width:16px; color:var(--text-date); } details.opt[open] > summary::before { content:"–"; }
   details.opt[open] > summary { margin-bottom:6px; }
   /* One disclosure marker everywhere (round-7 review: the browser's triangle beside the house "+"). */
-  details:is(.card, .small, .edit) > summary { cursor:pointer; list-style:none; }
-  details:is(.card, .small, .edit) > summary::-webkit-details-marker { display:none; }
-  details:is(.card, .small, .edit) > summary::before { content:"+"; display:inline-block; width:16px; margin-right:6px; color:var(--text-date); font-family:var(--font-mono); }
-  details:is(.card, .small, .edit)[open] > summary::before { content:"\2013"; }
+  details:is(.card, .small, .edit, .setup) > summary { cursor:pointer; list-style:none; }
+  details:is(.card, .small, .edit, .setup) > summary::-webkit-details-marker { display:none; }
+  details:is(.card, .small, .edit, .setup) > summary::before { content:"+"; display:inline-block; width:16px; margin-right:6px; color:var(--text-date); font-family:var(--font-mono); }
+  details:is(.card, .small, .edit, .setup)[open] > summary::before { content:"\2013"; }
   details.mored > summary { cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:6px; } details.mored > summary::-webkit-details-marker { display:none; }
   details.mored.on > summary { color:var(--ink); text-decoration:underline; text-underline-offset:4px; }
   header.top nav a.airlight { display:inline-flex; align-items:center; gap:8px; min-height:32px; min-width:0; padding:0 10px; color:var(--ink); text-decoration:none;
