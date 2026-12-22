@@ -216,3 +216,14 @@ beside Music next pushed the cue buttons past a phone's first screen with a long
 on afaeb3e, published whole: 80 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no sideways
 scroll or reflow failure; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3 after the
 captures. show-row-pressed-1280 now shows a soundcheck passed by hand as "passed by hand (producer)".
+
+After the larger items the reviews kept naming (Director's go-ahead, 22 Dec): the shared styles as a cached file
+(portal.css, versioned by its content, kept a year) and the page script as a deferred file (portal.js); the few lines
+that run before first paint stay in the page; the artist's own time in the text face; Programme's template copy
+folded and "make the next show" in one place (Event Studio). One full run on d168295, published whole. 80 captures;
+axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no sideways scroll or reflow failure; worst layout
+shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. A note on the performance table: every capture loads
+with an empty cache and no compression, so it shows a first visit at its slowest. Phone LCP median is now about 860 ms
+(it was about 550 ms with every style inline): the style file is one more request the first time, then kept. In
+production Caddy gzips it (37 KB to about 8 KB). Font preloads were tried and measured: they cost about 230 ms more and
+were removed.

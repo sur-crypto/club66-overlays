@@ -742,3 +742,23 @@ page styles inline.
 
 Full audit on afaeb3e, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 159 pass.
+
+### Director's go-ahead, 22 Dec: club66.tv button, larger portal items
+
+**club66.tv deployed.** Patch 0006 (the shop's "BUY ON BIG CARTEL" printed a bare ↗, which an iPhone draws as the blue
+emoji) went to `main` as PR #43 (squash `4ac5ef8`) with the shop browser test updated to the new text; regression,
+browser and Netlify preview checks passed; the live `script.js` carries the site's line arrow. Patches 0001–0005 stay
+local pending legal sign-off.
+
+**Portal, the items the reviews kept naming** (c9b7879, 6d236f7, 9820e89, d168295):
+- The shared styles (37 KB) are a file, `portal.css`, linked by a version of its content and kept a year; the page
+  script is `portal.js`, deferred; the few lines that must run before first paint stay in the page. Pages are under
+  40 KB. Measured on a throttled phone with an empty cache and no compression, a first visit's LCP is about 860 ms
+  (about 550 ms with everything inline); later pages use the cached file, and production gzips it. Font preloads were
+  tried and removed: about 230 ms slower, for a shift seen once.
+- The artist's own time is set in the text face with even figures, not as mono sentences.
+- Programme keeps to the programme: the template copy folds under it, and the next show is made in one place, Event
+  Studio (on Programme only while there is no show at all).
+
+Full audit on d168295, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 161 pass.

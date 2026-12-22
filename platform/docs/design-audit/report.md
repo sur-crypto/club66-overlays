@@ -58,7 +58,7 @@ the brief's two-lane programme. Re-run after each design change; the numbers bel
 | Operations | Archive permissions | confirmed artists | 1280 | 0 | 0 | 0 | 21 | 0 | 0 |  | ok | 0 | [archive](shots/archive-1280.jpg) |
 | Operations | Visuals review | engine reporting | 390 | 0 | 0 | 0 | 19 | 0 | 0 |  |  | 0 | [visuals](shots/visuals-390.jpg) |
 | Operations | Visuals review | engine reporting | 1280 | 0 | 0 | 0 | 26 | 0 | 0 |  | ok | 0 | [visuals](shots/visuals-1280.jpg) |
-| Operations | Two-lane programme | planning, brief fixture | 390 | 0 | 0 | 0 | 36 | 0 | 0 |  |  | 0 | [programme](shots/programme-390.jpg) |
+| Operations | Two-lane programme | planning, brief fixture | 390 | 0 | 0 | 0 | 34 | 0 | 0 |  |  | 0 | [programme](shots/programme-390.jpg) |
 | Operations | Two-lane programme | planning, brief fixture | 1280 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [programme](shots/programme-1280.jpg) |
 | Operations | Two-lane programme | planning, brief fixture | 1920 | 0 | 0 | 0 | 40 | 0 | 0 |  | ok | 0 | [programme](shots/programme-1920.jpg) |
 | Operations | Publishing | cut sets from the archive | 390 | 0 | 0 | 0 | 15 | 0 | 0 |  |  | 0 | [publishing](shots/publishing-390.jpg) |
@@ -102,72 +102,72 @@ long-task time is shown as a hint only.
 
 | Screen | Width | Profile | LCP ms | CLS | Long-task ms | Requests | KB |
 |---|---|---|---|---|---|---|---|
-| Sessions open for registration (/join) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 516 | 0 | 0 | 4 | 103 |
-| Sessions open for registration (/join) | 1280 | desktop: unthrottled | 76 | 0 | 0 | 4 | 103 |
-| Signup (musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 516 | 0 | 8 | 4 | 50 |
-| Signup (musician) | 1280 | desktop: unthrottled | 128 | 0 | 0 | 4 | 46 |
-| Email confirmation | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 492 | 0 | 0 | 4 | 78 |
-| Sign-in link | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 468 | 0 | 0 | 4 | 99 |
-| Unknown page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 472 | 0 | 0 | 4 | 99 |
-| Signup (VJ invitation) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 552 | 0 | 5 | 4 | 50 |
-| Signup (VJ invitation) | 1280 | desktop: unthrottled | 112 | 0 | 0 | 4 | 24 |
-| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 468 | 0.001 | 28 | 4 | 50 |
-| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 448 | 0 | 0 | 4 | 99 |
-| Sign in | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 468 | 0 | 0 | 4 | 100 |
-| Sign in | 1280 | desktop: unthrottled | 60 | 0 | 0 | 4 | 46 |
-| Artist home (live musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 624 | 0 | 42 | 4 | 50 |
-| Artist home (live musician) | 1280 | desktop: unthrottled | 108 | 0 | 0 | 4 | 46 |
-| Artist home (recorded set) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 600 | 0 | 17 | 4 | 50 |
-| Artist home (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 564 | 0 | 19 | 4 | 107 |
-| Files and tracklist | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 544 | 0 | 6 | 4 | 50 |
-| Files and tracklist | 1280 | desktop: unthrottled | 124 | 0 | 0 | 4 | 115 |
-| Green room (musician) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 584 | 0.009 | 37 | 5 | 50 |
-| Green room (musician) | 1280 | desktop: unthrottled | 120 | 0 | 0 | 5 | 25 |
-| Green room (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 540 | 0 | 0 | 5 | 115 |
-| Artist home | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 628 | 0 | 0 | 5 | 100 |
-| Signups and review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 652 | 0.003 | 6 | 4 | 50 |
-| Signups and review | 1280 | desktop: unthrottled | 232 | 0 | 0 | 4 | 111 |
-| Signups: to review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 620 | 0 | 0 | 4 | 50 |
-| Signups: to review | 1280 | desktop: unthrottled | 156 | 0 | 0 | 4 | 46 |
-| Signup detail | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 604 | 0.003 | 0 | 4 | 50 |
-| Signup detail | 1280 | desktop: unthrottled | 184 | 0 | 0 | 4 | 132 |
-| Signups: search | 1280 | desktop: unthrottled | 168 | 0 | 0 | 4 | 129 |
-| Show night | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 620 | 0.003 | 12 | 4 | 50 |
-| Show night | 1280 | desktop: unthrottled | 144 | 0 | 0 | 4 | 46 |
-| Today (role home) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 620 | 0 | 6 | 4 | 50 |
-| Today (role home) | 1280 | desktop: unthrottled | 184 | 0 | 0 | 4 | 46 |
-| Tracker | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 560 | 0.003 | 0 | 4 | 50 |
-| Tracker | 1280 | desktop: unthrottled | 100 | 0 | 0 | 4 | 143 |
-| Team and roles | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 500 | 0 | 0 | 4 | 109 |
-| Team and roles | 1280 | desktop: unthrottled | 92 | 0 | 0 | 4 | 109 |
-| Archive permissions | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 484 | 0.003 | 0 | 4 | 109 |
-| Archive permissions | 1280 | desktop: unthrottled | 80 | 0 | 0 | 4 | 109 |
-| Visuals review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 524 | 0 | 0 | 4 | 109 |
-| Visuals review | 1280 | desktop: unthrottled | 72 | 0 | 0 | 4 | 46 |
-| Two-lane programme | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 504 | 0 | 0 | 4 | 24 |
-| Two-lane programme | 1280 | desktop: unthrottled | 124 | 0 | 0 | 4 | 152 |
-| Publishing | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 472 | 0 | 0 | 4 | 109 |
-| Publishing | 1280 | desktop: unthrottled | 112 | 0 | 0 | 4 | 50 |
-| Independent emergency page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 492 | 0.005 | 0 | 6 | 114 |
-| Independent emergency page | 1280 | desktop: unthrottled | 104 | 0 | 0 | 5 | 71 |
-| Event Studio: Details | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 556 | 0 | 0 | 4 | 122 |
-| Event Studio: Details | 1280 | desktop: unthrottled | 124 | 0 | 0 | 4 | 122 |
-| Event Studio: Artwork | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 532 | 0 | 0 | 5 | 223 |
-| Event Studio: Artwork | 1280 | desktop: unthrottled | 252 | 0 | 0 | 5 | 269 |
-| Event Studio: Graphics | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 628 | 0 | 0 | 4 | 50 |
-| Event Studio: Graphics | 1280 | desktop: unthrottled | 92 | 0 | 0 | 4 | 126 |
-| Event Studio: Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 568 | 0 | 0 | 4 | 50 |
-| Event Studio: Signup | 1280 | desktop: unthrottled | 220 | 0 | 3 | 4 | 121 |
-| Event Studio: Continuity | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 624 | 0 | 0 | 4 | 50 |
-| Event Studio: Continuity | 1280 | desktop: unthrottled | 140 | 0 | 0 | 4 | 95 |
-| Event Studio: History | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 580 | 0.002 | 0 | 4 | 119 |
-| Event Studio: History | 1280 | desktop: unthrottled | 100 | 0 | 0 | 4 | 93 |
-| Audience notifications | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 508 | 0 | 0 | 4 | 106 |
-| Audience notifications | 1280 | desktop: unthrottled | 140 | 0 | 0 | 4 | 46 |
-| Partner marks | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 532 | 0 | 0 | 4 | 111 |
-| Partner marks | 1280 | desktop: unthrottled | 112 | 0 | 0 | 4 | 111 |
-| Crew resources | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 520 | 0 | 0 | 4 | 106 |
-| Transmission share page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 408 | 0.01 | 26 | 5 | 29 |
-| Transmission share page | 1280 | desktop: unthrottled | 72 | 0.003 | 0 | 5 | 6 |
-| Master Control | 1280 | desktop: unthrottled | 152 | 0.012 | 0 | 29 | 349 |
-| Master Control | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 1432 | 0.097 | 41 | 20 | 211 |
+| Sessions open for registration (/join) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 816 | 0 | 11 | 6 | 78 |
+| Sessions open for registration (/join) | 1280 | desktop: unthrottled | 108 | 0 | 0 | 6 | 70 |
+| Signup (musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 828 | 0 | 18 | 6 | 90 |
+| Signup (musician) | 1280 | desktop: unthrottled | 140 | 0 | 0 | 6 | 57 |
+| Email confirmation | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 768 | 0 | 0 | 6 | 74 |
+| Sign-in link | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 784 | 0 | 0 | 6 | 74 |
+| Unknown page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 780 | 0 | 0 | 6 | 74 |
+| Signup (VJ invitation) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 904 | 0 | 60 | 6 | 89 |
+| Signup (VJ invitation) | 1280 | desktop: unthrottled | 116 | 0 | 0 | 6 | 56 |
+| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 844 | 0 | 9 | 6 | 76 |
+| Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 824 | 0 | 0 | 6 | 74 |
+| Sign in | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 780 | 0 | 0 | 6 | 75 |
+| Sign in | 1280 | desktop: unthrottled | 80 | 0 | 0 | 6 | 65 |
+| Artist home (live musician) | 375 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 936 | 0 | 79 | 6 | 82 |
+| Artist home (live musician) | 1280 | desktop: unthrottled | 132 | 0 | 0 | 6 | 66 |
+| Artist home (recorded set) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 940 | 0 | 44 | 6 | 82 |
+| Artist home (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 880 | 0 | 47 | 6 | 83 |
+| Files and tracklist | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 844 | 0 | 25 | 6 | 90 |
+| Files and tracklist | 1280 | desktop: unthrottled | 96 | 0 | 0 | 6 | 70 |
+| Green room (musician) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 916 | 0 | 111 | 7 | 90 |
+| Green room (musician) | 1280 | desktop: unthrottled | 84 | 0 | 0 | 7 | 79 |
+| Green room (VJ) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 856 | 0 | 32 | 7 | 90 |
+| Artist home | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 960 | 0 | 0 | 7 | 75 |
+| Signups and review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 928 | 0 | 2 | 6 | 66 |
+| Signups and review | 1280 | desktop: unthrottled | 172 | 0 | 0 | 6 | 75 |
+| Signups: to review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 936 | 0 | 7 | 6 | 66 |
+| Signups: to review | 1280 | desktop: unthrottled | 256 | 0 | 0 | 6 | 68 |
+| Signup detail | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 884 | 0 | 5 | 6 | 107 |
+| Signup detail | 1280 | desktop: unthrottled | 132 | 0 | 0 | 6 | 87 |
+| Signups: search | 1280 | desktop: unthrottled | 188 | 0 | 0 | 6 | 88 |
+| Show night | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 876 | 0 | 2 | 6 | 66 |
+| Show night | 1280 | desktop: unthrottled | 168 | 0 | 0 | 6 | 108 |
+| Today (role home) | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 868 | 0 | 0 | 6 | 91 |
+| Today (role home) | 1280 | desktop: unthrottled | 136 | 0 | 0 | 6 | 91 |
+| Tracker | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 964 | 0 | 0 | 6 | 66 |
+| Tracker | 1280 | desktop: unthrottled | 140 | 0 | 0 | 6 | 119 |
+| Team and roles | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 812 | 0 | 0 | 6 | 84 |
+| Team and roles | 1280 | desktop: unthrottled | 128 | 0 | 0 | 6 | 74 |
+| Archive permissions | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 840 | 0 | 0 | 6 | 84 |
+| Archive permissions | 1280 | desktop: unthrottled | 140 | 0 | 0 | 6 | 84 |
+| Visuals review | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 788 | 0 | 0 | 6 | 84 |
+| Visuals review | 1280 | desktop: unthrottled | 120 | 0 | 0 | 6 | 84 |
+| Two-lane programme | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 952 | 0 | 15 | 6 | 66 |
+| Two-lane programme | 1280 | desktop: unthrottled | 164 | 0 | 0 | 6 | 107 |
+| Publishing | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 808 | 0 | 0 | 6 | 84 |
+| Publishing | 1280 | desktop: unthrottled | 144 | 0 | 0 | 6 | 48 |
+| Independent emergency page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 840 | 0 | 0 | 8 | 89 |
+| Independent emergency page | 1280 | desktop: unthrottled | 112 | 0 | 0 | 8 | 35 |
+| Event Studio: Details | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 856 | 0 | 9 | 6 | 97 |
+| Event Studio: Details | 1280 | desktop: unthrottled | 164 | 0 | 0 | 6 | 100 |
+| Event Studio: Artwork | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 1072 | 0 | 15 | 7 | 182 |
+| Event Studio: Artwork | 1280 | desktop: unthrottled | 232 | 0 | 0 | 7 | 234 |
+| Event Studio: Graphics | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 888 | 0 | 35 | 6 | 101 |
+| Event Studio: Graphics | 1280 | desktop: unthrottled | 120 | 0 | 0 | 6 | 90 |
+| Event Studio: Signup | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 952 | 0 | 7 | 6 | 96 |
+| Event Studio: Signup | 1280 | desktop: unthrottled | 156 | 0.001 | 0 | 6 | 100 |
+| Event Studio: Continuity | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 876 | 0 | 27 | 6 | 93 |
+| Event Studio: Continuity | 1280 | desktop: unthrottled | 164 | 0 | 0 | 6 | 76 |
+| Event Studio: History | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 868 | 0 | 0 | 6 | 94 |
+| Event Studio: History | 1280 | desktop: unthrottled | 128 | 0 | 0 | 6 | 94 |
+| Audience notifications | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 812 | 0 | 0 | 6 | 81 |
+| Audience notifications | 1280 | desktop: unthrottled | 128 | 0 | 0 | 6 | 81 |
+| Partner marks | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 864 | 0 | 0 | 6 | 87 |
+| Partner marks | 1280 | desktop: unthrottled | 128 | 0 | 0 | 6 | 50 |
+| Crew resources | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 804 | 0 | 0 | 6 | 81 |
+| Transmission share page | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 404 | 0.01 | 0 | 5 | 29 |
+| Transmission share page | 1280 | desktop: unthrottled | 108 | 0.003 | 0 | 5 | 8 |
+| Master Control | 1280 | desktop: unthrottled | 184 | 0.012 | 0 | 29 | 207 |
+| Master Control | 390 | phone: 150 ms RTT, 1.6 Mb/s, CPU x4 | 1472 | 0.097 | 94 | 20 | 210 |
