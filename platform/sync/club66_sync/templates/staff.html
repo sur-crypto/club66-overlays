@@ -329,7 +329,7 @@
           {% if r.status not in ('waitlist', 'withdrawn', 'registered') %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
           {% if r.status not in ('declined', 'withdrawn', 'registered', 'waitlist') %}<button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>{% endif %}
         </form>
-        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming emails the artist their time unless you untick “Email”; their page shows it either way. ' ~ (('The schedule is final: moving emails the new time unless you untick it.') if schedule_final(ev) else ('Moving emails nobody until ' ~ (final_schedule_at(ev) | day_pt) ~ ', when their final schedule goes out.')) ~ ' Waitlist and decline do not email.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
+        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming emails the artist their time unless you untick “Email”; their page shows it either way. ' ~ (('The schedule is final: moving emails the new time unless you untick it.') if schedule_final(ev) else ('Moving emails nobody until ' ~ (final_schedule_at(ev) | day_pt) ~ ', when their final schedule goes out.')) ~ ' Waitlist, decline and back to review email a confirmed artist that their slot is released; nobody else is emailed.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
       </details>{% endif %}
     </div>
 
@@ -407,8 +407,9 @@
       </form>
       {% if r.staff_coordinated and r.ingest_input %}<p><a class="btn sm ghost" href="/staff/registrations/{{ r.id }}/connection-settings">Private connection settings</a></p>{% endif %}
       {% if ls %}
-      <div class="small chk {{ 'chk-ok' if ls.receiving else ('chk-warn' if ls.connected else '') }}">
-        {% if not ls.engine %}Engine not reporting{% elif ls.on_air %}ON AIR · receiving{% elif ls.receiving %}Connected · receiving{% elif ls.connected %}Connected · no signal{% elif ls.window %}Not connected · open ({{ ls.window }}){% else %}Not connected · closed{% endif %}
+      {# The words and symbols Show night uses; never "receiving" without a signal (round-21 review). #}
+      <div class="small chk {{ 'chk-ok' if ls.receiving else ('chk-warn' if ls.connected or ls.on_air else '') }}">
+        {% if not ls.engine %}<span aria-hidden="true">? </span>Engine not reporting{% elif ls.on_air %}<span aria-hidden="true">● </span>On air · {{ 'picture and sound coming in' if ls.receiving else 'no picture or sound' }}{% elif ls.receiving %}<span aria-hidden="true">◉ </span>Connected · receiving{% elif ls.connected %}<span aria-hidden="true">◐ </span>Connected · no picture or sound{% elif ls.window %}<span aria-hidden="true">○ </span>Not connected · their window is open ({{ ls.window }}){% else %}<span aria-hidden="true">○ </span>Not connected · window closed{% endif %}
         {% if ls.video %} · {{ ls.video.width }}×{{ ls.video.height }}{% endif %}{% if ls.level_db %} · {{ ls.level_db | max | round | int }} dB{% endif %}
       </div>
       <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">

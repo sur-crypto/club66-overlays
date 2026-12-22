@@ -107,7 +107,9 @@
       <label class="tile"><input type="radio" name="mode" value="recorded" {% if cur in music_rec %}checked{% endif %}><span class="tt">Recorded</span><span class="ts">You send a file</span></label>
     </div>
     {% endif %}
-    {% for group, keys in [('live', music_live), ('recorded', music_rec), ('visual', formats.keys() | select('in', vj_formats) | list)] if keys %}
+    {# An invited VJ plays with the musician's set: loops for the library are not a set (round-21 review). #}
+    {% set vj_keys = formats.keys() | select('in', vj_formats) | reject('equalto', 'vj_collection' if (form and form.nominated) else '') | list %}
+    {% for group, keys in [('live', music_live), ('recorded', music_rec), ('visual', vj_keys)] if keys %}
     <div class="fmt-group" data-role="{{ 'visual' if group == 'visual' else 'music' }}" data-mode="{{ group }}">
       {% if group != 'visual' %}<p class="small no-js">{{ 'Live' if group == 'live' else 'Recorded' }}</p>{% endif %}
       <div class="tiles{{ ' t3' if keys | length == 3 }}">

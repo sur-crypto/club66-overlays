@@ -1981,7 +1981,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                                   lines=[f"{reg['stage_name']} is confirmed for {reg['title']}"
                                          + (": " + ", ".join(f"{fmt_pt(x['starts_at'])}–{x['ends_at'].astimezone(PT).strftime('%-I:%M %p')}" for x in slots_) if slots_ else "") + ".",
                                          ("Their slot comes out of the running order and their live input is freed. " if slots_ else "")
-                                         + "Confirming them again later does not put the slot back: place it again on Programme."],
+                                         + "Confirming them again later does not put the slot back: place it again on Programme.",
+                                         f"{reg['stage_name']} is emailed that their slot is released."],
                                   post=(f"/staff/registrations/{rid}", f"{word}: yes"),
                                   hidden=[("action", action), ("sure", "1"), ("view", view), ("staff_note", staff_note)],
                                   links=[(f"/staff?event={reg['slug']}&sel={rid}" + (f"&view={view}" if view else ""), "No, go back")])
@@ -2059,6 +2060,21 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 c.execute("UPDATE event_registration SET status=%s, slot_starts_at = CASE WHEN %s = 'registered' "
                           "THEN NULL ELSE slot_starts_at END, staff_note=coalesce(%s, staff_note), updated_at=now() WHERE id=%s",
                           (status, status, note, rid))
+                # A booked artist whose booking ends is always told, whatever the date (round-21 review: they were never
+                # told and kept preparing). Someone not yet confirmed is not emailed (said on Signups).
+                if reg["status"] == "confirmed" and reg["slot_starts_at"]:
+                    vj = reg["format"] in VJ_FORMATS
+                    when = say_times(reg["slot_starts_at"], reg["slot_starts_at"] + timedelta(minutes=reg["requested_minutes"]), reg.get("timezone"))
+                    lane = "visuals" if vj else "set"
+                    body = {"waitlist": [f"{reg['stage_name']}, your {lane} for {reg['title']} ({when}) is released: we can't fit it into "
+                                         "this show after all.", "You're on the waitlist: if a slot opens, we email you."],
+                            "declined": [f"{reg['stage_name']}, we're sorry: your {lane} for {reg['title']} ({when}) won't be part of this "
+                                         "show after all, and the slot is released.", "Thank you for signing up. We hope to have you on a future show."],
+                            "registered": [f"{reg['stage_name']}, your {lane} for {reg['title']} ({when}) is released while the show team "
+                                           "reviews the line-up again.", "Nothing is booked for now: we email you once it's decided."]}[status]
+                    notify(c, f"released:{rid}:{reg['slot_starts_at'].isoformat()}:{status}", "released", reg["email"],
+                           f"Your slot at {reg['title']} is released", "Your slot is released", body,
+                           ("Your CLUB66 page", f"{base_url}/me"), rid)
             what = {"confirm": (f"moved to {fmt_pt(slot_at)}" if is_move else f"confirmed for {fmt_pt(slot_at)}")
                                + ("" if send_email else " (not emailed: final schedule)" if quiet_move else " (staff chose no email)") if action == "confirm" else "",
                     "place": "placed in the running order" if action == "place" else "", "waitlist": "waitlisted",

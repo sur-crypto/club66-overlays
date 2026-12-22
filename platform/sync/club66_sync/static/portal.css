@@ -154,7 +154,7 @@
   .oair .sym { font-size:14px; line-height:1; color:var(--ink-3); } .oair.stopped .sym { color:var(--amber); }
   .oair.air { border-color:var(--red); background:rgba(229,72,77,.12); }
   .oair .flag { border:1px solid var(--amber); padding:1px 8px; font-size:12px; letter-spacing:var(--track-caps); text-transform:uppercase; }
-  .oair.safe, .oair.stopped { border-color:var(--amber); } .oair.safe .dot { background:var(--amber); } .oair.stopped b, .oair.safe b { color:var(--amber); }
+  .oair.safe, .oair.stopped { border-color:var(--amber); } .oair.safe .dot { background:var(--amber); border-radius:0; }   /* a square: not on air, as the header light (round 21) */ .oair.stopped b, .oair.safe b { color:var(--amber); }
   .oair.unknown b { color:var(--ink-3); } .oair .flag { color:var(--amber); } .oair a { display:inline-block; min-height:24px; }
   .showline { display:flex; flex-wrap:wrap; gap:2px 14px; align-items:baseline; margin:0 0 8px; color:var(--ink-2); }
   /* A command is copied whole: it does not break inside a word (round-13 review: "archive-cut" split on a phone). */

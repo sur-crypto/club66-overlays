@@ -671,7 +671,7 @@ def add_programme_routes(app, h) -> None:
         """Email a confirmed artist a change to their slot, once their schedule is final. Before then a change shows on
         their page only, and the final schedule email carries it (Director, 22 Dec: "don't alert the artist on every slot
         change; a final update x days before the show")."""
-        r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title, e.starts_at AS event_starts_at, e.reply_by FROM programme_slot s "
+        r = c.execute("SELECT s.*, r.email, r.stage_name, r.timezone, e.title AS event_title, e.starts_at AS event_starts_at, e.reply_by FROM programme_slot s "
                       "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = s.event_id "
                       "WHERE s.id = %s AND r.status = 'confirmed'", (slot_id,)).fetchone()   # never imply a booking (round 18)
         if not r or (expected_revision is not None and r["revision"] != expected_revision):
@@ -679,12 +679,11 @@ def add_programme_routes(app, h) -> None:
         if datetime.now(timezone.utc) < h.final_schedule_at({"starts_at": r["event_starts_at"], "reply_by": r["reply_by"]}):
             return False
         lane = "set" if r["lane"] == "music" else "visual slot"
-        start = r["starts_at"].astimezone(PT).strftime("%A %-d %B, %-I:%M %p")
-        end = r["ends_at"].astimezone(PT).strftime("%-I:%M %p PT")
-        body = ([f"{r['stage_name']}, your {lane} for {r['event_title']} has been cancelled.",
+        # Own time first, as the confirmation and final schedule (round-21 review: Pacific only, a day off in Berlin).
+        when = say_times(r["starts_at"], r["ends_at"], r.get("timezone"))
+        body = ([f"{r['stage_name']}, your {lane} for {r['event_title']} ({when}) has been cancelled.",
                  "Your page shows where you stand; the show team will be in touch."] if what == "cancelled" else
-                [f"{r['stage_name']}, your {lane} for {r['event_title']} is now {start} to {end}.",
-                 "Your page shows it in your own time zone."])
+                [f"{r['stage_name']}, your {lane} for {r['event_title']} is now {when}."])
         return h.notify(c, f"slot:{slot_id}:{r['revision']}", "slot_changed", r["email"],
                  f"Your {lane} for {r['event_title']}: {what}",
                  f"Your {lane} has {'been cancelled' if what == 'cancelled' else 'been scheduled' if what == 'scheduled' else 'moved'}",

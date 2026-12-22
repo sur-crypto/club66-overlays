@@ -32,7 +32,7 @@ PAGES = [
     ("/staff/publishing", "Publishing", {"programming", "director"}),
     ("/staff/archive", "Archive", {"programming", "director"}),   # as its heading; short, so More never pushes the menu off (round 20)
     ("/staff/audience", "Audience", {"partnerships", "director"}),
-    ("/staff/resources", "Crew resources", {"broadcast", "programming"}),   # not "Crew": not a list of people (round-13 review)
+    ("/staff/resources", "Resources", {"broadcast", "programming"}),   # not "Crew" (a list of people); short beside More (round 21)
     ("/staff/team", "Team", {"director"}),
     # Master Control is the engine's own console, opened through a Cloud Shell tunnel and never public; the entry
     # says how to open it (re-score 3, 20 Dec: pages pointed to it and nothing led there).

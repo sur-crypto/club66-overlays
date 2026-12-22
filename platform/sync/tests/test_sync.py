@@ -2516,7 +2516,7 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     assert "ro_error" not in r.headers["location"]
     for who in ("a@example.com", "b@example.com"):
         m, = mails(outbox, who, "Your set for TWO YEARS: moved")
-        assert " PT." in m["text"]
+        assert "your time (Europe/Berlin); " in m["text"] and " Pacific." in m["text"]   # own time first (round 21)
     assert not mails(outbox, "c@example.com", "Your set")
 
     # Roles: a staff member without a programme role cannot preview or save.
@@ -3753,7 +3753,7 @@ def test_round_13_review_said_and_shown_as_it_is(lenv):
     assert "Staff · today" not in base and "code { font-family:var(--font-mono); font-size:max(12px, .92em);" in base   # never under 12 px
     emer = s.get("/staff/emergency").text
     assert "'\\u25cf'" in emer and "'\\u25a0'" in emer and "m.setAttribute('aria-hidden', 'true')" in emer
-    assert "<h1>Crew resources</h1>" in s.get("/staff/resources").text
+    assert "<h1>Resources</h1>" in s.get("/staff/resources").text
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
     green = client.get(f"/me/registrations/{rid}/live").text
     assert 'data-now="' in green and "Date.now() + skew < Date.parse" in green and "r.headers.get('date')" in green
@@ -4117,3 +4117,35 @@ def test_round_20_review_final_email_in_own_time_and_true_to_the_files(lenv):
     rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", show + timedelta(hours=1), mus)
     page = s.get(f"/staff?event=2026-12-18&sel={mus}").text
     assert "the new time now" not in page and "Artists are not emailed changes until" in page
+
+
+def test_round_21_review_a_released_booking_is_told_and_live_state_is_not_invented(lenv):
+    """Round-21 review: waitlisting or declining a confirmed artist sent nothing; the signup Live tab said "receiving"
+    for an artist on air with no signal; an invited VJ was offered library loops."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T20:00"), "email_choice": "1", "email": "1"})
+    page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Waitlist, decline and back to review email a confirmed artist that their slot is released" in page
+    r = s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "decline"})
+    assert "is emailed that their slot is released" in r.text                  # said on the confirming step
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "decline", "sure": "1"})
+    gone, = mails(outbox, "kerri@example.com", "is released")
+    assert "won't be part of this show after all" in gone["text"] and "your time (Europe/Berlin)" in gone["text"]
+    # Someone never confirmed is not emailed on decline.
+    other = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="other@example.com")
+    s.post(f"/staff/registrations/{other}", data={"csrf": tok, "action": "decline"})
+    assert not mails(outbox, "other@example.com", "is released")
+    # The Live tab: on air with no signal is said as such, with the same words and symbols as Show night.
+    rid2 = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="aisha@example.com")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day', ingest_input='live/artist-b' WHERE id=%s RETURNING 1", rid2)
+    telemetry(client, {"on_air": {"video": "live/artist-b", "audio": "live/artist-b", "stopped": False}})
+    live = s.get(f"/staff?event=2026-12-18&sel={rid2}&tab=live").text
+    assert "ON AIR · receiving" not in live
+    # An invited VJ is not offered loops for the library.
+    rows(pg, "UPDATE event_registration SET visuals='own_vj', vj_name='Lumen', vj_email='vj@example.com', vj_invited_at=now() WHERE id=%s RETURNING 1", rid2)
+    url = f"/join/2026-12-18?as=vj&n={rid2}"
+    assert "asked for you as their VJ" in TestClient(client.app).get(url).text
+    assert 'value="vj_collection"' not in TestClient(client.app).get(url).text and 'value="vj_collection"' in client.get("/join/2026-12-18").text

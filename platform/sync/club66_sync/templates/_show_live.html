@@ -3,8 +3,8 @@
 {# What is going out, in the words every staff page uses (one element: _on_air.html). #}
 <span hidden data-k="showing" data-showing="{{ '1' if showing else '0' }}"></span>
 <div data-k="out">{% set oan = on_air_now() %}{% set here = 'show' %}{% include "_on_air.html" %}</div>
-<div class="sn-now" aria-label="Clock and next changes" data-k="now">
-  <span><span class="big" id="sn-clock">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>
+<div class="sn-now" role="group" aria-label="Clock and next changes" data-k="now">
+  <span><span class="big" id="sn-clock">{{ now | pt_time }}</span> <span class="small">{% if ev and (now | pt_date) != (ev.starts_at | pt_date) %}{{ now | day_short }}, {% endif %}Pacific</span></span>
   {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}{% set nx = rows | selectattr('slot.lane', 'equalto', lane) | selectattr('next') | first %}
   <span class="nx" data-lane="{{ lane }}" data-next="{{ nx.slot.starts_at | iso if nx else '' }}"><a href="#lane-{{ lane }}">{{ title }}</a> next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% if nx.ls and nx.ls.on_air %}<span class="nx-air"> · on air now, ahead of it</span>{% endif %}{% else %}nothing{% endif %}</span>{% endfor %}
 </div>

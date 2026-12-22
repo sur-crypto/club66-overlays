@@ -105,7 +105,7 @@
 {% block body %}
 <div class="sn{{ ' showing' if showing }}" id="sn" data-now="{{ now | iso }}">
 <span class="label sn-eyebrow">CLUB66 staff</span>
-<div class="sn-title"><h1>Show night</h1>{% if ev %}<span class="sn-tclock"><span class="sn-clockv">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>{% endif %}</div>
+<div class="sn-title"><h1>Show night</h1>{% if ev %}<span class="sn-tclock"><span class="sn-clockv">{{ now | pt_time }}</span> <span class="small">{% if (now | pt_date) != (ev.starts_at | pt_date) %}{{ now | day_short }}, {% endif %}Pacific</span></span>{% endif %}</div>
 {% if done %}<div class="notice" role="status">{{ done }}</div>{% endif %}
 {% if not ev %}
 <p>No show yet. <a href="/staff/programme">Programme</a> makes one.</p>
