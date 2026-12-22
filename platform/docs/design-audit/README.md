@@ -254,3 +254,10 @@ waits for signup to close and is a milestone; names on the phone timeline end in
 one full run on 0328a3a, published whole. 81 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors
 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.021 (Show night on a phone, as its live part
 refreshed; under 0.1); phone LCP median 864 ms with an empty cache; browser checks 45 of 45 and 3 of 3.
+
+After the round-20 review's fixes (final schedules after the line-up and in the artist's own time; the staff menu whole
+on every staff page): one full run on 86903d5, published whole, with Crew resources now captured at 1280 too. The menu
+check now runs on every staff page and found one more fault before publishing (Crew resources squeezed the menu to
+500 px), fixed in 681d4c8. 82 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no sideways
+scroll or reflow failure; worst layout shift on portal pages 0.018 (Show night on a phone); phone LCP median 888 ms with
+an empty cache; browser checks 45 of 45 and 3 of 3.

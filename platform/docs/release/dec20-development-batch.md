@@ -64,6 +64,7 @@ fix; all clean.
 | Round 17 review (after the 22 Dec larger items) | 80.5 | 73 |
 | Round 18 review (after the final-schedule email rule) | 76 | 73 |
 | Round 19 review (after the round-18 fixes) | 78 | 75 |
+| Round 20 review (after the round-19 fixes) | 76 | 72 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -859,3 +860,29 @@ schedules go then, not on Wednesday 23 December.
 Full audit on 0328a3a, published whole: 81 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift 0.021 (Show night on a phone, as its live part refreshed; under 0.1); browser checks 45 of 45
 and 3 of 3. Portal tests: 165 pass.
+
+### Round 20 review (new reviewer): artist 76, staff 72
+
+A stricter read of the emails and edge states. Five must-fix findings, each checked in the code: all confirmed and fixed
+(ad5ac0c, 681d4c8, 86903d5):
+
+| Finding | Now |
+|---|---|
+| A long page name beside More ("Archive permissions") pushed "Visuals review" off the menu at 1280; the menu check only ran on Today | The page is "Archive"; the name beside More is capped (tooltip has it whole); menu items a little tighter below 1400 px; the check runs on every staff page, and at once found Crew resources squeezing the menu to 500 px (a narrow layout): every staff page is now full width, text pages keep a reading width inside it |
+| Final schedules could go out before the line-up was due | The final date is SYNC_FINAL_SCHEDULE_DAYS before the show or the "Line-up confirmed" date, whichever is later; the Signup tab says when |
+| The VJ invitation said a musician still in review "is playing" | It says whether their set is confirmed, and that signing up is not a booking for either of them |
+| The final schedule (and confirmation, new-time) emails gave Pacific only | The artist's own time first, with their zone, then Pacific ("Sunday 27 December, 4–5 AM your time (Europe/Berlin); Saturday 26 December, 7–8 PM Pacific") |
+| The final schedule counted artwork, or a recording that failed its check, as the recording | It reads the newest recording: "has not arrived yet" or "did not pass its check: send a new version" |
+
+Regressions fixed: the Files page's deadline leads with the artist's own time; "Final schedule emailed, your time: …";
+Signups follows the one email rule (no "email the new time now" before the final date). Polish: artist tabs "Shows |
+Files | Green room" under "Your page"; "Take off club66.tv" folded in Event Studio; the automatic "Final schedules"
+milestone shows "Automatic" and is not an unowned task; graphics revisions "r2"; Emergency named once on its own page on
+a phone. Not changed: the VJ invitation page does not name the musician (the link can be forwarded); staff screens keep
+the artist-facing format names; the green-room meter's red zone appears when reached; Tracker and Archive keep Switch.
+
+Process note: 681d4c8 was committed with one test failing (an assertion on the More label's new tooltip; the portal
+code was right). Corrected in 86903d5, with the full suite passing (166).
+
+Full audit on 86903d5, published whole: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift 0.018; browser checks 45 of 45 and 3 of 3. Portal tests: 166 pass.

@@ -1,6 +1,6 @@
 [
  {
-  "name": "staff menu: every main item fully visible at 1280",
+  "name": "staff menu: every main item fully visible at 1280, on every staff page",
   "ok": true,
   "detail": ""
  },
@@ -132,7 +132,7 @@
  {
   "name": "Studio tabs: each under 1,600 px at 1280",
   "ok": true,
-  "detail": "/details 1549 · /artwork 1513 · /graphics 1351 · /signup 1508 · /continuity 1439 · /history 800"
+  "detail": "/details 1557 · /artwork 1521 · /graphics 1359 · /signup 1573 · /continuity 1447 · /history 800"
  },
  {
   "name": "Studio tabs: nothing scrolls sideways at 390",
@@ -152,7 +152,7 @@
  {
   "name": "Studio: Approve / Publish / Take off with a change unsaved is stopped and says why",
   "ok": true,
-  "detail": "“Take off club66.tv” uses what is saved. Save your changes first, or undo them. · dialog: none · kept:  (audit fail)"
+  "detail": "“Take it off now” uses what is saved. Save your changes first, or undo them. · dialog: none · kept:  (audit fail)"
  },
  {
   "name": "Studio: leaving a tab with unsaved changes asks first, and keeps what was typed",
