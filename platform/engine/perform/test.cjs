@@ -398,12 +398,19 @@ test('SCAN geometry and phosphor: LINES sweeps of two-sided beams; PERSIST 0.02 
   assert.deepEqual(scanLit(hit,.1,1e-4),[1,0],'a short phosphor: the top sweeps, drawn before the cut, are lit');
   assert(scanLit(hit,.85,1e-4)[0]<1e-9,'and the bottom ones, drawn after it began, are dark: the strobe cuts at the beam');
   assert.deepEqual(scanLit(hit,.1,100),[1,0]);assert(Math.abs(scanLit(hit,.85,100)[0]-.5)<1e-3,'a long one keeps the bottom\'s pass before the cut');
+  // Paused under a CUT that covers the last 8 passes, a long phosphor still holds the light of the passes before them.
+  const still={...hit,beat:1.3,span:8/60};
+  assert(scanLit(still,.5,2)[0]<1e-9,'running: only these passes');
+  const held=scanLit({...still,settle:1},.5,2)[0];assert(Math.abs(held-Math.exp(-8/120)*.5)<1e-3,'paused: the long-run share, '+held);
+  assert(scanLit({...still,settle:1},.5,1e-3)[0]<1e-9,'a short phosphor shows the cut');
+  assert(/K\(colour\*gain\*f\*f\*spread\)\*sx\+K\(white\*gain\*f\*f\*spread\)\*sy/.test(scanShaders.line[1]),'the picture\'s passes and the white ones saturate apart');
+  assert(/floor\(fieldEnd-when\)-floor\(fieldEnd-fields-when\)/.test(scanShaders.fade[1]),'the phosphor charges once for each pass of the beam');
   const fl=scanLit({...hit,mode:1},.85,1e-4);assert(fl[0]<1e-9&&Math.abs(fl[1]-1)<1e-9,'FLASH drives the beam to white');
   assert(/vec2 b=beamAt\(beatEnd-age\*beatRate\);vec3 w=exp\(-\(age-first\)\/tau\);/.test(scanShaders.line[0]),'the shader does the same, pass by pass');
   const {scanTau}=require('./scan.js');assert(Math.abs(scanTau(35)-.02*Math.pow(100,.35))<1e-12);
   assert.equal(scanPhosphors.length,4);const {scanTaus}=require('./scan.js');
   for(const p of [0,50,100]){const t=scanTaus(scanPhosphors[3],p);assert.equal(t[2],5e-5,'P7: the blue flash is gone in 50 microseconds whatever PERSIST');assert(t[0]>=.05,'its afterglow lasts')}
-  assert(/K\(colour\*gain\*f\*f\*spread\)\/spread/.test(scanShaders.line[1]),'the phosphor saturates sweep by sweep at the beam\'s true density');
+  assert(/\*sy\)\/spread\*\.5/.test(scanShaders.line[1]),'the phosphor saturates sweep by sweep at the beam\'s true density');
 });
 test('SCAN in the app: refused on the clean picture; fade, sweeps and display after the screen pass; kept across looks; older banks scan nothing',async()=>{
   const {el,frame,state,gl,uniform,read}=mock();await settle();
@@ -516,7 +523,8 @@ test('the tube\'s mask and lines with the camera off: at the tube\'s pitch, as t
   const low=at(768),mid=at(1280),high=at(1920);
   assert(low.grille.every(x=>x===0)&&low.lines.every(x=>x===0),'432p: 420 triads in 768 pixels and 240 lines in 432 are past the pixels\' limit');
   assert(mid.grille[0]>0&&mid.grille[2]===0&&mid.lines[0]>0,'720p: the fundamentals only');
-  assert(Math.abs(high.grille[0]-.116)<.01&&Math.abs(high.lines[0]*2*Math.exp(-19.7392088*.32*.32)-.1)<.01,'1080p: as strong as before');
+  // The one-pixel pattern drawn before modulated the light by 0.317 (grille) at 1080p; measured in light, the lines match it too.
+  assert(Math.abs(high.grille[0]-.317)<.01&&Math.abs(high.lines[0]-1.29)<.01&&high.grille[1]===0&&high.lines[1]===0,'1080p: as strong in light as before, the fundamentals only (the next harmonics would beat against the pixels)');
   assert.equal(high.triads,420,'420 triads across a 16:9 picture whatever its size');
   el.format.value='9:16';el.format.onchange();assert(Math.abs(uniform.triads-420*9/16*9/16)<1e-9,'the same tube on its side: fewer triads across the narrow picture');
 });
@@ -537,6 +545,21 @@ test('pass 4 live set: a look chosen with a second finger keeps the pad and HOLD
 test('pass 4: BYPASS off on the clean opening says it is still clean; CH + with no track says nothing of audio',async()=>{
   const {el}=mock();await settle();
   el.bypass.click();el.bypass.click();assert.match(el.note.textContent,/Choose a look/);
+});
+test('pass 5: a stream of unknown length counts its passes by its decoded length; arrows keep their bend through a look and leave HOLD FX held; RESET, SLIT depth, SCAN height and UNMAP say what they did',async()=>{
+  const {el,read}=mock();await settle();
+  read('Audio=class{constructor(){this.currentTime=0;this.duration=NaN}play(){return Promise.resolve()}pause(){}load(){}removeAttribute(){}}');
+  el.demoBeat.click();read('sound.duration=Infinity;sound.currentTime=0;decoded={of:sound,length:8};gridBase=0;grid={bpm:120,first:0}');
+  const out=[];for(let pass=0;pass<2;pass++)for(let s=0;s<8;s+=2){read(`sound.currentTime=${s}`);if(s===0&&pass)read('sound.onseeking?.()');out.push(+read('beatPosition()').toFixed(2))}
+  assert.deepEqual(out,[0,4,8,12,16,20,24,28],'a pass of 8 s at 120 BPM moves the count 16 beats');
+  const m=mock();await settle();const e=m.el,r=m.read;
+  e.vhs.click();e.play.click();const key=k=>({key:k,preventDefault(){}});
+  e.pad.onkeydown(key('ArrowRight'));const xy=r('model.xy.join()');e.acid.click();assert.equal(r('model.xy.join()'),xy,'the arrow\'s bend goes onto the new look');
+  e.hit.onpointerdown({button:0,pointerId:2});e.pad.onkeyup(key('ArrowRight'));assert.equal(r('hit'),true,'HOLD FX stays held until its finger lifts');assert.equal(r('model.xy.join()'),'0,0');
+  e.hit.onpointerup();e.reset.click();assert.match(e.note.textContent,/^RESET: ACID back to its own settings/);
+  e.slit.click();e.slitDepth.value='3';e.slitDepth.onchange();assert.match(e.note.textContent,/^Slit scan: each band/);e.slit.click();
+  e.scan.click();e.scanLift.value='-40';e.scanLift.onchange();assert.match(e.note.textContent,/pushes each line down/);
+  e.unmap.onclick();assert.match(e.note.textContent,/^Nothing is mapped to/);
 });
 test('the beat count: a looping track\'s grid restarts each pass; a clip change, the 126 LOOP and AUTO FX keep the count and lanes; TAP leaves a running clock alone',async()=>{
   const {el,frame,read}=mock();await settle();

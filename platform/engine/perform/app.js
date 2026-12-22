@@ -3,7 +3,8 @@ const model=controller(assets.presets,assets.patches), canvas=$('screen');
 // The status line. Where it shows over the controls (a phone, a short window) it fades a few seconds after it changes.
 let noteTimer=0;
 function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first. '+what[0].toUpperCase()+what.slice(1):'Choose a look first: '+what)+'.'}
-const note=s=>{const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
+let noted=0;
+const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
   colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
@@ -146,8 +147,9 @@ function cancelGesture(){
 }
 // A look, scene or preset chosen with another finger keeps what the first holds: the pad's bend goes onto the new
 // look, and HOLD FX and the faults let go when their own finger lifts. A clean picture, BYPASS and RESET let go of all.
+const arrows=new Set();   // the arrow keys held on the pad
 function keepHeld(change){
-  const xy=pointer!==null?[...model.xy]:null;change();
+  const xy=pointer!==null||arrows.size?[...model.xy]:null;change();
   if(!model.current().wet)cancelGesture();else if(xy)model.move(...xy);
 }
 function refresh(){
@@ -202,14 +204,16 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
   };
 }
 function choose(name){
-  rotate(false);keepHeld(()=>model.select(name));clearTrail();refresh();
-  note(model.bypass?'Bypass remains on. Press BYPASS to see the selected look.':'Hold and drag to perform. Release to restore the selected look.');
+  const recording=motionShown==='recording';
+  rotate(false);keepHeld(()=>model.select(name));clearTrail();refresh();showMotion();
+  note((recording&&motionShown!=='recording'?'REC MOTION stopped: nothing moved. ':'')+(model.bypass?'Bypass remains on. Press BYPASS to see the selected look.':'Hold and drag to perform. Release to restore the selected look.'));
 }
 for(const name of looks) $(name.toLowerCase()).onclick=()=>choose(name);
 shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);clearTrail();refresh()});
 $('reset').onclick=()=>{
-  if(!fresh){cancelGesture();return choose(model.current().name)}
+  if(!fresh){cancelGesture();choose(model.current().name);return note('RESET: '+model.current().name+' back to its own settings.'+(model.bypass?' Bypass remains on.':''))}
   rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
+  note('RESET: the clean picture, no effects.');
 };
 const strobeNote=()=>note(strobe.on?'Strobe on the beat: '+$('strobeMode').selectedOptions?.[0]?.textContent+' '+$('strobeRate').selectedOptions?.[0]?.textContent+'.':'Strobe off.');
 $('strobe').onclick=()=>{
@@ -220,10 +224,11 @@ $('strobeMode').onchange=()=>{strobe.mode=$('strobeMode').value;dirty=true;if(st
 $('slit').onclick=()=>{
   if(!slit.on&&needsLook('SLIT SCAN reads the set\'s frame store'))return;
   slit.on=!slit.on;pressed('slit',slit.on);dirty=true;
-  note(slit.on?'Slit scan: each band of the picture from its own moment, up to '+$('slitDepth').selectedOptions?.[0]?.textContent+' ago.':'Slit scan off.');
+  slitNote();
 };
+const slitNote=()=>note(slit.on?'Slit scan: each band of the picture from its own moment, up to '+$('slitDepth').selectedOptions?.[0]?.textContent+' ago.':'Slit scan off.');
 $('slitMode').onchange=()=>{slit.mode=$('slitMode').value;dirty=true};
-$('slitDepth').onchange=()=>{slit.beats=+$('slitDepth').value||1;dirty=true};
+$('slitDepth').onchange=()=>{slit.beats=+$('slitDepth').value||1;dirty=true;if(slit.on)slitNote()};
 $('strobeRate').onchange=()=>{strobe.hits=+$('strobeRate').value;dirty=true;if(strobe.on)strobeNote()};
 $('strobeDuty').onchange=()=>{strobe.duty=+$('strobeDuty').value;dirty=true};
 // PAINT and COLOUR act on the set: they need a look, and stay on across looks.
@@ -245,7 +250,7 @@ for(const k of ['keyInvert','palette','colourBands','colourRate','scanLines','sc
   const v=model.current(),shown=$(k).selectedOptions?.[0]?.textContent;
   if(k==='palette'&&v.colourMix>0)note('Colour: '+shown+'.');
   else if(k==='keyInvert'&&v.paint>0)note('PAINT: the '+($('keyInvert').value==='1'?'dark':'bright')+' parts of the picture paint into the loop.');
-  else if(k.startsWith('colour')&&v.colourMix>0)note('Colour: '+shown+'.');
+  else if(k.startsWith('colour')&&v.colourMix>0)note(($(k).getAttribute?.('aria-label')||'Colour')+': '+shown+'.');
   else if(k.startsWith('scan')&&v.scan>0)note('SCAN: '+shown+'.');
 };
 $('scan').onclick=()=>{
@@ -273,7 +278,7 @@ $('bloom').onclick=()=>{
   note(mosh.bloom?'BLOOM: the last frame\'s motion repeats.':'Bloom off.');
 };
 $('moshKey').onchange=()=>{mosh.key=+$('moshKey').value||0;mosh.lastKey=null};
-$('scanLift').onchange=()=>{if($('scanLift').value){model.adjust('scanHeight',+$('scanLift').value);refresh()}};
+$('scanLift').onchange=()=>{if($('scanLift').value){model.adjust('scanHeight',+$('scanLift').value);refresh();if(model.current().scan>0)note('SCAN: brightness '+(model.current().scanHeight<0?'pushes each line down.':'lifts each line.'))}};
 $('paintMotion').onchange=()=>{const m=motions[$('paintMotion').value];if(m){['paintZoom','paintSpin','paintDrift'].forEach((k,i)=>model.adjust(k,m[i]));refresh()}};
 $('trailMode').onchange=()=>{if($('trailMode').value){model.adjust('trail',+$('trailMode').value);refresh()}};
 const lfoNames={wet:'MIX',colourMix:'COLOUR'};
@@ -405,8 +410,7 @@ for(const el of [canvas,$('pad')]){
   el.onpointermove=track;
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{if(pointer===e.pointerId)release()};
 }
-// The arrow keys held on the pad: the bend goes back when the last of them is let go.
-const arrows=new Set();
+// The arrow keys held on the pad (arrows, above): the bend goes back when the last of them is let go.
 $('pad').onkeydown=e=>{
   if(!e.key.startsWith('Arrow')) return;
   e.preventDefault();arrows.add(e.key);
@@ -414,7 +418,7 @@ $('pad').onkeydown=e=>{
   model.move(x+.08*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),y+.08*((e.key==='ArrowUp')-(e.key==='ArrowDown')));
   refresh();
 };
-$('pad').onkeyup=e=>{if(e.key.startsWith('Arrow')){arrows.delete(e.key);if(!arrows.size)release()}};
+$('pad').onkeyup=e=>{if(e.key.startsWith('Arrow')){arrows.delete(e.key);if(!arrows.size&&pointer===null){model.release();refresh()}}};
 // Leaving the pad lets go of its arrow-key bend only: a press on another control is not cancelled by it.
 $('pad').onblur=()=>{arrows.clear();if(pointer===null){model.release();refresh()}};
 window.addEventListener('blur',release);
@@ -427,26 +431,42 @@ const shortcuts={b:'bypass',s:'strobe',p:'paint',c:'colour',m:'motionRec',t:'sli
 let spaced=false,pointed=null;
 // A tap with a second finger while another holds a control sends no click (the browsers click for one-finger taps
 // only). So a touch on a button acts when its own finger lifts over it, and the browser's own click after it is
-// cancelled: at touchend, and, where a pen sends no touch events, by swallowing the next click from the screen for
-// half a second after the action has run. That click is aimed after the action, so it could land on whatever the
-// action moved under the finger. The mouse, the keyboard and buttons held to apply (with their own pointer handling)
-// keep the browser's click.
-const touched=new Map();let tapGuard=0,lastPointer='mouse';
+// cancelled: at that touch's own touchend, and, where a pen sends no touch events, by swallowing the pen's next click
+// for half a second after the action has run. That click is aimed after the action, so it could land on whatever the
+// action moved under the finger. A touch on anything else (a menu, a file button, a field) is the browser's as ever.
+// A one-finger tap takes focus to the button, as the browser's tap does (a typed BPM is applied, Space no longer
+// presses a button tapped before); a second finger's tap leaves focus where it is, so a held button stays held.
+// The mouse, the keyboard and buttons held to apply (with their own pointer handling) keep the browser's click.
+const touched=new Map();let tapGuard=0,lastPointer='mouse',tappedBy=null;
 document.addEventListener('pointerdown',e=>{
   pointed=e.target?.closest?.('button,select,a,input,label')??null;lastPointer=e.pointerType||'mouse';
+  if(!touched.size)tapGuard=0;
   const b=e.target?.closest?.('button');
   if(e.pointerType&&e.pointerType!=='mouse'&&b&&!b.disabled&&!b.onpointerdown)touched.set(e.pointerId,b);
 },true);
 document.addEventListener('pointerup',e=>{
   const b=touched.get(e.pointerId);touched.delete(e.pointerId);
   if(!b||document.elementFromPoint?.(e.clientX,e.clientY)?.closest?.('button')!==b)return;
-  b.click();tapGuard=performance.now()+500;
+  if(!touched.size&&pointer===null&&!hit&&!Object.values(fault).some(Boolean))b.focus?.({preventScroll:true});
+  tappedBy=b;b.click();tapGuard=performance.now()+500;
 },true);
 document.addEventListener('pointercancel',e=>touched.delete(e.pointerId),true);
-document.addEventListener('touchend',e=>{if(tapGuard>performance.now()&&e.cancelable)e.preventDefault()},{capture:true,passive:false});
+document.addEventListener('touchend',e=>{
+  if(tappedBy&&e.target?.closest?.('button')===tappedBy){tappedBy=null;if(e.cancelable)e.preventDefault()}
+},{capture:true,passive:false});
 document.addEventListener('click',e=>{
-  if(e.isTrusted&&e.detail>0&&lastPointer!=='mouse'&&tapGuard>performance.now()){tapGuard=0;e.preventDefault();e.stopImmediatePropagation()}
+  if(e.isTrusted&&e.detail>0&&lastPointer==='pen'&&tapGuard>performance.now()){tapGuard=0;e.preventDefault();e.stopImmediatePropagation()}
 },true);
+// A menu or the BPM field changed by hand, with no note of its own, says what it is now set to.
+let notedBefore=0;
+document.addEventListener('change',()=>{notedBefore=noted},true);
+document.addEventListener('change',e=>{
+  const t=e.target;if(!e.isTrusted||noted!==notedBefore||t.tagName!=='SELECT')return;
+  note((t.getAttribute('aria-label')||t.id)+': '+(t.selectedOptions?.[0]?.textContent||t.value)+'.');
+});
+// In a narrow window the picture stays at the top: what takes focus scrolls into view below it, not under it.
+const stuck=()=>{const s=$('screen');document.documentElement?.style?.setProperty?.('--stuck',(window.getComputedStyle?.(s)?.position==='sticky'?s.offsetHeight+8:0)+'px')};
+window.addEventListener?.('resize',stuck);if(window.ResizeObserver)new ResizeObserver(stuck).observe($('screen'));
 document.addEventListener('keydown',e=>{
   const t=e.target,keyed=t!==pointed&&!(pointed?.tagName==='LABEL'&&pointed.contains?.(t));
   // A file chooser's input (under OPEN CLIP and the like) is a button, not a text field.
@@ -464,7 +484,7 @@ document.addEventListener('keyup',e=>{if(e.key===' '&&spaced){spaced=false;e.pre
 // How strongly the tube's mask and lines show with the camera off, per unit of DENSITY, against the tube's own contrast:
 // set so that at 1080p their strongest component matches the pixel pattern drawn before them (the grille's fundamental
 // 0.116 at DENSITY 100, the lines' 0.10).
-const MASK_SHOWN=.08,LINES_SHOWN=.4;
+const MASK_SHOWN=.22,LINES_SHOWN=1.4;
 function initGL(){
   const g=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true,depth:false});
   if(!g)throw Error('WebGL unavailable. Open the downloaded HTML in a WebGL-enabled browser.');
@@ -585,7 +605,7 @@ function initGL(){
     // The tube's mask and lines with the camera off (analog.frag): at the tube's pitch, as these pixels can show them.
     // DENSITY sets how strongly they show; at 1080p a DENSITY shows them as strongly as the pixel pattern drawn before.
     {const u=uniforms,tri=TRIADS*canvas.width/canvas.height*9/16,ft=tri/canvas.width,fl=LINES/canvas.height;
-     const box=f=>(Math.abs(f)<1e-4?1:Math.sin(Math.PI*f)/(Math.PI*f))*Math.min(1,Math.max(0,(.5-f)/.15));
+     const box=f=>(Math.abs(f)<1e-4?1:Math.sin(Math.PI*f)/(Math.PI*f))*Math.min(1,Math.max(0,(.42-f)/.08));
      g.uniform1f(u.triads,tri);g.uniform1f(u.lines,LINES);
      g.uniform3f(u.grilleGain,...[1,2,3].map(k=>MASK_SHOWN*2*Math.exp(-2*Math.PI**2*k*k*STRIPE*STRIPE)*box(k*ft)));
      g.uniform2f(u.lineGain,...[1,2].map(k=>LINES_SHOWN*box(k*fl)));}
@@ -607,7 +627,8 @@ function initGL(){
     const sv=routed(v);
     // COLOUR's sequencer: steps a beat for each setting of STEP, from the beat grid, TAP, BPM or clock.
     const perBeat=[0,.25,.5,1,2,4][v.colourRate]||0;
-    sv.colourStep=perBeat?beatPosition()*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
+    // For the beat the picture is shown on: the signal comes back a tick later, as the strobe is drawn for it.
+    sv.colourStep=perBeat?(beatPosition()+bpmNow()/60*dt)*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
     sv.fader=bus.on?faderNow():0;sv.bMode=bus.mode;sv.aspect=canvas.width/canvas.height;
     // An LFO swinging a signal fault keeps the chain running through its zero crossings, so the chain is not reset.
     const faults=['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'];
@@ -674,8 +695,9 @@ function initGL(){
       if(!scanned)scan.clear();
       // The strobe over this frame; paused, over the time the phosphor holds light, which is what it shows.
       const now=beatPosition(),span=dt>0?dt:Math.max(1/30,3*scanTau(v.scanPersist));
-      scan.draw(final?film:null,v,dt,strobing?{mode:strobeModes[strobe.mode],hits:strobe.hits,duty:strobe.duty,beat:now,rate:bpmNow()/60,
-        field:(FIELD_RATE*clock)%1,fieldRate:FIELD_RATE,span}:null);
+      // The field the beam is in at the end of the frame times each sweep's passes, strobing or not.
+      scan.draw(final?film:null,v,dt,{...strobing?{mode:strobeModes[strobe.mode],hits:strobe.hits,duty:strobe.duty}:{mode:-1,hits:1,duty:0},
+        beat:now,rate:bpmNow()/60,field:(FIELD_RATE*clock)%1,fieldRate:FIELD_RATE,span});
       g.useProgram(p);
     }
     scanned=scanning;
@@ -825,7 +847,7 @@ $('still').onclick=()=>{
   canvas.toBlob(blob=>{
     if(!blob)return;
     const a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);a.download='CLUB66-ANALOG-'+formatTag()+'.png';a.click();note('PNG saved: '+a.download+'.');
+    a.href=URL.createObjectURL(blob);a.download='CLUB66-ANALOG-'+formatTag()+'.png';a.click();note('Downloading '+a.download+'.');
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   });
 };

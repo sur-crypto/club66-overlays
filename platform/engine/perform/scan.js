@@ -16,7 +16,7 @@ uniform sampler2D picture;uniform float height,beam,step;uniform vec2 size;unifo
 // the beat at the end of this frame (under 64), beatRate beats a second, fieldEnd how far through its field the display
 // is then (fields at fieldRate a second), span the frame's length in seconds, tau the phosphor's time constants.
 uniform float strobeMode,hits,duty,beatEnd,beatRate,fieldEnd,fieldRate,span;uniform vec3 tau;
-varying vec3 colour;varying float side,when;
+varying vec3 colour,white,sx,sy;varying float side,when;uniform float settle;
 vec2 beamAt(float at){
   if(strobeMode<0.)return vec2(1.,0.);
   float u=fract(at*hits);
@@ -46,24 +46,33 @@ void main(){
   // the beam was then. What shows at the end of the frame is each pass's light by what is left of it, colour by colour
   // (the last pass, the one before it by the decay since, and so on), as a share of the light all passes would leave.
   vec3 px=vec3(0.),py=vec3(0.),sum=vec3(0.);
-  float first=fract(fieldEnd-when)/fieldRate;
+  float first=fract(fieldEnd-when)/fieldRate,passes=0.;
   for(int k=0;k<8;k++){
     float age=first+float(k)/fieldRate;
     if(k>0&&age>span)break;
     vec2 b=beamAt(beatEnd-age*beatRate);vec3 w=exp(-(age-first)/tau);
-    px+=w*b.x;py+=w*b.y;sum+=w;
+    px+=w*b.x;py+=w*b.y;sum+=w;passes+=1.;
   }
   px/=sum;py/=sum;
-  colour=(light*px+py*pow(.96,2.2)*(own>.5?vec3(1.):tint))*abs(d.x)/max(length(d),1e-4);
+  // Paused, the still picture settled: the passes before these hold the strobe's long-run share of the light (CUT
+  // blanks duty of them, FLASH whitens duty, DOUBLE two thirds of duty), in the share the phosphor still holds of them.
+  if(settle>.5){
+    vec3 r=exp(-passes/(fieldRate*tau));
+    vec2 t=strobeMode<-.5?vec2(1.,0.):vec2(1.-duty,strobeMode<.5?0.:strobeMode<1.5?duty:2.*duty/3.);
+    px=px*(1.-r)+r*t.x;py=py*(1.-r)+r*t.y;
+  }
+  // The phosphor saturates pass by pass: the picture's passes and the white ones each through the knee (line shader).
+  float slope=abs(d.x)/max(length(d),1e-4);
+  colour=light*slope;white=pow(.96,2.2)*(own>.5?vec3(1.):tint)*slope;sx=px;sy=py;
   side=at.z;
 }`,`precision mediump float;
-varying vec3 colour;varying float side,when;uniform float gain,dither,spread;
+varying vec3 colour,white,sx,sy;varying float side,when;uniform float gain,dither,spread;
 // The phosphor saturates where the beam drives it hard, on the beam's own current density, sweep by sweep. At low
 // RENDER the beam is drawn wider and dimmer than it is (spread times), so the knee acts at the true density.
 vec3 K(vec3 x){return mix(x,.5+.5*(1.-exp(-(x-.5)/.5)),step(.5,x));}
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 // The sweeps' light at half scale. In 8 bits (no half-float target), rounded at random so faint light adds up right.
-void main(){float f=1.-side*side;gl_FragColor=vec4(K(colour*gain*f*f*spread)/spread*.5+dither*(hash(mod(gl_FragCoord.xy,64.))-.5)/255.,when);}`],
+void main(){float f=1.-side*side;gl_FragColor=vec4((K(colour*gain*f*f*spread)*sx+K(white*gain*f*f*spread)*sy)/spread*.5+dither*(hash(mod(gl_FragCoord.xy,64.))-.5)/255.,when);}`],
   // The phosphor: the light it held, faded by decay for each colour, plus this frame's beam, which it charges toward.
   // Stored in 8 bits as (light / 4) to the power 1/2.2, so its faint glow keeps its precision, and rounded at random,
   // so faint light fades away as it should instead of sticking. The random numbers need full precision (a 16-bit float,
@@ -74,13 +83,19 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform sampler2D held,drawn;uniform vec3 decay;uniform float seed;varying vec2 uv;
+uniform sampler2D held,drawn;uniform vec3 rate;uniform float seed,fieldEnd,fields,running;varying vec2 uv;
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 void main(){
   vec4 h=texture2D(held,uv),d=texture2D(drawn,uv);
+  // The phosphor charges toward the sweep once for each pass of the beam over it in this frame: the field
+  // boundaries its place in the field (when) crossed, so a frame of 40 ms charges some sweeps twice and some three
+  // times, and one shorter than a field charges some not at all. rate is the fields per time constant, colour by colour.
+  bool drew=dot(d.rgb,vec3(1.))>.002;
+  float when=drew?d.a:h.a,n=floor(fieldEnd-when)-floor(fieldEnd-fields-when);
+  vec3 decay=running>.5?exp(-n*rate):vec3(0.);
   vec3 v=4.*pow(h.rgb,vec3(2.2))*decay+(1.-decay)*2.*max(d.rgb,0.);
   // Paused (no decay) the screen is this frame's drawing alone, its times too, so a still frame redraws the same.
-  bool fresh=dot(d.rgb,vec3(1.))>.002||decay.r+decay.g+decay.b<1e-6;
+  bool fresh=drew||running<.5;
   gl_FragColor=vec4(pow(v/4.,vec3(1./2.2))+(hash(mod(gl_FragCoord.xy,64.)+seed)-.5)/255.,fresh?d.a:h.a);
 }`],
   // The display: the phosphor's light (saturated sweep by sweep as it was drawn), display-encoded as the set's picture is.
@@ -125,12 +140,17 @@ function scanLit(s,when,tau){
     if(s.mode===1)return u<s.duty?[0,1]:[1,0];
     const d=s.duty/3;return u<d||(u>=2*d&&u<s.duty)?[0,1]:u<s.duty?[0,0]:[1,0];
   };
-  const first=((s.field-when)%1+1)%1/s.fieldRate;let x=0,y=0,sum=0;
+  const first=((s.field-when)%1+1)%1/s.fieldRate;let x=0,y=0,sum=0,passes=0;
   for(let k=0;k<8;k++){
     const age=first+k/s.fieldRate;if(k>0&&age>s.span)break;
-    const b=beam(s.beat-age*s.rate),w=Math.exp(-(age-first)/tau);x+=w*b[0];y+=w*b[1];sum+=w;
+    const b=beam(s.beat-age*s.rate),w=Math.exp(-(age-first)/tau);x+=w*b[0];y+=w*b[1];sum+=w;passes++;
   }
-  return [x/sum,y/sum];
+  x/=sum;y/=sum;
+  if(s.settle){
+    const r=Math.exp(-passes/(s.fieldRate*tau)),t=s.mode<0?[1,0]:[1-s.duty,s.mode===0?0:s.mode===1?s.duty:2*s.duty/3];
+    x=x*(1-r)+r*t[0];y=y*(1-r)+r*t[1];
+  }
+  return [x,y];
 }
 function scanDisplay(g,quad){
   const ready=g.getParameter(g.MAX_VERTEX_TEXTURE_IMAGE_UNITS)>0;
@@ -147,10 +167,10 @@ function scanDisplay(g,quad){
     return p;
   };
   const line=link(scanShaders.line,'at'),fade=link(scanShaders.fade,'pos'),show=link(scanShaders.show,'pos');
-  const lu={};for(const k of ['picture','height','beam','step','size','gain','tint','own','dither','strobeMode','hits','duty','beatEnd','beatRate','fieldEnd','fieldRate','span','tau'])lu[k]=g.getUniformLocation(line,k);
+  const lu={};for(const k of ['picture','height','beam','step','size','gain','tint','own','dither','strobeMode','hits','duty','beatEnd','beatRate','fieldEnd','fieldRate','span','tau','settle'])lu[k]=g.getUniformLocation(line,k);
   // The sweeps add up in a half-float target where the GPU can draw into one; otherwise in 8 bits, dithered.
   const half=g.getExtension('OES_texture_half_float'),drawHalf=!!(half&&g.getExtension('EXT_color_buffer_half_float'));
-  lu.spread=g.getUniformLocation(line,'spread');const fu={};for(const k of ['held','drawn','decay','seed'])fu[k]=g.getUniformLocation(fade,k);
+  lu.spread=g.getUniformLocation(line,'spread');const fu={};for(const k of ['held','drawn','rate','seed','fieldEnd','fields','running'])fu[k]=g.getUniformLocation(fade,k);
   g.useProgram(line);g.uniform1i(lu.picture,1);
   g.useProgram(fade);g.uniform1i(fu.held,5);g.uniform1i(fu.drawn,7);
   g.useProgram(show);g.uniform1i(g.getUniformLocation(show,'phosphor'),5);
@@ -204,6 +224,7 @@ function scanDisplay(g,quad){
     g.uniform1f(lu.strobeMode,s.mode);g.uniform1f(lu.hits,s.hits);g.uniform1f(lu.duty,s.duty);
     g.uniform1f(lu.beatEnd,((s.beat%64)+64)%64);g.uniform1f(lu.beatRate,s.rate);g.uniform1f(lu.fieldEnd,s.field);
     g.uniform1f(lu.fieldRate,s.fieldRate);g.uniform1f(lu.span,s.span);g.uniform3f(lu.tau,...scanTaus(kind,v.scanPersist));
+    g.uniform1f(lu.settle,dt>0?0:1);
     g.uniform1f(lu.gain,(.4+1.6*v.scanBeam/100)*64/lines*(h/300)/width);
     g.enable(g.BLEND);g.blendEquation(g.FUNC_ADD);g.blendFuncSeparate(g.ONE,g.ONE,g.ONE,g.ZERO);
     g.bindBuffer(g.ARRAY_BUFFER,sweeps);g.vertexAttribPointer(0,3,g.FLOAT,false,0,0);
@@ -216,7 +237,8 @@ function scanDisplay(g,quad){
     g.activeTexture(g.TEXTURE0+5);g.bindTexture(g.TEXTURE_2D,targets[cur].tex);
     g.activeTexture(g.TEXTURE0+7);g.bindTexture(g.TEXTURE_2D,targets[2].tex);
     const persist=v.scanPersist;
-    g.uniform3f(fu.decay,...scanTaus(kind,persist).map(t=>dt>0?Math.exp(-dt/t):0));
+    g.uniform3f(fu.rate,...scanTaus(kind,persist).map(t=>1/(s.fieldRate*t)));
+    g.uniform1f(fu.fieldEnd,s.field);g.uniform1f(fu.fields,Math.max(0,dt)*s.fieldRate);g.uniform1f(fu.running,dt>0?1:0);
     // Paused, the same rounding every time, so a still frame redraws exactly.
     g.uniform1f(fu.seed,dt>0?(seed=(seed+17.31)%64):0);
     g.bindBuffer(g.ARRAY_BUFFER,quad);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);

@@ -52,7 +52,10 @@ float hash(vec3 p){
 // Sensor site (column, row from the top) to screen coordinates (0..1, y from the top).
 vec2 encodeRaw(vec2 v){return rawLinear>.5?v:pow(clamp((v+.0625)/4.0625,0.,1.),vec2(1./2.2));}
 float rawAt(vec2 o){
-    vec4 t=texture2D(raw,(gl_FragCoord.xy+vec2(o.x,-o.y))/size);
+    // Past the sensor's edge, the site on the other side of this one: it sits under the same colour filter.
+    vec2 p=gl_FragCoord.xy+vec2(o.x,-o.y);
+    p=mix(p,2.*gl_FragCoord.xy-p,vec2(lessThan(p,vec2(0.)))+vec2(greaterThan(p,size)));
+    vec4 t=texture2D(raw,p/size);
     float x=interlace>.5&&abs(o.y)>.5?t.g:t.r;
     return rawLinear>.5?x:4.0625*pow(x,2.2)-.0625;
 }

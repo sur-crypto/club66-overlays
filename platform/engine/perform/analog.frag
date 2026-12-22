@@ -119,7 +119,9 @@ vec3 painted(vec2 uv,vec2 p,vec3 incoming) {
     vec2 q=loopCoord(uv,incoming,paintZoom,paintSpin,paintDrift);
     vec3 loop=vec3(0.);
     if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.)
-        loop=(.0625*texture2D(history,q-dx).rgb+.875*texture2D(history,q).rgb+.0625*texture2D(history,q+dx).rgb)*trail;
+        loop=(.0625*texture2D(history,q-dx).rgb+.875*texture2D(history,q).rgb+.0625*texture2D(history,q+dx).rgb)*trail
+          // Rounded at random as it goes back to 8 bits, so faint paint fades to black instead of sticking.
+          +step(trail,.99999)*(grain(gl_FragCoord.xy+fract(clock*7.31)*97.)-.5)/255.;
     return mix(loop,incoming,k);
 }
 vec3 returnPath(vec2 uv,vec3 incoming) {
@@ -233,6 +235,8 @@ void main() {
     // PAINT takes the place of the look's own feedback while it is on. Its keyer is the last stage before the monitor,
     // after MIX, so the loop holds the picture the camera sees and nothing leaks into it.
     if(feedback>0.&&paint<=0.)filtered=returnPath(raw,filtered);
+    // The looks' trails and feedback are rounded at random too as the frame store keeps them in 8 bits.
+    if(decay>0.||feedback>0.)filtered+=(grain(gl_FragCoord.xy+fract(clock*5.17)*89.+17.)-.5)/255.;
     vec3 shown=mix(src,filtered,wet);
     if(paint>0.)shown=painted(raw,p,shown);
     gl_FragColor=vec4(shown,1.);

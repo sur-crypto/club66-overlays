@@ -20,7 +20,7 @@ $('exportBank').onclick=()=>{
   if(!model.names().length&&$('recallA').disabled&&$('recallB').disabled)return note('Store a scene first.');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([model.serialize()],{type:'application/json'}));
-  a.download='CLUB66-scenes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);note('Scenes exported: CLUB66-scenes.json.');
+  a.download='CLUB66-scenes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);note('Downloading CLUB66-scenes.json.');
 };
 $('importBank').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
@@ -36,7 +36,9 @@ $('importBank').onchange=async e=>{
 // A loop is seen as the time going back: each frame, and when the track seeks back to its start (so loops are counted
 // while the page is not drawing).
 let loopsOf=null,loops=0,lastAt=0;
-function trackLength(){const d=sound?.duration;return Number.isFinite(d)&&d>0?d:0}
+// A stream the browser does not know the length of uses the length its audio decoded to (findTempo).
+let decoded={of:null,length:0};
+function trackLength(){const d=sound?.duration;return Number.isFinite(d)&&d>0?d:decoded.of===sound?decoded.length:0}
 // The beats a pass of a looping track moves the count on: its length in beats to the nearest whole beat, so each pass
 // lands on the track's own beat and bar. A track a little longer than that (end padding, a tempo read a hair fast)
 // would take the count back at the loop point; the count holds there instead (gridHeld), for that fraction of a beat.
@@ -78,6 +80,7 @@ function findTempo(m,file){
   if(!Offline)return;
   Promise.resolve().then(()=>file?file.arrayBuffer():Uint8Array.from(atob(assets.beat.split(',')[1]),c=>c.charCodeAt(0)).buffer)
   .then(b=>new Offline(1,1,22050).decodeAudioData(b)).then(buffer=>{
+    if(sound===m)decoded={of:m,length:buffer.duration};
     const n=Math.min(buffer.length,Math.round(126*buffer.sampleRate)),data=new Float32Array(n);
     for(let c=0;c<buffer.numberOfChannels;c++){const ch=buffer.getChannelData(c);for(let i=0;i<n;i++)data[i]+=ch[i]/buffer.numberOfChannels}
     return analyse({data,rate:buffer.sampleRate});
@@ -118,7 +121,7 @@ $('mode').onchange=()=>{
 $('bpm').onchange=()=>{
   dropGrid();
   $('bpm').value=clamp(Math.round(+$('bpm').value||126),50,200);
-  rebeat(false);dirty=true;
+  rebeat(false);dirty=true;note('BPM '+$('bpm').value+'.');
 };
 $('target').onchange=$('depth').oninput=()=>{$('depth').style.setProperty('--v',$('depth').value+'%');dirty=true};
 function transport(next){

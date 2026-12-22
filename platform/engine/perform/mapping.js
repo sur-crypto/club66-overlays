@@ -80,7 +80,11 @@ $('follow').onclick=()=>{
   note(follow?'Following MIDI clock: BPM, pulse and AUTO FX lock to it.':'MIDI clock released. BPM stays at '+$('bpm').value+'.');
 };
 $('learn').onclick=()=>{learning=learning?null:$('binding').value;midiStatus();note(learning?'MIDI LEARN: move a control on the device.':'MIDI LEARN off.')};
-$('unmap').onclick=()=>{learning=null;unbind($('binding').value);saveMap();note('MIDI mapping removed.')};
+$('unmap').onclick=()=>{
+  const target=$('binding').value,had=[...bindings.values()].includes(target);
+  learning=null;unbind(target);saveMap();midiStatus();
+  note(had?'MIDI mapping removed.':'Nothing is mapped to '+$('binding').selectedOptions?.[0]?.textContent+'.');
+};
 $('midi').onclick=async()=>{
   if(access){
     for(const port of access.inputs.values())port.onmidimessage=null;
@@ -121,6 +125,6 @@ $('loadLook').onclick=()=>{
 $('deleteLook').onclick=()=>{
   const key=$('library').value;
   if(!key||!confirm('Delete '+key.slice(2)+'?'))return;
-  model.forget(key);library();persist('Library');
+  model.forget(key);library();persist('Library');note('Preset '+key.slice(2)+' deleted.');
 };
 library();
