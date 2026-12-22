@@ -97,27 +97,34 @@ function fitTo(src,sw,sh,dst,W,H){
   return dst;
 }
 // BENT TV's circuit on its own thread, so the instrument keeps its frame rate. One picture in flight; the result
-// is a frame behind its input. Where a worker cannot start, it runs in line.
+// is a frame behind its input. The first picture of a run is made in line, so the look never opens on an empty or
+// stale frame, and a picture still in flight from an earlier run is dropped. Where a worker cannot start, it all
+// runs in line.
 const receiverKeys=['amount','bands','chroma','clipLevel','drive','freq','loopDelay','loopGain','react','resonance','waves'];
 function receiverThread(){
-  let worker=null,scan=null,last=null,fresh=false,busy=false;
+  let worker=null,scan=null,last=null,fresh=false,busy=false,run=0;
   const fitted=new Uint8ClampedArray(512*288*4);
   const local=()=>{worker=null;busy=false;scan=scan||receiver()};
   try{
     const source=`const receiver=${receiver};const fitTo=${fitTo};const scan=receiver(),fitted=new Uint8ClampedArray(512*288*4);
 onmessage=e=>{const m=e.data;const out=scan(fitTo(new Uint8ClampedArray(m.rgba),m.w,m.h,fitted,512,288),m.v,m.t).slice();
-  postMessage(out,[out.buffer])}`;
+  postMessage({out,run:m.run},[out.buffer])}`;
     worker=new Worker(URL.createObjectURL(new Blob([source],{type:'text/javascript'})));
-    worker.onmessage=e=>{busy=false;last=e.data;fresh=true};
+    worker.onmessage=e=>{busy=false;if(e.data.run===run){last=e.data.out;fresh=true}};
     worker.onerror=e=>{e.preventDefault?.();local()};
   }catch{local()}
+  const pick=v=>{const p={};for(const k of receiverKeys)p[k]=v[k];return p};
   return {
     get busy(){return busy},
+    // A new run: its first picture in line, now.
+    start(rgba,w,h,v,t){
+      run++;scan=scan||receiver();
+      last=scan(fitTo(rgba,w,h,fitted,512,288),pick(v),t);fresh=true;
+    },
     // rgba is handed over (its buffer moves to the worker): pass a copy of anything still needed.
     submit(rgba,w,h,v,t){
-      const p={};for(const k of receiverKeys)p[k]=v[k];
-      if(worker){busy=true;worker.postMessage({rgba:rgba.buffer,w,h,v:p,t},[rgba.buffer])}
-      else{last=scan(fitTo(rgba,w,h,fitted,512,288),p,t);fresh=true}
+      if(worker){busy=true;worker.postMessage({rgba:rgba.buffer,w,h,v:pick(v),t,run},[rgba.buffer])}
+      else{last=scan(fitTo(rgba,w,h,fitted,512,288),pick(v),t);fresh=true}
     },
     take(){const n=fresh;fresh=false;return {picture:last,fresh:n}},
   };

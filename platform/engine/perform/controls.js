@@ -13,7 +13,12 @@ const timebaseRanges={timebase:[0,100,0],wow:[0,100,50],jitter:[0,100,50]};
 // oscillators run from the signal when they lose it (V HOLD sets roll speed, H HOLD the slant of a tear).
 const signalRanges={snow:[0,100,0],weakSync:[0,100,0],ghost:[0,100,0],hum:[0,100,0],tracking:[0,100,0],
   afc:[0,100,30],vhold:[0,100,30],hhold:[0,100,30]};
-const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,...signalRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
+// A camera filming the set (camera.frag). CAMERA switches it on; the rest is how it films: SHUTTER (exposure),
+// FPS, READOUT (rolling-shutter readout as a share of the frame period; 0 is a global shutter), FRAMING (how much
+// of the frame the screen fills), TILT (tenths of a degree), FOCUS and HANDHELD. Kept across looks.
+const cameraRanges={camera:[0,1,0],shutter:[0,100,20],fps:[24,60,30],readout:[0,100,95],framing:[0,100,20],
+  tilt:[-100,100,12],focus:[0,100,85],handheld:[0,100,35]};
+const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,...signalRanges,...cameraRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 function controller(presets,patches={}) {
@@ -24,10 +29,11 @@ function controller(presets,patches={}) {
   function release(){ xy=[0,0]; }
   function select(name){
     if(!Object.hasOwn(presets,name)) throw Error('Unknown look');
+    const filming=scene&&Object.fromEntries(Object.keys(cameraRanges).map(k=>[k,scene[k]]));
     scene={name,shape:name==='PRISM'?2:0};
     for(const [i,k] of knobs.entries()) scene[k]=presets[name][i];
     for(const [k,v] of Object.entries(ranges)) scene[k]=v[2];
-    Object.assign(scene,patches[name]);
+    Object.assign(scene,patches[name],filming);
     release();
   }
   function adjust(key,x){
@@ -46,10 +52,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:5,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:6,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4,5].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5,6].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -60,6 +66,7 @@ function controller(presets,patches={}) {
           // Looks saved before TIMEBASE stay exactly as they were: none of it.
           if(bank.version<4&&Object.hasOwn(timebaseRanges,k)){clean[k]=k==='timebase'?0:timebaseRanges[k][2];continue}
           if(bank.version<5&&Object.hasOwn(signalRanges,k)){clean[k]=signalRanges[k][2];continue}
+          if(bank.version<6&&Object.hasOwn(cameraRanges,k)){clean[k]=cameraRanges[k][2];continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}
           if(!Number.isInteger(s[k])||s[k]<lo||s[k]>hi)throw Error('Invalid parameter');
           clean[k]=s[k];

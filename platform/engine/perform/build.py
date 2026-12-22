@@ -47,9 +47,10 @@ def build():
     assets = {'beat':'data:audio/wav;base64,'+base64.b64encode(groove()).decode(),
               'ident':png(ident()),'back':png(skyline()), 'front':png(trees),
               'clips':clips(),'patches':PATCHES,'presets':{name:list(vars(c).values()) for name,c in PRESETS.items()},
-              'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text()}
+              'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text(),
+              'camera':(ROOT/'camera.frag').read_text()}
     template=(ROOT/'index.in.html').read_text()
-    for part in ['sampler','deck','mapping','receiver','signal']:
+    for part in ['sampler','deck','mapping','receiver','signal','camera']:
         template=template.replace('/*'+part.upper()+'*/',(ROOT/(part+'.js')).read_text())
     return template.replace('/*ASSETS*/',json.dumps(assets)).replace(
         '/*CONTROL*/',(ROOT/'controls.js').read_text()).replace('/*APP*/',(ROOT/'app.js').read_text()).replace(

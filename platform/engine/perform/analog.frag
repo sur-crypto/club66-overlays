@@ -11,6 +11,8 @@ uniform float hue, sat, bri, con, segments, curvature, density;
 uniform float amount, freq, feedback, resonance, clipLevel, zoom, spin, tint, flow, frameStep;
 uniform sampler2D composite;
 uniform float signal;
+// With the camera on (camera.frag) the tube's mask and lines are filmed at their own pitch, not drawn on the pixels.
+uniform float filmed;
 uniform int look, shape;
 const vec3 Y = vec3(.299,.587,.114);
 
@@ -115,8 +117,7 @@ vec3 photographed(vec2 p){
       texture2D(decoded,p+dy*3.).rgb+texture2D(decoded,p-dy*3.).rgb);
     vec3 misalign=vec3(hi.r-center.r,0.,lo.b-center.b);
     vec3 beam=spot+.19*glass*misalign+.17*glass*max(halo-.3,0.);
-    float band=.96+.04*sin(10.*p.y-clock*3.5);
-    beam*=band*mix(vec3(1.),mask(gl_FragCoord.xy),density*.45);
+    beam*=mix(vec3(1.),mask(gl_FragCoord.xy),density*.45*(1.-filmed));
     return beam*(1.05-.38*dot(p-.5,p-.5))+.018;
 }
 void main() {
@@ -135,7 +136,7 @@ void main() {
         vec2 dx=vec2(.004,0.);
         vec3 glow=(signalAt(p+dx)+signalAt(p-dx)+signalAt(p+dx.yx)+signalAt(p-dx.yx))*.25;
         c=mix(vec3(l),c,2.*chroma)+.29*max(vec3(0.),glow-.54);
-        c*=mix(vec3(1.),mask(gl_FragCoord.xy),density);
+        c*=mix(vec3(1.),mask(gl_FragCoord.xy),density*(1.-filmed));
         if (min(p.x,p.y)<0.||max(p.x,p.y)>1.) c=vec3(0.);
     } else if(look==1) {
         vec2 q=p-vec2(.004,0.);
@@ -198,7 +199,7 @@ void main() {
     }
     if(amount>0.&&look!=12)c=circuit(p,c);
     if(look==12)c=grade(c);else c=grade((c-.333)*(1.+drive*.52)+.333);
-    c*=1.-density*mod(floor(gl_FragCoord.y),2.)*(look==0?.20:.11);
+    c*=1.-(1.-filmed)*density*mod(floor(gl_FragCoord.y),2.)*(look==0?.20:.11);
     vec3 filtered=mix(clamp(c,0.,1.),texture2D(history,raw).rgb,decay);
     if(feedback>0.)filtered=returnPath(raw,filtered);
     gl_FragColor=vec4(mix(src,filtered,wet),1.);

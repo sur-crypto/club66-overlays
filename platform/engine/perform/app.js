@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const model=controller(assets.presets,assets.patches), canvas=$('screen');
 const note=s=>{$('note').textContent=s};
-const labels={snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+const labels={shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
@@ -80,25 +80,26 @@ function refresh(){
   if(v.wet)fresh=false;
   for(const name of looks) pressed(name.toLowerCase(),!fresh&&name===v.name);
   shapes.forEach((id,i)=>pressed(id,v.shape===i));
-  pressed('bypass',model.bypass);
+  pressed('bypass',model.bypass);pressed('camera',v.camera>0);
   $('point').style.left=x*100+'%'; $('point').style.bottom=y*100+'%';
   $('readout').textContent=Math.round(100*x)+' / '+Math.round(100*y);
   $('title').textContent='PREVIEW / '+(model.bypass||!v.wet?'CLEAN':(v.name==='PRISM'&&v.shape!==2?'PRISM':display[v.name]||v.name)+(v.shape&&v.name!=='PRISM'?' + '+shapes[v.shape].toUpperCase():''));
   for(const k of controls){
+    if(k==='camera')continue;
     const el=$(k);
     el.value=Math.round(v[k]);
     el.style.setProperty('--v',100*(+el.value-el.min)/(el.max-el.min)+'%');
-    $(k+'Out').textContent=el.value;
+    $(k+'Out').textContent=k==='shutter'?'1/'+Math.round(1/exposureFor(v)):k==='tilt'?(v.tilt/10).toFixed(1)+'°':el.value;
   }
   dirty=true;
 }
-for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k))]){
+for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&k!=='camera')]){
   const [min,max]=ranges[k]||[0,100];
   const box=document.createElement('div');
   box.className='mix';
   box.innerHTML='<label for="'+k+'">'+(labels[k]||k).toUpperCase()+'<output id="'+k+'Out"></output></label>'+
     '<input id="'+k+'" type="range" min="'+min+'" max="'+max+'">';
-  $(macroKeys.includes(k)?'macros':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':
+  $(macroKeys.includes(k)?'macros':Object.hasOwn(cameraRanges,k)?'cameraParams':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':
     Object.hasOwn(signalRanges,k)||Object.hasOwn(timebaseRanges,k)?'signalParams':ranges[k]?'expert':'mixers').append(box);
   $(k).oninput=ev=>{
     if(k!=='wet'&&k!=='speed')rotate(false);
@@ -117,6 +118,12 @@ shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);
 $('reset').onclick=()=>{
   if(!fresh)return choose(model.current().name);
   rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
+};
+$('camera').onclick=()=>{
+  const on=!model.current().camera;
+  if(on&&(model.bypass||!model.current().wet))return note('Choose a look first: the camera films the set.');
+  model.adjust('camera',on?1:0);refresh();
+  note(on?'Camera on. Shutter, frame rate, framing and focus are in PRO.':'Camera off.');
 };
 $('bypass').onclick=()=>{cancelGesture();model.toggle();normal();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':'Effects restored.')};
 for(const slot of ['A','B']){
@@ -164,28 +171,41 @@ document.addEventListener('keydown',e=>{
 function initGL(){
   const g=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true,depth:false});
   if(!g)throw Error('WebGL unavailable. Open the downloaded HTML in a WebGL-enabled browser.');
-  const p=g.createProgram();
-  for(const [type,src] of [[g.VERTEX_SHADER,assets.vert],[g.FRAGMENT_SHADER,assets.frag]]){
-    const shader=g.createShader(type);
-    g.shaderSource(shader,src);g.compileShader(shader);
-    if(!g.getShaderParameter(shader,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(shader));
-    g.attachShader(p,shader);
+  function link(frag){
+    const p=g.createProgram();
+    for(const [type,src] of [[g.VERTEX_SHADER,assets.vert],[g.FRAGMENT_SHADER,frag]]){
+      const shader=g.createShader(type);
+      g.shaderSource(shader,src);g.compileShader(shader);
+      if(!g.getShaderParameter(shader,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(shader));
+      g.attachShader(p,shader);
+    }
+    g.bindAttribLocation(p,0,'pos');g.linkProgram(p);
+    if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));
+    return p;
   }
-  g.bindAttribLocation(p,0,'pos');g.linkProgram(p);
-  if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));
+  const p=link(assets.frag);
+  // The camera films the screen pass, which then draws into a texture on unit 4 instead of onto the canvas.
+  const cam=link(assets.camera),cu={};
+  for(const k of ['screen','size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame'])
+    cu[k]=g.getUniformLocation(cam,k);
+  g.useProgram(cam);g.uniform1i(cu.screen,4);
+  const film=g.createFramebuffer(),filmTexture=g.createTexture();let filmReady=false;
+  g.activeTexture(g.TEXTURE0+4);g.bindTexture(g.TEXTURE_2D,filmTexture);
+  for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
+  for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
   g.useProgram(p);
   g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);
   const uniforms={};
-  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history','decoded','composite','signal'])uniforms[k]=g.getUniformLocation(p,k);
+  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history','decoded','composite','signal','filmed'])uniforms[k]=g.getUniformLocation(p,k);
   const u=uniforms;
   for(let i=0;i<4;i++){
     g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,g.createTexture());
     for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
     for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
   }
-  const bent=receiverThread(), field=document.createElement('canvas');
+  const bent=receiverThread(), field=document.createElement('canvas');let bentRun=false;
   field.width=512;field.height=288;
   const pixels=field.getContext('2d',{alpha:false,willReadFrequently:true});
   g.uniform1i(u.decoded,2);
@@ -208,6 +228,13 @@ function initGL(){
     // The screen has no alpha (alpha:false), and WebGL refuses to copy it into an RGBA texture (GL_INVALID_OPERATION in
     // Chrome/ANGLE), which left the history frame black: no persistence, feedback or trails. The shader reads .rgb only.
     g.texImage2D(g.TEXTURE_2D,0,g.RGB,base.width,base.height,0,g.RGB,g.UNSIGNED_BYTE,null);
+    g.activeTexture(g.TEXTURE0+4);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,base.width,base.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
+    g.bindFramebuffer(g.FRAMEBUFFER,film);
+    g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,filmTexture,0);
+    filmReady=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
+    g.bindFramebuffer(g.FRAMEBUFFER,null);
+    if(!filmReady)note('This browser cannot render the camera stage.');
     clearTrail();
   }
   function draw(dt){
@@ -242,16 +269,21 @@ function initGL(){
     g.uniform1f(u.signal,screen?1:0);
     // BENT TV's circuit is fed the decoded picture while the chain runs, otherwise the source.
     if(v.name==='RECEIVER'&&!clean){
-      if(!bent.busy){
+      const input=()=>{pixels.drawImage(base,0,0,512,288);return pixels.getImageData(0,0,512,288).data};
+      if(!bentRun){bentRun=true;screen?bent.start(screen.slice(),chain.width,chain.height,v,fxTime):bent.start(input(),512,288,v,fxTime)}
+      else if(!bent.busy){
         if(screen){if(fresh)bent.submit(screen.slice(),chain.width,chain.height,v,fxTime)}
-        else{pixels.drawImage(base,0,0,512,288);bent.submit(pixels.getImageData(0,0,512,288).data,512,288,v,fxTime)}
+        else bent.submit(input(),512,288,v,fxTime);
       }
       const out=bent.take();
       if(out.fresh){
         g.activeTexture(g.TEXTURE0+2);
         g.texSubImage2D(g.TEXTURE_2D,0,0,0,512,288,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(out.picture.buffer));
       }
-    }
+    }else bentRun=false;
+    const filmed=!clean&&v.camera>0&&filmReady;
+    g.bindFramebuffer(g.FRAMEBUFFER,filmed?film:null);
+    g.uniform1f(u.filmed,filmed?1:0);
     g.uniform1f(u.clock,fxTime);
     g.uniform1f(u.frameStep,step);
     for(const k of controls)if(k!=='speed')g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
@@ -261,8 +293,20 @@ function initGL(){
     g.drawArrays(g.TRIANGLE_STRIP,0,4);
     g.activeTexture(g.TEXTURE1);
     // Overwrite the previous texture even on bypass.
+    // The trail is the set's own picture: copied from the screen pass, before the camera.
     g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,base.width,base.height);
     historyValid=!clean;
+    if(filmed){
+      g.bindFramebuffer(g.FRAMEBUFFER,null);
+      g.useProgram(cam);
+      const m=cameraModel(v,clock,base.width,base.height);
+      g.uniform2f(cu.size,base.width,base.height);
+      for(const k of ['phase','rate','exposure','readout','scale','triads','lines','density','frame'])g.uniform1f(cu[k],m[k]);
+      g.uniform2f(cu.rot,...m.rot);g.uniform2f(cu.offset,...m.offset);
+      g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);
+      g.drawArrays(g.TRIANGLE_STRIP,0,4);
+      g.useProgram(p);
+    }
   }
   return {resize,draw};
 }
@@ -298,7 +342,7 @@ function swap(next,url,name){
   note('Loaded '+name+'. Press Play. All processing stays in this browser.');
 }
 $('play').onclick=()=>setRun(!run);
-$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 11')};
+$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 12')};
 $('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';

@@ -10,7 +10,7 @@ const data=JSON.parse(js.split('const assets=')[1].split(';\n')[0]);
 function mock(navigator){
   const elements={},events={},uniform={},raf=[],videos=[];
   const gl=new Proxy({
-    TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],
+    TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
     activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:(x,y,w=512,h=288)=>({data:new Uint8Array(w*h*4)}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
     uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,
     drawArrays(){gl.count=(gl.count||0)+1},count:0
@@ -245,6 +245,59 @@ test('the shader draws no damage: SYNC and NOISE are signal knobs, BEND only sha
 });
 // Real WebGL refuses to copy an alpha-less screen into an RGBA texture (GL_INVALID_OPERATION), which left the history
 // frame black in Chrome: no persistence, feedback or trails. The history texture must match the screen.
+test('camera: shutter, frame rate and readout set the exposure and the bar\'s drift; focus, framing and sensor size set what of the tube it resolves',()=>{
+  const {cameraModel,exposureFor,FIELD_RATE}=require('./camera.js');
+  const base={camera:1,shutter:20,fps:30,readout:55,framing:40,tilt:12,focus:85,handheld:0,density:85};
+  assert(Math.abs(FIELD_RATE-60.054)<.001,'the signal chain\'s field rate');
+  assert.equal(exposureFor({...base,shutter:0}),1/30);
+  assert(Math.abs(1/exposureFor({...base,shutter:100})-2000)<1);
+  assert.equal(exposureFor({...base,shutter:0,fps:60}),1/60,'never longer than a frame');
+  // At 30 fps the set's 60.05 Hz fields slip 0.0018 of a field a frame, so the bar crawls; at 25 fps it jumps.
+  const step=fps=>{const at=t=>cameraModel({...base,fps},t,768,432).phase;return ((at(10+1/fps)-at(10))%1+1)%1};
+  assert(Math.abs(step(30)-(FIELD_RATE/30-2))<1e-6);
+  assert(Math.abs(step(25)-(FIELD_RATE/25-2))<1e-6);
+  assert.deepEqual(cameraModel(base,10.001,768,432),cameraModel(base,10.002,768,432),'nothing moves within a frame');
+  assert(cameraModel(base,3,768,432).offset.every(x=>x===0),'steady hands');
+  assert.equal(new Set([1,2,3].map(t=>cameraModel({...base,handheld:100},t,768,432).offset[0])).size,3,'a hand moves it');
+  const grille=(o,w=768,h=432)=>Math.abs(cameraModel({...base,...o},3,w,h).grilleGain[0]);
+  assert(grille({focus:100})>3*grille({focus:0}),'defocus blurs the grille away');
+  assert(grille({framing:100})>grille({framing:0}),'closer, the grille is coarser on the sensor');
+  assert(grille({},1920,1080)>grille({}),'more photosites resolve it better');
+  const frag=require('node:fs').readFileSync(__dirname+'/camera.frag','utf8');
+  assert(!/clock|\bsin\(/.test(frag),'the camera draws no motion of its own: time enters only as the frame\'s phase');
+});
+test('CAMERA films the set: refused on the clean picture, kept across looks, off with bypass; older banks film nothing',async()=>{
+  const {el,frame,uniform,state,gl}=mock();await settle();
+  el.camera.click();assert.equal(state().camera,0);assert.match(el.note.textContent,/look first/);
+  el.vhs.click();el.play.click();el.camera.click();assert.equal(el.camera['aria-pressed'],'true');
+  let n=gl.count;frame(100);assert.equal(uniform.filmed,1);assert.equal(gl.count-n,2,'the screen pass, then the camera');
+  assert(uniform.exposure>0&&uniform.rate>60);
+  el.glitch.click();assert.equal(state().camera,1,'kept across looks');
+  el.bypass.click();n=gl.count;frame(140);assert.equal(uniform.filmed,0);assert.equal(gl.count-n,1);
+  el.bypass.click();el.camera.click();frame(180);assert.equal(uniform.filmed,0);assert.equal(el.camera['aria-pressed'],'false');
+  el.edit.click();el.shutter.oninput({target:{value:100}});assert.equal(el.shutterOut.textContent,'1/2000');
+  el.tilt.oninput({target:{value:-35}});assert.equal(el.tiltOut.textContent,'-3.5°');
+  const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('camera',1);m.store('A');
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,6);
+  bank.version=5;for(const k of ['camera','shutter','fps','readout','framing','tilt','focus','handheld'])delete bank.slots.A[k];
+  m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().camera,0);assert.equal(m.current().fps,30);
+});
+test('BENT TV opens on a picture made in line; a picture still in flight from an earlier run is dropped',()=>{
+  const sent=[];let instance;
+  global.Worker=class{constructor(){instance=this}postMessage(m){sent.push(m)}};
+  try{
+    const {receiverThread}=require('./receiver.js');
+    const t=receiverThread(),v={amount:70,bands:39,chroma:96,clipLevel:44,drive:58,freq:48,loopDelay:32,loopGain:38,react:68,resonance:79,waves:100};
+    const img=()=>new Uint8ClampedArray(512*288*4).fill(120);
+    t.start(img(),512,288,v,0);const first=t.take();assert(first.fresh&&first.picture.length===512*288*4,'the first picture, now');
+    t.submit(img(),512,288,v,.03);assert(t.busy);const old=sent.at(-1).run;
+    t.start(img(),512,288,v,1);t.take();
+    instance.onmessage({data:{out:new Uint8ClampedArray(4),run:old}});
+    assert(!t.busy);assert.equal(t.take().fresh,false,'the earlier run\'s picture is dropped');
+    t.submit(img(),512,288,v,1.03);instance.onmessage({data:{out:new Uint8ClampedArray(4),run:sent.at(-1).run}});
+    assert.equal(t.take().picture.length,4,'this run\'s picture is shown');
+  }finally{delete global.Worker}
+});
 test('history texture matches the alpha-less screen so frame copies work in real browsers',async()=>{
   const {gl}=mock();await settle();
   assert.equal(gl.options.alpha,false);
@@ -278,7 +331,7 @@ test('the signal chain runs only when a fault is set or held, and stands down af
   el.noiseAmt.oninput({target:{value:0}});for(let t=4520;t<=6400;t+=40)frame(t);assert.equal(uniform.signal,0);
   el.bend.oninput({target:{value:40}});frame(6440);frame(6480);assert.equal(uniform.signal,1,'BEND pulls the oscillator');
   const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,5);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,6);
   bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().tracking,0);assert.equal(m.current().afc,30);
 });
@@ -296,7 +349,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
   el.bypass.click();frame(t+=40);assert.equal(uniform.wet,0);
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('timebase',60);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,5);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,6);
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,60);
   bank.version=3;for(const k of ['timebase','wow','jitter'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,0);assert.equal(m.current().wow,50);
