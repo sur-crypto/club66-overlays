@@ -21,8 +21,8 @@
   .em-state .row:last-of-type { border-bottom:0; }
   .em-state .v { text-align:right; color:var(--ink); }
   .ok { color:var(--green) !important; } .bad { color:var(--red) !important; } .warn { color:var(--amber) !important; }
-  /* Commands break between words only, and a long one scrolls in its box: copied whole (round-21 review: "club66-en / gine"). */
-  pre { white-space:pre-wrap; word-break:normal; overflow-wrap:normal; overflow-x:auto; background:#111; padding:10px; border:1px solid var(--line); font-size:12px; }
+  /* A command on one line that scrolls in its box, copied whole (round-21 review: "club66-en / gine"). */
+  pre { white-space:pre; overflow-x:auto; background:#111; padding:10px; border:1px solid var(--line); font-size:12px; }   /* one line, scrolls: never split at a hyphen */
   #al div { margin-top:8px; color:var(--amber); font-size:13px; }
 </style>
 {% endblock %}
