@@ -132,7 +132,7 @@
  {
   "name": "Studio tabs: each under 1,600 px at 1280",
   "ok": true,
-  "detail": "/details 1547 · /artwork 1513 · /graphics 1381 · /signup 1508 · /continuity 1439 · /history 800"
+  "detail": "/details 1547 · /artwork 1513 · /graphics 1351 · /signup 1508 · /continuity 1439 · /history 800"
  },
  {
   "name": "Studio tabs: nothing scrolls sideways at 390",
@@ -172,7 +172,7 @@
  {
   "name": "Studio: the Graphics preview follows what is typed",
   "ok": true,
-  "detail": "Audit label | Friday Sessions · No. 1 · 25.12.2026"
+  "detail": "Audit label | Friday Sessions · No. 1 · 26.12.2026"
  },
  {
   "name": "Studio: markup in the preview is text only, and an unknown accent changes nothing",
@@ -197,7 +197,7 @@
  {
   "name": "Show night on a phone, show on: NEXT counts down on its row, and the other lane's next is on the first screen",
   "ok": true,
-  "detail": "{\"countdown\":\"(in 4 days)\",\"visual\":\"Visuals next: Lumen at 7 PM (in 4 days)\",\"visualTop\":454}"
+  "detail": "{\"countdown\":\"(in 5 days)\",\"visual\":\"Visuals next: Lumen at 7 PM (in 5 days)\",\"visualTop\":454}"
  },
  {
   "name": "Show night on a phone, long title: the clock stays on its line and the cue buttons on the first screen",

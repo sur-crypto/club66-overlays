@@ -58,6 +58,7 @@ fix; all clean.
 | Round 11 fourth review (after the third review's fixes) | 81 | 73.5 |
 | Round 12 review | 79 | 72 |
 | Round 13 review (after the round-12 structural items) | 79 | 70 |
+| Round 14 review (after the round-13 fixes) | 74.5 | 71 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -663,3 +664,30 @@ Full audit on 99a6640, published whole: 80 captures; axe 0; targets 0; focus not
 sideways scroll; worst layout shift on portal pages 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 156 pass.
 Follow-up (engine, needs review before any deploy): the engine knows which sources were killed but does not send it to
 the portal, so the portal cannot yet say "killed" for an artist's input.
+
+### Round 14 review (new reviewer): artist 74.5, staff 71
+
+The artist score is the lowest since round 11 and the staff score within the spread; the reviewer weighed type and
+time blocks harder (visual hierarchy 3.5) and found no fault in the artist journey that the earlier reviews had not.
+Three must-fix findings and four regressions, each checked in the code; all confirmed and fixed (e9a10ce):
+
+| Finding | Now |
+|---|---|
+| Signups opened on To review and its search stayed there: "house" found nothing though a confirmed artist plays house | A search looks through every signup of the show; a queue narrows it after; an empty queue says how many match in All |
+| The Archive command printed a date-shaped id under another show date | It says whose id it is, and that the id keeps the date the show was first made for |
+| The Graphics preview's text is 7-9 px | A line under it gives what the card reads at 13 px, following the form |
+| (found while fixing the last) The Graphics form showed the chosen revision, not the newest; "Saving makes revision 3" was counted from it; a saved revision could be approved only after choosing it on Details | The form edits the newest revision; Approve on each unapproved revision in the list; saving makes the new revision the show's choice only where that changes nothing on air |
+| Show night: a wrapped type line or tag sat 8 px in | Aligned with the name |
+| Deadlines led with Pacific, and their local line repeated the row's label | Own time first, Pacific under it; "before 8:00 AM", not "7:59 AM" |
+| The On air element's links made a second row at 1280 | One row on a desktop |
+
+Polish: menus close on Escape or a press outside; cue groups named and every cue's pressed state said; the green room
+says "You're off air"; an invited VJ sees the invited address masked (l•••@example.com), never in full; "New placement"
+under Placements; "1 file to check"; the slot length beside "asked for"; no second Files or Green room link when the
+tabs show them; the recording line. Not changed: show pickers keep their Switch button (changing page on a select's
+change is against WCAG 3.2.2); red on destructive buttons (decided); the portal's styles inline in each page (moving
+them to a cached file is a larger change, listed for later); "on air since" for off-slot (not built); Event Studio's
+phone header height.
+
+Full audit on e9a10ce, published whole: 80 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift on portal pages 0.011; browser checks 45 of 45 and 3 of 3. Portal tests: 157 pass.

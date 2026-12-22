@@ -192,3 +192,11 @@ no sideways scroll or reflow failure; worst layout shift on portal pages 0.010; 
 artist's card is drawn again when on air changes, said once, focus kept, not drawn again for the same answer) and 3 of
 3 after the captures. A full run on df67503 had found this round's own inline-command style at 11.96 px on Archive and
 Emergency; fixed in 99a6640.
+
+After the round-14 review's fixes (search across the show; the Archive id said for what it is; a readable line of what
+the preview card says; Approve on the revision it approves and the form on the newest revision; Show night's wrapped
+lines aligned; deadlines in the artist's own time first; the On air links on one row; and polish): one full run on
+e9a10ce, published whole, live states as before. 80 captures; axe 0; targets under 24 px 0; focus not shown 0; console
+errors 0; no sideways scroll or reflow failure; worst layout shift on portal pages 0.011; browser checks 45 of 45 and
+3 of 3 after the captures. Text under 12 px only inside the Graphics preview, which draws the on-air card at the
+frame's scale; the line under it now gives the same words at 13 px.
