@@ -245,3 +245,6 @@ every path; slot emails to confirmed artists only; amber for problems on Signups
 published whole. 81 captures; axe 0; targets under 24 px 0; focus not shown 0; console errors 0; no sideways scroll or
 reflow failure; worst layout shift on portal pages 0.010; phone LCP median 892 ms with an empty cache; browser checks
 45 of 45 and 3 of 3 after the captures.
+
+After the round-18 review's remaining notes (Programme slots as one list, two-line names on the phone timeline, the
+artist's time block in reading order): one full run on ded4706, published whole, for the round-19 review.
