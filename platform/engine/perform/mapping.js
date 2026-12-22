@@ -1,5 +1,5 @@
 // Opt-in input only. Learn maps absolute CC to sliders and note-on to buttons.
-const actions=[...macroKeys,'strobe','paint','colour','lfoA','lfoB','motionRec','take','freeze','repeat','reverse','delay','echo','forward','loss','channel','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
+const actions=[...macroKeys,'strobe','paint','colour','lfoA','lfoB','motionRec','take','slit','freeze','repeat','reverse','delay','echo','forward','loss','channel','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
 const bindings=new Map();
 let access=null,learning=null,follow=false,clockTimer=0,clockAlive=false;
 const midiTempo=midiClock();

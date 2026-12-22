@@ -68,6 +68,10 @@ Two LFOs and a motion recorder (mod.js) move the instrument's own knobs on the b
 - LFO A and LFO B: a target (BEND, CHROMA, DRIVE, AMOUNT, FREQ, FEEDBACK, TIMEBASE, MIX, HUE, SNOW, GHOST, ZOOM, ROTATION, HUE STEP, KEY CLIP, LOOP ZOOM, COLOUR MIX, FRAMING, TILT, FOCUS), a shape (SINE, TRIANGLE, RAMP UP, RAMP DOWN, SQUARE, RANDOM, which holds a new value each cycle) and a rate from 4 bars to 1/16. Each swings its knob either side of where it was left; DEPTH (PRO) 100 spans the knob's whole range.
 - REC MOTION (after PLAY) records every knob and the XY pad for 1, 2 or 4 bars from the beat it is pressed on, 24 steps a beat, then loops it on the beat. Press again while recording to stop early (the loop is rounded up to whole beats), or while it plays to clear it. Moving a recorded knob hands it back; holding the pad overrides its recorded BEND and CHROMA. Choosing another look ends a take. M toggles it; LFO A, LFO B and REC MOTION can be mapped to MIDI notes.
 
+## Slit scan
+
+SLIT SCAN reads the sampler's frame store (30 frames a second, up to 1.6 s) with its address offset band by band, so each band of the picture comes from its own moment. DOWN has the top of the picture now and the bottom DEPTH ago; UP the reverse; ACROSS runs left to right; WAVE rolls the delay down the picture once a bar. DEPTH is 1/4 beat to 3 beats, limited to what the store holds. The delay steps a stored frame at a time, as a frame buffer's would. It acts ahead of the signal, on the set's source, and needs no memory beyond the sampler's. T toggles it; SLIT SCAN can be mapped to a MIDI note. Refused on the clean picture; kept across looks; not stored with scenes.
+
 ## Source B
 
 A second picture through a vision mixer at the start of the signal, ahead of the colorizer, the encoder and every fault, so B is taped, ghosted and rolled with A as one signal. B is the CLUB66 card, the DUSK scene, any of the clips, or a file opened with OPEN B (kept on this device). It runs through its own frame synchroniser, so the two are locked.

@@ -185,6 +185,13 @@ $('strobe').onclick=()=>{
   note(strobe.on?'Strobe on the beat: '+$('strobeMode').selectedOptions?.[0]?.textContent+' '+$('strobeRate').selectedOptions?.[0]?.textContent+'.':'Strobe off.');
 };
 $('strobeMode').onchange=()=>{strobe.mode=$('strobeMode').value;dirty=true};
+$('slit').onclick=()=>{
+  if(!slit.on&&needsLook('SLIT SCAN reads the set\'s frame store'))return;
+  slit.on=!slit.on;pressed('slit',slit.on);dirty=true;
+  note(slit.on?'Slit scan: each band of the picture from its own moment, up to '+$('slitDepth').selectedOptions?.[0]?.textContent+' ago.':'Slit scan off.');
+};
+$('slitMode').onchange=()=>{slit.mode=$('slitMode').value;dirty=true};
+$('slitDepth').onchange=()=>{slit.beats=+$('slitDepth').value||1;dirty=true};
 $('strobeRate').onchange=()=>{strobe.hits=+$('strobeRate').value;dirty=true};
 $('strobeDuty').onchange=()=>{strobe.duty=+$('strobeDuty').value;dirty=true};
 // PAINT and COLOUR act on the set: they need a look, and stay on across looks.
@@ -331,6 +338,7 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='p')$('paint').click();
   if(e.key.toLowerCase()==='c')$('colour').click();
   if(e.key.toLowerCase()==='m')$('motionRec').click();
+  if(e.key.toLowerCase()==='t')$('slit').click();
   if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
 });
 function initGL(){

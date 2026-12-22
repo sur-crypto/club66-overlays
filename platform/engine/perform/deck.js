@@ -35,8 +35,8 @@ $('seek').oninput=()=>{
 };
 $('seek').onchange=()=>{if(cache.mode==='scratch')normal()};
 $('seek').onpointercancel=()=>{if(cache.mode==='scratch')normal()};
-// The sampler first, then HOLD on whatever it shows.
-function sourceFX(){sampleFX();holdFX()}
+// The sampler first, then SLIT SCAN, then HOLD on whatever they show.
+function sourceFX(){sampleFX();slitFX();holdFX()}
 function sampleFX(){
   if(model.bypass||!model.current().wet)return;
   cache.push(clock,old=>{
@@ -53,6 +53,35 @@ function sampleFX(){
   }
   ctx.drawImage(sample,0,0,base.width,base.height);
   if(cache.mode==='echo')ctx.restore();
+}
+// SLIT SCAN: the frame store read with its address offset band by band, so each band of lines (or of columns) is
+// from its own moment: DOWN has the top now and the bottom DEPTH ago, UP the reverse, ACROSS runs left to right, and
+// WAVE rolls the delay down the picture once a bar. Frames are stored 30 a second, so the delay steps a frame at a time.
+const slit={on:false,mode:'down',beats:1};
+function slitDelay(mode,u,beat){
+  if(mode==='up')return 1-u;
+  if(mode==='wave')return .5-.5*Math.cos(2*Math.PI*(u-beat/4));
+  return u;
+}
+function slitFX(){
+  if(!slit.on||model.bypass||!model.current().wet||cache.length<2)return;
+  const depth=Math.min(cache.span,60*slit.beats/bpmNow());
+  if(!(depth>0))return;
+  const w=base.width,h=base.height,across=slit.mode==='across',size=across?w:h,beat=beatPosition();
+  const bands=Math.min(120,Math.max(8,Math.round(size/6)));
+  // Neighbouring bands from the same stored frame are copied as one.
+  let from=0,frame=null;
+  const copy=to=>{
+    if(!frame)return;
+    const a=Math.round(from*size/bands),b=Math.round(to*size/bands),fw=frame.width,fh=frame.height;
+    if(across)ctx.drawImage(frame,a*fw/w,0,(b-a)*fw/w,fh,a,0,b-a,h);
+    else ctx.drawImage(frame,0,a*fh/h,fw,(b-a)*fh/h,0,a,w,b-a);
+  };
+  for(let i=0;i<bands;i++){
+    const age=slitDelay(slit.mode,(i+.5)/bands,beat)*depth,next=age<1/30?null:cache.at(age);
+    if(next!==frame){copy(i);from=i;frame=next}
+  }
+  copy(bands);
 }
 // STROBE HOLD: a frame store grabs the picture at the start of each hit and shows it for the hit's share.
 let held=null,heldHit=null;

@@ -13,7 +13,7 @@ function mock(navigator,extra={}){
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
     activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:(x,y,w=512,h=288)=>({data:new Uint8Array(w*h*4)}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
     uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,
-    drawArrays(){gl.count=(gl.count||0)+1},count:0
+    drawArrays(){gl.count=(gl.count||0)+1},count:0,draws:[],drawImage(...a){if(gl.draws.length<5000)gl.draws.push(a)}
   },{get:(o,k)=>k in o?o[k]:()=>{}});
   function element(tag='div'){
     return {
@@ -338,6 +338,31 @@ test('source B in the app: refused on the clean picture; runs the signal chain; 
   el.fader.oninput({target:{value:30}});assert.equal(read('bus.fader'),30);assert.equal(el.faderOut.textContent,'30');
   el.bSource.value='none';el.bSource.onchange();assert.equal(read('bus.on'),false);
   frame(t+=33);frame(t+=1700);frame(t+=33);assert.equal(uniform.signal,0,'chain stands down without B');
+});
+test('sampler: at() reads the frame stored a given time before the newest',()=>{
+  const {sampler}=require('./sampler.js');const s=sampler(48);
+  for(let i=0;i<40;i++)s.push(i/30,()=>i);
+  assert.equal(s.at(0),39);assert.equal(s.at(1/30),38);assert.equal(s.at(.5),24);assert.equal(s.at(9),0,'the oldest there is');
+  assert(Math.abs(s.span-39/30)<1e-9);
+});
+test('SLIT SCAN: refused on the clean picture; bands of the picture drawn from the frame store at their own delay; kept across looks',async()=>{
+  const {el,frame,gl,read}=mock();await settle();
+  el.slit.click();assert.equal(read('slit.on'),false,'refused on the clean picture');
+  el.vhs.click();el.play.click();let t=0;for(;t<1500;t+=33)frame(t);
+  el.slit.click();assert.equal(el.slit['aria-pressed'],'true');
+  gl.draws.length=0;frame(t+=33);
+  const bands=gl.draws.filter(a=>a.length===9&&a[7]===read('base.width'));
+  assert(bands.length>=5,'bands drawn: '+bands.length);
+  assert(bands.every((a,i)=>i===0||a[0]!==bands[i-1][0]),'one copy for each run of a stored frame');
+  assert(bands.every((a,i)=>i===0||a[6]>bands[i-1][6]),'top to bottom');
+  const one=new Set(bands.map(a=>a[0])).size;
+  el.slitDepth.value='3';el.slitDepth.onchange();gl.draws.length=0;frame(t+=33);
+  const three=new Set(gl.draws.filter(a=>a.length===9).map(a=>a[0])).size;
+  assert(one>=6&&three>=2*one,'moments at 1 beat and 3 beats (15 stored a second here): '+one+' '+three);
+  el.slitMode.value='across';el.slitMode.onchange();gl.draws.length=0;frame(t+=33);
+  assert(gl.draws.some(a=>a.length===9&&a[8]===read('base.height')),'columns');
+  el.spiral.click();assert.equal(read('slit.on'),true,'kept across looks');
+  el.bypass.click();gl.draws.length=0;frame(t+=33);assert.equal(gl.draws.filter(a=>a.length===9).length,0,'bypass: none');
 });
 test('LFOs: shapes, bipolar swing about the knob, clamped to its range, locked to the beat',()=>{
   const {lfoValue,applyLFO}=require('./mod.js');

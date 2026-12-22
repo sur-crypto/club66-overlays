@@ -33,7 +33,14 @@ function sampler(capacity=48){
     for(let i=frames.length-1;i>=0;i--)if(frames[i].t<=last-offset+1e-6)return frames[i].value;
     return frames[0].value;
   }
-  return {push,select,read,reset,get mode(){return mode},get length(){return frames.length},
+  // The frame stored age seconds before the newest, or the oldest there is.
+  function at(age){
+    if(!frames.length)return null;
+    for(let i=frames.length-1;i>=0;i--)if(frames[i].t<=last-age+1e-6)return frames[i].value;
+    return frames[0].value;
+  }
+  return {push,select,read,reset,at,get mode(){return mode},get length(){return frames.length},
+    get span(){return frames.length?last-frames[0].t:0},
     scrub(x){scrub=Math.min(1,Math.max(0,x))}};
 }
 if(typeof module==='object')module.exports={sampler};
