@@ -548,6 +548,8 @@ with an 80-character title, inside the 844 px screen).
 
 1. **Edits to a published event, its flyer included, are held until published** (D-020, D-021) and the database
    change `027_event_pending.sql`, with its rollback, runs with the deployment.
+2. **A soundcheck passed by hand records who passed it** (round-16 review): the database change
+   `028_soundcheck_by.sql` (one nullable column), with its rollback, runs with the deployment.
 
 ### Round 11 third review (new reviewer): artist 75.5, staff 64
 

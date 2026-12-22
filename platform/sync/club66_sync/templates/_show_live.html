@@ -6,7 +6,7 @@
 <div class="sn-now" aria-label="Clock and next changes" data-k="now">
   <span><span class="big" id="sn-clock">{{ now | pt_time }}</span> <span class="small">Pacific</span></span>
   {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}{% set nx = rows | selectattr('slot.lane', 'equalto', lane) | selectattr('next') | first %}
-  <span class="nx" data-lane="{{ lane }}" data-next="{{ nx.slot.starts_at | iso if nx else '' }}"><a href="#lane-{{ lane }}">{{ title }}</a> next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% if nx.ls and nx.ls.on_air %} · on air now, ahead of it{% endif %}{% else %}nothing{% endif %}</span>{% endfor %}
+  <span class="nx" data-lane="{{ lane }}" data-next="{{ nx.slot.starts_at | iso if nx else '' }}"><a href="#lane-{{ lane }}">{{ title }}</a> next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% if nx.ls and nx.ls.on_air %}<span class="nx-air"> · on air now, ahead of it</span>{% endif %}{% else %}nothing{% endif %}</span>{% endfor %}
 </div>
 <form class="sn-auto" method="post" action="/staff/show/auto-cues" data-k="auto">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="on" value="{{ '0' if ev.auto_cues else '1' }}">

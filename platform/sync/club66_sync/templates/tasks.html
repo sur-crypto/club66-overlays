@@ -95,7 +95,7 @@
       {# One press to own a task nobody owns (round-16 review: Today's "take one" led here, where owning it needed Edit). #}
       {% if not t.owner_email and viewer %}<form method="post" action="/staff/tasks/{{ t.id }}" class="take"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="back" value="{{ request_path }}"><input type="hidden" name="owner" value="{{ viewer.email }}">
-        <button class="linkbtn" type="submit" aria-label="Take {{ t.title }}">Take it</button></form>{% endif %}</div>
+        <button class="linkbtn" type="submit" aria-label="Take it: {{ t.title }}">Take it</button></form>{% endif %}</div>
       <details class="edit"><summary>{{ t.next_action or 'Add the next action' }}</summary>
         <form method="post" action="/staff/tasks/{{ t.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request_path }}">

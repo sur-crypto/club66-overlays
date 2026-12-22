@@ -89,6 +89,7 @@
     .sn.showing h1 { margin:0; }
     /* Tags on the time's line, the actual times under it, every line from the same edge (round-14 review: a tag that
        wrapped sat 8 px in). */
+    .sn.showing .nx-air { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }   /* its row just below says On air; read aloud */
     .sn.showing .rundown .sn-when { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; }
     .sn.showing .rundown .tag { display:inline; margin:0; order:1; } .sn.showing .rundown .act { order:2; flex-basis:100%; }
     .sn.showing li.air .facts { display:block; }           /* its state line is hidden: keep the facts on their own line */
