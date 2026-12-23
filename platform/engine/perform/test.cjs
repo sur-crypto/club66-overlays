@@ -710,7 +710,7 @@ test('pass 3: the grid count goes forward at a loop point; REMOVE takes up the s
 });
 test('INTERLACED camera: two fields 1/(2 FPS) apart, each pass of the beam drawing the picture the set showed then; stored with scenes; older banks progressive',async()=>{
   const frag=html.split('<script>')[1];
-  assert(/float slotOf\(float m\)\{return dot\(step\(upAt,vec3\(m\)\),vec3\(1\.\)\);\}/.test(frag)&&/e\+=x\.x\*one\(s\);flash\+=x\.y;/.test(frag),'each pass draws the picture the set showed in its field');
+  assert(/float slotOf\(float m\)\{return dot\(step\(upAt,vec3\(m\)\),vec3\(1\.\)\);\}/.test(frag)&&/e\+=share\*x\.x\*one\(s\);flash\+=x\.y;/.test(frag)&&/share=min\(P,1\.\)/.test(frag),'each pass draws the picture the set showed in its field (a sweep under a field, its share of it)');
   for(let i=0;i<4;i++)assert(new RegExp('if\\(e\\.'+'xyzw'[i]+'>1e-4\\)seen\\+=e\\.'+'xyzw'[i]+'\\*pow\\(texture2D\\(shown'+i+',at\\)').test(frag),'and the camera adds what it caught of picture '+i);
   assert(/late\*rate\*fieldGap/.test(frag)&&/late=interlace>\.5\?mod\(s\.y,2\.\):0\./.test(frag)&&/e=exposed\(s\.y,f,t,late,f0\)/.test(frag)&&/e1=exposed\(s\.y,f,t,1\.-late,f1\)/.test(frag),'odd rows open a field later; each site also records the other field');
   assert(/min\(readout,fieldGap\)/.test(frag),'a field is read out within a field\'s time');
@@ -809,7 +809,7 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   el.edit.click();el.shutter.oninput({target:{value:100}});assert.equal(el.shutterOut.textContent,'1/2000');
   el.tilt.oninput({target:{value:-35}});assert.equal(el.tiltOut.textContent,'-3.5°');
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('camera',1);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,10);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,11);
   bank.version=5;for(const k of ['camera','shutter','fps','readout','framing','tilt','focus','handheld'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().camera,0);assert.equal(m.current().fps,30);
 });
@@ -880,7 +880,7 @@ test('the signal chain runs only when a fault is set or held, and stands down af
   el.noiseAmt.oninput({target:{value:0}});for(let t=4520;t<=6400;t+=40)frame(t);assert.equal(uniform.signal,0);
   el.bend.oninput({target:{value:40}});frame(6440);frame(6480);assert.equal(uniform.signal,1,'BEND pulls the oscillator');
   const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,10);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,11);
   bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().tracking,0);assert.equal(m.current().afc,30);
 });
@@ -898,7 +898,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
   el.bypass.click();frame(t+=40);assert.equal(uniform.wet,0);
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('timebase',60);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,10);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,11);
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,60);
   bank.version=3;for(const k of ['timebase','wow','jitter'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,0);assert.equal(m.current().wow,50);
@@ -907,7 +907,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
 test('version 10 banks: COLOUR\'s bands under their own key; BENT TV\'s BANDS back; SCAN\'s phosphor',()=>{
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('bands',70);m.adjust('colourBands',6);m.adjust('scanPhosphor',3);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,10);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,11);
   m.restore(JSON.stringify(bank));m.recall('A');
   assert.deepEqual([m.current().bands,m.current().colourBands,m.current().scanPhosphor],[70,6,3]);
   // A version 9 scene: one bands, COLOUR's.
@@ -1493,5 +1493,71 @@ test('pass 10: RECALL and a loaded preset let go of a motion loop; a latching pa
   // STROBE at 100%: the gate's field of recovery, in the camera's shader too.
   const cam=require('fs').readFileSync(__dirname+'/camera.frag','utf8');
   assert(/on=min\(duty,1\.-min\(\.5,beatRate\*hits\/rate\)\)/.test(cam),'full duty: a field of picture each hit');
-  assert(/for\(int k=0;k<8;k\+\+\)\{float age=first\+float\(k\)\/rate;if\(k>0&&age>span\)break;e\+=beam\(beat-age\*beatRate\);n\+=1\.;\}/.test(cam),'camera off: every pass in the frame, both fields');
+  assert(/for\(int k=0;k<40;k\+\+\)\{float age=first\+float\(k\)\*sweepPeriod\/rate;if\(k>0&&\(age>span\|\|float\(k\)>=8\.\/sweepPeriod\)\)break;e\+=beam\(beat-age\*beatRate\);n\+=1\.;\}/.test(cam),'camera off: every pass in the frame, both fields');
+});
+test('pass 11, signal: V BEND bends the vertical deflection; V HOLD rolls both ways; TAPE NOISE; the beam\'s sweep for the camera',()=>{
+  const {signalChain}=require('./signal.js');
+  // V HOLD: slow without sync the picture rolls up; below the lock range it rolls down with sync present; -10 holds.
+  const roll=(p,g)=>{const {run,brightRow}=tv();run(3,p,g);let last=brightRow(),d=0;for(let i=0;i<6;i++){run(1,p,g);const r=brightRow();d+=((r-last+360)%240)-120;last=r}return d/6};
+  assert(roll({vhold:40},{roll:true})<-2,'slow, without sync: up '+roll({vhold:40},{roll:true}));
+  assert(roll({vhold:-30})>2,'fast: down, sync present '+roll({vhold:-30}));
+  {const {run,brightRow}=tv();run(3,{vhold:-10});const r0=brightRow();run(4,{vhold:-10});assert.equal(brightRow(),r0,'V HOLD -10 holds')}
+  // V HOLD -100: three retraces a field, the pictures piled in a band across the middle, dark above and below.
+  {const grey=picture(()=>[128,128,128]),{run,px}=tv(grey);const r=run(6,{vhold:-100});assert.equal(r.retraces,3);
+   const row=y=>{let s=0;for(let x=100;x<600;x+=5)s+=px(x,y)[1];return s};let top=0,mid=0;for(let y=0;y<40;y++)top+=row(y);for(let y=100;y<140;y++)mid+=row(y);
+   assert(top===0&&mid>0,'a band in the middle: '+top+' above, '+mid+' in it')}
+  // V BEND: off is the chain as it was; up to 70 the lines spread and bunch with no gaps; at 100 they fold and gaps open.
+  const gaps=b=>{const grey=picture(()=>[128,128,128]),{run,px}=tv(grey);run(6,{vbend:b});const row=y=>{let s=0;for(let x=100;x<600;x+=5)s+=px(x,y)[1];return s};
+    let n=0;const mid=row(120)||1;for(let y=20;y<220;y++)if(row(y)<.25*mid+1)n++;return n};
+  assert.equal(gaps(70),0,'70: no gaps');assert(gaps(100)>10,'100: gaps where lines fold away: '+gaps(100));
+  {const a=signalChain(),b=signalChain();let x,y;for(let f=0;f<5;f++){x=a.process(barsLine,{...quiet},f/30,steady).slice();y=b.process(barsLine,{...quiet,vbend:0,tapeNoise:0},f/30,steady)}
+   assert.deepEqual(Array.from(x),Array.from(y),'V BEND and TAPE NOISE at 0: the chain as it was')}
+  // The sweep the camera and STROBE are timed by: locked, a locked set's; without sync, its own period; at V HOLD -100, a third.
+  const sweep=p=>{const c=signalChain();for(let f=0;f<8;f++)c.process(barsLine,{...quiet,...p},f/30,steady);return [...c.sweep]};
+  {const s=sweep({});assert.equal(s[0],1);assert.equal(s[1],0);assert.equal(s[2],0)}
+  assert(Math.abs(sweep({weakSync:100})[0]-281/262)<.01,'free running at V HOLD 30: 281 lines');
+  assert(Math.abs(sweep({vhold:-100})[0]-89/262)<.01,'V HOLD -100: 89 lines');
+  {const s=sweep({vbend:100});assert.equal(s[2],1);assert(Math.max(...s.slice(3).map(Math.abs))>20,'V BEND 100 delays rows by tens of lines')}
+  // TAPE NOISE: grain and streaks grow to 70, then four times by 100 (with clicks); each value stays a number.
+  const sd=n=>{const grey=picture(()=>[128,128,128]),{run,px}=tv(grey);run(4,{tapeNoise:n});let s=0,s2=0,k=0;
+    for(let y=40;y<200;y++)for(let x=60;x<600;x+=3){const l=px(x,y)[1];s+=l;s2+=l*l;k++}return Math.sqrt(s2/k-(s/k)**2)};
+  const n0=sd(0),n70=sd(70),n100=sd(100);assert(n70>2*n0&&n100>3*n70,'tape noise: '+[n0,n70,n100].map(v=>v.toFixed(1)));
+  const ch=signalChain();let out;
+  const all={timebase:100,wow:100,jitter:100,crease:100,tracking:100,interference:100,weakSync:100,ghost:100,snow:100,hum:100,bend:100,vbend:100,tapeNoise:100,
+    hhold:100,vhold:-100,framesync:100,afc:30,swing:0,colourMix:0};
+  for(let f=0;f<30;f++)out=ch.process(barsLine,all,f/30,{...steady,track:f%7===0});
+  for(const [k,v] of Object.entries(ch.report))if(typeof v==='number')assert(Number.isFinite(v),'all at their extremes: '+k+' '+v);
+  for(const v of ch.sweep)assert(Number.isFinite(v),'the sweep stays a number');
+  let lit=0;for(let y=0;y<240;y++){let s=0;for(let x=0;x<736;x++)s+=out[4*(y*736+x)+1];if(s>0)lit++}
+  assert(lit>20,'all at their extremes: still a picture, '+lit+' lines lit');
+});
+test('pass 11: V HOLD learns as a CC across -100 to 100; new controls load as 0 from older banks; the face is kept across looks and drawn',async()=>{
+  const port={};
+  const {el,frame,state,uniform,gl,read}=mock({requestMIDIAccess:async()=>({inputs:new Map([['device',port]])})});await settle();
+  el.tunnel.click();el.play.click();let t=0;for(;t<200;t+=33)frame(t);       // TUNNEL brings no faults
+  await el.midi.onclick();const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
+  el.binding.value='vhold';el.learn.click();send(1000,176,20,64);send(1100,176,20,0);frame(t+=33);assert.equal(state().vhold,-100,'CC 0 is -100');
+  send(1200,176,20,127);frame(t+=33);assert.equal(state().vhold,100,'CC 127 is 100');
+  el.binding.value='halation';el.learn.click();send(1300,176,21,64);send(1400,176,21,127);frame(t+=33);assert.equal(state().halation,100,'HALATION learns as a CC');
+  // V HOLD below the lock range runs the chain by itself, as a fault does.
+  for(const k of ['vhold','halation']){el[k].value=String(k==='vhold'?30:0);el[k].oninput({target:el[k]})}
+  for(let i=0;i<70;i++)frame(t+=33);assert.equal(uniform.signal,0,'V HOLD 30 with no fault set: the clean source');
+  el.vhold.value='-40';el.vhold.oninput({target:el.vhold});for(let i=0;i<4;i++)frame(t+=33);assert.equal(uniform.signal,1,'V HOLD -40 runs the chain');
+  el.vhold.value='30';el.vhold.oninput({target:el.vhold});
+  // HALATION and CONVERGE: one more pass (the face's light blurred), the glass told; kept across looks; off is none.
+  for(let i=0;i<3;i++)frame(t+=33);let n=gl.count;frame(t+=33);const plain=gl.count-n;
+  assert.equal(uniform.face,0);
+  el.halation.value='70';el.halation.oninput({target:el.halation});el.converge.value='50';el.converge.oninput({target:el.converge});
+  n=gl.count;frame(t+=33);assert.equal(gl.count-n,plain+2,'the halo: the face\'s light averaged, then spread');
+  assert.equal(uniform.face,1);assert(Math.abs(uniform.halation[0]-.07)<1e-9&&Math.abs(uniform.halation[2]-.07)<1e-9,'halation '+uniform.halation);
+  assert(Math.abs(uniform.converge[0]-.0015)<1e-9,'converge '+uniform.converge);
+  el.tape.click();frame(t+=33);assert.equal(state().halation,70,'kept across looks');assert.equal(state().converge,50);
+  el.camera.click();for(let i=0;i<3;i++)frame(t+=33);assert.equal(uniform.face,0,'filmed, the camera sees the face, not the glass');
+  el.camera.click();
+  // Banks are version 11; a version 10 bank loads V BEND, TAPE NOISE, HALATION and CONVERGE at 0, and V HOLD as it was.
+  el.vhold.value='-60';el.vhold.oninput({target:el.vhold});el.vbend.value='40';el.vbend.oninput({target:el.vbend});el.storeA.click();
+  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,11);
+  assert.equal(bank.slots.A.vhold,-60);assert.equal(bank.slots.A.vbend,40);
+  bank.version=10;for(const k of ['vbend','tapeNoise','halation','converge'])delete bank.slots.A[k];m.restore(JSON.stringify(bank));m.recall('A');
+  for(const k of ['vbend','tapeNoise','halation','converge'])assert.equal(m.current()[k],0,k);assert.equal(m.current().vhold,-60);
 });

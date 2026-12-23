@@ -14,8 +14,9 @@ function signalChain(){
   const LINE=910, LINES=262, FIELD=signalField;        // +2 samples: half a subcarrier cycle, so dots crawl
   const SYNC=67, BURST0=76, BURSTN=36, ACTIVE0=138, ACTIVE=752, FIRST=21, ROWS=240;
   const VIEW0=146, W=736, VOFF=16, PAD=256, TIP=-.4, EDGE=1;
+  const LOCKED=5;                                       // locked, the vertical retrace comes this many lines into the field
   const SIN=[0,1,0,-1], COS=[1,0,-1,0], BENDGAIN=1.5;
-  const {floor,exp,sin,cos,atan2,hypot,min,max,round,PI}=Math;
+  const {floor,exp,sin,cos,atan2,hypot,min,max,round,sqrt,PI}=Math;
   // Each fault's top 30: the same up to 70, then on to its physical extreme at 100, past where the set can follow
   // (over is 0 up to 70 and 1 at 100). deep(x,k) takes x to (1+k) times itself at 100.
   const over=x=>max(0,(x-.7)/.3)**2,deep=(x,k)=>x*(1+k*over(x));
@@ -25,6 +26,21 @@ function signalChain(){
   let stored=false, gn=0;
   const yl=new Float32Array(W+16), ul=new Float32Array(W+16), vl=new Float32Array(W+16);
   const screen=new Uint8ClampedArray(W*ROWS*4);
+  // Where the vertical deflection is bent (V BEND) or the vertical oscillator runs faster than the fields (V HOLD below
+  // the set's range), the lines are gathered in light: each lands where the deflection puts it, shared between the two
+  // rows it falls between. Where lines bunch the picture is brighter, where they spread it is dimmer and the gaps show,
+  // where sweeps overlap they add, and a row no line reached is dark.
+  const lightOf=new Float32Array(256),toLevel=new Uint8ClampedArray(4097);
+  for(let i=0;i<256;i++)lightOf[i]=(i/255)**2.2;
+  for(let i=0;i<=4096;i++)toLevel[i]=round(255*(i/4096)**(2/2.2));   // indexed by the square root of the light, so shadows keep their steps
+  const gathered=new Float32Array(W*ROWS*3),lineLight=new Float32Array(W*3);
+  let vFast=0,vSlow=0,centre=0;
+  // When the beam crosses each row, for the camera filming the set and for STROBE on its beam: the sweep's period in
+  // fields, its shift from a locked set's timing (fields), whether V BEND moves rows, then each row's delay (lines).
+  const sweep=new Float32Array(3+ROWS),crossW=new Float32Array(ROWS),crossD=new Float32Array(ROWS);
+  sweep[0]=1;
+  let fieldStart=0,sweepStart=0,lastSweep=LINES,meanSweep=LINES,syncedSweep=true,prevY=NaN;
+  const reached=new Uint8Array(ROWS);                  // rows the beam passed in this field
   const gauss=new Float32Array(65536);
   let seed=7;
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)|0)>>>0)/4294967296;
@@ -114,6 +130,14 @@ function signalChain(){
     return mixed;
   }
   // Source picture to luminance and colour difference, through the tape's narrower bandwidth when there is a tape.
+  // TAPE NOISE: the tape's own noise, played back. Luminance is recorded as FM, and its demodulator's noise rises with
+  // frequency (white noise differenced), then goes through the luminance path: fine grain along the lines. Colour is
+  // recorded under it as AM at under 1 MHz, so its noise comes back band-limited: colour streaks along the lines.
+  // At 70, a worn tape: luminance noise 2% of white (standard deviation), and colour streaks stronger still. Past 70
+  // four times as much by 100, and
+  // the head's carrier drops out more and more often: where it does, the FM demodulator clicks, a white or black
+  // spark with a tail as the luminance path rings it down.
+  let tapeSeed=91;
   function raster(source,tape,p,b){
     const rgba=colourise(mixer(source,b,p),p);
     const ay=tape?.62:1, ac=tape?.13:.55;
@@ -124,6 +148,20 @@ function signalChain(){
         const l=.299*R+.587*G+.114*B;
         yy+=ay*(l-yy);uu+=ac*(.492*(B-l)-uu);vv+=ac*(.877*(R-l)-vv);
         Y[o+x]=x?yy:(yy=l);U[o+x]=uu;V[o+x]=vv;
+      }
+    }
+    const tn=(p.tapeNoise||0)/100;
+    if(tn>0){
+      const sy=.045*deep(tn,3),sc=.28*deep(tn,3),spark=over(tn);
+      for(let r=0;r<ROWS;r++){
+        let k=(tapeSeed=(Math.imul(tapeSeed,1664525)+1013904223)|0)>>>16,o=r*ACTIVE,prev=gauss[k],ny=0,u1=0,u2=0,v1=0,v2=0,click=0;
+        for(let x=0;x<ACTIVE;x++){
+          const w=gauss[(k+=7)&65535];ny+=ay*((w-prev)*sy-ny);prev=w;
+          u1+=ac*(gauss[(k+=11)&65535]*sc-u1);u2+=.08*(u1-u2);v1+=ac*(gauss[(k+=13)&65535]*sc-v1);v2+=.08*(v1-v2);
+          if(spark>0&&gauss[(k+=5)&65535]>3.4-.6*spark)click=(gauss[(k+=3)&65535]>0?.9:-.7)*min(1,10*spark);
+          click*=.8;
+          Y[o+x]+=ny+click;U[o+x]+=u2;V[o+x]+=v2;
+        }
       }
     }
   }
@@ -331,9 +369,21 @@ function signalChain(){
     const afc=p.afc/100,kp=.012+.35*afc,ki=kp*kp*.3;
     // Past 70, H HOLD and V HOLD turn the oscillators beyond the range the flywheel and the vertical lock can pull in:
     // by 100 the lines run 120 samples off (the picture breaks into slanted bars) and the field 150 lines long (it
-    // rolls with sync present). BEND past 70 couples in up to four times as much by 100.
-    const hFree=LINE+2+.35*p.hhold+120*over(p.hhold/100),vFree=LINES+6+.4*p.vhold+150*over(p.vhold/100);
+    // rolls with sync present). BEND past 70 couples in up to four times as much by 100. V HOLD below 0 turns the
+    // vertical oscillator the other way: below about -15 it runs faster than the fields, so it retraces before sync
+    // comes and the picture rolls the other way; past -70 it runs up to three times as fast by -100, retracing three
+    // times a field, so three pictures roll over one another. A shortened sweep is a shorter ramp (the ramp charges at
+    // the same rate), and the yoke's coupling capacitor centres it, so the pictures pile into a band across the middle
+    // with the screen dark above and below. (A lengthened sweep keeps running off the bottom, as before.)
+    const vhold=p.vhold,hFree=LINE+2+.35*p.hhold+120*over(p.hhold/100),
+      vFree=LINES+6+.4*vhold+150*over(vhold/100)-140*over(-vhold/100);
     const bend=deep((p.bend||0)/100,3)*BENDGAIN,swing=p.swing?32:0;
+    // V BEND couples into the vertical deflection the mains (a wave a field long and the rectifier's ripple at twice it,
+    // drifting as mains and field rates beat) and the picture's own level, through the deflection's low-pass and its coupling capacitor (bright lines push
+    // the ones after them down): the raster stretches and squashes. Up to 70 the lines spread and bunch; past it, by
+    // 100, four times as much, so they fold back over one another.
+    const vbend=deep((p.vbend||0)/100,3),gather=vbend>0||vFree<LINES;
+    if(gather){gathered.fill(0);crossW.fill(0);crossD.fill(0);reached.fill(0);prevY=NaN}else centre=0;
     const pull=row=>{
       const y=row/ROWS,wave=sin(16.7*y+1.25*t),ripple=sin(104*y-2.3*t+2*wave);
       return bend*(45*wave+16*ripple+swing*sin(178*y+4*wave+3*t));
@@ -370,21 +420,63 @@ function signalChain(){
       killer+=.004*((amp>.1&&Math.abs(slip)<.6?100:0)-killer);
       if(killer>60)colour=true;else if(killer<25)colour=false;
       const row=vCount-VOFF;
-      if(row>=0&&row<ROWS)scanline(b,frac,row);
+      if(gather){
+        const at=row+centre,reach=1+100*vbend;
+        if(at>-reach&&at<ROWS+reach){
+          const level=scanline(b,frac,row,true),yv=at/ROWS;
+          const y=at+(vbend?vbend*(10*sin(6.2832*yv+.6*t)+5*sin(12.566*yv+1.2*t)+8*(vFast-vSlow)):0);
+          // The rows the beam passed between this line and the last (a gap between spread lines is dark; a row it did
+          // not reach this field keeps its light, as on the direct path).
+          {const a=prevY===prevY&&Math.abs(y-prevY)<6?min(y,prevY):y,z=prevY===prevY&&Math.abs(y-prevY)<6?max(y,prevY):y;
+           for(let r=max(0,floor(a)),e=min(ROWS-1,floor(z)+1);r<=e;r++)reached[r]=1}
+          prevY=y;
+          if(y>-1&&y<ROWS){
+            splat(y);
+            const r0=floor(y),f=y-r0;
+            if(r0>=0){crossW[r0]+=1-f;crossD[r0]+=(1-f)*(at-y)}
+            if(r0+1<ROWS){crossW[r0+1]+=f;crossD[r0+1]+=f*(at-y)}
+          }
+          const lv=min(1.2,max(0,level));vFast+=.15*(lv-vFast);vSlow+=.004*(lv-vSlow);
+        }else prevY=NaN;
+      }else if(row>=0&&row<ROWS)scanline(b,frac,row);
       // Horizontal flywheel: a phase and frequency loop that holds its last frequency, then leaks back to free run.
       if(err===err){freq=max(-40,min(40,freq+ki*err));hPos+=hFree+freq+kp*err}
       else{freq*=.985;hPos+=hFree+freq}
       // Vertical: the integrated sync triggers retrace only inside the oscillator's lock window.
       vI+=.35*(lineTip/LINE-vI);
-      if((vI>.42&&vCount>=vFree-60)||vCount>=vFree){vCount=0;retraces++}else vCount++;
+      if((vI>.42&&vCount>=vFree-60)||vCount>=vFree){
+        // The sweep was vCount + 1 lines long.
+        centre+=.3*(max(0,(LINES-1-vCount)/2)-centre);
+        lastSweep=vCount+1;meanSweep+=.3*(lastSweep-meanSweep);syncedSweep=vI>.42&&vCount>=vFree-60;
+        sweepStart=(hPos-fieldStart)/FIELD;prevY=NaN;
+        vCount=0;retraces++;
+      }else vCount++;
       const next=bend?pull(vCount-VOFF):0;hPos+=next-bent;bent=next;
       lines++;
     }
+    // A row the beam passed shows what it drew; one inside the sweep's span that it did not reach in this call (a sweep
+    // longer than a field) keeps its light, as on the direct path; one outside the span (a shortened sweep's) is dark.
+    if(gather){const lo=centre-VOFF-23*vbend,hi=vFree-1-VOFF+centre+23*vbend;for(let row=0;row<ROWS;row++){
+      if(!reached[row]&&row>=lo&&row<=hi)continue;
+      for(let i=row*W*3,o=row*W*4,e=i+W*3;i<e;i+=3,o+=4){
+        const r=gathered[i],g=gathered[i+1],bl=gathered[i+2];
+        screen[o]=toLevel[r>=1?4096:sqrt(r)*4096+.5|0];screen[o+1]=toLevel[g>=1?4096:sqrt(g)*4096+.5|0];screen[o+2]=toLevel[bl>=1?4096:sqrt(bl)*4096+.5|0];screen[o+3]=255;
+      }
+    }}
     // Video AGC on the sync tip level of accepted pulses; with none to measure it holds.
     if(tipN>LINE)gain=max(.6,min(4,gain*(1+.25*(TIP/min(-.02,tipSum/tipN)-1))));
-    report={lines,lockedLines:locked,syncLines:synced,retraces,colour,gain,burst:burstAmp,vCount,killer,psi};
+    report={lines,lockedLines:locked,syncLines:synced,retraces,colour,gain,burst:burstAmp,vCount,killer,psi,sweepStart};
+    // Locked to sync, the beam keeps a locked set's timing exactly. Free running, it sweeps every meanSweep lines (the
+    // recent sweeps' mean: sync or an impulse can cut one short), from where its last sweep began, row r at its
+    // (r + VOFF - centre)th line; the camera's row r is at line FIRST + r of a locked field. At least 0.2 of a field.
+    const held=syncedSweep&&lastSweep>=LINES-1&&lastSweep<=LINES+1,period=held?1:max(.2,meanSweep/LINES);
+    let shift=held?0:sweepStart+(VOFF-FIRST-(gather?centre:0))/LINES;
+    shift-=period*round(shift/period);
+    sweep[0]=period;sweep[1]=shift;sweep[2]=vbend>0?1:0;
+    for(let r=0;r<ROWS;r++)sweep[3+r]=vbend>0&&crossW[r]>1e-3?crossD[r]/crossW[r]:0;
   }
-  function scanline(b,frac,row){
+  // gather: the line's light into lineLight (returns its mean level) rather than onto its row.
+  function scanline(b,frac,row,gather=false){
     const s0=b+VIEW0-6,n=W+12;
     const acc=colour?min(3,.2/max(burstAmp,.03)):0,cp=cos(psi),sp=sin(psi);
     let u4=0,v4=0,ua=0,va=0;
@@ -397,16 +489,33 @@ function signalChain(){
       yl[j]=yv;ul[j]=acc*(ua*cp+va*sp);vl[j]=acc*(va*cp-ua*sp);
     }
     // The luminance delay line lines up with the slower colour path (about three samples).
+    if(gather){
+      let level=0;
+      for(let x=0,o=0;x<W;x++,o+=3){
+        const j=6+x,yy=yl[j]+frac*(yl[j+1]-yl[j]),uu=ul[j+3]+frac*(ul[j+4]-ul[j+3]),vv=vl[j+3]+frac*(vl[j+4]-vl[j+3]);
+        const r=255*(yy+1.14*vv),g=255*(yy-.395*uu-.581*vv),bl=255*(yy+2.032*uu);
+        lineLight[o]=lightOf[r<0?0:r>255?255:r+.5|0];lineLight[o+1]=lightOf[g<0?0:g>255?255:g+.5|0];lineLight[o+2]=lightOf[bl<0?0:bl>255?255:bl+.5|0];
+        level+=yy;
+      }
+      return level/W;
+    }
     let o=row*W*4;
     for(let x=0;x<W;x++,o+=4){
       const j=6+x,yy=yl[j]+frac*(yl[j+1]-yl[j]),uu=ul[j+3]+frac*(ul[j+4]-ul[j+3]),vv=vl[j+3]+frac*(vl[j+4]-vl[j+3]);
       screen[o]=255*(yy+1.14*vv);screen[o+1]=255*(yy-.395*uu-.581*vv);screen[o+2]=255*(yy+2.032*uu);screen[o+3]=255;
     }
+    return 0;
+  }
+  // A gathered line's light, at y (in rows), shared between the two rows it falls between.
+  function splat(y){
+    const r0=floor(y),f=y-r0;
+    if(r0>=0&&r0<ROWS&&f<1){const w=1-f,o=r0*W*3;for(let i=0;i<W*3;i++)gathered[o+i]+=w*lineLight[i]}
+    if(r0+1>=0&&r0+1<ROWS&&f>0){const o=(r0+1)*W*3;for(let i=0;i<W*3;i++)gathered[o+i]+=f*lineLight[i]}
   }
   function compact(){
     if(hPos<FIELD)return;
     const drop=floor(hPos)-LINE-2*PAD-200;           // keep a line of history for the dropout compensator
-    buf.copyWithin(0,drop,len);len-=drop;hPos-=drop;phase=(phase+drop)&3;
+    buf.copyWithin(0,drop,len);len-=drop;hPos-=drop;phase=(phase+drop)&3;fieldStart-=drop;
   }
   return {
     width:W,height:ROWS,
@@ -414,37 +523,39 @@ function signalChain(){
     process(rgba,p,t,g,b){
       const dt=lastT===null?0:min(.1,max(0,t-lastT));lastT=t;
       fsAhead+=dt*23*over((p.framesync||0)/100);trackAhead+=dt*.6*over(g.track?1:p.tracking/100);
-      const tape=p.timebase>0||p.tracking>0||p.crease>0||g.track;
+      const tape=p.timebase>0||p.tracking>0||p.crease>0||p.tapeNoise>0||g.track;
       raster(rgba,tape,p,b);
       framestore((p.framesync||0)/100,t);
       if(fresh){
         // Start locked: two fields in, the receiver positioned at the first line of the second.
         len=PAD+200;buf.fill(0,0,len);phase=0;
-        append(p,t-1/30,{...g,gap:0,rf:1});append(p,t,{...g,gap:0});
-        hPos=len-FIELD;freq=-(2+.35*p.hhold);vCount=LINES-5;vI=0;gain=1;psi=0;burstAmp=.2;killer=100;colour=true;bent=0;
+        append(p,t-1/30,{...g,gap:0,rf:1});fieldStart=len;append(p,t,{...g,gap:0});sweepStart=LOCKED/LINES-1;lastSweep=LINES;syncedSweep=true;
+        hPos=len-FIELD;freq=-(2+.35*p.hhold);vCount=LINES-5;vI=0;gain=1;psi=0;burstAmp=.2;killer=100;colour=true;bent=0;vFast=vSlow=.35;centre=0;meanSweep=LINES;prevY=NaN;
         fresh=false;
-      }else append(p,t,g);
+      }else{sweepStart-=(len-fieldStart)/FIELD;fieldStart=len;append(p,t,g)}
       receive(p,t);compact();
-      if(len>3*FIELD){const drop=len-2*FIELD;buf.copyWithin(0,drop,len);len-=drop;hPos=max(PAD+120,hPos-drop);phase=(phase+drop)&3}
+      if(len>3*FIELD){const drop=len-2*FIELD;buf.copyWithin(0,drop,len);len-=drop;hPos=max(PAD+120,hPos-drop);phase=(phase+drop)&3;fieldStart-=drop}
       return screen;
     },
     reset(){fresh=true},
     get report(){return report},
+    get sweep(){return sweep},
   };
 }
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
+  'crease','framesync','interference','bend','vbend','tapeNoise','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
-  let worker=null,chain=null,last=null,fresh=false,busy=false,gen=0,running=false;
+  let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};
   try{
     const source=`const signalField=${signalField};const signalChain=${signalChain};const chain=signalChain();
 onmessage=e=>{const m=e.data;if(m.reset)return chain.reset();
-  const screen=chain.process(new Uint8ClampedArray(m.rgba),m.p,m.t,m.g,m.b?new Uint8ClampedArray(m.b):null).slice();postMessage({gen:m.gen,screen},[screen.buffer])}`;
+  const screen=chain.process(new Uint8ClampedArray(m.rgba),m.p,m.t,m.g,m.b?new Uint8ClampedArray(m.b):null).slice(),sweep=chain.sweep.slice();
+  postMessage({gen:m.gen,screen,sweep},[screen.buffer,sweep.buffer])}`;
     worker=new Worker(URL.createObjectURL(new Blob([source],{type:'text/javascript'})));
-    worker.onmessage=e=>{busy=false;if(e.data.gen===gen){last=e.data.screen;fresh=true}};
+    worker.onmessage=e=>{busy=false;if(e.data.gen===gen){last=e.data.screen;lastSweep=e.data.sweep;fresh=true}};
     worker.onerror=e=>{e.preventDefault?.();local()};
   }catch{local()}
   return {
@@ -457,13 +568,14 @@ onmessage=e=>{const m=e.data;if(m.reset)return chain.reset();
       const p={};for(const k of signalKeys)p[k]=v[k];
       running=true;
       if(worker){busy=true;worker.postMessage({gen,rgba:rgba.buffer,p,t,g,b:b?.buffer},b?[rgba.buffer,b.buffer]:[rgba.buffer])}
-      else{last=chain.process(rgba,p,t,g,b||null);fresh=true}
+      else{last=chain.process(rgba,p,t,g,b||null);lastSweep=chain.sweep;fresh=true}
     },
     // The latest field, and whether it is new since the last call.
-    take(){const n=fresh;fresh=false;return {screen:last,fresh:n}},
+    // sweep: when the beam crosses each row (the chain's sweep).
+    take(){const n=fresh;fresh=false;return {screen:last,sweep:lastSweep,fresh:n}},
     reset(){
       if(!running)return;
-      running=false;gen++;last=null;fresh=false;
+      running=false;gen++;last=null;lastSweep=null;fresh=false;
       if(worker)worker.postMessage({reset:true});else chain.reset();
     },
   };

@@ -60,3 +60,61 @@ Proposal (not from a source): a flash guard on by default for every look, not on
 ## Method
 
 Two research passes on 21 December 2026 using public pages only, then a spot check of the STROBFY App Store page and the GLAZE controls page. Effects already in Analog 08 were checked against analog.frag and the scripts. No vendor code, presets or binaries were used.
+
+## Pass 11: checked against the north stars
+
+On 22 December 2026, two peer reviewers compared Analog 22 plus the pass-11 additions with GLAZE CRT, STROBFY and the comparable instruments above. They compared fidelity, how analog it looks, and how far distortion and bending go. Sources were public documentation only: control lists and manuals, no code or assets. The GLAZE and STROBFY entries are judged from what their pages say each control does. Resolume and VDMX publish no effect lists, so those entries are judged from general knowledge.
+
+**Where PERFORM goes past**
+- Sync, timing and the receiver: tear, roll with its blanking bar, hum, ghosts, head switch, weak sync with the AGC, the failing frame synchroniser, and impulses taken for sync.
+- RF snow, through a detector with a colour killer.
+- The filmed camera: rolling shutter, beam and phosphor integration, Bayer sensor, lens MTF, interlace.
+- The strobe on the beam: it cuts mid-field and keeps the phosphor's light.
+- Glitches from the real raster and tape chain rather than overlays.
+- Of the comparables: ntsc-rs has no sync, and Sapphire's damage, VDMX, Resolume and Mosh Pro use overlays.
+
+**Where PERFORM matches**
+- Wet/dry, gain, chroma level, phosphor persistence and flicker.
+- Supply ripple on the deflection, horizontal (BEND) and vertical (V BEND).
+- Keyed feedback and freeze (Memory Palace, Hypno).
+- Frame-interval strobe, contrast, grain, beat sync and formats (STROBFY).
+
+**Closed this pass** (original, physically modelled; off by default, unchanged up to 70, extreme at 100)
+- V BEND: vertical deflection bending with line-density brightness, folding past 70.
+- V HOLD both ways: a fast oscillator rolls the other way, and at -100 three retraces a field.
+- TAPE NOISE: FM luminance noise, colour-under streaks, and FM clicks past 70.
+- HALATION: faceplate internal reflection, a ring plus a near glow.
+- CONVERGE: in-line gun misconvergence growing toward the edges.
+- The camera and STROBE now follow the set's real sweep, so a roll, a fast V HOLD and V BEND reach them.
+
+**Code review of the additions.** Two more reviewers checked the signal, timing, face and controls. They found 13 problems, all fixed before the commit:
+- Timing:
+  - the free sweep's timing was 16.5 lines late, and its length one line short;
+  - the camera saw three times the light of a sweep under a field;
+  - the pass loops were too short for the shortest sweeps;
+  - the bar jumped between camera frames.
+- Signal:
+  - unreached rows went dark on the bending path;
+  - tape sparks switched on at full rate just past 70.
+- Face:
+  - the halation ring showed as separate copies;
+  - converge reached SCAN through the camera and softened red and blue.
+- The chain reset when V HOLD swung through its edges.
+
+With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to pass 10. V HOLD -16 to -19 gives exactly the picture of V HOLD 30, and V BEND rises from 0 continuously. A locked set's camera timing is unchanged.
+
+**Where PERFORM still falls short**, ranked by what closing it would add:
+1. The tape path as a full FM channel: pre-emphasis, deviation limit, a 1H chroma comb, and SP/LP/EP speeds. TAPE NOISE models the noise but not the modulation.
+2. Purity and a magnet with DEGAUSS: beams landing on the wrong phosphor, and a local raster bend.
+3. Audio into the yoke: the track's waveform on H and V BEND.
+4. A VCR shuttle: noise bars and fields read across.
+5. EHT sag: the raster swells with brightness, and the power-off collapse.
+6. Peaking and detail enhancement.
+7. Mask types: slot and delta masks, and a maskless P31 tube for GREEN CRT.
+8. Circuit bend inside the composite signal, so BENT TV can break sync and burst.
+9. An interfering carrier.
+10. A tube camera with lag.
+11. A camera auto-iris.
+12. A 480i set.
+
+STROBFY's pixelation bursts and whole-bar takes are also absent. So are LZX's feedback gain above unity and EYESY's audio scopes. The SIGNAL, ACID and GREEN CRT inks and BENT TV's colour map are still drawn palettes, not modelled faults. On-screen text such as a PLAY or date label is the Director's call.

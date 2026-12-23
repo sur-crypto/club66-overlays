@@ -6,7 +6,7 @@ function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first.
 let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
@@ -555,7 +555,16 @@ document.addEventListener('keyup',e=>{if(e.key===' '&&spaced){spaced=false;e.pre
 // own contrast: set so that at 1080p their strongest component matches the pixel pattern drawn before them (the
 // grille's fundamental 0.116 at DENSITY 100, the lines' 0.10). They are drawn at the screen's own pixels, so they show
 // at every RENDER, as finely as the screen can show them.
-const MASK_SHOWN=.22,LINES_SHOWN=1.4;
+const MASK_SHOWN=.22,LINES_SHOWN=1.4,HALO_UNIT=5;
+// HALATION and CONVERGE as the face's physical quantities. Up to 70: the ring takes up to 7% of the light and the near
+// glow 8.4%, a ring 0.07 screen heights out; the guns land up to 0.21% of the width apart at the centre and 0.63% more
+// at the corners. Past 70 (a thick, scattering faceplate; a yoke knocked off its neck) four times as much by 100, the
+// ring 80% further out.
+function faceOf(v){
+  const o=x=>Math.max(0,(x-.7)/.3)**2,deep=(x,k)=>x*(1+k*o(x)),h=(v.halation||0)/100,c=(v.converge||0)/100;
+  if(h<=0&&c<=0)return null;
+  return {halation:[.10*deep(h,3),.12*deep(h,3),.07*(1+.8*o(h))],converge:[.003*deep(c,3),.006*deep(c,3)]};
+}
 // Takes and stills: the picture at RENDER, with the tube's structure as RENDER's pixels can carry it, read back into a
 // canvas of its own. It is what a take records and a still saves.
 const takeCanvas=document.createElement('canvas'),takeCtx=takeCanvas.getContext?.('2d',{alpha:false});
@@ -579,7 +588,8 @@ function initGL(){
   const cam=link(assets.camera),cu={};
   const shown=['shown0','shown1','shown2','shown3'];
   for(const k of [...shown,'size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
-    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','span','interlace','fieldGap','vector','upAt','vectorTau','stage','raw','rawLinear'])
+    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','span','interlace','fieldGap','vector','upAt','vectorTau','stage','raw','rawLinear',
+    'sweepPeriod','sweepShift','sweepBent','sweepTable','halo','halation','converge','aspect'])
     cu[k]=g.getUniformLocation(cam,k);
   // The camera reads the set's pictures on units 8 to 11. Filming, it keeps the set's last four (ring), each with the
   // field it went up in, and films each camera frame once, when the last of its rows has closed, so every pass of the
@@ -587,6 +597,24 @@ function initGL(){
   // films the set's picture as it is now, from unit 4.
   const many=g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>=12,ring=[],spare=[];let filmedAt=-Infinity;
   g.useProgram(cam);shown.forEach((k,i)=>g.uniform1i(cu[k],many?8+i:4));
+  // The set's sweep (signal.js) for the camera and the strobe: each row's delay under V BEND, on unit 12 where the GPU
+  // has one (without it, the camera times the bent raster as the unbent one).
+  const sweepUnit=12,sweepRows=g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS)>sweepUnit&&g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>sweepUnit?
+    new Uint8Array(240):null;
+  let sweepNow=null,sweepTex=null,sweepField=0;
+  if(sweepRows){
+    sweepTex=g.createTexture();g.activeTexture(g.TEXTURE0+sweepUnit);g.bindTexture(g.TEXTURE_2D,sweepTex);
+    for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
+    for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
+    g.texImage2D(g.TEXTURE_2D,0,g.LUMINANCE,240,1,0,g.LUMINANCE,g.UNSIGNED_BYTE,sweepRows.fill(128));
+    g.uniform1i(cu.sweepTable,sweepUnit);
+  }
+  // The sweep's shift is from the start of the field its picture went up in (sweepField); the camera counts fields from
+  // its frame's first (ref), the strobe from the current one. Locked, the timing is a locked set's whatever the count.
+  function sweepUniforms(ref){
+    const s=sweepNow,free=s&&s[0]!==1;
+    g.uniform1f(cu.sweepPeriod,s?s[0]:1);g.uniform1f(cu.sweepShift,free?s[1]+sweepField-ref:0);g.uniform1f(cu.sweepBent,s&&s[2]>0&&sweepTex?1:0);
+  }
   function forget(){for(const s of [...ring,...spare])g.deleteTexture(s.tex);ring.length=spare.length=0;filmedAt=-Infinity}
   function keep(at){
     let slot=ring.length>=4?ring.shift():spare.pop();
@@ -613,8 +641,42 @@ function initGL(){
   for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
   g.bindTexture(g.TEXTURE_2D,null);g.activeTexture(g.TEXTURE0);
   const glass=link(assets.glass),gu={};
-  for(const k of ['frame','source','size','flip','tube','warped','curvature','triads','lines','grilleGain','lineGain'])gu[k]=g.getUniformLocation(glass,k);
-  g.useProgram(glass);g.uniform1i(gu.frame,7);
+  for(const k of ['frame','source','size','flip','tube','warped','curvature','triads','lines','grilleGain','lineGain','face','halo','halation','converge','aspect'])
+    gu[k]=g.getUniformLocation(glass,k);
+  g.useProgram(glass);g.uniform1i(gu.frame,7);g.uniform1i(gu.halo,HALO_UNIT);
+  g.useProgram(cam);g.uniform1i(cu.halo,HALO_UNIT);
+  // HALATION's light (halo.frag), on a grid 90 texels high: the picture the face shows averaged in light, then spread
+  // as the faceplate spreads it. The glass and the camera read one texel of it. Unit 5 is SCAN's, which binds its own
+  // texture there before each use; nothing that draws into either grid samples unit 5.
+  const haloProg=link(assets.halo),hu={};
+  for(const k of ['frame','source','size','mode','halation','aspect'])hu[k]=g.getUniformLocation(haloProg,k);
+  g.useProgram(haloProg);g.uniform1i(hu.frame,7);
+  let haloFbs=null,haloTex=null,haloSize=null;
+  function haloPass(src,face){
+    const h=90,w=Math.max(1,Math.round(90*W/H));
+    if(!haloFbs){haloFbs=[g.createFramebuffer(),g.createFramebuffer()];haloTex=[g.createTexture(),g.createTexture()]}
+    if(haloSize!==w+'x'+h){
+      haloSize=w+'x'+h;
+      for(let i=0;i<2;i++){
+        g.activeTexture(g.TEXTURE0+HALO_UNIT);g.bindTexture(g.TEXTURE_2D,haloTex[i]);
+        g.texImage2D(g.TEXTURE_2D,0,g.RGBA,w,h,0,g.RGBA,g.UNSIGNED_BYTE,null);
+        for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
+        for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
+        g.bindFramebuffer(g.FRAMEBUFFER,haloFbs[i]);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,haloTex[i],0);
+      }
+    }
+    g.activeTexture(g.TEXTURE0+HALO_UNIT);g.bindTexture(g.TEXTURE_2D,null);
+    g.useProgram(haloProg);g.viewport(0,0,w,h);g.uniform2f(hu.size,w,h);g.uniform1f(hu.aspect,W/H);g.uniform3f(hu.halation,...face.halation);
+    g.activeTexture(g.TEXTURE0+7);
+    // The average in light from the picture at RENDER, then the spread from the average.
+    g.bindFramebuffer(g.FRAMEBUFFER,haloFbs[0]);g.bindTexture(g.TEXTURE_2D,src);g.uniform1f(hu.mode,0);g.uniform2f(hu.source,W,H);
+    g.drawArrays(g.TRIANGLE_STRIP,0,4);
+    g.bindFramebuffer(g.FRAMEBUFFER,haloFbs[1]);g.bindTexture(g.TEXTURE_2D,haloTex[0]);g.uniform1f(hu.mode,1);g.uniform2f(hu.source,w,h);
+    g.drawArrays(g.TRIANGLE_STRIP,0,4);
+    g.bindTexture(g.TEXTURE_2D,null);
+    g.activeTexture(g.TEXTURE0+HALO_UNIT);g.bindTexture(g.TEXTURE_2D,haloTex[1]);g.activeTexture(g.TEXTURE0);
+    g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,W,H);g.useProgram(p);
+  }
   // The camera's RAW picture (camera.frag): half float where the GPU draws into it, else 8 bits. It shares a unit
   // with the last of the set's pictures (or, with few units, the ring's copy unit): the demosaic reads only RAW.
   const rawFb=g.createFramebuffer(),rawTex=g.createTexture(),rawUnit=many?11:6;
@@ -739,6 +801,9 @@ function initGL(){
     g.uniform2f(gu.source,W,H);g.uniform2f(gu.size,w,h);
     g.uniform1f(gu.tube,shownNow.tube);g.uniform1f(gu.warped,shownNow.warped);g.uniform1f(gu.curvature,shownNow.curvature);
     g.uniform1f(gu.triads,gain.triads);g.uniform1f(gu.lines,LINES);g.uniform3f(gu.grilleGain,...gain.grille);g.uniform2f(gu.lineGain,...gain.lines);
+    const f=shownNow.face;
+    g.uniform1f(gu.face,f?1:0);g.uniform3f(gu.halation,...(f?f.halation:[0,0,0]));g.uniform2f(gu.converge,...(f?f.converge:[0,0]));g.uniform1f(gu.aspect,W/H);
+    if(f&&f.halation[0]>0){g.activeTexture(g.TEXTURE0+HALO_UNIT);g.bindTexture(g.TEXTURE_2D,haloTex[1]);g.activeTexture(g.TEXTURE0+7)}
     g.drawArrays(g.TRIANGLE_STRIP,0,4);
     g.bindTexture(g.TEXTURE_2D,null);g.activeTexture(g.TEXTURE0);
     g.viewport(0,0,W,H);g.useProgram(p);
@@ -824,8 +889,13 @@ function initGL(){
     sv.fader=bus.on?bus.take?bus.take.from+(bus.take.to-bus.take.from)*clamp((beatPosition()+ahead-bus.take.start)/4,0,1):bus.fader:0;
     sv.bMode=bus.mode;sv.aspect=W/H;
     // An LFO swinging a signal fault keeps the chain running through its zero crossings, so the chain is not reset.
-    const faults=['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'];
-    const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||bus.on||
+    const faults=['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','vbend','tapeNoise','colourMix'];
+    // The set's own oscillators turned past where they hold (V HOLD below -15, where it runs faster than the fields, or
+    // past 70; H HOLD past 70) break the picture by themselves, as a fault does, and the chain runs on 1.5 s after they
+    // come back (a knob, LFO or motion lane swinging them in and out does not reset it).
+    const unheld=sv.vhold<-15||sv.vhold>70||sv.hhold>70;
+    if(unheld)signalUntil=clock+1.5;
+    const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||unheld||bus.on||
       Object.values(lfos).some(l=>l.on&&l.depth>0&&faults.includes(l.target))||
       motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)));
     let screen=null,fresh=false;
@@ -836,12 +906,18 @@ function initGL(){
         if(bus.on){frameInto(bPixels,bus.item,base.width,base.height,752,240);b=bPixels.getImageData(0,0,752,240).data}
         chain.submit(rasterPixels.getImageData(0,0,752,240).data,sv,fxTime,{...fault,rf,gap:retune},b);retune=0;
       }
-      const decoded=chain.take();screen=decoded.screen;fresh=decoded.fresh;
+      const decoded=chain.take();screen=decoded.screen;fresh=decoded.fresh;sweepNow=decoded.sweep;
+      if(fresh)sweepField=Math.ceil(FIELD_RATE*clock-1e-6);
+      if(fresh&&sweepTex&&sweepNow&&sweepNow[2]>0){
+        for(let r=0;r<240;r++)sweepRows[r]=Math.max(0,Math.min(255,Math.round(128+sweepNow[3+r])));
+        g.activeTexture(g.TEXTURE0+sweepUnit);
+        g.texSubImage2D(g.TEXTURE_2D,0,0,0,240,1,g.LUMINANCE,g.UNSIGNED_BYTE,sweepRows);
+      }
       if(fresh){
         g.activeTexture(g.TEXTURE0+3);
         g.texSubImage2D(g.TEXTURE_2D,0,0,0,chain.width,chain.height,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(screen.buffer));
       }
-    }else chain.reset();
+    }else{chain.reset();sweepNow=null}
     // Until the first field of a run is back, looks see the source.
     g.uniform1f(u.signal,screen?1:0);
     // BENT TV's circuit is fed the decoded picture while the chain runs, otherwise the source.
@@ -902,7 +978,11 @@ function initGL(){
     if(!moving||(ring.length&&ring[ring.length-1].at>field)){spare.push(...ring);ring.length=0;filmedAt=-Infinity}
     if(!filmed&&ring.length+spare.length)forget();
     const n=moving&&ring.length?frameDone(v,field):null,due=n===null||n/v.fps>filmedAt+1e-9;
+    // The face: HALATION and CONVERGE, the set's own (kept across looks), seen by the camera or shown by the glass.
+    const face=clean?null:faceOf(v);
     if(final&&due){
+      // The halo of the newest picture the camera films (as it is now, where it films only that).
+      if(filmed&&face&&face.halation[0]>0)haloPass(many&&n!==null&&ring.length?ring[ring.length-1].tex:filmTexture,face);
       g.bindFramebuffer(g.FRAMEBUFFER,frameFb);
       g.useProgram(cam);
       const m=cameraModel(v,n===null?clock:n/v.fps,W,H),bpm=bpmNow(),now=beatPosition();
@@ -928,6 +1008,10 @@ function initGL(){
       g.uniform1f(cu.strobeMode,strobing&&!scanning?strobeModes[strobe.mode]:-1);g.uniform1f(cu.hits,strobe.hits);g.uniform1f(cu.duty,strobe.duty);
       // With the camera off, every pass of the beam in the frame's time shows (paused, a 30th of a second's).
       g.uniform1f(cu.span,dt>0?dt:1/30);
+      sweepUniforms(filmed?origin:Math.floor(FIELD_RATE*clock));
+      g.uniform3f(cu.halation,...(filmed&&face?face.halation:[0,0,0]));g.uniform2f(cu.converge,...(filmed&&face&&!scanning?face.converge:[0,0]));
+      g.uniform1f(cu.aspect,W/H);
+      if(filmed&&face&&face.halation[0]>0){g.activeTexture(g.TEXTURE0+HALO_UNIT);g.bindTexture(g.TEXTURE_2D,haloTex[1])}
       if(filmed){
         // The sensor into RAW (RAW is unbound while it is drawn), then the demosaic onto the canvas.
         if(!many){g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,null)}
@@ -943,7 +1027,9 @@ function initGL(){
     // it where they are the set's own (not filmed, not on SCAN's vector display, not in BYPASS).
     if(filmReady){
       const tube=!clean&&!filmed&&!scanning?v.density/100*v.wet/100:0,warped=v.name==='MONITOR'||v.name==='RECEIVER';
-      shownNow={tex:final?frameTex:filmTexture,tube,warped:warped?1:0,curvature:v.curvature/100};
+      shownNow={tex:final?frameTex:filmTexture,tube,warped:warped?1:0,curvature:v.curvature/100,
+        face:face&&!filmed?{...face,converge:scanning?[0,0]:face.converge}:null};
+      if(shownNow.face&&shownNow.face.halation[0]>0)haloPass(shownNow.tex,shownNow.face);
       if(capture)take();else{glassDraw(...bufferSize(),screenGain);glassUp=true}
     }else if(capture)take();
     if(moving)keep(field);

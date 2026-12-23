@@ -19,6 +19,11 @@ uniform float warped, curvature; // the face's curvature bends the raster lines 
 uniform float triads, lines;
 uniform vec3 grilleGain;
 uniform vec2 lineGain;
+uniform float face;        // 1: the glass shows the set's face itself (not filmed: the camera sees the face in camera.frag)
+uniform sampler2D halo;
+uniform vec3 halation;
+uniform vec2 converge;
+uniform float aspect;      // the picture's width over its height
 // The grille's three stripes and the lines' beam profile as series about 1 (mean 1); they act on light.
 vec3 tubeMask(float x){
     vec3 u=6.2831853*(x*triads-(vec3(0.,1.,2.)+.5)/3.);
@@ -34,6 +39,17 @@ vec2 warp(vec2 p){
     p*=1.+p.yx*p.yx*vec2(.045,.065)*curvature;
     return .5*p+.5;
 }
+// The face (README.md, "Glass"). CONVERGE: the in-line guns' outer beams land apart from the green one, by a static
+// error and one the yoke's field adds toward the edges (in screen widths: converge.x, and converge.y at the corners).
+// HALATION: light from the phosphor that the faceplate's outer surface reflects back by total internal reflection
+// (past about 41 degrees) lands again on the phosphor in a ring around where it was made, a few glass thicknesses out;
+// the phosphor layer and the glass spread some of it close in. halo.frag spreads the face's light so on a small grid
+// (the square root of the light it adds); halation.x + halation.y above 0 means it is on.
+vec2 landing(vec2 uv){
+    vec2 d=uv*2.-1.;
+    return vec2(converge.x+converge.y*d.x*(d.x*d.x+.5*d.y*d.y),.5*converge.y*d.x*d.x*d.y*aspect);
+}
+vec3 haloLight(vec2 uv){vec3 t=texture2D(halo,uv).rgb;return t*t;}
 vec3 at(vec2 t){return texture2D(frame,t/source).rgb;}
 // Up from RENDER: Catmull-Rom, from nine bilinear reads (exact where a pixel falls on a source pixel, as in a take).
 vec3 bicubic(vec2 uv){
@@ -56,10 +72,18 @@ vec3 footprint(vec2 uv,vec2 s){
 void main(){
     vec2 uv=flip>.5?vec2(v_texcoord.x,1.-v_texcoord.y):v_texcoord,s=source/size;
     vec3 c=max(s.x,s.y)>1.01?footprint(uv,s):clamp(bicubic(uv),0.,1.);
+    if(face>.5){
+        if(converge.x+converge.y>0.){
+            // Each outer gun's picture through the same filter as the green one's.
+            vec2 d=landing(uv);bool down=max(s.x,s.y)>1.01;
+            c.r=(down?footprint(uv-d,s):clamp(bicubic(uv-d),0.,1.)).r;c.b=(down?footprint(uv+d,s):clamp(bicubic(uv+d),0.,1.)).b;
+        }
+        if(halation.x+halation.y>0.)c=pow(pow(c,vec3(2.2))+haloLight(uv),vec3(1./2.2));
+    }
     if(tube>0.){
-        vec2 face=warped>.5?warp(uv):uv;
+        vec2 onFace=warped>.5?warp(uv):uv;
         float lv=dot(pow(c,vec3(2.2)),vec3(.2126,.7152,.0722));
-        c*=pow(mix(vec3(1.),tubeMask(uv.x),tube),vec3(1./2.2))*pow(mix(1.,tubeLines(1.-face.y,lv),tube),1./2.2);
+        c*=pow(mix(vec3(1.),tubeMask(uv.x),tube),vec3(1./2.2))*pow(mix(1.,tubeLines(1.-onFace.y,lv),tube),1./2.2);
     }
     gl_FragColor=vec4(c,1.);
 }

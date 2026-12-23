@@ -1,7 +1,7 @@
 // Opt-in input only. Learn maps absolute CC to sliders and note-on to buttons. A latching pad (in toggle mode, its LED
 // on at one press and off at the next) sends its release at the next press, not as the finger lifts: the first
 // release after LEARN tells which it is (under 0.7 s, a momentary pad), and a latching pad's release presses too.
-const actions=[...macroKeys,'strobe','paint','colour','lfoA','lfoB','motionRec','take','slit','scan','mosh','bloom','freeze','repeat','reverse','delay','echo','forward','loss','channel','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
+const actions=[...ccKeys,'strobe','paint','colour','lfoA','lfoB','motionRec','take','slit','scan','mosh','bloom','freeze','repeat','reverse','delay','echo','forward','loss','channel','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
 const bindings=new Map(),latched=new Set(),learnedAt=new Map(),pressedAt=new Map();
 let access=null,learning=null,follow=false,clockTimer=0,clockAlive=false;
 const midiTempo=midiClock();
@@ -17,7 +17,7 @@ try{
 function midiStatus(){
   const target=$('binding').value;
   const key=[...bindings].find(([,v])=>v===target)?.[0];
-  $('mapping').textContent=learning?'MOVE '+(macroKeys.includes(learning)?'CC':'NOTE'):
+  $('mapping').textContent=learning?'MOVE '+(ccKeys.includes(learning)?'CC':'NOTE'):
     (access?access.inputs.size+' INPUTS':'MIDI OFF')+' / '+(key||'UNMAPPED')+
     (follow?' / '+(clockAlive?midiTempo.stopped?'CLOCK STOP':'CLOCK '+$('bpm').value:'NO CLOCK'):'');
   pressed('learn',!!learning);pressed('follow',follow);
@@ -110,11 +110,11 @@ function message(e){
   if(learning){
     if(fell||off)learnedAt.delete(key);
     // A slider learns a CC; a button learns a note, or a CC button as it is pressed.
-    if(macroKeys.includes(learning)?!cc:off||cc&&!rose)return;
+    if(ccKeys.includes(learning)?!cc:off||cc&&!rose)return;
     // Learned: the note names the key and its target, and the target it was taken from.
     const nameOf=id=>(labels[id]||$(id).textContent||id).toUpperCase(),was=bindings.get(key);
     const target=learning;unbind(target);bindings.set(key,target);latched.delete(key);learning=null;
-    if(!macroKeys.includes(target))learnedAt.set(key,at);
+    if(!ccKeys.includes(target))learnedAt.set(key,at);
     const kept=saveMap(true);
     note('MIDI: '+key+' now plays '+nameOf(target)+'.'+(was&&was!==target?' '+nameOf(was)+' is unmapped.':'')+(kept?'':' Mapping retained for this session only.'));
     return;
@@ -126,7 +126,7 @@ function message(e){
   // and button stay together. A latching pad's release within 150 ms of its press is a momentary pad's after all (one
   // held through LEARN): it is momentary from then on.
   let first=false;
-  if(!macroKeys.includes(id)){
+  if(!ccKeys.includes(id)){
     if(rose||!cc&&!off)pressedAt.set(key,at);
     else if(fell||off){
       const t=learnedAt.get(key);learnedAt.delete(key);
@@ -139,7 +139,7 @@ function message(e){
     }
   }
   if(first||$(id).disabled)return;
-  if(macroKeys.includes(id)){
+  if(ccKeys.includes(id)){
     // A slider a finger is on is the finger's. A stream of CC is applied once a frame (tick): each slider's latest.
     if(!cc||[...sliding.values()].includes($(id)))return;
     ccDue.set(id,value);dirty=true;
@@ -149,7 +149,7 @@ function message(e){
 }
 const ccDue=new Map(),ccLast=new Map();
 function applyCC(){
-  for(const [id,value] of ccDue){const el=$(id);if(!el.disabled){el.value=Math.round(value*100/127);el.oninput({target:el})}}
+  for(const [id,value] of ccDue){const el=$(id);if(!el.disabled){const [lo,hi]=ranges[id]||[0,100];el.value=Math.round(lo+value*(hi-lo)/127);el.oninput({target:el})}}
   ccDue.clear();
 }
 function inputs(){

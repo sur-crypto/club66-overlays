@@ -1,6 +1,8 @@
 // Scene snapshots contain settings only. Never persist media or momentary offsets.
 const knobs = ['drive','chroma','bend','syncAmt','decay','noiseAmt','wet'];
 const macroKeys=['amount','freq','drive','feedback','timebase','speed','wet'];
+// Sliders MIDI can learn as a CC: SIMPLE's, and the set's bending and hold controls (across each one's own range).
+const ccKeys=[...macroKeys,'bend','vbend','vhold','hhold','tapeNoise','halation','converge'];
 const dspRanges={amount:[0,100,0],freq:[0,100,42],feedback:[0,100,0],speed:[0,100,50],
   resonance:[0,100,65],clipLevel:[0,100,58],zoom:[-100,100,40],spin:[-100,100,0],
   tint:[-100,100,0],flow:[0,100,0]};
@@ -8,11 +10,12 @@ const tubeRanges={bands:[0,100,39],waves:[0,100,100],react:[0,100,68],
   loopGain:[0,100,38],loopDelay:[0,100,32],glass:[0,100,64]};
 // Tape timebase error, applied to the composite signal (signal.js). TIMEBASE sets how much and is off unless a look
 // brings it (looks.py); WOW is the slow drift and sway, JITTER the uneven slips of lines and the head switch.
-const timebaseRanges={timebase:[0,100,0],wow:[0,100,50],jitter:[0,100,50]};
+const timebaseRanges={timebase:[0,100,0],wow:[0,100,50],jitter:[0,100,50],tapeNoise:[0,100,0]};
 // Faults on the signal, and the television's own settings: how fast its flywheel follows (AFC) and how far its
-// oscillators run from the signal when they lose it (V HOLD sets roll speed, H HOLD the slant of a tear).
+// oscillators run from the signal when they lose it (V HOLD sets roll speed, H HOLD the slant of a tear). V HOLD
+// below 0 runs the vertical oscillator fast, so the picture rolls the other way. V BEND bends the vertical deflection.
 const signalRanges={snow:[0,100,0],weakSync:[0,100,0],ghost:[0,100,0],hum:[0,100,0],tracking:[0,100,0],
-  afc:[0,100,30],vhold:[0,100,30],hhold:[0,100,30]};
+  afc:[0,100,30],vhold:[-100,100,30],hhold:[0,100,30],vbend:[0,100,0]};
 // A camera filming the set (camera.frag). CAMERA switches it on; the rest is how it films: SHUTTER (exposure),
 // FPS, READOUT (rolling-shutter readout as a share of the frame period; 0 is a global shutter), FRAMING (how much
 // of the frame the screen fills), TILT (tenths of a degree), FOCUS and HANDHELD. Kept across looks.
@@ -32,8 +35,11 @@ const colourRanges={colourMix:[0,100,0],palette:[0,3,0],colourBands:[2,8,4],colo
 // (below 0, down); PERSIST the phosphor's time constant, 0.02 s to 2 s; BEAM its brightness; PHOSPHOR 0 the picture's
 // own colour, 1 P31 green, 2 P4 white, 3 P7 (a blue flash over a long yellow-green afterglow). Kept across looks.
 const scanRanges={scan:[0,1,0],scanLines:[16,160,64],scanHeight:[-100,100,40],scanPersist:[0,100,35],scanBeam:[0,100,60],scanPhosphor:[0,3,0]};
-const carried=[...Object.keys(cameraRanges),...Object.keys(paintRanges),...Object.keys(colourRanges),...Object.keys(scanRanges)];
-const ranges = {...dspRanges,...tubeRanges,...timebaseRanges,...signalRanges,...cameraRanges,...paintRanges,...colourRanges,...scanRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
+// The tube's face (app.js faceOf, glass.frag, camera.frag): HALATION, the faceplate's internal reflection; CONVERGE,
+// the guns landing apart. Off until turned up; kept across looks, as the set is the same set.
+const faceRanges={halation:[0,100,0],converge:[0,100,0]};
+const carried=[...Object.keys(faceRanges),...Object.keys(cameraRanges),...Object.keys(paintRanges),...Object.keys(colourRanges),...Object.keys(scanRanges)];
+const ranges = {...dspRanges,...tubeRanges,...faceRanges,...timebaseRanges,...signalRanges,...cameraRanges,...paintRanges,...colourRanges,...scanRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 function controller(presets,patches={}) {
@@ -67,10 +73,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:10,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:11,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4,5,6,7,8,9,10].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5,6,7,8,9,10,11].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -87,6 +93,7 @@ function controller(presets,patches={}) {
           if(bank.version<9&&k==='interlace'){clean[k]=0;continue}
           // Versions 7 to 9 kept COLOUR's bands under BENT TV's key, so BENT TV's own BANDS was lost: it gets its default.
           if(bank.version<10&&k==='scanPhosphor'){clean[k]=0;continue}
+          if(bank.version<11&&(k==='vbend'||k==='tapeNoise'||Object.hasOwn(faceRanges,k))){clean[k]=0;continue}
           if(bank.version>=7&&bank.version<10&&k==='bands'){clean[k]=tubeRanges.bands[2];continue}
           if(bank.version>=7&&bank.version<10&&k==='colourBands'){clean[k]=Number.isInteger(s.bands)&&s.bands>=2&&s.bands<=8?s.bands:4;continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}

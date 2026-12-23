@@ -42,9 +42,28 @@ uniform float span;                 // the frame's length in seconds (the time s
 // RAW is in light where the GPU draws into half float (rawLinear 1), otherwise encoded into 8 bits.
 uniform float stage, rawLinear;
 uniform sampler2D raw;
+// The set's beam, from its receiver: it sweeps every sweepPeriod fields (1 when locked to sync), sweepShift fields from
+// a locked set's timing; with V BEND on (sweepBent), sweepTable holds each row's own delay in lines (128 is none).
+uniform float sweepPeriod, sweepShift, sweepBent;
+uniform sampler2D sweepTable;
+uniform sampler2D halo;
+uniform vec3 halation;
+uniform vec2 converge;
+uniform float aspect;
 const float PI=3.14159265359;
 const vec3 DECAY=vec3(.4e-3,.06e-3,.012e-3); // P22 phosphors, 1/e decay in seconds: red (10% at about 0.9 ms), green, blue
 
+// The face (README.md, "Glass"). CONVERGE: the in-line guns' outer beams land apart from the green one, by a static
+// error and one the yoke's field adds toward the edges (in screen widths: converge.x, and converge.y at the corners).
+// HALATION: light from the phosphor that the faceplate's outer surface reflects back by total internal reflection
+// (past about 41 degrees) lands again on the phosphor in a ring around where it was made, a few glass thicknesses out;
+// the phosphor layer and the glass spread some of it close in. halo.frag spreads the face's light so on a small grid
+// (the square root of the light it adds); halation.x + halation.y above 0 means it is on.
+vec2 landing(vec2 uv){
+    vec2 d=uv*2.-1.;
+    return vec2(converge.x+converge.y*d.x*(d.x*d.x+.5*d.y*d.y),.5*converge.y*d.x*d.x*d.y*aspect);
+}
+vec3 haloLight(vec2 uv){vec3 t=texture2D(halo,uv).rgb;return t*t;}
 float hash(vec3 p){
     p=fract(p*vec3(.1031,.1030,.0973));
     p+=dot(p,p.yzx+33.33);
@@ -61,11 +80,11 @@ float rawAt(vec2 o){
     return rawLinear>.5?x:4.0625*pow(x,2.2)-.0625;
 }
 vec2 toScreen(vec2 s){
-    vec2 aspect=vec2(size.x/size.y,1.);
-    vec2 d=((s+.5)/size-.5)*aspect;
+    vec2 shape=vec2(size.x/size.y,1.);
+    vec2 d=((s+.5)/size-.5)*shape;
     d*=1.+.03*dot(d,d);                 // a little barrel distortion from a wide lens
     d=mat2(rot.x,rot.y,-rot.y,rot.x)*d/scale;
-    return d/aspect+.5+offset;
+    return d/shape+.5+offset;
 }
 // Light from the phosphor stripes of channel k at screen x, as the sites see it: a Fourier series of Gaussian
 // stripes. Mean 1.
@@ -102,23 +121,35 @@ vec4 one(float s){return vec4(equal(vec4(s),vec4(0.,1.,2.,3.)));}
 // exposures catch some passes and miss others. Interlaced, each field is read out and open within a field's time,
 // and the odd rows' field opens fieldGap after the even rows'.
 float openTime(){return interlace>.5?min(exposure,fieldGap):exposure;}
+// When in its sweep the beam crosses screen height y (0 at the top), in fields from the sweep's start as a locked set's.
+float crossing(float y){
+    float c=(21.+lines*clamp(y,0.,1.))/262.+sweepShift;
+    if(sweepBent>.5)c+=(floor(texture2D(sweepTable,vec2(clamp(y,0.,1.),.5)).r*255.+.5)-128.)/262.;
+    return c;
+}
 float readTime(){return interlace>.5?min(readout,fieldGap):readout;}
+// On the raster the passes come a sweep apart (P fields, at least 0.2), each drawing the picture up in the field it
+// falls in; on SCAN's display, one a field, each picture at its own time. A sweep under a field draws a share P of the
+// field's picture (which holds the light of every sweep that crossed the row); the strobe's white is each pass's own.
 vec4 exposed(float j,vec4 f,float tau,float late,out float flash){
     float a=phase+rate*readTime()*j/size.y+late*rate*fieldGap;
-    float b=a+rate*openTime(),t=max(rate*tau,1e-5),m0=floor(a)-1.;
+    float P=vector>.5?1.:sweepPeriod,f0=vector>.5?0.:mod(f.x,P),share=min(P,1.);
+    float b=a+rate*openTime(),t=max(rate*tau,1e-5),m0=floor(a/P)-1.;
     vec4 e=vec4(0.);flash=0.;
     if(t>.05){
-        // The passes before field m0, one a field, each exp(-1/t) of the light of the one after: the picture shown then.
-        float s=slotOf(m0-1.),at=m0-1.+dot(f,one(s));
-        vec2 x=beam(beat+(at-phase)/rate*beatRate)*(exp(-(a-at)/t)-exp(-(b-at)/t))/(1.-exp(-1./t));
-        e+=x.x*one(s);flash+=x.y;
+        // The passes before m0, one a sweep, each exp(-P/t) of the light of the one after: the picture shown then.
+        float at=vector>.5?0.:(m0-1.)*P+f0,s=slotOf(vector>.5?m0-1.:floor(at));
+        if(vector>.5)at=m0-1.+dot(f,one(s));
+        vec2 x=beam(beat+(at-phase)/rate*beatRate)*(exp(-(a-at)/t)-exp(-(b-at)/t))/(1.-exp(-P/t));
+        e+=share*x.x*one(s);flash+=x.y;
     }
-    // Passes come later field by field (f is under a field), so the first one past the window ends the count.
-    for(int i=0;i<6;i++){
-        float m=m0+float(i),s=slotOf(m),at=m+dot(f,one(s));
+    // Passes come later sweep by sweep (f is under a sweep), so the first one past the window ends the count.
+    for(int i=0;i<14;i++){
+        float m=m0+float(i),at=vector>.5?0.:m*P+f0,s=slotOf(vector>.5?m:floor(at));
+        if(vector>.5)at=m+dot(f,one(s));
         if(at>b)break;
         vec2 x=(at<=a?exp(-(a-at)/t)-exp(-(b-at)/t):1.-exp(-(b-at)/t))*beam(beat+(at-phase)/rate*beatRate);
-        e+=x.x*one(s);flash+=x.y;
+        e+=share*x.x*one(s);flash+=x.y;
     }
     float n=rate*openTime();flash/=n;
     return e/n;
@@ -131,6 +162,8 @@ float site(vec2 s,vec4 r,vec4 g,vec4 b,vec3 flash){
     float light=.003;                                // the dark room and the bezel
     if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.){
         vec2 at=vec2(q.x,1.-q.y);
+        // Each gun's beam lands where CONVERGE puts it: this site's colour is the picture's from there.
+        if(converge.x+converge.y>0.)at+=(k<.5?-1.:k>1.5?1.:0.)*landing(at);
         vec4 e=k<.5?r:k<1.5?g:b;
         // The pictures this site caught, each by the share of its light the window held. A share under 1e-4 (the last
         // of a short phosphor's glow) is below the sensor's noise and is not read.
@@ -139,6 +172,7 @@ float site(vec2 s,vec4 r,vec4 g,vec4 b,vec3 flash){
         if(e.y>1e-4)seen+=e.y*pow(texture2D(shown1,at).rgb,vec3(2.2));
         if(e.z>1e-4)seen+=e.z*pow(texture2D(shown2,at).rgb,vec3(2.2));
         if(e.w>1e-4)seen+=e.w*pow(texture2D(shown3,at).rgb,vec3(2.2));
+        if(halation.x+halation.y>0.)seen+=dot(e,vec4(1.))*haloLight(at);
         float c=k<.5?seen.r:k<1.5?seen.g:seen.b,fl=k<.5?flash.r:k<1.5?flash.g:flash.b;
         float level=dot(seen,vec3(.2126,.7152,.0722))/max(dot(e,vec4(1.)),1e-3);
         float structure=max(0.,grille(q.x,k))*max(0.,scan(q.y,level));
@@ -156,9 +190,9 @@ void main(){
         // pass's light within the field, so each counts whole, and they add in light. The beam is part way down the
         // screen, so a strobe edge that falls mid-field cuts the picture at the beam.
         vec2 uv=gl_FragCoord.xy/size;
-        float first=fract(fieldNow-(21.+lines*(1.-uv.y))/262.)/rate,n=0.;
+        float first=mod(fieldNow-crossing(1.-uv.y),sweepPeriod)/rate,n=0.;
         vec2 e=vec2(0.);
-        for(int k=0;k<8;k++){float age=first+float(k)/rate;if(k>0&&age>span)break;e+=beam(beat-age*beatRate);n+=1.;}
+        for(int k=0;k<40;k++){float age=first+float(k)*sweepPeriod/rate;if(k>0&&(age>span||float(k)>=8./sweepPeriod))break;e+=beam(beat-age*beatRate);n+=1.;}
         e/=n;
         gl_FragColor=vec4(pow(pow(texture2D(shown0,uv).rgb,vec3(2.2))*e.x+e.y,vec3(1./2.2)),1.);
         return;
@@ -169,7 +203,7 @@ void main(){
     float late=interlace>.5?mod(s.y,2.):0.;
     vec2 q=toScreen(s),uv=vec2(q.x,1.-q.y);
     vec4 f=vector>.5?vec4(texture2D(shown0,uv).a,texture2D(shown1,uv).a,texture2D(shown2,uv).a,texture2D(shown3,uv).a):
-      vec4((21.+lines*clamp(q.y,0.,1.))/262.);
+      vec4(crossing(q.y));
     vec3 tau=vector>.5?vectorTau:DECAY;
     if(stage<1.5){
         // The sensor: this site's own reading, in its own colour, through its own row's window.
