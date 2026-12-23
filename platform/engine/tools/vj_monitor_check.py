@@ -234,6 +234,8 @@ try:
     holder = subprocess.Popen(["node", str(Path(__file__).with_name("vj_monitor_browser.cjs")), GRANT, f"http://127.0.0.1:{WEB_PORT}",
                                "hold", VJ_RID], stdout=subprocess.PIPE, text=True)
     time.sleep(12)
+    check("the engine reports her as listening, from MediaMTX's own sessions [VJA-07]",
+          VJ_RID in (state()["vj_monitor"].get("listening") or []), state()["vj_monitor"])
     allowed.clear(); t_rev = time.time()
     hold = json.loads(holder.communicate(timeout=90)[0].strip().splitlines()[-1])
     stopped = hold.get("stopped_at_ms")
@@ -242,6 +244,7 @@ try:
           stopped is not None and 0 <= stopped / 1000 - t_rev <= 10,
           {**hold, "closed_after_s": None if stopped is None else round(stopped / 1000 - t_rev, 1)})
     check("the engine reports the closed session", state()["vj_monitor"]["closed_sessions"] >= 1, state()["vj_monitor"])
+    check("no session-check error while MediaMTX is up", not state()["vj_monitor"]["session_error"], state()["vj_monitor"])
     allowed.append(VJ_RID)
     tok_seen = any(b.get("token") == GRANT for b in auth_log)
     print(f"note: the grant reached the portal check as {'the bearer token' if tok_seen else 'not a token field'}")
@@ -258,6 +261,12 @@ try:
     rx.stop(); rx = Reader(GRANT); time.sleep(6)
     f, lv = tone(rx.window(time.time() - 2, time.time()))
     check("the monitor publishes again by itself and is heard [VJA-04]", f and abs(f - 440) < 15 and lv > -40, f"{f} Hz, {lv:.1f} dB")
+    for _ in range(20):                               # the next session check clears MediaMTX's absence
+        if not state()["vj_monitor"]["session_error"]:
+            break
+        time.sleep(0.5)
+    check("after MediaMTX is back, the session-check error clears by itself (no stale warning)",
+          not state()["vj_monitor"]["session_error"], state()["vj_monitor"])
     print("note: monitor after MediaMTX came back:", state()["vj_monitor"], "(SRT reconnects inside the pipeline)")
 finally:
     if rx:

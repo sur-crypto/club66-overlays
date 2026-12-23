@@ -1853,6 +1853,10 @@ class Worker:
                 # (a Twitch bandwidth test is never public). The address itself is never sent.
                 "destination": self.destination_id, "public_output": self.is_public(),
                 "delay_s": self.delay.delay_s if self.delay else 0,
+                # The VJ music monitor as it is (VJA-07): who is listening (signup ids, from MediaMTX's own session
+                # list), whether it is sending, and whether Stop has muted it. None when it is not configured.
+                "vj_monitor": ({**self.VJMON.status(), "muted": s.output is Output.STOPPED_LATCHED}
+                               if self.VJMON is not None else None),
                 "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
                 "timeline": self.timeline.status(),
                 "visual_credit": self.visual_credit,

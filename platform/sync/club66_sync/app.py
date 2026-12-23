@@ -1450,7 +1450,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         db=db, render=render, csrf_ok=csrf_ok, viewer=_viewer, staff_viewer=lambda r: staff_viewer(r),
         notify=notify, base_url=base_url, staff=staff, link_token=link_token, engine_host=engine_host,
         passphrase=srt_passphrase, vjmon_url=vjmon_url, vjmon_secret=vjmon_secret))
-    env.globals.update(live_formats=LIVE_FORMATS, inputs=INPUT_LABEL, cues=CUES, inputs_for=inputs_for)
+    env.globals.update(live_formats=LIVE_FORMATS, inputs=INPUT_LABEL, cues=CUES, inputs_for=inputs_for,
+                       monitor_on=bool(vjmon_url and vjmon_secret))
 
     # ------------------------------------------------------------------ programme timelines (VJ addendum 02)
     from .programme import add_programme_routes, order_panel

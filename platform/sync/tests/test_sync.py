@@ -52,7 +52,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql", "028_soundcheck_by.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql", "028_soundcheck_by.sql", "029_vj_monitor_right.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -4201,10 +4201,27 @@ def test_vj_music_monitor_grant_and_mediamtx_check(env):
     assert all(t in room.text for t in ("From your VJ software into OBS", "Window Capture", "Syphon Client", "Spout2 Capture"))
     assert "https://monitor.test" in room.headers["content-security-policy"]
     tok = re.search(r'data-csrf="([^"]+)"', room.text).group(1)
+    # §06: no right recorded, no music, even inside a window; the page says the producer allows it.
+    rows(pg, "UPDATE event_registration SET test_until = now() + interval '30 minutes' WHERE id=%s RETURNING 1", rid)
+    assert "Not switched on for you yet" in me.get(f"/me/registrations/{rid}/live").text
+    r = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok})
+    assert r.status_code == 403 and "Not switched on for you yet" in r.json()["error"]
+    assert me.get(f"/me/registrations/{rid}/live/monitor").json() == {"open": False, "reason": r.json()["error"]}
+    # Staff allow it, on the signup's Live tab; who and when are kept.
+    s = staff_of(client, outbox)
+    staff_page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Allow the music monitor" in staff_page and "Not allowed yet" in staff_page
+    stok = csrf(s, f"/staff?event=2026-12-18&sel={rid}")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": stok, "action": "monitor:allow"})
+    assert rows(pg, "SELECT monitor_right, monitor_right_by FROM event_registration WHERE id=%s", rid)[0] == {"monitor_right": "allowed", "monitor_right_by": STAFF}
+    assert any(a["what"] == "allowed them the music monitor" for a in rows(pg, "SELECT what FROM staff_activity"))
+    # Outside a window it stays shut.
+    rows(pg, "UPDATE event_registration SET test_until = NULL WHERE id=%s RETURNING 1", rid)
     r = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok})
     assert r.status_code == 403 and "Not open now" in r.json()["error"]
     # The connection test window opens: a grant, bound to this VJ, until the window closes.
     rows(pg, "UPDATE event_registration SET test_until = now() + interval '30 minutes' WHERE id=%s RETURNING 1", rid)
+    assert me.get(f"/me/registrations/{rid}/live/monitor").json()["open"] is True
     assert 'id="vjm-join" disabled' not in me.get(f"/me/registrations/{rid}/live").text
     g = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok}).json()
     assert g["url"] == f"https://monitor.test/vjmon/live/whep?vj={rid}" and g["token"].startswith(rid + ".")
@@ -4218,6 +4235,20 @@ def test_vj_music_monitor_grant_and_mediamtx_check(env):
     assert client.post("/internal/vjmon/auth", json={"path": "other", "action": "read", "protocol": "webrtc", "token": g["token"]}).status_code == 401
     # The engine is told who may be listening, to close anyone else's open session; only it may use MediaMTX's API.
     assert g["url"].endswith("?vj=" + rid) and telemetry(client, {"inputs": {}}).json()["vjmon"] == [rid]
+    # What the engine reports reaches staff: listening now, on the signup and on Show night (VJA-07).
+    ev = rows(pg, "SELECT id, starts_at FROM event WHERE slug = '2026-12-18'")[0]
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) "
+             "VALUES (%s, 'visual', %s, %s + interval '1 hour', 'live/vj-a', %s, 'test') RETURNING id", ev["id"], ev["starts_at"], ev["starts_at"], rid)
+    telemetry(client, {"inputs": {}, "vj_monitor": {"running": True, "muted": False, "listening": [rid], "kbps": 128}})
+    assert "listening now" in s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "music monitor listening" in s.get("/staff/show?event=2026-12-18").text
+    # The operator's Stop (§03): the engine is told at once; the grant no longer admits; the page says why.
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": stok, "action": "monitor:stop", "back": "show"})
+    assert telemetry(client, {"inputs": {}}).json()["vjmon"] == []
+    assert auth(action="read", protocol="webrtc", token=g["token"]) == 401
+    assert me.get(f"/me/registrations/{rid}/live/monitor").json() == {"open": False, "reason": "Stopped by the producer."}
+    assert "Allow the music monitor" in s.get("/staff/show?event=2026-12-18").text
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": stok, "action": "monitor:allow"})
     assert auth(action="api", user="engine", password=secret) == 200 and auth(action="api", user="engine", password="x") == 401
     assert auth(action="api", user="", password="") == 401
     # Revoked by the record: declined, or the window closed, the same grant no longer admits.

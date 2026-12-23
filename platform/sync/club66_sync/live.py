@@ -250,6 +250,11 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                "checking_s": int(time.time() - since) if since else 0, "hold_s": SOUNDCHECK_HOLD_S,
                "opens_at": min((w[0] for w in wins if w[0] > now), default=None),
                "cue": None, "on_air": False, "receiving": False}
+        if reg["format"] == "vj_live" and h.vjmon_secret:          # the music monitor, as the engine reports it (VJA-07)
+            vm = (t or {}).get("vj_monitor") or {}
+            out["monitor"] = {"right": reg.get("monitor_right"), "engine": bool(vm),
+                              "listening": str(reg["id"]) in (vm.get("listening") or []),
+                              "sending": bool(vm.get("running")) and not vm.get("muted")}
         if reg["cue"]:
             text, ack = CUES.get(reg["cue"], (reg["cue"], False))
             out["cue"] = {"name": reg["cue"], "text": text, "needs_ack": ack and not reg["cue_ack_at"],
@@ -353,8 +358,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             return None
 
     def _monitor_window(reg, now):
-        """The open window this VJ may listen in now, if any: their connection test, or their slot and its margins."""
-        if not (reg and reg["format"] == "vj_live" and reg["status"] == "confirmed"):
+        """The open window this VJ may listen in now, if any: their connection test, or their slot and its margins.
+        Only with the music monitor right allowed by staff (§06: absent or unknown blocks)."""
+        if not (reg and reg["format"] == "vj_live" and reg["status"] == "confirmed" and reg.get("monitor_right") == "allowed"):
             return None
         return next((w for w in windows(reg, now) if w[0] <= now < w[1]), None)
 
@@ -378,6 +384,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         with h.db() as c:
             reg = own_live(c, request, rid)
             w = _monitor_window(reg, now)
+            if reg and reg.get("monitor_right") != "allowed":
+                return JSONResponse({"error": "Not switched on for you yet: the producer allows it before your test or slot."
+                                     if reg.get("monitor_right") is None else "Stopped by the producer.", "opens_at": None}, 403)
             if not w:
                 opens = min((x[0] for x in windows(reg, now) if x[0] > now), default=None) if reg else None
                 return JSONResponse({"error": "Not open now: it opens with your connection test or your slot.",
@@ -388,6 +397,21 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         # ?vj= names the session (not a secret), so the engine can close it if this VJ is no longer allowed.
         return JSONResponse({"url": f"{h.vjmon_url.rstrip('/')}/vjmon/live/whep?vj={rid}", "token": _grant(rid, exp),
                              "until": datetime.fromtimestamp(exp, timezone.utc).isoformat()})
+
+    @app.get("/me/registrations/{rid}/live/monitor")
+    def monitor_state(request: Request, rid: str):
+        """Whether this VJ may listen now, and why not: the green room asks when its sound stops arriving, to say
+        "stopped by the producer" or "your window has closed" rather than a bare "connection lost". Grants nothing."""
+        with h.db() as c:
+            reg = own_live(c, request, rid)
+        if not reg or not h.vjmon_secret:
+            return JSONResponse({"open": False, "reason": "The music monitor is not switched on for this show."}, 404 if not reg else 200)
+        if reg.get("monitor_right") != "allowed":
+            return JSONResponse({"open": False, "reason": "Stopped by the producer." if reg.get("monitor_right") == "stopped"
+                                 else "Not switched on for you yet: the producer allows it before your test or slot."})
+        if not _monitor_window(reg, datetime.now(timezone.utc)):
+            return JSONResponse({"open": False, "reason": "Your window has closed." if reg["status"] == "confirmed" else "Not admitted."})
+        return JSONResponse({"open": True, "reason": ""})
 
     @app.post("/internal/vjmon/auth")
     async def vjmon_auth(request: Request):
@@ -434,7 +458,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                         vj=reg["format"] == "vj_live", sound_floor=SOUND_FLOOR_DB, sound_ceil=SOUND_CEIL_DB,
                         input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions",
                         now=datetime.now(timezone.utc), monitor=bool(h.vjmon_url and h.vjmon_secret),
-                        monitor_open=_monitor_window(reg, now_) is not None)
+                        monitor_open=_monitor_window(reg, now_) is not None, monitor_right=reg.get("monitor_right"))
 
     @app.get("/me/registrations/{rid}/live/status")
     def green_room_status(request: Request, rid: str):
@@ -573,6 +597,14 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             elif kind == "cue" and arg in CUES:
                 c.execute("UPDATE event_registration SET cue = %s, cue_at = now(), cue_ack_at = NULL, cue_by = %s WHERE id = %s",
                           (arg, v["email"], rid))
+            elif kind == "monitor" and reg["format"] == "vj_live" and arg in ("allow", "stop"):
+                # The music monitor right (§06), and the operator's stop (§03): the engine closes an open session
+                # within seconds of the next telemetry reply.
+                c.execute("UPDATE event_registration SET monitor_right = %s, monitor_right_by = %s, monitor_right_at = now() WHERE id = %s",
+                          ("allowed" if arg == "allow" else "stopped", v["email"], rid))
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)", (v["email"], f"registration:{rid}",
+                          "allowed them the music monitor" if arg == "allow" else "stopped their music monitor"))
+                done = "Music monitor allowed" if arg == "allow" else "Music monitor stopped: their listening ends within seconds"
             elif kind == "cue_clear":
                 c.execute("UPDATE event_registration SET cue = NULL, cue_at = NULL, cue_ack_at = NULL WHERE id = %s", (rid,))
         if back == "show":
@@ -761,7 +793,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                    "paused": reg["cue"] == "extend" and reg.get("cue_by") != "system"}
         sym = "?" if text.startswith("Engine") else "●" if text.startswith("On air") else "◉" if text.endswith("receiving") or text.endswith("coming in") \
             else "◐" if text.startswith("Connected") else "○"
-        return {"text": text, "cls": cls, "cue": cue, "late": "late" in cls, "sym": sym}
+        return {"text": text, "cls": cls, "cue": cue, "late": "late" in cls, "sym": sym, "monitor": ls.get("monitor")}
 
     def show_is_on(rows, now) -> bool:
         """The show is on (amendment CLUB66-ENG-AMD-2026-01, A3): from an hour before its first set to half an hour

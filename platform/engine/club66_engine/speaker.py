@@ -109,6 +109,8 @@ class VjMonitorFeed(SpeakerFeed):
         self.channel, self.url, self.secret, self.path = channel, url, secret, path
         self.api = api.rstrip("/")
         self.allowed: set[str] | None = None          # from the portal; None until it has said (closes nothing)
+        self.listening: list[str] = []                # signups with an open session, after the last check
+        self.session_error = ""                       # the last session check's failure; cleared by the next success
         self.closed = 0
         self._enforce_at = 0.0
         self._enforcing = threading.Lock()                # one session check at a time
@@ -157,6 +159,7 @@ class VjMonitorFeed(SpeakerFeed):
         try:
             req = urllib.request.Request(self.api + "/v3/webrtcsessions/list?itemsPerPage=200", headers={"Authorization": auth})
             items = json.loads(urllib.request.urlopen(req, timeout=2).read()).get("items", [])
+            still = []
             for s in items:
                 if s.get("path") != self.path:
                     continue
@@ -166,12 +169,16 @@ class VjMonitorFeed(SpeakerFeed):
                                                                   headers={"Authorization": auth}), timeout=2)
                     self.closed += 1
                     log.info("VJ monitor: closed a listening session no longer allowed (%s)", vj[:8] or "unnamed")
+                elif vj not in still:
+                    still.append(vj)
+            self.listening, self.session_error = still, ""
         except Exception as e:                                       # noqa: BLE001 — never affects the programme
-            self.last_error = f"session check: {e}"[:200]
+            self.session_error = f"session check: {e}"[:200]
         finally:
             self._enforcing.release()
 
     def status(self) -> dict:
         return {"path": self.path, "codec": "opus", "kbps": self.kbps, "running": self.pipeline is not None,
                 "restarts": self.restarts, "last_error": self.last_error, "closed_sessions": self.closed,
-                "allowed": None if self.allowed is None else len(self.allowed)}
+                "allowed": None if self.allowed is None else len(self.allowed), "listening": list(self.listening),
+                "session_error": self.session_error}

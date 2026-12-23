@@ -291,13 +291,15 @@ paths:
         try:
             if MTX:                                   # Lumen's connection test window, for the monitor check only
                 with psycopg.connect(DSN, autocommit=True) as c:
-                    c.execute("UPDATE event_registration SET test_until = now() + interval '20 minutes' WHERE id = %s", (ids["Lumen"],))
+                    c.execute("UPDATE event_registration SET test_until = now() + interval '20 minutes', monitor_right = 'allowed', "
+                              "monitor_right_by = 'producer@example.com', monitor_right_at = now() WHERE id = %s", (ids["Lumen"],))
             ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT), "before", S["artist"],
                                  S["vj"] if MTX else "-"]).returncode == 0
         finally:
             with psycopg.connect(DSN, autocommit=True) as c:
                 c.execute("DELETE FROM programme_slot WHERE updated_by = 'audit-interact'")
-                c.execute("UPDATE event_registration SET test_until = NULL WHERE id = %s", (ids["Lumen"],))   # as the fixture was
+                c.execute("UPDATE event_registration SET test_until = NULL, monitor_right = NULL, monitor_right_by = NULL, "
+                          "monitor_right_at = NULL WHERE id = %s", (ids["Lumen"],))   # as the fixture was
         print("interaction checks:", "all passed" if ok else "FAILED (see interact.json)")
     (WORK / "routes.json").write_text(json.dumps(routes))
     subprocess.run(["node", str(ROOT / "tools" / "design_audit_shots.cjs"), str(WORK / "routes.json"), str(OUT), str(AXE)], check=True)

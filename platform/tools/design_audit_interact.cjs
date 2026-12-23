@@ -430,7 +430,7 @@ async function afterCaptures() {
   // window open, Join audio gets a grant from the portal, MediaMTX asks the portal, the browser receives the programme
   // music over WebRTC and the page says it is listening; Leave stops it. Run when the audit has MediaMTX (AUDIT_MEDIAMTX).
   const vjS = regId;
-  if (mode === 'before' && vjS && vjS !== '-') {
+  if (mode === 'before' && vjS && vjS !== '-') try {
     const vk = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
     await vk.addCookies([{ name: 'c66_s', value: vjS, url: P }]);
     const vp = await vk.newPage();
@@ -446,8 +446,27 @@ async function afterCaptures() {
     await vp.click('#vjm-leave');
     const left = await vp.textContent('#vjm-st');
     check('Green room (VJ): Leave stops the music monitor', /Not joined/.test(left) && !(await vp.isHidden('#vjm-join')), left);
+    // Stopped by staff while listening (addendum §03): the engine closes her session; the page says why, not
+    // "Listening." or a bare "connection lost". Then allowed again, as the fixture was.
+    await vp.click('#vjm-join');
+    await vp.waitForFunction(() => /Listening|silent/.test(document.getElementById('vjm-st').textContent), null, { timeout: 20000 }).catch(() => {});
+    const rid = room.split('/')[3];
+    const sk = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+    await sk.addCookies([{ name: 'c66_s', value: staff, url: P }]);
+    const sp = await sk.newPage();
+    await sp.goto(P + '/staff?sel=' + rid + '#live', { waitUntil: 'load' });
+    const stopBtn = sp.locator('#live button[value="monitor:stop"]'), found = await stopBtn.count();
+    const t0 = Date.now();
+    if (found) await stopBtn.first().click({ timeout: 8000 }).catch((e) => check('Staff: Stop their music can be pressed', false, String(e).slice(0, 160)));
+    const said = await vp.waitForFunction(() => /Stopped by the producer/.test(document.getElementById('vjm-st').textContent), null, { timeout: 30000 })
+      .then(() => vp.textContent('#vjm-st')).catch(async () => 'timeout: ' + await vp.textContent('#vjm-st'));
+    check('Green room (VJ): stopped by staff while listening, the page says so', /Stopped by the producer/.test(said),
+          `${said} · ${((Date.now() - t0) / 1000).toFixed(1)} s after Stop · staff button found: ${found}`);
+    await sp.goto(P + '/staff?sel=' + rid + '#live', { waitUntil: 'load' });
+    if (await sp.locator('#live button[value="monitor:allow"]').count()) await sp.locator('#live button[value="monitor:allow"]').first().click({ timeout: 8000 }).catch(() => {});
+    await sk.close();
     await vk.close();
-  }
+  } catch (e) { check('Green room (VJ): the music monitor checks ran to the end', false, String(e).slice(0, 200)); }
 
   await browser.close();
   fs.writeFileSync(path.join(out, 'interact.json'), JSON.stringify(checks, null, 1));

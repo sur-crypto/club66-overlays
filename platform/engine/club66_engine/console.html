@@ -160,7 +160,7 @@
   .dest .rc[hidden] + .tg { grid-column: 1 / -1; }
   .dest:last-child { border-bottom: 0; }
   .dest .nm { font-size: 13px; } .dest .st { font-size: 11px; color: var(--ink-3); font-family: var(--mono); text-align: right; }
-  .dest .st.bad { color: var(--red); } .dest .st.ok { color: var(--green); }
+  .dest .st.bad { color: var(--red); } .dest .st.ok { color: var(--green); } .dest .st.warn { color: var(--amber); }
   .dest .btn { min-height: 44px; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
   .seg .btn { min-height: 40px; } .seg .btn + .btn { border-left: 0; }
@@ -536,6 +536,7 @@
       <div class="sec-body stack">
         <div id="dest-list"></div>
         <div class="dest" id="spk-row" hidden><div class="hd"><span class="nm">Speaker feed</span><span class="st" id="spk-st" role="status"></span></div></div>
+        <div class="dest" id="vjm-row" hidden><div class="hd"><span class="nm">VJ music monitor</span><span class="st" id="vjm-st" role="status"></span></div></div>
         <p class="hint">Each destination connects and reconnects on its own. Switching one off (two presses) leaves the others on air and stays off after a restart. Stop all output stops every one.</p>
       </div>
     </section>
@@ -874,8 +875,21 @@ function destState(o, stopped) {
   return ['Connecting', ''];
 }
 function renderDests(outs, stopped) {
-  const sp = S.speaker;
-  $('dests').hidden = !outs.length && !sp;
+  const sp = S.speaker, vm = S.vj_monitor;
+  $('dests').hidden = !outs.length && !sp && !vm;
+  // The guest VJs' private music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1, VJA-07): sending or not, how many VJs are
+  // listening (MediaMTX's own session list), muted by Stop. Who may listen is decided in the portal (Show night).
+  $('vjm-row').hidden = !vm;
+  if (vm) {
+    const st = $('vjm-st'), n = (vm.listening || []).length;
+    st.textContent = !vm.running ? 'Not running' + (vm.last_error ? ': ' + vm.last_error : '')
+      : vm.muted ? 'Muted (output stopped)'
+      : (n ? `${n} VJ${n > 1 ? 's' : ''} listening` : 'No VJ listening') + ` · Opus ${vm.kbps} kb/s`
+        + (vm.closed_sessions ? ` · ${vm.closed_sessions} closed (no longer allowed)` : '')
+        + (vm.session_error ? ' · ' + vm.session_error : '');
+    st.className = 'st ' + (!vm.running ? 'bad' : vm.session_error ? 'warn' : n && !vm.muted ? 'ok' : '');
+    st.title = 'Programme music for authorised guest VJs, ahead of the broadcast delay; private, never on air';
+  }
   $('spk-row').hidden = !sp;
   if (sp) {
     const st = $('spk-st');

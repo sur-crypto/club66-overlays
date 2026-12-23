@@ -117,7 +117,7 @@
     <label class="vjm-out" hidden>Output <select id="vjm-out"></select></label>
   </div>
   <p class="small" id="vjm-vol-note">The volume is on this page only; it never changes the show.</p>
-  <p class="vjm-st" id="vjm-st" role="status">{{ 'Not joined.' if monitor_open else 'Not open now: it opens with your connection test or your slot.' }}</p>
+  <p class="vjm-st" id="vjm-st" role="status">{{ 'Not joined.' if monitor_open else ('Not switched on for you yet: the producer allows it before your test or slot.' if monitor_right is none else ('Stopped by the producer.' if monitor_right == 'stopped' else 'Not open now: it opens with your connection test or your slot.')) }}</p>
   <details class="setup"><summary>Use it in Resolume, TouchDesigner or other software</summary>
     <ol class="steps">
       <li><b>Route this page's sound to your software</b> with a virtual audio cable: <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener">BlackHole</a> on a Mac (a Multi-Output Device keeps your headphones too), <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-CABLE</a> on Windows. Set the browser's output to the cable{{ ' (Output, above, where your browser offers it)' }}, or your computer's sound output.</li>
@@ -313,8 +313,25 @@
     }).catch(function () {});
     out.addEventListener('change', function () { audio.setSinkId(out.value).catch(function () { say('That output could not be chosen here: use your computer\'s sound settings.'); }); });
   }
-  join.addEventListener('click', async function () {
-    join.disabled = true; say('Connecting…');
+  // A lost monitor is said as lost, never as "Listening." (§03): packets that stop arriving for 3 s, or a failed
+  // connection, ask the portal why (stopped by the producer, the window over); otherwise up to three reconnects, 2, 4
+  // and 8 s apart (§06: bounded reconnect), then Join audio again.
+  var tries = 0, lastPk = -1, stall = 0;
+  async function why() {
+    try { var r = await fetch('/me/registrations/' + sec.dataset.rid + '/live/monitor', { cache: 'no-store' }); return await r.json(); }
+    catch (e) { return null; }
+  }
+  async function lost() {
+    if (timer) clearInterval(timer); timer = null; if (pc) pc.close(); pc = null; audio.srcObject = null;
+    var s = await why();
+    if (s && s.open === false) { tries = 0; return stop(s.reason); }
+    if (tries >= 3) { tries = 0; return stop('Connection lost. Join audio again.'); }
+    tries++; say('Connection lost: reconnecting (' + tries + ' of 3)…');
+    setTimeout(function () { connect(); }, 2000 * Math.pow(2, tries - 1));
+  }
+  join.addEventListener('click', function () { tries = 0; connect(); });
+  async function connect() {
+    join.disabled = true; if (!tries) say('Connecting…'); lastPk = -1; stall = 0;
     try {
       var fd = new FormData(); fd.append('csrf', sec.dataset.csrf);
       var g = await fetch('/me/registrations/' + sec.dataset.rid + '/live/monitor', { method: 'POST', body: fd });
@@ -323,12 +340,12 @@
       pc.ontrack = function (e) { audio.srcObject = e.streams[0]; audio.volume = vol.value / 100; audio.play().catch(function () {}); };
       pc.onconnectionstatechange = function () {
         if (!pc) return;
-        if (pc.connectionState === 'failed') stop('Connection lost. Join audio again.');
+        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') lost();
         else if (pc.connectionState === 'disconnected') say('Connection unsteady: holding on…');
       };
       var offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       var r = await fetch(gj.url, { method: 'POST', headers: { 'Content-Type': 'application/sdp', 'Authorization': 'Bearer ' + gj.token }, body: offer.sdp });
-      if (r.status !== 201) { join.disabled = false; return stop(r.status === 404 ? 'No music is being sent right now.' : 'Not admitted: reload the page and try again.'); }
+      if (r.status !== 201) { join.disabled = false; tries = 0; return stop(r.status === 404 ? 'No music is being sent right now.' : 'Not admitted: reload the page and try again.'); }
       await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() });
       join.hidden = true; join.disabled = false; leave.hidden = false; say('Connected. Waiting for sound…');
       // What is heard, said apart from what is broken: silence in the music is not a lost connection (§03).
@@ -336,14 +353,17 @@
       timer = setInterval(async function () {
         if (!pc) return;
         if (Date.now() > until) return stop('Your window has closed.');
-        var lvl = null; (await pc.getStats()).forEach(function (s) { if (s.type === 'inbound-rtp' && s.kind === 'audio') lvl = s.audioLevel; });
-        if (pc.connectionState !== 'connected') return;
+        var lvl = null, pk = null; (await pc.getStats()).forEach(function (s) { if (s.type === 'inbound-rtp' && s.kind === 'audio') { lvl = s.audioLevel; pk = s.packetsReceived; } });
+        if (!pc || pc.connectionState !== 'connected') return;
+        if (pk !== null && lastPk >= 0) { stall = pk === lastPk ? stall + 1 : 0; if (pk > lastPk) tries = 0; }
+        if (pk !== null) lastPk = pk;
+        if (stall >= 3) return lost();
         quiet = (lvl !== null && lvl < 0.003) ? quiet + 1 : 0;
         say(quiet >= 3 ? 'Connected · the music is silent right now.' : 'Listening.');
       }, 1000);
-    } catch (e) { join.disabled = false; stop('Could not connect: check your network, then Join audio again.'); }
-  });
-  leave.addEventListener('click', function () { stop('Not joined.'); });
+    } catch (e) { join.disabled = false; if (tries) return lost(); stop('Could not connect: check your network, then Join audio again.'); }
+  }
+  leave.addEventListener('click', function () { tries = 0; stop('Not joined.'); });
   window.addEventListener('pagehide', function () { if (pc) pc.close(); });
 })();
 </script>

@@ -406,6 +406,19 @@
         {% endif %}
       </form>
       {% if r.staff_coordinated and r.ingest_input %}<p><a class="btn sm ghost" href="/staff/registrations/{{ r.id }}/connection-settings">Private connection settings</a></p>{% endif %}
+      {% if r.format == 'vj_live' and monitor_on %}
+      {# The music monitor right (CLUB66-ADD-VJ-AUDIO-2026-V1 §06): not allowed until staff allow it; Stop ends their
+         listening within seconds (§03). What the engine reports: listening now or not. #}
+      {% set mon = ls.monitor if ls and ls.monitor else none %}
+      <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live" id="monitor">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <span class="rv">Music monitor</span>
+        <span class="small">{% if r.monitor_right == 'allowed' %}Allowed{% if mon and mon.listening %} · <b>listening now</b>{% elif mon and mon.engine %} · not listening{% endif %}{% elif r.monitor_right == 'stopped' %}Stopped{% else %}Not allowed yet{% endif %}{% if r.monitor_right_by %} · {{ r.monitor_right_by.split('@')[0] }}, {{ r.monitor_right_at | day_short }} {{ r.monitor_right_at | pt_time }}{% endif %}</span>
+        {% if r.monitor_right == 'allowed' %}<button class="btn sm danger" name="action" value="monitor:stop" type="submit">Stop their music</button>
+        {% else %}<button class="btn sm" name="action" value="monitor:allow" type="submit">Allow the music monitor</button>{% endif %}
+      </form>
+      <p class="small">With it allowed, they hear the programme music in their green room during their test and their slot, ahead of the broadcast delay. It is private to them, and nothing they do there changes the show.</p>
+      {% endif %}
       {% if ls %}
       {# The words and symbols Show night uses; never "receiving" without a signal (round-21 review). #}
       <div class="small chk {{ 'chk-ok' if ls.receiving else ('chk-warn' if ls.connected or ls.on_air else '') }}">
