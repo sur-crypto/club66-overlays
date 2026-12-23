@@ -4,6 +4,7 @@
 <style>
   .vjmon { margin:0 0 26px; } .vjmon .vjm-acts { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:12px 0 6px; }
   .vjmon label { display:inline-flex; gap:8px; align-items:center; font-size:14px; min-height:44px; } .vjm-st { font-size:15px; margin:6px 0 10px; }
+  .vjmon input[type=range] { min-height:44px; width:140px; margin:0; }   /* a 44 px target, as every control here */
   .gr .row { display:flex; justify-content:space-between; gap:16px; padding:8px 0; border-bottom:1px solid var(--line); }
   .gr .row:last-child { border-bottom:0; }
   .gr .v { color:var(--ink); text-align:right; }
@@ -281,11 +282,15 @@
   }
   vol.addEventListener('input', function () { audio.volume = vol.value / 100; });
   if (typeof audio.setSinkId === 'function' && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-    out.parentNode.hidden = false;   // where the browser can choose an output (Chrome, Edge); elsewhere the system's sound settings
+    // Where the browser can choose an output (Chrome, Edge) and lists some; elsewhere the system's sound settings.
     navigator.mediaDevices.enumerateDevices().then(function (ds) {
-      ds.filter(function (d) { return d.kind === 'audiooutput'; }).forEach(function (d, i) {
+      var outs = ds.filter(function (d) { return d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default'; });
+      if (!outs.length) return;
+      var o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Default output'; out.appendChild(o0);
+      outs.forEach(function (d, i) {
         var o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || ('Output ' + (i + 1)); out.appendChild(o); });
-    });
+      out.parentNode.hidden = false;
+    }).catch(function () {});
     out.addEventListener('change', function () { audio.setSinkId(out.value).catch(function () { say('That output could not be chosen here: use your computer\'s sound settings.'); }); });
   }
   join.addEventListener('click', async function () {
