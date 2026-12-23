@@ -5,7 +5,8 @@
 <style>
   /* Not show day: a phone gives the day in place of "Pacific" (round-22 review: the clock below is hidden while the
      show is on, so the day went missing), short enough that the cue row stays on the first screen. */
-  @media (max-width:640px) { .sn-tclock .sn-sep, .sn-tclock .sn-sep + .sn-tz { display:none; } }
+  .sn-tclock .sn-wday { display:none; }
+  @media (max-width:640px) { .sn-tclock .sn-sep, .sn-tclock .sn-sep + .sn-tz, .sn-tclock .sn-day { display:none; } .sn-tclock .sn-wday { display:inline; } }
   /* One screen for the evening (re-score 4, 20 Dec): what is on now and next in both lanes, and each live artist's
      connection, test, soundcheck and cue. Cues are messages to the artist's green room; nothing here changes the
      output, so nothing here is red. */
@@ -94,7 +95,9 @@
        wrapped sat 8 px in). */
     /* Next, when that artist is on air already: "on air now" in place of the countdown, short (round-21 review: the
        name sat under "On air now" with "(in 4 days)" and nothing between). */
-    .sn.showing .nx.nx-today:has(.nx-air) .in, .sn.showing .nx-ahead { display:none; }   /* a countdown stays when it is not today (round 22) */
+    /* Today: "on air now" in place of the countdown. Another day: the countdown, and "on air now" is left to the On air
+       panel just above (round 22: both together pushed the cue row off the first screen). */
+    .sn.showing .nx.nx-today:has(.nx-air) .in, .sn.showing .nx-ahead, .sn.showing .nx:not(.nx-today) .nx-air { display:none; }
     .sn.showing .rundown .sn-when { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; }
     .sn.showing .rundown .tag { display:inline; margin:0; order:1; } .sn.showing .rundown .act { order:2; flex-basis:100%; }
     .sn.showing li.air .facts { display:block; }           /* its state line is hidden: keep the facts on their own line */
@@ -110,7 +113,7 @@
 {% block body %}
 <div class="sn{{ ' showing' if showing }}" id="sn" data-now="{{ now | iso }}">
 <span class="label sn-eyebrow">CLUB66 staff</span>
-<div class="sn-title"><h1>Show night</h1>{% if ev %}<span class="sn-tclock"><span class="sn-clockv">{{ now | pt_time }}</span> <span class="small">{% if (now | pt_date) != (ev.starts_at | pt_date) %}<span class="sn-day">{{ now | day_short }}</span><span class="sn-sep">, </span>{% endif %}<span class="sn-tz">Pacific</span></span></span>{% endif %}</div>
+<div class="sn-title"><h1>Show night</h1>{% if ev %}<span class="sn-tclock"><span class="sn-clockv">{{ now | pt_time }}</span> <span class="small">{% if (now | pt_date) != (ev.starts_at | pt_date) %}<span class="sn-day">{{ now | day_short }}</span><span class="sn-wday">{{ (now | day_short)[:3] }}</span><span class="sn-sep">, </span>{% endif %}<span class="sn-tz">Pacific</span></span></span>{% endif %}</div>
 {% if done %}<div class="notice" role="status">{{ done }}</div>{% endif %}
 {% if not ev %}
 <p>No show yet. <a href="/staff/programme">Programme</a> makes one.</p>
