@@ -28,6 +28,8 @@ function signalChain(){
   // The tape path's FM (README.md, "TAPE"): the phase the carrier turns each sample, per level from its centre
   // (one megahertz from sync tip to peak white at 4fsc); emphasis (1.3 us, lifting the fine detail by 1 + FM_G);
   // the head's band either side of the carrier (two poles at 2 MHz); the noise; the spacing loss's edge and fall.
+  // H AUDIO and V AUDIO: the track's waveform in the yoke, a value a line of the field (yoke() below).
+  const yokeH=new Float32Array(263),yokeV=new Float32Array(263);
   const pickup=new Float32Array(ACTIVE*ROWS/2), tc=new Float32Array(ACTIVE*ROWS/2), ts=new Float32Array(ACTIVE*ROWS/2);
   const spare=new Float32Array(ACTIVE*ROWS), spare2=new Float32Array(ACTIVE*ROWS);
   const QUARTER=ACTIVE/4, nu=new Float32Array(QUARTER), nv=new Float32Array(QUARTER), lastU=new Float32Array(QUARTER), lastV=new Float32Array(QUARTER);
@@ -471,15 +473,26 @@ function signalChain(){
     // drifting as mains and field rates beat) and the picture's own level, through the deflection's low-pass and its coupling capacitor (bright lines push
     // the ones after them down): the raster stretches and squashes. Up to 70 the lines spread and bunch; past it, by
     // 100, four times as much, so they fold back over one another.
-    const vbend=deep((p.vbend||0)/100,3),gather=vbend>0||vFree<LINES;
+    // H AUDIO and V AUDIO sum the track's waveform into the yoke's own current, after the oscillators, so neither the
+    // flywheel nor the vertical lock pulls it back. It comes through a coupling capacitor (20 Hz); the vertical yoke's
+    // inductance passes the bass (to 300 Hz), the horizontal output stage more (to 2.5 kHz). Each line is moved by the
+    // waveform as it is drawn, in the order it is drawn: at 70, across by 42 samples or down by 21 lines for a
+    // full-scale signal; past 70, four times as much by 100 (240 and 120), so lines are thrown across the screen and
+    // fold over one another, and rows the raster leaves go dark. No track, no effect.
+    const ha=deep((p.hAudio||0)/100,3)*60,va=deep((p.vAudio||0)/100,3)*30,aud=(ha>0||va>0)&&p.audio?p.audio:null,vy=aud&&va>0;
+    if(aud)yoke(aud);
+    const vbend=deep((p.vbend||0)/100,3),gather=vbend>0||vFree<LINES||vy;
     if(gather){gathered.fill(0);crossW.fill(0);crossD.fill(0);reached.fill(0);prevY=NaN}else centre=0;
     const pull=row=>{
       const y=row/ROWS,wave=sin(16.7*y+1.25*t),ripple=sin(104*y-2.3*t+2*wave);
       return bend*(45*wave+16*ripple+swing*sin(178*y+4*wave+3*t));
     };
     let tipSum=0,tipN=0,lines=0,locked=0,synced=0,retraces=0;
-    while(hPos+LINE+128<len){
-      const b=floor(hPos),frac=hPos-b;
+    const reachH=aud&&ha>0?Math.ceil(1.5*ha)+2:0;        // a line H AUDIO moves across reads that much further
+    while(hPos+LINE+128+reachH<len){
+      const b=floor(hPos),frac=hPos-b,li=lines<263?lines:262,sh=aud&&ha>0?ha*yokeH[li]:0;
+      // Where the yoke puts the line: moved across by H AUDIO (the signal read that much earlier).
+      const hd=sh?max(2,hPos-sh):hPos,bd=sh?floor(hd):b,fd=sh?hd-bd:frac;
       // Sync separator: a low-pass and a slicer. The flywheel compares the leading edge of the first pulse in its
       // window (a run of a dozen samples, so a noise spike is not a pulse) with where it expected one.
       let avg=buf[b-110]*gain,run=0,start=0,edge=NaN,lineTip=0;
@@ -510,14 +523,15 @@ function signalChain(){
       if(killer>60)colour=true;else if(killer<25)colour=false;
       const row=vCount-VOFF;
       if(gather){
-        const at=row+centre,reach=1+100*vbend;
+        const at=row+centre,reach=1+100*vbend+(vy?1.5*va+1:0);
         if(at>-reach&&at<ROWS+reach){
-          const level=scanline(b,frac,row,true),yv=at/ROWS;
-          const y=at+(vbend?vbend*(10*sin(6.2832*yv+.6*t)+5*sin(12.566*yv+1.2*t)+8*(vFast-vSlow)):0);
+          const level=scanline(bd,fd,row,true),yv=at/ROWS;
+          const y=at+(vbend?vbend*(10*sin(6.2832*yv+.6*t)+5*sin(12.566*yv+1.2*t)+8*(vFast-vSlow)):0)+(vy?va*yokeV[li]:0);
           // The rows the beam passed between this line and the last (a gap between spread lines is dark; a row it did
           // not reach this field keeps its light, as on the direct path).
           {const a=prevY===prevY&&Math.abs(y-prevY)<6?min(y,prevY):y,z=prevY===prevY&&Math.abs(y-prevY)<6?max(y,prevY):y;
-           for(let r=max(0,floor(a)),e=min(ROWS-1,floor(z)+1);r<=e;r++)reached[r]=1}
+           // (Under V AUDIO only the rows the line's light lands on: a line on a row's centre does not reach the next.)
+           for(let r=max(0,floor(a)),e=min(ROWS-1,vy?Math.ceil(z):floor(z)+1);r<=e;r++)reached[r]=1}
           prevY=y;
           if(y>-1&&y<ROWS){
             splat(y);
@@ -527,7 +541,7 @@ function signalChain(){
           }
           const lv=min(1.2,max(0,level));vFast+=.15*(lv-vFast);vSlow+=.004*(lv-vSlow);
         }else prevY=NaN;
-      }else if(row>=0&&row<ROWS)scanline(b,frac,row);
+      }else if(row>=0&&row<ROWS)scanline(bd,fd,row);
       // Horizontal flywheel: a phase and frequency loop that holds its last frequency, then leaks back to free run.
       if(err===err){freq=max(-40,min(40,freq+ki*err));hPos+=hFree+freq+kp*err}
       else{freq*=.985;hPos+=hFree+freq}
@@ -545,8 +559,11 @@ function signalChain(){
     }
     // A row the beam passed shows what it drew; one inside the sweep's span that it did not reach in this call (a sweep
     // longer than a field) keeps its light, as on the direct path; one outside the span (a shortened sweep's) is dark.
-    if(gather){const lo=centre-VOFF-23*vbend,hi=vFree-1-VOFF+centre+23*vbend;for(let row=0;row<ROWS;row++){
-      if(!reached[row]&&row>=lo&&row<=hi)continue;
+    // (Under V AUDIO with the sweep locked to the field, every row is the beam's to reach this call: one it was thrown
+    // off is dark.)
+    const thrown=vy&&syncedSweep&&lastSweep>=LINES-1&&lastSweep<=LINES+1;
+    if(gather){const sp=23*vbend+(vy?1:0),lo=centre-VOFF-sp,hi=vFree-1-VOFF+centre+sp;for(let row=0;row<ROWS;row++){
+      if(!reached[row]&&row>=lo&&row<=hi&&!thrown)continue;
       for(let i=row*W*3,o=row*W*4,e=i+W*3;i<e;i+=3,o+=4){
         const r=gathered[i],g=gathered[i+1],bl=gathered[i+2];
         screen[o]=toLevel[r>=1?4096:sqrt(r)*4096+.5|0];screen[o+1]=toLevel[g>=1?4096:sqrt(g)*4096+.5|0];screen[o+2]=toLevel[bl>=1?4096:sqrt(bl)*4096+.5|0];screen[o+3]=255;
@@ -561,10 +578,22 @@ function signalChain(){
     const held=syncedSweep&&lastSweep>=LINES-1&&lastSweep<=LINES+1,period=held?1:max(.2,meanSweep/LINES);
     let shift=held?0:sweepStart+(VOFF-FIRST-(gather?centre:0))/LINES;
     shift-=period*round(shift/period);
-    sweep[0]=period;sweep[1]=shift;sweep[2]=vbend>0?1:0;
-    for(let r=0;r<ROWS;r++)sweep[3+r]=vbend>0&&crossW[r]>1e-3?crossD[r]/crossW[r]:0;
+    const moved=vbend>0||vy;sweep[0]=period;sweep[1]=shift;sweep[2]=moved?1:0;
+    for(let r=0;r<ROWS;r++)sweep[3+r]=moved&&crossW[r]>1e-3?crossD[r]/crossW[r]:0;
   }
   // gather: the line's light into lineLight (returns its mean level) rather than onto its row.
+  // The yoke's audio for this field: the two fields of waveform (a value a line) through the coupling capacitor and
+  // each yoke's band; the first field warms the filters, which start from the two fields' mean (the capacitor's charge).
+  // Held to 1.5 of full scale, so a line stays within the reach the loop leaves for it.
+  function yoke(a){
+    const n=a.length,half=n-263,hp=1-exp(-2*PI*20/15734),lh=1-exp(-2*PI*2500/15734),lv=1-exp(-2*PI*300/15734);
+    let dc=0;for(let i=0;i<n;i++)dc+=a[i];dc/=n;
+    let h=a[0]-dc,v=h;
+    for(let i=0;i<n;i++){
+      dc+=hp*(a[i]-dc);const x=a[i]-dc;h+=lh*(x-h);v+=lv*(x-v);
+      if(i>=half){yokeH[i-half]=h>1.5?1.5:h<-1.5?-1.5:h;yokeV[i-half]=v>1.5?1.5:v<-1.5?-1.5:v}
+    }
+  }
   function scanline(b,frac,row,gather=false){
     const s0=b+VIEW0-6,n=W+12;
     const acc=colour?min(3,.2/max(burstAmp,.03)):0,cp=cos(psi),sp=sin(psi);
@@ -634,7 +663,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
+  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
   let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};

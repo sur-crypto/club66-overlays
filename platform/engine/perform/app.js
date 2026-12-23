@@ -6,7 +6,7 @@ function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first.
 let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',magnet:'Magnet',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
@@ -919,6 +919,8 @@ function initGL(){
     if(bus.on)faderNow();
     sv.fader=bus.on?bus.take?bus.take.from+(bus.take.to-bus.take.from)*clamp((beatPosition()+ahead-bus.take.start)/4,0,1):bus.fader:0;
     sv.bMode=bus.mode;sv.aspect=W/H;
+    // H AUDIO and V AUDIO: the track's waveform for the yoke, while a track plays.
+    sv.audio=!clean&&(sv.hAudio>0||sv.vAudio>0)?yokeAudio():null;
     // An LFO swinging a signal fault keeps the chain running through its zero crossings, so the chain is not reset.
     const faults=['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','colourMix'];
     // The set's own oscillators turned past where they hold (V HOLD below -15, where it runs faster than the fields, or
@@ -926,9 +928,9 @@ function initGL(){
     // come back (a knob, LFO or motion lane swinging them in and out does not reset it).
     const unheld=sv.vhold<-15||sv.vhold>70||sv.hhold>70;
     if(unheld)signalUntil=clock+1.5;
-    const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||unheld||bus.on||
+    const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||unheld||bus.on||!!sv.audio||
       Object.values(lfos).some(l=>l.on&&l.depth>0&&faults.includes(l.target))||
-      motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)));
+      motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)||(k==='hAudio'||k==='vAudio')&&trackOn()));
     let screen=null,fresh=false;
     if(live){
       if(!chain.busy){

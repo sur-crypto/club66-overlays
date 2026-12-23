@@ -164,6 +164,28 @@ function findTempo(m,file){
     note((run?owed.has(m)?'Tap any control to start the track. ':'':'Press Play for sound. ')+'Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
   }).catch(()=>{});
 }
+// H AUDIO and V AUDIO: the track's waveform for the yoke, a value a line for the last two fields (the first warms the
+// set's coupling filters), each the mean of the samples in its line; nothing while no track plays.
+// (At 88.2 kHz and over the analyser holds less than two fields: the lines before it are 0.)
+const yokeLines=new Float32Array(526);let yokeWave=null,yokeBytes=null;
+const trackOn=()=>!!(sound&&analyser&&run&&!sound.paused&&ac?.state!=='suspended');
+function yokeAudio(){
+  if(!trackOn())return null;
+  const n=analyser.fftSize;
+  if(!yokeWave||yokeWave.length!==n)yokeWave=new Float32Array(n);
+  if(analyser.getFloatTimeDomainData)analyser.getFloatTimeDomainData(yokeWave);
+  else if(analyser.getByteTimeDomainData){
+    if(!yokeBytes||yokeBytes.length!==n)yokeBytes=new Uint8Array(n);
+    analyser.getByteTimeDomainData(yokeBytes);for(let i=0;i<n;i++)yokeWave[i]=(yokeBytes[i]-128)/128;
+  }else return null;
+  const per=ac.sampleRate/(59.94*262.5);
+  for(let l=0;l<526;l++){
+    const a=n-(526-l)*per;let s=0,c=0;
+    for(let i=Math.max(0,Math.ceil(a));i<a+per&&i<n;i++){s+=yokeWave[i];c++}
+    yokeLines[l]=c?s/c:0;
+  }
+  return yokeLines;
+}
 function animated(v,dt){
   const mode=$('mode').value;
   const bpm=bpmNow();

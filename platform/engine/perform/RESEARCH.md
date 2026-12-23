@@ -199,3 +199,31 @@ With red's gun running hardest, white shifts toward green and cyan, never magent
 - MAGNET's position is fixed, a little right of and below the centre. Moving it would take two more controls.
 - The degauss coil's hum is not in the audio.
 - The bend does not reach the trails, the feedback or what SCAN reads, as CONVERGE does not.
+
+## Pass 15: audio into the yoke (H AUDIO, V AUDIO)
+
+This closes gap 3. The track's waveform is summed into the yoke current after the oscillators, so the AFC and the vertical lock do not correct it.
+- **The coupling.** A 20 Hz coupling capacitor, then each yoke's band: the vertical to 300 Hz (its inductance), the horizontal to 2.5 kHz (its output stage).
+- **The waveform.** It is read from the audio graph's analyser each frame: the last two fields, averaged to a value a line. The first field warms the filters.
+- **What it moves.** Each line moves across (H) or down (V) as it is drawn. V AUDIO uses V BEND's path: rows spread, bunch and fold, and the camera's beam timing follows.
+
+**Measured** (Node, synthetic tones):
+- With both at 0, or with no track, the chain is byte-identical to pass 14 (80 random configurations).
+- A 1 kHz tone at H AUDIO 70 moves a bar's edge with a standard deviation over 6 px; 100 moves it more than twice as far. An 8 kHz tone moves it less than 60% as far.
+- A 100 Hz tone at V AUDIO 70 moves the rows by over 8 lines RMS; 3 kHz moves them less than a quarter of that.
+
+**Judged by eye** in Chrome with 126 LOOP: at 70 the lines wiggle and the raster bounces on the kick; at 100 the picture is thrown into waves and folds.
+
+**Still short:**
+- The waveform is the graph's latest. It is not aligned to the sound heard (the graph renders about 100 ms ahead in WebKit), so on the iPad the movement may lead the beat by a few frames.
+- The audio of a clip's own soundtrack is not routed to the yoke: only the track's.
+
+**Review fixes** (pass 15's peer review, each measured in Node against the reviewed version):
+- The yoke's waveform is indexed by the order lines are drawn, not by the vertical count. A long sweep (V HOLD 100) had drawn 185 lines in one block; a rolling picture (V HOLD -100) had drawn three identical pictures.
+- With the sweep locked, a row V AUDIO throws the raster off now goes dark instead of keeping the last field's picture. A 55 Hz kick at 0.8 had left 0 to 13 stale rows a field at V AUDIO 70 to 100, and a full-scale 40 Hz square 75; now 0 in all four.
+- A REC MOTION lane on H or V AUDIO keeps the chain running while a track plays, so it no longer resets at 0.
+- The loop leaves room for H AUDIO's furthest read, so a line no longer reads past the field's signal.
+- The coupling filters start from the window's mean. Against a continuous filter on kick and bass at 44.1 or 48 kHz, the worst vertical error per field fell from 0.127 to 0.056 of full scale: 6.8 rows at 100, 1.2 at 70.
+- Safari without float time-domain data falls back to the byte data. A suspended audio graph gives nothing, so the picture does not freeze on its last buffer.
+
+**Still short after review:** at 88.2 or 96 kHz the analyser's 2048 samples hold 335 lines, not two fields. The filters warm on less, and the raster wobbles by up to about 5 rows a field at V AUDIO 70 (34 at 100).
