@@ -773,6 +773,7 @@ def test_live_artist_gets_own_code_windows_and_green_room(lenv):
     page = client.get(f"/me/registrations/{rid}/live").text
     code = code_in(page)
     assert "srt://34.1.2.3:9001?streamid=" in page and "passphrase=passphrase-123" in page
+    assert "From your VJ software into OBS" not in page and "Music monitor" not in page        # a musician's page
     g = telemetry(client, {"inputs": {}}).json()["grants"]
     assert list(g) == ["live/artist-a"] and g["live/artist-a"][0]["sha256"] == hashlib.sha256(code.encode()).hexdigest()
     now = datetime.now(timezone.utc).timestamp()
@@ -4197,6 +4198,7 @@ def test_vj_music_monitor_grant_and_mediamtx_check(env):
     follow_signin(me, link(mails(outbox, "lumen@example.com", "sign-in link")[-1], "session"))
     room = me.get(f"/me/registrations/{rid}/live")
     assert "Music monitor" in room.text and 'id="vjm-join" disabled' in room.text            # no window open yet
+    assert all(t in room.text for t in ("From your VJ software into OBS", "Window Capture", "Syphon Client", "Spout2 Capture"))
     assert "https://monitor.test" in room.headers["content-security-policy"]
     tok = re.search(r'data-csrf="([^"]+)"', room.text).group(1)
     r = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok})

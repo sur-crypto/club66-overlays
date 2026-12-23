@@ -148,11 +148,31 @@
   <li><label for="srv"><b>Server:</b> paste this. It's yours only; please don't share it.</label>
     <div class="copy"><input type="text" id="srv" readonly value="{{ server }}"><button class="btn sm ghost" type="button" id="copy">Copy</button></div></li>
   <li><b>Settings → Output and Video:</b> x264, CBR 4500 kbps, keyframe every 2 s; 1920 × 1080 at 30 fps (1280 × 720 is fine).</li>
-  {% if vj %}<li><b>Sound:</b> not needed; anything you send is dropped. Resolume, TouchDesigner and VDMX send through OBS (Syphon, Spout or NDI).</li>
+  {% if vj %}<li><b>Sound:</b> not needed; anything you send is dropped. Your VJ software sends its picture through OBS: see below.</li>
   {% else %}<li><b>Settings → Audio:</b> AAC, 48 kHz stereo, 160 kbps or more. Line out from your mixer; no microphone or system sounds.{% if reg.format == 'live_audio_set' %} No camera needed: we add the visuals.{% endif %}</li>{% endif %}
   <li id="test-h"><b>Run your connection test,</b> then Start Streaming in OBS. On the night, stream from two hours before your {{ 'first slot' if vj else 'set' }}.
     <div class="test">{{ test_controls() }}</div></li>
 </ol>
+{% if vj %}
+{# Bring your own tool (23 Dec): any program, into OBS, then to us. The way that always works first; sharing next. #}
+<details class="setup byo"><summary>From your VJ software into OBS</summary>
+<ol class="obs card">
+  <li><b>Any program (works every time):</b> show your output in its own window or full screen on a second display, then
+    in OBS add a <b>Window Capture</b> or <b>Display Capture</b> source pointed at it.</li>
+  <li><b>Sharper, no capture: Mac, Syphon.</b> Turn on Syphon output in your program (TouchDesigner: the Syphon Spout
+    Out TOP; Resolume, VDMX, Synesthesia: their Syphon output), then add a <b>Syphon Client</b> source in OBS. If it
+    stays black (reported with some programs in OBS 32), use Window Capture instead.</li>
+  <li><b>Sharper, no capture: Windows, Spout.</b> Turn on Spout output in your program (TouchDesigner: the Syphon Spout
+    Out TOP, which needs an Nvidia or AMD graphics card). OBS needs the free Spout2 plugin from Off-World Live; then add a
+    <b>Spout2 Capture</b> source. If your program isn't listed, restart OBS.</li>
+  <li><b>In a browser</b> (Hydra and the like): an OBS <b>Browser</b> source with the page, or Window Capture.</li>
+  <li><b>Sizes:</b> set your program's output and OBS's Base (Canvas) Resolution to the same size, 1920 × 1080 or
+    1280 × 720, so nothing is scaled twice. Once you're connected, Picture above shows the size and frame rate we
+    receive.</li>
+</ol>
+<p class="small">NDI works too, with the DistroAV plugin in OBS, but you don't need it when everything runs on one computer.</p>
+</details>
+{% endif %}
 </details>
 {% endif %}
 {% set rec_answer = ('keep and publish' if reg.live_publish_ok else ("keep, don't publish" if reg.live_archive_ok else "don't keep")) if reg.live_permissions_at else 'not kept unless you choose' %}

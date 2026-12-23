@@ -981,3 +981,16 @@ Booth line (`rc/challenger-vj`, 127170f): MIDI controller mapping in the Visual 
 - `tools/vj_midi_check.cjs` 10 of 10 against the real booth, with a stand-in controller. Not yet tried with a physical
   controller.
 
+Booth line, also 23 Dec (e97a49e): a scene library that survives restarts.
+- Scenes are kept in the engine's state folder and written safely. A scene the booth can't show now is kept and listed
+  with the reason, never offered. An unreadable file is set aside, not lost.
+- Delete asks for a second press.
+- Checks: 22 booth unit tests and 13 of 13 browser checks; the booth line's engine tests pass (204).
+
+VJ green room, 23 Dec: "From your VJ software into OBS".
+- Window or Display Capture first, which works with any program.
+- Then Syphon on a Mac (with a fallback for OBS 32's reported black Syphon sources) and Spout on Windows (with the
+  Spout2 plugin and the graphics-card requirement for TouchDesigner).
+- Then a browser source for Hydra, matching sizes, and NDI as optional.
+- Shown to VJs only (tested). Spot audit of both green rooms: axe 0, targets 0.
+

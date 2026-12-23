@@ -112,8 +112,11 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 - **Smart VJ after the 18th:**
   - guest VJs with private audio monitoring: built in staging 23 Dec, not deployed (`docs/smart-vj/vj-music-monitor.md`:
     what is shown against VJA-01 to -07, and what is still to do);
-  - MIDI/OSC;
-  - a persistent scene library;
+  - MIDI/OSC: MIDI built on the booth line 23 Dec (`rc/challenger-vj` 127170f), not tried with a physical controller
+    yet; OSC not built;
+  - a persistent scene library: built on the booth line 23 Dec (e97a49e);
+  - guest VJs' own software (Resolume, TouchDesigner, VDMX, Synesthesia, Hydra) into OBS: a guide in the VJ green
+    room, 23 Dec;
   - Safari operator rehearsal.
 - **Graphics and data:**
   - animated graphics layer (pre-rendered stingers, the Director's own After Effects idents);
