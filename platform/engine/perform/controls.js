@@ -2,7 +2,7 @@
 const knobs = ['drive','chroma','bend','syncAmt','decay','noiseAmt','wet'];
 const macroKeys=['amount','freq','drive','feedback','timebase','speed','wet'];
 // Sliders MIDI can learn as a CC: SIMPLE's, and the set's bending and hold controls (across each one's own range).
-const ccKeys=[...macroKeys,'bend','vbend','vhold','hhold','tapeNoise','halation','converge'];
+const ccKeys=[...macroKeys,'bend','vbend','vhold','hhold','tapeNoise','tapeSpeed','deviation','halation','converge'];
 const dspRanges={amount:[0,100,0],freq:[0,100,42],feedback:[0,100,0],speed:[0,100,50],
   resonance:[0,100,65],clipLevel:[0,100,58],zoom:[-100,100,40],spin:[-100,100,0],
   tint:[-100,100,0],flow:[0,100,0]};
@@ -10,7 +10,8 @@ const tubeRanges={bands:[0,100,39],waves:[0,100,100],react:[0,100,68],
   loopGain:[0,100,38],loopDelay:[0,100,32],glass:[0,100,64]};
 // Tape timebase error, applied to the composite signal (signal.js). TIMEBASE sets how much and is off unless a look
 // brings it (looks.py); WOW is the slow drift and sway, JITTER the uneven slips of lines and the head switch.
-const timebaseRanges={timebase:[0,100,0],wow:[0,100,50],jitter:[0,100,50],tapeNoise:[0,100,0]};
+// TAPE NOISE, TAPE SPEED and DEVIATION play the picture through the tape's FM path (signal.js, raster).
+const timebaseRanges={timebase:[0,100,0],wow:[0,100,50],jitter:[0,100,50],tapeNoise:[0,100,0],tapeSpeed:[0,100,0],deviation:[0,100,0]};
 // Faults on the signal, and the television's own settings: how fast its flywheel follows (AFC) and how far its
 // oscillators run from the signal when they lose it (V HOLD sets roll speed, H HOLD the slant of a tear). V HOLD
 // below 0 runs the vertical oscillator fast, so the picture rolls the other way. V BEND bends the vertical deflection.
@@ -73,10 +74,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:11,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:12,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4,5,6,7,8,9,10,11].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5,6,7,8,9,10,11,12].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -94,6 +95,7 @@ function controller(presets,patches={}) {
           // Versions 7 to 9 kept COLOUR's bands under BENT TV's key, so BENT TV's own BANDS was lost: it gets its default.
           if(bank.version<10&&k==='scanPhosphor'){clean[k]=0;continue}
           if(bank.version<11&&(k==='vbend'||k==='tapeNoise'||Object.hasOwn(faceRanges,k))){clean[k]=0;continue}
+          if(bank.version<12&&(k==='tapeSpeed'||k==='deviation')){clean[k]=0;continue}
           if(bank.version>=7&&bank.version<10&&k==='bands'){clean[k]=tubeRanges.bands[2];continue}
           if(bank.version>=7&&bank.version<10&&k==='colourBands'){clean[k]=Number.isInteger(s.bands)&&s.bands>=2&&s.bands<=8?s.bands:4;continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}

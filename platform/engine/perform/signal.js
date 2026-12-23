@@ -25,6 +25,15 @@ function signalChain(){
   const buf=new Float32Array(4*FIELD), tmp=new Float32Array(FIELD+3*PAD), taus=new Float32Array(LINES);
   const Y=new Float32Array(ACTIVE*ROWS), U=new Float32Array(ACTIVE*ROWS), V=new Float32Array(ACTIVE*ROWS);
   const sY=new Float32Array(ACTIVE*ROWS), sU=new Float32Array(ACTIVE*ROWS), sV=new Float32Array(ACTIVE*ROWS);
+  // The tape path's FM (README.md, "TAPE"): the phase the carrier turns each sample, per level from its centre
+  // (one megahertz from sync tip to peak white at 4fsc); emphasis (1.3 us, lifting the fine detail by 1 + FM_G);
+  // the head's band either side of the carrier (two poles at 2 MHz); the noise; the spacing loss's edge and fall.
+  const pickup=new Float32Array(ACTIVE*ROWS/2), tc=new Float32Array(ACTIVE*ROWS/2), ts=new Float32Array(ACTIVE*ROWS/2);
+  const spare=new Float32Array(ACTIVE*ROWS), spare2=new Float32Array(ACTIVE*ROWS);
+  const QUARTER=ACTIVE/4, nu=new Float32Array(QUARTER), nv=new Float32Array(QUARTER), lastU=new Float32Array(QUARTER), lastV=new Float32Array(QUARTER);
+  const HALF=ACTIVE/2, FM_K0=2*PI/1.4/14.318, FM_A=1-exp(-1/9.3), FM_G=1.5, FM_BC=1-exp(-2*PI*2/7.159);
+  const FM_FLOOR=.02, FM_N70=.038, FM_K=7, FM_CFLOOR=.02, FM_EDGE=2*PI*1/7.159, FM_FALL=7.159/(2*PI*.6);
+  const COSQ=[1,0,-1,0], SINQ=[0,1,0,-1];
   let stored=false, gn=0;
   const yl=new Float32Array(W+16), ul=new Float32Array(W+16), vl=new Float32Array(W+16);
   const screen=new Uint8ClampedArray(W*ROWS*4);
@@ -132,13 +141,6 @@ function signalChain(){
     return mixed;
   }
   // Source picture to luminance and colour difference, through the tape's narrower bandwidth when there is a tape.
-  // TAPE NOISE: the tape's own noise, played back. Luminance is recorded as FM, and its demodulator's noise rises with
-  // frequency (white noise differenced), then goes through the luminance path: fine grain along the lines. Colour is
-  // recorded under it as AM at under 1 MHz, so its noise comes back band-limited: colour streaks along the lines.
-  // At 70, a worn tape: luminance noise 2% of white (standard deviation), and colour streaks stronger still. Past 70
-  // four times as much by 100, and
-  // the head's carrier drops out more and more often: where it does, the FM demodulator clicks, a white or black
-  // spark with a tail as the luminance path rings it down.
   let tapeSeed=91;
   function raster(source,tape,p,b){
     const rgba=colourise(mixer(source,b,p),p);
@@ -152,19 +154,103 @@ function signalChain(){
         Y[o+x]=x?yy:(yy=l);U[o+x]=uu;V[o+x]=vv;
       }
     }
-    const tn=(p.tapeNoise||0)/100;
-    if(tn>0){
-      const sy=.045*deep(tn,3),sc=.28*deep(tn,3),spark=over(tn);
+    // The tape path, when the tape is played back (TAPE NOISE, TAPE SPEED or DEVIATION up). A VHS-type deck records
+    // luminance as FM: pre-emphasis lifts the fine detail, a deviation limiter clips the overshoots that leaves at
+    // edges (white clip and dark clip), and the level sets the carrier's frequency, sync tip to peak white one
+    // megahertz apart. On playback the head picks up the track's carrier through its own narrow band, with the
+    // track next to it (crosstalk, which azimuth recording keeps down while the head is no wider than the track) and
+    // the tape and head's noise; the demodulator reads the carrier's frequency from how far its phase turns each
+    // sample, and de-emphasis takes the fine detail down again, and the FM noise, which rises with frequency, with it.
+    // Where the carrier sinks to the noise, or the band cuts a sideband away at a hard edge, the phase slips a whole
+    // turn: the demodulator clicks, a white or black spark. Colour is recorded under it, as AM at about 630 kHz, its
+    // phase turned a quarter cycle line by line, so the track next to it comes back with its phase flipping line to
+    // line; a one-line comb (this line with the one before) cancels that, and halves the colour's vertical detail.
+    // TAPE NOISE: the tape's RF falls (a worn tape, clogged heads); at 70 luminance noise 2% of white and colour
+    // streaks, and past 70 the carrier nears the noise, so by 100 the picture is mostly clicks. TAPE SPEED: SP at 0,
+    // LP at 35, EP at 70, each track narrower and fainter, with more crosstalk; past 70, slower still, the head
+    // reads its neighbours nearly as strongly as its own track. DEVIATION: the record level and emphasis set too
+    // hot; the limiter clips more and the playback's de-emphasis no longer matches, so edges streak and outline; past
+    // 70 the carrier swings out of the head's band, so hard edges and peak whites spark and tear, blacks sink toward
+    // sync and whites burn out.
+    const tn=(p.tapeNoise||0)/100,sp=(p.tapeSpeed||0)/100,dv=(p.deviation||0)/100;
+    if(tn>0||sp>0||dv>0){
+      const w=(1/(1+2*min(sp,.7)/.7))*(1-.55*over(sp));                  // the track's width: 1 at SP, 1/3 at EP
+      const sigma=Math.hypot(FM_FLOOR*w**-.7,FM_N70*tn/.7*(1+FM_K*over(tn)));
+      const cl=.05*(1/w-1)+.4*over(sp),cc=min(.9,.25+.15*(1/w-1)+.6*over(sp));
+      const gRec=FM_G*(1+1.6*dv)*(1+over(dv)),clipW=1.8-.5*dv,clipD=-.75+.2*dv,dev=1+.15*dv+2*over(dv);
+      const a=FM_A,g=FM_G,dn=1/(1+g-g*a),aa=1-a,ga=(1+g)*(1-a),bc=FM_BC,ks=2*FM_K0*dev,back=1/(2*FM_K0*dev**.8);
+      // The carrier is worked at half the line's rate, 7.16 MHz, which holds its band (the luminance recorded is
+      // already within 2.2 MHz); the colour under it at a quarter, which holds its half megahertz.
+      // Record: emphasis, limiter, and how far the carrier turns each step: its cosine and sine (a series exact to a
+      // part in 10^5 out to the limiter's farthest, 2 rad), and the spacing loss (above a megahertz over the centre
+      // the head picks up less and less of the carrier).
       for(let r=0;r<ROWS;r++){
-        let k=(tapeSeed=(Math.imul(tapeSeed,1664525)+1013904223)|0)>>>16,o=r*ACTIVE,prev=gauss[k],ny=0,u1=0,u2=0,v1=0,v2=0,click=0;
-        for(let x=0;x<ACTIVE;x++){
-          const w=gauss[(k+=7)&65535];ny+=ay*((w-prev)*sy-ny);prev=w;
-          u1+=ac*(gauss[(k+=11)&65535]*sc-u1);u2+=.08*(u1-u2);v1+=ac*(gauss[(k+=13)&65535]*sc-v1);v2+=.08*(v1-v2);
-          if(spark>0&&gauss[(k+=5)&65535]>3.4-.6*spark)click=(gauss[(k+=3)&65535]>0?.9:-.7)*min(1,10*spark);
-          click*=.8;
-          Y[o+x]+=ny+click;U[o+x]+=u2;V[o+x]+=v2;
+        const o=r*ACTIVE,h=r*HALF;let lp=.5*(Y[o]+Y[o+1]);
+        for(let x=0;x<HALF;x++){
+          const L=.5*(Y[o+2*x]+Y[o+2*x+1]);lp+=a*(L-lp);
+          let e=L+gRec*(L-lp);e=e>clipW?clipW:e<clipD?clipD:e;
+          const at=h+x,d=ks*(e-.3),dd=d*d;
+          tc[at]=1-dd*(.5-dd*(1/24-dd*(1/720-dd*(1/40320-dd/3628800))));
+          ts[at]=d*(1-dd*(1/6-dd*(1/120-dd*(1/5040-dd*(1/362880-dd/39916800)))));
+          let u=(d-FM_EDGE)*FM_FALL;if(u>0){u=1+u*u;pickup[at]=1/(u*u)}else pickup[at]=1;
         }
       }
+      // Playback, a line at a time.
+      for(let r=0;r<ROWS;r++){
+        const o=r*ACTIVE,h=r*HALF,hn=(r+1<ROWS?r+1:r-1)*HALF;
+        let k=(tapeSeed=(Math.imul(tapeSeed,1664525)+1013904223)|0)>>>16;
+        let zr=1,zi=0,nr=COSQ[k&3],ni=SINQ[k&3],c1r=1,c1i=0,c2r=1,c2i=0,pr=1,pi=0;
+        let lx=.5*(Y[o]+Y[o+1]),ly=lx;                                     // from the level recorded, so a line starts clean
+        for(let x=-12;x<HALF;x++){
+          const at=h+(x<0?0:x),c=tc[at],s=ts[at];                         // the carrier turns this step
+          let t=zr*c-zi*s;zi=zr*s+zi*c;zr=t;
+          const m=1.5-.5*(zr*zr+zi*zi);zr*=m;zi*=m;                         // the carrier's amplitude stays 1
+          let sr=pickup[at]*zr,si=pickup[at]*zi;
+          if(cl>0){
+            const an=hn+(x<0?0:x),cn=tc[an],sn=ts[an];
+            t=nr*cn-ni*sn;ni=nr*sn+ni*cn;nr=t;const mn=1.5-.5*(nr*nr+ni*ni);nr*=mn;ni*=mn;
+            const A=cl*pickup[an];sr+=A*nr;si+=A*ni;
+          }
+          // The head and replay amplifier's band (two poles either side of the carrier), then their noise.
+          c1r+=bc*(sr-c1r);c1i+=bc*(si-c1i);c2r+=bc*(c1r-c2r);c2i+=bc*(c1i-c2i);
+          const qr=c2r+sigma*gauss[(k+=7)&65535],qi=c2i+sigma*gauss[(k+=11)&65535];
+          // How far the phase turned since the last sample: the angle of q times p's conjugate.
+          const py=qi*pr-qr*pi,px=qr*pr+qi*pi;pr=qr;pi=qi;
+          if(x<0)continue;
+          let an;
+          if(px>0&&py<px&&-py<px){const q=py/px,q2=q*q;an=((-.0464964749*q2+.15931422)*q2-.327622764)*q2*q+q}   // under 45 degrees
+          else{
+            const ax=px<0?-px:px,ay=py<0?-py:py,sw=ay>ax,q=sw?ax/ay:ay/(ax+1e-30),q2=q*q;
+            an=((-.0464964749*q2+.15931422)*q2-.327622764)*q2*q+q;
+            if(sw)an=1.5707963268-an;if(px<0)an=3.1415926536-an;if(py<0)an=-an;
+          }
+          // De-emphasis. The replay amplifier's output stage clips the deepest swings (below a quarter of the way
+          // from black to sync tip, and far above white).
+          const L=an*back+.3,y=dn*(L-aa*lx+ga*ly);lx=L;ly=y;
+          spare[h+x]=y<-.1?-.1:y>1.4?1.4:y;
+        }
+        // Back to the full rate; drawing it up is the replay low-pass.
+        for(let x=0;x<HALF;x++){const v=spare[h+x];Y[o+2*x]=v;Y[o+2*x+1]=x+1<HALF?.5*(v+spare[h+x+1]):v}
+      }
+      // Colour under, at a quarter of the rate: the track next to it (its phase flipping line to line), the tape's
+      // noise, band-limited, then the comb: each line with the one before. Drawn back up to the full rate.
+      const sc=.55*Math.hypot(FM_CFLOOR*w**-.7,.35*tn*(1+3*over(tn))),a4=1-(1-ac)**4,b4=1-.92**4;
+      for(let r=0;r<ROWS;r++){
+        const o=r*ACTIVE,on=(r+1<ROWS?r+1:r-1)*ACTIVE,x1=(r&1?-1:1)*cc;
+        let k=(tapeSeed=(Math.imul(tapeSeed,1664525)+1013904223)|0)>>>16,u1=0,u2=0,v1=0,v2=0;
+        for(let j=0;j<QUARTER;j++){
+          u1+=a4*(gauss[(k+=11)&65535]*sc-u1);u2+=b4*(u1-u2);v1+=a4*(gauss[(k+=13)&65535]*sc-v1);v2+=b4*(v1-v2);
+          const at=4*j+1,xu=U[o+at]+x1*U[on+at]+u2,xv=V[o+at]+x1*V[on+at]+v2;
+          // The first line's comb partner is the blanking line before it, which carried the same colour.
+          if(r){nu[j]=.5*(xu+lastU[j]);nv[j]=.5*(xv+lastV[j])}else{nu[j]=U[o+at]+u2;nv[j]=V[o+at]+v2}
+          lastU[j]=xu;lastV[j]=xv;
+        }
+        // Each quarter-rate sample sits at 4j + 1; the rows below still read U and V as recorded, so the result waits
+        // in spare until the field is done.
+        for(let x=0;x<ACTIVE;x++){const j=x>>2,f=((x&3)-1)*.25,i0=f<0?(j?j-1:0):j,i1=f<0?j:(j+1<QUARTER?j+1:j),ff=f<0?f+1:f;
+          spare[o+x]=nu[i0]+ff*(nu[i1]-nu[i0]);spare2[o+x]=nv[i0]+ff*(nv[i1]-nv[i0])}
+      }
+      U.set(spare);V.set(spare2);
     }
   }
   // A digital frame synchroniser in the studio path, glitching. It writes each line of the picture into memory and
@@ -186,7 +272,7 @@ function signalChain(){
       if(hash(b+.5,tick)<.45*cut)continue;                       // write inhibited: the band holds
       const shY=round((hash(tick,seed)-.5)*cut*.48*ACTIVE),shC=shY+round((hash(seed,tick+.3)-.5)*cut*.11*ACTIVE);
       const dv=o>0?round((hash(seed,tick+.9)-.5)*o*cut*ROWS*.6):0;
-      const y0=((-shY)%ACTIVE+ACTIVE)%ACTIVE,c0=((-shC)%ACTIVE+ACTIVE)%ACTIVE;
+      const y0=(((-shY)%ACTIVE+ACTIVE)%ACTIVE)|0,c0=(((-shC)%ACTIVE+ACTIVE)%ACTIVE)|0;   // |0: a time that is not a number holds
       for(let r=r0;r<r1;r++){
         const o=r*ACTIVE,from=(((r-dv)%ROWS+ROWS)%ROWS)*ACTIVE;
         // Circular line memory: each line read from its slipped address, wrapping round (two straight copies each).
@@ -526,7 +612,7 @@ function signalChain(){
     process(rgba,p,t,g,b){
       const dt=lastT===null?0:min(.1,max(0,t-lastT));lastT=t;
       fsAhead+=dt*23*over((p.framesync||0)/100);trackAhead+=dt*.6*over(g.track?1:p.tracking/100);
-      const tape=p.timebase>0||p.tracking>0||p.crease>0||p.tapeNoise>0||g.track;
+      const tape=p.timebase>0||p.tracking>0||p.crease>0||p.tapeNoise>0||p.tapeSpeed>0||p.deviation>0||g.track;
       raster(rgba,tape,p,b);
       framestore((p.framesync||0)/100,t);
       if(fresh){
@@ -548,7 +634,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','vbend','tapeNoise','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
+  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
   let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};

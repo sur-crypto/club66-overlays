@@ -118,3 +118,45 @@ With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to p
 12. A 480i set.
 
 STROBFY's pixelation bursts and whole-bar takes are also absent. So are LZX's feedback gain above unity and EYESY's audio scopes. The SIGNAL, ACID and GREEN CRT inks and BENT TV's colour map are still drawn palettes, not modelled faults. On-screen text such as a PLAY or date label is the Director's call.
+
+## Passes 12 and 13: the worker's cost, then the tape's FM path
+
+**Pass 12** brought the worker's cost down with the same output byte for byte, before anything was added:
+- the frame synchroniser copies its line memory in slices;
+- the impulse ring and the byte levels read from tables.
+
+With everything at 100 a field went from 26.2 to 22.4 ms (Node on the Mac). The page draws 30 frames a second and the worker makes one field each, so its budget is 33 ms a frame, not the 16.7 ms pass 11's README gave.
+
+**Pass 13** closes gap 1 above: the tape as a full FM channel. It replaces pass 11's TAPE NOISE, which was added beside the path, with noise that comes out of it.
+- Pre-emphasis and the deviation limiter (white and dark clip).
+- FM at a 3.9 MHz centre, 1 MHz from sync tip to peak white, through the head's band and its spacing loss.
+- The tape and head's noise; crosstalk from the next track.
+- A phase-difference demodulator, so clicks come from real phase slips, with de-emphasis after it.
+- Colour under the carrier with its phase turned line by line, crosstalk flipping line to line, and the one-line comb.
+- Tape speeds SP, LP and EP on one slider.
+
+All of it is worked at half the line's rate (the carrier) and a quarter (the colour), which costs about 5 ms a field. A first version at the full rate cost 13 ms.
+
+**Measured** (a flat grey picture; standard deviation in 8-bit levels of the green channel, which carries some of the colour noise):
+
+| TAPE NOISE | Pass 11 | Pass 13 |
+|---|---|---|
+| 70 | 6.7 | 7.6 |
+| 100 | 40 | 64, with 40,000 of 132,000 pixels past 70 levels off |
+
+| TAPE SPEED | Green-channel SD |
+|---|---|
+| SP | 2.8 |
+| EP | 5.4 |
+
+**Judged by eye** on a test card:
+- DEVIATION 70 trails dark streaks after hard whites.
+- 90 still holds.
+- 95 sparks on the leading edges of whites.
+- 100 breaks whites into clicks, and the set keeps its lock.
+
+**Still short in the tape path:**
+- the nonlinear emphasis of later decks (HQ);
+- the hi-fi and linear audio tracks;
+- the dropout compensator, which still works on the composite signal (TRACKING and the crease), not inside this path;
+- the head switch's position at each speed.
