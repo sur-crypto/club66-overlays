@@ -17,6 +17,8 @@ function signalChain(){
   const LOCKED=5;                                       // locked, the vertical retrace comes this many lines into the field
   const SIN=[0,1,0,-1], COS=[1,0,-1,0], BENDGAIN=1.5;
   const {floor,exp,sin,cos,atan2,hypot,min,max,round,sqrt,PI}=Math;
+  const RING=Float64Array.from({length:90},(_,k)=>cos(.08*k));     // an impulse's ringing tail, sample by sample
+  const UNIT=Float64Array.from({length:256},(_,i)=>i/255);          // a byte as a level, 0 to 1
   // Each fault's top 30: the same up to 70, then on to its physical extreme at 100, past where the set can follow
   // (over is 0 up to 70 and 1 at 100). deep(x,k) takes x to (1+k) times itself at 100.
   const over=x=>max(0,(x-.7)/.3)**2,deep=(x,k)=>x*(1+k*over(x));
@@ -144,7 +146,7 @@ function signalChain(){
     for(let r=0;r<ROWS;r++){
       let yy=0,uu=0,vv=0,o=r*ACTIVE;
       for(let x=0;x<ACTIVE;x++){
-        const p=4*(o+x),R=rgba[p]/255,G=rgba[p+1]/255,B=rgba[p+2]/255;
+        const p=4*(o+x),R=UNIT[rgba[p]],G=UNIT[rgba[p+1]],B=UNIT[rgba[p+2]];
         const l=.299*R+.587*G+.114*B;
         yy+=ay*(l-yy);uu+=ac*(.492*(B-l)-uu);vv+=ac*(.877*(R-l)-vv);
         Y[o+x]=x?yy:(yy=l);U[o+x]=uu;V[o+x]=vv;
@@ -184,12 +186,13 @@ function signalChain(){
       if(hash(b+.5,tick)<.45*cut)continue;                       // write inhibited: the band holds
       const shY=round((hash(tick,seed)-.5)*cut*.48*ACTIVE),shC=shY+round((hash(seed,tick+.3)-.5)*cut*.11*ACTIVE);
       const dv=o>0?round((hash(seed,tick+.9)-.5)*o*cut*ROWS*.6):0;
+      const y0=((-shY)%ACTIVE+ACTIVE)%ACTIVE,c0=((-shC)%ACTIVE+ACTIVE)%ACTIVE;
       for(let r=r0;r<r1;r++){
         const o=r*ACTIVE,from=(((r-dv)%ROWS+ROWS)%ROWS)*ACTIVE;
-        for(let x=0;x<ACTIVE;x++){
-          const xy=((x-shY)%ACTIVE+ACTIVE)%ACTIVE,xc=((x-shC)%ACTIVE+ACTIVE)%ACTIVE;
-          sY[o+x]=Y[from+xy];sU[o+x]=U[from+xc];sV[o+x]=V[from+xc];
-        }
+        // Circular line memory: each line read from its slipped address, wrapping round (two straight copies each).
+        sY.set(Y.subarray(from+y0,from+ACTIVE),o);sY.set(Y.subarray(from,from+y0),o+ACTIVE-y0);
+        sU.set(U.subarray(from+c0,from+ACTIVE),o);sU.set(U.subarray(from,from+c0),o+ACTIVE-c0);
+        sV.set(V.subarray(from+c0,from+ACTIVE),o);sV.set(V.subarray(from,from+c0),o+ACTIVE-c0);
       }
     }
     Y.set(sY);U.set(sU);V.set(sV);
@@ -306,7 +309,7 @@ function signalChain(){
       let d=l-centre;d-=LINES*round(d/LINES);d/=half;
       for(let c=floor(rand()+strong*(.06+6*exp(-d*d)));c>0;c--){
         const at=ls+floor(rand()*LINE),a=strong*(.5+.9*rand()),tau=6+22*rand();
-        for(let k=0;k<3*tau&&at+k<end;k++){const was=buf[at+k];buf[at+k]=min(max(was,cap),max(TIP-.08,was-a*exp(-k/tau)*cos(.08*k)))}
+        for(let k=0;k<3*tau&&at+k<end;k++){const was=buf[at+k];buf[at+k]=min(max(was,cap),max(TIP-.08,was-a*exp(-k/tau)*RING[k]))}
       }
     }
   }
