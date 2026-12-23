@@ -487,6 +487,37 @@ function signalChain(){
     }
     hum=(hum+2*PI*1.001*(end-s0)/FIELD)%(2*PI);
   }
+  // BENT SIGNAL (README.md, "BENT TV in both views"): the circuit wired into the set's video amplifier, after the
+  // detector and ahead of the sync separator, the AGC and the colour decoder. The circuit is the one FREQ, DRIVE,
+  // RESONANCE, CLIP, LOOP GAIN and DELAY set: a two-pole resonator kicked by every step in the signal and fed back, a
+  // DELAY later, from the line as it leaves (BENT SIGNAL's mix of the stage and the clean signal, as BENT TV's circuit
+  // returns its own), so it rings after each edge, sync's and the burst's among them; DRIVE sets how hard the ring drives
+  // the stage. The stage has rails either side of its bias, CLIP apart, so the sync tips and the brightest colour crush
+  // first. It sits after the AGC's gain (the IF's, ahead of the detector: buf holds the signal before it), so the AGC
+  // drives it harder into its rails and cannot lift what comes out past them. BENT SIGNAL is the share of the line that
+  // goes through it. The set then does what it does with what comes out: a crushed or ringing sync pulse slices late or
+  // not at all, the keyed AGC turns the gain up on a small tip, and a burst the resonator rings on shifts the hue or
+  // kills the colour. Past 70 the loop's gain rises to ten times by 100 (so with LOOP GAIN up the stage oscillates on its
+  // own), and the ring drives the stage three times as hard.
+  let bR1=0,bR2=0,bPrev=0;
+  function bentStage(s0,end,p){
+    const x=p.bentSignal/100,o=over(x),BIAS=.3;
+    const g=(1+(p.drive||0)*.068)*(1+2*o),rail=.25+.0085*(p.clipLevel||0);
+    const radius=.64+.00345*(p.resonance||0),coeff=2*radius*cos(.44+.022*(p.freq||0)),r2c=radius*radius;
+    const fb=(p.loopGain||0)*.002*(1+9*o),delay=1+round((p.loopDelay||0)*.11);
+    // Both soft clips are cubic: unity for small signals, flat from 1.5 (at 1), and only multiplies in the loop.
+    let r1=bR1,r2=bR2,prev=bPrev;const inv=1/rail,G=gain,iG=1/gain;
+    for(let i=s0;i<end;i++){                                 // i-delay is always inside buf (s0 is past the PAD)
+      const s=buf[i]*G,back=buf[i-delay]*G-BIAS;
+      let pole=coeff*r1-r2c*r2+.65*(s-prev)+fb*back;
+      pole=pole>1.5?1.5:pole<-1.5?-1.5:pole;
+      r2=r1;r1=pole-.14814815*pole*pole*pole;prev=s;
+      let y=(s-BIAS+g*r1)*inv;
+      y=y>1.5?1.5:y<-1.5?-1.5:y;
+      buf[i]=(s+x*(BIAS+rail*(y-.14814815*y*y*y)-s))*iG;
+    }
+    bR1=r1;bR2=r2;bPrev=prev;
+  }
   function append(p,t,g){
     const s0=len;
     if(g.gap>0){                                             // a tuner between stations: no signal at all
@@ -498,6 +529,7 @@ function signalChain(){
     tracking(f0,g.track?1:p.tracking/100,t);
     creaseLoss(f0,p,t);
     link(f0,f0+FIELD,p,g.rf,t);
+    if(p.bentSignal>0)bentStage(s0,f0+FIELD,p);
     len=f0+FIELD;
     return s0;
   }
@@ -723,7 +755,7 @@ function signalChain(){
       framestore((p.framesync||0)/100,t);
       if(fresh){
         // Start locked: two fields in, the receiver positioned at the first line of the second.
-        len=PAD+200;buf.fill(0,0,len);phase=0;
+        len=PAD+200;buf.fill(0,0,len);phase=0;bR1=bR2=bPrev=0;
         append(p,t-1/30,{...g,gap:0,rf:1});fieldStart=len;append(p,t,{...g,gap:0});sweepStart=LOCKED/LINES-1;lastSweep=LINES;syncedSweep=true;
         hPos=len-FIELD;freq=-(2+.35*p.hhold);vCount=LINES-5;vI=0;gain=1;psi=0;burstAmp=.2;killer=100;colour=true;bent=0;vFast=vSlow=.35;centre=0;meanSweep=LINES;prevY=NaN;
         fresh=false;
@@ -740,7 +772,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','sharpness','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
+  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','sharpness','bentSignal','drive','freq','resonance','clipLevel','loopGain','loopDelay','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
   let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};

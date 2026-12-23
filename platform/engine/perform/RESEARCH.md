@@ -111,7 +111,7 @@ With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to p
 5. EHT sag: the raster swells with brightness, and the power-off collapse. (Closed in pass 17.)
 6. Peaking and detail enhancement. (Closed in pass 18.)
 7. Mask types: slot and delta masks, and a maskless P31 tube for GREEN CRT. (Closed in pass 19.)
-8. Circuit bend inside the composite signal, so BENT TV can break sync and burst.
+8. Circuit bend inside the composite signal, so BENT TV can break sync and burst. (Closed in pass 20.)
 9. An interfering carrier.
 10. A tube camera with lag.
 11. A camera auto-iris.
@@ -341,3 +341,43 @@ It also caught CONVERGE acting on a one-gun tube, and a second slider named MASK
 - The slot's products are not weighted on their own: the grille's stripes times the bridges' diagonals (1.5 times the triad rate across) and the raster lines times the bridges (420 and 600 a height). In a 1080p take the 600 aliases, at about 0.3% of the light.
 - MONO has P31's colour but the colour tube's phosphor decay, so filming it shows P22's timing. There are no P4 or amber monochrome tubes.
 - The iPad's GPU cost is not measured. On the Mac the slot and the delta add 2 to 8% to the glass.
+
+## Pass 20: the circuit in the composite (BENT SIGNAL)
+
+This closes gap 8.
+- **BENT SIGNAL** wires the circuit into the set's video amplifier, on any look: after the detector, and ahead of the sync separator, the keyed AGC and the colour decoder. The circuit is the one FREQ, DRIVE, RESONANCE, CLIP, LOOP GAIN and DELAY already set. BENT SIGNAL is the share of the composite that passes through it. It is learnable as a MIDI CC and kept in banks (version 19; older banks load it at 0).
+- **The stage.** A two-pole resonator is kicked by each step in the composite and fed back, a DELAY later, from the line as it leaves (BENT SIGNAL's mix of the stage and the clean signal, as BENT TV's circuit returns its own), so it rings after every edge, sync's and the burst's among them. DRIVE sets how hard the ring drives the stage. Its rails sit either side of a bias of 0.3, CLIP apart, so the sync tips (at -0.4) and the most saturated colour crush first. Both soft clips are cubic.
+- **After the AGC's gain.** The keyed AGC sets the gain of the IF, ahead of the detector, so the stage works on the signal at that gain and its rails are absolute: the AGC drives it harder and cannot lift what comes out past them.
+- **The set answers.** A burst the circuit rings on turns the hue. The keyed AGC, which measures the tip, turns the gain up as the tip shrinks. A ringing or crushed sync pulse slices late, or not at all.
+- **Past 70.** The loop's gain rises to ten times by 100 and the ring drives the stage three times as hard. With LOOP GAIN up the circuit oscillates on its own: sync is lost, the picture rolls, and the killer takes the colour off. With LOOP GAIN at 0 there is no loop to oscillate; the stage is overdriven and the AGC runs to its limit (4) after tips the rails have crushed.
+- **Placement.** It runs after the tuner and the noise, so SNOW rings through it as well. BENT TV's own circuit, on the decoded picture, is untouched: at BENT SIGNAL 0 the look is exactly as before. With both up, the picture is bent twice: once in the signal, where it breaks sync and burst, and again in BENT TV's colour map.
+
+**Measured** (colour bars, BENT TV's circuit settings: FREQ 48, DRIVE 58, RESONANCE 79, CLIP 44, LOOP GAIN 38, DELAY 32; the faults off; fields 30 to 60 of a fresh chain):
+
+| BENT SIGNAL | lines locked (of 262) | lines with sync | AGC gain | burst | hue turn | colour |
+|---|---|---|---|---|---|---|
+| 0 | 262 | 262 | 1.01 | 0.20 | 0° | on |
+| 10 | 262 | 262 | 1.04 | 0.26 | 13° | on |
+| 30 | 261 | 262 | 1.12 | 0.38 | 26° | on |
+| 50 | 261 | 262 | 1.25 | 0.52 | 34° | on |
+| 70 | 147 | 262 | 1.56 | 0.68 | 40° | on |
+| 85 | 0 | 0 | held | 0.49 | | killed |
+| 100 | 0 | 0 | held | 0.08 | | killed |
+
+- As the look plays (TIMEBASE 30, GHOST 25, SNOW 16, the interference SYNC adds at 55), the lines slip sooner: 233 locked at 0, 147 at 30, 32 at 70 (AGC 3.2), none at 100.
+- LOOP GAIN 0, BENT SIGNAL 100: 60 to 67 lines locked, AGC at its limit of 4, colour on, mean level 88 against 103 at 0, no pixel pure white. (Before the review's fix, with the gain after the stage: 222, and 32% pure white.)
+- Lock-out: CLIP 0 at 50 from a fresh chain finds no sync (gain held at 1); the same setting reached by turning up over 2 s holds all 262 lines at a gain of 2.2. The bypassed half of the line still carries a tip, which only a gain that climbed with it can find.
+
+- At 0 (and with the key absent) the chain is byte-identical to pass 19's over 40 random fault sets at 70 and at 100.
+- Cost: the stage adds about 4.5 ms a field in Node (8 to 12.5 ms on a plain chain) and about 3 ms in WebKit's JS engine (9 to 10, against 12 to 13 at 50; the reviewer's worst combined case 14 to 15, under the budget of about 25). Only while it is up. A square-root soft clip and a branchless loop measured within noise of the cubic one.
+- Fields the worker delivers a second (VHS at 432p, 2x, 4 s each; the Mac, not the iPad): WebKit 28 off, 27 at 50, 28.3 at 100; Chrome 29.5, 29.5, 29.3. A heavy fault set (TIMEBASE 60, SNOW 40, GHOST 50, TAPE NOISE 50, DEVIATION 60, SHARPNESS 60) was already short at 21.5 (WebKit) and 27.5 (Chrome), and with BENT SIGNAL 100 gave 24 and 21: within the run-to-run noise of these sets.
+- In the browser, at 0: paused frames pixel-identical to pass 19 on VHS, BENT TV, TAPE, FOLD, GREEN CRT, MONITOR with TIMEBASE and SNOW, BENT TV filmed, and ACID (WebKit and Chrome).
+- Node: the pass-20 test (identity at 0, with and without a fault; the burst, the hue and the AGC at 30; lines slipping at 70; no sync and no colour at 100; LOOP GAIN 0 at 100 overdriven, without blow-out; every reported level a number, at the knobs' extremes too; the chain run on any look; MIDI; banks).
+
+**Review:** a peer review found that the AGC's gain was applied after the stage, so at LOOP GAIN 0 the AGC lifted the stage's output past its rails and blew the picture out (fixed: the stage works on the signal at the AGC's gain). It also found the docs' claims of oscillation past 70 hold only with LOOP GAIN up (now said), the table measured with the faults off (now said, and the look as played added), a test of finiteness that could not fail (it now checks what the set reports), and the history dependence above (kept: it is a keyed AGC's lock-out). Two notes left as they are: with TIMEBASE up, up to 254 samples of the vertical interval are copied into line 0 after they were bent and are bent again; and the return, as on the picture, is BENT SIGNAL's mix, not the stage alone.
+
+**Judged by eye** (stills, WebKit): on BENT TV the bands break up and the edges ring from 30, the picture tears by 70, and by 100 the oscillating stage leaves only BENT TV's palette over its own stripes. CRT, with its milder circuit settings, changes little at 50; at 100 it loses sync and colour and rolls.
+
+**Still short:**
+- The stage is one block in the video amplifier. A real bent set can be bridged at the sync separator, the burst gate or the chroma's oscillator on their own, which this cannot do.
+- Its resonator is in samples at 4fsc, so FREQ is a frequency in the signal (1 to 6 MHz), not the same spatial frequency as BENT TV's circuit at 512 samples a row.
