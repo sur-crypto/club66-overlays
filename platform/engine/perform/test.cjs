@@ -809,7 +809,7 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   el.edit.click();el.shutter.oninput({target:{value:100}});assert.equal(el.shutterOut.textContent,'1/2000');
   el.tilt.oninput({target:{value:-35}});assert.equal(el.tiltOut.textContent,'-3.5°');
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('camera',1);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,14);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,15);
   bank.version=5;for(const k of ['camera','shutter','fps','readout','framing','tilt','focus','handheld'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().camera,0);assert.equal(m.current().fps,30);
 });
@@ -880,7 +880,7 @@ test('the signal chain runs only when a fault is set or held, and stands down af
   el.noiseAmt.oninput({target:{value:0}});for(let t=4520;t<=6400;t+=40)frame(t);assert.equal(uniform.signal,0);
   el.bend.oninput({target:{value:40}});frame(6440);frame(6480);assert.equal(uniform.signal,1,'BEND pulls the oscillator');
   const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,14);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,15);
   bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().tracking,0);assert.equal(m.current().afc,30);
 });
@@ -898,7 +898,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
   el.bypass.click();frame(t+=40);assert.equal(uniform.wet,0);
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('timebase',60);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,14);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,15);
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,60);
   bank.version=3;for(const k of ['timebase','wow','jitter'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,0);assert.equal(m.current().wow,50);
@@ -907,7 +907,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
 test('version 10 banks: COLOUR\'s bands under their own key; BENT TV\'s BANDS back; SCAN\'s phosphor',()=>{
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('bands',70);m.adjust('colourBands',6);m.adjust('scanPhosphor',3);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,14);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,15);
   m.restore(JSON.stringify(bank));m.recall('A');
   assert.deepEqual([m.current().bands,m.current().colourBands,m.current().scanPhosphor],[70,6,3]);
   // A version 9 scene: one bands, COLOUR's.
@@ -1556,7 +1556,7 @@ test('pass 11: V HOLD learns as a CC across -100 to 100; new controls load as 0 
   el.camera.click();
   // Banks are version 13; a version 10 bank loads V BEND, TAPE NOISE, HALATION and CONVERGE at 0, and V HOLD as it was.
   el.vhold.value='-60';el.vhold.oninput({target:el.vhold});el.vbend.value='40';el.vbend.oninput({target:el.vbend});el.storeA.click();
-  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,14);
+  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,15);
   assert.equal(bank.slots.A.vhold,-60);assert.equal(bank.slots.A.vbend,40);
   bank.version=10;for(const k of ['vbend','tapeNoise','halation','converge'])delete bank.slots.A[k];m.restore(JSON.stringify(bank));m.recall('A');
   for(const k of ['vbend','tapeNoise','halation','converge'])assert.equal(m.current()[k],0,k);assert.equal(m.current().vhold,-60);
@@ -1603,7 +1603,7 @@ test('pass 13: the tape\'s FM path: emphasis and limiter, the head\'s band and n
   await el.midi.onclick();const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
   el.binding.value='tapeSpeed';el.learn.click();send(1000,176,22,64);send(1100,176,22,127);frame(t+=33);assert.equal(state().tapeSpeed,100,'TAPE SPEED learns as a CC');
   el.deviation.value='40';el.deviation.oninput({target:el.deviation});el.storeA.click();
-  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,14);assert.equal(bank.slots.A.deviation,40);
+  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,15);assert.equal(bank.slots.A.deviation,40);
   bank.version=11;for(const k of ['tapeSpeed','deviation'])delete bank.slots.A[k];m.restore(JSON.stringify(bank));m.recall('A');
   for(const k of ['tapeSpeed','deviation'])assert.equal(m.current()[k],0,k);
 });
@@ -1659,7 +1659,7 @@ test('pass 14: PURITY and MAGNET land the beams on their neighbours\' stripes; t
   el.binding.value='degauss';el.learn.click();send(1200,144,40,100);send(1250,128,40,0);send(1300,144,40,100);frame(t+=33);
   assert(uniform.degauss[0]>0,'DEGAUSS from a pad');
   set('purity',40);el.storeA.click();
-  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,14);assert.equal(bank.slots.A.purity,40);assert.equal(bank.slots.A.magnet,100);
+  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,15);assert.equal(bank.slots.A.purity,40);assert.equal(bank.slots.A.magnet,100);
   bank.version=12;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().purity,0);assert.equal(m.current().magnet,0);
 });
 test('pass 15: H AUDIO and V AUDIO put the track\'s waveform into the yoke: lines thrown across and down; no track, no change',async()=>{
@@ -1701,6 +1701,47 @@ test('pass 15: H AUDIO and V AUDIO put the track\'s waveform into the yoke: line
   read('sound=null');
   await el.midi.onclick();const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
   el.binding.value='vAudio';el.learn.click();send(1000,176,31,64);send(1100,176,31,127);frame(t+=33);assert.equal(state().vAudio,100,'V AUDIO learns as a CC');
-  el.storeA.click();const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,14);assert.equal(bank.slots.A.hAudio,70);
+  el.storeA.click();const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,15);assert.equal(bank.slots.A.hAudio,70);
   bank.version=13;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().hAudio,0);assert.equal(m.current().vAudio,0);
+});
+
+test('pass 16: SHUTTLE: the heads read across the tracks: noise bars from the FM path, each band from its own field, the lines slipping',async()=>{
+  const {signalChain}=require('./signal.js');
+  const grey=picture(()=>[128,128,128]);
+  const run=(p,src=()=>grey,n=8)=>{const ch=signalChain();let s;for(let i=0;i<n;i++)s=ch.process(src(i).slice(),{...quiet,...p},5+i/30,steady).slice();return {s,ch}};
+  const same=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true};
+  assert(same(run({timebase:20,shuttle:0}).s,run({timebase:20}).s),'at 0, play: as before');
+  // Noise bars: rows whose noise is far above the quietest rows', in runs; eight at 70, one at a still frame (-9).
+  const bars=s=>{const sd=[];for(let y=0;y<240;y++){let m=0,q=0;for(let x=100;x<636;x++){const v=s[4*(y*736+x)+1];m+=v;q+=v*v}m/=536;sd.push(Math.sqrt(q/536-m*m))}
+    const lo=[...sd].sort((a,b)=>a-b)[40];let n=0,gap=99;for(const v of sd){if(v>4*lo+3){if(gap>=4)n++;gap=0}else gap++}return n};
+  const b70=bars(run({shuttle:70}).s),bStill=bars(run({shuttle:-17}).s),b0=bars(run({timebase:20}).s);
+  assert(b0===0&&b70>=7&&b70<=9&&bStill===1,'bars: play '+b0+', x9 '+b70+', still '+bStill);
+  const b100=bars(run({shuttle:100}).s);assert(b100>b70,'past 70, more: '+b100);
+  // Fields read across: a source that brightens each field shows darker (older) bands toward the top, searching forward.
+  const ramp=i=>picture(()=>[40+6*i,40+6*i,40+6*i]);
+  const part=(s,a,b)=>{let m=0;for(let y=a;y<b;y++)for(let x=100;x<636;x++)m+=s[4*(y*736+x)+1];return m/((b-a)*536)};
+  const {s}=run({shuttle:50},ramp,24);
+  assert(part(s,180,235)-part(s,5,60)>12,'forward: the bottom bands are the newest fields: '+part(s,5,60).toFixed(0)+' / '+part(s,180,235).toFixed(0));
+  const r=run({shuttle:-50},ramp,24).s;
+  assert(part(r,5,60)-part(r,180,235)>12,'reverse: the top bands are the newest: '+part(r,5,60).toFixed(0)+' / '+part(r,180,235).toFixed(0));
+  // Engaged from play it starts on the track, and a little off play is a little noise: the bar crawls in later.
+  const nearSd=s=>{const sd=[];for(let y=0;y<240;y++){let m=0,q=0;for(let x=100;x<636;x++){const v=s[4*(y*736+x)+1];m+=v;q+=v*v}m/=536;sd.push(Math.sqrt(Math.max(0,q/536-m*m)))}return sd.reduce((a,b)=>a+b)/240};
+  assert(nearSd(run({shuttle:1},undefined,4).s)<2*nearSd(run({shuttle:0,tapeNoise:1},undefined,4).s)+2,'SHUTTLE 1 starts clean');
+  // A reset (the chain stopped) forgets the ring: a later shuttle shows no fields from before.
+  {const ch=signalChain();for(let i=0;i<12;i++)ch.process(picture(()=>[20,20,20]).slice(),{...quiet,shuttle:70},5+i/30,steady);ch.reset();
+   let s;for(let i=0;i<3;i++)s=ch.process(picture(()=>[220,220,220]).slice(),{...quiet,shuttle:70},40+i/30,steady).slice();
+   let low=0;for(let y=0;y<240;y++)if(part(s,y,y+1)<80)low++;assert(low<40,'no rows from before the reset: '+low)}
+  // Extremes stay numbers.
+  for(const v of [100,-100]){const {ch}=run({shuttle:v,timebase:100,tapeNoise:100});for(const x of ch.sweep)if(!Number.isFinite(x))assert.fail('sweep');
+    for(const [k,x] of Object.entries(ch.report))if(typeof x==='number'&&!Number.isFinite(x))assert.fail(k)}
+  // The app: reverse runs the chain too; MIDI across -100 to 100; banks.
+  const port={};
+  const {el,frame,state,uniform,read}=mock({requestMIDIAccess:async()=>({inputs:new Map([['device',port]])})});await settle();
+  el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+  el.shuttle.value='-40';el.shuttle.oninput({target:el.shuttle});for(let i=0;i<4;i++)frame(t+=33);assert.equal(uniform.signal,1,'reverse runs the chain');
+  await el.midi.onclick();const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
+  el.binding.value='shuttle';el.learn.click();send(1000,176,33,64);send(1100,176,33,0);frame(t+=33);assert.equal(state().shuttle,-100,'CC 0 is -100');
+  send(1200,176,33,64);frame(t+=33);assert.equal(state().shuttle,0,'CC 64 is play');send(1300,176,33,127);frame(t+=33);assert.equal(state().shuttle,100);
+  el.storeA.click();const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,15);assert.equal(bank.slots.A.shuttle,100);
+  bank.version=14;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().shuttle,0);
 });

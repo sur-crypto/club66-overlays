@@ -30,6 +30,13 @@ function signalChain(){
   // the head's band either side of the carrier (two poles at 2 MHz); the noise; the spacing loss's edge and fall.
   // H AUDIO and V AUDIO: the track's waveform in the yoke, a value a line of the field (yoke() below).
   const yokeH=new Float32Array(263),yokeV=new Float32Array(263);
+  // SHUTTLE: the tape's last fields as recorded (luminance, and the colour at the quarter rate the colour under keeps),
+  // so a field read across the tracks shows each band from its own field; made the first time the tape shuttles. 26
+  // fields (search at x25 reads 25 bands), held to 16 bits (a step of 1/16384 of white, under the tape's own noise).
+  const SHUTTLE_FIELDS=26,HIST_Y=ACTIVE*ROWS,HIST_C=(ACTIVE/4)*ROWS,HIST_F=HIST_Y+2*HIST_C,HIST_S=16384,SHUT_OFF=.03;
+  let tapeHist=null,histAt=0,histN=0,shutC=0,shutPhi=.5,shutSkew=0,shutIdle=0;
+  const keep=v=>v<=-.5?0:v>=3.49?65535:(v+.5)*HIST_S+.5|0;
+  const shutEnv=new Float32Array(ROWS);
   const pickup=new Float32Array(ACTIVE*ROWS/2), tc=new Float32Array(ACTIVE*ROWS/2), ts=new Float32Array(ACTIVE*ROWS/2);
   const spare=new Float32Array(ACTIVE*ROWS), spare2=new Float32Array(ACTIVE*ROWS);
   const QUARTER=ACTIVE/4, nu=new Float32Array(QUARTER), nv=new Float32Array(QUARTER), lastU=new Float32Array(QUARTER), lastV=new Float32Array(QUARTER);
@@ -144,7 +151,7 @@ function signalChain(){
   }
   // Source picture to luminance and colour difference, through the tape's narrower bandwidth when there is a tape.
   let tapeSeed=91;
-  function raster(source,tape,p,b){
+  function raster(source,tape,p,b,t){
     const rgba=colourise(mixer(source,b,p),p);
     const ay=tape?.62:1, ac=tape?.13:.55;
     for(let r=0;r<ROWS;r++){
@@ -174,8 +181,8 @@ function signalChain(){
     // hot; the limiter clips more and the playback's de-emphasis no longer matches, so edges streak and outline; past
     // 70 the carrier swings out of the head's band, so hard edges and peak whites spark and tear, blacks sink toward
     // sync and whites burn out.
-    const tn=(p.tapeNoise||0)/100,sp=(p.tapeSpeed||0)/100,dv=(p.deviation||0)/100;
-    if(tn>0||sp>0||dv>0){
+    const tn=(p.tapeNoise||0)/100,sp=(p.tapeSpeed||0)/100,dv=(p.deviation||0)/100,shut=shuttle((p.shuttle||0)/100,t);
+    if(tn>0||sp>0||dv>0||shut){
       const w=(1/(1+2*min(sp,.7)/.7))*(1-.55*over(sp));                  // the track's width: 1 at SP, 1/3 at EP
       const sigma=Math.hypot(FM_FLOOR*w**-.7,FM_N70*tn/.7*(1+FM_K*over(tn)));
       const cl=.05*(1/w-1)+.4*over(sp),cc=min(.9,.25+.15*(1/w-1)+.6*over(sp));
@@ -187,14 +194,14 @@ function signalChain(){
       // part in 10^5 out to the limiter's farthest, 2 rad), and the spacing loss (above a megahertz over the centre
       // the head picks up less and less of the carrier).
       for(let r=0;r<ROWS;r++){
-        const o=r*ACTIVE,h=r*HALF;let lp=.5*(Y[o]+Y[o+1]);
+        const o=r*ACTIVE,h=r*HALF,er=shut?shutEnv[r]:1;let lp=.5*(Y[o]+Y[o+1]);   // er: how much of its track the head reads
         for(let x=0;x<HALF;x++){
           const L=.5*(Y[o+2*x]+Y[o+2*x+1]);lp+=a*(L-lp);
           let e=L+gRec*(L-lp);e=e>clipW?clipW:e<clipD?clipD:e;
           const at=h+x,d=ks*(e-.3),dd=d*d;
           tc[at]=1-dd*(.5-dd*(1/24-dd*(1/720-dd*(1/40320-dd/3628800))));
           ts[at]=d*(1-dd*(1/6-dd*(1/120-dd*(1/5040-dd*(1/362880-dd/39916800)))));
-          let u=(d-FM_EDGE)*FM_FALL;if(u>0){u=1+u*u;pickup[at]=1/(u*u)}else pickup[at]=1;
+          let u=(d-FM_EDGE)*FM_FALL;if(u>0){u=1+u*u;pickup[at]=er/(u*u)}else pickup[at]=er;
         }
       }
       // Playback, a line at a time.
@@ -238,10 +245,11 @@ function signalChain(){
       // noise, band-limited, then the comb: each line with the one before. Drawn back up to the full rate.
       const sc=.55*Math.hypot(FM_CFLOOR*w**-.7,.35*tn*(1+3*over(tn))),a4=1-(1-ac)**4,b4=1-.92**4;
       for(let r=0;r<ROWS;r++){
-        const o=r*ACTIVE,on=(r+1<ROWS?r+1:r-1)*ACTIVE,x1=(r&1?-1:1)*cc;
+        const o=r*ACTIVE,on=(r+1<ROWS?r+1:r-1)*ACTIVE,x1=(r&1?-1:1)*cc,scr=shut?sc/max(.15,Math.sqrt(shutEnv[r])):sc;
         let k=(tapeSeed=(Math.imul(tapeSeed,1664525)+1013904223)|0)>>>16,u1=0,u2=0,v1=0,v2=0;
+        // (The colour's automatic gain holds its level as the head leaves its track, and lifts the noise with it.)
         for(let j=0;j<QUARTER;j++){
-          u1+=a4*(gauss[(k+=11)&65535]*sc-u1);u2+=b4*(u1-u2);v1+=a4*(gauss[(k+=13)&65535]*sc-v1);v2+=b4*(v1-v2);
+          u1+=a4*(gauss[(k+=11)&65535]*scr-u1);u2+=b4*(u1-u2);v1+=a4*(gauss[(k+=13)&65535]*scr-v1);v2+=b4*(v1-v2);
           const at=4*j+1,xu=U[o+at]+x1*U[on+at]+u2,xv=V[o+at]+x1*V[on+at]+v2;
           // The first line's comb partner is the blanking line before it, which carried the same colour.
           if(r){nu[j]=.5*(xu+lastU[j]);nv[j]=.5*(xv+lastV[j])}else{nu[j]=U[o+at]+u2;nv[j]=V[o+at]+v2}
@@ -254,6 +262,43 @@ function signalChain(){
       }
       U.set(spare);V.set(spare2);
     }
+  }
+  // SHUTTLE: the tape runs at k times its play speed (0 is play, so k = 1). The heads still scan a field a turn, so
+  // each drifts k - 1 track pitches across the tracks in a field: where it rides the next track (the other head's,
+  // recorded at the other azimuth) it reads almost nothing, and the FM demodulator, its carrier in the noise, makes a
+  // noise bar. Between the bars the head reads one track after another, each a later field (forward) or an earlier
+  // one (reverse); the deck adds its own vertical sync, so the picture holds. The heads' phase against the tracks
+  // moves on k - 1 pitches a field, so the bars crawl (and stand still at whole speeds), starting on the track. Up to
+  // 70: from reverse x7 through still (at about -17) and play to search x9 (at 70), eight noise bars, the speed
+  // easing away from play; past 70, x25 forward and x23 back by 100, the bars crowding the picture out. As each band
+  // is read, the track's timing slides against the head's, so its lines slip sideways and jump back at the bar
+  // (shutSkew, in the timebase), as far as the speed is from play, up to a pitch.
+  function shuttle(s,t){
+    if(!s){if(++shutIdle>2){histN=0;shutPhi=.5}shutC=shutSkew=0;return false}
+    shutIdle=0;
+    const m=Math.abs(s),q=min(1,m/.7),k=1+Math.sign(s)*(8*q*Math.sqrt(q)+16*over(m)),c=Math.abs(k-1);
+    shutC=c;shutPhi=((shutPhi+k-1)%1+1)%1;shutSkew=min(1,c)*(3+.6*c)*(1+3*over(m))*(k>1?1:-1);
+    if(!tapeHist)tapeHist=new Uint16Array(SHUTTLE_FIELDS*HIST_F);
+    // Record this field into the ring: luminance whole, colour at the samples the colour under is read at.
+    const at=histAt*HIST_F;
+    for(let i=0;i<HIST_Y;i++)tapeHist[at+i]=keep(Y[i]);
+    for(let r=0,q=at+HIST_Y;r<ROWS;r++)for(let j=0,o=r*ACTIVE+1;j<QUARTER;j++,o+=4,q++){tapeHist[q]=keep(U[o]);tapeHist[q+HIST_C]=keep(V[o])}
+    histAt=(histAt+1)%SHUTTLE_FIELDS;histN=min(SHUTTLE_FIELDS,histN+1);
+    // Each row from the field its track holds: its own band's (counted from the last band read, forward, or the
+    // first, reverse). The head is narrower than a track (a search head, 0.6 of the SP pitch): it reads all of its
+    // track near the band's centre and none of it across the next (the other azimuth's, 3% through), at the bar,
+    // where the band changes.
+    const top=floor(shutPhi),bottom=floor(c+shutPhi);
+    for(let r=0;r<ROWS;r++){
+      const y=(FIRST+r)/262.5,u=c*y+shutPhi,band=floor(u),x=2*Math.abs(u-band-.5),ov=x<.2?1:x>.8?0:(.8-x)/.6;
+      shutEnv[r]=SHUT_OFF+(1-SHUT_OFF)*ov;
+      const d=min(histN-1,k>1?bottom-band:band-top);
+      if(d<=0)continue;
+      const from=((histAt-1-d)%SHUTTLE_FIELDS+SHUTTLE_FIELDS)%SHUTTLE_FIELDS*HIST_F,o=r*ACTIVE;
+      for(let i=0,h=from+o;i<ACTIVE;i++,h++)Y[o+i]=tapeHist[h]/HIST_S-.5;
+      for(let j=0,q=from+HIST_Y+r*QUARTER,x=o+1;j<QUARTER;j++,q++,x+=4){U[x]=tapeHist[q]/HIST_S-.5;V[x]=tapeHist[q+HIST_C]/HIST_S-.5}
+    }
+    return true;
   }
   // A digital frame synchroniser in the studio path, glitching. It writes each line of the picture into memory and
   // reads it out against its own clean reference, so the set stays locked whatever happens inside. Seven times a
@@ -314,7 +359,9 @@ function signalChain(){
   function timebase(s0,p,t){
     const tb=deep(p.timebase/100,1),wow=deep(p.wow/100,1),jit=deep(p.jitter/100,1),crease=(p.crease||0)/100,cr=deep(crease,2);
     taus.fill(0);
-    if(!tb&&!crease)return false;
+    if(!tb&&!crease&&!shutC)return false;
+    // SHUTTLE: each band's lines slide sideways as the head crosses its track, and jump back at the bar.
+    if(shutC)for(let l=0;l<LINES;l++){const u=shutC*l/262.5+shutPhi;taus[l]+=shutSkew*(u-floor(u)-.5)}
     const switchLine=LINES-6-round(22*cr),swing=(hash(floor(t*60),13)<.5?-1:1);
     const jump=cr*(10+24*hash(floor(t*60),21))*swing;
     if(crease){
@@ -641,8 +688,8 @@ function signalChain(){
     process(rgba,p,t,g,b){
       const dt=lastT===null?0:min(.1,max(0,t-lastT));lastT=t;
       fsAhead+=dt*23*over((p.framesync||0)/100);trackAhead+=dt*.6*over(g.track?1:p.tracking/100);
-      const tape=p.timebase>0||p.tracking>0||p.crease>0||p.tapeNoise>0||p.tapeSpeed>0||p.deviation>0||g.track;
-      raster(rgba,tape,p,b);
+      const tape=p.timebase>0||p.tracking>0||p.crease>0||p.tapeNoise>0||p.tapeSpeed>0||p.deviation>0||!!p.shuttle||g.track;
+      raster(rgba,tape,p,b,t);
       framestore((p.framesync||0)/100,t);
       if(fresh){
         // Start locked: two fields in, the receiver positioned at the first line of the second.
@@ -655,7 +702,7 @@ function signalChain(){
       if(len>3*FIELD){const drop=len-2*FIELD;buf.copyWithin(0,drop,len);len-=drop;hPos=max(PAD+120,hPos-drop);phase=(phase+drop)&3;fieldStart-=drop}
       return screen;
     },
-    reset(){fresh=true},
+    reset(){fresh=true;histN=0;shutPhi=.5},
     get report(){return report},
     get sweep(){return sweep},
   };
@@ -663,7 +710,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
+  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
   let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};

@@ -106,8 +106,8 @@ With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to p
 **Where PERFORM still falls short**, ranked by what closing it would add:
 1. The tape path as a full FM channel: pre-emphasis, deviation limit, a 1H chroma comb, and SP/LP/EP speeds. TAPE NOISE models the noise but not the modulation. (Closed in pass 13.)
 2. Purity and a magnet with DEGAUSS: beams landing on the wrong phosphor, and a local raster bend. (Closed in pass 14.)
-3. Audio into the yoke: the track's waveform on H and V BEND.
-4. A VCR shuttle: noise bars and fields read across.
+3. Audio into the yoke: the track's waveform on H and V BEND. (Closed in pass 15.)
+4. A VCR shuttle: noise bars and fields read across. (Closed in pass 16.)
 5. EHT sag: the raster swells with brightness, and the power-off collapse.
 6. Peaking and detail enhancement.
 7. Mask types: slot and delta masks, and a maskless P31 tube for GREEN CRT.
@@ -227,3 +227,31 @@ This closes gap 3. The track's waveform is summed into the yoke current after th
 - Safari without float time-domain data falls back to the byte data. A suspended audio graph gives nothing, so the picture does not freeze on its last buffer.
 
 **Still short after review:** at 88.2 or 96 kHz the analyser's 2048 samples hold 335 lines, not two fields. The filters warm on less, and the raster wobbles by up to about 5 rows a field at V AUDIO 70 (34 at 100).
+
+## Pass 16: the VCR shuttle (SHUTTLE)
+
+This closes gap 4. SHUTTLE runs the tape at k times play speed (0 is play), from reverse x23 to search x25. The speed eases away from play (k - 1 grows as the control's power 1.5 up to 70), so the first steps are slow.
+- **Bars.** The heads still scan a field a turn, so each drifts k - 1 track pitches across the tracks in a field. The head is a search head, 0.6 of the SP track pitch: it reads all of its own track near the band's centre, and none of it while it rides the other head's track, recorded at the other azimuth (3% through). The bar comes from the FM path itself: the pickup falls, the carrier nears the path's noise, and the demodulator clicks and streaks. Nothing is drawn over the picture. The colour under falls with it; its automatic gain holds the level and lifts its noise.
+- **Bands from other fields.** The deck keeps its last 26 fields as recorded (luminance whole, colour at the quarter rate the colour under keeps), at 16 bits. Each band is read from its own field, and the field changes at the bar: later toward the bottom when searching forward, earlier when reversing.
+- **Motion.** The heads' phase against the tracks moves on k - 1 pitches a field, starting on the track. The bars crawl, and stand still at whole speeds. Just off play, the whole picture slides off the track and back, more rarely the closer to play.
+- **Skew.** Each band's lines slide sideways as the head crosses its track, by up to a pitch's worth as the speed leaves play, and jump back at the bar (through the timebase, so the set's flywheel follows it). The deck adds its own vertical sync, so the picture holds still.
+
+**Measured** (Node, a grey field and a field-by-field ramp):
+- At 0 the chain is byte-identical to pass 15 (80 random configurations; the reviewer's 47 more, with SHUTTLE undefined, 0, -0, null and NaN).
+- Noise bars counted from row noise: none at play, one at still (-17), seven or eight at x9 (70, about 7.3 fit the picture), eleven at 85, 22 at 100; the same in reverse.
+- With the source brightening each field, the bands run from older at the top to newer at the bottom searching forward, and the reverse when reversing. No field change falls between two clean rows: each is inside a bar (the bars at 70 sit at rows 25-32, 58-64 and on every 33 rows).
+- SHUTTLE 1 starts on the track (envelope .93 to 1); a reset (the chain stopped) empties the store, so no field from before shows.
+- Worker cost on the Mac, 120 fields: SHUTTLE 70, 16.0 ms a field (p95 18.4); 100, 19.1 (p95 22.8); -100, 18.8; with every tape fault at 100, 23.8 (p95 25.8). The store is 14 MB, allocated the first time the tape shuttles.
+
+**Review fixes** (pass 16's peer review):
+- The bars and the field changes were half a band apart, so each field change was a hard cut through clean picture. The bar is now where the band changes.
+- After a stop the store kept old fields, which came back for about 8 fields. A reset now empties it.
+- MIDI could not reach play (CC 63 gave -1 and CC 64 gave +1). CC 64 is now play.
+- SHUTTLE 1 could start inside the bar (the phase followed the clock). The phase now starts on the track and moves with the speed, the speed eases from play, and the skew scales with it.
+- At 100 the 16-field store left about 9 bands on one field. It now holds 26.
+- A lane passing through 0 kept the store for two fields instead of emptying it.
+
+**Still short:**
+- A real deck's servo takes a moment to change speed, and some decks mute the colour in search. Here the speed follows the control at once and the colour stays.
+- The bars do not drift with the tape's own speed error (wow).
+- The field at exactly 0 drops back to play, with no FM path or tape bandwidth unless another tape fault is up. A lane passing through 0 shows that field clean.

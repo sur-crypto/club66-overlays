@@ -149,7 +149,10 @@ function message(e){
 }
 const ccDue=new Map(),ccLast=new Map();
 function applyCC(){
-  for(const [id,value] of ccDue){const el=$(id);if(!el.disabled){const [lo,hi]=ranges[id]||[0,100];el.value=Math.round(lo+value*(hi-lo)/127);el.oninput({target:el})}}
+  for(const [id,value] of ccDue){const el=$(id);if(!el.disabled){
+    const [lo,hi]=ranges[id]||[0,100];
+    // SHUTTLE rests at the middle (play): it has it at CC 64, as a centre-detent knob sends.
+    el.value=id==='shuttle'?Math.round(value<=64?lo*(64-value)/64:hi*(value-64)/63)+0:Math.round(lo+value*(hi-lo)/127);el.oninput({target:el})}}
   ccDue.clear();
 }
 function inputs(){
