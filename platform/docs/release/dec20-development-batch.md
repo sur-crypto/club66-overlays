@@ -66,6 +66,7 @@ fix; all clean.
 | Round 19 review (after the round-18 fixes) | 78 | 75 |
 | Round 20 review (after the round-19 fixes) | 76 | 72 |
 | Round 21 review (after the round-20 fixes) | 74 | 69.5 |
+| Round 22 review (after the round-21 fixes) | 78 | 75 |
 
 Accessibility and Performance are capped at 3 of 5 until there is human, screen-reader, WebKit and Firefox testing,
 so the most either surface can score is 92. The final review's quick findings were fixed after it scored (below); they
@@ -913,3 +914,29 @@ the new clock day; scrolling command boxes without keyboard access); both fixed 
 
 Full audit on 5c78e0e, published whole: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 167 pass.
+
+### Round 22 review (new reviewer): artist 78, staff 75
+
+Back up on both. Four must-fix findings, each checked in the code: all confirmed and fixed (acb0059, 044c8a6):
+
+| Finding | Now |
+|---|---|
+| The confirmation and new-time emails ended the set at the length asked, not the length given (25 asked, 60 given: "10:35–11:00") | The length given; the "released" email uses the slot as planned |
+| The confirmation email said "run your connection test any time before the show"; the artist's page and Today say two days before | It gives that date |
+| A running-order slot could sit days before its show, count as a set done, and keep Show night "on" | A slot must lie between six hours before the show and its end; a stray early slot no longer stretches the show's window |
+| Off show day, Show night on a phone hid the day and the on-air artist's countdown, as if the set were tonight | The title clock gives the weekday; the next line keeps the countdown unless the slot is today ("on air now" is left to the On air panel) |
+
+Regression fixed: the artist page's heading is "Your shows", matching its "Shows" tab. Polish: "Your time can change
+until …"; a finished upload leaves no greyed Cancel; Event Studio's Signup tab leads with the final-schedule date; cut
+Signups names have a tooltip; Partners says when there are none; only the page's name is underlined beside More;
+"club66.tv" in lower case on the not-found page. Not changed: Tracker and Archive keep Switch; the header "Staff" link
+(the staff home, Today); headings inside the green room's disclosure summaries (listed for the human test); the receipt
+and verification emails give the show's Pacific time; the 18 December show's fallback copy (used only when it has no
+description).
+
+Note on the audit fixture: the interaction checks add a finished "Warm-up mix" slot an hour before the run, days before
+the fixture's show, so that Show night's fold of finished sets can be exercised. The portal now refuses such a slot
+from Programme; the fixture writes it directly, for that check only.
+
+Full audit on 044c8a6, published whole: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
+scroll; worst layout shift 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 168 pass.

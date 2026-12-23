@@ -279,3 +279,9 @@ After the last round-21 polish (Show night's "on air now" for the next artist al
 open on a phone): one full run on 4fd5741, published whole, for the round-22 review. 82 captures; axe 0; targets 0;
 focus not shown 0; every portal page tabbed to its end; console errors 0; worst layout shift 0.010; phone LCP median
 812 ms; browser checks 45 of 45 and 3 of 3.
+
+After the round-22 review's fixes (emails give the set as booked; slots belong to their show; off-day timing on a
+phone): one full run on 044c8a6, published whole. The run before it caught my own regression (the off-day day and both
+timings pushed the phone cue row to 880 px; fixed in 044c8a6). 82 captures; axe 0; targets 0; focus not shown 0; every
+portal page tabbed to its end; console errors 0; worst layout shift 0.010; phone LCP median 812 ms; browser checks 45 of
+45 and 3 of 3.
