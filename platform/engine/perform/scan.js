@@ -16,14 +16,18 @@ uniform sampler2D picture;uniform float height,beam,step;uniform vec2 size;unifo
 // the beat at the end of this frame (under 64), beatRate beats a second, fieldEnd how far through its field the display
 // is then (fields at fieldRate a second), span the frame's length in seconds, tau the phosphor's time constants.
 uniform float strobeMode,hits,duty,beatEnd,beatRate,fieldEnd,fieldRate,span;uniform vec3 tau;
+// The share of the light a two-layer phosphor (P31, P4) gives out within the field it is drawn in.
+uniform float fast;
 varying vec3 colour,white,sx,sy;varying float side,when;uniform float settle;
+// The gate needs a field to recover after each hit, so at full duty the picture still comes through for a field.
+float onShare(){return min(duty,1.-min(.5,beatRate*hits/fieldRate));}
 vec2 beamAt(float at){
   if(strobeMode<0.)return vec2(1.,0.);
-  float u=fract(at*hits);
-  if(strobeMode<.5)return vec2(u<duty?0.:1.,0.);
-  if(strobeMode<1.5)return u<duty?vec2(0.,1.):vec2(1.,0.);
-  float d=duty/3.;
-  return u<d||(u>=2.*d&&u<duty)?vec2(0.,1.):u<duty?vec2(0.):vec2(1.,0.);
+  float u=fract(at*hits),on=onShare();
+  if(strobeMode<.5)return vec2(u<on?0.:1.,0.);
+  if(strobeMode<1.5)return u<on?vec2(0.,1.):vec2(1.,0.);
+  float d=on/3.;
+  return u<d||(u>=2.*d&&u<on)?vec2(0.,1.):u<on?vec2(0.):vec2(1.,0.);
 }
 vec3 look(float x){
   vec3 s=vec3(0.);
@@ -46,22 +50,25 @@ void main(){
   // The strobe acts at the beam: this sweep was drawn once a field, at its own place in the field, in each pass lit as
   // the beam was then. What shows at the end of the frame is each pass's light by what is left of it, colour by colour
   // (the last pass, the one before it by the decay since, and so on), as a share of the light all passes would leave.
+  // A colour, or a layer, whose light is all given out within the field it is drawn in (under a field's time
+  // constant) shows every pass of the frame alike, both fields at 30 frames a second.
   vec3 px=vec3(0.),py=vec3(0.),sum=vec3(0.);
-  float first=fract(fieldEnd-when)/fieldRate,passes=0.;
+  float first=fract(fieldEnd-when)/fieldRate,passes=0.,fx=0.,fy=0.;
   for(int k=0;k<64;k++){
     float age=first+float(k)/fieldRate;
     if(k>0&&age>span)break;
-    vec2 b=beamAt(beatEnd-age*beatRate);vec3 w=exp(-(age-first)/tau);
-    px+=w*b.x;py+=w*b.y;sum+=w;passes+=1.;
+    vec2 b=beamAt(beatEnd-age*beatRate);vec3 w=mix(exp(-(age-first)/tau),vec3(1.),vec3(lessThanEqual(tau*fieldRate,vec3(1.))));
+    px+=w*b.x;py+=w*b.y;sum+=w;fx+=b.x;fy+=b.y;passes+=1.;
   }
-  px/=sum;py/=sum;
+  px/=sum;py/=sum;fx/=passes;fy/=passes;
   // Paused, the still picture settled: the passes before these hold the strobe's long-run share of the light (CUT
   // blanks duty of them, FLASH whitens duty, DOUBLE two thirds of duty), in the share the phosphor still holds of them.
   if(settle>.5){
     vec3 r=exp(-passes/(fieldRate*tau));
-    vec2 t=strobeMode<-.5?vec2(1.,0.):vec2(1.-duty,strobeMode<.5?0.:strobeMode<1.5?duty:2.*duty/3.);
+    float on=onShare();vec2 t=strobeMode<-.5?vec2(1.,0.):vec2(1.-on,strobeMode<.5?0.:strobeMode<1.5?on:2.*on/3.);
     px=px*(1.-r)+r*t.x;py=py*(1.-r)+r*t.y;
   }
+  px=mix(px,vec3(fx),fast);py=mix(py,vec3(fy),fast);
   // The phosphor saturates pass by pass: the picture's passes and the white ones each through the knee (line shader).
   float slope=abs(d.x)/max(length(d),1e-4);
   colour=light*slope;white=pow(.96,2.2)*(own>.5?vec3(1.):tint)*slope;sx=px;sy=py;
@@ -101,9 +108,11 @@ void main(){
   gl_FragColor=vec4(pow(v/4.,vec3(1./2.2))+(hash(mod(gl_FragCoord.xy,64.)+seed)-.5)/255.,fresh?d.a:h.a);
 }`],
   // The display: the phosphor's light (saturated sweep by sweep as it was drawn), display-encoded as the set's picture is.
+  // A two-layer phosphor (P31, P4) shows this frame's sweeps by the share its fast layer gives out at once, and its
+  // afterglow (the stored light) by the rest.
   show:[`attribute vec2 pos;varying vec2 uv;void main(){uv=pos*.5+.5;gl_Position=vec4(pos,0.,1.);}`,`precision mediump float;
-uniform sampler2D phosphor;varying vec2 uv;
-void main(){vec4 p=texture2D(phosphor,uv);vec3 x=4.*pow(p.rgb,vec3(2.2));
+uniform sampler2D phosphor,drawn;uniform float fast;varying vec2 uv;
+void main(){vec4 p=texture2D(phosphor,uv);vec3 x=mix(4.*pow(p.rgb,vec3(2.2)),2.*max(texture2D(drawn,uv).rgb,0.),fast);
 gl_FragColor=vec4(pow(x,vec3(1./2.2)),p.a);}`],
 };
 // The vertices of the sweeps: two triangles a segment, SEGMENTS segments a sweep.
@@ -123,37 +132,44 @@ const scanTau=persist=>.02*Math.pow(100,persist/100);
 const scanDecay=(persist,dt)=>Math.exp(-Math.max(0,dt)/scanTau(persist));
 // PHOSPHOR: the colour each emits and how long each colour of its light lasts, relative to PERSIST, or, where fixed
 // gives one, in seconds whatever PERSIST. P7 is two layers: a blue fluorescence that is gone in about 50 microseconds
-// (so it shows only where the beam is drawing) over a long yellow-green afterglow.
+// (so it shows only where the beam is drawing) over a long yellow-green afterglow. P31 (ZnS:Cu) and P4 (a
+// television's white, ZnS:Ag with (Zn,Cd)S:Ag) give out nearly all their light within tens of microseconds (fast, the
+// share), as those phosphors do: only their faint afterglow, 3% of P31's light and 1% of P4's, lasts as PERSIST says,
+// so at a long PERSIST they leave dim trails, not the bright ones of P7.
 const scanPhosphors=[
   {tint:[1,1,1],lasts:[1,1,1]},
-  {tint:[.28,1,.38],lasts:[1,1,1]},
-  {tint:[.92,.94,1],lasts:[1,1,1]},
+  {tint:[.28,1,.38],lasts:[1,1,1],fast:.97},
+  {tint:[.92,.94,1],lasts:[1,1,1],fast:.99},
   {tint:[.62,.78,1],lasts:[2.5,2.5,0],fixed:[0,0,5e-5]},
 ];
-// Each colour's time constant, seconds.
+// Each colour's time constant, seconds (a two-layer phosphor's afterglow).
 const scanTaus=(kind,persist)=>kind.lasts.map((k,i)=>kind.fixed?.[i]||k*scanTau(persist));
+// The time constants the camera films: a two-layer phosphor's light is nearly all its fast layer's (about 30 us).
+const scanCameraTaus=(kind,persist)=>kind.fast>.5?[3e-5,3e-5,3e-5]:scanTaus(kind,persist);
 // The line shader's strobe for one sweep and one colour, for the tests: [share of the picture, share of white] left at
 // the end of the frame, for a sweep drawn at when (share of the field) and a phosphor of time constant tau.
-function scanLit(s,when,tau){
+function scanLit(s,when,tau,fast=0){
+  const on=Math.min(s.duty,1-Math.min(.5,s.rate*s.hits/s.fieldRate));
   const beam=at=>{
     if(s.mode<0)return [1,0];
     const u=((at*s.hits)%1+1)%1;
-    if(s.mode===0)return [u<s.duty?0:1,0];
-    if(s.mode===1)return u<s.duty?[0,1]:[1,0];
-    const d=s.duty/3;return u<d||(u>=2*d&&u<s.duty)?[0,1]:u<s.duty?[0,0]:[1,0];
+    if(s.mode===0)return [u<on?0:1,0];
+    if(s.mode===1)return u<on?[0,1]:[1,0];
+    const d=on/3;return u<d||(u>=2*d&&u<on)?[0,1]:u<on?[0,0]:[1,0];
   };
   when=Math.floor(when*255+.5)/255;
-  const first=((s.field-when)%1+1)%1/s.fieldRate;let x=0,y=0,sum=0,passes=0;
+  const first=((s.field-when)%1+1)%1/s.fieldRate;let x=0,y=0,sum=0,passes=0,fx=0,fy=0;
   for(let k=0;k<64;k++){
     const age=first+k/s.fieldRate;if(k>0&&age>s.span)break;
-    const b=beam(s.beat-age*s.rate),w=Math.exp(-(age-first)/tau);x+=w*b[0];y+=w*b[1];sum+=w;passes++;
+    const b=beam(s.beat-age*s.rate),w=tau*s.fieldRate<=1?1:Math.exp(-(age-first)/tau);
+    x+=w*b[0];y+=w*b[1];sum+=w;fx+=b[0];fy+=b[1];passes++;
   }
-  x/=sum;y/=sum;
+  x/=sum;y/=sum;fx/=passes;fy/=passes;
   if(s.settle){
-    const r=Math.exp(-passes/(s.fieldRate*tau)),t=s.mode<0?[1,0]:[1-s.duty,s.mode===0?0:s.mode===1?s.duty:2*s.duty/3];
+    const r=Math.exp(-passes/(s.fieldRate*tau)),t=s.mode<0?[1,0]:[1-on,s.mode===0?0:s.mode===1?on:2*on/3];
     x=x*(1-r)+r*t[0];y=y*(1-r)+r*t[1];
   }
-  return [x,y];
+  return [x+fast*(fx-x),y+fast*(fy-y)];
 }
 function scanDisplay(g,quad){
   const ready=g.getParameter(g.MAX_VERTEX_TEXTURE_IMAGE_UNITS)>0;
@@ -170,13 +186,14 @@ function scanDisplay(g,quad){
     return p;
   };
   const line=link(scanShaders.line,'at'),fade=link(scanShaders.fade,'pos'),show=link(scanShaders.show,'pos');
-  const lu={};for(const k of ['picture','height','beam','step','size','gain','tint','own','dither','strobeMode','hits','duty','beatEnd','beatRate','fieldEnd','fieldRate','span','tau','settle'])lu[k]=g.getUniformLocation(line,k);
+  const lu={};for(const k of ['picture','height','beam','step','size','gain','tint','own','dither','strobeMode','hits','duty','beatEnd','beatRate','fieldEnd','fieldRate','span','tau','settle','fast'])lu[k]=g.getUniformLocation(line,k);
   // The sweeps add up in a half-float target where the GPU can draw into one; otherwise in 8 bits, dithered.
   const half=g.getExtension('OES_texture_half_float'),drawHalf=!!(half&&g.getExtension('EXT_color_buffer_half_float'));
   lu.spread=g.getUniformLocation(line,'spread');const fu={};for(const k of ['held','drawn','rate','seed','fieldEnd','fields','running'])fu[k]=g.getUniformLocation(fade,k);
   g.useProgram(line);g.uniform1i(lu.picture,1);
   g.useProgram(fade);g.uniform1i(fu.held,5);g.uniform1i(fu.drawn,7);
-  g.useProgram(show);g.uniform1i(g.getUniformLocation(show,'phosphor'),5);
+  g.useProgram(show);g.uniform1i(g.getUniformLocation(show,'phosphor'),5);g.uniform1i(g.getUniformLocation(show,'drawn'),7);
+  const showFast=g.getUniformLocation(show,'fast');
   const sweeps=g.createBuffer();let built=0,count=0;
   // Two phosphor textures, read one and write the other each frame, and the frame's sweeps. Made on first use.
   let w=0,h=0,made=0,ok=false,cur=0,seed=0,halfMade=false;
@@ -227,7 +244,7 @@ function scanDisplay(g,quad){
     g.uniform1f(lu.strobeMode,s.mode);g.uniform1f(lu.hits,s.hits);g.uniform1f(lu.duty,s.duty);
     g.uniform1f(lu.beatEnd,((s.beat%64)+64)%64);g.uniform1f(lu.beatRate,s.rate);g.uniform1f(lu.fieldEnd,s.field);
     g.uniform1f(lu.fieldRate,s.fieldRate);g.uniform1f(lu.span,s.span);g.uniform3f(lu.tau,...scanTaus(kind,v.scanPersist));
-    g.uniform1f(lu.settle,dt>0?0:1);
+    g.uniform1f(lu.settle,dt>0?0:1);g.uniform1f(lu.fast,kind.fast||0);
     g.uniform1f(lu.gain,(.4+1.6*v.scanBeam/100)*64/lines*(h/300)/width);
     g.enable(g.BLEND);g.blendEquation(g.FUNC_ADD);g.blendFuncSeparate(g.ONE,g.ONE,g.ONE,g.ZERO);
     g.bindBuffer(g.ARRAY_BUFFER,sweeps);g.vertexAttribPointer(0,3,g.FLOAT,false,0,0);
@@ -248,7 +265,7 @@ function scanDisplay(g,quad){
     g.drawArrays(g.TRIANGLE_STRIP,0,4);
     cur=next;
     g.bindFramebuffer(g.FRAMEBUFFER,target);
-    g.useProgram(show);
+    g.useProgram(show);g.uniform1f(showFast,kind.fast||0);
     g.activeTexture(g.TEXTURE0+5);g.bindTexture(g.TEXTURE_2D,targets[cur].tex);
     g.drawArrays(g.TRIANGLE_STRIP,0,4);
     g.activeTexture(g.TEXTURE0);
@@ -262,4 +279,4 @@ function scanDisplay(g,quad){
   }
   return {ready,resize,draw,clear};
 }
-if(typeof module==='object')module.exports={scanGeometry,scanDecay,scanTau,scanTaus,scanShaders,scanLit,scanPhosphors};
+if(typeof module==='object')module.exports={scanGeometry,scanDecay,scanTau,scanTaus,scanCameraTaus,scanShaders,scanLit,scanPhosphors};

@@ -23,9 +23,9 @@ DEFAULTS = dict(amount=0, freq=42, feedback=0, speed=50, resonance=65,
                 clipLevel=58, zoom=40, spin=0, tint=0, flow=0)
 PATCHES = {
     "CIRCUIT": dict(amount=88, freq=32, resonance=84, clipLevel=39, feedback=34, zoom=9, tint=8),
-    "TUNNEL": dict(feedback=94, zoom=-75, tint=22, density=0),
-    "LIQUID": dict(feedback=93, zoom=12, spin=-17, flow=82, tint=-30, density=0),
-    "SPIRAL": dict(feedback=96, zoom=-46, spin=65, tint=43, density=0),
+    "TUNNEL": dict(feedback=94, zoom=-75, tint=22),
+    "LIQUID": dict(feedback=93, zoom=12, spin=-17, flow=82, tint=-30),
+    "SPIRAL": dict(feedback=96, zoom=-46, spin=65, tint=43),
 }
 
 # Signal faults (signal.js) are off by default. These looks bring their own amounts; SYNC (the presets above) adds

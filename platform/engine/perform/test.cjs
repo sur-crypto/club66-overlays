@@ -23,7 +23,7 @@ function mock(navigator,extra={}){
       getBoundingClientRect:()=>({left:0,bottom:100,width:100,height:100}),setPointerCapture(){},
       replaceChildren(...items){this.items=items;this.value=items[0]?.value||''},
       append(box){if(box.innerHTML)for(const id of box.innerHTML.matchAll(/ id="(\w+)"/g))elements[id[1]]=element();else (this.options||=[]).push(box)},
-      async decode(){},pause(){},async play(){},
+      async decode(){},pause(){},async play(){},captureStream:()=>({getTracks:()=>tracks,addTrack:()=>added++}),toBlob(cb){cb(new Blob(['png']))},
     };
   }
   for(const item of html.split('<script>')[0].matchAll(/<(\w+) [^>]*?\bid="(\w+)"/g)){
@@ -75,8 +75,8 @@ test('scene snapshots never capture offsets or override bypass',()=>{
 });
 const settle=()=>new Promise(r=>setImmediate(r));
 test('embedded controls and render loop preserve view state and bypass',async()=>{
-  const {el,frame,state,ev,uniform,gl}=mock();await settle();
-  frame(1);assert.equal(gl.count,1);assert.equal(uniform.look,12);
+  const {el,frame,state,ev,uniform,gl,read}=mock();await settle();
+  frame(1);assert.equal(gl.count,2,'the screen pass, then the glass');assert.equal(uniform.look,12);
   el.receiver.click();el.play.click();frame(100);frame(140);assert(uniform.decay>0);
   el.acid.click();frame(180);assert.equal(uniform.look,2);assert.equal(uniform.decay,0);
   const v=state();
@@ -90,7 +90,7 @@ test('embedded controls and render loop preserve view state and bypass',async()=
   el.bypass.click();frame(220);assert.equal(uniform.wet,0);
   el.kaleido.click();frame(260);assert.equal(uniform.shape,2);assert.equal(uniform.wet,0);
   el.bypass.click();frame(300);assert.equal(uniform.decay,0);
-  el.resolution.value='1280';el.resolution.onchange();frame(340);assert.equal(el.screen.height,720);
+  el.resolution.value='1280';el.resolution.onchange();frame(340);assert.equal(read('gpu.size().join()'),'1280,720');
   el.reset.click();assert.deepEqual(state(),v);
   el.screen.webglcontextlost({preventDefault(){}});frame(380);assert.match(el.note.textContent,/lost/);
 });
@@ -148,9 +148,9 @@ test('signal chain: without vertical sync the set free-runs and rolls; it relock
   // Each field the picture moves up by the difference between the set's free-running scan and the 262-line field.
   const steps=vhold=>{run(2,{vhold},{roll:true});const rows=[];for(let i=0;i<8;i++){run(1,{vhold},{roll:true});rows.push(brightRow())}
     return rows.slice(1).map((r,i)=>rows[i]-r).filter(d=>d>0)};
-  const slow=steps(30),fast=steps(80);
+  const slow=steps(30),fast=steps(70);
   assert(slow.length>3&&slow.every(d=>Math.abs(d-18)<=2),'V HOLD 30: '+slow);
-  assert(fast.length>3&&fast.every(d=>Math.abs(d-38)<=2),'V HOLD 80: '+fast);
+  assert(fast.filter(d=>Math.abs(d-34)<=2).length>=Math.max(3,fast.length-1),'V HOLD 70: '+fast);
   let back=0;for(let i=0;i<60&&brightRow()!==120;i++){run(1);back++}
   assert.equal(brightRow(),120);run(10);assert.equal(brightRow(),120,'stays locked');assert(back<45,'relocked in '+back+' frames');
 });
@@ -189,9 +189,9 @@ test('signal chain: the set follows slow tape wow; a slower AFC lets more of it 
 });
 test('signal chain: a glitching frame synchroniser slips whole bands while the set stays locked',()=>{
   const clean=tv(edgeImage);clean.run(3);const home=edgeAt(clean.px,120);
-  const {run,px}=tv(edgeImage);let slipped=0;run(2,{framesync:100});
+  const {run,px}=tv(edgeImage);let slipped=0;run(2,{framesync:70});
   for(let f=0;f<14;f++){
-    const r=run(1,{framesync:100});assert.equal(r.lockedLines,262,'the synchroniser regenerates sync');
+    const r=run(1,{framesync:70});assert.equal(r.lockedLines,262,'the synchroniser regenerates sync');
     for(let b=0;b<23;b++){
       const r0=Math.ceil(b*240/23)+1,r1=Math.floor((b+1)*240/23)-2,xs=[];
       for(let y=r0;y<=r1;y++)xs.push(edgeAt(px,y));
@@ -206,11 +206,14 @@ test('signal chain: a creased tape and an early head switch break the lines they
   const {run,px,time}=tv(edgeImage);let bottom=0,quiet=0,quietN=0;
   for(let f=0;f<20;f++){
     run(1,{crease:100});
+    // At 100 the crease is three times as wide (its bump reaches 63 lines either side) and the switch 66 lines up; the
+    // switch's step, three times as hard, snaps back at the next field's start, and the top lines hook while the
+    // flywheel catches up (down to about row 110).
     const crease=240*(((.78+.13*time())%1+1)%1);
     for(let y=0;y<240;y+=2){
       const off=Math.abs(edgeAt(px,y)-home);
       if(y>=214&&y<=220&&off>6)bottom++;
-      if(y<200&&Math.abs(y-crease)>30&&Math.abs(y-crease+240)>30){quietN++;if(off>3)quiet++}
+      if(y>=115&&y<160&&Math.abs(y-crease)>70&&Math.abs(y-crease+240)>70&&Math.abs(y-crease-240)>70){quietN++;if(off>3)quiet++}
     }
   }
   assert(bottom>30,'head switch skews the bottom lines: '+bottom);
@@ -395,8 +398,9 @@ test('SCAN geometry and phosphor: LINES sweeps of two-sided beams; PERSIST 0.02 
   // A CUT that began 10 ms before the end of a 1/30 s frame, 90% through the display's field.
   const hit={mode:0,hits:1,duty:.5,beat:1.02,rate:2,field:.9,fieldRate:60,span:1/30};
   assert.deepEqual(scanLit({...hit,mode:-1},.5,.01),[1,0],'no strobe');
-  assert.deepEqual(scanLit(hit,.1,1e-4),[1,0],'a short phosphor: the top sweeps, drawn before the cut, are lit');
-  assert(scanLit(hit,.85,1e-4)[0]<1e-9,'and the bottom ones, drawn after it began, are dark: the strobe cuts at the beam');
+  assert.deepEqual(scanLit(hit,.1,1e-4),[1,0],'a short phosphor: the top sweeps, drawn before the cut on both passes, are lit');
+  assert(Math.abs(scanLit(hit,.85,1e-4)[0]-.5)<1e-9,'the bottom ones were drawn once after it began and once before: the frame shows both passes, half lit');
+  assert(scanLit({...hit,span:1/60},.85,1e-4)[0]<1e-9,'in a frame of one field, the bottom one is dark: the strobe cuts at the beam');
   assert.deepEqual(scanLit(hit,.1,100),[1,0]);assert(Math.abs(scanLit(hit,.85,100)[0]-.5)<1e-3,'a long one keeps the bottom\'s pass before the cut');
   // Paused under a CUT that covers the last 8 passes, a long phosphor still holds the light of the passes before them.
   const still={...hit,beat:1.3,span:8/60};
@@ -405,9 +409,20 @@ test('SCAN geometry and phosphor: LINES sweeps of two-sided beams; PERSIST 0.02 
   assert(scanLit({...still,settle:1},.5,1e-3)[0]<1e-9,'a short phosphor shows the cut');
   assert(/K\(colour\*gain\*f\*f\*spread\)\*sx\+K\(white\*gain\*f\*f\*spread\)\*sy/.test(scanShaders.line[1]),'the picture\'s passes and the white ones saturate apart');
   assert(/floor\(fieldEnd-when\)-floor\(fieldEnd-fields-when\)/.test(scanShaders.fade[1]),'the phosphor charges once for each pass of the beam');
-  const fl=scanLit({...hit,mode:1},.85,1e-4);assert(fl[0]<1e-9&&Math.abs(fl[1]-1)<1e-9,'FLASH drives the beam to white');
-  assert(/vec2 b=beamAt\(beatEnd-age\*beatRate\);vec3 w=exp\(-\(age-first\)\/tau\);/.test(scanShaders.line[0]),'the shader does the same, pass by pass');
-  const {scanTau}=require('./scan.js');assert(Math.abs(scanTau(35)-.02*Math.pow(100,.35))<1e-12);
+  const fl=scanLit({...hit,mode:1,span:1/60},.85,1e-4);assert(fl[0]<1e-9&&Math.abs(fl[1]-1)<1e-9,'FLASH drives the beam to white');
+  assert(/vec2 b=beamAt\(beatEnd-age\*beatRate\);vec3 w=mix\(exp\(-\(age-first\)\/tau\),vec3\(1\.\),vec3\(lessThanEqual\(tau\*fieldRate,vec3\(1\.\)\)\)\);/.test(scanShaders.line[0]),'the shader does the same, pass by pass; a light given out within its field counts every pass alike');
+  // Full duty: the gate recovers for a field after each hit, so the picture comes through for that field.
+  const full={...hit,duty:1,hits:4,span:1/60};
+  assert(Math.abs(scanLit(full,.5,1e-4)[0]-0)<1e-9||scanLit(full,.5,1e-4)[0]===1,'a pass is either cut or drawn');
+  let lit=0;for(let k=0;k<240;k++)lit+=scanLit({...full,beat:k/240},.5,1e-4)[0];
+  assert(Math.abs(lit/240-2*4/60)<.02,'CUT at 100%: the picture for a field of each hit, '+(lit/240).toFixed(3));
+  assert(/float onShare\(\)\{return min\(duty,1\.-min\(\.5,beatRate\*hits\/fieldRate\)\);\}/.test(scanShaders.line[0]),'the shader recovers the same');
+  // P31 and P4: nearly all their light within the field; only a faint afterglow lasts as PERSIST says.
+  const scanTau=require('./scan.js').scanTau;assert.equal(scanPhosphors[1].fast,.97);assert.equal(scanPhosphors[2].fast,.99);assert(!scanPhosphors[0].fast&&!scanPhosphors[3].fast);
+  const {scanCameraTaus}=require('./scan.js');assert.deepEqual(scanCameraTaus(scanPhosphors[1],100),[3e-5,3e-5,3e-5],'filmed, P31 is its fast light');
+  assert.equal(scanCameraTaus(scanPhosphors[0],50)[0],scanTau(50));
+  assert(/mix\(4\.\*pow\(p\.rgb,vec3\(2\.2\)\),2\.\*max\(texture2D\(drawn,uv\)\.rgb,0\.\),fast\)/.test(scanShaders.show[1]),'the display: the afterglow by 1 - fast, this frame\'s sweeps by fast');
+  assert(Math.abs(scanTau(35)-.02*Math.pow(100,.35))<1e-12);
   assert.equal(scanPhosphors.length,4);const {scanTaus}=require('./scan.js');
   for(const p of [0,50,100]){const t=scanTaus(scanPhosphors[3],p);assert.equal(t[2],5e-5,'P7: the blue flash is gone in 50 microseconds whatever PERSIST');assert(t[0]>=.05,'its afterglow lasts')}
   assert(/\*sy\)\/spread\*\.5/.test(scanShaders.line[1]),'the phosphor saturates sweep by sweep at the beam\'s true density');
@@ -417,18 +432,18 @@ test('SCAN in the app: refused on the clean picture; fade, sweeps and display af
   el.scan.click();assert.equal(state().scan,0);assert.match(el.note.textContent,/look first/);
   el.vhs.click();el.play.click();frame(40);
   el.scan.click();assert.equal(state().scan,1);assert.equal(el.scan['aria-pressed'],'true');
-  let n=gl.count;frame(80);assert.equal(gl.count-n,4,'screen pass, sweeps, phosphor, display');
+  let n=gl.count;frame(80);assert.equal(gl.count-n,5,'screen pass, sweeps, phosphor, display, glass');assert.equal(uniform.tube,0,'a vector display: no grille, no lines');
   el.scanLines.value='128';el.scanLines.onchange();assert.equal(state().scanLines,128);
   read('model.adjust("scanLines",100);refresh()');assert.equal(el.scanLines.value,'100','a count set in PRO shows as itself');
   el.scanLift.value='-40';el.scanLift.onchange();assert.equal(state().scanHeight,-40);
-  el.camera.click();n=gl.count;frame(120);assert.equal(gl.count-n,6,'then the camera films the display: its sensor, then its demosaic');
+  el.camera.click();n=gl.count;frame(120);assert.equal(gl.count-n,7,'then the camera films the display: its sensor, then its demosaic, then the glass');
   assert.equal(uniform.vector,1);assert.equal(uniform.density,0,'no mask, no raster');
   assert(Math.abs(uniform.vectorTau[0]-require('./scan.js').scanTau(state().scanPersist))<1e-9,'the camera sees the phosphor\'s own decay: '+uniform.vectorTau);
   el.camera.click();
-  el.play.click();n=gl.count;el.scanLines.onchange();frame(160);assert.equal(gl.count-n,4,'paused: the still picture settled, then the display');
+  el.play.click();n=gl.count;el.scanLines.onchange();frame(160);assert.equal(gl.count-n,5,'paused: the still picture settled, then the display, then the glass');
   el.scanPhosphor.value='3';el.scanPhosphor.onchange();assert.equal(state().scanPhosphor,3);
   el.spiral.click();assert.equal(state().scan,1,'kept across looks');
-  el.bypass.click();n=gl.count;frame(200);assert.equal(gl.count-n,1,'bypass: none');
+  el.bypass.click();n=gl.count;frame(200);assert.equal(gl.count-n,2,'bypass: none (the screen pass and the glass)');
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('scan',1);m.store('A');
   const bank=JSON.parse(m.serialize());bank.version=7;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().scan,0);
 });
@@ -516,17 +531,65 @@ test('a looping track whose length is a little over or under a whole number of b
     el.removeAudio.click();
   }
 });
-test('the tube\'s mask and lines with the camera off: at the tube\'s pitch, as the pixels can show them; finer than the pixels at 432p, so not drawn',async()=>{
-  const {el,read,uniform}=mock();await settle();
+test('the glass: the tube\'s grille and lines at the screen\'s own pixels, at every RENDER; takes and stills at RENDER\'s',async()=>{
+  const {el,read,uniform,frame,gl}=mock(undefined,{devicePixelRatio:2});await settle();
+  // Every glass draw: its viewport, scissor and gains, and each tile copied into the take's canvas.
+  const draws=[];let view=null,cut=null;const was={viewport:gl.viewport,scissor:gl.scissor};
+  gl.viewport=(...v)=>view=v;gl.scissor=(...v)=>cut=v;
+  let order='';
+  const take=()=>{draws.length=0;order='';const d=gl.drawArrays;gl.drawArrays=()=>{order+='d';draws.push({view,cut,flip:uniform.flip,grille:uniform.grilleGain.slice(),lines:uniform.lineGain.slice()})};
+    const tiles=[];const c=read('takeCtx');const di=c.drawImage;c.drawImage=(...a)=>{order+='c';tiles.push(a.slice(1))};read('gpu.take()');c.drawImage=di;gl.drawArrays=d;return tiles};
   assert(!/mask\(gl_FragCoord|mod\(floor\(gl_FragCoord\.y\),2\.\)/.test(html),'nothing drawn on the output pixels');
-  const at=r=>{el.resolution.value=String(r);el.resolution.onchange();return {grille:uniform.grilleGain.slice(),lines:uniform.lineGain.slice(),triads:uniform.triads}};
-  const low=at(768),mid=at(1280),high=at(1920);
-  assert(low.grille.every(x=>x===0)&&low.lines.every(x=>x===0),'432p: 420 triads in 768 pixels and 240 lines in 432 are past the pixels\' limit');
-  assert(mid.grille[0]>0&&mid.grille[2]===0&&mid.lines[0]>0,'720p: the fundamentals only');
+  const frag=require('fs').readFileSync(__dirname+'/analog.frag','utf8');
+  assert(!/tubeMask|tubeLines|uniform float filmed/.test(frag),'the picture carries no grille: the trails, feedback and SCAN never hold it');
+  // The canvas on the page: 768 x 432 CSS pixels at a pixel ratio of 2.
+  el.screen.getBoundingClientRect=()=>({left:0,top:0,bottom:432,width:768,height:432});
+  el.vhs.click();el.play.click();
+  const at=r=>{el.resolution.value=String(r);el.resolution.onchange();frame(at.t=(at.t||0)+40);return {grille:uniform.grilleGain.slice(),lines:uniform.lineGain.slice(),triads:uniform.triads,tube:uniform.tube}};
+  const low=at(768);
+  assert.deepEqual([el.screen.width,el.screen.height],[1536,864],'the backing store is the screen\'s device pixels');
+  assert.equal(read('gpu.size().join()'),'768,432','every pass but the glass at RENDER');
+  // 420 triads in 1536 pixels, 240 lines in 864: the fundamentals show, the next harmonics are past the pixels' limit.
+  assert(low.grille[0]>.3&&low.grille[1]===0&&low.grille[2]===0,'432p, on the page: the grille\'s fundamental, '+low.grille);
+  assert(low.lines[0]>1.2&&low.lines[1]===0,'and the lines\', '+low.lines);
+  assert(Math.abs(low.tube-read('model.current().density')/100*read('model.current().wet')/100)<1e-9,'DENSITY by MIX: '+low.tube);
+  assert.equal(low.triads,420,'420 triads across a 16:9 picture whatever its size');
+  // A still at 432p: RENDER's pixels cannot carry them.
+  let tiles=take();assert.deepEqual(tiles,[[0,0,768,432,0,0,768,432]],'432p: one cell, the top-left of the buffer');
+  assert(draws[0].grille.every(x=>x===0)&&draws[0].lines.every(x=>x===0),'432p take: finer than its pixels');
+  assert.deepEqual(draws[0].view,[0,432,768,432]);assert.deepEqual(draws[0].cut,[0,432,768,432]);
+  assert.deepEqual([read('takeCanvas.width'),read('takeCanvas.height')],[768,432]);
+  assert(draws.length===2&&draws[1].grille[0]>.3&&draws[1].view.join()==='0,0,1536,864','then the screen\'s picture drawn again over it');
+  at(1920);tiles=take();
+  // 1920 x 1080 in a 1536 x 864 buffer: twelve cells of 640 x 270, six to a page, so two snapshots of the buffer.
+  assert.equal(tiles.length,12);assert.equal(order,'dddddd'+'cccccc'+'dddddd'+'cccccc'+'d','two pages: draw six cells, copy them; again; then the screen');
+  const covered=new Uint8Array(1920*1080);
+  for(const [bx,by,tw,th,tx,ty] of tiles){assert(bx+tw<=1536&&by+th<=864,'inside the buffer');for(let y=ty;y<ty+th;y++)for(let x=tx;x<tx+tw;x++)covered[y*1920+x]++}
+  assert(covered.every(c=>c===1),'every pixel of the take once');
+  // Each cell's viewport puts the take's pixel (tx, ty) at the buffer's (bx, by), counted from the top.
+  tiles.forEach(([bx,by,tw,th,tx,ty],i)=>{const [x0,y0,w,h]=draws[i].view,[sx,sy,sw,sh]=draws[i].cut;
+    assert.deepEqual([w,h],[1920,1080]);assert.equal(x0+tx,bx);assert.equal(864-(y0+1080-ty),by);assert.deepEqual([sx,864-sy-sh,sw,sh],[bx,by,tw,th])});
   // The one-pixel pattern drawn before modulated the light by 0.317 (grille) at 1080p; measured in light, the lines match it too.
-  assert(Math.abs(high.grille[0]-.317)<.01&&Math.abs(high.lines[0]-1.29)<.01&&high.grille[1]===0&&high.lines[1]===0,'1080p: as strong in light as before, the fundamentals only (the next harmonics would beat against the pixels)');
-  assert.equal(high.triads,420,'420 triads across a 16:9 picture whatever its size');
-  el.format.value='9:16';el.format.onchange();assert(Math.abs(uniform.triads-420*9/16*9/16)<1e-9,'the same tube on its side: fewer triads across the narrow picture');
+  const t=draws[0];assert(Math.abs(t.grille[0]-.317)<.01&&Math.abs(t.lines[0]-1.29)<.01&&t.grille[1]===0&&t.lines[1]===0,'1080p take: as strong in light as before, the fundamentals only');
+  assert(draws.every(d=>d.flip===0));
+  // In a small window (400 x 225 pixels) 1080p would take more than three pages: it is read back instead, drawn once
+  // upside down into its own framebuffer, then the screen's picture.
+  el.screen.getBoundingClientRect=()=>({left:0,top:0,bottom:112.5,width:200,height:112.5});
+  let n=gl.count;el.format.onchange();assert.deepEqual([el.screen.width,el.screen.height],[400,225]);assert.equal(gl.count-n,1,'a new size: the glass draws the picture again at once');
+  frame(at.t+=40);tiles=take();
+  assert.equal(tiles.length,0,'no copies');assert.equal(order,'dd');assert.equal(draws[0].flip,1);assert.deepEqual(draws[0].view,[0,0,1920,1080]);
+  assert.equal(draws[1].flip,0);assert.deepEqual(draws[1].view,[0,0,400,225]);
+  el.screen.getBoundingClientRect=()=>({left:0,top:0,bottom:432,width:768,height:432});el.format.onchange();frame(at.t+=40);
+  Object.assign(gl,was);
+  el.format.value='9:16';el.format.onchange();frame(at.t+=40);assert(Math.abs(uniform.triads-420*9/16*9/16)<1e-9,'the same tube on its side: fewer triads across the narrow picture');
+  el.format.value='16:9';el.format.onchange();el.resolution.value='768';el.resolution.onchange();
+  // Every look is on the set's colour tube; CRT and BENT TV bend the lines with the face.
+  for(const [id,warped] of [['green',0],['spiral',0],['monitor',1],['receiver',1]]){el[id].click();frame(at.t+=40);assert(uniform.tube>0,id);assert.equal(uniform.warped,warped,id)}
+  assert(!data.patches.TUNNEL?.hasOwnProperty('density')&&!data.patches.SPIRAL?.hasOwnProperty('density'),'the feedback looks keep their grille');
+  el.bypass.click();frame(at.t+=40);assert.equal(uniform.tube,0,'BYPASS: the clean picture');
+  // A still saves the take's picture.
+  read('document.createElement=(make=>k=>{const o=make(k);if(k==="a")o.onclick=()=>{};return o})(document.createElement)');
+  el.bypass.click();el.still.click();assert.match(el.note.textContent,/Downloading CLUB66-ANALOG-16x9\.png/);
 });
 test('pass 4 live set: a look chosen with a second finger keeps the pad and HOLD FX; RESET and BYPASS let go; two arrow keys; TAKE under BYPASS; notes say what happened',async()=>{
   const {el,read,frame}=mock();await settle();
@@ -565,11 +628,11 @@ test('pass 5: a stream of unknown length counts its passes by its decoded length
   e.unmap.onclick();assert.match(e.note.textContent,/^Nothing is mapped to/);
 });
 test('pass 6: SCAN counts passes from one 8-bit time in both shaders, settles over 64 fields; DENSITY mixes in light; the loops\' rounding changes every frame',()=>{
-  const {scanShaders}=require('./scan.js');const frag=require('fs').readFileSync(__dirname+'/analog.frag','utf8');
+  const {scanShaders}=require('./scan.js');const frag=require('fs').readFileSync(__dirname+'/analog.frag','utf8'),glass=require('fs').readFileSync(__dirname+'/glass.frag','utf8');
   assert(/when=floor\(\(21\.\+240\.\*\(1\.-at\.y\)\)\/262\.\*255\.\+\.5\)\/255\./.test(scanShaders.line[0]),'line');
   assert(/when=floor\(\(drew\?d\.a:h\.a\)\*255\.\+\.5\)\/255\./.test(scanShaders.fade[1]),'fade');
   assert(/k<64/.test(scanShaders.line[0]));
-  assert(/pow\(mix\(vec3\(1\.\),tubeMask/.test(frag)&&/pow\(mix\(1\.,tubeLines/.test(frag)&&!/mix\(vec3\(1\.\),pow\(tubeMask/.test(frag),'DENSITY in light');
+  assert(/pow\(mix\(vec3\(1\.\),tubeMask/.test(glass)&&/pow\(mix\(1\.,tubeLines/.test(glass)&&!/mix\(vec3\(1\.\),pow\(tubeMask/.test(glass),'DENSITY in light');
   assert(/fract\(frameNo\*/.test(frag)&&!/grain\(gl_FragCoord\.xy\+fract\(clock/.test(frag),'seeded per frame');
 });
 test('pass 6: a BPM typed while MIDI clock is followed is refused, as TAP is',async()=>{
@@ -661,7 +724,7 @@ test('INTERLACED camera: two fields 1/(2 FPS) apart, each pass of the beam drawi
   const kept=()=>gl.allocs.filter(([unit])=>unit===gl.TEXTURE0+6).length,log=()=>gl.log.filter(x=>x!=='copy2');
   assert.equal(kept(),0,'nothing kept until the camera films');
   el.camera.click();gl.log.length=0;frame(120);
-  assert.deepEqual(log(),['draw','draw','draw','copy7'],'first frame: the set, the camera\'s sensor and demosaic on it as it is, then kept');assert.equal(uniform.raw,11);assert.equal(kept(),1);
+  assert.deepEqual(log(),['draw','draw','draw','draw','copy7'],'first frame: the set, the camera\'s sensor and demosaic on it as it is, the glass, then kept');assert.equal(uniform.raw,11);assert.equal(kept(),1);
   assert.deepEqual(uniform.upAt.join(),'10000,10000,10000');
   let t=120;for(let i=0;i<6;i++)frame(t+=40);assert.equal(kept(),4,'four pictures, then the oldest is reused');
   const up=uniform.upAt;
@@ -672,11 +735,11 @@ test('INTERLACED camera: two fields 1/(2 FPS) apart, each pass of the beam drawi
   const done=require('./camera.js').frameDone({...state(),interlace:1},Math.ceil(read('clock')*require('./camera.js').FIELD_RATE));
   assert(done<Math.floor(read('clock')*30),'behind the set');
   el.play.click();gl.log.length=0;el.edit.click();frame(t+=10);
-  assert.deepEqual(log(),['draw','draw','draw'],'paused: the still picture as it is, nothing kept');assert.deepEqual(uniform.upAt.join(),'10000,10000,10000');el.play.click();
+  assert.deepEqual(log(),['draw','draw','draw','draw'],'paused: the still picture as it is, nothing kept');assert.deepEqual(uniform.upAt.join(),'10000,10000,10000');el.play.click();
   // 25 FPS: 25 frames a second filmed from 30 ticks; the canvas holds each until the next closes.
   el.edit.click();el.fps.oninput({target:{value:25}});
   for(let i=0;i<10;i++)frame(t+=33.4);gl.log.length=0;for(let i=0;i<60;i++)frame(t+=33.4);
-  const filmed=log().filter((x,i,a)=>x==='draw'&&a[i+1]==='draw'&&a[i+2]==='draw').length;
+  const filmed=log().filter((x,i,a)=>x==='draw'&&a[i+1]==='draw'&&a[i+2]==='draw'&&a[i+3]==='draw').length;
   assert(filmed>=48&&filmed<=52,'25 frames a second filmed: '+filmed+' in 2 s');assert.equal(uniform.fieldGap,1/50,'50i at 25');
   el.camera.click();const gone=gl.deleted;frame(t+=33.4);assert(gl.deleted>=gone+4,'camera off: its pictures are let go');el.camera.click();
   el.interlace.click();for(let i=0;i<4;i++)frame(t+=33.4);assert.equal(uniform.interlace,0);
@@ -738,11 +801,11 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   const {el,frame,uniform,state,gl}=mock();await settle();
   el.camera.click();assert.equal(state().camera,0);assert.match(el.note.textContent,/look first/);
   el.vhs.click();el.play.click();el.camera.click();assert.equal(el.camera['aria-pressed'],'true');
-  let n=gl.count;frame(100);assert.equal(uniform.filmed,1);assert.equal(gl.count-n,3,'the screen pass, then the camera\'s sensor and demosaic');
+  let n=gl.count;frame(100);assert.equal(uniform.filming,1);assert.equal(uniform.tube,0,'the camera films the grille and lines; the glass adds none');assert.equal(gl.count-n,4,'the screen pass, then the camera\'s sensor and demosaic, then the glass');
   assert(uniform.exposure>0&&uniform.rate>60);
   el.glitch.click();assert.equal(state().camera,1,'kept across looks');
-  el.bypass.click();n=gl.count;frame(140);assert.equal(uniform.filmed,0);assert.equal(gl.count-n,1);
-  el.bypass.click();el.camera.click();frame(180);assert.equal(uniform.filmed,0);assert.equal(el.camera['aria-pressed'],'false');
+  el.bypass.click();n=gl.count;frame(140);assert.equal(uniform.tube,0);assert.equal(gl.count-n,2);
+  el.bypass.click();el.camera.click();frame(180);assert(uniform.tube>0,'camera off: the set\'s own grille and lines');assert.equal(el.camera['aria-pressed'],'false');
   el.edit.click();el.shutter.oninput({target:{value:100}});assert.equal(el.shutterOut.textContent,'1/2000');
   el.tilt.oninput({target:{value:-35}});assert.equal(el.tiltOut.textContent,'-3.5°');
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('camera',1);m.store('A');
@@ -754,7 +817,8 @@ test('STROBE: refused on the clean picture; CUT, FLASH and DOUBLE on the beam in
   const {el,frame,uniform,gl,read,ev}=mock();await settle();
   el.strobe.click();assert.equal(read('strobe.on'),false);assert.match(el.note.textContent,/look first/);
   el.vhs.click();el.play.click();el.strobe.click();assert.equal(el.strobe['aria-pressed'],'true');
-  let n=gl.count;frame(100);assert.equal(gl.count-n,2,'the screen pass, then the set\'s beam');
+  let n=gl.count;frame(100);assert.equal(gl.count-n,3,'the screen pass, the set\'s beam, then the glass');assert(uniform.tube>0,'the grille shows over the strobe');
+  assert(uniform.span>0&&uniform.span<.2,'the frame\'s time: every pass in it shows');
   assert.deepEqual([uniform.filming,uniform.strobeMode,uniform.hits,uniform.duty],[0,0,2,.5]);
   assert(uniform.beat>=0&&uniform.beat<64);
   for(const [mode,value] of [['flash',1],['double',2]]){el.strobeMode.value=mode;el.strobeMode.onchange();frame(n=140+value*40);assert.equal(uniform.strobeMode,value)}
@@ -762,8 +826,8 @@ test('STROBE: refused on the clean picture; CUT, FLASH and DOUBLE on the beam in
   assert.deepEqual([uniform.hits,uniform.duty],[8,.25]);
   el.camera.click();frame(340);assert.deepEqual([uniform.filming,uniform.strobeMode],[1,2],'filmed, the camera integrates the strobe');
   el.camera.click();el.strobeMode.value='hold';el.strobeMode.onchange();n=gl.count;frame(380);
-  assert.equal(gl.count-n,1,'HOLD needs no final pass');assert.notEqual(read('heldHit'),null);
-  el.bypass.click();n=gl.count;frame(420);assert.equal(gl.count-n,1);assert.equal(read('heldHit'),null,'bypass releases the hold');
+  assert.equal(gl.count-n,2,'HOLD needs no final pass');assert.notEqual(read('heldHit'),null);
+  el.bypass.click();n=gl.count;frame(420);assert.equal(gl.count-n,2);assert.equal(read('heldHit'),null,'bypass releases the hold');
   el.bypass.click();ev.keydown({key:'s',target:{tagName:'CANVAS'},preventDefault(){},stopPropagation(){}});assert.equal(read('strobe.on'),false,'S toggles it');
 });
 test('BENT TV opens on a picture made in line; a picture still in flight from an earlier run is dropped',()=>{
@@ -881,9 +945,9 @@ test('scene import is atomic and excludes media, transient gesture and bypass',(
 test('FORMAT: the whole set renders at 9:16, 4:5 and 1:1 from the RENDER short side; the tube keeps its triad pitch',async()=>{
   const {el,frame,uniform,read}=mock();await settle();frame(5);
   for(const [format,w,h] of [['9:16',432,768],['4:5',432,540],['1:1',432,432],['16:9',768,432]]){
-    el.format.value=format;el.format.onchange();frame(10);assert.deepEqual([el.screen.width,el.screen.height],[w,h],format);
+    el.format.value=format;el.format.onchange();frame(10);assert.equal(read('gpu.size().join()'),w+','+h,format);
   }
-  el.resolution.value='1920';el.format.value='9:16';el.format.onchange();frame(20);assert.deepEqual([el.screen.width,el.screen.height],[1080,1920]);
+  el.resolution.value='1920';el.format.value='9:16';el.format.onchange();frame(20);assert.equal(read('gpu.size().join()'),'1080,1920');
   assert.deepEqual(read('[base.width,base.height].join()'),'720,1280','the set is fed at most 720 lines');
   el.vhs.click();el.camera.click();frame(40);assert(Math.abs(uniform.triads-420*9/16*9/16)<1e-9,'triads '+uniform.triads);
 });
@@ -1249,7 +1313,7 @@ test('pass 9, a set on an iPad: the screen stays on; a track the system stops ke
   const p=read('plays');ev.pointerup({isTrusted:true,pointerId:1,clientX:0,clientY:0});assert.equal(read('plays'),p+1,'the next tap starts it');
   read('sound.onplaying()');frame(t+=33);assert(read('beatPosition()')>c1,'playing, the time not yet moved: the beat runs on');
   read('sound.currentTime=1.5');const c2=read('beatPosition()');
-  assert(c2>=c1-1e-9,'never back: '+c1+' to '+c2);assert(Math.abs(c2-3-Math.round(c2-3))<1e-9&&Math.round(c2-3)%4===0,'on the track\'s own bar: '+c2);
+  assert(Math.abs(c2-c1)<=2+1e-9,'the least move, at most two beats either way: '+c1+' to '+c2);assert(Math.abs(c2-3-Math.round(c2-3))<1e-9&&Math.round(c2-3)%4===0,'on the track\'s own bar: '+c2);
   // Refused for want of a tap: the set plays on (no stop, no end of a take), and the next tap starts the track.
   read('refuse=true');el.removeAudio.click();el.demoBeat.click();await settle();await settle();
   assert(read('run'),'the set plays on');assert.match(el.note.textContent,/wants a tap/);
@@ -1280,7 +1344,7 @@ test('pass 9, beat and bar: AUTO FX turns on the count\'s bars, skipping one und
   el.demoBeat.click();read('sound.duration=40;grid={bpm:128,first:0}');assert.equal(read('passBeats()'),88,'85.3 beats loop as 22 bars');
   read('sound.duration=60/128');assert.equal(read('passBeats()'),1,'a one-beat loop is one beat');
 });
-test('pass 9, MIDI clock: the count\'s bar is the clock\'s; STOP and CONTINUE; one clock from two inputs; never back after a gap; a steady BPM',async()=>{
+test('pass 9, MIDI clock: the count\'s bar is the clock\'s; STOP and CONTINUE; one clock from two inputs; the least move after a gap; a steady BPM',async()=>{
   const a={},b={};
   const {el,frame,read}=mock({requestMIDIAccess:async()=>({inputs:new Map([['a',a],['b',b]])})});
   await settle();await el.midi.onclick();el.follow.click();el.vhs.click();el.play.click();
@@ -1288,15 +1352,15 @@ test('pass 9, MIDI clock: the count\'s bar is the clock\'s; STOP and CONTINUE; o
   const send=(port,at,...data)=>port.onmidimessage({data,timeStamp:at,currentTarget:port});
   let at=t,pi=0;const pulses=(n,bpm,jitter=0)=>{for(let i=0;i<n;i++){at+=60000/bpm/24;while(t+33<=at)frame(t+=33);send(a,at+(pi++%3-1)*jitter,248);send(b,at+7,248)}};
   const before=read('beatPosition()');send(a,at,250);pulses(1,120);
-  assert(read('beatBase')>=before-1e-9&&read('beatBase')%4===0,'START: the next beat is the first of a bar, on from '+before+' to '+read('beatBase'));
+  assert(Math.abs(read('beatBase')-before)<=2.5&&read('beatBase')%4===0,'START: the nearest bar line, from '+before+' to '+read('beatBase'));
   pulses(24*7,120);assert.equal(+el.bpm.value,120,'the second input\'s clock is not added');assert.match(el.mapping.textContent,/CLOCK 120/);
   const look=read('model.current().name');el.auto.click();el.auto.click();
   send(a,at,252);assert.match(el.mapping.textContent,/CLOCK STOP/);
   const s0=read('beatPosition()');pulses(24*3,120);const s1=read('beatPosition()');
   assert(s1-s0>2.5,'stopped, the count runs on at the BPM: '+s0+' to '+s1);
-  send(a,at,251);pulses(24,120);const n=read('beatBase');assert(n>=s1-.25,'never back on CONTINUE');assert.equal(n%4,0,'on the clock\'s bar: '+n);
-  // A gap: the first beat after it goes on, never back.
-  for(let i=0;i<70;i++)frame(t+=33);at=t;const g=read('beatPosition()');pulses(24,120);assert(read('beatBase')>=g,'after a gap: '+g+' to '+read('beatBase'));
+  send(a,at,251);pulses(24,120);const n=read('beatBase');assert(n>=s1-1.25,'on CONTINUE at most a beat back, to its bar');assert.equal(n%4,0,'on the clock\'s bar: '+n);
+  // A gap: the first beat after it goes to the next whole beat, then by the least move to the clock's beat in the bar.
+  for(let i=0;i<70;i++)frame(t+=33);at=t;const g=read('beatPosition()');pulses(24,120);assert(read('beatBase')>=g-1.25,'after a gap: '+g+' to '+read('beatBase'));
   // A clock between two whole BPM, with jitter, does not flicker the field (shown over eight beats, once settled).
   pulses(24*8,125.5,1.5);assert(['125','126'].includes(String(el.bpm.value)),'settled: '+el.bpm.value);let changes=0,shown=el.bpm.value;for(let i=0;i<24*32;i++){pulses(1,125.5,1.5);if(el.bpm.value!==shown){changes++;shown=el.bpm.value}}
   assert.equal(changes,0,'field changes at 125.5 BPM over 32 beats, shown '+shown);assert(Math.abs(read('bpmNow()')-125.5)<.5,'the count runs at the clock\'s tempo');
@@ -1338,4 +1402,96 @@ test('pass 9: a track loaded mid-set keeps the count running until it moves; TAP
   const withLag=read('grid={bpm:126,first:0};gridBase=0;gridHeld=-Infinity;beatPosition()');
   const without=read('(()=>{const l=lag;lag={of:null,s:0};gridHeld=-Infinity;const v=beatPosition();lag=l;gridHeld=-Infinity;return v})()');
   assert(Math.abs(withLag-without-read('lag.s')*126/60)<1e-6,'the grid count is on the measured time: '+(withLag-without));
+});
+test('pass 10, signal: each fault the same up to 70, then on to its physical extreme at 100, past what the set can follow',()=>{
+  const torn=p=>{const clean=tv(edgeImage);clean.run(3);const home=edgeAt(clean.px,120);const {run,px}=tv(edgeImage);run(3,p);let n=0,locked=0;
+    for(let f=0;f<10;f++){locked+=run(1,p).lockedLines;for(let y=0;y<240;y+=4)if(Math.abs(edgeAt(px,y)-home)>8)n++}return {torn:n/600,locked:locked/2620}};
+  // The tape: at 70 the flywheel holds most lines; at 100 they move up to a quarter of a line and the set loses them.
+  const t70=torn({timebase:70,wow:70,jitter:70}),t100=torn({timebase:100,wow:100,jitter:100});
+  assert(t70.locked>.8&&t100.locked<.4,'TIMEBASE, WOW, JITTER: locked '+t70.locked.toFixed(2)+' at 70, '+t100.locked.toFixed(2)+' at 100');
+  // H HOLD past what the flywheel can pull in: slanted bars with sync present.
+  assert(torn({hhold:70}).locked>.95&&torn({hhold:100}).locked<.05,'H HOLD 100 loses the lines');
+  // V HOLD 100: the vertical oscillator's window misses sync, so the picture rolls with sync present.
+  {const {run,brightRow}=tv();run(3,{vhold:100});const rows=[];for(let i=0;i<6;i++){run(1,{vhold:100});rows.push(brightRow())}
+   assert(new Set(rows).size>3,'V HOLD 100 rolls: '+rows);const s=tv();s.run(3,{vhold:70});const r0=s.brightRow();s.run(3,{vhold:70});assert.equal(s.brightRow(),r0,'V HOLD 70 holds')}
+  // BEND: four times as much at 100.
+  const bend=b=>{const clean=tv(edgeImage);clean.run(3);const home=edgeAt(clean.px,120);const {run,px}=tv(edgeImage);run(2,{afc:0});let s=0,n=0;
+    for(let f=0;f<6;f++){run(1,{afc:0,bend:b});for(let y=0;y<240;y++){s+=(edgeAt(px,y)-home)**2;n++}}return Math.sqrt(s/n)};
+  assert(bend(100)>1.6*bend(70),'BEND 100 '+bend(100).toFixed(0)+' against 70 '+bend(70).toFixed(0));
+  // The frame synchroniser's read address slips rows past 70: bands come up from elsewhere in the picture.
+  const rows=picture((x,y)=>x<(y*3)%700+20?[0,0,0]:[220,220,220]);
+  const moved=a=>{const clean=tv(rows);clean.run(3);const {run,px}=tv(rows);let n=0;for(let f=0;f<10;f++){run(1,{framesync:a});
+    for(let y=8;y<232;y+=8)if(Math.abs(edgeAt(px,y)-edgeAt(clean.px,y))>2)n++}return n};
+  const fs=a=>{const {run}=tv(edgeImage);let l=0;for(let f=0;f<10;f++)l+=run(1,{framesync:a}).lockedLines;return l/2620};
+  assert(fs(100)>.995,'it regenerates sync, so the set stays locked through it: '+fs(100));
+  assert(moved(100)>moved(70),'more of the picture is wrong at 100: '+moved(100)+' against '+moved(70));
+  // Interference and tracking at 100 tear and fill more of the picture than at 70; nothing becomes NaN.
+  const inter=a=>torn({interference:a,afc:70}).torn;assert(inter(100)>inter(70),'interference');
+  const noise=a=>{const {run,px}=tv(edgeImage);run(4,{tracking:a});let n=0;for(let y=0;y<240;y++)for(let x=0;x<300;x+=10)if(px(x,y)[0]>60)n++;return n};
+  assert(noise(100)>1.5*noise(70),'TRACKING 100 covers more: '+noise(100)+' against '+noise(70));
+  // WEAK SYNC clips the whites past 70; GHOST lands further off and stronger; every value stays a number.
+  const white=a=>{const {run,px}=tv(edgeImage);run(4,{weakSync:a,afc:100});let m=0;for(let y=0;y<240;y++)for(let x=400;x<700;x+=10)m=Math.max(m,px(x,y)[0]);return m};
+  assert(white(100)<white(60),'whites clipped at 100: '+white(100)+' against '+white(60));
+  const {signalChain}=require('./signal.js');const ch=signalChain();let out;
+  const all={timebase:100,wow:100,jitter:100,crease:100,tracking:100,interference:100,weakSync:100,ghost:100,snow:100,hum:100,bend:100,hhold:100,vhold:100,framesync:100,afc:30,swing:0,colourMix:0};
+  for(let f=0;f<30;f++)out=ch.process(barsLine,all,f/30,{...steady,track:f%7===0});
+  // (The picture is bytes, where a NaN would be 0: the chain's own state shows one, and a NaN line would be black.)
+  for(const [k,v] of Object.entries(ch.report))if(typeof v==='number')assert(Number.isFinite(v),'all at 100: '+k+' '+v);
+  let lit=0;for(let y=0;y<240;y++){let s=0;for(let x=0;x<736;x++)s+=out[4*(y*736+x)]+out[4*(y*736+x)+1]+out[4*(y*736+x)+2];if(s>0)lit++}
+  assert(lit>200,'all at 100: still a picture, '+lit+' lines lit');
+});
+test('pass 10: RECALL and a loaded preset let go of a motion loop; a latching pad presses on every edge; a slider scrolled past is put back; the count locks to the nearest bar',async()=>{
+  const port={};
+  const {el,ev,frame,read,state}=mock({requestMIDIAccess:async()=>({inputs:new Map([['device',port]])})});await settle();
+  el.bpm.value='120';el.bpm.onchange();el.vhs.click();el.play.click();let t=0;for(;t<400;t+=33)frame(t);
+  // A motion loop playing DRIVE: RECALL brings the scene's DRIVE back.
+  el.drive.value='20';el.drive.oninput({target:el.drive});el.storeA.click();
+  read('motion.arm(beatPosition(),1,model.current())');for(let i=0;i<10;i++){read('model.adjust("drive",'+(30+5*i)+')');read('motion.step(beatPosition(),model.current(),null)');frame(t+=33)}
+  for(let i=0;i<40;i++)frame(t+=33);assert.equal(read('motion.state'),'playing');assert(read('motion.lanes').includes('drive'));
+  el.recallA.click();assert(!read('motion.lanes').includes('drive'),'RECALL lets go of the knob');frame(t+=33);assert.equal(state().drive,20);
+  // RECALL while a loop is being recorded: the loop is dropped, not left to play over the recalled knobs.
+  read('motion.arm(beatPosition(),1,model.current())');read('model.adjust("drive",60)');read('motion.step(beatPosition(),model.current(),null)');
+  el.recallA.click();assert.equal(read('motion.state'),'idle');for(let i=0;i<60;i++)frame(t+=33);assert.equal(state().drive,20,'the recalled knob stays');
+  // A latching pad: its release comes at the next press, more than 0.7 s on. Every edge then presses.
+  await el.midi.onclick();const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
+  el.binding.value='bypass';el.learn.click();send(1000,144,36,127);assert(!read('model.bypass'),'learned, not pressed');
+  send(2000,128,36,0);assert(!read('model.bypass'),'the release after 0.7 s: a latching pad, its light now off as the button is');assert.match(el.note.textContent,/latching pad/);
+  send(3000,144,36,127);assert(read('model.bypass'),'each press after: on');send(4000,128,36,0);assert(!read('model.bypass'),'off');send(5000,144,36,127);
+  assert(read('model.bypass'));assert(read('latched.has("NOTE 36 CH 1")'),'kept with the mapping');send(5600,128,36,0);
+  // A momentary pad held through LEARN reads as latching; its first quick hit shows it is not, and it is momentary after.
+  el.binding.value='paint';el.learn.click();send(5700,144,38,127);send(6500,128,38,0);assert(read('latched.has("NOTE 38 CH 1")'));
+  const p0=state().paint>0;send(6900,144,38,127);assert.notEqual(state().paint>0,p0,'its press plays');send(7000,128,38,0);
+  assert.notEqual(state().paint>0,p0,'its release 100 ms on does not');assert(!read('latched.has("NOTE 38 CH 1")'));assert.match(el.note.textContent,/momentary pad/);
+  // A learn on a button not yet usable (RECALL B, nothing stored): the release still settles the pad as momentary.
+  el.binding.value='recallB';el.learn.click();send(7100,144,39,127);send(7200,128,39,0);assert(!read('learnedAt.has("NOTE 39 CH 1")'));
+  send(9000,144,39,127);send(9900,128,39,0);assert(!read('latched.has("NOTE 39 CH 1")'),'a later long press is still momentary');
+  // A momentary pad lets go at once and plays only on its press.
+  el.binding.value='strobe';el.learn.click();send(10000,144,37,127);send(10100,128,37,0);
+  const s0=read('strobe.on');send(11000,144,37,127);assert.notEqual(read('strobe.on'),s0,'pressed');send(11400,128,37,0);assert.notEqual(read('strobe.on'),s0,'its release presses nothing');
+  // A finger landing on a slider's track, then scrolling the page: the slider goes back; the knob never moved.
+  const drive=state().drive,range={closest:s=>s==='input[type=range]'?el.drive:null};
+  el.drive.getBoundingClientRect=()=>({left:0,top:0,width:300,height:20,bottom:20});el.drive.min='0';el.drive.max='100';
+  ev.pointerdown({pointerId:9,pointerType:'touch',clientX:250,clientY:10,target:range});
+  el.drive.value='83';ev.input({target:el.drive,stopImmediatePropagation(){this.stopped=true}});
+  ev.pointermove({pointerId:9,clientX:251,clientY:50});ev.pointercancel({pointerId:9});
+  assert.equal(String(el.drive.value),String(drive),'put back');assert.equal(state().drive,drive,'nothing changed');
+  // Moving along it: the value the finger put there goes in, though the knob rewrote the slider meanwhile.
+  ev.pointerdown({pointerId:10,pointerType:'touch',clientX:210,clientY:10,target:range});el.drive.value='70';ev.input({target:el.drive,stopImmediatePropagation(){}});
+  read('refresh()');assert.equal(String(el.drive.value),String(drive),'rewritten from the knob');
+  ev.pointermove({pointerId:10,clientX:240,clientY:12});assert.equal(state().drive,70,'slid');ev.pointerup({pointerId:10,clientX:240,clientY:12});
+  // Scrolled past while the knob moved (MIDI, AUTO FX): put back as the knob is now.
+  ev.pointerdown({pointerId:11,pointerType:'touch',clientX:30,clientY:10,target:range});el.drive.value='10';ev.input({target:el.drive,stopImmediatePropagation(){}});
+  read('model.adjust("drive",44)');ev.pointercancel({pointerId:11});assert.equal(String(el.drive.value),'44');
+  // A finger on the thumb is not held: it drags as it always has.
+  ev.pointerdown({pointerId:12,pointerType:'touch',clientX:133,clientY:10,target:range});assert(!read('slideFrom.size'),'on the thumb');ev.pointerup({pointerId:12,clientX:133,clientY:10});
+  // The first TAP of a run: the nearest bar line, back or on.
+  read('taps.length=0;dropGrid()');const b=read('beatPosition()');read('tapAt(performance.now())');const placed=read('beatBase');
+  assert.equal(placed%4,0);assert(Math.abs(placed-b)<=2+.1,'TAP: '+b+' to '+placed);
+  // A grid landing and the return from a stall: the nearest of the track's bar lines (the stall: the iPad test above).
+  const perf=require('fs').readFileSync(__dirname+'/performance.js','utf8');
+  assert(/gridBase=4\*Math\.round\(\(was-loops\*passBeats\(\)/.test(perf)&&/gridBase\+=4\*Math\.round\(\(v-raw\)\/4\)/.test(perf),'grid: nearest bar');
+  // STROBE at 100%: the gate's field of recovery, in the camera's shader too.
+  const cam=require('fs').readFileSync(__dirname+'/camera.frag','utf8');
+  assert(/on=min\(duty,1\.-min\(\.5,beatRate\*hits\/rate\)\)/.test(cam),'full duty: a field of picture each hit');
+  assert(/for\(int k=0;k<8;k\+\+\)\{float age=first\+float\(k\)\/rate;if\(k>0&&age>span\)break;e\+=beam\(beat-age\*beatRate\);n\+=1\.;\}/.test(cam),'camera off: every pass in the frame, both fields');
 });

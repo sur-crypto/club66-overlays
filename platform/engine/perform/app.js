@@ -19,6 +19,9 @@ const motion=motionRecorder(controls.filter(k=>!switches.includes(k)));
 const set=model.adjust.bind(model);
 model.adjust=(k,value)=>{motion.release(k);return set(k,value)};
 let motionShown='',lanesShown='';
+// The recorded lanes let go of their knobs (a scene or preset recalled sets them all); a loop being recorded is dropped,
+// as the recall would be recorded into it.
+function handBack(){if(motion.state==='recording')motion.clear();for(const k of motion.lanes)motion.release(k);showMotion()}
 function showMotion(){
   const lanes=motion.lanes.map(k=>(labels[k]||k).toUpperCase()).join(', ');
   if(motion.state===motionShown&&lanes===lanesShown)return;
@@ -83,21 +86,22 @@ const strobeModes={cut:0,flash:1,double:2};
 // The instrument opens on the clean picture (MIX 0, no look lit) until a look, scene or MIX is chosen.
 let fresh=true;
 function rotate(enabled){
-  auto=enabled;barGroup=null;pressed('auto',auto);
+  auto=enabled;barGroup=null;turnedAt=-Infinity;pressed('auto',auto);
 }
 $('auto').onclick=()=>{
   rotate(!auto);
   note(auto?'Rotating FX during playback at the displayed BPM. Bypass freezes rotation.':'FX rotation off.');
 };
-$('period').onchange=()=>{barGroup=null};
+$('period').onchange=()=>{barGroup=null;turnedAt=-Infinity};
 const idle=()=>!auto||model.bypass||hit||pointer!==null||model.xy.some(Boolean);
-let barGroup=null;
+let barGroup=null,turnedAt=-Infinity;
 // AUTO FX turns on the beat count's bars (the track's grid, TAP or the BPM); following MIDI clock, on the clock's
 // (mapping.js). A turn that falls while the pad or HOLD FX is held, or the set is bypassed, is skipped.
 function advance(){
   if(follow&&clockAlive)return;
-  const group=Math.floor(beatPosition()/(4*(+$('period').value||8))),turn=barGroup!==null&&group!==barGroup;
-  barGroup=group;if(turn)next();
+  // Each bar line turns once: the count put back onto its bar (up to two beats) does not turn the same line again.
+  const group=Math.floor(beatPosition()/(4*(+$('period').value||8))),turn=barGroup!==null&&group>barGroup&&group>turnedAt;
+  barGroup=group;if(turn){turnedAt=group;next()}
 }
 function next(){
   if(idle())return;
@@ -422,7 +426,8 @@ $('camera').onclick=()=>{
 $('bypass').onclick=()=>{cancelGesture();model.toggle();normal();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':fresh?'Bypass off. Choose a look to bring effects in.':'Effects restored.')};
 for(const slot of ['A','B']){
   $('store'+slot).onclick=()=>{model.store(slot);$('recall'+slot).disabled=false;persist(slot)};
-  $('recall'+slot).onclick=()=>{rotate(false);keepHeld(()=>model.recall(slot));if(!model.current().wet)normal();clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
+  // A recalled scene brings back every knob it stores, those a recording is playing too.
+  $('recall'+slot).onclick=()=>{rotate(false);handBack();keepHeld(()=>model.recall(slot));if(!model.current().wet)normal();clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
 }
 function view(master){
   $('master').hidden=!master;
@@ -478,22 +483,43 @@ let spaced=false,pointed=null;
 // presses a button tapped before); a second finger's tap leaves focus where it is, so a held button stays held.
 // The mouse, the keyboard and buttons held to apply (with their own pointer handling) keep the browser's click.
 const touched=new Map(),downs=new Set(),sliding=new Map();let tapGuard=0,lastPointer='mouse',tappedBy=null;
+// A finger landing on a slider's track (Chrome on Android moves the slider there at once) may be the start of a
+// scroll. The slider's new value waits until the finger moves along the slider or lifts; if the page scrolls instead,
+// the slider goes back to where it was and nothing has changed (no knob, no AUTO FX, no recorded lane).
+const slideFrom=new Map();
 document.addEventListener('pointerdown',e=>{
   downs.add(e.pointerId);
   const range=e.target?.closest?.('input[type=range]');if(range)sliding.set(e.pointerId,range);
+  // A finger on a slider's track away from its thumb: Android moves the thumb there at once, before it knows whether the
+  // finger slides or scrolls the page. Held until it slides along (or lifts); put back if the page takes it to scroll.
+  if(range&&e.pointerType==='touch'){
+    const r=range.getBoundingClientRect?.(),lo=+range.min||0,hi=+range.max||100,at=r?r.left+(range.value-lo)/(hi-lo||1)*r.width:e.clientX;
+    if(Math.abs(e.clientX-at)>Math.max(24,r?.height||0))slideFrom.set(e.pointerId,{el:range,value:range.value,x:e.clientX,y:e.clientY,held:false,pending:null});
+  }
   pointed=e.target?.closest?.('button,select,a,input,label')??null;lastPointer=e.pointerType||'mouse';
   if(!touched.size)tapGuard=0;
   const b=e.target?.closest?.('button');
   if(e.pointerType&&e.pointerType!=='mouse'&&b&&!b.disabled&&!b.onpointerdown)touched.set(e.pointerId,b);
 },true);
+// The value the finger put there is kept apart: the slider's own value is rewritten from the knob meanwhile (refresh).
+function slideOn(id){const s=slideFrom.get(id);slideFrom.delete(id);if(s?.held){s.el.value=s.pending;s.el.oninput?.({target:s.el})}}
+document.addEventListener('input',e=>{for(const s of slideFrom.values())if(s.el===e.target){s.held=true;s.pending=e.target.value;e.stopImmediatePropagation();return}},true);
+document.addEventListener('pointermove',e=>{
+  const s=slideFrom.get(e.pointerId),dx=Math.abs(e.clientX-s?.x),dy=Math.abs(e.clientY-s?.y);
+  if(s&&dx>6&&dx>dy)slideOn(e.pointerId);
+},true);
 document.addEventListener('pointerup',e=>{
-  payOwed(e);sliding.delete(e.pointerId);
+  slideOn(e.pointerId);payOwed(e);sliding.delete(e.pointerId);
   const b=touched.get(e.pointerId);touched.delete(e.pointerId);downs.delete(e.pointerId);
   if(!b||document.elementFromPoint?.(e.clientX,e.clientY)?.closest?.('button')!==b)return;
   if(!touched.size&&!downs.size&&pointer===null&&!arrows.size&&!hit&&!Object.values(fault).some(Boolean))b.focus?.({preventScroll:true,focusVisible:false});
   tappedBy=b;b.click();tapGuard=performance.now()+500;
 },true);
-document.addEventListener('pointercancel',e=>{touched.delete(e.pointerId);downs.delete(e.pointerId);sliding.delete(e.pointerId)},true);
+document.addEventListener('pointercancel',e=>{
+  touched.delete(e.pointerId);downs.delete(e.pointerId);sliding.delete(e.pointerId);
+  // Put back as the knob is now (it may have moved meanwhile: AUTO FX, MIDI, a TAKE's fader).
+  const s=slideFrom.get(e.pointerId);slideFrom.delete(e.pointerId);if(s?.held){s.el.value=s.value;refresh()}
+},true);
 document.addEventListener('touchend',e=>{
   if(tappedBy&&e.target?.closest?.('button')===tappedBy){tappedBy=null;if(e.cancelable)e.preventDefault()}
 },{capture:true,passive:false});
@@ -525,10 +551,14 @@ document.addEventListener('keydown',e=>{
 },true);
 // The button under the pointer would also take Space as it is let go.
 document.addEventListener('keyup',e=>{if(e.key===' '&&spaced){spaced=false;e.preventDefault();e.stopPropagation()}},true);
-// How strongly the tube's mask and lines show with the camera off, per unit of DENSITY, against the tube's own contrast:
-// set so that at 1080p their strongest component matches the pixel pattern drawn before them (the grille's fundamental
-// 0.116 at DENSITY 100, the lines' 0.10).
+// How strongly the tube's mask and lines show with the camera off (glass.frag), per unit of DENSITY, against the tube's
+// own contrast: set so that at 1080p their strongest component matches the pixel pattern drawn before them (the
+// grille's fundamental 0.116 at DENSITY 100, the lines' 0.10). They are drawn at the screen's own pixels, so they show
+// at every RENDER, as finely as the screen can show them.
 const MASK_SHOWN=.22,LINES_SHOWN=1.4;
+// Takes and stills: the picture at RENDER, with the tube's structure as RENDER's pixels can carry it, read back into a
+// canvas of its own. It is what a take records and a still saves.
+const takeCanvas=document.createElement('canvas'),takeCtx=takeCanvas.getContext?.('2d',{alpha:false});
 function initGL(){
   const g=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true,depth:false});
   if(!g)throw Error('WebGL unavailable. Open the downloaded HTML in a WebGL-enabled browser.');
@@ -549,7 +579,7 @@ function initGL(){
   const cam=link(assets.camera),cu={};
   const shown=['shown0','shown1','shown2','shown3'];
   for(const k of [...shown,'size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
-    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','interlace','fieldGap','vector','upAt','vectorTau','stage','raw','rawLinear'])
+    'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','span','interlace','fieldGap','vector','upAt','vectorTau','stage','raw','rawLinear'])
     cu[k]=g.getUniformLocation(cam,k);
   // The camera reads the set's pictures on units 8 to 11. Filming, it keeps the set's last four (ring), each with the
   // field it went up in, and films each camera frame once, when the last of its rows has closed, so every pass of the
@@ -565,13 +595,26 @@ function initGL(){
       slot={tex:g.createTexture()};g.bindTexture(g.TEXTURE_2D,slot.tex);
       for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
       for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
-      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,canvas.width,canvas.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
+      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,W,H,0,g.RGBA,g.UNSIGNED_BYTE,null);
     }else g.bindTexture(g.TEXTURE_2D,slot.tex);
-    g.bindFramebuffer(g.FRAMEBUFFER,film);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,canvas.width,canvas.height);
+    g.bindFramebuffer(g.FRAMEBUFFER,film);g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,W,H);
     g.bindFramebuffer(g.FRAMEBUFFER,null);g.activeTexture(g.TEXTURE0);
     slot.at=at;ring.push(slot);
   }
+  // RENDER's size: every pass but the glass draws at it. The set's picture (and SCAN's display) is drawn into film; the
+  // camera's picture, or the strobed one, into frame; glass.frag draws whichever is shown onto the canvas at the
+  // screen's device pixels, and at RENDER's for a take or a still (take()).
+  let W=canvas.width,H=canvas.height;
   const film=g.createFramebuffer(),filmTexture=g.createTexture();let filmReady=false;
+  const frameFb=g.createFramebuffer(),frameTex=g.createTexture();
+  // The glass reads its picture on unit 7 (SCAN's this-frame sweeps, which SCAN binds again before it reads them).
+  g.activeTexture(g.TEXTURE0+7);g.bindTexture(g.TEXTURE_2D,frameTex);
+  for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
+  for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
+  g.bindTexture(g.TEXTURE_2D,null);g.activeTexture(g.TEXTURE0);
+  const glass=link(assets.glass),gu={};
+  for(const k of ['frame','source','size','flip','tube','warped','curvature','triads','lines','grilleGain','lineGain'])gu[k]=g.getUniformLocation(glass,k);
+  g.useProgram(glass);g.uniform1i(gu.frame,7);
   // The camera's RAW picture (camera.frag): half float where the GPU draws into it, else 8 bits. It shares a unit
   // with the last of the set's pictures (or, with few units, the ring's copy unit): the demosaic reads only RAW.
   const rawFb=g.createFramebuffer(),rawTex=g.createTexture(),rawUnit=many?11:6;
@@ -589,7 +632,7 @@ function initGL(){
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
   g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);
   const uniforms={};
-  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history','decoded','composite','signal','filmed','triads','lines','grilleGain','lineGain','frameNo'])uniforms[k]=g.getUniformLocation(p,k);
+  for(const k of [...controls,'size','look','frameStep','clock','shape','tex','history','decoded','composite','signal','frameNo'])uniforms[k]=g.getUniformLocation(p,k);
   const u=uniforms;
   for(let i=0;i<4;i++){
     g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,g.createTexture());
@@ -619,23 +662,27 @@ function initGL(){
     // larger picture to the GPU each frame costs Safari most of a frame.
     const short=+$('resolution').value*9/16,[a,b]=($('format').value||'16:9').split(':').map(Number);
     const even=x=>2*Math.round(x/2),fed=Math.min(short,720);
-    canvas.width=a>=b?even(short*a/b):short;canvas.height=a>=b?short:even(short*b/a);
+    W=a>=b?even(short*a/b):short;H=a>=b?short:even(short*b/a);
     base.width=a>=b?even(fed*a/b):fed;base.height=a>=b?fed:even(fed*b/a);
-    canvas.style.aspectRatio=canvas.width+'/'+canvas.height;canvas.style.setProperty('--ar',canvas.width/canvas.height);
+    canvas.style.aspectRatio=W+'/'+H;canvas.style.setProperty('--ar',W/H);
     canvas.classList?.toggle('tall',a<b*1.5);
-    g.viewport(0,0,canvas.width,canvas.height);g.uniform2f(u.size,canvas.width,canvas.height);
+    g.viewport(0,0,W,H);g.uniform2f(u.size,W,H);
     g.activeTexture(g.TEXTURE1);
-    // The screen has no alpha (alpha:false), and WebGL refuses to copy it into an RGBA texture (GL_INVALID_OPERATION in
-    // Chrome/ANGLE), which left the history frame black: no persistence, feedback or trails. The shader reads .rgb only.
-    g.texImage2D(g.TEXTURE_2D,0,g.RGB,canvas.width,canvas.height,0,g.RGB,g.UNSIGNED_BYTE,null);
+    // The history frame is copied from film (RGBA); kept as RGB, which the shader reads (.rgb only).
+    g.texImage2D(g.TEXTURE_2D,0,g.RGB,W,H,0,g.RGB,g.UNSIGNED_BYTE,null);
     g.activeTexture(g.TEXTURE0+4);
-    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,canvas.width,canvas.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,W,H,0,g.RGBA,g.UNSIGNED_BYTE,null);
+    g.activeTexture(g.TEXTURE0+7);
+    g.bindTexture(g.TEXTURE_2D,frameTex);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,W,H,0,g.RGBA,g.UNSIGNED_BYTE,null);
+    g.bindFramebuffer(g.FRAMEBUFFER,frameFb);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,frameTex,0);
+    g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);
+    g.bindTexture(g.TEXTURE_2D,null);g.bindFramebuffer(g.FRAMEBUFFER,null);
     // The camera's pictures are made again, at this size, when it next films; its RAW picture now.
     forget();
     g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,rawTex);g.bindFramebuffer(g.FRAMEBUFFER,rawFb);
     rawLinear=!!(rawHalf&&rawDraws);
     for(const half of rawLinear?[true,false]:[false]){
-      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,canvas.width,canvas.height,0,g.RGBA,half?rawHalf.HALF_FLOAT_OES:g.UNSIGNED_BYTE,null);
+      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,W,H,0,g.RGBA,half?rawHalf.HALF_FLOAT_OES:g.UNSIGNED_BYTE,null);
       g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,rawTex,0);
       rawLinear=half;if(g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE)break;
     }
@@ -643,17 +690,114 @@ function initGL(){
     g.bindFramebuffer(g.FRAMEBUFFER,film);
     g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,filmTexture,0);
     filmReady=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
+    g.bindFramebuffer(g.FRAMEBUFFER,frameFb);filmReady=filmReady&&g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
     g.bindFramebuffer(g.FRAMEBUFFER,null);
     if(!filmReady)note('This browser cannot render the camera stage.');
-    scan.resize(canvas.width,canvas.height);g.useProgram(p);g.viewport(0,0,canvas.width,canvas.height);
-    // The tube's mask and lines with the camera off (analog.frag): at the tube's pitch, as these pixels can show them.
-    // DENSITY sets how strongly they show; at 1080p a DENSITY shows them as strongly as the pixel pattern drawn before.
-    {const u=uniforms,tri=TRIADS*canvas.width/canvas.height*9/16,ft=tri/canvas.width,fl=LINES/canvas.height;
-     const box=f=>(Math.abs(f)<1e-4?1:Math.sin(Math.PI*f)/(Math.PI*f))*Math.min(1,Math.max(0,(.42-f)/.08));
-     g.uniform1f(u.triads,tri);g.uniform1f(u.lines,LINES);
-     g.uniform3f(u.grilleGain,...[1,2,3].map(k=>MASK_SHOWN*2*Math.exp(-2*Math.PI**2*k*k*STRIPE*STRIPE)*box(k*ft)));
-     g.uniform2f(u.lineGain,...[1,2].map(k=>LINES_SHOWN*box(k*fl)));}
-    clearTrail();
+    scan.resize(W,H);g.useProgram(p);g.viewport(0,0,W,H);
+    fit();clearTrail();
+  }
+  // The screen's backing store is its size in device pixels, so the browser shows glass.frag's pixels one for one; at
+  // most 3840 x 2160 (beyond that, scaled down to it). Without the frame stores, the canvas is RENDER's size.
+  let device=null,screenGain=null,shownNow={tex:filmTexture,tube:0,warped:0,curvature:0},glassUp=false;
+  // The canvas's buffer, as the browser gave it (it may give less than asked for).
+  const bufferSize=()=>[+g.drawingBufferWidth||canvas.width,+g.drawingBufferHeight||canvas.height];
+  function fit(){
+    let w=W,h=H;
+    if(filmReady){
+      const r=canvas.getBoundingClientRect?.(),dpr=window.devicePixelRatio||1;
+      // The browser's own count of device pixels where it gives one (exact); else the box by the pixel ratio. Where the two
+      // disagree by more than rounding (an emulated pixel ratio), the ratio's.
+      if(r&&r.width>0&&r.height>0){w=Math.round(r.width*dpr);h=Math.round(r.height*dpr)}
+      if(device&&Math.abs(device[0]-w)<=2&&Math.abs(device[1]-h)<=2)[w,h]=device;
+      const over=Math.sqrt(w*h/(3840*2160));if(over>1){w=Math.round(w/over);h=Math.round(h/over)}
+    }
+    screenGain=gains(w,h);
+    // A new size clears the buffer: the glass draws the picture again at once (film and frame still hold it), or it
+    // would show black until the next frame, and a paused set would lose its trails to a redraw.
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;if(glassUp)glassDraw(...bufferSize(),screenGain);else dirty=true}
+  }
+  if(window.ResizeObserver){
+    const watch=new ResizeObserver(es=>{const d=es[es.length-1]?.devicePixelContentBoxSize?.[0];device=d?[d.inlineSize,d.blockSize]:null;fit()});
+    try{watch.observe(canvas,{box:'device-pixel-content-box'})}catch{watch.observe(canvas)}
+  }
+  // A new pixel ratio (the window moved to another screen, or zoom) leaves the CSS size as it was: WebKit's observer has
+  // no device pixels to see it by.
+  (function ratio(){window.matchMedia?.('(resolution: '+(window.devicePixelRatio||1)+'dppx)')?.addEventListener?.('change',()=>{fit();ratio()},{once:true})})();
+  // The tube's structure at the pitch of the pixels it is drawn at: w x h across the picture. DENSITY sets how much
+  // of it shows (glass.frag).
+  function gains(w,h){
+    const tri=TRIADS*W/H*9/16,ft=tri/w,fl=LINES/h;
+    const box=f=>(Math.abs(f)<1e-4?1:Math.sin(Math.PI*f)/(Math.PI*f))*Math.min(1,Math.max(0,(.42-f)/.08));
+    return {triads:tri,grille:[1,2,3].map(k=>MASK_SHOWN*2*Math.exp(-2*Math.PI**2*k*k*STRIPE*STRIPE)*box(k*ft)),lines:[1,2].map(k=>LINES_SHOWN*box(k*fl))};
+  }
+  // What the glass shows: the picture (film, or frame), and the tube's structure over it.
+  // x, y: where the picture's corner falls (a take is drawn a cell at a time; see take()). target: the screen, or the
+  // take's own framebuffer drawn upside down (flip) to be read back top row first.
+  function glassDraw(w,h,gain,x=0,y=0,target=null,flip=0){
+    g.bindFramebuffer(g.FRAMEBUFFER,target);g.viewport(x,y,w,h);g.useProgram(glass);g.uniform1f(gu.flip,flip);
+    g.activeTexture(g.TEXTURE0+7);g.bindTexture(g.TEXTURE_2D,shownNow.tex);
+    g.uniform2f(gu.source,W,H);g.uniform2f(gu.size,w,h);
+    g.uniform1f(gu.tube,shownNow.tube);g.uniform1f(gu.warped,shownNow.warped);g.uniform1f(gu.curvature,shownNow.curvature);
+    g.uniform1f(gu.triads,gain.triads);g.uniform1f(gu.lines,LINES);g.uniform3f(gu.grilleGain,...gain.grille);g.uniform2f(gu.lineGain,...gain.lines);
+    g.drawArrays(g.TRIANGLE_STRIP,0,4);
+    g.bindTexture(g.TEXTURE_2D,null);g.activeTexture(g.TEXTURE0);
+    g.viewport(0,0,W,H);g.useProgram(p);
+  }
+  // A take's frame or a still into takeCanvas, at RENDER with RENDER's grille and lines. It is drawn into the screen's
+  // own drawing buffer and copied across on the GPU, then the screen's picture drawn over it: in WebKit a read back to
+  // the CPU and up again cost 29 ms a frame at 1080p. A take larger than the buffer is cut into cells, as many to a
+  // page as the buffer holds: WebKit copies from a snapshot of the whole buffer (7 ms at 1536 x 864), one per page.
+  let pages=null;
+  function layout(cw,ch){
+    if(pages?.key===[W,H,cw,ch].join())return pages;
+    let best=null;
+    for(let kx=Math.ceil(W/cw);kx<Math.ceil(W/cw)+5;kx++)for(let ky=Math.ceil(H/ch);ky<Math.ceil(H/ch)+5;ky++){
+      const a=Math.ceil(W/kx),b=Math.ceil(H/ky),per=Math.floor(cw/a)*Math.floor(ch/b),n=Math.ceil(kx*ky/per);
+      if(per&&(!best||n<best.n||n===best.n&&kx*ky<best.kx*best.ky))best={n,kx,ky,a,b,across:Math.floor(cw/a),per};
+    }
+    if(!best)return pages={key:[W,H,cw,ch].join(),n:Infinity,list:[]};
+    const list=[];
+    for(let j=0;j<best.ky;j++)for(let i=0;i<best.kx;i++){
+      const k=list.length%best.per,tx=i*best.a,ty=j*best.b;
+      list.push({page:Math.floor(list.length/best.per),tx,ty,tw:Math.min(best.a,W-tx),th:Math.min(best.b,H-ty),bx:k%best.across*best.a,by:Math.floor(k/best.across)*best.b});
+    }
+    return pages={key:[W,H,cw,ch].join(),n:best.n,list};
+  }
+  // Past three pages (a large take in a small window) a read back costs less: the take is drawn into its own
+  // framebuffer and read to the CPU (about 29 ms at 1080p in WebKit, 6 ms in Chrome).
+  let takeFb=null,takeTex=null,takeData=null,takeSize='';
+  function readTake(gain){
+    if(!takeFb){takeFb=g.createFramebuffer();takeTex=g.createTexture()}
+    if(takeSize!==W+'x'+H){
+      g.activeTexture(g.TEXTURE0+7);g.bindTexture(g.TEXTURE_2D,takeTex);
+      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,W,H,0,g.RGBA,g.UNSIGNED_BYTE,null);
+      for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.NEAREST);
+      for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
+      g.bindFramebuffer(g.FRAMEBUFFER,takeFb);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,takeTex,0);
+      g.bindTexture(g.TEXTURE_2D,null);g.activeTexture(g.TEXTURE0);takeSize=W+'x'+H;
+    }
+    if(takeData?.width!==W||takeData?.height!==H)takeData=takeCtx.createImageData(W,H);
+    glassDraw(W,H,gain,0,0,takeFb,1);
+    g.bindFramebuffer(g.FRAMEBUFFER,takeFb);g.readPixels(0,0,W,H,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(takeData.data.buffer));
+    g.bindFramebuffer(g.FRAMEBUFFER,null);takeCtx.putImageData(takeData,0,0);
+  }
+  function take(){
+    if(!takeCtx)return;
+    if(takeCanvas.width!==W||takeCanvas.height!==H){takeCanvas.width=W;takeCanvas.height=H}
+    if(!filmReady){takeCtx.drawImage(canvas,0,0,W,H);return}
+    const [cw,ch]=bufferSize(),gain=gains(W,H),{n,list}=layout(cw,ch);
+    if(!(n<=3))readTake(gain);
+    else{
+      g.enable(g.SCISSOR_TEST);
+      for(let page=0;page<n;page++){
+        const cells=list.filter(c=>c.page===page);
+        // Each cell: the whole take's viewport, placed so this cell of it lands at its place in the buffer (GL counts rows up).
+        for(const c of cells){g.scissor(c.bx,ch-c.by-c.th,c.tw,c.th);glassDraw(W,H,gain,c.bx-c.tx,ch-H+c.ty-c.by)}
+        for(const c of cells)takeCtx.drawImage(canvas,c.bx,c.by,c.tw,c.th,c.tx,c.ty,c.tw,c.th);
+      }
+      g.disable(g.SCISSOR_TEST);
+    }
+    glassDraw(cw,ch,screenGain);glassUp=true;
   }
   function draw(dt){
     const scene=model.current(),current=animated(moved(scene),dt);
@@ -678,7 +822,7 @@ function initGL(){
     sv.colourStep=perBeat?(beatPosition()+ahead)*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
     if(bus.on)faderNow();
     sv.fader=bus.on?bus.take?bus.take.from+(bus.take.to-bus.take.from)*clamp((beatPosition()+ahead-bus.take.start)/4,0,1):bus.fader:0;
-    sv.bMode=bus.mode;sv.aspect=canvas.width/canvas.height;
+    sv.bMode=bus.mode;sv.aspect=W/H;
     // An LFO swinging a signal fault keeps the chain running through its zero crossings, so the chain is not reset.
     const faults=['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'];
     const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||bus.on||
@@ -719,9 +863,7 @@ function initGL(){
     // acts on the display's own beam (scan.js), and its phosphor holds the light.
     const strobing=!clean&&strobe.on&&strobe.mode in strobeModes,final=filmReady&&(filmed||(strobing&&!scanning));
     const woven=filmed&&v.interlace>0;
-    g.bindFramebuffer(g.FRAMEBUFFER,final?film:null);
-    // The tube's mask and lines are left for the camera to film, and out of the picture SCAN reads.
-    g.uniform1f(u.filmed,filmed||scanning?1:0);
+    g.bindFramebuffer(g.FRAMEBUFFER,filmReady?film:null);
     g.uniform1f(u.clock,fxTime);
     // The loops' random rounding changes every frame, whatever SPEED (a still picture redraws the same).
     if(dt>0)frameNo=(frameNo+1)%4096;g.uniform1f(u.frameNo,frameNo);
@@ -738,7 +880,7 @@ function initGL(){
     g.activeTexture(g.TEXTURE1);
     // Overwrite the previous texture even on bypass.
     // The trail is the set's own picture: copied from the screen pass, before the camera.
-    g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,canvas.width,canvas.height);
+    g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,W,H);
     historyValid=!clean;
     // SCAN redraws the set's picture, just copied to unit 1, as a vector display where the screen pass drew it. Its
     // phosphor starts dark when SCAN comes on or the picture starts again.
@@ -747,7 +889,7 @@ function initGL(){
       // The strobe over this frame; paused, over the last 64 fields (about a second), and before them its long-run share.
       const now=beatPosition(),span=dt>0?dt:63.5/FIELD_RATE;
       // The field the beam is in at the end of the frame times each sweep's passes, strobing or not.
-      scan.draw(final?film:null,v,dt,{...strobing?{mode:strobeModes[strobe.mode],hits:strobe.hits,duty:strobe.duty}:{mode:-1,hits:1,duty:0},
+      scan.draw(filmReady?film:null,v,dt,{...strobing?{mode:strobeModes[strobe.mode],hits:strobe.hits,duty:strobe.duty}:{mode:-1,hits:1,duty:0},
         beat:now,rate:bpmNow()/60,field:(FIELD_RATE*clock)%1,fieldRate:FIELD_RATE,span});
       g.useProgram(p);
     }
@@ -761,21 +903,21 @@ function initGL(){
     if(!filmed&&ring.length+spare.length)forget();
     const n=moving&&ring.length?frameDone(v,field):null,due=n===null||n/v.fps>filmedAt+1e-9;
     if(final&&due){
-      g.bindFramebuffer(g.FRAMEBUFFER,null);
+      g.bindFramebuffer(g.FRAMEBUFFER,frameFb);
       g.useProgram(cam);
-      const m=cameraModel(v,n===null?clock:n/v.fps,canvas.width,canvas.height),bpm=bpmNow(),now=beatPosition();
+      const m=cameraModel(v,n===null?clock:n/v.fps,W,H),bpm=bpmNow(),now=beatPosition();
       // The pictures, oldest first, and the field each went up in, counted from the field the frame starts in.
       const pictures=n===null?[{tex:filmTexture}]:ring,origin=Math.floor(FIELD_RATE*m.start);
       if(many)for(let i=0;i<4;i++){g.activeTexture(g.TEXTURE0+8+i);g.bindTexture(g.TEXTURE_2D,pictures[Math.min(i,pictures.length-1)].tex)}
       g.uniform3f(cu.upAt,...[1,2,3].map(i=>i<pictures.length?pictures[i].at-origin:1e4));
       if(n!==null)filmedAt=n/v.fps;
-      g.uniform2f(cu.size,canvas.width,canvas.height);
+      g.uniform2f(cu.size,W,H);
       for(const k of ['phase','rate','exposure','readout','scale','triads','lines','density','frame'])g.uniform1f(cu[k],m[k]);
       // SCAN's display has no mask and no raster lines; its phosphor's time constants are PERSIST's, by colour.
       if(scanning)g.uniform1f(cu.density,0);
       g.uniform1f(cu.vector,scanning?1:0);
       const kind=scanPhosphors[v.scanPhosphor|0]||scanPhosphors[0];
-      g.uniform3f(cu.vectorTau,...scanTaus(kind,v.scanPersist));
+      g.uniform3f(cu.vectorTau,...scanCameraTaus(kind,v.scanPersist));
       g.uniform2f(cu.rot,...m.rot);g.uniform2f(cu.offset,...m.offset);
       g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);
       g.uniform1f(cu.filming,filmed?1:0);g.uniform1f(cu.interlace,woven?1:0);g.uniform1f(cu.fieldGap,1/(2*v.fps));
@@ -784,20 +926,29 @@ function initGL(){
       g.uniform1f(cu.beat,((at%64)+64)%64);g.uniform1f(cu.beatRate,bpm/60);g.uniform1f(cu.fieldNow,(FIELD_RATE*clock)%1);
       // On SCAN's display the strobe has acted on its own beam already.
       g.uniform1f(cu.strobeMode,strobing&&!scanning?strobeModes[strobe.mode]:-1);g.uniform1f(cu.hits,strobe.hits);g.uniform1f(cu.duty,strobe.duty);
+      // With the camera off, every pass of the beam in the frame's time shows (paused, a 30th of a second's).
+      g.uniform1f(cu.span,dt>0?dt:1/30);
       if(filmed){
         // The sensor into RAW (RAW is unbound while it is drawn), then the demosaic onto the canvas.
         if(!many){g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,null)}
         g.uniform1f(cu.rawLinear,rawLinear?1:0);g.uniform1f(cu.stage,1);
-        g.bindFramebuffer(g.FRAMEBUFFER,rawFb);g.drawArrays(g.TRIANGLE_STRIP,0,4);g.bindFramebuffer(g.FRAMEBUFFER,null);
+        g.bindFramebuffer(g.FRAMEBUFFER,rawFb);g.drawArrays(g.TRIANGLE_STRIP,0,4);g.bindFramebuffer(g.FRAMEBUFFER,frameFb);
         g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,rawTex);g.uniform1f(cu.stage,2);
       }
       g.drawArrays(g.TRIANGLE_STRIP,0,4);
-      g.activeTexture(g.TEXTURE0);
+      g.activeTexture(g.TEXTURE0);g.bindFramebuffer(g.FRAMEBUFFER,null);
       g.useProgram(p);
     }
+    // The glass: the picture the set shows (or the camera's) at the screen's pixels, with the tube's grille and lines on
+    // it where they are the set's own (not filmed, not on SCAN's vector display, not in BYPASS).
+    if(filmReady){
+      const tube=!clean&&!filmed&&!scanning?v.density/100*v.wet/100:0,warped=v.name==='MONITOR'||v.name==='RECEIVER';
+      shownNow={tex:final?frameTex:filmTexture,tube,warped:warped?1:0,curvature:v.curvature/100};
+      if(capture)take();else{glassDraw(...bufferSize(),screenGain);glassUp=true}
+    }else if(capture)take();
     if(moving)keep(field);
   }
-  return {resize,draw,scanReady:scan.ready};
+  return {resize,draw,take,scanReady:scan.ready,size:()=>[W,H]};
 }
 // A source as it fills a w x h frame, drawn onto c at ow x oh: a clip or still (item), or the DUSK scene (null).
 // 16:9 shows the whole clip; the other formats fill the frame and crop, except the CLUB66 card, which is kept whole.
@@ -933,7 +1084,8 @@ const formatTag=()=>($('format').value||'16:9').replace(':','x');
 $('still').onclick=()=>{
   if(!ready)return;
   if(dirty){drawSource();gpu.draw(0);dirty=false}
-  canvas.toBlob(blob=>{
+  gpu.take();
+  takeCanvas.toBlob(blob=>{
     if(!blob)return;
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);a.download='CLUB66-ANALOG-'+formatTag()+'.png';a.click();note('Downloading '+a.download+'.');
@@ -949,7 +1101,7 @@ function tick(time){
     if(run)advance(dt);
     try{
       drawSource();gpu.draw(dt);dirty=false;
-      const info=canvas.width+' × '+canvas.height;
+      const info=gpu.size().join(' × ');
       if(!run)$('meter').textContent=info+' / PAUSED';
       else if(!sampleTime){sampleTime=time;frameCount=0;$('meter').textContent=info}
       else if(++frameCount&&time-sampleTime>=1000){

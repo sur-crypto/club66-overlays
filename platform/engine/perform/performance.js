@@ -110,9 +110,10 @@ function bpmNow(){
   return f&&Math.abs(f-tempoSet)<.051?tempoSet:clamp(f||126,50,200);
 }
 // Where the music is, in beats, counting on from the start of the set: from the track's grid, or from the last TAP or
-// clock beat at the BPM then. The track's grid starts again with each pass, a whole number of beats on. A clock beat,
-// a new BPM or the grid carry the count on and never take it back, so the bar, the LFOs, TAKE and the motion recorder
-// never jump back; TAP puts the beat where it is struck, the nearest whole beat.
+// clock beat at the BPM then. The track's grid starts again with each pass, a whole number of beats on. A new BPM
+// carries the count on. Locking onto a bar (a grid landing, the first TAP, a clock's START or song position) moves the
+// count to the nearest bar line, at most two beats either way, the least it can move; TAP puts the beat where it is
+// struck, the nearest whole beat. AUTO FX turns each bar line once, so a count put back over one does not turn again.
 // Under a running MIDI clock the count waits at the next beat rather than run ahead of it (beatCap).
 let beatBase=0,originBpm=126,gridBase=0,beatCap=Infinity;
 // A track stopped by the system, opening or buffering: the count runs on from the effect clock at the track's tempo
@@ -121,8 +122,8 @@ let beatBase=0,originBpm=126,gridBase=0,beatCap=Infinity;
 let stall=null;
 function resync(){
   const v=stall.count+(clock-stall.at)*bpmNow()/60;stall=null;
-  // Back on the track's own beat, never back: forward by whole bars with a grid, so the bar stays the track's.
-  if(grid){position();const raw=beatPosition();gridBase+=4*Math.max(0,Math.ceil((v-raw)/4-1e-6));gridHeld=-Infinity}
+  // Back on the track's own beat, by whole bars with a grid so the bar stays the track's: the nearest, the least move.
+  if(grid){position();const raw=beatPosition();gridBase+=4*Math.round((v-raw)/4);gridHeld=-Infinity}
   else{beatBase=v;origin=position();originBpm=bpmNow();beatCap=Infinity}
   dirty=true;
 }
@@ -154,11 +155,11 @@ function findTempo(m,file){
     return analyse({data,rate:buffer.sampleRate});
   }).then(r=>{
     if(sound!==m||job!==tempoJob||!r)return;
-    // The count goes on from where it was onto the track's grid and its bars (its first beat is bar 1): on to the next
-    // of the track's beats that is the same beat of the bar, less than a bar on, never back.
+    // The count goes from where it was onto the track's grid and its bars (its first beat is bar 1): to the nearest of
+    // the track's beats that is the same beat of the bar, at most two beats either way.
     const was=beatPosition();position();
     grid={bpm:r.bpm,first:r.first};
-    gridBase=4*Math.ceil((was-loops*passBeats()-(m.currentTime+lagNow()-r.first)*r.bpm/60)/4-1e-6);gridHeld=-Infinity;
+    gridBase=4*Math.round((was-loops*passBeats()-(m.currentTime+lagNow()-r.first)*r.bpm/60)/4);gridHeld=-Infinity;
     tempoSet=r.bpm;$('bpm').value=bpmText(r.bpm);barGroup=null;dirty=true;
     note((run?owed.has(m)?'Tap any control to start the track. ':'':'Press Play for sound. ')+'Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
   }).catch(()=>{});
@@ -187,7 +188,7 @@ function tapAt(at){
   // Placed at the press: with a track the count is read on the track's clock, now; without one, at the last frame.
   const lead=sound?clamp((at-performance.now())/1000,-.1,0):run&&stamp?clamp((at-stamp)/1000,0,.1):0;
   const b=beatPosition()+lead*originBpm/60;
-  rebeat(true,lead,taps.length===1?4*Math.ceil((b-.5)/4):undefined);
+  rebeat(true,lead,taps.length===1?4*Math.round(b/4):undefined);
   $('mode').value='pulse';barGroup=null;dirty=true;
   note(value?'Pulse aligned at '+value+' BPM.':'Tap again on the next beat.');
 }
@@ -323,7 +324,7 @@ function stopTake(){
 }
 function startTake(){
   if(capture)return stopTake();
-  if(!ready||!canvas.captureStream||!window.MediaRecorder)return note('Recording unavailable here. Use a browser with canvas recording.');
+  if(!ready||!takeCanvas.captureStream||!window.MediaRecorder)return note('Recording unavailable here. Use a browser with canvas recording.');
   if(!run)return note('Press PLAY first, then RECORD. Takes stop after 60 seconds.');
   let stream,rec,failed=false;
   const parts=[];
@@ -334,7 +335,8 @@ function startTake(){
     capture=null;recordingUI(false);
   }
   try{
-    stream=canvas.captureStream(30);
+    // The take's own canvas, at RENDER (app.js): filled each frame while recording, and once now.
+    gpu.take();stream=takeCanvas.captureStream(30);
     if(sound){
       audioTap=ac.createMediaStreamDestination();analyser.connect(audioTap);
       stream.addTrack(audioTap.stream.getAudioTracks()[0]);
@@ -343,7 +345,7 @@ function startTake(){
     // a pixel a frame (12 Mbit/s at 1080p) rather than the browser's default of about 2.5.
     const type=['video/mp4;codecs="avc1.640028,mp4a.40.2"','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
       .find(t=>MediaRecorder.isTypeSupported(t));
-    const rate={videoBitsPerSecond:Math.min(16e6,Math.round(canvas.width*canvas.height*30*.2)),audioBitsPerSecond:192000};
+    const rate={videoBitsPerSecond:Math.min(16e6,Math.round(takeCanvas.width*takeCanvas.height*30*.2)),audioBitsPerSecond:192000};
     rec=new MediaRecorder(stream,type?{mimeType:type,...rate}:rate);
     rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
     rec.onerror=()=>{failed=true;note('Recording failed. Try a lower resolution.')};

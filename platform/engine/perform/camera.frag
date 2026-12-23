@@ -35,6 +35,7 @@ uniform vec3 vectorTau;             // the vector display's phosphor time consta
 // camera frame (filming) or now; beatRate is beats per second; fieldNow is how far through its field the set is now.
 uniform float beat, beatRate, fieldNow;
 uniform float strobeMode, hits, duty; // mode -1 off, 0 CUT, 1 FLASH, 2 DOUBLE; hits per beat; share of each hit
+uniform float span;                 // the frame's length in seconds (the time since the last frame shown)
 // The camera works as a camera does: the sensor (stage 1) writes each photosite's reading of its own colour, from its
 // own row's exposure, to a RAW picture (raw); the demosaic (stage 2) makes the colour from nine of those readings.
 // Interlaced, each site also records what it reads in the other field, so a pixel's colour comes from its own field.
@@ -78,14 +79,16 @@ float scan(float y,float level){
     return 1.+2.*exp(w)*lineGain.x*cos(u)+2.*exp(4.*w)*lineGain.y*cos(2.*u);
 }
 // What the beam does on one pass at a given beat: x draws the picture, y drives the tube to peak white. CUT blanks
-// the beam for the first share of each hit, FLASH whites it, DOUBLE whites it twice with a dark gap between.
+// the beam for the first share of each hit, FLASH whites it, DOUBLE whites it twice with a dark gap between. The
+// strobe's gate is retriggered by each hit and needs a field to recover, so at full duty the picture still comes
+// through for the last field of each hit (never more than half a hit).
 vec2 beam(float at){
     if(strobeMode<0.)return vec2(1.,0.);
-    float u=fract(at*hits);
-    if(strobeMode<.5)return vec2(u<duty?0.:1.,0.);
-    if(strobeMode<1.5)return u<duty?vec2(0.,1.):vec2(1.,0.);
-    float d=duty/3.;
-    return u<d||(u>=2.*d&&u<duty)?vec2(0.,1.):u<duty?vec2(0.):vec2(1.,0.);
+    float u=fract(at*hits),on=min(duty,1.-min(.5,beatRate*hits/rate));
+    if(strobeMode<.5)return vec2(u<on?0.:1.,0.);
+    if(strobeMode<1.5)return u<on?vec2(0.,1.):vec2(1.,0.);
+    float d=on/3.;
+    return u<d||(u>=2.*d&&u<on)?vec2(0.,1.):u<on?vec2(0.):vec2(1.,0.);
 }
 // Which of the pictures the beam draws in field m, and that picture's place as a mask.
 float slotOf(float m){return dot(step(upAt,vec3(m)),vec3(1.));}
@@ -148,12 +151,16 @@ float site(vec2 s,vec4 r,vec4 g,vec4 b,vec3 flash){
 }
 void main(){
     if(filming<.5){
-        // No camera: the set as it stands now. The beam is part way down the screen; rows above it were drawn this
-        // field, rows below it in the last, so a strobe edge that falls mid-field cuts the picture at the beam.
+        // No camera: the light the set gave out over the frame. Every pass of the beam over a row in that time counts
+        // (both fields at 30 frames a second), each as the strobe left the beam then; the phosphor (P22) gives out a
+        // pass's light within the field, so each counts whole, and they add in light. The beam is part way down the
+        // screen, so a strobe edge that falls mid-field cuts the picture at the beam.
         vec2 uv=gl_FragCoord.xy/size;
-        float back=fract(fieldNow-(21.+lines*(1.-uv.y))/262.)/rate;
-        vec2 e=beam(beat-back*beatRate);
-        gl_FragColor=vec4(texture2D(shown0,uv).rgb*e.x+e.y,1.);
+        float first=fract(fieldNow-(21.+lines*(1.-uv.y))/262.)/rate,n=0.;
+        vec2 e=vec2(0.);
+        for(int k=0;k<8;k++){float age=first+float(k)/rate;if(k>0&&age>span)break;e+=beam(beat-age*beatRate);n+=1.;}
+        e/=n;
+        gl_FragColor=vec4(pow(pow(texture2D(shown0,uv).rgb,vec3(2.2))*e.x+e.y,vec3(1./2.2)),1.);
         return;
     }
     vec2 s=vec2(floor(gl_FragCoord.x),size.y-1.-floor(gl_FragCoord.y));

@@ -1,6 +1,8 @@
-// Opt-in input only. Learn maps absolute CC to sliders and note-on to buttons.
+// Opt-in input only. Learn maps absolute CC to sliders and note-on to buttons. A latching pad (in toggle mode, its LED
+// on at one press and off at the next) sends its release at the next press, not as the finger lifts: the first
+// release after LEARN tells which it is (under 0.7 s, a momentary pad), and a latching pad's release presses too.
 const actions=[...macroKeys,'strobe','paint','colour','lfoA','lfoB','motionRec','take','slit','scan','mosh','bloom','freeze','repeat','reverse','delay','echo','forward','loss','channel','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
-const bindings=new Map();
+const bindings=new Map(),latched=new Set(),learnedAt=new Map(),pressedAt=new Map();
 let access=null,learning=null,follow=false,clockTimer=0,clockAlive=false;
 const midiTempo=midiClock();
 const midiKey='club66.analog.midi.1';
@@ -10,7 +12,7 @@ function option(value,text){
 $('binding').replaceChildren(...actions.map(key=>option(key,(labels[key]||$(key).textContent||key).toUpperCase())));
 try{
   const entries=JSON.parse(localStorage.getItem(midiKey)||'[]');
-  for(const [key,id] of entries)if(actions.includes(id)&&typeof key==='string')bindings.set(key,id);
+  for(const [key,id,latch] of entries)if(actions.includes(id)&&typeof key==='string'){bindings.set(key,id);if(latch)latched.add(key)}
 }catch{}
 function midiStatus(){
   const target=$('binding').value;
@@ -23,21 +25,22 @@ function midiStatus(){
 // Saved on this device; where the browser refuses, the mapping lasts the session and the note says so.
 function saveMap(quiet){
   let kept=true;
-  try{localStorage.setItem(midiKey,JSON.stringify([...bindings]))}
+  try{localStorage.setItem(midiKey,JSON.stringify([...bindings].map(([k,id])=>latched.has(k)?[k,id,1]:[k,id])))}
   catch{kept=false;if(!quiet)note('Mapping retained for this session only.')}
   midiStatus();return kept;
 }
 function unbind(target){
-  for(const [key,id] of bindings)if(target===id)bindings.delete(key);
+  for(const [key,id] of bindings)if(target===id){bindings.delete(key);latched.delete(key);learnedAt.delete(key)}
 }
 let clockBeat=null,clockPort=null,clockPlaced=false,clockNew=false;
-// TAP under the clock places its beat: the pulse nearest the tap begins a bar (as START does), at the clock's tempo.
+// TAP under the clock places its beat: the pulse nearest the tap begins a bar (as START does), at the clock's tempo,
+// the count moving to the nearest bar line.
 // For a clock joined mid-track, whose first pulse heard is not the deck's beat.
 function placeClock(at){
   if(!midiTempo.place(at))return note(midiTempo.stopped?'MIDI clock stopped: TAP places its beat once it plays.':'Following MIDI clock: TAP again once it has settled.');
   const lead=sound?clamp((at-performance.now())/1000,-.1,0):run&&stamp?clamp((at-stamp)/1000,0,.1):0;
   const b=beatPosition()+lead*originBpm/60;
-  rebeat(true,lead,4*Math.ceil((b-.5)/4));clockBeat={at,count:beatBase};beatCap=beatBase+.999;clockPlaced=true;
+  rebeat(true,lead,4*Math.round(b/4));clockBeat={at,count:beatBase};beatCap=beatBase+.999;clockPlaced=true;
   $('mode').value='pulse';barGroup=null;dirty=true;
   note('Beat placed on the MIDI clock: a bar starts here, at '+$('bpm').value+' BPM.');
 }
@@ -48,7 +51,7 @@ function clockGone(){
   if(!clockAlive)return;
   clockAlive=false;
   if(clockBpm){tempoSet=clamp(Math.round(clockBpm*100)/100,50,200);$('bpm').value=bpmText(tempoSet);clockBpm=null}
-  rebeat(false);midiStatus();
+  rebeat(false);barGroup=null;midiStatus();
 }
 // CLOCK follows an external MIDI clock: the BPM, the pulse's phase on every beat, and AUTO FX on the clock's bar.
 // STOP holds the clock's song position until CONTINUE or START; the picture's count runs on at the BPM meanwhile.
@@ -70,11 +73,12 @@ function clockMessage(status,data,at){
   if(!beat)return;
   // The beat landed between frames: place it where it fell on the effect clock. While the clock runs each beat counts
   // exactly one (more only if a new BPM has moved the count on); the first after a gap goes on to the next whole beat.
-  // Never back. And on the clock's bar: the count's beat in the bar is the clock's, from START or a song position.
+  // And on the clock's bar: the count's beat in the bar is the clock's, from START or a song position, reached by the
+  // nearest move (a beat back to two on).
   const lead=run&&!sound&&stamp?clamp((at-stamp)/1000,0,.1):0;
   const reading=beatPosition()+lead*originBpm/60;
   let count=clockBeat&&at-clockBeat.at<2000?Math.max(clockBeat.count+1,Math.ceil(reading-.25)):Math.ceil(reading-1e-6);
-  count+=((index-count)%4+4)%4;
+  {let d=((index-count)%4+4)%4;if(d>2)d-=4;count+=d;}
   rebeat(true,lead,count);
   clockBeat={at,count:beatBase};beatCap=beatBase+.999;dirty=true;
   if(run&&index>0&&index%(4*(+$('period').value||8))===0)next();
@@ -97,27 +101,50 @@ function message(e){
   }
   if(data.length!==3)return;
   const [status,number,value]=data,kind=status&240;
-  if(kind!==176&&(kind!==144||!value))return;
-  const cc=kind===176,key=(cc?'CC':'NOTE')+' '+number+' CH '+(1+(status&15));
-  // A CC button (127 pressed, 0 released) presses as its value rises through 64.
-  const rose=cc&&value>=64&&!((ccLast.get(key)??0)>=64);
+  if(kind!==176&&kind!==144&&kind!==128)return;
+  const cc=kind===176,key=(cc?'CC':'NOTE')+' '+number+' CH '+(1+(status&15)),at=e.timeStamp??performance.now();
+  // A CC button (127 pressed, 0 released) presses as its value rises through 64 and releases as it falls; a note
+  // releases with note-off or a note-on at velocity 0.
+  const was=ccLast.get(key)??0,rose=cc&&value>=64&&!(was>=64),fell=cc&&value<64&&was>=64,off=!cc&&(kind===128||!value);
   if(cc)ccLast.set(key,value);
   if(learning){
+    if(fell||off)learnedAt.delete(key);
     // A slider learns a CC; a button learns a note, or a CC button as it is pressed.
-    if(macroKeys.includes(learning)?!cc:cc&&!rose)return;
+    if(macroKeys.includes(learning)?!cc:off||cc&&!rose)return;
     // Learned: the note names the key and its target, and the target it was taken from.
     const nameOf=id=>(labels[id]||$(id).textContent||id).toUpperCase(),was=bindings.get(key);
-    const target=learning;unbind(target);bindings.set(key,target);learning=null;
+    const target=learning;unbind(target);bindings.set(key,target);latched.delete(key);learning=null;
+    if(!macroKeys.includes(target))learnedAt.set(key,at);
     const kept=saveMap(true);
     note('MIDI: '+key+' now plays '+nameOf(target)+'.'+(was&&was!==target?' '+nameOf(was)+' is unmapped.':'')+(kept?'':' Mapping retained for this session only.'));
     return;
   }
   const id=bindings.get(key);
-  if(!id||$(id).disabled)return;
+  if(!id)return;
+  // A button's pad: the first release after LEARN tells a latching pad (it sends its release at the next press, at least
+  // 0.7 s on) from a momentary one. That press only turns the pad's light off, as the press learned did nothing: light
+  // and button stay together. A latching pad's release within 150 ms of its press is a momentary pad's after all (one
+  // held through LEARN): it is momentary from then on.
+  let first=false;
+  if(!macroKeys.includes(id)){
+    if(rose||!cc&&!off)pressedAt.set(key,at);
+    else if(fell||off){
+      const t=learnedAt.get(key);learnedAt.delete(key);
+      if(t!==undefined&&at-t>=700){
+        latched.add(key);saveMap(true);first=true;
+        note('MIDI: '+key+' is a latching pad: each press plays '+(labels[id]||$(id).textContent||id).toUpperCase()+'.');
+      }else if(latched.has(key)&&at-(pressedAt.get(key)??-Infinity)<150){
+        latched.delete(key);saveMap(true);first=true;note('MIDI: '+key+' is a momentary pad: its press plays.');
+      }
+    }
+  }
+  if(first||$(id).disabled)return;
   if(macroKeys.includes(id)){
     // A slider a finger is on is the finger's. A stream of CC is applied once a frame (tick): each slider's latest.
     if(!cc||[...sliding.values()].includes($(id)))return;
     ccDue.set(id,value);dirty=true;
+  }else if(fell||off){
+    if(latched.has(key))$(id).click();
   }else if(!cc||rose)$(id).click();
 }
 const ccDue=new Map(),ccLast=new Map();
@@ -176,7 +203,7 @@ $('saveLook').onclick=()=>{
   library(key);persist(name);$('patchName').value='';
 };
 $('loadLook').onclick=()=>{
-  rotate(false);keepHeld(()=>model.recall($('library').value));
+  rotate(false);handBack();keepHeld(()=>model.recall($('library').value));
   if(!model.current().wet)normal();
   clearTrail();refresh();note('Preset loaded. Playback and bypass unchanged.');
 };
