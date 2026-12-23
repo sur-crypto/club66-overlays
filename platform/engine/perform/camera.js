@@ -1,6 +1,26 @@
 // The camera filming the set (camera.frag): its settings turned into the physical quantities the shader integrates.
 // The set's field rate is the signal chain's: 4 x 315/88 MHz sampling, 910 x 262 + 2 samples a field.
 const FIELD_RATE=4*315e6/88/(910*262+2),TRIADS=420,LINES=240,STRIPE=.11;
+// MASK: a slot mask's bridges (180 a picture height, so a slot is 1.3 times as tall as a triad is wide, and a fifth of
+// their pitch wide) and a delta mask's dot rows (180 a height, so a colour's dots are 1.52 triads apart). Both are well
+// clear of the 240 lines (they beat at 60 a height, a fine ripple, not bands), and coarse enough to show at a Retina
+// screen's pixels.
+const SLOT_ROWS=180,SLOT_BRIDGE=.2,DOT_ROWS=180;
+// The slot and delta masks' components (glass.frag and camera.frag's maskA, maskB): keep(fx, fy) is what a sampling
+// keeps of fx cycles across the picture and fy down it, and shown how strongly the mask shows.
+function maskShape(kind,aspect,keep,shown){
+  if(kind===1){
+    const tri=TRIADS*aspect*9/16,b=k=>-2*Math.sin(Math.PI*k*SLOT_BRIDGE)/(Math.PI*k*(1-SLOT_BRIDGE));
+    return {a:[SLOT_ROWS,shown*b(1)*2/Math.PI*keep(tri/2,SLOT_ROWS),shown*b(1)*2/Math.PI*keep(-tri/2,SLOT_ROWS),shown*b(2)*keep(0,2*SLOT_ROWS)],b:[0,0,0,0]};
+  }
+  if(kind===2){
+    // (The first ring of the lattice alone dips below nothing past a gain of 2/3, which the sites' reading would clip and
+    // brighten: held there, the pattern keeps its mean. The true dots are sharper.)
+    const gx=DOT_ROWS*Math.sqrt(3)/2*aspect,g=Math.min(2/3,shown*2*Math.exp(-2*Math.PI**2*4/3*STRIPE*STRIPE));
+    return {a:[gx,DOT_ROWS,0,0],b:[g*keep(0,DOT_ROWS),g*keep(-gx,-DOT_ROWS/2),g*keep(gx,-DOT_ROWS/2),0]};
+  }
+  return {a:[0,0,0,0],b:[0,0,0,0]};
+}
 // SHUTTER 0..100 runs from 1/30 s to 1/2000 s on a log scale; no exposure is longer than a frame.
 const exposureFor=v=>Math.min(1/v.fps,Math.pow(30/2000,v.shutter/100)/30);
 // How long after a camera frame starts its last row closes, in seconds (camera.frag's readTime + openTime, and the
@@ -28,11 +48,15 @@ function cameraModel(v,time,width,height){
   const c=Math.abs(Math.cos(tilt)),s=Math.abs(Math.sin(tilt));
   // The tube takes the frame's shape with the same 240 lines, so its triads keep their pitch: 420 across a 16:9 face.
   const triads=TRIADS*width/height*9/16,triad=triads/(width*scale),line=LINES/(height*scale);
+  // A pattern fx cycles across the picture and fy down it, as the rotated sites behind the lens keep it.
+  const keep=(fx,fy)=>{const u=fx/(width*scale),w=fy/(height*scale),a=u*Math.cos(tilt)+w*Math.sin(tilt),b=-u*Math.sin(tilt)+w*Math.cos(tilt);
+    return sinc(Math.PI*a)*sinc(Math.PI*b)*Math.exp(-2*Math.PI**2*(u*u+w*w)*blur*blur)};
+  const mask=maskShape(v.mask|0,width/height,keep,1);
   return {
     start:t,phase:field-Math.floor(field),rate:FIELD_RATE,exposure:exposureFor(v),readout:v.readout/100/fps,
     scale,rot:[Math.cos(tilt),Math.sin(tilt)],offset,triads,lines:LINES,density:v.density/100,frame:n%4096,
     grilleGain:[1,2,3].map(k=>2*Math.exp(-2*Math.PI**2*k*k*STRIPE*STRIPE)*mtf(k*triad,c,s)),
-    lineGain:[1,2].map(k=>mtf(k*line,s,c)),
+    lineGain:[1,2].map(k=>mtf(k*line,s,c)),maskA:mask.a,maskB:mask.b,
   };
 }
-if(typeof module==='object')module.exports={cameraModel,exposureFor,closesAfter,frameDone,FIELD_RATE};
+if(typeof module==='object')module.exports={cameraModel,exposureFor,closesAfter,frameDone,FIELD_RATE,maskShape};

@@ -2,7 +2,7 @@
 const knobs = ['drive','chroma','bend','syncAmt','decay','noiseAmt','wet'];
 const macroKeys=['amount','freq','drive','feedback','timebase','speed','wet'];
 // Sliders MIDI can learn as a CC: SIMPLE's, and the set's bending and hold controls (across each one's own range).
-const ccKeys=[...macroKeys,'bend','vbend','vhold','hhold','tapeNoise','tapeSpeed','deviation','halation','converge','purity','magnet','hAudio','vAudio','shuttle','eht','sharpness'];
+const ccKeys=[...macroKeys,'bend','vbend','vhold','hhold','tapeNoise','tapeSpeed','deviation','halation','converge','purity','magnet','hAudio','vAudio','shuttle','eht','sharpness','mask'];
 const dspRanges={amount:[0,100,0],freq:[0,100,42],feedback:[0,100,0],speed:[0,100,50],
   resonance:[0,100,65],clipLevel:[0,100,58],zoom:[-100,100,40],spin:[-100,100,0],
   tint:[-100,100,0],flow:[0,100,0]};
@@ -39,7 +39,7 @@ const scanRanges={scan:[0,1,0],scanLines:[16,160,64],scanHeight:[-100,100,40],sc
 // The tube's face (app.js faceOf, glass.frag, camera.frag): HALATION, the faceplate's internal reflection; CONVERGE,
 // the guns landing apart; PURITY, the beams landing on their neighbours' stripes; MAGNET, a magnet at the glass. Off
 // until turned up; kept across looks, as the set is the same set.
-const faceRanges={halation:[0,100,0],converge:[0,100,0],purity:[0,100,0],magnet:[0,100,0],eht:[0,100,0]};
+const faceRanges={halation:[0,100,0],converge:[0,100,0],purity:[0,100,0],magnet:[0,100,0],eht:[0,100,0],mask:[0,3,0]};
 const carried=[...Object.keys(faceRanges),...Object.keys(cameraRanges),...Object.keys(paintRanges),...Object.keys(colourRanges),...Object.keys(scanRanges)];
 const ranges = {...dspRanges,...tubeRanges,...faceRanges,...timebaseRanges,...signalRanges,...cameraRanges,...paintRanges,...colourRanges,...scanRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
@@ -75,10 +75,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:17,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:18,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -102,6 +102,7 @@ function controller(presets,patches={}) {
           if(bank.version<15&&k==='shuttle'){clean[k]=0;continue}
           if(bank.version<16&&k==='eht'){clean[k]=0;continue}
           if(bank.version<17&&k==='sharpness'){clean[k]=0;continue}
+          if(bank.version<18&&k==='mask'){clean[k]=0;continue}
           if(bank.version>=7&&bank.version<10&&k==='bands'){clean[k]=tubeRanges.bands[2];continue}
           if(bank.version>=7&&bank.version<10&&k==='colourBands'){clean[k]=Number.isInteger(s.bands)&&s.bands>=2&&s.bands<=8?s.bands:4;continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}

@@ -110,7 +110,7 @@ With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to p
 4. A VCR shuttle: noise bars and fields read across. (Closed in pass 16.)
 5. EHT sag: the raster swells with brightness, and the power-off collapse. (Closed in pass 17.)
 6. Peaking and detail enhancement. (Closed in pass 18.)
-7. Mask types: slot and delta masks, and a maskless P31 tube for GREEN CRT.
+7. Mask types: slot and delta masks, and a maskless P31 tube for GREEN CRT. (Closed in pass 19.)
 8. Circuit bend inside the composite signal, so BENT TV can break sync and burst.
 9. An interfering carrier.
 10. A tube camera with lag.
@@ -308,3 +308,36 @@ Pass 18's build reads the same within the noise (18 to 20, and 15). With the tap
 - No vertical peaking (a line delay's worth), which some sets had. It would need the line above and below in the decoder.
 - No scan-velocity modulation (the beam slowed on edges by an auxiliary yoke), which some later sets used in place of, or with, peaking.
 - The iPad's cost is not measured.
+
+## Pass 19: mask types (MASK TYPE)
+
+This closes gap 7.
+- **MASK TYPE** chooses the tube: GRILLE (0, the aperture grille, as before), SLOT, DELTA or MONO. It is a face control, kept across looks, learnable by MIDI (CC 0 the grille, 127 MONO) and saved with banks.
+- **SLOT.** The grille's stripes times a bridge pattern. The bridges, a fifth of their pitch wide, sit 180 a picture height and step half a pitch from one triad column to the next. That stagger turns the bridges' fundamental into two diagonal components, at half the triad rate across, and leaves their second harmonic vertical.
+- **DELTA.** Each colour's dots on a triangular lattice, with the three colours at a third of a cell from one another. Their pattern is the lattice's first ring of components, cos(G·r − 2πc/3) for each of the three G (which sum to nothing, so a colour's three phases must too), for Gaussian dots of the grille's stripe width. Through the camera the ring's gain is held to 2/3: past that the ring alone dips below nothing, and the sites' clipped reading would brighten the picture. The true dots are sharper.
+- **MONO.** No mask. The picture's light, by Rec. 709 luminance, lights the P31 tint SCAN already uses, (0.28, 1, 0.38) in light, at the screen and through the camera, STROBE's flashes included. PURITY's wrong-stripe landing does not apply, since there are no stripes (the raster still bends), and CONVERGE does not, since there is one gun.
+- **Sampling.** Each component is weighted by what the pixels keep (their box, faded out before the limit at either sign of frequency). A 216p take keeps neither pattern. A 432p take keeps the delta's two slanted components but not its rows, so its dots show as a diamond lattice, and almost none of the slot's bridges. 720p and up keep all of both, at about 0.29 to 0.31 per component (0.06 to 0.08 for the slot's). Through the camera the lens and sites keep it, rotated with TILT, so a tilted camera keeps the two slanted components differently.
+- **Pitch.** The first trial set both patterns at 300 and 360 a height. At a 2x screen the dots were at the pixels' limit and faded out. 180 shows at 2x and beats with the 240 lines at 60 a height, a fine ripple.
+- **The inks.** GREEN CRT, BENT TV, SIGNAL and ACID are unchanged at MASK GRILLE. MONO is the maskless P31 tube RESEARCH asked for. It shows GREEN CRT in the phosphor's mint green with no stripes, which is a different look from the ink, so it is offered, not substituted.
+
+**Review:** a peer review found four bugs, all fixed before commit:
+- The delta's phases were 2π(c + 0.5)/3, whose three sum to π, so each colour showed as dark holes in a bright web, tinted magenta.
+- A negative frequency was never faded, so in small takes one of the delta's components aliased (at 216p, 0.72 cycles a pixel showed as 0.28).
+- A guard around PURITY's landing changed the compiled shader, so with PURITY or MAGNET up and MASK on GRILLE three pixels in a 2x screen (and one to seven in a 1080p take) were one level out. The landing now takes an error of 0 instead, and the identity holds.
+- Filmed, MONO flashed white under STROBE's FLASH and DOUBLE.
+It also caught CONVERGE acting on a one-gun tube, and a second slider named MASK beside DENSITY's (this one is now MASK TYPE, and reads its type to a screen reader).
+
+**Measured:**
+- At MASK TYPE GRILLE, paused frames are pixel-identical to pass 18 in WebKit and Chrome over 28 cases, screen and take: MONITOR, HALATION with CONVERGE, VHS, TUNNEL at full density, the camera with HALATION, GREEN CRT, BENT TV, SIGNAL, ACID and GREEN CRT filmed; then (the reviewer's set, after the fixes) takes at 216p, 432p and 1080p, 9:16 and 4:5, PURITY with MAGNET on MONITOR, BENT TV and GREEN CRT, a kept magnet, EHT, POWER, HALATION with EHT and PURITY, the camera with TILT and with PURITY, SCAN and BYPASS.
+- Node: 95 of 95 tests.
+- At a 1194 x 834 window at 2x, with DENSITY 100, both browsers drew 29 to 30 frames a second, and the worker returned 29 to 30 fields, with every mask, filmed or not. The draw's main-thread time did not change measurably (WebKit 10 to 12 ms median at every mask).
+- The glass alone on this Mac's GPU, at an iPad Pro 11's 2388 x 1668 pixels (40 draws to a finish, median of 5): GRILLE 3.1 ms in Chrome and 6.3 ms in WebKit; SLOT 0.2 to 0.3 ms more, DELTA 0.1 ms more, MONO 0.6 ms less.
+- Node: the shapes (the slot's darkening diagonals, the delta's three equal gains, nothing past a cutoff, a tilted camera's unequal diagonals), the uniforms at each type, the names shown, the face kept across looks, MIDI and banks.
+
+**Judged by eye:** the slot's staggered bridges and the delta's lattice at 2x and through the camera (where the delta beats with the colour filter in bright dot moiré, as filming a delta tube does), and MONO on CRT and GREEN CRT.
+
+**Still short:**
+- PURITY's landing model is the grille's (across only), applied to the slot and the delta. A delta's beams can also land wrong vertically.
+- The slot's products are not weighted on their own: the grille's stripes times the bridges' diagonals (1.5 times the triad rate across) and the raster lines times the bridges (420 and 600 a height). In a 1080p take the 600 aliases, at about 0.3% of the light.
+- MONO has P31's colour but the colour tube's phosphor decay, so filming it shows P22's timing. There are no P4 or amber monochrome tubes.
+- The iPad's GPU cost is not measured. On the Mac the slot and the delta add 2 to 8% to the glass.

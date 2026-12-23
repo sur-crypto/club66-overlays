@@ -6,7 +6,7 @@ function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first.
 let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
@@ -191,8 +191,9 @@ function refresh(){
     const el=$(k);
     el.value=Math.round(v[k]);
     el.style.setProperty('--v',100*(+el.value-el.min)/(el.max-el.min)+'%');
-    $(k+'Out').textContent=k==='shutter'?'1/'+Math.round(1/exposureFor(v)):k==='tilt'?(v.tilt/10).toFixed(1)+'°':el.value;
+    $(k+'Out').textContent=k==='mask'?['GRILLE','SLOT','DELTA','MONO'][v.mask|0]:k==='shutter'?'1/'+Math.round(1/exposureFor(v)):k==='tilt'?(v.tilt/10).toFixed(1)+'°':el.value;
     // What the slider shows, for a screen reader too, where it is not the number the slider holds.
+    if(k==='mask')el.setAttribute('aria-valuetext',['grille','slot','delta','mono'][v.mask|0]);
     if(k==='shutter'||k==='tilt')el.setAttribute('aria-valuetext',k==='shutter'?'1/'+Math.round(1/exposureFor(v))+' s':(v.tilt/10).toFixed(1)+' degrees');
   }
   dirty=true;
@@ -613,13 +614,14 @@ function magnetOf(v,t){
 }
 function faceOf(v,mg,kept,left,pw=null){
   const o=x=>Math.max(0,(x-.7)/.3)**2,deep=(x,k)=>x*(1+k*o(x)),h=(v.halation||0)/100,c=(v.converge||0)/100,p=(v.purity||0)/100,e=(v.eht||0)/100;
-  if(h<=0&&c<=0&&p<=0&&mg.land<=0&&kept<=0&&left<=0&&e<=0&&!pw)return null;
+  const mask=v.mask|0;
+  if(h<=0&&c<=0&&p<=0&&mg.land<=0&&kept<=0&&left<=0&&e<=0&&!pw&&!mask)return null;
   // EHT's size: the raster's growth for a white field (the dimming, and each line's width, scale with it).
   const k=.03/.7*deep(e,3);
-  return {halation:[.10*deep(h,3),.12*deep(h,3),.07*(1+.8*o(h))],converge:[.003*deep(c,3),.006*deep(c,3)],
+  return {halation:[.10*deep(h,3),.12*deep(h,3),.07*(1+.8*o(h))],converge:mask===3?[0,0]:[.003*deep(c,3),.006*deep(c,3)],   // (a monochrome tube has one gun)
     purity:[.25*deep(p,3),.5*deep(p,3)],magnet:[mg.x,mg.y,mg.h,mg.bend],magnetLand:[mg.land,kept],keptAt:[...MAGNET_REST,keptHeight],
     degauss:left>0?[6*left,.02*left,.06*(clock-degaussAt)]:[0,0,0],
-    eht:[k,pw?pw.light:1,pw?pw.sx:1,pw?pw.sy:1],ehtOn:e>0||pw?1:0};
+    eht:[k,pw?pw.light:1,pw?pw.sx:1,pw?pw.sy:1],ehtOn:e>0||pw?1:0,mask};
 }
 // Takes and stills: the picture at RENDER, with the tube's structure as RENDER's pixels can carry it, read back into a
 // canvas of its own. It is what a take records and a still saves.
@@ -627,12 +629,12 @@ const takeCanvas=document.createElement('canvas'),takeCtx=takeCanvas.getContext?
 function initGL(){
   const g=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true,depth:false});
   if(!g)throw Error('WebGL unavailable. Open the downloaded HTML in a WebGL-enabled browser.');
-  const NO_FACE={purity:[0,0],magnet:[0,0,1,0],magnetLand:[0,0],keptAt:[0,0,1],degauss:[0,0,0],eht:[0,1,1,1],ehtOn:0};
+  const NO_FACE={purity:[0,0],magnet:[0,0,1,0],magnetLand:[0,0],keptAt:[0,0,1],degauss:[0,0,0],eht:[0,1,1,1],ehtOn:0,mask:0};
   function faceUniforms(us,f){
     const x=f||NO_FACE;g.uniform2f(us.purity,...x.purity);g.uniform4f(us.magnet,...x.magnet);g.uniform2f(us.magnetLand,...x.magnetLand);
     g.uniform3f(us.keptAt,...x.keptAt);g.uniform3f(us.degauss,...x.degauss);
     // (Without a unit for EHT's state, EHT does nothing; POWER still works.)
-    g.uniform4f(us.eht,...(ehtUnit===null?[0,...x.eht.slice(1)]:x.eht));g.uniform1f(us.ehtOn,x.ehtOn);
+    g.uniform4f(us.eht,...(ehtUnit===null?[0,...x.eht.slice(1)]:x.eht));g.uniform1f(us.ehtOn,x.ehtOn);g.uniform1f(us.maskKind,x.mask);
   }
   function link(frag){
     const p=g.createProgram();
@@ -652,7 +654,7 @@ function initGL(){
   const shown=['shown0','shown1','shown2','shown3'];
   for(const k of [...shown,'size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
     'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','span','interlace','fieldGap','vector','upAt','vectorTau','stage','raw','rawLinear',
-    'sweepPeriod','sweepShift','sweepBent','sweepTable','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState'])
+    'sweepPeriod','sweepShift','sweepBent','sweepTable','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState','maskKind','maskA','maskB'])
     cu[k]=g.getUniformLocation(cam,k);
   // The camera reads the set's pictures on units 8 to 11. Filming, it keeps the set's last four (ring), each with the
   // field it went up in, and films each camera frame once, when the last of its rows has closed, so every pass of the
@@ -704,7 +706,7 @@ function initGL(){
   for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
   g.bindTexture(g.TEXTURE_2D,null);g.activeTexture(g.TEXTURE0);
   const glass=link(assets.glass),gu={};
-  for(const k of ['frame','source','size','flip','tube','warped','curvature','triads','lines','grilleGain','lineGain','face','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState'])
+  for(const k of ['frame','source','size','flip','tube','warped','curvature','triads','lines','grilleGain','lineGain','face','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState','maskKind','maskA','maskB'])
     gu[k]=g.getUniformLocation(glass,k);
   g.useProgram(glass);g.uniform1i(gu.frame,7);g.uniform1i(gu.halo,HALO_UNIT);
   g.useProgram(cam);g.uniform1i(cu.halo,HALO_UNIT);
@@ -890,7 +892,9 @@ function initGL(){
   function gains(w,h){
     const tri=TRIADS*W/H*9/16,ft=tri/w,fl=LINES/h;
     const box=f=>(Math.abs(f)<1e-4?1:Math.sin(Math.PI*f)/(Math.PI*f))*Math.min(1,Math.max(0,(.42-f)/.08));
-    return {triads:tri,grille:[1,2,3].map(k=>MASK_SHOWN*2*Math.exp(-2*Math.PI**2*k*k*STRIPE*STRIPE)*box(k*ft)),lines:[1,2].map(k=>LINES_SHOWN*box(k*fl))};
+    const keep=(fx,fy)=>box(Math.abs(fx)/w)*box(Math.abs(fy)/h);
+    return {triads:tri,grille:[1,2,3].map(k=>MASK_SHOWN*2*Math.exp(-2*Math.PI**2*k*k*STRIPE*STRIPE)*box(k*ft)),lines:[1,2].map(k=>LINES_SHOWN*box(k*fl)),
+      masks:[null,maskShape(1,W/H,keep,MASK_SHOWN),maskShape(2,W/H,keep,MASK_SHOWN)]};
   }
   // What the glass shows: the picture (film, or frame), and the tube's structure over it.
   // x, y: where the picture's corner falls (a take is drawn a cell at a time; see take()). target: the screen, or the
@@ -903,6 +907,7 @@ function initGL(){
     g.uniform1f(gu.triads,gain.triads);g.uniform1f(gu.lines,LINES);g.uniform3f(gu.grilleGain,...gain.grille);g.uniform2f(gu.lineGain,...gain.lines);
     const f=shownNow.face;
     g.uniform1f(gu.face,f?1:0);g.uniform3f(gu.halation,...(f?f.halation:[0,0,0]));g.uniform2f(gu.converge,...(f?f.converge:[0,0]));g.uniform1f(gu.aspect,W/H);faceUniforms(gu,f);
+    {const ms=gain.masks[f?.mask]||null;g.uniform4f(gu.maskA,...(ms?ms.a:[0,0,0,0]));g.uniform4f(gu.maskB,...(ms?ms.b:[0,0,0,0]))}
     if(f&&f.halation[0]>0){g.activeTexture(g.TEXTURE0+HALO_UNIT);g.bindTexture(g.TEXTURE_2D,haloTex[1]);g.activeTexture(g.TEXTURE0+7)}
     g.drawArrays(g.TRIANGLE_STRIP,0,4);
     g.bindTexture(g.TEXTURE_2D,null);g.activeTexture(g.TEXTURE0);
@@ -1108,7 +1113,7 @@ function initGL(){
       const kind=scanPhosphors[v.scanPhosphor|0]||scanPhosphors[0];
       g.uniform3f(cu.vectorTau,...scanCameraTaus(kind,v.scanPersist));
       g.uniform2f(cu.rot,...m.rot);g.uniform2f(cu.offset,...m.offset);
-      g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);
+      g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);g.uniform4f(cu.maskA,...m.maskA);g.uniform4f(cu.maskB,...m.maskB);
       g.uniform1f(cu.filming,filmed?1:0);g.uniform1f(cu.interlace,woven?1:0);g.uniform1f(cu.fieldGap,1/(2*v.fps));
       // The beat at the start of the camera frame, or now; kept under 64 beats so the shader keeps its precision.
       const at=filmed?now-(clock-m.start)*bpm/60:now;

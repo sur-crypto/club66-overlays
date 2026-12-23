@@ -163,6 +163,30 @@ float grille(float x,float k){
     float u=2.*PI*(x*triads-(k+.5)/3.);
     return 1.+grilleGain.x*cos(u)+grilleGain.y*cos(2.*u)+grilleGain.z*cos(3.*u);
 }
+// MASK (README.md, "Glass"): 0 the aperture grille (tubeMask alone); 1 a slot mask, the grille's stripes cut by
+// bridges that step half a pitch from one triad to the next; 2 a delta mask, round dots of each colour on its own
+// triangular lattice; 3 no mask: a monochrome tube, its P31 phosphor lit by the picture's light. Each 2-D pattern is
+// the few components the pixels (or the sites) keep, weighted as the grille's are (maskA, maskB from the app).
+uniform float maskKind;
+uniform vec4 maskA, maskB; // slot: (bridges a picture height, the two diagonal and the second vertical component's
+                           // gains); delta: (the lattice's cycles across and down), (its three components' gains)
+const vec3 P31=vec3(.28,1.,.38);
+float slotBars(vec2 uv){
+    float v=6.2831853*uv.y*maskA.x,hx=3.1415927*(uv.x*triads-.5);
+    return max(0.,1.+maskA.y*cos(v+hx)+maskA.z*cos(v-hx)+maskA.w*cos(2.*v));
+}
+vec3 dotMask(vec2 uv){
+    vec3 ph=6.2831853*vec3(0.,1.,2.)/3.;   // the three vectors sum to nothing, so a colour's three phases must too
+    float a1=6.2831853*uv.y*maskA.y,a2=6.2831853*(-uv.x*maskA.x-.5*uv.y*maskA.y),a3=6.2831853*(uv.x*maskA.x-.5*uv.y*maskA.y);
+    return max(vec3(0.),1.+maskB.x*cos(a1-ph)+maskB.y*cos(a2-ph)+maskB.z*cos(a3-ph));
+}
+// Light from channel k's phosphor at screen q, as the sites see it, for the tube's mask. Mean 1.
+float maskAt(vec2 q,float k){
+    if(maskKind<.5)return grille(q.x,k);
+    if(maskKind<1.5)return max(0.,grille(q.x,k))*slotBars(q);
+    if(maskKind<2.5){vec3 d=dotMask(q);return k<.5?d.r:k<1.5?d.g:d.b;}
+    return 1.;
+}
 // The beam's spot across the lines: Gaussian, wider when it is bright. Mean 1.
 float scan(float y,float level){
     float sigma=.22+.2*level,u=2.*PI*(y*lines-.5),w=-2.*PI*PI*sigma*sigma;
@@ -252,11 +276,12 @@ float site(vec2 s,vec4 r,vec4 g,vec4 b,vec3 flash){
         if(e.z>1e-4)seen+=e.z*pow(texture2D(shown2,at).rgb,vec3(2.2));
         if(e.w>1e-4)seen+=e.w*pow(texture2D(shown3,at).rgb,vec3(2.2));
         if(halation.x+halation.y>0.)seen+=dot(e,vec4(1.))*haloLight(at);
-        if(mag){seen=land(seen,err);if(aim.x<0.||aim.x>1.||aim.y<0.||aim.y>1.)seen=vec3(0.);}   // past the raster's edge
+        if(mag){seen=land(seen,maskKind>2.5?0.:err);if(aim.x<0.||aim.x>1.||aim.y<0.||aim.y>1.)seen=vec3(0.);}   // past the raster's edge
         if(sag)seen=ehtLight(seen,dot(e,vec4(1.)))*ehtCover(ea.x,.5/size.x,ehtK.x)*ehtCover(ea.y,.5/size.y,ehtK.y);
+        if(maskKind>2.5){seen=P31*dot(seen,vec3(.2126,.7152,.0722));flash=P31*dot(flash,vec3(.2126,.7152,.0722));}   // a monochrome tube: its phosphor's colour
         float c=k<.5?seen.r:k<1.5?seen.g:seen.b,fl=k<.5?flash.r:k<1.5?flash.g:flash.b;
         float level=dot(seen,vec3(.2126,.7152,.0722))/max(dot(e,vec4(1.)),1e-3);
-        float structure=max(0.,grille(q.x,k))*max(0.,scan(qy,level));
+        float structure=max(0.,maskAt(q,k))*max(0.,scan(qy,level));
         light=(c+fl)*mix(1.,structure,density)+.003;
     }
     // Shot noise grows with the gain a short exposure needs; read noise is the floor.

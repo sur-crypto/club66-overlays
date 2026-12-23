@@ -29,6 +29,29 @@ vec3 tubeMask(float x){
     vec3 u=6.2831853*(x*triads-(vec3(0.,1.,2.)+.5)/3.);
     return max(vec3(0.),1.+grilleGain.x*cos(u)+grilleGain.y*cos(2.*u)+grilleGain.z*cos(3.*u));
 }
+// MASK (README.md, "Glass"): 0 the aperture grille (tubeMask alone); 1 a slot mask, the grille's stripes cut by
+// bridges that step half a pitch from one triad to the next; 2 a delta mask, round dots of each colour on its own
+// triangular lattice; 3 no mask: a monochrome tube, its P31 phosphor lit by the picture's light. Each 2-D pattern is
+// the few components the pixels (or the sites) keep, weighted as the grille's are (maskA, maskB from the app).
+uniform float maskKind;
+uniform vec4 maskA, maskB; // slot: (bridges a picture height, the two diagonal and the second vertical component's
+                           // gains); delta: (the lattice's cycles across and down), (its three components' gains)
+const vec3 P31=vec3(.28,1.,.38);
+float slotBars(vec2 uv){
+    float v=6.2831853*uv.y*maskA.x,hx=3.1415927*(uv.x*triads-.5);
+    return max(0.,1.+maskA.y*cos(v+hx)+maskA.z*cos(v-hx)+maskA.w*cos(2.*v));
+}
+vec3 dotMask(vec2 uv){
+    vec3 ph=6.2831853*vec3(0.,1.,2.)/3.;   // the three vectors sum to nothing, so a colour's three phases must too
+    float a1=6.2831853*uv.y*maskA.y,a2=6.2831853*(-uv.x*maskA.x-.5*uv.y*maskA.y),a3=6.2831853*(uv.x*maskA.x-.5*uv.y*maskA.y);
+    return max(vec3(0.),1.+maskB.x*cos(a1-ph)+maskB.y*cos(a2-ph)+maskB.z*cos(a3-ph));
+}
+vec3 maskLight(vec2 uv){
+    if(maskKind<.5)return tubeMask(uv.x);
+    if(maskKind<1.5)return tubeMask(uv.x)*slotBars(uv);
+    if(maskKind<2.5)return dotMask(uv);
+    return vec3(1.);
+}
 float tubeLines(float y,float level){
     float sigma=.22+.2*level,u=6.2831853*(y*lines-.5),w=-19.7392088*sigma*sigma;
     return max(0.,1.+2.*exp(w)*lineGain.x*cos(u)+2.*exp(4.*w)*lineGain.y*cos(2.*u));
@@ -157,15 +180,16 @@ void main(){
         }
         if(halation.x+halation.y>0.)c=pow(pow(c,vec3(2.2))+haloLight(p),vec3(1./2.2));
         if(mag){
-            c=pow(clamp(land(pow(c,vec3(2.2)),err),0.,1.),vec3(1./2.2));
+            c=pow(clamp(land(pow(c,vec3(2.2)),maskKind>2.5?0.:err),0.,1.),vec3(1./2.2));   // (no mask: no wrong stripe)
             if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)c=vec3(0.);      // past the raster's edge
         }
         if(sag)c=pow(ehtLight(pow(c,vec3(2.2)),1.)*ehtCover(q.x,.5/size.x,ehtK.x)*ehtCover(q.y,.5/size.y,ehtK.y),vec3(1./2.2));
+        if(maskKind>2.5)c=pow(P31*dot(pow(c,vec3(2.2)),vec3(.2126,.7152,.0722)),vec3(1./2.2));
     }
     if(tube>0.){
         vec2 onFace=warped>.5?warp(p):p;
         float lv=dot(pow(c,vec3(2.2)),vec3(.2126,.7152,.0722));
-        c*=pow(mix(vec3(1.),tubeMask(uv.x),tube),vec3(1./2.2))*pow(mix(1.,tubeLines(1.-onFace.y,lv),tube),1./2.2);
+        c*=pow(mix(vec3(1.),maskLight(uv),tube),vec3(1./2.2))*pow(mix(1.,tubeLines(1.-onFace.y,lv),tube),1./2.2);
     }
     gl_FragColor=vec4(c,1.);
 }
