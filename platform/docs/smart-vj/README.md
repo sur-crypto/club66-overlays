@@ -90,3 +90,30 @@ Optional local recording-only clips now use a dedicated manifest containing exac
     /usr/bin/python3 -m club66_engine.playout --smart-vj --smart-vj-library /private/staging-clips.json --smart-vj-clip approved-id --output /tmp/c66-clips.flv --state-dir '' --assets ''
 
 Latest integration test at f85c04a6218063418fe231ab536a1c69744a4275: run 47997175875; inspect result before claiming pass. Generated clip fixture only. No live/public activation. Remaining: independent review of delta, real-music phase and output delay validation, capacity/soak and output flash checks, dynamic live-layer decode and permissions, persistent scenes and comprehensive operator/guest controls. December 18 stays on stable path.
+
+## MIDI controller (23 December 2026)
+
+The Visual Booth takes a MIDI controller through Web MIDI, in Chrome or Edge. Safari has no Web MIDI.
+
+- **Connect controller**, then **Learn**. Press a control on the page, then move a knob or press a pad. **Done** ends
+  Learn; Esc also ends it.
+- **Mappable:**
+  - knobs and faders: layer opacity, speed, key threshold and key softness;
+  - pads, which step through choices: layer on/off, source, blend and effect;
+  - Tap, Downbeat, −10 ms and +10 ms;
+  - Launch on and Transition (a knob chooses by range; a pad steps);
+  - Take scene, Cancel, Saved scene and Recall.
+- **Never mapped:** Send to programme, Cut to slate, Booth black, Kill, Allow and Reset, plus Smart VJ, Live auto tempo,
+  Set BPM and Save. This follows the keyboard rule, and the booth refuses a saved mapping that names any of them.
+- **Learn holds nothing back:** Kill, Booth black and the rest work as usual while learning.
+- **Pickup (soft takeover):** a knob changes a value only once it reaches it, so nothing jumps. After a recall or
+  another operator's change, the knob has to pick the value up again.
+- **What a controller drives:** the same on-page controls a person uses, so revisions, refusals and disabled states
+  work exactly as before. Edits go to the engine as one change per pause in movement.
+- **Storage:** the mapping is kept in the browser (localStorage), per controller name.
+- **Check:** `tools/vj_midi_check.cjs`, run by `vj_live_check.py --engine` with `C66_VJ_BROWSER_TEST=1`. It gives the
+  real booth a stand-in controller.
+- **Not yet:**
+  - LED feedback to the controller;
+  - OSC;
+  - a test with a physical controller (headless Chromium has no MIDI devices).

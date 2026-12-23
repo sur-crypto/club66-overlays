@@ -15,6 +15,12 @@ h2{margin:26px 0 10px}
 .note,small{color:var(--ink-3);font-size:12px}
 button,select,input{background:transparent;border:1px solid var(--line-2);color:var(--ink);font:inherit;font-size:12px;letter-spacing:var(--track);text-transform:uppercase;border-radius:0;padding:0 12px;min-height:40px}
 input[type=number],input:not([type]),input[type=text]{text-transform:none;letter-spacing:0;font-size:14px}
+.midi .controls{align-items:center}#midi-st{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+.midimap{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px}
+.midimap li{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);padding:4px 4px 4px 10px;font-family:var(--mono);font-size:12px}
+.midimap li button{min-height:32px;padding:0 10px}
+body.midi-learning [data-midi]{outline:2px dashed var(--amber);outline-offset:2px}
+body.midi-learning [data-midi].midi-pick{outline:2px solid var(--amber)}
 button{cursor:pointer}button:hover:not(:disabled){border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 button.primary{border-color:var(--ink);font-weight:500}
@@ -109,6 +115,11 @@ input[type=checkbox]:checked{background:var(--ink);border-color:var(--ink)}input
 </section>
 <h2>Layers · bottom to top</h2><div id="layers"></div><p id="revision" class="note" role="status"></p>
 <h2>Scenes · this session</h2><div class="controls"><label><span class="lbl">Scene name</span><input id="name" maxlength="40" placeholder="Scene name"></label><button id="save">Save preview</button><label><span class="lbl">Saved scenes</span><select id="scenes"></select></label><button id="recall">Recall to preview</button></div>
+<h2>MIDI controller</h2><section class="midi" id="midi" aria-label="MIDI controller">
+ <div class="controls"><button id="midi-connect">Connect controller</button><button id="midi-learn" aria-pressed="false" disabled>Learn</button><button id="midi-clear" disabled>Clear mapping</button><span id="midi-st" role="status">Not connected.</span></div>
+ <p class="note">Learn, then press a control on this page and move a knob or press a pad. Knobs pick up a value only when they reach it, so nothing jumps. Mapping is kept in this browser. Programme and safety controls (Send to programme, Cut to slate, Booth black, Kill, Allow, Reset) are never mapped: they stay on the screen.</p>
+ <ul id="midi-map" class="midimap"></ul>
+</section>
 <p class="note">Edits change the preview only. Take scene puts the preview in Booth out; Send to programme puts Booth out on air through the engine's own picture switch, without changing sound. Live auto tempo gives the next beat only: use Set BPM and Downbeat for bars. Not approved for public output. Emergency Stop stays in Master Control.</p>
 <p id="status" role="status"></p>
 </main>
@@ -204,5 +215,123 @@ setInterval(()=>{const t=$('tally').textContent, on=t==='BOOTH ON PROGRAMME';
   ap.className='pill'+(on?' air':/KILLED|STOPPED|FAULT/.test(t)?' warn':'');
   const fg=state&&state.flash_gate, fp=$('flashpill');
   if(fg){const w=fg.policy==='warn';fp.textContent='Flash '+fg.worst_per_s+'/s · '+(w?'warning only':'limit 3');fp.title=w?'Flash policy: warn. Frames over 3/s are measured and let through; the event page carries the warning'+(fg.warnings?' · '+fg.warnings+' over 3/s so far':''):'Frames over 3/s are withheld';fp.className='pill'+(fg.worst_per_s>=(w?3:2)?' warn':'')}},250);
+})();
+</script>
+<script>
+// MIDI controller (dec18 open items: MIDI/OSC). Web MIDI, in Chrome or Edge; Safari has none. A controller drives the
+// same on-page controls a person would, so drafts, revisions, refusals and disabled states work exactly as before.
+// Mappable: layer opacity, speed, key threshold and softness (knobs and faders), layer on/off, source, blend and
+// effect (pads step through), Tap, Downbeat, ±10 ms, Launch on, Transition, Take scene, Cancel, Saved scene, Recall.
+// Never: Send to
+// programme, Cut to slate, Booth black, Kill, Allow or Reset — the same rule as the keys (no key acts on air beyond
+// Take, and nothing reaches safety). Knobs use pickup (soft takeover): a knob changes a value only once it reaches it.
+(()=>{
+const $=id=>document.getElementById(id), KEY='c66.booth.midi.v1';
+const NEVER=new Set(['route','slate','black','kill','allow','reset','smart','auto','tempo','save']);
+const BUTTONS=new Set(['tap','downbeat','early','late','take','cancel','recall']);
+const SLIDERS={'Opacity':'opacity','Speed':'speed','Key threshold':'threshold','Key softness':'softness'};
+const SELECTS={'Source':'source','Blend':'mode','Effect':'effect'};
+let access=null, learning=false, picked=null, map=load(), pick={}, pending={}, sent={}, last='';
+function load(){try{const m=JSON.parse(localStorage.getItem(KEY)||'{}');return m&&typeof m==='object'?m:{}}catch(_){return {}}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(map))}catch(_){}}
+// Targets: a stable name for each mappable control, found again after every rebuild of the layer rows.
+function layerRows(){return [...$('layers').querySelectorAll('.layer')]}
+function targetOf(el){
+  if(!el)return null;
+  if(el.id&&BUTTONS.has(el.id))return el.id;
+  if(el.id==='scenes')return 'scenes';
+  if(el.id&&NEVER.has(el.id))return null;
+  const seg=el.closest('#quant-seg,#fade-seg');if(seg)return seg.id==='quant-seg'?'quant':'fade';
+  const row=el.closest('.layer');if(!row)return null;const n=layerRows().indexOf(row)+1;if(n<1)return null;
+  const lab=el.closest('label');
+  if(el.matches('input[type=checkbox]'))return 'L'+n+'.enabled';
+  if(el.matches('input[type=range]')&&lab){const cap=(lab.querySelector('span')||lab).textContent;for(const k in SLIDERS)if(cap.startsWith(k+' '))return 'L'+n+'.'+SLIDERS[k]}
+  if(el.matches('select')&&lab){for(const k in SELECTS)if(lab.firstChild&&lab.firstChild.textContent===k)return 'L'+n+'.'+SELECTS[k]}
+  return null}
+function controlFor(t){
+  if(BUTTONS.has(t))return $(t);
+  if(t==='quant'||t==='fade'||t==='scenes')return $(t);
+  const m=/^L(\d+)\.(\w+)$/.exec(t);if(!m)return null;const row=layerRows()[Number(m[1])-1];if(!row)return null;
+  for(const el of row.querySelectorAll('input,select'))if(targetOf(el)===t)return el;return null}
+function name(t){const m=/^L(\d+)\.(\w+)$/.exec(t);if(m)return 'Layer '+m[1]+' '+({enabled:'on/off',threshold:'key threshold',softness:'key softness'}[m[2]]||m[2]);
+  return {tap:'Tap',downbeat:'Downbeat',early:'−10 ms',late:'+10 ms',take:'Take scene',cancel:'Cancel',recall:'Recall',scenes:'Saved scene',quant:'Launch on',fade:'Transition'}[t]||t}
+function mappable(t){return !!t&&!NEVER.has(t)&&(BUTTONS.has(t)||t==='quant'||t==='fade'||t==='scenes'||/^L\d+\.(opacity|speed|threshold|softness|enabled|source|mode|effect)$/.test(t))}
+function mark(){for(const el of document.querySelectorAll('[data-midi]'))delete el.dataset.midi;
+  if(!learning)return;
+  for(const el of document.querySelectorAll('button,input,select')){const t=targetOf(el);if(mappable(t))el.dataset.midi=t}
+  for(const b of document.querySelectorAll('#quant-seg button,#fade-seg button'))b.dataset.midi=targetOf(b)}
+function list(){const ul=$('midi-map');ul.replaceChildren();const keys=Object.keys(map).sort();
+  for(const k of keys){const li=document.createElement('li'),[dev,kind,ch,num]=k.split('|'),sp=document.createElement('span');
+    sp.textContent=(kind==='cc'?'CC ':'Note ')+num+' · ch '+(Number(ch)+1)+' → '+name(map[k]);sp.title=dev;
+    const x=document.createElement('button');x.type='button';x.textContent='Remove';x.setAttribute('aria-label','Remove '+name(map[k])+' mapping');
+    x.onclick=()=>{delete map[k];save();list()};li.append(sp,x);ul.append(li)}
+  $('midi-clear').disabled=!keys.length}
+function say(t){$('midi-st').textContent=t}
+function setLearning(on){learning=on;picked=null;document.body.classList.toggle('midi-learning',on);$('midi-learn').setAttribute('aria-pressed',String(on));
+  $('midi-learn').textContent=on?'Done':'Learn';for(const el of document.querySelectorAll('.midi-pick'))el.classList.remove('midi-pick');mark();
+  say(on?'Learn: press a control on this page.':status())}
+function status(){const ins=access?[...access.inputs.values()].filter(i=>i.state!=='disconnected'):[];
+  return access?(ins.length?ins.map(i=>i.name).join(', '):'No controller plugged in.')+' · '+Object.keys(map).length+' mapped'+(last?' · '+last:''):'Not connected.'}
+// Learn: pressing a mappable control picks it, and the press itself does nothing (a slider does not move, a list
+// does not open). Every other control works as usual: Kill, Booth black and the rest are never held back by Learn.
+function choose(el){for(const x of document.querySelectorAll('.midi-pick'))x.classList.remove('midi-pick');
+  el.classList.add('midi-pick');picked=el.dataset.midi;say('Now move a knob or press a pad for '+name(picked)+'.')}
+document.addEventListener('pointerdown',e=>{if(!learning)return;const el=e.target.closest('[data-midi]');
+  if(!el){if(!e.target.closest('#midi')&&e.target.closest('button,input,select'))say('Not mappable: programme and safety controls stay on the screen.');return}
+  e.preventDefault();e.stopPropagation();choose(el)},true);
+document.addEventListener('click',e=>{if(!learning)return;const el=e.target.closest('[data-midi]');if(!el)return;
+  e.preventDefault();e.stopPropagation();if(e.detail===0)choose(el)},true);          // detail 0: Enter or Space on a button
+document.addEventListener('keydown',e=>{if(!learning)return;const el=e.target.closest&&e.target.closest('[data-midi]');
+  if(el&&e.key==='Enter'){e.preventDefault();e.stopPropagation();choose(el)}},true);
+new MutationObserver(()=>{if(learning)mark()}).observe($('layers'),{childList:true,subtree:true});
+// Applying: knobs set ranges and choices; pads press buttons, toggle and step. Edits are sent as one change per pause.
+function wantsKnob(t){return /^L\d+\.(opacity|speed|threshold|softness)$/.test(t)||t==='quant'||t==='fade'}
+function apply(t,kind,v,key){
+  if(!mappable(t))return;const el=controlFor(t);if(!el){say(name(t)+': no such control now');return}
+  if(/^L\d+\.(opacity|speed|threshold|softness)$/.test(t)&&kind==='cc'){
+    const max=Number(el.max)||1, want=v/127*max, cur=Number(el.value);
+    if(pick[key]&&Math.abs(cur-(sent[t]??cur))>max*.015){pick[key]=false;delete pick[key+'side']}   // changed elsewhere: pick up again
+    if(!pick[key]){if(Math.abs(want-cur)>max*.04&&!(pick[key+'side']!==undefined&&pick[key+'side']!==(want>cur))){pick[key+'side']=want>cur;
+        last=name(t)+': move to '+Math.round(cur/max*100)+'% to pick up';say(status());return}
+      pick[key]=true}
+    if(el.disabled){pending[t]=want;return}
+    el.value=String(want);el.dispatchEvent(new Event('input',{bubbles:true}));pending[t]=null;sent[t]=want;queue(t,el);
+    last=name(t)+' '+Math.round(want/max*100)+'%';say(status());return}
+  if(t==='quant'||t==='fade'){const opts=[...el.options];let i;
+    if(kind==='cc')i=Math.min(opts.length-1,Math.floor(v/128*opts.length));else{if(!v)return;i=(el.selectedIndex+1)%opts.length}
+    if(el.selectedIndex!==i){el.selectedIndex=i;el.dispatchEvent(new Event('change'));
+      const seg=$(t+'-seg');for(const b of seg.children){const on=b.dataset.v===el.value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}}
+    last=name(t)+': '+opts[i].textContent;say(status());return}
+  const down=kind==='note'?v>0:v>=64, was=pick[key+'down'];pick[key+'down']=down;if(!down||was)return;   // one press per press
+  if(el.disabled){last=name(t)+' is not available now';say(status());return}
+  if(el.matches('button')){el.click();last=name(t);say(status());return}
+  if(el.matches('input[type=checkbox]')){el.click();last=name(t)+(el.checked?' on':' off');say(status());return}
+  if(el.matches('select')){el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change'));last=name(t)+': '+el.value;say(status())}}
+const timers={};
+function queue(t,el){clearTimeout(timers[t]);timers[t]=setTimeout(function go(){const cur=controlFor(t);if(!cur)return;
+  if(cur.disabled){timers[t]=setTimeout(go,60);return}cur.dispatchEvent(new Event('change'))},90)}
+// A value that arrived while the controls were locked (an edit in flight) is applied once they are free again.
+setInterval(()=>{for(const t in pending){if(pending[t]===null)continue;const el=controlFor(t);if(!el||el.disabled)continue;
+  const want=pending[t];pending[t]=null;el.value=String(want);el.dispatchEvent(new Event('input',{bubbles:true}));sent[t]=want;queue(t,el)}},60);
+function onMessage(input,e){const d=e.data;if(!d||d.length<3)return;const st=d[0]&0xF0, ch=d[0]&0x0F;
+  const kind=st===0xB0?'cc':st===0x90||st===0x80?'note':null;if(!kind)return;const v=st===0x80?0:d[2];
+  const key=input.name+'|'+kind+'|'+ch+'|'+d[1];
+  if(learning&&picked){if(kind==='note'&&!v)return;
+    if(wantsKnob(picked)&&kind!=='cc'&&!(picked==='quant'||picked==='fade')){say(name(picked)+' needs a knob or fader.');return}
+    for(const k in map)if(map[k]===picked)delete map[k];map[key]=picked;save();list();pick={};
+    say(name(picked)+' ← '+(kind==='cc'?'CC ':'Note ')+d[1]+'. Press another control, or Done.');
+    for(const x of document.querySelectorAll('.midi-pick'))x.classList.remove('midi-pick');picked=null;return}
+  if(learning)return;
+  const t=map[key];if(t)apply(t,kind,v,key)}
+function wire(){for(const i of access.inputs.values())i.onmidimessage=e=>onMessage(i,e);say(status())}
+$('midi-connect').onclick=async()=>{
+  if(!navigator.requestMIDIAccess){say('This browser has no MIDI. Use Chrome or Edge (Safari has none).');return}
+  try{access=await navigator.requestMIDIAccess({sysex:false})}catch(e){say('MIDI not allowed: '+(e.message||e.name)+'. Allow MIDI for this page in the browser.');return}
+  access.onstatechange=()=>wire();wire();$('midi-connect').textContent='Reconnect';$('midi-learn').disabled=false;list()};
+$('midi-learn').onclick=()=>setLearning(!learning);
+$('midi-clear').onclick=()=>{map={};save();list();say(status())};
+document.addEventListener('keydown',e=>{if(learning&&e.key==='Escape'){setLearning(false);e.stopPropagation()}},true);
+list();
+window.C66_MIDI={targetOf,mappable};       // for the browser check
 })();
 </script></body></html>
