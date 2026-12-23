@@ -44,7 +44,9 @@ function signalChain(){
   const FM_FLOOR=.02, FM_N70=.038, FM_K=7, FM_CFLOOR=.02, FM_EDGE=2*PI*1/7.159, FM_FALL=7.159/(2*PI*.6);
   const COSQ=[1,0,-1,0], SINQ=[0,1,0,-1];
   let stored=false, gn=0;
-  const yl=new Float32Array(W+16), ul=new Float32Array(W+16), vl=new Float32Array(W+16);
+  const yl=new Float32Array(W+16), ul=new Float32Array(W+16), vl=new Float32Array(W+16), yk=new Float32Array(W+16);
+  // SHARPNESS: the set's peaking (gain, delay in samples, coring and the stage's white rail), set each field in receive.
+  let peak=0,peakD=3,peakCore=0,peakClip=1.25;
   const screen=new Uint8ClampedArray(W*ROWS*4);
   // Where the vertical deflection is bent (V BEND) or the vertical oscillator runs faster than the fields (V HOLD below
   // the set's range), the lines are gathered in light: each lands where the deflection puts it, shared between the two
@@ -526,6 +528,10 @@ function signalChain(){
     // waveform as it is drawn, in the order it is drawn: at 70, across by 42 samples or down by 21 lines for a
     // full-scale signal; past 70, four times as much by 100 (240 and 120), so lines are thrown across the screen and
     // fold over one another, and rows the raster leaves go dark. No track, no effect.
+    // SHARPNESS: at 70 the peaking doubles the detail at 2.4 MHz (+6 dB; on a mid-grey edge an overshoot and an
+    // undershoot of 11% and 17% of the step); by 100 5.7 times that gain, at a delay of 5.5 samples (1.3 MHz), with no
+    // coring and the white rail at 110%.
+    {const s=(p.sharpness||0)/100;peak=.5/.7*deep(s,3);peakD=3+2.5*over(s);peakCore=.012*(1-over(s));peakClip=1.25-.15*over(s)}
     const ha=deep((p.hAudio||0)/100,3)*60,va=deep((p.vAudio||0)/100,3)*30,aud=(ha>0||va>0)&&p.audio?p.audio:null,vy=aud&&va>0;
     if(aud)yoke(aud);
     const vbend=deep((p.vbend||0)/100,3),gather=vbend>0||vFree<LINES||vy;
@@ -641,8 +647,24 @@ function signalChain(){
       if(i>=half){yokeH[i-half]=h>1.5?1.5:h<-1.5?-1.5:h;yokeV[i-half]=v>1.5?1.5:v<-1.5?-1.5:v}
     }
   }
+  // SHARPNESS's peaking of the line just decoded (yl, n samples) into yk. Kept out of scanline, so that function stays
+  // small enough for the engines' optimising compilers.
+  function peakLine(n){
+    const i0=peakD|0,f=peakD-i0,lo=i0+1,end=n-lo,gain=peak,core=peakCore,rail=peakClip;
+    for(let j=0;j<lo;j++)yk[j]=yl[j];
+    for(let j=end;j<n;j++)yk[j]=yl[j];
+    if(f===0)for(let j=lo;j<end;j++){
+      const y0=yl[j];let h=y0-.5*(yl[j-i0]+yl[j+i0]);h=h>core?h-core:h<-core?h+core:0;
+      const y=y0+gain*h,top=y0>rail?y0:rail,bot=y0<-.3?y0:-.3;yk[j]=y>top?top:y<bot?bot:y;
+    }else for(let j=lo;j<end;j++){
+      const y0=yl[j],a=yl[j-i0]+f*(yl[j-i0-1]-yl[j-i0]),c=yl[j+i0]+f*(yl[j+i0+1]-yl[j+i0]);
+      let h=y0-.5*(a+c);h=h>core?h-core:h<-core?h+core:0;
+      const y=y0+gain*h,top=y0>rail?y0:rail,bot=y0<-.3?y0:-.3;yk[j]=y>top?top:y<bot?bot:y;
+    }
+    return yk;
+  }
   function scanline(b,frac,row,gather=false){
-    const s0=b+VIEW0-6,n=W+12;
+    const s0=b+VIEW0-6,n=W+13;   // (one past the last sample read, so SHARPNESS's longest delay still reaches it)
     const acc=colour?min(3,.2/max(burstAmp,.03)):0,cp=cos(psi),sp=sin(psi);
     let u4=0,v4=0,ua=0,va=0;
     const uh=[0,0,0,0],vh=[0,0,0,0];
@@ -653,11 +675,19 @@ function signalChain(){
       ua+=.4*(.25*u4-ua);va+=.4*(.25*v4-va);
       yl[j]=yv;ul[j]=acc*(ua*cp+va*sp);vl[j]=acc*(va*cp-ua*sp);
     }
+    // SHARPNESS: the set's peaking, a transversal filter on the luminance. The line, less the mean of itself a delay early
+    // and a delay late, is added back: with the delay at 210 ns (3 samples) the boost peaks at 2.4 MHz, where the
+    // chroma trap has taken most of the detail, and every edge gets an overshoot and an undershoot. The smallest steps,
+    // mostly noise, are cored (not boosted); noise above the coring is lifted with the detail. The boosted signal clips
+    // at the stage's rails. Past 70 the stage is overdriven: the gain rises, the delay lengthens (the outlines stand
+    // off the edges, a second ring), the coring goes and the white rail comes down. The rails limit the boost only: a
+    // sample already past one (saturated colour, a ghost) is left no further out than it was.
+    const L=peak>0?peakLine(n):yl;
     // The luminance delay line lines up with the slower colour path (about three samples).
     if(gather){
       let level=0;
       for(let x=0,o=0;x<W;x++,o+=3){
-        const j=6+x,yy=yl[j]+frac*(yl[j+1]-yl[j]),uu=ul[j+3]+frac*(ul[j+4]-ul[j+3]),vv=vl[j+3]+frac*(vl[j+4]-vl[j+3]);
+        const j=6+x,yy=L[j]+frac*(L[j+1]-L[j]),uu=ul[j+3]+frac*(ul[j+4]-ul[j+3]),vv=vl[j+3]+frac*(vl[j+4]-vl[j+3]);
         const r=255*(yy+1.14*vv),g=255*(yy-.395*uu-.581*vv),bl=255*(yy+2.032*uu);
         lineLight[o]=lightOf[r<0?0:r>255?255:r+.5|0];lineLight[o+1]=lightOf[g<0?0:g>255?255:g+.5|0];lineLight[o+2]=lightOf[bl<0?0:bl>255?255:bl+.5|0];
         level+=yy;
@@ -666,7 +696,7 @@ function signalChain(){
     }
     let o=row*W*4;
     for(let x=0;x<W;x++,o+=4){
-      const j=6+x,yy=yl[j]+frac*(yl[j+1]-yl[j]),uu=ul[j+3]+frac*(ul[j+4]-ul[j+3]),vv=vl[j+3]+frac*(vl[j+4]-vl[j+3]);
+      const j=6+x,yy=L[j]+frac*(L[j+1]-L[j]),uu=ul[j+3]+frac*(ul[j+4]-ul[j+3]),vv=vl[j+3]+frac*(vl[j+4]-vl[j+3]);
       screen[o]=255*(yy+1.14*vv);screen[o+1]=255*(yy-.395*uu-.581*vv);screen[o+2]=255*(yy+2.032*uu);screen[o+3]=255;
     }
     return 0;
@@ -710,7 +740,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
+  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','sharpness','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
   let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};

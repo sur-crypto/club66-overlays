@@ -109,7 +109,7 @@ With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to p
 3. Audio into the yoke: the track's waveform on H and V BEND. (Closed in pass 15.)
 4. A VCR shuttle: noise bars and fields read across. (Closed in pass 16.)
 5. EHT sag: the raster swells with brightness, and the power-off collapse. (Closed in pass 17.)
-6. Peaking and detail enhancement.
+6. Peaking and detail enhancement. (Closed in pass 18.)
 7. Mask types: slot and delta masks, and a maskless P31 tube for GREEN CRT.
 8. Circuit bend inside the composite signal, so BENT TV can break sync and burst.
 9. An interfering carrier.
@@ -277,3 +277,34 @@ This closes gap 5.
 - The supply's line-by-line recovery starts afresh at the top of each field, and its state is held to 8 bits (steps of about 0.1% of the width at 100).
 - Focus does not soften with the sag.
 - The cost on the iPad's GPU (the two passes, and two texture reads a pixel on the face) is not measured. The state pass runs 20 fragments of 2,560 reads each, so it is bound by one fragment's latency rather than by the GPU's width.
+
+## Pass 18: the set's peaking (SHARPNESS)
+
+This closes gap 6.
+- **SHARPNESS.** A receiver's sharpness control is a peaking stage on the luminance after the chroma trap: a transversal filter (the signal less the mean of itself one delay early and one late, added back) with coring, so the smallest steps are not lifted. At the decoder's 4 x subcarrier rate (14.3 MHz), a delay of three samples (210 ns) puts the peak at 2.4 MHz, just below the trap. At 70 the gain is 6 dB there. Past 70 the stage is overdriven: 5.7 times the gain at 70 by 100, the delay lengthening to 5.5 samples (380 ns, a peak at 1.3 MHz, and outlines that stand off the edge), no coring, and the white rail down to 110%. The delay is fractional (interpolated), so the outlines grow with no step as the knob turns.
+- It is in the receiver (signal.js), so it acts on the picture the set decodes: on tape noise, snow and the FM path's own edges as on the source.
+- Review found that the rails at first clipped the whole line as soon as SHARPNESS left 0, so SHARPNESS 1 changed saturated colour bars with INTERFERENCE 100 by up to 255 levels. The rails now limit only the boost: from 0 to 1 the picture changes by at most 4 levels, as from 1 to 2. The decoded line is one sample longer, so the longest delay reaches the last column (it jumped 125 levels as the delay crossed 5 samples).
+
+**Measured** (Node, the chain alone; a mid-grey edge from 70 to 150 and flat grey with SNOW 25):
+- Overshoot and undershoot of the edge, in luma levels (a step of 81): 0 and 1 at 0; 5 and 10 at 50; 9 and 14 at 70; 24 and 31 at 85; 101 and 71 (clipped at black) by 100. The 10-to-90% rise falls from 5 px to 1 px by 100. The plateaus are unchanged.
+- Snow's spread: 18.5 levels at 0, 24.9 at 70, 63.6 at 100.
+- With SHARPNESS at 0 the chain's output is byte-identical to pass 17 over 80 random mixes of faults (40 up to 70, 40 up to 100 with V HOLD from -100).
+- Cost in Node: the chain went from 11.4 ms a field to 13.9 at 70 and 15.4 at 100. A first version cost 15.3 and 16.1. It was cut by a separate path for a whole-sample delay (up to 70) and by having the decoder read the peaked line in place of copying it back.
+- The peaking is its own function (peakLine), not part of the decoder's scanline. Inside scanline, the larger function cost WebKit far more than Node shows. In the page, the worker returned 17 to 19 fields a second at SHARPNESS 70 on the VHS look, against 30 before, and 27.5 to 28.3 even at 0. Split out, the same look returns 28 to 30 at 0, 70 and 100, within the runs' noise (pass 17's build, which has no SHARPNESS, read 29.3 to 30).
+- Counting the worker's replies in the page (the right measure; see below), WebKit's round trip per field is 12 to 13 ms at 0, 13 to 15 at 70 and 14 to 17 at 100.
+
+**A correction to passes 15 to 17.** Their frame rates counted the page's draws, which hold 30 whatever the worker does, not the fields the worker returns. Counted again on pass 17's build at 432p:
+- 29.3 to 30 fields a second on the VHS look in WebKit and Chrome;
+- 21 (WebKit) and 18 to 25 (Chrome) with SHUTTLE, TAPE NOISE, TAPE SPEED, DEVIATION and TIMEBASE at 100;
+- about 15.5 with every fault at 100.
+
+Pass 18's build reads the same within the noise (18 to 20, and 15). With the tape faults at 100 the round trip is 26 to 30 ms. Fields start to be lost from about 25 ms, not 33: the draw spends part of its frame before it sends the next field. The heavy settings were already past the budget before this pass. The iPad's numbers will be lower than the Mac's.
+
+**Not changed:** the app sends the next field only at a draw, so the worker idles between its reply and the next draw. Sending from the reply instead would win back the lost fields, but each field would then be made from the previous draw's source, a frame later. That is a change of timing, left for a pass of its own.
+
+**Judged by eye:** the outlines round the CLUB66 card's letters at 70 (crisper, no visible ring) and at 100 (white rims and dark moats, the snow coarsened), in WebKit and Chrome.
+
+**Still short:**
+- No vertical peaking (a line delay's worth), which some sets had. It would need the line above and below in the decoder.
+- No scan-velocity modulation (the beam slowed on edges by an auxiliary yoke), which some later sets used in place of, or with, peaking.
+- The iPad's cost is not measured.
