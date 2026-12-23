@@ -223,5 +223,15 @@
   "name": "Artist page: when on air changes, the whole card is drawn again and said once",
   "ok": true,
   "detail": "{\"redrawn\":true,\"on\":\"0\",\"said\":\"You are off air.\",\"local\":true,\"focus\":true,\"draws\":1,\"again\":\"\"}"
+ },
+ {
+  "name": "Green room (VJ): Join audio admits her to the music monitor and says what it hears",
+  "ok": true,
+  "detail": "Listening."
+ },
+ {
+  "name": "Green room (VJ): Leave stops the music monitor",
+  "ok": true,
+  "detail": "Not joined."
  }
 ]

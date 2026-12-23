@@ -940,3 +940,44 @@ from Programme; the fixture writes it directly, for that check only.
 
 Full audit on 044c8a6, published whole: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways
 scroll; worst layout shift 0.010; browser checks 45 of 45 and 3 of 3. Portal tests: 168 pass.
+
+### 23 December: VJ music monitor, in development (not deployed)
+
+Built to CLUB66-ADD-VJ-AUDIO-2026-V1. The developer response, with VJA-01 to -07 and what is not yet shown, is
+`docs/smart-vj/vj-music-monitor.md`. Commits a730ce3 (engine), 9efed0b (portal), c5e24eb (setup, response),
+ff8f949 (a session already open is closed when the VJ is no longer allowed).
+
+- A confirmed live VJ, inside their connection test or slot window, hears the programme music in the green room. It
+  is taken before the safety delay and played over receive-only WebRTC through MediaMTX (third party, MIT).
+- Join audio and Leave; mute until joined; a volume on the page only.
+- Status tells listening, silent music and lost connection apart. Routing steps cover Resolume and TouchDesigner.
+- Permissions:
+  - a signed grant bound to the signup and the window, re-checked against the record on every start;
+  - an open session is closed 2.5 s after the VJ is withdrawn;
+  - listening is WebRTC only;
+  - the engine publishes with its own secret, never logged.
+- Fault isolation: MediaMTX away and back leaves the programme at 30 fps, and the monitor republishes by itself.
+
+Evidence: `tools/vj_monitor_check.py` ALL PASS; portal tests 169; engine tests 250. Full audit on ff8f949: axe 0,
+targets 0, browser checks 47 of 47 and 3 of 3.
+
+Not shown:
+- VJA-02 and VJA-07 need a real VJ with Resolume and TouchDesigner on a Mac and on Windows;
+- VJA-03, the alignment buffer and its calibration, is not built;
+- Mode C (an advance recorded reference) and the operator's view in Master Control are not built.
+
+Two portal tests depended on the weekday they ran on and failed on 23 December; both were fixed in the tests, with no
+product change.
+
+Activation needs:
+- the Director's go-ahead;
+- Sophia's review of the engine change;
+- a DNS record for the monitor host;
+- `infra/gcp/vj-monitor.sh`, written and not run.
+
+Booth line (`rc/challenger-vj`, 127170f): MIDI controller mapping in the Visual Booth.
+- Learn; pickup, so knobs never jump; kept in the browser.
+- Never mapped: programme and safety controls. Learn never holds back Kill.
+- `tools/vj_midi_check.cjs` 10 of 10 against the real booth, with a stand-in controller. Not yet tried with a physical
+  controller.
+

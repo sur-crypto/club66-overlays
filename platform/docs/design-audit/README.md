@@ -285,3 +285,13 @@ phone): one full run on 044c8a6, published whole. The run before it caught my ow
 timings pushed the phone cue row to 880 px; fixed in 044c8a6). 82 captures; axe 0; targets 0; focus not shown 0; every
 portal page tabbed to its end; console errors 0; worst layout shift 0.010; phone LCP median 812 ms; browser checks 45 of
 45 and 3 of 3.
+
+After the VJ music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1): one full run on ff8f949, published whole, the first with
+MediaMTX (`AUDIT_MEDIAMTX`). The portal, MediaMTX and the engine run together:
+- The engine publishes the programme music to MediaMTX, and MediaMTX asks the portal before every publish and read.
+- A browser check opens Lumen's green room with her connection test window open and presses Join audio. The page said
+  "Listening." through the real portal check; Leave stopped it (`shots/green-room-vj-monitor-390.jpg`).
+- The engine's session check, running throughout, closed nothing while she was allowed.
+
+Results: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
+shift 0.010 (Master Control's phone view 0.097, as before); phone LCP median 852 ms; browser checks 47 of 47 and 3 of 3.
