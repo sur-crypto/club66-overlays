@@ -3,7 +3,7 @@
 // is the booth's own code and the engine's own commands. Proves: learn a knob and a pad; pickup (a knob far from the
 // value changes nothing until it reaches it); the edit reaches the engine; a pad presses Tap; the mapping is kept
 // across a reload; a mapping edited to name Kill does nothing; programme and safety controls are not mappable; and
-// Learn never holds back Kill.
+// Learn never holds back Kill. Then the scene library's page controls (Save; Delete asks twice).
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 (async () => {
@@ -87,6 +87,17 @@ const assert = require('node:assert/strict');
     await page.click('#midi-learn');
     assert.equal((await post({ op: 'reauthorize_source', source: 'visual:booth' })).status, 200);
     await wait(async () => !(await get()).engine.killed_sources.includes('visual:booth'), 'allowed again');
+    // Scene library on the page: this run has no state directory, so the page says "this session only"; Save adds the
+    // scene; Delete needs a second press, then it is gone.
+    ok('scenes: the page says where they are kept', /this session only/.test(await page.textContent('#scenes-kept')), await page.textContent('#scenes-kept'));
+    await page.fill('#name', 'MIDI check scene'); await page.click('#save');
+    await wait(async () => (await get()).smart_vj.scenes.includes('MIDI check scene'), 'scene saved');
+    await page.selectOption('#scenes', 'MIDI check scene');
+    await page.click('#delete');
+    ok('scenes: the first press on Delete only asks again', (await get()).smart_vj.scenes.includes('MIDI check scene') && /again/.test(await page.textContent('#delete')));
+    await page.click('#delete');
+    await wait(async () => !(await get()).smart_vj.scenes.includes('MIDI check scene'), 'scene deleted');
+    ok('scenes: the second press deletes it', true);
     ok('no page errors', errors.length === 0, errors);
     console.log('MIDI_CHECK', JSON.stringify(results));
   } finally { await browser.close(); }

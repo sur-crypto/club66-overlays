@@ -117,3 +117,19 @@ The Visual Booth takes a MIDI controller through Web MIDI, in Chrome or Edge. Sa
   - LED feedback to the controller;
   - OSC;
   - a test with a physical controller (headless Chromium has no MIDI devices).
+
+## Scene library (23 December 2026)
+
+- **Where scenes live:** the engine keeps saved scenes across restarts in its state directory (`vj-scenes.json`,
+  at most 24). The heading says "kept on this engine" or, with no state directory, "this session only".
+- **Writing:** the file is written whole to a temporary file and then put in place, so a crash mid-write never
+  leaves half a library.
+- **Scenes the booth can't show now:** if a scene names a source or effect the booth doesn't offer now (a clip
+  removed, or the GL booth's narrower effects), it stays on disk. The page lists it under the scene controls with the
+  reason, and never offers it.
+- **An unreadable file** is set aside as `vj-scenes.json.unreadable-<time>`. The booth starts empty and says so.
+- **Delete scene** asks for a second press within 4 s. It changes no picture; Recall still only changes the preview.
+- **Checks:**
+  - `vj_live_check.py` SceneLibraryTests: kept across a restart; recall and delete; unavailable kept and not offered;
+    unreadable file set aside; no state directory;
+  - the page steps in `vj_midi_check.cjs`.

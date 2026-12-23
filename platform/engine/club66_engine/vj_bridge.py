@@ -5,6 +5,9 @@ of the selected post-gain programme bus. No audio is injected by this source.
 """
 import io
 import copy
+import logging
+import os
+from pathlib import Path
 import math
 import json
 import uuid
@@ -15,10 +18,12 @@ import threading
 import time
 import numpy as np
 from PIL import Image
-from .vj_lab import Booth
+from .vj_lab import Booth, validate_scene
 from .vj_compositor import rgb
 from .vj_beat import LiveBeat
 from .vj_flash import FlashGate, flash_policy
+
+log=logging.getLogger("club66.vj")
 
 BOOTH_ID="visual:booth"
 RATE=16000
@@ -213,7 +218,7 @@ class EngineBooth(Booth):
                 self.fade=None;self.black=True
 
 class Bridge:
-    def __init__(self,source,programme,clips=None,grid_for=None,gl=None):
+    def __init__(self,source,programme,clips=None,grid_for=None,gl=None,scenes_path=None):
         self.source=source;self.programme=programme
         self.gl=gl                  # vj_glbooth.GLRenderer: the programme picture is rendered in GL (staging, opt-in)
         self.grid_for=grid_for      # bus -> GridClock or None (analysed grid of a prerecorded set)
@@ -249,6 +254,12 @@ class Bridge:
                     if l["effect"] not in GL_EFFECTS:l["effect"]="none"
             gl.program.field=self.booth.field
             source.after_start=self._gl_attach
+        # The scene library (dec18 open items: a persistent scene library), loaded once the booth's sources and effects
+        # are final (the GL booth narrows them above).
+        self.scenes_path=Path(scenes_path) if scenes_path else None
+        self.scenes_unavailable={}      # name -> {"layers", "reason"}: kept on disk, never offered
+        self.scenes_error=None
+        self._load_scenes()
 
     def reset_audio(self,bus,phase="switched"):
         """Called at the actual audio selector transition, not the requested bus.
@@ -321,7 +332,64 @@ class Bridge:
                 self._fault_generation+=1
                 self._revision+=1
 
+    def _load_scenes(self):
+        """Saved scenes, kept across restarts in the engine's state directory (vj-scenes.json). A scene whose source
+        or effect this booth does not offer now (a clip removed, the GL booth's narrower effects) stays on disk and is
+        listed as unavailable, with why; it is never offered. A file that cannot be read is set aside, not lost."""
+        p=self.scenes_path
+        if p is None or not p.exists():return
+        try:
+            raw=json.loads(p.read_text())["scenes"]
+            if not isinstance(raw,dict):raise ValueError("scenes is not an object")
+        except (OSError,ValueError,KeyError,TypeError) as e:
+            bad=p.with_name(p.name+".unreadable-"+time.strftime("%Y%m%d-%H%M%S"))
+            try:os.replace(p,bad)
+            except OSError:pass
+            self.scenes_error=f"The saved scenes could not be read ({str(e)[:80]}); the file was set aside as {bad.name}."
+            log.warning("VJ scenes: %s",self.scenes_error)
+            return
+        for name,layers in list(raw.items())[:48]:
+            name=str(name).strip()[:40]
+            if not name:continue
+            try:
+                if len(self.booth.scenes)>=24:raise ValueError("scene limit")
+                self.booth.scenes[name]=validate_scene(layers,self.booth.sources,self.booth.effects,self.booth.fixed_clip_speed)
+            except (ValueError,TypeError,KeyError,AttributeError) as e:
+                self.scenes_unavailable[name]={"layers":layers,"reason":str(e)[:120]}
+
+    def _save_scenes(self):
+        """Written whole to a temporary file, then put in place: a crash mid-write never leaves half a library."""
+        p=self.scenes_path
+        if p is None:return
+        body={"version":1,"saved_at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),
+              "scenes":{**{n:v["layers"] for n,v in self.scenes_unavailable.items()},**self.booth.scenes}}
+        tmp=p.with_name(p.name+".tmp")
+        try:
+            with open(tmp,"w") as f:
+                json.dump(body,f,indent=1);f.flush();os.fsync(f.fileno())
+            os.replace(tmp,p);self.scenes_error=None
+        except OSError as e:
+            self.scenes_error=f"Scenes are kept for this session only: the library could not be written ({str(e)[:80]})."
+            log.warning("VJ scenes: %s",self.scenes_error)
+
     def command(self,d):
+        op=d.get("op")
+        if op in ("save","recall","delete"):
+            with self.booth.lock:
+                name=str(d.get("name","")).strip()[:40]
+                if op=="delete":
+                    if name in self.booth.scenes:del self.booth.scenes[name]
+                    elif name in self.scenes_unavailable:del self.scenes_unavailable[name]
+                    else:raise ValueError("no such scene")
+                    self._save_scenes()
+                    return self.booth.status()
+                if op=="recall" and name not in self.booth.scenes:
+                    u=self.scenes_unavailable.get(name)
+                    raise ValueError(f"{name} cannot be shown now: {u['reason']}" if u else "no such scene")
+                result=self.booth.command({**d,"name":name})
+                if op=="save":
+                    self.scenes_unavailable.pop(name,None);self._save_scenes()
+                return result
         if d.get("op")=="reset_black":
             # Reset is explicit; never clear a fault automatically on a black frame.
             with self.booth.lock:
@@ -515,6 +583,8 @@ class Bridge:
             st["renderer"]=(self.gl.status(time.monotonic()) if self.gl else {"kind":"cpu","size":[320,180]})
             st["black"]=bool(st["black"] or self.error)
             st["session"]=self._session;st["revision"]=self._revision
+            st["scenes_unavailable"]=[{"name":n,"reason":v["reason"]} for n,v in sorted(self.scenes_unavailable.items())]
+            st["scenes_kept"]=self.scenes_path is not None;st["scenes_error"]=self.scenes_error
             st["ready"]=self.ready(time.monotonic()) if hasattr(self.source,"last_video") else False
             return st
 

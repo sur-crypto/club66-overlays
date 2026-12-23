@@ -15,6 +15,8 @@ h2{margin:26px 0 10px}
 .note,small{color:var(--ink-3);font-size:12px}
 button,select,input{background:transparent;border:1px solid var(--line-2);color:var(--ink);font:inherit;font-size:12px;letter-spacing:var(--track);text-transform:uppercase;border-radius:0;padding:0 12px;min-height:40px}
 input[type=number],input:not([type]),input[type=text]{text-transform:none;letter-spacing:0;font-size:14px}
+h2 .kept{text-transform:none;letter-spacing:0;color:var(--ink-3);font-size:12px;margin-left:8px}
+#scenes-note:empty{display:none}
 .midi .controls{align-items:center}#midi-st{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
 .midimap{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px}
 .midimap li{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);padding:4px 4px 4px 10px;font-family:var(--mono);font-size:12px}
@@ -114,7 +116,7 @@ input[type=checkbox]:checked{background:var(--ink);border-color:var(--ink)}input
  <div class="go"><span id="queued" role="status"></span><button id="cancel" title="Cancel the queued take (Esc)">Cancel</button><button class="primary" id="take" title="Take scene (T)">Take scene <span class="kbd">T</span></button></div>
 </section>
 <h2>Layers · bottom to top</h2><div id="layers"></div><p id="revision" class="note" role="status"></p>
-<h2>Scenes · this session</h2><div class="controls"><label><span class="lbl">Scene name</span><input id="name" maxlength="40" placeholder="Scene name"></label><button id="save">Save preview</button><label><span class="lbl">Saved scenes</span><select id="scenes"></select></label><button id="recall">Recall to preview</button></div>
+<h2>Scenes <span id="scenes-kept" class="kept"></span></h2><div class="controls"><label><span class="lbl">Scene name</span><input id="name" maxlength="40" placeholder="Scene name"></label><button id="save">Save preview</button><label><span class="lbl">Saved scenes</span><select id="scenes"></select></label><button id="recall">Recall to preview</button><button id="delete">Delete scene</button></div><p id="scenes-note" class="note" role="status"></p>
 <h2>MIDI controller</h2><section class="midi" id="midi" aria-label="MIDI controller">
  <div class="controls"><button id="midi-connect">Connect controller</button><button id="midi-learn" aria-pressed="false" disabled>Learn</button><button id="midi-clear" disabled>Clear mapping</button><span id="midi-st" role="status">Not connected.</span></div>
  <p class="note">Learn, then press a control on this page and move a knob or press a pad. Knobs pick up a value only when they reach it, so nothing jumps. Mapping is kept in this browser. Programme and safety controls (Send to programme, Cut to slate, Booth black, Kill, Allow, Reset) are never mapped: they stay on the screen.</p>
@@ -215,6 +217,23 @@ setInterval(()=>{const t=$('tally').textContent, on=t==='BOOTH ON PROGRAMME';
   ap.className='pill'+(on?' air':/KILLED|STOPPED|FAULT/.test(t)?' warn':'');
   const fg=state&&state.flash_gate, fp=$('flashpill');
   if(fg){const w=fg.policy==='warn';fp.textContent='Flash '+fg.worst_per_s+'/s · '+(w?'warning only':'limit 3');fp.title=w?'Flash policy: warn. Frames over 3/s are measured and let through; the event page carries the warning'+(fg.warnings?' · '+fg.warnings+' over 3/s so far':''):'Frames over 3/s are withheld';fp.className='pill'+(fg.worst_per_s>=(w?3:2)?' warn':'')}},250);
+})();
+</script>
+<script>
+// Scene library (dec18 open items: a persistent scene library). Scenes are kept by the engine across restarts when it
+// has a state directory; the page says which. Delete asks for a second press within 4 s; it changes no picture.
+(()=>{
+const $=id=>document.getElementById(id);let armedDel=0;
+$('delete').onclick=()=>{const n=$('scenes').value;if(!n)return;
+  if(Date.now()<armedDel){armedDel=0;$('delete').textContent='Delete scene';action('delete',{name:n});return}
+  armedDel=Date.now()+4000;$('delete').textContent='Press again to delete';
+  setTimeout(()=>{if(armedDel&&Date.now()>=armedDel){armedDel=0;$('delete').textContent='Delete scene'}},4100)};
+let last='';
+setInterval(()=>{const s=state;if(!s)return;
+  $('scenes-kept').textContent=s.scenes_kept?'· kept on this engine':'· this session only';
+  $('delete').disabled=$('recall').disabled=!$('scenes').value;
+  const un=s.scenes_unavailable||[], msg=[s.scenes_error||'',...un.map(u=>'Not shown: '+u.name+' ('+u.reason+')')].filter(Boolean).join(' · ');
+  if(msg!==last){last=msg;$('scenes-note').textContent=msg}},300);
 })();
 </script>
 <script>

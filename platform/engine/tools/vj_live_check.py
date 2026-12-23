@@ -151,6 +151,58 @@ class FaultTests(unittest.TestCase):
         self.assertTrue(b.jpeg("preview").startswith(bytes([255,216])))
 
 
+class SceneLibraryTests(unittest.TestCase):
+    """The scene library is kept across restarts (dec18 open items), written whole, and never offers a scene the booth
+    cannot show now; an unreadable file is set aside, not lost."""
+    def bridge(self,path):
+        return Bridge(FakeSource(),type("Programme",(),{"pipeline":FakePipe()})(),scenes_path=path)
+    def run_op(self,b,op,**extra):
+        s=b.status()
+        return b.execute({"op":op,"session":s["session"],"expected_revision":s["revision"],"request_id":uuid.uuid4().hex,**extra})
+    def test_kept_across_restart_recall_and_delete(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"vj-scenes.json";b=self.bridge(p)
+            self.assertTrue(b.status()["scenes_kept"])
+            layers=b.status()["preview"];layers[0]["opacity"]=.4
+            self.assertEqual(self.run_op(b,"edit",layers=layers)[0],200)
+            self.assertEqual(self.run_op(b,"save",name="  Dusk  ")[0],200)
+            self.assertEqual(json.loads(p.read_text())["scenes"]["Dusk"][0]["opacity"],.4)
+            self.assertFalse(list(Path(d).glob("*.tmp")))
+            b2=self.bridge(p)                                   # the engine restarted
+            self.assertEqual(b2.status()["scenes"],["Dusk"])
+            self.assertEqual(self.run_op(b2,"recall",name="Dusk")[0],200)
+            self.assertEqual(b2.status()["preview"][0]["opacity"],.4)
+            self.assertEqual(self.run_op(b2,"delete",name="Dusk")[0],200)
+            self.assertEqual(self.bridge(p).status()["scenes"],[])
+            code,res=self.run_op(b2,"delete",name="Dusk")
+            self.assertEqual((code,res["error"]),(400,"no such scene"))
+    def test_a_scene_the_booth_cannot_show_is_kept_not_offered(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"vj-scenes.json";b=self.bridge(p)
+            good=b.status()["preview"];gone=json.loads(json.dumps(good));gone[1]["source"]="clip:removed-clip"
+            p.write_text(json.dumps({"version":1,"scenes":{"Good":good,"Gone":gone}}))
+            b=self.bridge(p);st=b.status()
+            self.assertEqual(st["scenes"],["Good"])
+            self.assertEqual([u["name"] for u in st["scenes_unavailable"]],["Gone"])
+            code,res=self.run_op(b,"recall",name="Gone")
+            self.assertEqual(code,400);self.assertIn("cannot be shown now",res["error"])
+            self.assertEqual(self.run_op(b,"save",name="Other")[0],200)       # saving keeps the unavailable one on disk
+            self.assertEqual(sorted(json.loads(p.read_text())["scenes"]),["Gone","Good","Other"])
+    def test_unreadable_library_is_set_aside(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"vj-scenes.json";p.write_text("{not json")
+            b=self.bridge(p);st=b.status()
+            self.assertEqual(st["scenes"],[]);self.assertIn("set aside",st["scenes_error"])
+            self.assertEqual(len(list(Path(d).glob("vj-scenes.json.unreadable-*"))),1)
+            self.assertEqual(self.run_op(b,"save",name="Fresh")[0],200)
+            self.assertIsNone(b.status()["scenes_error"])
+    def test_no_state_directory_is_this_session_only(self):
+        b=self.bridge(None)
+        self.assertFalse(b.status()["scenes_kept"])
+        self.assertEqual(self.run_op(b,"save",name="A")[0],200)
+        self.assertEqual(b.status()["scenes"],["A"])
+
+
 class RevisionTests(unittest.TestCase):
     def setUp(self):
         self.b=Bridge(FakeSource(),type("Programme",(),{"pipeline":FakePipe()})())

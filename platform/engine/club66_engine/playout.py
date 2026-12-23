@@ -1385,7 +1385,8 @@ class Worker:
         if smart_vj:
             from .vj_bridge import Bridge
             self._vj_grids = {}
-            self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid, gl=vj_gl)
+            self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid, gl=vj_gl,
+                             scenes_path=(state_dir / "vj-scenes.json") if state_dir else None)
             self.programme.on_audio_transition = self.vj.reset_audio
             threading.Thread(target=self._load_vj_grids, name="vj-grids", daemon=True).start()
             from .vj_flash import FlashGate
