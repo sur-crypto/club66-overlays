@@ -112,7 +112,7 @@ With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to p
 6. Peaking and detail enhancement. (Closed in pass 18.)
 7. Mask types: slot and delta masks, and a maskless P31 tube for GREEN CRT. (Closed in pass 19.)
 8. Circuit bend inside the composite signal, so BENT TV can break sync and burst. (Closed in pass 20.)
-9. An interfering carrier.
+9. An interfering carrier. (Closed in pass 21.)
 10. A tube camera with lag.
 11. A camera auto-iris.
 12. A 480i set.
@@ -381,3 +381,31 @@ This closes gap 8.
 **Still short:**
 - The stage is one block in the video amplifier. A real bent set can be bridged at the sync separator, the burst gate or the chroma's oscillator on their own, which this cannot do.
 - Its resonator is in samples at 4fsc, so FREQ is a frequency in the signal (1 to 6 MHz), not the same spatial frequency as BENT TV's circuit at 512 samples a row.
+
+## Pass 21: an interfering carrier (RF BEAT)
+
+This closes gap 9.
+- **RF BEAT** puts a second carrier in the channel, as a transmitter's harmonic or a neighbour's local oscillator does: 1.25 MHz above the vision carrier, the offset drifting 40 kHz either way with a period of about 20 s of the effect's clock (so SPEED changes it). It is learnable as a MIDI CC and kept in banks (version 20; older banks load it at 0).
+- **Where.** It is added in link(), to the carrier as a phasor before the envelope detector, with the snow. The detector takes the envelope of the two together, so the picture carries their beat; the receiver then does what it does with that. It acts on every look whose chain runs (on the tape looks it is the link from the deck to the set), and before BENT SIGNAL. Between stations (the gap CH + leaves) the tuner is off the channel and the interferer goes with it; through SIGNAL LOSS it stays, as another transmitter's carrier would, and the AGC's normalisation turns up for it, so the screen goes dark with the beat rather than grey with snow (a steady carrier quiets the noise).
+- **The bars.** At 1.25 MHz there are about 79 cycles a line, so about 65 across the picture. The beat's phase runs on from sample to sample and field to field, so the bars slide; the fraction of a cycle each line adds moves with the drift, so they lean one way and then the other (measured: from 5 pixels a row one way to 3 the other over the 20 s). While the interferer is the weaker, the envelope swings by its amplitude whatever the picture, so the bars are as strong in the darks as in the whites; they show in the greys and darks, and whites driven past peak white clip them away (judged by eye on CRT at 70). Where the interferer is the stronger, it takes over: first in the whites, where the vision carrier is weakest (an eighth of its peak in negative modulation), which go grey.
+- **Curve.** The second carrier is 8% of the vision carrier's peak at 70, rising as the control does. Past 70 it rises to 32% at 85 and 114% by 100. Between 79.4 and 79.6 (on grey and on colour bars, at every point of the drift, up or down) every line loses sync at once and the colour is killed: the beat repeats every 11.45 samples, the separator needs a run of 12 below its slice, and its low-pass barely touches 1.25 MHz, so once the beat's peaks lift the tips past the slice no pulse is long enough. By 100 the interferer is stronger than the station: the detector follows it, and the picture is dark and lost in the beat.
+
+**Measured** (a flat grey field; fields 20 to 40 of a fresh chain; the bars' contrast as the standard deviation of the green channel):
+
+| RF BEAT | bars' contrast (sd, of 255) | mean level | lines locked | lines with sync | colour |
+|---|---|---|---|---|---|
+| 0 | 1.4 | 129.6 | 262 | 262 | on |
+| 10 | 3.1 | 129.6 | 262 | 262 | on |
+| 30 | 7.4 | 129.5 | 262 | 262 | on |
+| 50 | 12.0 | 129.4 | 262 | 262 | on |
+| 70 | 16.7 | 129.2 | 261 | 262 | on |
+| 85 | 64.3 | 95.0 | 0 | 0 | killed |
+| 100 | 28.9 | 20.8 | 0 | 0 | killed |
+
+- At 0, and with the key absent, the chain is byte-identical to pass 20's over 40 random fault sets at 70 and at 100 (BENT SIGNAL among them). In the browser, paused frames at 0 are pixel-identical to pass 20 on VHS, BENT TV, TAPE, FOLD, GREEN CRT, MONITOR with TIMEBASE and SNOW, BENT TV filmed, and ACID (WebKit and Chrome).
+- Cost, the chain's time a field in each browser's JS engine (median of 45 fields, third warmed run): WebKit 10 ms plain, 11 at RF BEAT 50, 10 at 100; a heavy fault set (TIMEBASE 60, SNOW 40, GHOST 50, TAPE NOISE 50, DEVIATION 60, SHARPNESS 60) 18, and 18 with RF BEAT 70. Chrome 9.1, 10.8, 11.1; 23.8 and 24.0. RF BEAT costs what moving to the full detector costs (as SNOW does), about 1 to 2 ms, and nothing once SNOW is up. Fields delivered a second at 432p, 2x (VHS): 27 to 30 in WebKit and 29.5 to 29.8 in Chrome with it off, at 50 and at 100; the heavy set gave 17 to 28 in WebKit with or without it, run to run.
+- Node: the pass-21 test (identity at 0, with and without SNOW; the beat growing to 70 with sync and colour held; sync and colour lost by 100; the drift; gone between stations; the chain run on any look; MIDI; banks).
+
+**Review:** a peer review found no bugs in the code (the envelope, the phasor's renormalisation, the phase across fields, gaps, compaction and resets; identity at 0, undefined or absent over 8 fault sets; nothing infinite at 100 or 150 with SNOW 100 and no carrier). It found: the sync cliff above, at 79.5 where the docs said 85 (the docs now say what happens); the interferer staying between stations (it now goes with the channel) and through SIGNAL LOSS (kept, and documented); that WEAK SYNC 50 and RF BEAT 20 from a fresh start lock the AGC out (the trap SNOW 30 and WEAK SYNC 50 already springs; documented); that any RF BEAT, like SNOW 1, runs the full detector, where over-modulated colour folds (documented); and that the bars' motion is the drift sampled at the frame rate, gliding near the drift's middle and jumping near its extremes, so "crawl" was the wrong word.
+
+**Still short:** the separator slices; it does not integrate over the pulse. A real separator would show the beat as jitter and tearing before it lost sync, where this one loses every line at once at about 80. Changing the separator would change every look's picture, so it stays as it is.

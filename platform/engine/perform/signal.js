@@ -75,6 +75,8 @@ function signalChain(){
   const wrap=a=>a-2*PI*round(a/(2*PI));
   // Receiver state. `phase` is the subcarrier phase of buf[0], so the carrier stays continuous when the buffer moves.
   let len=0,phase=0,hPos=0,freq=0,vCount=0,vI=0,gain=1,psi=0,burstAmp=.2,killer=80,colour=true,hum=0,fresh=true,bent=0;
+  // RF BEAT: the second carrier's phase against the vision carrier's (as a unit phasor).
+  let beatC=1,beatS=0;
   // Past 70 the frame synchroniser and the tracking band run faster: the extra is added up field by field, so turning
   // the knob changes how fast they go from now on, not where they are (t only ever grows).
   let lastT=null,fsAhead=0,trackAhead=0;
@@ -454,7 +456,7 @@ function signalChain(){
   // Past 70: the overdriven amplifier clips the whites too (down to 40% by 100); the reflection comes from further
   // off (up to 15 us late) and nearly as strong as the signal; the carrier sinks into the receiver's noise; the hum
   // grows to four times, deep enough to take sync out at its troughs.
-  function link(s0,end,p,rf,t){
+  function link(s0,end,p,rf,t,between){
     const crush=p.weakSync/100,ghost=p.ghost/100,snow=p.snow/100,humAmp=.2*deep(p.hum/100,3);
     if(crush>0){
       // Past 70 the overdriven amplifier clips the whites too: from above the highest the signal reaches (saturated
@@ -472,9 +474,27 @@ function signalChain(){
     // its own noise envelope, which reads as bright snow, and the odd noise peak looks like sync.
     const sigma=.008+.24*snow+.5*over(snow);
     let n=floor(rand()*65536);
-    if(rf<1||snow>0){
-      const g=1/Math.sqrt(rf*rf+7.3*sigma*sigma);   // with no carrier: noise envelope about 0.37 of full scale
-      for(let i=s0;i<end;i++){
+    // RF BEAT: a second carrier in the channel (a transmitter's harmonic, a neighbour's oscillator), 1.25 MHz above
+    // the vision carrier and drifting 40 kHz either way over about 20 s of the effect's clock. The detector takes the
+    // envelope of the two together, so the picture carries their beat: fine bars that lean and slide as it drifts.
+    // At 70 the second carrier is 8% of the vision carrier's peak. Past 70 it rises to a third at 85 and more than the
+    // vision carrier by 100. At about 80 its swing lifts the sync tips past the separator's slice more often than the
+    // run it needs, and every line loses sync at once; by 100 the detector follows the interferer.
+    // Between stations (a gap) the tuner is off the channel, and the second carrier with it; when the station fades
+    // or drops (SIGNAL LOSS) it stays, and the AGC turns up for it: it comes up through the fade and quiets the snow.
+    const beat=p.rfBeat>0&&!between?.08/.7*deep(p.rfBeat/100,9):0;
+    if(rf<1||snow>0||beat>0){
+      const g=1/Math.sqrt(rf*rf+7.3*sigma*sigma+beat*beat);   // with no carrier: noise envelope about 0.37 of full scale
+      if(beat>0){
+        const w=2*PI*(1.25e6+4e4*sin(2*PI*t/19.7))/(4*3.579545e6),cw=cos(w),sw=sin(w),r=beat*g;   // drifting with time
+        let c=beatC,s=beatS;
+        for(let i=s0;i<end;i++){
+          const a=rf*(1-.625*(buf[i]-TIP))*g+sigma*g*gauss[(n+=13)&65535]+r*c,q=sigma*g*gauss[(n+=13)&65535]+r*s;
+          buf[i]=(1-Math.sqrt(a*a+q*q))/.625+TIP;
+          const c2=c*cw-s*sw;s=s*cw+c*sw;c=c2;
+        }
+        const m=1/Math.sqrt(c*c+s*s);beatC=c*m;beatS=s*m;
+      }else for(let i=s0;i<end;i++){
         const a=rf*(1-.625*(buf[i]-TIP))*g+sigma*g*gauss[(n+=13)&65535],q=sigma*g*gauss[(n+=13)&65535];
         buf[i]=(1-Math.sqrt(a*a+q*q))/.625+TIP;
       }
@@ -521,7 +541,7 @@ function signalChain(){
   function append(p,t,g){
     const s0=len;
     if(g.gap>0){                                             // a tuner between stations: no signal at all
-      const n=min(floor(g.gap),FIELD);buf.fill(0,len,len+n);link(len,len+n,p,0,t);len+=n;
+      const n=min(floor(g.gap),FIELD);buf.fill(0,len,len+n);link(len,len+n,p,0,t,true);len+=n;
     }
     const f0=len;
     encode(f0,g.roll,g.tear);
@@ -772,7 +792,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','sharpness','bentSignal','drive','freq','resonance','clipLevel','loopGain','loopDelay','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
+  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','sharpness','bentSignal','rfBeat','drive','freq','resonance','clipLevel','loopGain','loopDelay','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
   let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};
