@@ -994,3 +994,15 @@ VJ green room, 23 Dec: "From your VJ software into OBS".
 - Then a browser source for Hydra, matching sizes, and NDI as optional.
 - Shown to VJs only (tested). Spot audit of both green rooms: axe 0, targets 0.
 
+Music monitor, later on 23 Dec (0e08a6f): the listening right is explicit, per VJ (§06).
+- `db/029_vj_monitor_right.sql`, one migration with its rollback, to run with the deployment. No right recorded means
+  no music.
+- Staff allow it, and Stop ends it within seconds (§03), from the VJ's Live tab or Show night.
+- Staff and Master Control see who is listening (VJA-07).
+- The green room says why the sound stopped and reconnects a bounded number of times.
+
+Evidence: portal tests 169, engine tests 250, `vj_monitor_check.py` ALL PASS. Full audit: axe 0, targets 0, browser
+checks 48 of 48 and 3 of 3.
+
+Decision for the Director: allow each VJ by hand (built) or automatically on confirmation.
+

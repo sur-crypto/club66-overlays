@@ -295,3 +295,14 @@ MediaMTX (`AUDIT_MEDIAMTX`). The portal, MediaMTX and the engine run together:
 
 Results: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
 shift 0.010 (Master Control's phone view 0.097, as before); phone LCP median 852 ms; browser checks 47 of 47 and 3 of 3.
+
+After the music monitor's explicit right and staff Stop (0e08a6f): one full run, published whole.
+- Lumen is allowed for the run and restored after.
+- She joins, leaves, and joins again; then staff press **Stop their music** on her Live tab.
+- Her green room said "Stopped by the producer." 6.7 s later, through the engine closing her session and the page
+  asking why.
+- The run before it caught a fault in the check itself (the Live tab not opened) that crashed the whole interaction
+  run. The section now records a failure instead of crashing.
+
+Results: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
+shift 0.010; phone LCP median 846 ms; browser checks 48 of 48 and 3 of 3.
