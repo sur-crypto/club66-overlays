@@ -332,6 +332,12 @@ def days_between(a: datetime, b: datetime) -> int:
     return (b.astimezone(PT).date() - a.astimezone(PT).date()).days
 
 
+def _say_start(dt: datetime, tz: str | None) -> str:
+    """A show's start for an artist's email: their own time first, then Pacific (the same words as the other emails)."""
+    from .programme import say_times
+    return say_times(dt, None, tz)
+
+
 def fmt_day_pt(dt: datetime) -> str:
     return dt.astimezone(PT).strftime("%A %-d %B")
 
@@ -860,7 +866,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             tok = new_token(c, "verify", form["email"], reg_id)
             notify(c, f"verify:{reg_id}:{tok[:16]}", "verify", form["email"], f"Confirm your {ev['title']} signup",
                    "Confirm your email",
-                   [f"Thanks for signing up for {ev['title']}, {fmt_pt(ev['starts_at'])}.",
+                   [f"Thanks for signing up for {ev['title']}, {_say_start(ev['starts_at'], tzname)}.",   # own time first (round 22)
                     "Confirm this is your email to complete your signup. The link works once and expires in 48 hours.",
                     "Signing up is not a booking yet: we'll confirm your slot by email."],
                    ("Confirm my email", f"{base_url}/verify/{tok}"), reg_id)
@@ -881,7 +887,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                   "WHERE id = %s", (artist["id"], reg["id"]))
         notify(c, f"receipt:{reg['id']}", "receipt", reg["email"], f"You're signed up for {reg['title']}",
                f"You're signed up for {reg['title']}",
-               [f"{reg['title']}: {fmt_pt(reg['starts_at'])}.",
+               [f"{reg['title']}: {_say_start(reg['starts_at'], reg.get('timezone'))}.",
                 f"We have you down as {reg['stage_name']}, {FORMATS[reg['format']].lower()}, about {reg['requested_minutes']} minutes.",
                 ("Your slot is already coordinated by CLUB66 staff." if reg["status"] == "confirmed" else
                  "This is not a booking yet. We'll email you when your slot is confirmed, with the time and what to prepare."),
