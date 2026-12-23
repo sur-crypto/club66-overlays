@@ -106,6 +106,13 @@ class GCSStorage:
                                      headers={"Authorization": "Bearer " + self._auth()})
         return urllib.request.urlopen(req, timeout=60)
 
+    def open_range(self, name: str, start: int, end: int):
+        """Bytes start..end (inclusive) of an object, as a stream: for listening with seeking, without a copy."""
+        bucket, obj = self._bucket_object(name)
+        req = urllib.request.Request(f"{self.API}/storage/v1/b/{bucket}/o/{urllib.parse.quote(obj, safe='')}?alt=media",
+                                     headers={"Authorization": "Bearer " + self._auth(), "Range": f"bytes={start}-{end}"})
+        return urllib.request.urlopen(req, timeout=60)
+
     def size_of(self, name: str) -> int:
         bucket, obj = self._bucket_object(name)
         req = urllib.request.Request(f"{self.API}/storage/v1/b/{bucket}/o/{urllib.parse.quote(obj, safe='')}",
@@ -130,6 +137,22 @@ class GCSStorage:
     def staff_url(self, name: str) -> str:
         # Opens with the staff member's own Google sign-in (project owners/viewers); never public.
         return f"https://storage.cloud.google.com/{self.bucket}/{urllib.parse.quote(name)}"
+
+
+class _Limited:
+    """A file read up to n bytes (LocalStorage.open_range), closed with the stream."""
+    def __init__(self, f, n: int):
+        self.f, self.left = f, n
+    def read(self, size: int = -1) -> bytes:
+        if self.left <= 0:
+            return b""
+        b = self.f.read(self.left if size < 0 else min(size, self.left)); self.left -= len(b); return b
+    def close(self):
+        self.f.close()
+    def __enter__(self):
+        return self
+    def __exit__(self, *a):
+        self.close()
 
 
 class LocalStorage:
@@ -191,6 +214,10 @@ class LocalStorage:
 
     def open_stream(self, name: str):
         return self.path(name).open("rb")
+
+    def open_range(self, name: str, start: int, end: int):
+        f = self.path(name).open("rb"); f.seek(start)
+        return _Limited(f, end - start + 1)
 
     def size_of(self, name: str) -> int:
         return self.path(name).stat().st_size

@@ -1169,12 +1169,21 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             if not reg:
                 return RedirectResponse("/login", status_code=303)
             subs = latest_submissions(c, rid)
-        return render(request, "submit.html", reg=reg, subs=subs, formats=FORMATS, saved=saved,
+            from .reference import MUSIC_RECORDED, VJ_PREP, clock, made_for_view, pairs_for_musician, reference_view
+            collab_ctx = {"ref": reference_view(c, reg) if reg["format"] in VJ_PREP and not assisted else [],
+                          "share_vjs": pairs_for_musician(c, reg["id"]) if reg["format"] in MUSIC_RECORDED else [],
+                          "made_for": made_for_view(c, subs.get("recording")) if reg["format"] == "vj_recorded" else None,
+                          "clock": clock, "music_recorded": MUSIC_RECORDED}
+        return render(request, "submit.html", reg=reg, subs=subs, formats=FORMATS, saved=saved, **collab_ctx,
                       storage_ready=storage is not None, chunk=CHUNK,
                       types={k: sorted(allowed_types(k, reg["format"])) for k in ("recording", "artwork")},
                       max_bytes=MAX_BYTES, open_for_files=reg["status"] in SUBMIT_STATUSES,
                       assisted=assisted, upload_prefix="/staff" if assisted else "/me",
                       upload_session_scope=_hash(staff_file_viewer(request)["email"]).hex()[:16] if assisted else "artist")
+
+    from .reference import add_reference_routes
+    add_reference_routes(app, SimpleNamespace(db=db, csrf_ok=csrf_ok, own_registration=own_registration, storage=storage,
+                                              latest_submissions=latest_submissions))
 
     @app.post("/staff/registrations/{rid}/uploads")
     @app.post("/me/registrations/{rid}/uploads")
@@ -1633,7 +1642,14 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             names = {r["email"]: r["name"] for r in c.execute("SELECT email, name FROM staff_member").fetchall()}
             people = [{"email": e, "name": names.get(e) or e.split("@")[0]} for e in sorted(staff)]
             suggest = None
+            collab = None                   # Mode C on the Files tab: what a VJ's video was made for; who a mix is shared with
             if detail:
+                from .reference import MUSIC_RECORDED, made_for_view, pairs_for_musician
+                if detail["format"] == "vj_recorded":
+                    up = latest_submissions(c, detail["id"]).get("recording")
+                    collab = {"made_for": made_for_view(c, up)} if up else None
+                elif detail["format"] in MUSIC_RECORDED:
+                    collab = {"shared_at": detail.get("reference_ok_at"), "vjs": [p["stage_name"] for p in pairs_for_musician(c, detail["id"])]}
                 from .programme import confirmation_view, first_free
                 placement = confirmation_view(c, detail)
                 if detail["status"] in ("registered", "waitlist") and ev:
@@ -1645,7 +1661,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return render(request, "staff.html", ev=ev, evs=evs, regs=shown, formats=FORMATS, counts=counts, subs=subs, live=live,
                       cue_order=CUE_ORDER,
                       queues=QUEUES, qcount=qcount, view=view, q=q.strip(), kind=kind, owner=owner, keep=keep,
-                      detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me,
+                      detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me, collab=collab,
                       filtered=len(filtered) != len(regs), matched=len(filtered),
                       done=(request.query_params.get("done") or "") + (" · This queue is clear." if after and not detail else "") or None,
                       error=request.query_params.get("error"), ro=ro, placement=placement, durations=DURATIONS,

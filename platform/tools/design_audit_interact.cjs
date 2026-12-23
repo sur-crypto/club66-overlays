@@ -11,6 +11,8 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const [P, staff, out, mode, artist, regId, bigFile] = process.argv.slice(2);
+// "before" passes Lumen's session as the sixth argument and "mtx" as the seventh when MediaMTX runs (the monitor).
+const vjSession = mode === 'before' ? regId : null, withMtx = mode === 'before' && bigFile === 'mtx';
 
 async function afterCaptures() {
   const browser = await chromium.launch();
@@ -429,8 +431,39 @@ async function afterCaptures() {
   // The VJ's music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1, VJA-01/07): in Lumen's green room, with her connection test
   // window open, Join audio gets a grant from the portal, MediaMTX asks the portal, the browser receives the programme
   // music over WebRTC and the page says it is listening; Leave stops it. Run when the audit has MediaMTX (AUDIT_MEDIAMTX).
-  const vjS = regId;
-  if (mode === 'before' && vjS && vjS !== '-') try {
+  // Mode C (recorded collaboration): Lumen plays the mix Nocturne shared with her, in her green room, and seeks in
+  // it; the portal answers with private, uncached partial responses (206) and the browser keeps playing.
+  if (vjSession) try {
+    const rk = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    await rk.addCookies([{ name: 'c66_s', value: vjSession, url: P }]);
+    const rp = await rk.newPage();
+    const got = [];
+    rp.on('response', (r) => { if (r.url().includes('/reference/')) got.push({ s: r.status(), cr: r.headers()['content-range'] || '', cc: r.headers()['cache-control'] || '' }); });
+    await rp.goto(P + '/me', { waitUntil: 'load' });
+    await rp.goto(P + await rp.getAttribute('a[href$="/live"]', 'href'), { waitUntil: 'load' });
+    const has = await rp.locator('#prepare audio').count();
+    let res = { has };
+    if (has) {
+      res = await rp.evaluate(async () => {
+        const a = document.querySelector('#prepare audio'); a.muted = true;
+        const wait = (f, ms) => new Promise((ok) => { const t0 = Date.now(); const i = setInterval(() => { if (f() || Date.now() - t0 > ms) { clearInterval(i); ok(f()); } }, 100); });
+        await a.play().catch(() => {});
+        const played = await wait(() => a.currentTime > 1, 8000);
+        a.currentTime = 15;
+        const sought = await wait(() => a.currentTime >= 15.5 && !a.paused, 8000);
+        return { has: 1, played, sought, t: Math.round(a.currentTime * 10) / 10, dur: Math.round(a.duration), error: a.error && a.error.code };
+      });
+    }
+    const partial = got.length && got.every((g) => g.s === 206 && /^bytes \d+-\d+\/\d+$/.test(g.cr) && g.cc === 'private, no-store');
+    check('Green room (VJ): the mix shared with her plays, and seeking works (Mode C)', res.has && res.played && res.sought && partial,
+          JSON.stringify({ ...res, responses: got.length, partial: !!partial }));
+    await rp.locator('#prepare').scrollIntoViewIfNeeded();
+    await rp.screenshot({ path: path.join(out, 'shots', 'green-room-vj-prepare-390.jpg'), type: 'jpeg', quality: 80, fullPage: false });
+    await rk.close();
+  } catch (e) { check('Green room (VJ): the Mode C listening check ran to the end', false, String(e).slice(0, 200)); }
+
+  const vjS = vjSession;
+  if (withMtx && vjS) try {
     const vk = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
     await vk.addCookies([{ name: 'c66_s', value: vjS, url: P }]);
     const vp = await vk.newPage();

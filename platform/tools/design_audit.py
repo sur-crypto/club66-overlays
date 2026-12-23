@@ -288,16 +288,33 @@ paths:
             c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, actual_start, actual_end, source, title, updated_by) VALUES "
                       "(%s,'music',now() - interval '90 minutes',now() - interval '30 minutes',now() - interval '90 minutes',now() - interval '30 minutes',"
                       "'file:warmup','Warm-up mix','audit-interact')", (ev,))   # seen on air by the engine: it folds
+        # Mode C (recorded collaboration): Nocturne shares a short real mix with Lumen, linked to her slot, so the
+        # browser can play it in her green room and seek in it. All of it is taken out again before the captures.
+        ref = WORK / "store" / "audit-ref" / "mix.wav"
+        ref.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=20",
+                        "-c:a", "pcm_s16le", str(ref)], check=True, timeout=30)
+        with psycopg.connect(DSN, autocommit=True) as c:
+            ref_id = c.execute("INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, "
+                               "technical_status, rights_status, rights_live, rights_declared_at, completed_at, check_status, check_facts) "
+                               "VALUES (%s,'recording',99,'audit-ref/mix.wav','nocturne-reference.wav','audio/wav',%s,'received','approved',"
+                               "'approved',true,now(),now(),'ok','{\"duration_s\": 20}') RETURNING id", (ids[nocturne], ref.stat().st_size)).fetchone()[0]
+            c.execute("UPDATE event_registration SET reference_ok_at = now() WHERE id = %s", (ids[nocturne],))
+            c.execute("INSERT INTO slot_link (music_slot, visual_slot) SELECT m.id, v.id FROM programme_slot m, programme_slot v "
+                      "WHERE m.registration_id = %s AND v.registration_id = %s", (ids[nocturne], ids["Lumen"]))
         try:
             if MTX:                                   # Lumen's connection test window, for the monitor check only
                 with psycopg.connect(DSN, autocommit=True) as c:
                     c.execute("UPDATE event_registration SET test_until = now() + interval '20 minutes', monitor_right = 'allowed', "
                               "monitor_right_by = 'producer@example.com', monitor_right_at = now() WHERE id = %s", (ids["Lumen"],))
             ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT), "before", S["artist"],
-                                 S["vj"] if MTX else "-"]).returncode == 0
+                                 S["vj"], "mtx" if MTX else "-"]).returncode == 0
         finally:
             with psycopg.connect(DSN, autocommit=True) as c:
                 c.execute("DELETE FROM programme_slot WHERE updated_by = 'audit-interact'")
+                c.execute("DELETE FROM slot_link WHERE music_slot IN (SELECT id FROM programme_slot WHERE registration_id = %s)", (ids[nocturne],))
+                c.execute("UPDATE event_registration SET reference_ok_at = NULL WHERE id = %s", (ids[nocturne],))
+                c.execute("DELETE FROM upload WHERE id = %s", (ref_id,))
                 c.execute("UPDATE event_registration SET test_until = NULL, monitor_right = NULL, monitor_right_by = NULL, "
                           "monitor_right_at = NULL WHERE id = %s", (ids["Lumen"],))   # as the fixture was
         print("interaction checks:", "all passed" if ok else "FAILED (see interact.json)")

@@ -52,7 +52,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql", "028_soundcheck_by.sql", "029_vj_monitor_right.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql", "028_soundcheck_by.sql", "029_vj_monitor_right.sql", "030_vj_reference.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -4261,3 +4261,95 @@ def test_vj_music_monitor_grant_and_mediamtx_check(env):
     assert any(r_["what"] == "music monitor joined" for r_ in rows(pg, "SELECT what FROM staff_activity"))
     plain = TestClient(create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF], secure_cookies=False))
     assert plain.post("/internal/vjmon/auth", json={"path": "vjmon/live", "action": "publish", "user": "engine", "password": secret}).status_code == 401
+
+
+def test_mode_c_recorded_collaboration_private_listening_and_made_for(env, tmp_path):
+    """CLUB66-ADD-VJ-AUDIO-2026-V1 §04 Mode C, §06, VJA-06: only with the musician's permission, only the approved
+    revision that would air, only to the VJ paired with their set, until the show ends, with seeking, logged, never a
+    download; the VJ's video names the mix revision and start it was made for, and a new mix asks for a timing check."""
+    from club66_sync.storage import LocalStorage
+    _, outbox, pg = env
+    store = LocalStorage(tmp_path / "store", "https://sync.test")
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, signup_limit=(50, 3600), link_token=LINK, storage=store)
+    client = TestClient(app); client.app.state.pg = pg
+
+    def person(email, name, fmt):
+        r = vj_signup(client, email=email, name=name, fmt=fmt) if fmt.startswith("vj_") else signup(client, email=email, name=name, fmt=fmt)
+        assert mails(outbox, email), (r.status_code, re.findall(r'<li[^>]*>([^<]{3,120})</li>|class="err"[^>]*>([^<]+)<', r.text)[:6])
+        client.get(link(mails(outbox, email)[0], "verify"))
+        rid = str(rows(pg, "SELECT id FROM event_registration WHERE email = %s", email)[0]["id"])
+        rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=(SELECT starts_at FROM event WHERE slug='2026-12-18') "
+                 "WHERE id=%s RETURNING 1", rid)
+        me = TestClient(app)
+        me.post("/login", data={"csrf": csrf(me, "/login"), "email": email})
+        follow_signin(me, link(mails(outbox, email, "sign-in link")[-1], "session"))
+        return rid, me
+    mid, musician = person("mix@example.com", "Mix Artist", "prerecorded_mix")
+    vid, vj = person("lumen@example.com", "Lumen", "vj_recorded")
+    oid, other = person("other@example.com", "Other VJ", "vj_recorded")       # a VJ on another slot
+    ev = rows(pg, "SELECT id, starts_at FROM event WHERE slug = '2026-12-18'")[0]
+    slot = ("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) "
+            "VALUES (%s, %s, %s + %s * interval '1 minute', %s + %s * interval '1 minute', %s, %s, 'test') RETURNING id")
+    rows(pg, slot, ev["id"], "music", ev["starts_at"], 0, ev["starts_at"], 60, "file:set1", mid)
+    rows(pg, slot, ev["id"], "visual", ev["starts_at"], 0, ev["starts_at"], 60, "visual:auto", vid)
+    rows(pg, slot, ev["id"], "visual", ev["starts_at"], 120, ev["starts_at"], 180, "visual:auto", oid)
+    up = ("INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+          "rights_status, rights_live, rights_declared_at, completed_at, check_status, check_facts) VALUES "
+          "(%s,'recording',%s,%s,%s,%s,%s,'received',%s,%s,true,now(),now(),'ok',%s::jsonb) RETURNING id")
+    audio = b"RIFF" + bytes(range(256)) * 400
+    store.path("mix/1.wav").parent.mkdir(parents=True, exist_ok=True); store.path("mix/1.wav").write_bytes(audio)
+    store.path("mix/2.wav").write_bytes(audio[::-1])
+    m1 = str(rows(pg, up, mid, 1, "mix/1.wav", "mix-v1.wav", "audio/wav", len(audio), "approved", "approved", '{"duration_s": 600}')[0]["id"])
+
+    page = lambda c, rid: c.get(f"/me/registrations/{rid}/submit").text
+    get = lambda c, rid, uid, **h: c.get(f"/me/registrations/{rid}/reference/{uid}", headers=h)
+    # Not shared: the VJ is told, with the alternative; the file is refused.
+    assert "hasn't shared their mix" in page(vj, vid) and "Mix Artist" in page(vj, vid)
+    assert get(vj, vid, m1).status_code == 403
+    # The musician shares it, on their files page; who is paired is named; it's off until then.
+    mp = page(musician, mid)
+    assert "Share with the VJ on your set" in mp and "Paired with your set: Lumen" in mp and 'name="share" value="on" checked' not in mp
+    musician.post(f"/me/registrations/{mid}/reference", data={"csrf": csrf(musician, f"/me/registrations/{mid}/submit"), "share": "on"})
+    assert rows(pg, "SELECT reference_ok_at IS NOT NULL AS on FROM event_registration WHERE id=%s", mid)[0]["on"]
+    # The paired VJ listens, with seeking; private, not cached, logged once an hour.
+    assert f'/me/registrations/{vid}/reference/{m1}' in page(vj, vid) and 'controlslist="nodownload"' in page(vj, vid)
+    r = get(vj, vid, m1, range="bytes=4-103")
+    assert r.status_code == 206 and r.content == audio[4:104] and r.headers["content-range"] == f"bytes 4-103/{len(audio)}"
+    assert r.headers["cache-control"] == "private, no-store" and r.headers["content-disposition"] == "inline"
+    full = get(vj, vid, m1)
+    assert full.status_code == 206 and full.content == audio
+    assert get(vj, vid, m1, range=f"bytes={len(audio) + 5}-").status_code == 416
+    logged = rows(pg, "SELECT what FROM staff_activity WHERE subject = %s AND what LIKE 'listened%%'", f"registration:{vid}")
+    assert [l["what"] for l in logged] == ["listened to Mix Artist's mix (revision 1) to prepare"]
+    # Nobody else: not the VJ on another slot, not the musician through the VJ's address, not signed out.
+    assert get(other, oid, m1).status_code == 403 and get(musician, vid, m1).status_code == 403
+    assert TestClient(app).get(f"/me/registrations/{vid}/reference/{m1}").status_code == 403
+    # The VJ's video names the revision and start; the lengths are checked (590 s from 0:10 of a 600 s mix: matches).
+    rows(pg, up, vid, 1, "vj/1.mp4", "visuals.mp4", "video/mp4", 1000, "pending", "pending", '{"duration_s": 590}')
+    vjtok = csrf(vj, f"/me/registrations/{vid}/submit")
+    bad = vj.post(f"/me/registrations/{vid}/made-for", data={"csrf": vjtok, "mix": m1, "start": "ten"}, follow_redirects=False)
+    assert "minutes:seconds" in urllib.parse.unquote_plus(bad.headers["location"])
+    vj.post(f"/me/registrations/{vid}/made-for", data={"csrf": vjtok, "mix": m1, "start": "0:10"})
+    vp = page(vj, vid)
+    assert "Made for <b>Mix Artist</b>'s mix, revision 1, starting at 0:10" in vp and "Length matches the mix" in vp
+    s = staff_of(client, outbox)
+    assert "Made for Mix Artist's mix, revision 1, from 0:10 · length matches" in s.get(f"/staff?event=2026-12-18&sel={vid}").text
+    assert "Mix shared with the VJ on their set: yes" in s.get(f"/staff?event=2026-12-18&sel={mid}").text
+    # A new mix in review: the approved one still plays, and the VJ is told a new one is coming.
+    m2 = str(rows(pg, up, mid, 2, "mix/2.wav", "mix-v2.wav", "audio/wav", len(audio), "approved", "pending", '{"duration_s": 605}')[0]["id"])
+    assert "a new version is being reviewed" in page(vj, vid) and get(vj, vid, m2).status_code == 403
+    # Approved: the new revision replaces it at once; the old one is refused; the video asks for a timing check.
+    rows(pg, "UPDATE upload SET rights_status = 'approved' WHERE id = %s RETURNING 1", m2)
+    assert get(vj, vid, m1).status_code == 403 and get(vj, vid, m2, range="bytes=0-9").content == audio[::-1][:10]
+    vp = page(vj, vid)
+    assert "Their mix is now revision 2" in vp and "It fits revision 2: save" in vp
+    assert "their mix is now revision 2: timing not checked against it" in s.get(f"/staff?event=2026-12-18&sel={vid}").text
+    # The musician withdraws: refused at once.
+    musician.post(f"/me/registrations/{mid}/reference", data={"csrf": csrf(musician, f"/me/registrations/{mid}/submit")})
+    assert get(vj, vid, m2).status_code == 403 and "hasn't shared their mix" in page(vj, vid)
+    # Shared again, but the show is over: refused.
+    musician.post(f"/me/registrations/{mid}/reference", data={"csrf": csrf(musician, f"/me/registrations/{mid}/submit"), "share": "on"})
+    assert get(vj, vid, m2).status_code == 206
+    rows(pg, "UPDATE event SET ends_at = now() - interval '1 minute', starts_at = now() - interval '2 hours' WHERE id = %s RETURNING 1", ev["id"])
+    assert get(vj, vid, m2).status_code == 403

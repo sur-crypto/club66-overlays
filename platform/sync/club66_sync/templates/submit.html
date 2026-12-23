@@ -107,6 +107,48 @@
 </div>
 {% endfor %}
 
+{% if reg.format == 'vj_recorded' and subs.get('recording') and not assisted %}
+{# The video master names the mix revision it was made for and where in the mix it starts (Mode C, §04): its length
+   is checked against the mix, and a new approved mix asks for a timing check. #}
+{% set ready = ref | selectattr('state', 'equalto', 'ready') | list %}
+<h2 id="made-for">Made for</h2>
+<form class="card" method="post" action="/me/registrations/{{ reg.id }}/made-for">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if saved and saved.startswith('madefor-error:') %}<p class="small" role="alert" style="color:var(--amber)">Not saved: {{ saved.split(':', 1)[1] }}.</p>{% elif saved == 'madefor' %}<p class="small" role="status">Saved.</p>{% endif %}
+  {% if made_for %}
+    <p>Made for <b>{{ made_for.name }}</b>'s mix, revision {{ made_for.version }}, starting at {{ clock(made_for.offset) }} of the mix.</p>
+    {% if made_for.stale %}<p class="small" style="color:var(--amber)">Their mix is now revision {{ made_for.current_version }}: check your timing against it, then save again here, or upload a new video.</p>
+    {% elif made_for.length and made_for.length.ok %}<p class="small">Length matches the mix (within 2 seconds).</p>
+    {% elif made_for.length %}<p class="small" style="color:var(--amber)">Your video is {{ made_for.length.diff | abs }} s {{ 'longer' if made_for.length.diff > 0 else 'shorter' }} than the mix from {{ clock(made_for.offset) }}: check its end.</p>
+    {% else %}<p class="small">Length not checked yet: it is checked once both files have been through our checks.</p>{% endif %}
+  {% endif %}
+  {% if ready %}
+  <div class="field"><label class="l" for="mf-mix">Mix</label>
+    <select id="mf-mix" name="mix">{% for x in ready %}<option value="{{ x.mix.id }}">{{ x.name }} · revision {{ x.mix.version }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="l" for="mf-start">Your video starts at (minutes:seconds into the mix)</label>
+    <input id="mf-start" name="start" value="{{ clock(made_for.offset) if made_for else '0:00' }}" inputmode="numeric" maxlength="9" autocomplete="off"></div>
+  <button class="btn" type="submit">{{ ('It fits revision ' ~ ready[0].mix.version ~ ': save') if made_for and made_for.stale else 'Save' }}</button>
+  {% else %}
+  <p class="small">When a mix is shared with you (above), say here which one your video was made for and where in it your video starts: we check the lengths match.</p>
+  {% endif %}
+</form>
+{% endif %}
+
+{% if vj and reg.format in ('vj_live', 'vj_recorded') and not assisted %}{% include "_reference.html" %}{% endif %}
+
+{% if reg.format in music_recorded and not assisted %}
+{# The musician's permission for Mode C (§04, §06): off until they give it; they can withdraw it any time. #}
+<h2 id="share">Share with the VJ on your set</h2>
+<form class="card" method="post" action="/me/registrations/{{ reg.id }}/reference">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if saved == 'shared' %}<p class="small" role="status">Saved: the VJ on your set can listen to your approved mix.</p>{% elif saved == 'unshared' %}<p class="small" role="status">Saved: no longer shared.</p>{% endif %}
+  <p class="small">{% if share_vjs %}Paired with your set: {{ share_vjs | map(attribute='stage_name') | join(', ') }}.{% else %}No VJ is paired with your set yet; this applies to whoever is.{% endif %}</p>
+  <label class="choice"><input type="checkbox" name="share" value="on"{{ ' checked' if reg.reference_ok_at }}><span>Let them listen to my approved mix before the show, privately, to prepare their visuals. They hear it on their own CLUB66 page until the show ends; there's no download link. If I upload a new mix, they hear the new one once it's approved.</span></label>
+  <p class="small">This only lets them listen. It's not permission to copy, keep or publish your mix.</p>
+  <button class="btn" type="submit">Save</button>
+</form>
+{% endif %}
+
 {% if not vj %}
 <h2>Tracklist</h2>
 <form method="post" action="{{ upload_prefix }}/registrations/{{ reg.id }}/tracklist" class="card">

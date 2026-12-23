@@ -66,6 +66,38 @@ programme music (after levelling, before the safety delay, muted on Stop)
     bitrate, sessions closed as no longer allowed, and a session-check problem (cleared by itself once MediaMTX
     answers again).
 
+## Mode C: recorded collaboration (§04)
+
+For a recorded mix (prerecorded mix or original productions), and the VJ paired with it, whether live or with a
+recorded video. They are paired when the VJ's visual slot overlaps the mix's music slot, or is linked to it with
+`slot_link`.
+- **The musician's permission,** on their files page: **Share with the VJ on your set**.
+  - Off until given, and it can be withdrawn at any time.
+  - It names who is paired.
+  - It says it is listening only: not copying, keeping or publishing.
+  - Stored in `event_registration.reference_ok_at` (`db/030_vj_reference.sql`); each change is in Activity.
+- **What the VJ hears:**
+  - Only the revision that would air: the newest mix with both staff approvals. A newer file in review doesn't
+    replace it until it passes, and the VJ is told one is coming.
+  - On their own page (files page, and green room for live VJs) until the show ends.
+  - Streamed through the portal with seeking (HTTP 206, at most 8 MB a response), `private, no-store`, inline.
+  - Every listen is logged on the VJ's signup, once an hour per revision.
+  - No public, reusable or download address. Anyone else (another VJ, the musician, someone signed out) is refused.
+- **The video master (recorded VJs),** under **Made for**:
+  - The VJ names the mix revision and where in the mix the video starts.
+  - Its length is checked against the mix from that point, within 2 s.
+  - When a new mix revision is approved, the VJ and staff see "their mix is now revision N: timing not checked
+    against it", until the VJ checks and saves again.
+- **Without permission:** the VJ is told the mix isn't shared. Live VJs are pointed to rehearsing with the monitor;
+  recorded VJs to visuals that don't depend on following the mix exactly (§04).
+- **Evidence:**
+  - a portal test covering permission, pairing, approval, ranges, refusals, logging, revision changes, made-for and
+    the end of the show;
+  - a browser check in the audit: Lumen plays the mix shared with her in her green room and seeks to 0:15, over
+    private 206 responses.
+- **Not done:** a reference timecode inside the video, beyond the start offset. A real download, which the addendum
+  allows when the musician also grants it, is not offered: listening only.
+
 ## Acceptance (VJA-01 to VJA-07): what is shown, what is not
 
 | Test | Status | Evidence |
@@ -81,7 +113,7 @@ programme music (after levelling, before the safety delay, muted on Stop)
 ## Gaps and next actions
 
 1. **Alignment (VJA-03)**, as above. It needs a measured budget and the Director's approval of thresholds before use.
-2. **Mode C**, the advance recorded reference for preparation: not built.
+2. **Mode C:** built 23 Dec, as above. Not done: a timecode inside the video, and downloads.
 3. **Real-VJ tests (VJA-02, VJA-07)**: need a person and both operating systems.
 4. **Decision for the Director:** staff allow each VJ's music monitor by hand (built; §06 says absent or unknown
    blocks). Allowing it automatically when a VJ is confirmed would save a step, but would make the confirmation the

@@ -445,6 +445,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             reg = own_live(c, request, rid)
             slots = c.execute("SELECT lane, starts_at, ends_at FROM programme_slot WHERE registration_id = %s "
                               "AND status = 'planned' ORDER BY starts_at", (rid,)).fetchall() if reg else []
+            from .reference import clock, reference_view
+            ref = reference_view(c, reg) if reg and reg["format"] == "vj_live" else []   # Mode C, to prepare
         if not reg:
             return RedirectResponse("/me", status_code=303)
         code = code_for(reg) if reg["ingest_input"] else None
@@ -458,7 +460,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                         vj=reg["format"] == "vj_live", sound_floor=SOUND_FLOOR_DB, sound_ceil=SOUND_CEIL_DB,
                         input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions",
                         now=datetime.now(timezone.utc), monitor=bool(h.vjmon_url and h.vjmon_secret),
-                        monitor_open=_monitor_window(reg, now_) is not None, monitor_right=reg.get("monitor_right"))
+                        monitor_open=_monitor_window(reg, now_) is not None, monitor_right=reg.get("monitor_right"),
+                        ref=ref, clock=clock)
 
     @app.get("/me/registrations/{rid}/live/status")
     def green_room_status(request: Request, rid: str):

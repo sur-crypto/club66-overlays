@@ -365,6 +365,11 @@
     {% set files = subs.get(r.id, []) %}
     {% if files %}
     <section id="files" data-tab="Files" aria-labelledby="f-h"><h3 id="f-h">Files</h3>
+      {% if collab and collab.made_for %}{% set mf = collab.made_for %}
+      <p class="small">Made for {{ mf.name }}'s mix, revision {{ mf.version }}, from {{ '%d:%02d' | format((mf.offset // 60) | int, (mf.offset % 60) | int) }}{% if mf.stale %} · <b>their mix is now revision {{ mf.current_version }}: timing not checked against it</b>{% elif mf.length %} · length {{ 'matches' if mf.length.ok else (mf.length.diff | abs ~ ' s ' ~ ('longer' if mf.length.diff > 0 else 'shorter')) }}{% endif %}</p>
+      {% elif collab and 'shared_at' in collab %}
+      <p class="small">Mix shared with the VJ on their set: {{ ('yes, since ' ~ (collab.shared_at | day_short)) if collab.shared_at else 'no' }}{% if collab.vjs %} · paired: {{ collab.vjs | join(', ') }}{% endif %}</p>
+      {% endif %}
       {% for f in files %}
       <div class="sub">
         <a class="file" href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }}<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>

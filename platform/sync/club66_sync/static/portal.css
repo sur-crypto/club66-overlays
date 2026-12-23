@@ -375,3 +375,8 @@
   .err::before { content:"\26A0\FE0E  "; }
   [aria-invalid="true"] { border-bottom-color:var(--amber) !important; }
   .field.has-err .choice { border-color:rgba(230,162,60,.5); }
+
+/* Mode C: the paired mix player on a VJ page (reference.py) */
+.ref audio { width: 100%; margin: 8px 0 4px; }
+.ref-item + .ref-item { margin-top: 10px; }
+.ref-who { margin: 0; } .ref-who b { color: var(--ink); font-weight: 500; }

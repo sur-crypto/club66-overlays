@@ -129,6 +129,7 @@
   </details>
 </section>
 {% endif %}
+{% if vj and ref %}{% include "_reference.html" %}{% endif %}
 {% if can_self_test and not server %}
 <section class="test" aria-labelledby="test-h">
   <h2 id="test-h">Connection test</h2>
