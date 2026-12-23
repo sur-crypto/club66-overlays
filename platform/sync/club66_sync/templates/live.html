@@ -2,6 +2,8 @@
 {% block title %}Green room · CLUB66{% endblock %}
 {% block head %}
 <style>
+  .vjmon { margin:0 0 26px; } .vjmon .vjm-acts { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:12px 0 6px; }
+  .vjmon label { display:inline-flex; gap:8px; align-items:center; font-size:14px; min-height:44px; } .vjm-st { font-size:15px; margin:6px 0 10px; }
   .gr .row { display:flex; justify-content:space-between; gap:16px; padding:8px 0; border-bottom:1px solid var(--line); }
   .gr .row:last-child { border-bottom:0; }
   .gr .v { color:var(--ink); text-align:right; }
@@ -101,6 +103,31 @@
     <button class="linkbtn" type="submit">{{ 'Ask again' if reg.test_requested_at else 'Ask us for help' }}</button>
   </form>
 {% endmacro %}
+{# The VJ's private music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1 §03–§04): the set as it plays, before the broadcast delay,
+   over receive-only WebRTC. Nothing plays until Join audio; the volume is this page's only; it never changes the show. #}
+{% if vj and monitor and reg.status == 'confirmed' %}
+<section class="vjmon" aria-labelledby="vjmon-h" data-rid="{{ reg.id }}" data-csrf="{{ csrf }}">
+  <h2 id="vjmon-h">Music monitor</h2>
+  <p class="small">Hear the set as it plays, ahead of the broadcast delay, to perform to it or drive audio-reactive visuals. Headphones recommended. Only you can open it, during your connection test and your slot.</p>
+  <div class="row vjm-acts">
+    <button class="btn" type="button" id="vjm-join"{{ ' disabled' if not monitor_open }}>Join audio</button>
+    <button class="btn ghost" type="button" id="vjm-leave" hidden>Leave</button>
+    <label class="vjm-vol">Volume <input type="range" id="vjm-vol" min="0" max="100" value="80" aria-describedby="vjm-vol-note"></label>
+    <label class="vjm-out" hidden>Output <select id="vjm-out"></select></label>
+  </div>
+  <p class="small" id="vjm-vol-note">The volume is on this page only; it never changes the show.</p>
+  <p class="vjm-st" id="vjm-st" role="status">{{ 'Not joined.' if monitor_open else 'Not open now: it opens with your connection test or your slot.' }}</p>
+  <details class="setup"><summary>Use it in Resolume, TouchDesigner or other software</summary>
+    <ol class="steps">
+      <li><b>Route this page's sound to your software</b> with a virtual audio cable: <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener">BlackHole</a> on a Mac (a Multi-Output Device keeps your headphones too), <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-CABLE</a> on Windows. Set the browser's output to the cable{{ ' (Output, above, where your browser offers it)' }}, or your computer's sound output.</li>
+      <li><b>Resolume Arena or Avenue:</b> Preferences › Audio: choose the cable as the input, then use External audio FFT on the parameters you want to move.</li>
+      <li><b>TouchDesigner:</b> an Audio Device In CHOP on the cable, then Audio Spectrum CHOP (or your own analysis).</li>
+      <li><b>Anything else:</b> choose the cable as the program's audio input.</li>
+      <li>Send your picture as before (OBS, below): any sound you send is dropped, so there's no feedback into the show.</li>
+    </ol>
+  </details>
+</section>
+{% endif %}
 {% if can_self_test and not server %}
 <section class="test" aria-labelledby="test-h">
   <h2 id="test-h">Connection test</h2>
@@ -239,4 +266,61 @@
   setInterval(poll, 1500);
 })();
 </script>
+{% if vj and monitor and reg.status == 'confirmed' %}
+<script>
+(function () {   // the music monitor: receive-only WebRTC (WHEP) with a short-lived grant from the portal
+  var sec = document.querySelector('.vjmon'); if (!sec || !window.RTCPeerConnection) return;
+  var join = document.getElementById('vjm-join'), leave = document.getElementById('vjm-leave'), st = document.getElementById('vjm-st'),
+      vol = document.getElementById('vjm-vol'), out = document.getElementById('vjm-out'), audio = new Audio(), pc = null, timer = null, quiet = 0;
+  audio.autoplay = true;
+  function say(t) { if (st.textContent !== t) st.textContent = t; }
+  function stop(msg) {
+    if (timer) clearInterval(timer); timer = null;
+    if (pc) pc.close(); pc = null; audio.srcObject = null;
+    join.hidden = false; leave.hidden = true; say(msg || 'Not joined.');
+  }
+  vol.addEventListener('input', function () { audio.volume = vol.value / 100; });
+  if (typeof audio.setSinkId === 'function' && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+    out.parentNode.hidden = false;   // where the browser can choose an output (Chrome, Edge); elsewhere the system's sound settings
+    navigator.mediaDevices.enumerateDevices().then(function (ds) {
+      ds.filter(function (d) { return d.kind === 'audiooutput'; }).forEach(function (d, i) {
+        var o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || ('Output ' + (i + 1)); out.appendChild(o); });
+    });
+    out.addEventListener('change', function () { audio.setSinkId(out.value).catch(function () { say('That output could not be chosen here: use your computer\'s sound settings.'); }); });
+  }
+  join.addEventListener('click', async function () {
+    join.disabled = true; say('Connecting…');
+    try {
+      var fd = new FormData(); fd.append('csrf', sec.dataset.csrf);
+      var g = await fetch('/me/registrations/' + sec.dataset.rid + '/live/monitor', { method: 'POST', body: fd });
+      var gj = await g.json(); if (!g.ok) { join.disabled = false; return say(gj.error || 'Not available now.'); }
+      pc = new RTCPeerConnection(); pc.addTransceiver('audio', { direction: 'recvonly' });
+      pc.ontrack = function (e) { audio.srcObject = e.streams[0]; audio.volume = vol.value / 100; audio.play().catch(function () {}); };
+      pc.onconnectionstatechange = function () {
+        if (!pc) return;
+        if (pc.connectionState === 'failed') stop('Connection lost. Join audio again.');
+        else if (pc.connectionState === 'disconnected') say('Connection unsteady: holding on…');
+      };
+      var offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+      var r = await fetch(gj.url, { method: 'POST', headers: { 'Content-Type': 'application/sdp', 'Authorization': 'Bearer ' + gj.token }, body: offer.sdp });
+      if (r.status !== 201) { join.disabled = false; return stop(r.status === 404 ? 'No music is being sent right now.' : 'Not admitted: reload the page and try again.'); }
+      await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() });
+      join.hidden = true; join.disabled = false; leave.hidden = false; say('Connected. Waiting for sound…');
+      // What is heard, said apart from what is broken: silence in the music is not a lost connection (§03).
+      var until = Date.parse(gj.until);
+      timer = setInterval(async function () {
+        if (!pc) return;
+        if (Date.now() > until) return stop('Your window has closed.');
+        var lvl = null; (await pc.getStats()).forEach(function (s) { if (s.type === 'inbound-rtp' && s.kind === 'audio') lvl = s.audioLevel; });
+        if (pc.connectionState !== 'connected') return;
+        quiet = (lvl !== null && lvl < 0.003) ? quiet + 1 : 0;
+        say(quiet >= 3 ? 'Connected · the music is silent right now.' : 'Listening.');
+      }, 1000);
+    } catch (e) { join.disabled = false; stop('Could not connect: check your network, then Join audio again.'); }
+  });
+  leave.addEventListener('click', function () { stop('Not joined.'); });
+  window.addEventListener('pagehide', function () { if (pc) pc.close(); });
+})();
+</script>
+{% endif %}
 {% endblock %}

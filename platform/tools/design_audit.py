@@ -143,7 +143,34 @@ with psycopg.connect(DSN, autocommit=True) as c:
               (hashlib.sha256(S["expired_verify"].encode()).digest(), ids["DJ Pending"]))
 
 procs = []
+# The VJ music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1) runs when the audit is given MediaMTX (AUDIT_MEDIAMTX=<binary>):
+# the engine publishes the programme music to it, it asks the portal before every publish and read, and the VJ's green
+# room listens over WebRTC. Without it the green room says the monitor is not switched on.
+MTX = os.environ.get("AUDIT_MEDIAMTX", "")
+VJMON_SECRET = "audit-vjmon-publish-secret-0123"
+VJMON_ENV = {"SYNC_VJ_MONITOR_URL": "http://127.0.0.1:8889", "SYNC_VJ_MONITOR_SECRET": VJMON_SECRET} if MTX else {}
 try:
+    if MTX:
+        (WORK / "mediamtx.yml").write_text(f"""logLevel: warn
+authMethod: http
+authHTTPAddress: http://127.0.0.1:{PORTAL}/internal/vjmon/auth
+authHTTPExclude: []
+api: no
+rtmp: no
+rtsp: no
+hls: no
+srt: yes
+srtAddress: 127.0.0.1:8892
+webrtc: yes
+webrtcAddress: 127.0.0.1:8889
+webrtcLocalUDPAddress: 127.0.0.1:8191
+webrtcIPsFromInterfaces: no
+webrtcAdditionalHosts: [127.0.0.1]
+paths:
+  vjmon/live:
+    source: publisher
+""")
+        procs.append(subprocess.Popen([MTX, str(WORK / "mediamtx.yml")], stdout=open(WORK / "mediamtx.log", "w"), stderr=subprocess.STDOUT))
     procs.append(subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "--factory", "club66_sync.app:app_from_env", "--port", str(PORTAL)], cwd=ROOT / "sync",
         env={**os.environ, "SYNC_DATABASE_URL": DSN, "SYNC_OUTBOX": str(WORK / "outbox"), "SYNC_BASE_URL": P,
@@ -151,7 +178,7 @@ try:
              "SYNC_ENGINE_HOST": "engine.example", "SYNC_SRT_PASSPHRASE": "audit-passphrase", "SYNC_CHECK_INTERVAL_S": "0",
              "SYNC_PUBLISH_INTERVAL_S": "0", "SYNC_LOCAL_STORAGE": str(WORK / "store"), "SYNC_ARCHIVE_BUCKET": "audit-archive",
              # Placeholders, so the sign-in page shows "Continue with Google"; nothing calls Google in the audit.
-             "SYNC_GOOGLE_CLIENT_ID": "audit.apps.example", "SYNC_GOOGLE_CLIENT_SECRET": "audit-placeholder"},
+             "SYNC_GOOGLE_CLIENT_ID": "audit.apps.example", "SYNC_GOOGLE_CLIENT_SECRET": "audit-placeholder", **VJMON_ENV},
         stdout=open(WORK / "portal.log", "w"), stderr=subprocess.STDOUT))
     (WORK / "state").mkdir(exist_ok=True)
     for f in (WORK / "state").glob("*"):
@@ -160,8 +187,9 @@ try:
         ["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(WORK / "out.flv"), "--port", str(ENGINE),
          "--preset", "ultrafast", "--state-dir", str(WORK / "state"), "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}",
          "--srt", "artist-a=9321", "--srt", "artist-b=9322", "--srt-vj", "vj-a=9323", "--srt-vj", "vj-b=9324",
-         "--portal-url", P], cwd=ROOT / "engine",
-        env={**os.environ, "CLUB66_OPERATOR_TOKEN": "audit", "CLUB66_LINK_TOKEN": LINK, "CLUB66_SRT_PASSPHRASE": "audit-passphrase"},
+         "--portal-url", P, *(["--vj-monitor-url", "srt://127.0.0.1:8892"] if MTX else [])], cwd=ROOT / "engine",
+        env={**os.environ, "CLUB66_OPERATOR_TOKEN": "audit", "CLUB66_LINK_TOKEN": LINK, "CLUB66_SRT_PASSPHRASE": "audit-passphrase",
+             "CLUB66_VJ_MONITOR_SECRET": VJMON_SECRET},
         stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT))
     for _ in range(80):
         try:
@@ -260,10 +288,15 @@ try:
                       "(%s,'music',now() - interval '90 minutes',now() - interval '30 minutes',now() - interval '90 minutes',now() - interval '30 minutes',"
                       "'file:warmup','Warm-up mix','audit-interact')", (ev,))   # seen on air by the engine: it folds
         try:
-            ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT), "before", S["artist"]]).returncode == 0
+            if MTX:                                   # Lumen's connection test window, for the monitor check only
+                with psycopg.connect(DSN, autocommit=True) as c:
+                    c.execute("UPDATE event_registration SET test_until = now() + interval '20 minutes' WHERE id = %s", (ids["Lumen"],))
+            ok = subprocess.run(["node", str(ROOT / "tools" / "design_audit_interact.cjs"), P, S["staff"], str(OUT), "before", S["artist"],
+                                 S["vj"] if MTX else "-"]).returncode == 0
         finally:
             with psycopg.connect(DSN, autocommit=True) as c:
                 c.execute("DELETE FROM programme_slot WHERE updated_by = 'audit-interact'")
+                c.execute("UPDATE event_registration SET test_until = NULL WHERE id = %s", (ids["Lumen"],))   # as the fixture was
         print("interaction checks:", "all passed" if ok else "FAILED (see interact.json)")
     (WORK / "routes.json").write_text(json.dumps(routes))
     subprocess.run(["node", str(ROOT / "tools" / "design_audit_shots.cjs"), str(WORK / "routes.json"), str(OUT), str(AXE)], check=True)

@@ -4173,3 +4173,50 @@ def test_round_22_review_the_email_end_is_the_given_length_and_slots_belong_to_t
     early_end = (ev["starts_at"] - timedelta(days=3) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
     r = slot(s, str(ev["id"]), "music", early, early_end, "file:warmup")
     assert "A slot belongs to its show" in urllib.parse.unquote_plus(r.headers["location"])
+
+
+def test_vj_music_monitor_grant_and_mediamtx_check(env):
+    """CLUB66-ADD-VJ-AUDIO-2026-V1: only a confirmed live VJ, in their open window, gets a listening grant; MediaMTX asks
+    the portal before every publish and read; nothing but WebRTC listening with a valid grant is admitted (VJA-06)."""
+    _, outbox, pg = env
+    secret = "vjmon-test-publish-secret-01"
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, signup_limit=(50, 3600), link_token=LINK, engine_host="34.1.2.3",
+                     srt_passphrase="passphrase-123", vjmon_url="https://monitor.test", vjmon_secret=secret)
+    client = TestClient(app); client.app.state.pg = pg
+    vj_signup(client)
+    client.get(link(mails(outbox, "lumen@example.com")[0], "verify"))
+    rid = str(rows(pg, "SELECT id FROM event_registration WHERE email = 'lumen@example.com'")[0]["id"])
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '3 days', ingest_input='live/vj-a' "
+             "WHERE id=%s RETURNING 1", rid)
+    me = TestClient(app)
+    me.post("/login", data={"csrf": csrf(me, "/login"), "email": "lumen@example.com"})
+    follow_signin(me, link(mails(outbox, "lumen@example.com", "sign-in link")[-1], "session"))
+    room = me.get(f"/me/registrations/{rid}/live")
+    assert "Music monitor" in room.text and 'id="vjm-join" disabled' in room.text            # no window open yet
+    assert "https://monitor.test" in room.headers["content-security-policy"]
+    tok = re.search(r'data-csrf="([^"]+)"', room.text).group(1)
+    r = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok})
+    assert r.status_code == 403 and "Not open now" in r.json()["error"]
+    # The connection test window opens: a grant, bound to this VJ, until the window closes.
+    rows(pg, "UPDATE event_registration SET test_until = now() + interval '30 minutes' WHERE id=%s RETURNING 1", rid)
+    assert 'id="vjm-join" disabled' not in me.get(f"/me/registrations/{rid}/live").text
+    g = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok}).json()
+    assert g["url"] == "https://monitor.test/vjmon/live/whep" and g["token"].startswith(rid + ".")
+    auth = lambda **b: client.post("/internal/vjmon/auth", json={"path": "vjmon/live", **b}).status_code
+    assert auth(action="read", protocol="webrtc", token=g["token"]) == 200
+    assert auth(action="read", protocol="rtsp", token=g["token"]) == 401                     # listening is WebRTC only
+    assert auth(action="read", protocol="webrtc", token=g["token"][:-2] + "00") == 401       # tampered
+    assert auth(action="read", protocol="webrtc", token="") == 401
+    assert auth(action="publish", protocol="srt", user="engine", password=secret) == 200
+    assert auth(action="publish", protocol="srt", user="engine", password="wrong") == 401
+    assert client.post("/internal/vjmon/auth", json={"path": "other", "action": "read", "protocol": "webrtc", "token": g["token"]}).status_code == 401
+    # Revoked by the record: declined, or the window closed, the same grant no longer admits.
+    rows(pg, "UPDATE event_registration SET test_until = now() - interval '1 minute' WHERE id=%s RETURNING 1", rid)
+    assert auth(action="read", protocol="webrtc", token=g["token"]) == 401
+    rows(pg, "UPDATE event_registration SET test_until = now() + interval '30 minutes', status = 'declined' WHERE id=%s RETURNING 1", rid)
+    assert auth(action="read", protocol="webrtc", token=g["token"]) == 401
+    # A musician is not given the monitor (picture contributors only), and a portal without it says so.
+    assert any(r_["what"] == "music monitor joined" for r_ in rows(pg, "SELECT what FROM staff_activity"))
+    plain = TestClient(create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF], secure_cookies=False))
+    assert plain.post("/internal/vjmon/auth", json={"path": "vjmon/live", "action": "publish", "user": "engine", "password": secret}).status_code == 401

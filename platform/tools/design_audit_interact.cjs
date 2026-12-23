@@ -426,6 +426,29 @@ async function afterCaptures() {
     await ak.close();
   }
 
+  // The VJ's music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1, VJA-01/07): in Lumen's green room, with her connection test
+  // window open, Join audio gets a grant from the portal, MediaMTX asks the portal, the browser receives the programme
+  // music over WebRTC and the page says it is listening; Leave stops it. Run when the audit has MediaMTX (AUDIT_MEDIAMTX).
+  const vjS = regId;
+  if (mode === 'before' && vjS && vjS !== '-') {
+    const vk = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    await vk.addCookies([{ name: 'c66_s', value: vjS, url: P }]);
+    const vp = await vk.newPage();
+    await vp.goto(P + '/me', { waitUntil: 'load' });
+    const room = await vp.getAttribute('a[href$="/live"]', 'href');
+    await vp.goto(P + room, { waitUntil: 'load' });
+    await vp.click('#vjm-join');
+    const st = await vp.waitForFunction(() => /Listening|silent/.test(document.getElementById('vjm-st').textContent), null, { timeout: 20000 })
+      .then(() => vp.textContent('#vjm-st')).catch(async () => 'timeout: ' + await vp.textContent('#vjm-st'));
+    check('Green room (VJ): Join audio admits her to the music monitor and says what it hears', /Listening|silent/.test(st), st);
+    await vp.locator('.vjmon').scrollIntoViewIfNeeded();
+    await vp.screenshot({ path: path.join(out, 'shots', 'green-room-vj-monitor-390.jpg'), type: 'jpeg', quality: 80, fullPage: false });
+    await vp.click('#vjm-leave');
+    const left = await vp.textContent('#vjm-st');
+    check('Green room (VJ): Leave stops the music monitor', /Not joined/.test(left) && !(await vp.isHidden('#vjm-join')), left);
+    await vk.close();
+  }
+
   await browser.close();
   fs.writeFileSync(path.join(out, 'interact.json'), JSON.stringify(checks, null, 1));
   for (const c of checks) console.log(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${c.detail ? ': ' + c.detail : ''}`);

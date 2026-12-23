@@ -377,7 +377,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                archive_sets: str | None = None,
                reminder_interval_s: float = 0, staff_resources: tuple[tuple[str, str], ...] = (),
                director_emails: tuple[str, ...] = (), housekeeping_interval_s: float = 0, final_schedule_days: float = 3,
-               archive_programme_days: int | None = None) -> FastAPI:
+               archive_programme_days: int | None = None, vjmon_url: str | None = None,
+               vjmon_secret: str | None = None) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
     install_log_redaction()
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
@@ -438,7 +439,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.globals["pt_times"] = pt_times
     env.filters["ts_pt"] = lambda t: datetime.fromtimestamp(t, PT).strftime("%-I:%M").replace(":00", "") + \
         datetime.fromtimestamp(t, PT).strftime(" %p")          # "7 PM", as every other time (round-8 review: "7 pm")
-    connect_src = " ".join(["'self'", *(storage.upload_hosts if storage else [])])
+    # The VJ music monitor's WHEP endpoint (MediaMTX), when configured: the green room offers it the WebRTC session.
+    vjmon_origin = "/".join((vjmon_url or "").split("/")[:3]) if vjmon_url else ""
+    connect_src = " ".join(["'self'", *(storage.upload_hosts if storage else []), *([vjmon_origin] if vjmon_origin else [])])
     limiter = RateLimiter()
     staff = {e.strip().lower() for e in staff_emails if e.strip()}
     base_url = base_url.rstrip("/")
@@ -1446,7 +1449,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     add_live_routes(app, SimpleNamespace(
         db=db, render=render, csrf_ok=csrf_ok, viewer=_viewer, staff_viewer=lambda r: staff_viewer(r),
         notify=notify, base_url=base_url, staff=staff, link_token=link_token, engine_host=engine_host,
-        passphrase=srt_passphrase))
+        passphrase=srt_passphrase, vjmon_url=vjmon_url, vjmon_secret=vjmon_secret))
     env.globals.update(live_formats=LIVE_FORMATS, inputs=INPUT_LABEL, cues=CUES, inputs_for=inputs_for)
 
     # ------------------------------------------------------------------ programme timelines (VJ addendum 02)
@@ -2176,6 +2179,8 @@ def app_from_env() -> FastAPI:
         link_token=os.environ.get("SYNC_LINK_TOKEN") or None,
         engine_host=os.environ.get("SYNC_ENGINE_HOST") or None,
         srt_passphrase=os.environ.get("SYNC_SRT_PASSPHRASE") or None,
+        vjmon_url=os.environ.get("SYNC_VJ_MONITOR_URL") or None,             # e.g. https://monitor.club66.tv (MediaMTX)
+        vjmon_secret=os.environ.get("SYNC_VJ_MONITOR_SECRET") or None,       # the engine's publish secret, shared
         mixcloud_token=os.environ.get("SYNC_MIXCLOUD_TOKEN") or None,
         mixcloud_account=os.environ.get("SYNC_MIXCLOUD_ACCOUNT") or None,
         mixcloud_pro=os.environ.get("SYNC_MIXCLOUD_PRO") == "1",

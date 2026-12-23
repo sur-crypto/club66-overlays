@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from fastapi import Form, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 LIVE_FORMATS = {"live_av_set", "live_audio_set", "vj_live"}
 INPUTS = {"live/artist-a": 9001, "live/artist-b": 9002, "live/vj-a": 9003, "live/vj-b": 9004}
@@ -331,6 +331,76 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          "AND (NOT r.staff_coordinated OR r.verified_at IS NOT NULL)",
                          (rid, v["email"], list(LIVE_FORMATS))).fetchone()
 
+    # ---------------------------------------------------------------- VJ music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1)
+    # The engine publishes the programme music (before the safety delay) to MediaMTX; MediaMTX asks here before anyone
+    # publishes or listens. A listener holds a grant: short-lived, signed, bound to one confirmed live VJ and their
+    # open window, checked again against the record every time a listening session starts.
+    def _grant_key() -> bytes:
+        return hashlib.sha256(b"vjmon-grant:" + (h.vjmon_secret or "").encode()).digest()
+
+    def _grant(rid: str, exp: int) -> str:
+        sig = hmac.new(_grant_key(), f"{rid}.{exp}".encode(), hashlib.sha256).hexdigest()[:40]
+        return f"{rid}.{exp}.{sig}"
+
+    def _grant_ok(token: str):
+        try:
+            rid, exp, sig = (token or "").split(".")
+            if not re.fullmatch(r"[0-9a-f-]{36}", rid) or not exp.isdigit():
+                return None
+            good = hmac.new(_grant_key(), f"{rid}.{exp}".encode(), hashlib.sha256).hexdigest()[:40]
+            return rid if hmac.compare_digest(good, sig) and int(exp) > time.time() else None
+        except ValueError:
+            return None
+
+    def _monitor_window(reg, now):
+        """The open window this VJ may listen in now, if any: their connection test, or their slot and its margins."""
+        if not (reg and reg["format"] == "vj_live" and reg["status"] == "confirmed"):
+            return None
+        return next((w for w in windows(reg, now) if w[0] <= now < w[1]), None)
+
+    @app.post("/me/registrations/{rid}/live/monitor")
+    def monitor_grant(request: Request, rid: str, csrf: str = Form("")):
+        if not h.vjmon_url or not h.vjmon_secret:
+            return JSONResponse({"error": "The music monitor is not switched on for this show."}, 404)
+        if not h.csrf_ok(request, csrf):
+            return JSONResponse({"error": "Reload the page and try again."}, 400)
+        now = datetime.now(timezone.utc)
+        with h.db() as c:
+            reg = own_live(c, request, rid)
+            w = _monitor_window(reg, now)
+            if not w:
+                opens = min((x[0] for x in windows(reg, now) if x[0] > now), default=None) if reg else None
+                return JSONResponse({"error": "Not open now: it opens with your connection test or your slot.",
+                                     "opens_at": opens.isoformat() if opens else None}, 403)
+            exp = int(min(w[1], now + timedelta(hours=3)).timestamp())
+            c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
+                      (reg["email"], f"registration:{rid}", "music monitor joined"))
+        return JSONResponse({"url": f"{h.vjmon_url.rstrip('/')}/vjmon/live/whep", "token": _grant(rid, exp),
+                             "until": datetime.fromtimestamp(exp, timezone.utc).isoformat()})
+
+    @app.post("/internal/vjmon/auth")
+    async def vjmon_auth(request: Request):
+        """MediaMTX's question for every publish and read on the monitor path: 200 yes, 401 no."""
+        try:
+            b = await request.json()
+        except Exception:
+            return Response(status_code=400)
+        if not h.vjmon_secret or b.get("path") != "vjmon/live":
+            return Response(status_code=401)
+        if b.get("action") == "publish":
+            yes = b.get("user") == "engine" and hmac.compare_digest(str(b.get("password") or ""), h.vjmon_secret)
+            return Response(status_code=200 if yes else 401)
+        if b.get("action") != "read" or b.get("protocol") != "webrtc":
+            return Response(status_code=401)                       # listening is WebRTC only; nothing else
+        rid = _grant_ok(b.get("token") or "")
+        if not rid:
+            return Response(status_code=401)
+        with h.db() as c:
+            reg = c.execute("SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON "
+                            "e.id = r.event_id WHERE r.id = %s", (rid,)).fetchone()
+            ok = _monitor_window(reg, datetime.now(timezone.utc)) is not None   # still confirmed, still in the window
+        return Response(status_code=200 if ok else 401)
+
     @app.get("/me/registrations/{rid}/live")
     def green_room(request: Request, rid: str, saved: str = "", test: str = "", until: str = ""):
         with h.db() as c:
@@ -349,7 +419,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                         test_flag=test, busy_until=busy_until, can_self_test=reg["status"] == "confirmed" or bool(reg["ingest_input"]),
                         vj=reg["format"] == "vj_live", sound_floor=SOUND_FLOOR_DB, sound_ceil=SOUND_CEIL_DB,
                         input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions",
-                        now=datetime.now(timezone.utc))
+                        now=datetime.now(timezone.utc), monitor=bool(h.vjmon_url and h.vjmon_secret),
+                        monitor_open=_monitor_window(reg, now_) is not None)
 
     @app.get("/me/registrations/{rid}/live/status")
     def green_room_status(request: Request, rid: str):
