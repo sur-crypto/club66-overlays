@@ -1,7 +1,7 @@
 // Opt-in input only. Learn maps absolute CC to sliders and note-on to buttons. A latching pad (in toggle mode, its LED
 // on at one press and off at the next) sends its release at the next press, not as the finger lifts: the first
 // release after LEARN tells which it is (under 0.7 s, a momentary pad), and a latching pad's release presses too.
-const actions=[...ccKeys,'strobe','paint','colour','lfoA','lfoB','motionRec','take','slit','scan','mosh','bloom','freeze','repeat','reverse','delay','echo','forward','loss','channel','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
+const actions=[...ccKeys,'strobe','paint','colour','lfoA','lfoB','motionRec','take','slit','scan','mosh','bloom','freeze','repeat','reverse','delay','echo','forward','loss','channel','degauss','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
 const bindings=new Map(),latched=new Set(),learnedAt=new Map(),pressedAt=new Map();
 let access=null,learning=null,follow=false,clockTimer=0,clockAlive=false;
 const midiTempo=midiClock();

@@ -12,7 +12,7 @@ function mock(navigator,extra={}){
   const gl=new Proxy({
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
     activeTexture(unit){gl.unit=unit},texImage2D(...args){gl.allocs.push([gl.unit,args])},getImageData:(x,y,w=512,h=288)=>({data:new Uint8Array(w*h*4)}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4),width:w,height:h}),getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,k)=>k,
-    uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,uniform3f:(k,...v)=>uniform[k]=v,uniform2f:(k,...v)=>uniform[k]=v,
+    uniform1f:(k,v)=>uniform[k]=v,uniform1i:(k,v)=>uniform[k]=v,uniform3f:(k,...v)=>uniform[k]=v,uniform2f:(k,...v)=>uniform[k]=v,uniform4f:(k,...v)=>uniform[k]=v,
     MAX_VERTEX_TEXTURE_IMAGE_UNITS:35660,MAX_TEXTURE_IMAGE_UNITS:34930,MAX_COMBINED_TEXTURE_IMAGE_UNITS:35661,getParameter:k=>k===35661?extra.units||16:k===35660||k===34930?16:undefined,deleted:0,deleteTexture(){gl.deleted++},
     drawArrays(){gl.count=(gl.count||0)+1;gl.log.push('draw')},log:[],copyTexSubImage2D(){gl.log.push('copy'+gl.unit)},count:0,draws:[],drawImage(...a){if(gl.draws.length<5000)gl.draws.push(a)}
   },{get:(o,k)=>k in o?o[k]:()=>{}});
@@ -809,7 +809,7 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   el.edit.click();el.shutter.oninput({target:{value:100}});assert.equal(el.shutterOut.textContent,'1/2000');
   el.tilt.oninput({target:{value:-35}});assert.equal(el.tiltOut.textContent,'-3.5°');
   const m=controller(data.presets,data.patches);m.select('VHS');m.adjust('camera',1);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,12);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,13);
   bank.version=5;for(const k of ['camera','shutter','fps','readout','framing','tilt','focus','handheld'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().camera,0);assert.equal(m.current().fps,30);
 });
@@ -880,7 +880,7 @@ test('the signal chain runs only when a fault is set or held, and stands down af
   el.noiseAmt.oninput({target:{value:0}});for(let t=4520;t<=6400;t+=40)frame(t);assert.equal(uniform.signal,0);
   el.bend.oninput({target:{value:40}});frame(6440);frame(6480);assert.equal(uniform.signal,1,'BEND pulls the oscillator');
   const m=controller(data.presets,data.patches);m.select('VHS');m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,12);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,13);
   bank.version=4;for(const k of ['snow','weakSync','ghost','hum','tracking','afc','vhold','hhold'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().tracking,0);assert.equal(m.current().afc,30);
 });
@@ -898,7 +898,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
   el.bypass.click();frame(t+=40);assert.equal(uniform.wet,0);
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('timebase',60);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,12);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,13);
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,60);
   bank.version=3;for(const k of ['timebase','wow','jitter'])delete bank.slots.A[k];
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().timebase,0);assert.equal(m.current().wow,50);
@@ -907,7 +907,7 @@ test('TIMEBASE off by default, set by the SIMPLE looks; WOW and JITTER in PRO; H
 test('version 10 banks: COLOUR\'s bands under their own key; BENT TV\'s BANDS back; SCAN\'s phosphor',()=>{
   const m=controller(data.presets,data.patches);
   m.select('MONITOR');m.adjust('bands',70);m.adjust('colourBands',6);m.adjust('scanPhosphor',3);m.store('A');
-  const bank=JSON.parse(m.serialize());assert.equal(bank.version,12);
+  const bank=JSON.parse(m.serialize());assert.equal(bank.version,13);
   m.restore(JSON.stringify(bank));m.recall('A');
   assert.deepEqual([m.current().bands,m.current().colourBands,m.current().scanPhosphor],[70,6,3]);
   // A version 9 scene: one bands, COLOUR's.
@@ -1554,9 +1554,9 @@ test('pass 11: V HOLD learns as a CC across -100 to 100; new controls load as 0 
   el.tape.click();frame(t+=33);assert.equal(state().halation,70,'kept across looks');assert.equal(state().converge,50);
   el.camera.click();for(let i=0;i<3;i++)frame(t+=33);assert.equal(uniform.face,0,'filmed, the camera sees the face, not the glass');
   el.camera.click();
-  // Banks are version 12; a version 10 bank loads V BEND, TAPE NOISE, HALATION and CONVERGE at 0, and V HOLD as it was.
+  // Banks are version 13; a version 10 bank loads V BEND, TAPE NOISE, HALATION and CONVERGE at 0, and V HOLD as it was.
   el.vhold.value='-60';el.vhold.oninput({target:el.vhold});el.vbend.value='40';el.vbend.oninput({target:el.vbend});el.storeA.click();
-  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,12);
+  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,13);
   assert.equal(bank.slots.A.vhold,-60);assert.equal(bank.slots.A.vbend,40);
   bank.version=10;for(const k of ['vbend','tapeNoise','halation','converge'])delete bank.slots.A[k];m.restore(JSON.stringify(bank));m.recall('A');
   for(const k of ['vbend','tapeNoise','halation','converge'])assert.equal(m.current()[k],0,k);assert.equal(m.current().vhold,-60);
@@ -1603,7 +1603,62 @@ test('pass 13: the tape\'s FM path: emphasis and limiter, the head\'s band and n
   await el.midi.onclick();const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
   el.binding.value='tapeSpeed';el.learn.click();send(1000,176,22,64);send(1100,176,22,127);frame(t+=33);assert.equal(state().tapeSpeed,100,'TAPE SPEED learns as a CC');
   el.deviation.value='40';el.deviation.oninput({target:el.deviation});el.storeA.click();
-  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,12);assert.equal(bank.slots.A.deviation,40);
+  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,13);assert.equal(bank.slots.A.deviation,40);
   bank.version=11;for(const k of ['tapeSpeed','deviation'])delete bank.slots.A[k];m.restore(JSON.stringify(bank));m.recall('A');
   for(const k of ['tapeSpeed','deviation'])assert.equal(m.current()[k],0,k);
+});
+test('pass 14: PURITY and MAGNET land the beams on their neighbours\' stripes; the mask keeps the magnet\'s field until DEGAUSS',async()=>{
+  // The landing model, as glass.frag and camera.frag have it.
+  for(const f of ['glass.frag','camera.frag']){
+    const src=require('fs').readFileSync(__dirname+'/'+f,'utf8');
+    assert(src.includes('const vec3 eff=vec3(.62,1.,.78);const float S=.45,P=.325;')&&src.includes('return eff*(a0*a+a1*b);'),f+': the landing model');
+    assert(src.includes('bool mag=')&&/purity\.x\+purity\.y\+magnetLand\.x\+magnetLand\.y\+degauss\.x>0\./.test(src),f+': off is none');
+  }
+  const eff=[.62,1,.78],S=.45,P=.325;
+  const land=(c,err)=>{const i=c.map((v,k)=>v/eff[k]);let n=Math.floor(err);const u=err-n;n=((n%3)+3)%3;
+    const a0=Math.max(0,Math.min(u+S,P)-Math.max(u-S,-P))/(2*P),a1=Math.max(0,Math.min(u+S,1+P)-Math.max(u-S,1-P))/(2*P);
+    const sh=m=>[0,1,2].map(k=>i[((k-m)%3+3)%3]);const a=sh(n),b=sh((n+1)%3);return eff.map((e,k)=>e*(a0*a[k]+a1*b[k]))};
+  const near=(a,b,e=1e-9)=>a.every((v,k)=>Math.abs(v-b[k])<e);
+  assert(near(land([.8,.5,.2],0),[.8,.5,.2]),'in place: as asked');
+  assert(near(land([.8,.5,.2],.12),[.8,.5,.2]),'within the black matrix\'s margin: as asked');
+  assert(land([1,1,1],.18)[1]<.95,'past it, light is lost to the black');
+  const red=land([1,0,0],1);assert(red[0]===0&&red[1]>1.5&&red[2]===0,'a stripe over, red\'s beam lights green: '+red);
+  const white=land([1,1,1],1);assert(white[1]>white[0]&&white[1]>white[2],'white, a stripe over: green (red\'s gun runs the hardest)');
+  assert(near(land([.3,.6,.9],3),[.3,.6,.9]),'a triad over: as asked');
+  assert(near(land([.3,.6,.9],-1),land([.3,.6,.9],2)),'either way round');
+  // The app: off is no face; PURITY and MAGNET as landing errors and bends; the mask keeps 30%; DEGAUSS takes it.
+  const port={};
+  const {el,frame,state,uniform,read}=mock({requestMIDIAccess:async()=>({inputs:new Map([['device',port]])})});await settle();
+  el.monitor.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+  assert.equal(uniform.face,0);assert.deepEqual(uniform.purity,[0,0]);assert.deepEqual(uniform.magnetLand,[0,0]);assert.deepEqual(uniform.degauss,[0,0,0]);
+  const set=(k,v)=>{el[k].value=String(v);el[k].oninput({target:el[k]})};
+  set('purity',70);frame(t+=33);assert.equal(uniform.face,1);
+  assert(Math.abs(uniform.purity[0]-.175)<1e-9&&Math.abs(uniform.purity[1]-.35)<1e-9,'purity '+uniform.purity);
+  set('purity',100);frame(t+=33);assert(Math.abs(uniform.purity[1]-2)<1e-9,'past 70, four times: '+uniform.purity);
+  set('purity',0);set('magnet',70);frame(t+=33);
+  assert(Math.abs(uniform.magnetLand[0]-2.38)<1e-9&&Math.abs(uniform.magnet[3]-.0084)<1e-9&&Math.abs(uniform.magnet[2]-.15)<1e-9,'magnet 70 '+uniform.magnet+' '+uniform.magnetLand);
+  const x0=uniform.magnet[0];for(let i=0;i<10;i++)frame(t+=33);assert.notEqual(uniform.magnet[0],x0,'a hand holds it');
+  set('magnet',100);frame(t+=33);assert(Math.abs(uniform.magnetLand[0]-10.2)<1e-9&&Math.abs(uniform.magnet[3]-.048)<1e-9,'magnet 100 '+uniform.magnetLand);
+  set('magnet',0);frame(t+=33);
+  assert.equal(uniform.face,1,'the mask keeps it');assert.equal(uniform.magnetLand[0],0);assert(Math.abs(uniform.magnetLand[1]-3.06)<1e-9,'kept '+uniform.magnetLand);
+  assert.deepEqual(uniform.magnet.slice(0,2),[.7,.4],'where it rested');
+  assert(Math.abs(uniform.keptAt[2]-.09)<1e-9,'at the height of the field that gave it: '+uniform.keptAt);
+  el.tunnel.click();frame(t+=33);assert(Math.abs(uniform.magnetLand[1]-3.06)<1e-9,'the same set in another look');
+  el.degauss.click();frame(t+=33);
+  assert(uniform.degauss[0]>5&&uniform.degauss[0]<=6&&uniform.magnetLand[1]<3.06&&uniform.magnetLand[1]>2.5,'degaussing '+uniform.degauss+' '+uniform.magnetLand);
+  for(let i=0;i<20;i++)frame(t+=33);assert(uniform.degauss[0]<1.5&&uniform.degauss[0]>0,'dying away '+uniform.degauss);
+  for(let i=0;i<70;i++)frame(t+=33);assert.equal(uniform.face,0,'gone');
+  // In BYPASS the set's face is not shown, so the magnet acts on nothing.
+  el.bypass.click();set('magnet',80);frame(t+=33);set('magnet',0);frame(t+=33);el.bypass.click();frame(t+=33);assert.equal(uniform.face,0,'bypassed, nothing kept');assert.deepEqual(uniform.magnetLand,[0,0]);
+  // RESET takes what the mask keeps at once.
+  set('magnet',60);frame(t+=33);set('magnet',0);frame(t+=33);assert(uniform.magnetLand[1]>0);
+  el.reset.click();frame(t+=33);assert.equal(uniform.face,0,'RESET');
+  // MAGNET learns as a CC and DEGAUSS as a note; a version 12 bank loads PURITY and MAGNET at 0.
+  await el.midi.onclick();const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
+  el.binding.value='magnet';el.learn.click();send(1000,176,30,64);send(1100,176,30,127);frame(t+=33);assert.equal(state().magnet,100,'MAGNET learns as a CC');
+  el.binding.value='degauss';el.learn.click();send(1200,144,40,100);send(1250,128,40,0);send(1300,144,40,100);frame(t+=33);
+  assert(uniform.degauss[0]>0,'DEGAUSS from a pad');
+  set('purity',40);el.storeA.click();
+  const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,13);assert.equal(bank.slots.A.purity,40);assert.equal(bank.slots.A.magnet,100);
+  bank.version=12;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().purity,0);assert.equal(m.current().magnet,0);
 });

@@ -63,6 +63,55 @@ vec2 landing(vec2 uv){
     vec2 d=uv*2.-1.;
     return vec2(converge.x+converge.y*d.x*(d.x*d.x+.5*d.y*d.y),.5*converge.y*d.x*d.x*d.y*aspect);
 }
+// PURITY, MAGNET and DEGAUSS (README.md, "Glass"): where each beam lands against its own phosphor stripe. A field in
+// the tube's bell (the yoke and purity rings set wrong, a magnet at the glass, a magnetised mask, the degaussing coil)
+// turns the beams on their way to the mask, so they pass its slits at another angle and land on their neighbours'
+// stripes. The grille's stripes run up the face, so only the error across counts, in stripes (a third of a triad).
+// The magnet's and the coil's fields also move the picture, by much more (their lever is the throw to the screen).
+uniform vec2 purity;      // landing error in stripes: at the centre, and its growth out to the sides
+uniform vec4 magnet;      // the magnet: where (as uv), how far from the glass (screen heights), how far it bends the picture
+uniform vec2 magnetLand;  // the landing error at its peak, in stripes: the magnet's own field, and what the mask keeps
+uniform vec3 keptAt;      // where the mask keeps it (as uv), and the height of the field it kept
+uniform vec3 degauss;     // the coil's field now: landing error (stripes), bend (screen heights), the mains phase (cycles)
+// A magnet's field across the beams, a distance r out from it at a height h: 1 at its peak, r = h/2.
+float dipole(float r,float h){float u=r/h,q=inversesqrt(1.+u*u);return 3.4939*u*q*q*q*q*q;}
+// x: the landing error across, in stripes; yz: how far the beam aimed at uv lands from it, in uv.
+vec3 magnetic(vec2 uv){
+    vec2 d=uv*2.-1.,k=vec2(aspect,1.);
+    float err=purity.x+purity.y*(d.x*(1.+.3*d.y*d.y)+.12*d.y);
+    vec2 bend=vec2(0.);
+    if(magnetLand.x>0.){
+        // The force on a beam crossing the magnet's field is around the magnet: the picture swirls about it.
+        vec2 m=(uv-magnet.xy)*k;float r=length(m)+1e-6;vec2 around=vec2(-m.y,m.x)/r;
+        err+=magnetLand.x*dipole(r,magnet.z)*around.x;
+        bend+=magnet.w*dipole(r,1.6*magnet.z)*around;
+    }
+    if(magnetLand.y>0.){
+        // The magnetised mask: the field it kept, where it was, with no bend (its lever is only the mask's gap).
+        vec2 m=(uv-keptAt.xy)*k;float r=length(m)+1e-6;
+        err+=magnetLand.y*dipole(r,keptAt.z)*(-m.y/r);
+    }
+    if(degauss.x>0.){
+        // The coil round the face: its field is strongest at the rim and swings once a field (the mains), so it
+        // changes down the screen as the beam scans it.
+        vec2 m=(uv-.5)*k;float r=length(m)/(.5*length(k))+1e-6;vec2 around=vec2(-m.y,m.x)/(length(m)+1e-6);
+        float s=cos(6.2831853*(degauss.z-uv.y));            // its phase is the app's
+        err+=degauss.x*s*(.5*d.x+.8*r*around.x);
+        bend+=degauss.y*s*r*around;
+    }
+    return vec3(err,bend/k);
+}
+// The light a stripe gives is its phosphor's efficiency times the current of the beams that land on it. Each gun's
+// current is what its own stripe needs for the colour asked (red's phosphor is the weakest, so its gun runs the
+// hardest). A beam's spot is 0.9 of a stripe's pitch and the phosphor 0.65, the black matrix between: the spot covers
+// its stripe until it is 0.125 out, then loses light to the black, then lights the next stripe from 0.225 on.
+vec3 land(vec3 c,float err){
+    const vec3 eff=vec3(.62,1.,.78);const float S=.45,P=.325;
+    vec3 i=c/eff;float n=floor(err),u=err-n;n=mod(n+.5,3.);       // .5, 1.5 or 2.5: safe at half precision
+    float a0=max(0.,min(u+S,P)-max(u-S,-P))/(2.*P),a1=max(0.,min(u+S,1.+P)-max(u-S,1.-P))/(2.*P);
+    vec3 a=n<1.?i:n<2.?i.brg:i.gbr,b=n<1.?i.brg:n<2.?i.gbr:i;
+    return eff*(a0*a+a1*b);
+}
 vec3 haloLight(vec2 uv){vec3 t=texture2D(halo,uv).rgb;return t*t;}
 float hash(vec3 p){
     p=fract(p*vec3(.1031,.1030,.0973));
@@ -161,7 +210,11 @@ float site(vec2 s,vec4 r,vec4 g,vec4 b,vec3 flash){
     vec2 q=toScreen(s);
     float light=.003;                                // the dark room and the bezel
     if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.){
-        vec2 at=vec2(q.x,1.-q.y);
+        vec2 at=vec2(q.x,1.-q.y);float qy=q.y,err=0.;
+        // PURITY, MAGNET and DEGAUSS: the picture lands where the field sends it, on the stripes it sends it to.
+        bool mag=purity.x+purity.y+magnetLand.x+magnetLand.y+degauss.x>0.;
+        if(mag){vec3 m=magnetic(at);err=m.x;at-=m.yz;qy+=m.z;}
+        vec2 aim=at;                                 // where the green gun's beam is aimed, before CONVERGE
         // Each gun's beam lands where CONVERGE puts it: this site's colour is the picture's from there.
         if(converge.x+converge.y>0.)at+=(k<.5?-1.:k>1.5?1.:0.)*landing(at);
         vec4 e=k<.5?r:k<1.5?g:b;
@@ -173,9 +226,10 @@ float site(vec2 s,vec4 r,vec4 g,vec4 b,vec3 flash){
         if(e.z>1e-4)seen+=e.z*pow(texture2D(shown2,at).rgb,vec3(2.2));
         if(e.w>1e-4)seen+=e.w*pow(texture2D(shown3,at).rgb,vec3(2.2));
         if(halation.x+halation.y>0.)seen+=dot(e,vec4(1.))*haloLight(at);
+        if(mag){seen=land(seen,err);if(aim.x<0.||aim.x>1.||aim.y<0.||aim.y>1.)seen=vec3(0.);}   // past the raster's edge
         float c=k<.5?seen.r:k<1.5?seen.g:seen.b,fl=k<.5?flash.r:k<1.5?flash.g:flash.b;
         float level=dot(seen,vec3(.2126,.7152,.0722))/max(dot(e,vec4(1.)),1e-3);
-        float structure=max(0.,grille(q.x,k))*max(0.,scan(q.y,level));
+        float structure=max(0.,grille(q.x,k))*max(0.,scan(qy,level));
         light=(c+fl)*mix(1.,structure,density)+.003;
     }
     // Shot noise grows with the gain a short exposure needs; read noise is the floor.

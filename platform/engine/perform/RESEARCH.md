@@ -104,8 +104,8 @@ On 22 December 2026, two peer reviewers compared Analog 22 plus the pass-11 addi
 With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to pass 10. V HOLD -16 to -19 gives exactly the picture of V HOLD 30, and V BEND rises from 0 continuously. A locked set's camera timing is unchanged.
 
 **Where PERFORM still falls short**, ranked by what closing it would add:
-1. The tape path as a full FM channel: pre-emphasis, deviation limit, a 1H chroma comb, and SP/LP/EP speeds. TAPE NOISE models the noise but not the modulation.
-2. Purity and a magnet with DEGAUSS: beams landing on the wrong phosphor, and a local raster bend.
+1. The tape path as a full FM channel: pre-emphasis, deviation limit, a 1H chroma comb, and SP/LP/EP speeds. TAPE NOISE models the noise but not the modulation. (Closed in pass 13.)
+2. Purity and a magnet with DEGAUSS: beams landing on the wrong phosphor, and a local raster bend. (Closed in pass 14.)
 3. Audio into the yoke: the track's waveform on H and V BEND.
 4. A VCR shuttle: noise bars and fields read across.
 5. EHT sag: the raster swells with brightness, and the power-off collapse.
@@ -160,3 +160,42 @@ All of it is worked at half the line's rate (the carrier) and a quarter (the col
 - the hi-fi and linear audio tracks;
 - the dropout compensator, which still works on the composite signal (TRACKING and the crease), not inside this path;
 - the head switch's position at each speed.
+
+## Pass 14: beam landing (PURITY, MAGNET, DEGAUSS)
+
+This closes gap 2: beams landing on the wrong phosphor, and the bend a magnet puts into the picture. All of it is in the glass and camera shaders (glass.frag, camera.frag), so the signal worker's cost is unchanged.
+
+- **Landing.** A beam's error across the grille is counted in stripes. Its spot, 0.9 of a stripe's pitch, lights whichever of the 0.65-wide phosphor stripes and the black matrix between them it overlaps.
+  - Each gun's current is what its own phosphor needs.
+  - So a red field a stripe out turns green, and errors under 0.125 of a stripe do not show.
+- **PURITY.** A yoke and purity rings set wrong: an offset plus an error growing to the sides.
+- **MAGNET.** A dipole held at the glass. Its field across the beams turns them around it, so the picture swirls and the colour rings. The swirl uses a wider profile than the colour, because the bend's lever is the throw to the screen.
+- **The mask keeps it.** The mask keeps 30% of the strongest error a magnet gave it.
+- **DEGAUSS.** A mains-frequency field strongest at the rim, dying away over 2.6 s, which takes what the mask kept.
+
+**Measured:**
+- With PURITY and MAGNET at 0 and nothing kept, paused frames are byte-identical to pass 13 in WebKit and Chrome. That covers 5 cases, with the camera, HALATION and CONVERGE among them.
+- Frame rate in Playwright on the Mac, at 432p, 720p and 1080p:
+
+| Case | Chrome | WebKit |
+|---|---|---|
+| PURITY and MAGNET at 100 | 30/30/30 fps | 29/30/28 |
+| With the camera too | 30/30/30 | 29/29/22, against 30/28/25 for pass 13's camera case |
+
+The WebKit runs vary by about 3 fps between runs at this machine's load.
+
+**Judged by eye and from general knowledge, not measured:**
+- the phosphor efficiencies (0.62, 1 and 0.78);
+- the spot and stripe widths;
+- the 30% the mask keeps;
+- the degauss time.
+
+With red's gun running hardest, white shifts toward green and cyan, never magenta. Real sets show magenta too, which this model leaves out:
+- currents closer to equal;
+- in-line guns whose outer beams land differently;
+- a vertical error on slot and delta masks (gap 7).
+
+**Still short:**
+- MAGNET's position is fixed, a little right of and below the centre. Moving it would take two more controls.
+- The degauss coil's hum is not in the audio.
+- The bend does not reach the trails, the feedback or what SCAN reads, as CONVERGE does not.
