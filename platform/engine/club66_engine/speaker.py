@@ -101,12 +101,17 @@ class VjMonitorFeed(SpeakerFeed):
     """
 
     def __init__(self, channel: str, url: str, secret: str, kbps: int = 128, latency_ms: int = 120,
-                 path: str = "vjmon/live"):
+                 path: str = "vjmon/live", api: str = "http://127.0.0.1:9997"):
         if not url.startswith("srt://"):
             raise ValueError("the VJ monitor needs an srt:// MediaMTX address, e.g. srt://127.0.0.1:8890")
         if not 16 <= len(secret or "") <= 128:
             raise ValueError("the VJ monitor needs a publish secret of 16-128 characters")
         self.channel, self.url, self.secret, self.path = channel, url, secret, path
+        self.api = api.rstrip("/")
+        self.allowed: set[str] | None = None          # from the portal; None until it has said (closes nothing)
+        self.closed = 0
+        self._enforce_at = 0.0
+        self._enforcing = threading.Lock()                # one session check at a time
         self.port = None
         self.kbps = max(64, min(510, kbps))
         self.latency_ms = latency_ms
@@ -139,6 +144,34 @@ class VjMonitorFeed(SpeakerFeed):
         GLib.timeout_add_seconds(5, lambda: (self.start(), False)[1])     # MediaMTX away: retry calmly
         return False
 
+    def enforce(self, allowed) -> None:
+        """Close any listening session whose VJ the portal no longer allows (declined, withdrawn, window over): the
+        grant is checked when a session starts; this ends one already open (addendum §03). Sessions are named by
+        their ?vj=<signup> query. A portal outage keeps the last list, so nobody is cut off by it. Never raises."""
+        import base64, json, time, urllib.parse, urllib.request
+        self.allowed = set(allowed)
+        if time.time() - self._enforce_at < 4 or not self._enforcing.acquire(blocking=False):
+            return
+        self._enforce_at = time.time()
+        auth = "Basic " + base64.b64encode(f"engine:{self.secret}".encode()).decode()
+        try:
+            req = urllib.request.Request(self.api + "/v3/webrtcsessions/list?itemsPerPage=200", headers={"Authorization": auth})
+            items = json.loads(urllib.request.urlopen(req, timeout=2).read()).get("items", [])
+            for s in items:
+                if s.get("path") != self.path:
+                    continue
+                vj = (urllib.parse.parse_qs(s.get("query") or "").get("vj") or [""])[0]
+                if vj not in self.allowed:
+                    urllib.request.urlopen(urllib.request.Request(self.api + f"/v3/webrtcsessions/kick/{s['id']}", method="POST",
+                                                                  headers={"Authorization": auth}), timeout=2)
+                    self.closed += 1
+                    log.info("VJ monitor: closed a listening session no longer allowed (%s)", vj[:8] or "unnamed")
+        except Exception as e:                                       # noqa: BLE001 — never affects the programme
+            self.last_error = f"session check: {e}"[:200]
+        finally:
+            self._enforcing.release()
+
     def status(self) -> dict:
         return {"path": self.path, "codec": "opus", "kbps": self.kbps, "running": self.pipeline is not None,
-                "restarts": self.restarts, "last_error": self.last_error}
+                "restarts": self.restarts, "last_error": self.last_error, "closed_sessions": self.closed,
+                "allowed": None if self.allowed is None else len(self.allowed)}

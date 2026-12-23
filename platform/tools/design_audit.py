@@ -155,7 +155,8 @@ try:
 authMethod: http
 authHTTPAddress: http://127.0.0.1:{PORTAL}/internal/vjmon/auth
 authHTTPExclude: []
-api: no
+api: yes
+apiAddress: 127.0.0.1:9996
 rtmp: no
 rtsp: no
 hls: no
@@ -189,7 +190,7 @@ paths:
          "--srt", "artist-a=9321", "--srt", "artist-b=9322", "--srt-vj", "vj-a=9323", "--srt-vj", "vj-b=9324",
          "--portal-url", P, *(["--vj-monitor-url", "srt://127.0.0.1:8892"] if MTX else [])], cwd=ROOT / "engine",
         env={**os.environ, "CLUB66_OPERATOR_TOKEN": "audit", "CLUB66_LINK_TOKEN": LINK, "CLUB66_SRT_PASSPHRASE": "audit-passphrase",
-             "CLUB66_VJ_MONITOR_SECRET": VJMON_SECRET},
+             "CLUB66_VJ_MONITOR_SECRET": VJMON_SECRET, "CLUB66_VJ_MONITOR_API": "http://127.0.0.1:9996"},
         stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT))
     for _ in range(80):
         try:

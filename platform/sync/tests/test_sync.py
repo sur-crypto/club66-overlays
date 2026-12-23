@@ -67,7 +67,10 @@ def env(pg, tmp_path):
         c.execute("TRUNCATE notification, email_token, web_session, event_registration RESTART IDENTITY CASCADE")
         c.execute("DELETE FROM artist")
         c.execute("DELETE FROM event WHERE slug <> '2026-12-18'")
-        c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true, registration_state = 'open', registration_formats = NULL, "
+        # Signups close in three days, or an hour before the show if that is sooner (the shifted show can be 2–8 days
+        # away, by the weekday the suite runs on; a deadline after the show is refused by the portal).
+        c.execute("UPDATE event SET reply_by = LEAST(now() + interval '3 days', timestamptz '" + sd('2026-12-19 03:00:00+00') + "' - interval '1 hour'), "
+                  "registration_open = true, registration_state = 'open', registration_formats = NULL, "
                   "starts_at = '" + sd('2026-12-19 03:00:00+00') + "', ends_at = NULL, title = 'TWO YEARS', subtitle = NULL, series = NULL, "
                   "edition = NULL, description = NULL, public_slug = slug, publish_state = 'draft', approved_at = NULL, "
                   "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL, flyer = NULL, flyer_share = NULL, "
@@ -4167,10 +4170,10 @@ def test_round_22_review_the_email_end_is_the_given_length_and_slots_belong_to_t
     conf, = mails(outbox, "kerri@example.com", "Confirmed")
     assert "8–9 PM Pacific" in conf["text"], conf["text"]                      # 60 minutes given, not the 30 asked
     assert "run your connection test there by " in conf["text"] and "(two days before the show)" in conf["text"]
-    # A slot belongs to its show: one days before it is refused.
+    # A slot belongs to its show: seven hours before it (the window opens six hours before) is refused, on any day.
     ev = rows(pg, "SELECT * FROM event")[0]
-    early = (ev["starts_at"] - timedelta(days=3)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
-    early_end = (ev["starts_at"] - timedelta(days=3) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    early = (ev["starts_at"] - timedelta(hours=7)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    early_end = (ev["starts_at"] - timedelta(hours=6, minutes=30)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
     r = slot(s, str(ev["id"]), "music", early, early_end, "file:warmup")
     assert "A slot belongs to its show" in urllib.parse.unquote_plus(r.headers["location"])
 
@@ -4202,7 +4205,7 @@ def test_vj_music_monitor_grant_and_mediamtx_check(env):
     rows(pg, "UPDATE event_registration SET test_until = now() + interval '30 minutes' WHERE id=%s RETURNING 1", rid)
     assert 'id="vjm-join" disabled' not in me.get(f"/me/registrations/{rid}/live").text
     g = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok}).json()
-    assert g["url"] == "https://monitor.test/vjmon/live/whep" and g["token"].startswith(rid + ".")
+    assert g["url"] == f"https://monitor.test/vjmon/live/whep?vj={rid}" and g["token"].startswith(rid + ".")
     auth = lambda **b: client.post("/internal/vjmon/auth", json={"path": "vjmon/live", **b}).status_code
     assert auth(action="read", protocol="webrtc", token=g["token"]) == 200
     assert auth(action="read", protocol="rtsp", token=g["token"]) == 401                     # listening is WebRTC only
@@ -4211,9 +4214,14 @@ def test_vj_music_monitor_grant_and_mediamtx_check(env):
     assert auth(action="publish", protocol="srt", user="engine", password=secret) == 200
     assert auth(action="publish", protocol="srt", user="engine", password="wrong") == 401
     assert client.post("/internal/vjmon/auth", json={"path": "other", "action": "read", "protocol": "webrtc", "token": g["token"]}).status_code == 401
+    # The engine is told who may be listening, to close anyone else's open session; only it may use MediaMTX's API.
+    assert g["url"].endswith("?vj=" + rid) and telemetry(client, {"inputs": {}}).json()["vjmon"] == [rid]
+    assert auth(action="api", user="engine", password=secret) == 200 and auth(action="api", user="engine", password="x") == 401
+    assert auth(action="api", user="", password="") == 401
     # Revoked by the record: declined, or the window closed, the same grant no longer admits.
     rows(pg, "UPDATE event_registration SET test_until = now() - interval '1 minute' WHERE id=%s RETURNING 1", rid)
     assert auth(action="read", protocol="webrtc", token=g["token"]) == 401
+    assert telemetry(client, {"inputs": {}}).json()["vjmon"] == []          # so the engine closes her open session
     rows(pg, "UPDATE event_registration SET test_until = now() + interval '30 minutes', status = 'declined' WHERE id=%s RETURNING 1", rid)
     assert auth(action="read", protocol="webrtc", token=g["token"]) == 401
     # A musician is not given the monitor (picture contributors only), and a portal without it says so.

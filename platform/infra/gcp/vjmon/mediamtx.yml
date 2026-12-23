@@ -8,7 +8,8 @@ logLevel: info
 authMethod: http
 authHTTPAddress: https://PORTAL_HOST/internal/vjmon/auth      # set by vj-monitor.sh
 authHTTPExclude: []                                            # every action is asked, the API and metrics included
-api: no
+api: yes                                                       # localhost only: the engine closes sessions no longer allowed
+apiAddress: 127.0.0.1:9997
 metrics: no
 pprof: no
 playback: no

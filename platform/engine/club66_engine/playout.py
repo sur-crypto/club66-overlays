@@ -1624,6 +1624,8 @@ class Worker:
             if "schedule" in reply:
                 self.timeline.update(reply["schedule"])
             self.gate.update(grants)
+            if self.VJMON is not None and "vjmon" in reply:          # who may still be listening (portal's list)
+                threading.Thread(target=self.VJMON.enforce, args=(reply.get("vjmon") or [],), daemon=True).start()
             self.library.set_external_profiles(reply.get("profiles") or {})
             self._drop_revoked()
             self._name_connected()
@@ -3705,7 +3707,8 @@ def main(argv=None):
     if args.vj_monitor_url:
         from .speaker import VjMonitorFeed
         try:
-            vjmon = VjMonitorFeed(VJMON_CHANNEL, args.vj_monitor_url, os.environ.get("CLUB66_VJ_MONITOR_SECRET", ""))
+            vjmon = VjMonitorFeed(VJMON_CHANNEL, args.vj_monitor_url, os.environ.get("CLUB66_VJ_MONITOR_SECRET", ""),
+                                  api=os.environ.get("CLUB66_VJ_MONITOR_API", "http://127.0.0.1:9997"))
         except ValueError as e:
             raise SystemExit(f"VJ monitor: {e} (set CLUB66_VJ_MONITOR_SECRET)")
         Programme.VJMON = True

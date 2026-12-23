@@ -307,7 +307,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                 app.state.record_sponsor_layer(c, body)
                 sponsor = app.state.engine_sponsor(c, body.get("destination"))
             review = app.state.visual_review_sync(c, body) if getattr(app.state, "visual_review_sync", None) else {}
-            return JSONResponse({**review, "grants": grants(c), "profiles": profiles(c), "at": time.time(), "schedule": sched, "package": pkg, "sponsor": sponsor,
+            return JSONResponse({**review, "grants": grants(c), "vjmon": vjmon_allowed(c), "profiles": profiles(c), "at": time.time(), "schedule": sched, "package": pkg, "sponsor": sponsor,
                                  "commands": [{"id": str(p["id"]), "op": p["op"], "actor": p["actor"]} for p in pending]})
 
     @app.get("/engine/archive-permissions")
@@ -358,6 +358,16 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             return None
         return next((w for w in windows(reg, now) if w[0] <= now < w[1]), None)
 
+    def vjmon_allowed(c) -> list[str]:
+        """Who may be listening to the music monitor right now, for the engine to close anyone else's open session
+        (§03: revoke on cancellation or expiry, not only at the next start). None when the monitor is off."""
+        if not h.vjmon_secret:
+            return []
+        now = datetime.now(timezone.utc)
+        regs = c.execute("SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON e.id = r.event_id "
+                         "WHERE r.format = 'vj_live' AND r.status = 'confirmed' AND e.starts_at > now() - interval '2 days'").fetchall()
+        return [str(r["id"]) for r in regs if _monitor_window(r, now)]
+
     @app.post("/me/registrations/{rid}/live/monitor")
     def monitor_grant(request: Request, rid: str, csrf: str = Form("")):
         if not h.vjmon_url or not h.vjmon_secret:
@@ -375,7 +385,8 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             exp = int(min(w[1], now + timedelta(hours=3)).timestamp())
             c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
                       (reg["email"], f"registration:{rid}", "music monitor joined"))
-        return JSONResponse({"url": f"{h.vjmon_url.rstrip('/')}/vjmon/live/whep", "token": _grant(rid, exp),
+        # ?vj= names the session (not a secret), so the engine can close it if this VJ is no longer allowed.
+        return JSONResponse({"url": f"{h.vjmon_url.rstrip('/')}/vjmon/live/whep?vj={rid}", "token": _grant(rid, exp),
                              "until": datetime.fromtimestamp(exp, timezone.utc).isoformat()})
 
     @app.post("/internal/vjmon/auth")
@@ -385,6 +396,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             b = await request.json()
         except Exception:
             return Response(status_code=400)
+        if h.vjmon_secret and b.get("action") == "api":            # the engine closing sessions; nobody else
+            yes = b.get("user") == "engine" and hmac.compare_digest(str(b.get("password") or ""), h.vjmon_secret)
+            return Response(status_code=200 if yes else 401)
         if not h.vjmon_secret or b.get("path") != "vjmon/live":
             return Response(status_code=401)
         if b.get("action") == "publish":

@@ -6,6 +6,7 @@
 # (checksum-verified) and Caddy on the engine server as services; opens TCP 443 and UDP 8189 to the engine; prints the
 # two settings to add, then nothing restarts by itself:
 #   engine  /etc/club66/engine.env : CLUB66_VJ_MONITOR_URL=srt://127.0.0.1:8890 and CLUB66_VJ_MONITOR_SECRET=<secret>
+#                                    (MediaMTX's API stays on 127.0.0.1:9997, the engine's default, to close sessions)
 #   portal  /etc/club66/sync.env   : SYNC_VJ_MONITOR_URL=https://<monitor host> and SYNC_VJ_MONITOR_SECRET=<secret>
 # The secret is never printed: the settings read it from Secret Manager on each server.
 set -euo pipefail

@@ -30,6 +30,8 @@ E = f"http://127.0.0.1:{PORT}"
 RATE = 48000
 ok = True
 auth_log = []
+VJ_RID = "11111111-2222-3333-4444-555555555555"
+allowed = [VJ_RID]          # what the stand-in portal says may be listening
 
 
 def check(name, cond, detail=""):
@@ -44,7 +46,14 @@ class Auth(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if self.path == "/engine/telemetry":                     # the portal link: who may still be listening
+            out = json.dumps({"grants": {}, "vjmon": list(allowed)}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(out); return
         auth_log.append(body)
+        if body.get("action") == "api":
+            self.send_response(200 if body.get("user") == "engine" and body.get("password") == SECRET else 401)
+            self.end_headers(); return
         action, path = body.get("action"), body.get("path")
         good = (path == "vjmon/live" and (
             (action == "publish" and body.get("user") == "engine" and body.get("password") == SECRET) or
@@ -131,7 +140,8 @@ logLevel: info
 authMethod: http
 authHTTPAddress: http://127.0.0.1:{AUTH_PORT}/auth
 authHTTPExclude: []
-api: no
+api: yes
+apiAddress: 127.0.0.1:9998
 metrics: no
 playback: no
 rtmp: no
@@ -164,8 +174,9 @@ mtx = start_mtx()
 eng = subprocess.Popen(["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(WORK / "out.ts"),
                         "--port", str(PORT), "--preset", "ultrafast", "--state-dir", str(WORK / "state"),
                         "--file", f"a={WORK / 'a.mp4'}", "--file", f"b={WORK / 'b.mp4'}", "--delay-seconds", "15",
-                        "--vj-monitor-url", f"srt://127.0.0.1:{SRT_PORT}"], cwd=ENGINE,
-                       env={**os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_VJ_MONITOR_SECRET": SECRET},
+                        "--vj-monitor-url", f"srt://127.0.0.1:{SRT_PORT}", "--portal-url", f"http://127.0.0.1:{AUTH_PORT}"], cwd=ENGINE,
+                       env={**os.environ, "CLUB66_OPERATOR_TOKEN": TOKEN, "CLUB66_VJ_MONITOR_SECRET": SECRET,
+                            "CLUB66_LINK_TOKEN": "vjmon-link", "CLUB66_VJ_MONITOR_API": "http://127.0.0.1:9998"},
                        stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
 rx = None
 try:
@@ -209,7 +220,7 @@ try:
 
     # The browser, as the green room: WHEP with a bearer grant; Opus arrives; no grant and a wrong grant are refused.
     out = subprocess.run(["node", str(Path(__file__).with_name("vj_monitor_browser.cjs")), GRANT,
-                          f"http://127.0.0.1:{WEB_PORT}"], capture_output=True, text=True, timeout=90)
+                          f"http://127.0.0.1:{WEB_PORT}", "once", VJ_RID], capture_output=True, text=True, timeout=90)
     res = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else {"good": {}, "none": {"status": 0}, "wrong": {"status": 0}}
     if out.returncode:
         print(out.stderr[-800:])
@@ -219,6 +230,19 @@ try:
     denied = [b for b in auth_log if b.get("action") == "read" and b.get("protocol") == "webrtc" and b.get("token") != GRANT]
     check("the browser without a grant, or with a wrong one, is refused [VJA-06]",
           res["none"].get("status") != 201 and res["wrong"].get("status") != 201 and denied, (res["none"], res["wrong"], len(denied)))
+    # Revocation of a session already open (§03): she is listening; the portal stops listing her; the engine closes it.
+    holder = subprocess.Popen(["node", str(Path(__file__).with_name("vj_monitor_browser.cjs")), GRANT, f"http://127.0.0.1:{WEB_PORT}",
+                               "hold", VJ_RID], stdout=subprocess.PIPE, text=True)
+    time.sleep(12)
+    allowed.clear(); t_rev = time.time()
+    hold = json.loads(holder.communicate(timeout=90)[0].strip().splitlines()[-1])
+    stopped = hold.get("stopped_at_ms")
+    check("still allowed, her session keeps playing", hold.get("packets_before", 0) > 300, hold)
+    check("withdrawn by the portal: the engine closes her open session within 10 s [VJA-06]",
+          stopped is not None and 0 <= stopped / 1000 - t_rev <= 10,
+          {**hold, "closed_after_s": None if stopped is None else round(stopped / 1000 - t_rev, 1)})
+    check("the engine reports the closed session", state()["vj_monitor"]["closed_sessions"] >= 1, state()["vj_monitor"])
+    allowed.append(VJ_RID)
     tok_seen = any(b.get("token") == GRANT for b in auth_log)
     print(f"note: the grant reached the portal check as {'the bearer token' if tok_seen else 'not a token field'}")
 
