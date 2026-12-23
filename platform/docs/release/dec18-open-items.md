@@ -110,7 +110,8 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 - **Visuals per artist:** several pre-chosen looks per artist, clips tagged for automatic matching, manual
   override kept.
 - **Smart VJ after the 18th:**
-  - guest VJs with private audio monitoring;
+  - guest VJs with private audio monitoring: built in staging 23 Dec, not deployed (`docs/smart-vj/vj-music-monitor.md`:
+    what is shown against VJA-01 to -07, and what is still to do);
   - MIDI/OSC;
   - a persistent scene library;
   - Safari operator rehearsal.
