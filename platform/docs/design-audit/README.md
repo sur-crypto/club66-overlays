@@ -306,3 +306,16 @@ After the music monitor's explicit right and staff Stop (0e08a6f): one full run,
 
 Results: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
 shift 0.010; phone LCP median 846 ms; browser checks 48 of 48 and 3 of 3.
+
+After Mode C (recorded collaboration): one full run, published whole.
+- Lumen's green room plays the short mix Nocturne shared with her and seeks to 0:15
+  (`shots/green-room-vj-prepare-390.jpg`).
+- The fixture adds a shared, approved test mix and a slot link for that check only, and takes them out before the
+  captures.
+- The 1.9 MB test file came in one private 206 response; requests for parts of the file are covered by the portal
+  test.
+- The capture was taken before the paired artist's name was set in the main text colour (a one-line style change
+  after the run).
+
+Results: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
+shift 0.010; phone LCP median 872 ms; browser checks 49 of 49 and 3 of 3.

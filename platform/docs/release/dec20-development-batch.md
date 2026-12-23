@@ -1006,3 +1006,13 @@ checks 48 of 48 and 3 of 3.
 
 Decision for the Director: allow each VJ by hand (built) or automatically on confirmation.
 
+Mode C, recorded collaboration, 23 Dec.
+- With the musician's permission, the VJ paired with a recorded mix hears its approved revision privately, with
+  seeking, until the show ends.
+- A recorded VJ's video names the mix revision and start it was made for. Its length is checked, and a newer
+  approved mix asks for a timing check.
+- `db/030_vj_reference.sql`, one migration with its rollback.
+
+Evidence: portal tests 170. Full audit: axe 0, targets 0, browser checks 49 of 49 (Mode C playback and seeking) and 3 of
+3. Downloads stay off: listening only.
+

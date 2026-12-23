@@ -225,6 +225,11 @@
   "detail": "{\"redrawn\":true,\"on\":\"0\",\"said\":\"You are off air.\",\"local\":true,\"focus\":true,\"draws\":1,\"again\":\"\"}"
  },
  {
+  "name": "Green room (VJ): the mix shared with her plays, and seeking works (Mode C)",
+  "ok": true,
+  "detail": "{\"has\":1,\"played\":true,\"sought\":true,\"t\":15.6,\"dur\":20,\"error\":null,\"responses\":1,\"partial\":true}"
+ },
+ {
   "name": "Green room (VJ): Join audio admits her to the music monitor and says what it hears",
   "ok": true,
   "detail": "Listening."
