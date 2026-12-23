@@ -42,14 +42,56 @@ function trackLength(){const d=sound?.duration;return Number.isFinite(d)&&d>0?d:
 // The beats a pass of a looping track moves the count on: its length in beats to the nearest whole beat, so each pass
 // lands on the track's own beat and bar. A track a little longer than that (end padding, a tempo read a hair fast)
 // would take the count back at the loop point; the count holds there instead (gridHeld), for that fraction of a beat.
-function passBeats(){return Math.max(1,Math.round(trackLength()*grid.bpm/60))}
+function passBeats(){
+  const beats=trackLength()*grid.bpm/60;
+  if(beats<3.5)return Math.max(1,Math.round(beats));
+  const bars=Math.round(beats/4);return 4*(beats>4*bars+.5?bars+1:bars);
+}
 let gridHeld=-Infinity;
 function position(){
   if(!sound)return clock;
   if(loopsOf!==sound){loopsOf=sound;loops=0;lastAt=0}
   const t=sound.currentTime,d=trackLength();
   if(d&&t<lastAt-d/2)loops++;
-  lastAt=t;return t+loops*d;
+  lastAt=t;return t+loops*d+lagNow();
+}
+function lagNow(){return lag.of===sound?lag.s:0}
+// A media element's clock can run behind the sound it sends through Web Audio: WebKit's currentTime reaches a kick
+// about 100 ms after the graph has rendered it (Chrome's, within 3 ms). Once the track plays, the latest 8192 samples
+// the graph rendered are matched against the decoded track near currentTime, a few times; the median of the matches
+// that agree is how far behind it runs, and the count reads the track that much later on. A frame shown, like the sound
+// heard, comes a little after the graph renders, so neither latency is added.
+let lag={of:null,s:0},pcm=null,lagJob=null;
+function measureLag(m){
+  if(!ac||!pcm||pcm.of!==m||lag.of===m||lagJob===m)return;
+  const an=ac.createAnalyser();
+  if(!an.getFloatTimeDomainData){pcm=null;return}
+  an.fftSize=8192;link.connect(an);
+  const x=new Float32Array(8192),sr=ac.sampleRate,R=pcm.rate,data=pcm.data,found=[];let tries=0;
+  const L=Math.floor(8192*R/sr),y=new Float32Array(L);
+  lagJob=m;
+  const done=s=>{lagJob=null;try{link.disconnect(an)}catch{}if(s!=null&&sound===m){position();lag={of:m,s};dirty=true}if(pcm?.of===m)pcm=null};
+  const again=()=>setTimeout(look,230);
+  const look=()=>{
+    if(sound!==m)return done(null);
+    if(!run||m.paused)return again();
+    if(++tries>24)return done(null);
+    const at=m.currentTime;an.getFloatTimeDomainData(x);
+    for(let j=0;j<L;j++){const u=j*sr/R,i=Math.floor(u),f=u-i;y[j]=i+1<8192?x[i]+f*(x[i+1]-x[i]):x[8191]}
+    let e=0;for(let j=0;j<L;j++)e+=y[j]*y[j];
+    if(e/L<1e-5)return again();   // silence matches anything
+    // The rendered window ends at currentTime + lag: lags from -30 to +250 ms, by 4 samples, then each sample near the best.
+    const score=k=>{const s0=Math.round((at)*R)+k-L;if(s0<0||s0+L>data.length)return -1;let c=0,d=0;for(let j=0;j<L;j++){c+=y[j]*data[s0+j];d+=data[s0+j]*data[s0+j]}return d>0?c/Math.sqrt(d*e):-1};
+    let best=-1,bk=0;for(let k=Math.round(-.03*R);k<=Math.round(.25*R);k+=4){const s=score(k);if(s>best){best=s;bk=k}}
+    for(let k=bk-4;k<=bk+4;k++){const s=score(k);if(s>best){best=s;bk=k}}
+    if(best>=.8)found.push(bk/R);
+    if(found.length>=3){
+      const sorted=[...found].sort((a,b)=>a-b),mid=sorted[sorted.length>>1];
+      if(sorted.filter(v=>Math.abs(v-mid)<.003).length>=3)return done(clamp(mid,0,.25));
+    }
+    again();
+  };
+  again();
 }
 // The beat grid of the loaded track (tempo.js), when one was found: its BPM to a hundredth and the time of its first
 // beat. TAP, a typed BPM and MIDI clock replace it.
@@ -57,15 +99,37 @@ let grid=null,tempoJob=0;
 const analyse=tempoThread();
 // TAP, a typed BPM and MIDI clock drop the grid, and any analysis still running.
 function dropGrid(){if(grid&&sound)rebeat(false);grid=null;tempoJob++;gridHeld=-Infinity}
-function bpmNow(){return grid?grid.bpm:clamp(Number($('bpm').value)||126,50,200)}
+// The tempo the count runs at: the clock's as measured, the track's grid, or the one TAP or a typed BPM set (to a
+// hundredth). The field shows it to a tenth; a value put in the field otherwise is taken as it stands.
+let tempoSet=126,clockBpm=null;
+const bpmText=v=>String(Math.round(v*10)/10);
+function bpmNow(){
+  if(clockBpm)return clockBpm;
+  if(grid)return grid.bpm;
+  const f=Number($('bpm').value);
+  return f&&Math.abs(f-tempoSet)<.051?tempoSet:clamp(f||126,50,200);
+}
 // Where the music is, in beats, counting on from the start of the set: from the track's grid, or from the last TAP or
 // clock beat at the BPM then. The track's grid starts again with each pass, a whole number of beats on. A clock beat,
 // a new BPM or the grid carry the count on and never take it back, so the bar, the LFOs, TAKE and the motion recorder
 // never jump back; TAP puts the beat where it is struck, the nearest whole beat.
 // Under a running MIDI clock the count waits at the next beat rather than run ahead of it (beatCap).
 let beatBase=0,originBpm=126,gridBase=0,beatCap=Infinity;
+// A track stopped by the system, opening or buffering: the count runs on from the effect clock at the track's tempo
+// until it plays again, and goes back on the track's time once that has moved (WebKit says playing a few frames
+// before it moves; from is where it stood).
+let stall=null;
+function resync(){
+  const v=stall.count+(clock-stall.at)*bpmNow()/60;stall=null;
+  // Back on the track's own beat, never back: forward by whole bars with a grid, so the bar stays the track's.
+  if(grid){position();const raw=beatPosition();gridBase+=4*Math.max(0,Math.ceil((v-raw)/4-1e-6));gridHeld=-Infinity}
+  else{beatBase=v;origin=position();originBpm=bpmNow();beatCap=Infinity}
+  dirty=true;
+}
 function beatPosition(){
-  if(grid&&sound){position();return gridHeld=Math.max(gridHeld,gridBase+loops*passBeats()+(sound.currentTime-grid.first)*grid.bpm/60)}
+  if(stall&&!(stall.from!=null&&sound&&sound.currentTime!==stall.from))return stall.count+(clock-stall.at)*bpmNow()/60;
+  if(stall)resync();
+  if(grid&&sound){position();return gridHeld=Math.max(gridHeld,gridBase+loops*passBeats()+(sound.currentTime+lagNow()-grid.first)*grid.bpm/60)}
   return Math.min(beatCap,beatBase+(position()-origin)*originBpm/60);
 }
 // Restart the count's reference here (ahead by lead seconds): on a whole beat when a beat was struck, or on the count
@@ -73,6 +137,8 @@ function beatPosition(){
 function rebeat(whole,lead=0,count){
   const b=beatPosition()+lead*originBpm/60;
   beatBase=count??(whole?Math.round(b):b);origin=position()+lead;originBpm=bpmNow();beatCap=Infinity;
+  // A stopped track's count runs on from here.
+  if(stall)stall={...stall,count:beatBase,at:clock+lead};
 }
 function findTempo(m,file){
   const job=++tempoJob;
@@ -83,14 +149,18 @@ function findTempo(m,file){
     if(sound===m)decoded={of:m,length:buffer.duration};
     const n=Math.min(buffer.length,Math.round(126*buffer.sampleRate)),data=new Float32Array(n);
     for(let c=0;c<buffer.numberOfChannels;c++){const ch=buffer.getChannelData(c);for(let i=0;i<n;i++)data[i]+=ch[i]/buffer.numberOfChannels}
+    // A copy (the analysis takes the samples to its thread) for measureLag, until it is done.
+    if(sound===m&&lag.of!==m){pcm={of:m,data:data.slice(),rate:buffer.sampleRate};if(run&&!m.paused)measureLag(m)}
     return analyse({data,rate:buffer.sampleRate});
   }).then(r=>{
     if(sound!==m||job!==tempoJob||!r)return;
-    // The count goes on from where it was, moved on by less than a beat onto the track's grid.
+    // The count goes on from where it was onto the track's grid and its bars (its first beat is bar 1): on to the next
+    // of the track's beats that is the same beat of the bar, less than a bar on, never back.
     const was=beatPosition();position();
     grid={bpm:r.bpm,first:r.first};
-    gridBase=Math.ceil(was-loops*passBeats()-(m.currentTime-r.first)*r.bpm/60-1e-6);gridHeld=-Infinity;$('bpm').value=Math.round(r.bpm);barGroup=null;dirty=true;
-    note((run?'':'Press Play for sound. ')+'Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
+    gridBase=4*Math.ceil((was-loops*passBeats()-(m.currentTime+lagNow()-r.first)*r.bpm/60)/4-1e-6);gridHeld=-Infinity;
+    tempoSet=r.bpm;$('bpm').value=bpmText(r.bpm);barGroup=null;dirty=true;
+    note((run?owed.has(m)?'Tap any control to start the track. ':'':'Press Play for sound. ')+'Track tempo '+r.bpm.toFixed(2)+' BPM, beat grid set. TAP or type a BPM to override.');
   }).catch(()=>{});
 }
 function animated(v,dt){
@@ -106,14 +176,23 @@ function animated(v,dt){
   $('motionLevel').style.width=(100*envelope)+'%';
   return modulate(v,$('target').value,+$('depth').value,envelope);
 }
-$('tap').onclick=()=>{
-  if(follow&&clockAlive)return note('Following MIDI clock: it sets the beat. Press CLOCK to release it, then TAP.');
+// TAP acts as it is struck: on the press, not the lift (Space, Enter and a MIDI note on the key). The first tap of a
+// run is the first beat of a bar; each tap after it, the whole beat it falls nearest.
+function tapAt(at){
+  if(follow&&clockAlive)return placeClock(at);
+  if(document.activeElement===$('bpm'))$('bpm').blur?.();   // a BPM being typed is applied first
   dropGrid();
-  const value=tempo(taps,performance.now());
-  if(value)$('bpm').value=value;
-  rebeat(true);$('mode').value='pulse';dirty=true;
+  const value=tempo(taps,at);
+  if(value){tempoSet=value;$('bpm').value=bpmText(value)}
+  // Placed at the press: with a track the count is read on the track's clock, now; without one, at the last frame.
+  const lead=sound?clamp((at-performance.now())/1000,-.1,0):run&&stamp?clamp((at-stamp)/1000,0,.1):0;
+  const b=beatPosition()+lead*originBpm/60;
+  rebeat(true,lead,taps.length===1?4*Math.ceil((b-.5)/4):undefined);
+  $('mode').value='pulse';barGroup=null;dirty=true;
   note(value?'Pulse aligned at '+value+' BPM.':'Tap again on the next beat.');
-};
+}
+$('tap').onpointerdown=e=>{if(e.button===0)tapAt(performance.now())};
+$('tap').onclick=e=>{if(!(e?.isTrusted&&e.detail>0))tapAt(performance.now())};
 $('mode').onchange=()=>{
   envelope=0;dirty=true;
   if(['bass','high'].includes($('mode').value)&&!sound)note('Choose 126 LOOP or load an audio file for reactive motion.');
@@ -121,7 +200,7 @@ $('mode').onchange=()=>{
 $('bpm').onchange=()=>{
   if(follow&&clockAlive){$('bpm').value=Math.round(originBpm);return note('Following MIDI clock: it sets the BPM. Press CLOCK to release it, then type a BPM.')}
   dropGrid();
-  $('bpm').value=clamp(Math.round(+$('bpm').value||126),50,200);
+  tempoSet=clamp(Math.round((+$('bpm').value||126)*100)/100,50,200);$('bpm').value=bpmText(tempoSet);
   rebeat(false);dirty=true;note('BPM '+$('bpm').value+'.');
 };
 $('target').onchange=$('depth').oninput=()=>{$('depth').style.setProperty('--v',$('depth').value+'%');dirty=true};
@@ -133,20 +212,26 @@ function transport(next){
   const current=sound;
   Promise.all([ac.resume(),current.play()]).catch(e=>{
     // A file that cannot be decoded is dealt with by its error event (WebKit refuses play before it fires one), and
-    // the picture runs on. Only a refused play (no gesture yet) stops the set, so picture and sound start together.
-    if(current.error||e?.name==='NotSupportedError')return;
-    if(sound===current&&run){setRun(false);note('Audio unavailable. Try a different file or remove the track.')}
+    // the picture runs on. A play refused for want of a tap keeps the set playing: the next tap starts the track.
+    if(current.error||e?.name==='NotSupportedError'||e?.name==='AbortError'||sound!==current||!run)return;
+    // Until then the beat runs on from the effect clock (stall), as for a track the system stopped.
+    if(e?.name==='NotAllowedError'){
+      owe(current);if(!stall)stall={count:beatPosition(),at:clock};
+      return note('The browser wants a tap to start the track: tap any control.');
+    }
+    setRun(false);note('Audio unavailable. Try a different file or remove the track.');
   });
 }
 // The picture runs on when a track is removed or replaced; only the sound stops (and the new track starts, if playing).
 function removeSound(){
+  stall=null;pcm=null;
   dropGrid();
   if(sound){
     const b=beatPosition();
     sound.pause();link.disconnect();sound.onerror=null;sound.removeAttribute('src');sound.load();
     sound=null;beatBase=b;origin=position();
   }
-  // The count goes on at the BPM shown, not a removed track's fractional tempo.
+  // The count goes on at the BPM the field shows.
   rebeat(false);
   if(songURL)URL.revokeObjectURL(songURL);
   songURL=null;envelope=taps.length=0;
@@ -168,13 +253,25 @@ function loadSound(file){
     const m=new Audio();
     m.loop=true;m.preload='auto';m.onseeking=()=>{if(sound===m)position()};
     link=ac.createMediaElementSource(m);link.connect(analyser);
-    const b=beatPosition();sound=m;beatBase=b;origin=position();
+    // Loaded while the set plays, the count runs on from the effect clock until the track moves (stall), not held at
+    // its first frame while it opens.
+    const b=beatPosition();sound=m;beatBase=b;origin=position();if(run)stall={count:b,at:clock};
     m.onerror=()=>{if(sound===m){removeSound();note('Audio could not be decoded. Try WAV or MP3.')}};
+    // Stopped by the system (a call, Siri, another app taking the audio) while the set plays: the beat runs on at the
+    // track's tempo, and the next tap starts the track again, back on its own beat (stall).
+    m.onpause=()=>{
+      if(sound!==m||!run||(stall&&stall.from==null))return;
+      if(stall)delete stall.from;else stall={count:beatPosition(),at:clock};
+      owe(m);dirty=true;
+      note('The track was stopped by the system. The beat runs on: tap any control to restart the track.');
+    };
+    m.onwaiting=()=>{if(sound===m&&run){if(stall)delete stall.from;else stall={count:beatPosition(),at:clock}}};
+    m.onplaying=()=>{if(sound!==m)return;if(stall)stall.from=m.currentTime;measureLag(m)};
     m.src=file?(songURL=URL.createObjectURL(file)):assets.beat;
     $('trackName').textContent=file?file.name:'126 / DUB LOOP';
     $('removeAudio').disabled=false;
     $('mode').value=file?'bass':'pulse';
-    if(!file){$('bpm').value='126';rebeat(false)}
+    if(!file){tempoSet=126;$('bpm').value='126';rebeat(false)}
     if(run)transport(true);
     note((run?'':'Press Play for sound. ')+'BASS and HATS follow the audio. PULSE follows the BPM. Finding the tempo.');
     findTempo(m,file);
@@ -194,6 +291,27 @@ function recordingUI(on){
   $('removeAudio').disabled=on||!sound;
 }
 function resumeAudio(){if(ac&&run&&sound&&ac.state!=='running'&&ac.state!=='closed')ac.resume?.().catch(()=>{})}
+// A track or clip the browser would not start without a tap (Safari; iPadOS in Low Power Mode) stays in the set and
+// the next tap or key starts it, while the set plays on.
+const owed=new Set();
+function owe(m){owed.add(m)}
+function payOwed(e){
+  if(!e?.isTrusted||!owed.size)return;
+  for(const m of owed){owed.delete(m);if(run&&(m===sound||m===media||m===bus.item))m.play?.().catch(()=>{})}
+  resumeAudio();
+}
+// The screen stays on while the set plays, so a stretch on MIDI or AUTO FX does not lock the iPad (Screen Wake Lock).
+let wake=null;
+function keepAwake(on){
+  const api=window.navigator?.wakeLock;
+  if(on&&api&&!wake&&document.visibilityState!=='hidden'){
+    wake='asking';
+    api.request('screen').then(lock=>{
+      if(!run||wake!=='asking'){lock.release?.();if(wake==='asking')wake=null;return}
+      wake=lock;lock.onrelease=()=>{if(wake===lock)wake=null};
+    }).catch(()=>{if(wake==='asking')wake=null});
+  }else if(!on&&wake){if(wake!=='asking')wake.release?.().catch?.(()=>{});wake=null}
+}
 // A dialog, then the audio resumed: confirm() for SAVE over a name, DELETE and IMPORT.
 function ask(text){const ok=confirm(text);resumeAudio();return ok}
 // A recorder that has stopped delivering (WebKit, after its audio was suspended) never says it has stopped: after

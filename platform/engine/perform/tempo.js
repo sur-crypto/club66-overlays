@@ -67,13 +67,17 @@ function detectTempo(channel,rate){
   // scored on its metre: the onsets on its beats, half its weight on its eighths, a quarter on its sixteenths.
   const prior=b=>Math.exp(-.5*(Math.log2(b/120)/.6)**2);
   const metre=(b,p)=>comb(b,p)+.5*comb(2*b,p)+.25*comb(4*b,p);
+  // A tempo at 3:2, 2:3, 4:3 or 3:4 to the one found is off its beat, not on every other one: it is taken only where
+  // its beats fit the onsets better than those of the tempo found, its double and its half (so 190 BPM four to the
+  // floor is not read as 126.67 for the prior's sake).
   const tried=[];
   for(const k of [1,2,.5,1.5,2/3,4/3,.75]){
     const c=bestBpm*k;if(c<60||c>200)continue;
     const f=fit(c*.985,c*1.015,.1,every(1));
-    tried.push({...f,score:metre(f.bpm,f.phase)*prior(f.bpm)});
+    tried.push({...f,k,score:metre(f.bpm,f.phase)*prior(f.bpm)});
   }
-  let r=tried.reduce((a,b)=>b.score>a.score?b:a);
+  const off=t=>t.k!==1&&t.k!==2&&t.k!==.5,on=Math.max(...tried.filter(t=>!off(t)).map(t=>t.top));
+  let r=tried.filter(t=>!off(t)||t.top>on).reduce((a,b)=>b.score>a.score?b:a);
   const around=r.phase;
   r=fit(r.bpm-.15,r.bpm+.15,.01,()=>{const out=[];for(let p=around-2;p<=around+2;p+=.25)out.push(p);return out});
   let mean=0;for(let f=0;f<frames;f++)mean+=env[f];mean/=frames;
@@ -93,7 +97,10 @@ function detectTempo(channel,rate){
   if(Number.isFinite(slope)&&Math.abs(slope/period-1)<.01){bpm=60*fps/slope;phase=(st-slope*sk)/sw}
   // A frame's flux peaks when its onset is about 0.7 of the way into the frame (measured on synthetic drums).
   const beat=60/bpm,t0=skip/rate+(phase*HOP+.7*N)/sr;
-  return {bpm:Math.round(bpm*100)/100,first:((t0%beat)+beat)%beat,confidence:mean?top/mean:0};
+  // The first beat, taken as the first of a bar: within half a beat of the start (a kick at 0 s read a hair early is
+  // the first beat, not the second).
+  let first=((t0%beat)+beat)%beat;if(first>=beat/2)first-=beat;
+  return {bpm:Math.round(bpm*100)/100,first,confidence:mean?top/mean:0};
 }
 // The analysis on its own thread; in line where no worker starts.
 function tempoThread(){

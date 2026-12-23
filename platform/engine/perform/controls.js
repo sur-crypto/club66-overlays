@@ -130,28 +130,47 @@ function band(values,rate,low,high){
   for(let i=first;i<end;i++)sum+=values[i]**2;
   return clamp((Math.sqrt(sum/Math.max(1,end-first))/255-.2)*1.8,0,1);
 }
+// TAP: the beat interval is a straight line through the taps of the run (up to 32), so the BPM firms up, to a
+// hundredth, as the taps go on. A tap well off the run's interval (under 0.6 or over 1.6 of it), or the first after
+// a pause, begins a new run.
 function tempo(taps,now){
-  const gap=now-taps.at(-1);
-  if(gap>1250||gap<285)taps.length=0;
+  const n=taps.length,gap=now-taps.at(-1),interval=n>=2?(taps.at(-1)-taps[0])/(n-1):0;
+  if(interval?gap<.6*interval||gap>1.6*interval:!(gap>=240&&gap<=1250))taps.length=0;
   taps.push(now);
-  if(taps.length>6)taps.shift();
-  if(taps.length<2)return null;
-  return clamp(Math.round(60000*(taps.length-1)/(now-taps[0])),50,200);
+  if(taps.length>32)taps.shift();
+  const m=taps.length;
+  if(m<2)return null;
+  let sk=0,st=0,skk=0,skt=0;
+  for(let k=0;k<m;k++){const t=taps[k]-taps[0];sk+=k;st+=t;skk+=k*k;skt+=k*t}
+  return clamp(Math.round(6e6*(m*skk-sk*sk)/(m*skt-sk*st))/100,50,200);
 }
 // MIDI clock: 24 pulses a quarter note. The tempo is the mean pulse interval over the last two beats (less while
 // the first beats arrive). START puts the next pulse on beat 1; a song position pointer (in sixteenths) moves the
 // count; a gap of half a second starts the estimate again. Each pulse reports whether it begins a beat.
+// STOP holds the song position (the pulses still give the tempo) until CONTINUE, or START from the top.
+// It also gives a steady reading, over the last eight beats, for the BPM shown.
 function midiClock(){
-  const times=[];let count=-1,last=-Infinity;
+  const times=[],long=[];let count=-1,last=-Infinity,stopped=false;
   return {
-    start(){count=-1},
+    start(){count=-1;stopped=false},
+    stop(){stopped=true},
+    resume(){stopped=false},
+    get stopped(){return stopped},
     locate(sixteenths){count=6*sixteenths-1},
+    // TAP: the pulse nearest the tap begins a bar, as START would, the clock running on at its tempo.
+    place(at){
+      if(times.length<7||stopped)return false;
+      const interval=(times.at(-1)-times[0])/(times.length-1);
+      count=Math.max(-1,Math.round((times.at(-1)-at)/interval));return true;
+    },
     pulse(now){
-      if(now-last>500)times.length=0;
-      last=now;times.push(now);if(times.length>49)times.shift();
+      if(now-last>500)times.length=long.length=0;
+      last=now;times.push(now);if(times.length>49)times.shift();long.push(now);if(long.length>193)long.shift();
+      const span=now-times[0],bpm=times.length>=7&&span>0?60000*(times.length-1)/(24*span):null;
+      const steady=bpm&&long.length>49?60000*(long.length-1)/(24*(now-long[0])):bpm;
+      if(stopped)return {beat:false,index:Math.floor(Math.max(count,0)/24),bpm,steady};
       count++;
-      const span=now-times[0];
-      return {beat:count%24===0,index:Math.floor(count/24),bpm:times.length>=7&&span>0?60000*(times.length-1)/(24*span):null};
+      return {beat:count%24===0,index:Math.floor(count/24),bpm,steady};
     },
   };
 }

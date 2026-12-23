@@ -28,34 +28,40 @@ function applyLFO(v,lfo,beat){
   const s=lfoValue(lfo.shape,beat/beats);
   return {...v,[lfo.target]:modClamp(v[lfo.target]+lfo.depth/100*(hi-lo)/2*s,lo,hi)};
 }
-// The motion recorder. REC starts at the beat it is pressed on and runs for 1, 2 or 4 bars; every knob moved during
+// The motion recorder. REC starts at the beat it is pressed nearest and runs for 1, 2 or 4 bars; every knob moved during
 // that time, the XY pad's BEND and CHROMA included, is written 24 times a beat. Then it loops on the beat until
 // CLEAR. A knob the performer moves while it plays is handed back to them; the pad held live wins over its lanes.
 function motionRecorder(keys){
   const STEPS=24;
   let state='idle',origin=0,length=4,base=null,lanes=new Map(),last=-1,look='';
+  function play(beat,v,padLive){
+    const steps=length*STEPS,i=((Math.floor((beat-origin)*STEPS)%steps)+steps)%steps,out={...v};
+    for(const [k,a] of lanes)if(!(padLive&&(k==='bend'||k==='chroma')))out[k]=a[i];
+    return out;
+  }
   function finish(){
     for(const a of lanes.values()){const end=a[Math.max(0,last)];for(let j=last+1;j<a.length;j++)a[j]=end}
     state=lanes.size?'playing':'idle';
+  }
+  // Pressed again while recording, or the look changed: the loop is what was recorded so far, to the nearest whole beat.
+  function stop(beat){
+    const beats=Math.max(1,Math.min(length,Math.round(beat-origin)));
+    if(beats<length){for(const [k,a] of lanes)lanes.set(k,a.slice(0,beats*STEPS));length=beats;last=Math.min(last,beats*STEPS-1)}
+    finish();
   }
   return {
     get state(){return state},
     get lanes(){return [...lanes.keys()]},
     get length(){return length},
-    arm(beat,beats,v){state='recording';origin=Math.floor(beat+1e-9);length=beats;base={...v};lanes=new Map();last=-1;look=v.name},
+    // Pressed just before a beat, the take starts on it (the moment before it is not recorded), not a beat early.
+    arm(beat,beats,v){state='recording';origin=Math.round(beat);length=beats;base={...v};lanes=new Map();last=-1;look=v.name},
     clear(){state='idle';lanes=new Map()},
-    // Pressed again while recording: the loop is what was recorded so far, rounded up to whole beats.
-    stop(beat){
-      if(state!=='recording')return this.clear();
-      const beats=Math.max(1,Math.min(length,Math.ceil(beat-origin-1e-9)));
-      if(beats<length){for(const [k,a] of lanes)lanes.set(k,a.slice(0,beats*STEPS));length=beats;last=Math.min(last,beats*STEPS-1)}
-      finish();
-    },
+    stop(beat){if(state!=='recording')return this.clear();stop(beat)},
     release(key){if(state!=='playing')return;lanes.delete(key);if(!lanes.size)state='idle'},
     step(beat,v,padLive){
       if(state==='recording'){
         const t=beat-origin;
-        if(v.name!==look||t>=length)finish();
+        if(t>=length)finish();else if(v.name!==look)stop(beat);
         else if(t>=0){
           const i=Math.min(length*STEPS-1,Math.floor(t*STEPS));
           for(const k of keys){
@@ -69,11 +75,10 @@ function motionRecorder(keys){
         }
         return v;
       }
-      if(state!=='playing')return v;
-      const steps=length*STEPS,i=((Math.floor((beat-origin)*STEPS)%steps)+steps)%steps,out={...v};
-      for(const [k,a] of lanes)if(!(padLive&&(k==='bend'||k==='chroma')))out[k]=a[i];
-      return out;
+      return state==='playing'?play(beat,v,padLive):v;
     },
+    // What the lanes play at a beat, recording nothing (for the signal chain's field, shown a tick later).
+    peek(beat,v,padLive){return state==='playing'?play(beat,v,padLive):v},
   };
 }
 if(typeof module==='object')module.exports={lfoTargets,lfoRates,lfoShapes,lfoValue,applyLFO,motionRecorder};

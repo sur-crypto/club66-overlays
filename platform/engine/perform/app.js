@@ -28,10 +28,11 @@ function showMotion(){
   else if(motionShown==='idle'&&was==='recording')note('Nothing moved, so nothing was recorded.');
   else if(motionShown==='idle'&&was==='playing')note('Motion off. Every knob is yours again.');
 }
-function moved(v){
-  const beat=beatPosition();
-  let out=motion.step(beat,v,model.xy.some(Boolean)||pointer!==null);
-  showMotion();
+// The knobs as moved by the motion lanes and the LFOs, now or `ahead` beats on (read only: nothing is recorded).
+function moved(v,ahead=0){
+  const beat=beatPosition()+ahead,padLive=model.xy.some(Boolean)||pointer!==null;
+  let out=ahead?motion.peek(beat,v,padLive):motion.step(beat,v,padLive);
+  if(!ahead)showMotion();
   for(const l of Object.values(lfos))out=applyLFO(out,l,beat);
   return out;
 }
@@ -59,13 +60,13 @@ function showFader(){
 const motions={still:[0,0,0],in:[15,0,0],out:[-15,0,0],spin:[0,25,0],drift:[0,0,50]};
 let gpu,ready=false,run=false,dirty=true,historyValid=false,frameCount=0;
 let scanned=false;
-let pointer=null, stamp=0, sampleTime=0, clock=0, media=null, mediaURL='', generation=0;
+let pointer=null, bentBy=null, stamp=0, sampleTime=0, clock=0, media=null, mediaURL='', generation=0;
 const order=['FOLD','GREEN','GLITCH','ACID','MONITOR','VHS','TAPE','PRISM','CIRCUIT','TUNNEL','LIQUID','SPIRAL','RECEIVER'];
 const display={RECEIVER:'BENT TV',FOLD:'SIGNAL',GREEN:'GREEN CRT',MONITOR:'CRT',PRISM:'KALEIDO'};
 let fxTime=0,frameNo=0;
-let auto=false, beats=0, hit=false;
+let auto=false, hit=false;
 // Momentary signal faults (signal.js): ROLL removes vertical sync, TEAR horizontal sync, TRACK detunes the tape.
-const fault={roll:false,tear:false,track:false};
+const fault={roll:false,tear:false,track:false},faultBy={roll:new Set(),tear:new Set(),track:new Set()};
 // Every knob that used to draw damage now acts on the signal. SYNC breaks it in the look's own way: tape looks
 // crease and switch heads badly, GLITCH's frame synchroniser slips, everything else picks up impulse interference.
 // NOISE is snow at the tuner, on top of SNOW. BEND is pulled into the set's horizontal oscillator; GREEN CRT and
@@ -82,27 +83,21 @@ const strobeModes={cut:0,flash:1,double:2};
 // The instrument opens on the clean picture (MIX 0, no look lit) until a look, scene or MIX is chosen.
 let fresh=true;
 function rotate(enabled){
-  auto=enabled;beats=0;barGroup=null;pressed('auto',auto);
+  auto=enabled;barGroup=null;pressed('auto',auto);
 }
 $('auto').onclick=()=>{
   rotate(!auto);
   note(auto?'Rotating FX during playback at the displayed BPM. Bypass freezes rotation.':'FX rotation off.');
 };
-$('period').onchange=()=>{beats=0;barGroup=null};
+$('period').onchange=()=>{barGroup=null};
 const idle=()=>!auto||model.bypass||hit||pointer!==null||model.xy.some(Boolean);
 let barGroup=null;
-function advance(dt){
-  // With a track's beat grid, the track's own bars turn the looks; following MIDI clock, the clock's (mapping.js).
-  if(grid&&sound){
-    const group=Math.floor(beatPosition()/(4*(+$('period').value||8))),turn=barGroup!==null&&group!==barGroup;
-    barGroup=group;if(turn)next();return;
-  }
-  if(idle()||(follow&&clockAlive))return;
-  beats+=dt*bpmNow()/60;
-  const span=4*(+$('period').value||8);
-  if(beats<span)return;
-  beats%=span;
-  next();
+// AUTO FX turns on the beat count's bars (the track's grid, TAP or the BPM); following MIDI clock, on the clock's
+// (mapping.js). A turn that falls while the pad or HOLD FX is held, or the set is bypassed, is skipped.
+function advance(){
+  if(follow&&clockAlive)return;
+  const group=Math.floor(beatPosition()/(4*(+$('period').value||8))),turn=barGroup!==null&&group!==barGroup;
+  barGroup=group;if(turn)next();
 }
 function next(){
   if(idle())return;
@@ -116,23 +111,34 @@ function punch(active){
   if(!active)clearTrail();
 }
 const hold=$('hit');
+// The fingers holding HOLD FX (or a fault): it lets go when the last of them lifts.
+const holdBy=new Set();
 hold.onpointerdown=e=>{
   if(e.button!==0||needsLook('HOLD FX pushes the set\'s controls'))return;
-  hold.setPointerCapture(e.pointerId);punch(true);
+  hold.setPointerCapture(e.pointerId);holdBy.add(e.pointerId);punch(true);
 };
 hold.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat&&!needsLook('HOLD FX pushes the set\'s controls'))punch(true)}};
 // Only the key that holds it lets go of it from the keyboard: a shortcut pressed meanwhile does not.
 hold.onkeyup=e=>{if([' ','Enter'].includes(e.key))punch(false)};
-hold.onblur=hold.onpointercancel=hold.onpointerup=hold.onlostpointercapture=()=>punch(false);
+hold.onpointercancel=hold.onpointerup=hold.onlostpointercapture=e=>{
+  if(e?.pointerId==null)holdBy.clear();else holdBy.delete(e.pointerId);
+  if(!holdBy.size)punch(false);
+};
+hold.onblur=()=>{holdBy.clear();punch(false)};
 for(const id of Object.keys(fault)){
-  const button=$(id),set=on=>{
+  const by=faultBy[id],set=on=>{
     if(on&&(model.bypass||!model.current().wet))return note(firstLook('the signal faults act on the effect path'));
+    if(!on)by.clear();
     fault[id]=on;pressed(id,on);dirty=true;
-  };
-  button.onpointerdown=e=>{if(e.button!==0)return;button.setPointerCapture(e.pointerId);set(true)};
+  },button=$(id);
+  button.onpointerdown=e=>{if(e.button!==0)return;button.setPointerCapture(e.pointerId);by.add(e.pointerId);set(true)};
   button.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();set(true)}};
   button.onkeyup=e=>{if([' ','Enter'].includes(e.key))set(false)};
-  button.onblur=button.onpointercancel=button.onpointerup=button.onlostpointercapture=()=>set(false);
+  button.onpointercancel=button.onpointerup=button.onlostpointercapture=e=>{
+    if(e?.pointerId==null)by.clear();else by.delete(e.pointerId);
+    if(!by.size)set(false);
+  };
+  button.onblur=()=>set(false);
 }
 const base=document.createElement('canvas'),ctx=base.getContext('2d',{alpha:false});
 const card=new Image(),back=new Image(),front=new Image();
@@ -142,8 +148,8 @@ media=card;blank();
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
 function clearTrail(){historyValid=false;scanned=false;dirty=true}
 function cancelGesture(){
-  pointer=null;model.release();if(hit)punch(false);
-  for(const id in fault)if(fault[id]){fault[id]=false;pressed(id,false)}
+  pointer=null;bentBy=null;model.release();holdBy.clear();if(hit)punch(false);
+  for(const id in fault){faultBy[id].clear();if(fault[id]){fault[id]=false;pressed(id,false)}}
 }
 // A look, scene or preset chosen with another finger keeps what the first holds: the pad's bend goes onto the new
 // look, and HOLD FX and the faults let go when their own finger lifts. A clean picture, BYPASS and RESET let go of all.
@@ -199,7 +205,7 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
     Object.hasOwn(signalRanges,k)||Object.hasOwn(timebaseRanges,k)?'signalParams':ranges[k]?'expert':'mixers').append(box);
   $(k).oninput=ev=>{
     motion.release(k);showMotion();
-    if(k!=='wet'&&k!=='speed')rotate(false);
+    if(!macroKeys.includes(k))rotate(false);   // a Pro parameter ends AUTO FX; SIMPLE's sliders do not
     if(k==='feedback'&&+ev.target.value===0)clearTrail();
     model.adjust(k,+ev.target.value);
     if(k==='wet'&&model.current().wet===0)normal();
@@ -320,7 +326,7 @@ function dropB(){
 function useB(item,choice){
   if(bus.item?.tagName==='VIDEO'&&bus.item!==item)bus.item.pause();
   bus.on=true;bus.item=item;bus.pending=null;bus.choice=choice;$('bSource').value=choice;dirty=true;
-  if(item?.tagName==='VIDEO'&&run)item.play().catch(()=>{});
+  if(item?.tagName==='VIDEO'&&run)item.play().catch(e=>{if(e?.name==='NotAllowedError')owe(item)});
 }
 // A clip goes on screen once it has presented a frame: WebKit's first draw of a local clip that has not yet blocks the
 // page for about a second, which would stall the set, a take and the frame store. One that never says so (a hidden
@@ -365,6 +371,8 @@ function openB(src,video,choice,loaded,gone){
     }else if(bus.fileItem!==item)gone?.();
   };
   item.src=src;
+  // Started inside the choice that made it, for a browser that lets a muted clip play only after a gesture.
+  if(video&&run)item.play().catch(()=>{});
 }
 for(const [id] of Object.entries(assets.clips)){
   const o=document.createElement('option');o.value=id;o.textContent='B: '+$(id).textContent;$('bSource').append(o);
@@ -423,6 +431,9 @@ function view(master){
 $('perform').onclick=()=>view(false);
 $('edit').onclick=()=>view(true);
 function release(){cancelGesture();refresh()}
+// The pad and the picture bend the set with one finger. A finger on the pad takes over from one resting on the picture
+// (a palm, say). Lifting it lets go of the bend only: HOLD FX and the faults let go when their own fingers lift.
+function letPadGo(){pointer=null;bentBy=null;if(!arrows.size)model.release();refresh()}
 for(const el of [canvas,$('pad')]){
   function track(e){
     if(pointer!==e.pointerId) return;
@@ -433,11 +444,11 @@ for(const el of [canvas,$('pad')]){
   el.onpointerdown=e=>{
     // A mouse drag here never selects the page's text (Safari starts a selection even from unselectable content).
     if(e.pointerType==='mouse')e.preventDefault?.();
-    if(pointer!==null||e.button!==0||needsLook('dragging bends the set\'s controls'))return;
-    el.setPointerCapture(e.pointerId);pointer=e.pointerId;track(e);
+    if((pointer!==null&&!(el!==canvas&&bentBy===canvas))||e.button!==0||needsLook('dragging bends the set\'s controls'))return;
+    el.setPointerCapture(e.pointerId);pointer=e.pointerId;bentBy=el;track(e);
   };
   el.onpointermove=track;
-  el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{if(pointer===e.pointerId)release()};
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{if(pointer===e.pointerId)letPadGo()};
 }
 // The arrow keys held on the pad (arrows, above): the bend goes back when the last of them is let go.
 $('pad').onkeydown=e=>{
@@ -466,21 +477,23 @@ let spaced=false,pointed=null;
 // A one-finger tap takes focus to the button, as the browser's tap does (a typed BPM is applied, Space no longer
 // presses a button tapped before); a second finger's tap leaves focus where it is, so a held button stays held.
 // The mouse, the keyboard and buttons held to apply (with their own pointer handling) keep the browser's click.
-const touched=new Map(),downs=new Set();let tapGuard=0,lastPointer='mouse',tappedBy=null;
+const touched=new Map(),downs=new Set(),sliding=new Map();let tapGuard=0,lastPointer='mouse',tappedBy=null;
 document.addEventListener('pointerdown',e=>{
   downs.add(e.pointerId);
+  const range=e.target?.closest?.('input[type=range]');if(range)sliding.set(e.pointerId,range);
   pointed=e.target?.closest?.('button,select,a,input,label')??null;lastPointer=e.pointerType||'mouse';
   if(!touched.size)tapGuard=0;
   const b=e.target?.closest?.('button');
   if(e.pointerType&&e.pointerType!=='mouse'&&b&&!b.disabled&&!b.onpointerdown)touched.set(e.pointerId,b);
 },true);
 document.addEventListener('pointerup',e=>{
+  payOwed(e);sliding.delete(e.pointerId);
   const b=touched.get(e.pointerId);touched.delete(e.pointerId);downs.delete(e.pointerId);
   if(!b||document.elementFromPoint?.(e.clientX,e.clientY)?.closest?.('button')!==b)return;
   if(!touched.size&&!downs.size&&pointer===null&&!arrows.size&&!hit&&!Object.values(fault).some(Boolean))b.focus?.({preventScroll:true,focusVisible:false});
   tappedBy=b;b.click();tapGuard=performance.now()+500;
 },true);
-document.addEventListener('pointercancel',e=>{touched.delete(e.pointerId);downs.delete(e.pointerId)},true);
+document.addEventListener('pointercancel',e=>{touched.delete(e.pointerId);downs.delete(e.pointerId);sliding.delete(e.pointerId)},true);
 document.addEventListener('touchend',e=>{
   if(tappedBy&&e.target?.closest?.('button')===tappedBy){tappedBy=null;if(e.cancelable)e.preventDefault()}
 },{capture:true,passive:false});
@@ -498,6 +511,7 @@ document.addEventListener('change',e=>{
 const stuck=()=>{const s=$('screen');document.documentElement?.style?.setProperty?.('--stuck',(window.getComputedStyle?.(s)?.position==='sticky'?s.offsetHeight+8:0)+'px')};
 window.addEventListener?.('resize',stuck);if(window.ResizeObserver)new ResizeObserver(stuck).observe($('screen'));
 document.addEventListener('keydown',e=>{
+  payOwed(e);
   const t=e.target,keyed=t!==pointed&&!(pointed?.tagName==='LABEL'&&pointed.contains?.(t));
   // A file chooser's input (under OPEN CLIP and the like) is a button, not a text field.
   const typing=t.tagName==='TEXTAREA'||(t.tagName==='INPUT'&&!['range','file'].includes(t.type))||t.isContentEditable||(t.tagName==='SELECT'&&keyed);
@@ -643,7 +657,8 @@ function initGL(){
   }
   function draw(dt){
     const scene=model.current(),current=animated(moved(scene),dt);
-    const v=hit?{...current,bend:Math.max(64,current.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85,amount:Math.max(64,current.amount),feedback:Math.max(78,current.feedback),timebase:Math.max(70,current.timebase)}:current,clean=model.bypass||scene.wet===0;
+    const held=c=>hit?{...c,bend:Math.max(64,c.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85,amount:Math.max(64,c.amount),feedback:Math.max(78,c.feedback),timebase:Math.max(70,c.timebase)}:c;
+    const v=held(current),clean=model.bypass||scene.wet===0;
     g.activeTexture(g.TEXTURE0);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,base);
     g.uniform1i(u.look,looks.indexOf(v.name));g.uniform1i(u.shape,v.shape);
@@ -654,12 +669,16 @@ function initGL(){
     // 1.5 s after any fault so the relock is seen; with no fault set it stands down and looks see the clean source.
     const rf=clamp((clock-lossAt-.3)/.14,0,1),momentary=fault.roll||fault.tear||fault.track||rf<1||retune>0;
     if(momentary)signalUntil=clock+1.5;
-    const sv=routed(v);
+    // The chain's field comes back a tick later from its thread, so its knobs (the LFOs and motion lanes on them, TAKE's
+    // fader, COLOUR's step) are read for the beat it is shown on, as the strobe is drawn for it.
+    const ahead=chain.threaded&&dt>0?bpmNow()/60*dt:0;
+    const sv=routed(ahead?held(modulate(moved(scene,ahead),$('target').value,+$('depth').value,envelope)):v);
     // COLOUR's sequencer: steps a beat for each setting of STEP, from the beat grid, TAP, BPM or clock.
     const perBeat=[0,.25,.5,1,2,4][v.colourRate]||0;
-    // For the beat the picture is shown on: the signal comes back a tick later, as the strobe is drawn for it.
-    sv.colourStep=perBeat?(beatPosition()+bpmNow()/60*dt)*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
-    sv.fader=bus.on?faderNow():0;sv.bMode=bus.mode;sv.aspect=canvas.width/canvas.height;
+    sv.colourStep=perBeat?(beatPosition()+ahead)*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
+    if(bus.on)faderNow();
+    sv.fader=bus.on?bus.take?bus.take.from+(bus.take.to-bus.take.from)*clamp((beatPosition()+ahead-bus.take.start)/4,0,1):bus.fader:0;
+    sv.bMode=bus.mode;sv.aspect=canvas.width/canvas.height;
     // An LFO swinging a signal fault keeps the chain running through its zero crossings, so the chain is not reset.
     const faults=['timebase','snow','weakSync','ghost','hum','tracking','crease','framesync','interference','bend','colourMix'];
     const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||bus.on||
@@ -798,15 +817,20 @@ function frameInto(c,item,w,h,ow=w,oh=h){
 }
 function drawSource(){frameInto(ctx,media,base.width,base.height);sourceFX()}
 function setRun(next){
-  transport(next);
+  transport(next);keepAwake(next);
   run=next;stamp=sampleTime=frameCount=0;dirty=true;
   $('play').textContent=next?'PAUSE':'PLAY';
   if(media?.tagName==='VIDEO'){
     const m=media;
-    if(run)m.play().catch(()=>{if(m===media&&run){setRun(false);note('Playback unavailable.'+(mediaURL?' Try another local clip.':''))}});
+    if(run)m.play().catch(e=>{
+      if(m!==media||!run)return;
+      // PLAY from MIDI is not a tap: the browser may want one, and the next tap starts the clip.
+      if(e?.name==='NotAllowedError'){owe(m);return note('The browser wants a tap to start the clip: tap any control.')}
+      setRun(false);note('Playback unavailable.'+(mediaURL?' Try another local clip.':''));
+    });
     else m.pause();
   }
-  if(bus.item?.tagName==='VIDEO'){if(run)bus.item.play().catch(()=>{});else bus.item.pause()}
+  if(bus.item?.tagName==='VIDEO'){const b=bus.item;if(run)b.play().catch(e=>{if(e?.name==='NotAllowedError')owe(b)});else b.pause()}
 }
 // A new source is cut in, as on a vision mixer with a frame synchroniser: the transport, the track and a take run on,
 // and the look, what the fingers hold, the beat counts, the effect clock, the frame store and the trails carry across
@@ -863,7 +887,7 @@ function openMedia(file,embedded,tune=false){
     const cut=()=>{
       if(!readable(item)){
         letGo(item);if(url)URL.revokeObjectURL(url);
-        return note('Cannot read that file in this browser. Try H.264 MP4 or a still image.');
+        note('Cannot read that file in this browser. Try H.264 MP4 or a still image.');return false;
       }
       const say=noted===opened;
       swap(item,url,file.name,say&&!(tune&&run));
@@ -871,6 +895,7 @@ function openMedia(file,embedded,tune=false){
       // A new station: dead air for a moment, then a signal at its own timing that the set has to find.
       if(!model.bypass&&model.current().wet){lossAt=clock;retune=1+Math.floor(Math.random()*signalField)}
       if(say)note(sound?'Channel changed. Audio continues.':'Channel changed.');
+      return true;
     };
     // While the set plays, a clip is cued and cut in once it is moving, so the cut shows no stopped frame. Paused, it
     // waits on its first frame for PLAY (PLAY pressed while it was opening plays it).
@@ -879,8 +904,15 @@ function openMedia(file,embedded,tune=false){
       if(token!==generation){letGo(item);if(url)URL.revokeObjectURL(url);return}
       if(!run)item.pause();
       cut();
-    }).catch(()=>{
+    }).catch(e=>{
       if(token!==generation)return;
+      // Refused for want of a tap (a cut from MIDI, or iPadOS in Low Power Mode): cut in on its first frame, and the
+      // next tap starts it.
+      if(e?.name==='NotAllowedError'){
+        item.pause();
+        if(cut()){owe(item);note('Loaded '+file.name+'. The browser wants a tap to start it: tap any control.')}
+        return;
+      }
       letGo(item);if(url)URL.revokeObjectURL(url);
       note(tune?'Channel unavailable. Current picture kept.':'Playback unavailable. Current picture kept.'+(embedded?'':' Try another local clip.'));
     });
@@ -910,6 +942,7 @@ $('still').onclick=()=>{
 };
 function tick(time){
   if(!ready)return;
+  if(ccDue.size)applyCC();
   if((dirty&&!run)||(run&&time-stamp>=31)){
     const dt=run&&stamp?(time-stamp)/1000:0;
     stamp=time;clock+=dt;

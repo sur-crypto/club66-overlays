@@ -634,7 +634,7 @@ test('pass 3: the grid count goes forward at a loop point; REMOVE takes up the s
   el.demoBeat.click();read('sound.duration=200.5;sound.currentTime=200.4');read('gridBase=0;grid={bpm:124,first:0}');
   const before=read('beatPosition()');read('sound.currentTime=0.01');const after=read('beatPosition()');
   assert(after>=before,'never back at the loop point: '+before+' then '+after);
-  read('sound.currentTime=1');assert(Math.abs(read('beatPosition()')-(414+124/60))<1e-9,'a second on, on the track\'s beat: 200.5 s at 124 BPM is 414 beats a pass');
+  read('sound.currentTime=1');assert(Math.abs(read('beatPosition()')-(416+124/60))<1e-9,'a second on, on the track\'s beat and bar: 200.5 s at 124 BPM is 414.3 beats, so a pass is 104 bars');
   read('grid={bpm:116.4,first:0}');el.removeAudio.click();assert.equal(read('originBpm'),read('bpmNow()'),'REMOVE: the count runs at the BPM shown');
   el.vhs.click();el.play.click();let t=0;for(;t<400;t+=33)frame(t);
   const key=k=>({key:k,target:{tagName:'BUTTON',closest:()=>null},preventDefault(){},stopPropagation(){}});
@@ -706,7 +706,15 @@ test('motion recorder: knobs moved during the take loop on the beat; a knob move
   m.arm(0,8,v);m.step(.5,{...v,bend:60},false);m.step(1,{...v,bend:60},false);m.step(1.5,{...v,name:'TAPE',bend:60},false);
   assert.equal(m.state,'playing','a new look ends the take');assert.equal(m.step(1.2,v,false).bend,60);assert.equal(m.step(1.2,v,true).bend,0,'the live pad wins');
   m.clear();m.arm(0,16,v);m.step(.5,{...v,drive:70},false);m.step(2.5,{...v,drive:70},false);m.stop(2.6);
-  assert.equal(m.state,'playing');assert.equal(m.length,3,'stopped early: rounded up to whole beats');
+  assert.equal(m.state,'playing');assert.equal(m.length,3,'stopped early: to the nearest whole beat');
+  // Pressed just before a beat, the take starts on it; stopped just after one, it ends there; a look change ends it
+  // at its nearest beat, not padded to the length asked for.
+  m.clear();m.arm(10.99,4,v);for(let b=10.99;b<15;b+=1/30)m.step(b,{...v,drive:20+Math.round(15*Math.max(0,b-11))},false);m.step(15.01,v,false);
+  assert.equal(m.state,'playing');assert.equal(m.length,4);assert.equal(m.step(19,v,false).drive,20);
+  assert(m.step(18.97,v,false).drive>=79,'the sweep runs to its end: '+m.step(18.97,v,false).drive);
+  m.clear();m.arm(0,16,v);m.step(.5,{...v,drive:70},false);m.step(3.05,{...v,drive:70},false);m.stop(3.09);assert.equal(m.length,3,'stopped just after a beat');
+  m.clear();m.arm(0,16,v);m.step(.5,{...v,drive:70},false);m.step(6.03,{...v,name:'TAPE',drive:70},false);assert.equal(m.length,6,'a look change ends the take at its nearest beat');
+  assert.equal(m.peek(6.5,v,false).drive,70);m.clear();m.arm(0,4,v);assert.equal(m.peek(1,{...v,drive:90},false).drive,90,'peek records nothing');assert.equal(m.lanes.length,0);
 });
 test('LFO and motion in the app: an LFO swings HUE through its range on the beat; a recorded DRIVE move loops',async()=>{
   const {el,frame,uniform,state}=mock();await settle();
@@ -849,7 +857,13 @@ test('version 10 banks: COLOUR\'s bands under their own key; BENT TV\'s BANDS ba
 const {pulse,tempo,band,modulate}=require('./controls.js');
 test('tempo rejects long pauses, pulse follows tap phase, bounded modulation',()=>{
   const taps=[];
-  assert.equal(tempo(taps,0),null);assert.equal(tempo(taps,476),126);assert.equal(tempo(taps,1900),null);
+  assert.equal(tempo(taps,0),null);assert.equal(tempo(taps,476),126.05);assert.equal(tempo(taps,1900),null);
+  // A run of taps: a straight line through them, to a hundredth; a tap well off the run begins a new one.
+  taps.length=0;const human=[0,9,-7,4,-11,6,0,-3,8,-5,2,-9,7,1,-4,3];
+  let v;for(let k=0;k<16;k++)v=tempo(taps,1000+k*60000/126+human[k]);
+  assert(Math.abs(v-126)<.3,'16 taps at 126 BPM with 11 ms of slop: '+v);assert.equal(taps.length,16);
+  for(let k=0;k<8;k++)v=tempo(taps,1e5+k*300+(k%2?14:-14));assert(Math.abs(v-200)<1,'200 BPM with 14 ms of slop keeps the run: '+v);
+  assert.equal(taps.length,8);assert.equal(tempo(taps,1e5+7*300+170),null,'a tap at half the interval begins a new run');
   assert.equal(pulse(0,126),1);assert(pulse(.3,126)<.05);
   const src={bend:40};assert.equal(modulate(src,'bend',50,1).bend,70);assert.equal(src.bend,40);
   assert.equal(modulate(src,'bend',100,10).bend,100);
@@ -1049,12 +1063,22 @@ test('track tempo: the 126 LOOP reads 126.00 with its first kick on the grid; a 
   const pcm=new Float32Array((wav.length-at)/2/channels);for(let i=0;i<pcm.length;i++)pcm[i]=wav.readInt16LE(at+2*channels*i)/32768;
   const loop=detectTempo(pcm,rate),beat=60/126,off=d=>Math.abs(((d%beat)+beat*1.5)%beat-beat/2);
   assert(Math.abs(loop.bpm-126)<.05,'loop BPM '+loop.bpm);assert(off(loop.first)<.012,'loop first beat '+loop.first);
+  assert(Math.abs(loop.first)<.012,'the first kick is the first beat (bar 1), not the second: '+loop.first);
   let s=7;const rnd=()=>((s=(s*16807)%2147483647)/2147483647-.5),R=22050,x=new Float32Array(70*R),b=60/123.7;
   for(let i=0;i<x.length;i++)x[i]=.02*rnd();
   for(let t=.37;t<70;t+=b/2){const i0=Math.round(t*R),on=Math.round((t-.37)/b*2)%2===0;
     for(let i=0;i<R*.25&&i0+i<x.length;i++){const u=i/R;x[i0+i]+=on?.9*Math.exp(-u/.15)*Math.sin(2*Math.PI*50*u*(1+4*Math.exp(-u/.015)))+.4*Math.exp(-u/.003)*rnd()*2:.18*Math.exp(-u/.015)*rnd()*2}}
   const house=detectTempo(x,R),hb=60/123.7,hoff=Math.abs((((house.first-.37)%hb)+hb*1.5)%hb-hb/2);
   assert.equal(house.bpm,123.7);assert(hoff<.01,'house phase '+hoff);
+  // Four to the floor at 180 and 190, with and without an offbeat hat (on 3:2 of 190 a hat falls on every other beat
+  // of 126.67): on its beat or every other one, never at 2/3 (off the beat) for the prior's sake.
+  for(const bpm of [180,190])for(const hats of [false,true]){
+    let q=11;const r2=()=>((q=(q*16807)%2147483647)/2147483647-.5),y=new Float32Array(40*R),bb=60/bpm;
+    for(let i=0;i<y.length;i++)y[i]=.02*r2();
+    for(let t=.2;t<40;t+=bb){const i0=Math.round(t*R);for(let i=0;i<R*.12&&i0+i<y.length;i++){const u=i/R;y[i0+i]+=.9*Math.exp(-u/.05)*Math.sin(2*Math.PI*50*u*(1+4*Math.exp(-u/.015)))+.4*Math.exp(-u/.003)*r2()*2}
+      if(hats){const h0=Math.round((t+bb/2)*R);for(let i=0;i<R*.06&&h0+i<y.length;i++)y[h0+i]+=.16*Math.exp(-i/R*60)*r2()}}
+    const r=detectTempo(y,R);assert(Math.abs(r.bpm-bpm)<.2||Math.abs(r.bpm-bpm/2)<.1,bpm+' BPM'+(hats?' with hats':'')+' reads '+r.bpm);
+  }
 });
 test('track tempo in the app: the 126 LOOP sets a grid; TAP during the analysis keeps the tapped tempo',async()=>{
   const wav=Buffer.from(data.beat.split(',')[1],'base64'),at=wav.indexOf('data')+8,rate=wav.readUInt32LE(24),channels=wav.readUInt16LE(22);
@@ -1064,7 +1088,7 @@ test('track tempo in the app: the 126 LOOP sets a grid; TAP during the analysis 
   const {el,read}=mock(undefined,{OfflineAudioContext});await settle();
   const drain=async()=>{for(let i=0;i<20;i++)await settle()};
   el.demoBeat.click();await drain();assert.equal(pending.length,1);pending.shift()();await drain();
-  assert(Math.abs(read('grid.bpm')-126)<.05,'grid '+read('grid?.bpm'));assert.equal(el.bpm.value,126);assert(Math.abs(+el.note.textContent.match(/Track tempo ([\d.]+) BPM/)[1]-126)<.05,el.note.textContent);
+  assert(Math.abs(read('grid.bpm')-126)<.05,'grid '+read('grid?.bpm'));assert.equal(+el.bpm.value,126);assert(Math.abs(+el.note.textContent.match(/Track tempo ([\d.]+) BPM/)[1]-126)<.05,el.note.textContent);
   el.removeAudio.click();assert.equal(read('grid'),null);
   el.demoBeat.click();await drain();el.tap.click();pending.shift()();await drain();
   assert.equal(read('grid'),null,'the tapped tempo stands');
@@ -1077,6 +1101,10 @@ test('MIDI clock: tempo from the pulses, beats every 24, START and song position
   c.start();assert.deepEqual([c.pulse(2500).beat,c.pulse(2520).index],[true,0],'START: the next pulse is beat 1');
   c.locate(8);r=c.pulse(2540);assert.deepEqual([r.beat,r.index],[true,2],'eight sixteenths in: beat 3 begins');
   r=c.pulse(4000);assert.equal(r.bpm,null,'after a gap the tempo is measured again');
+  // STOP holds the song position, the pulses still giving the tempo; CONTINUE goes on from it.
+  const d=midiClock();let n=0;for(;n<30;n++)d.pulse(n*20);d.stop();assert.equal(d.stopped,true);
+  for(;n<80;n++){r=d.pulse(n*20);assert(!r.beat&&r.index===1,'held at pulse 30')}assert(Math.abs(r.bpm-125)<.5,'tempo while stopped: '+r.bpm);
+  d.resume();r=d.pulse(n++*20);assert.deepEqual([r.beat,r.index],[false,1]);for(let i=0;i<18;i++)r=d.pulse(n++*20);assert.deepEqual([r.beat,r.index],[true,2],'pulse 48 is beat 3');
 });
 test('CLOCK follows MIDI clock: BPM, pulse phase on the beat, AUTO FX on the bar; released on disconnect',async()=>{
   const port={};
@@ -1110,9 +1138,17 @@ test('CLOCK follows MIDI clock: BPM, pulse phase on the beat, AUTO FX on the bar
 test('the beat count goes on through TAP, a new BPM and track loops; a recorded lane is handed back by buttons and menus',async()=>{
   const {el,frame,read}=mock();await settle();
   el.vhs.click();el.play.click();let t=0;for(;t<3000;t+=33)frame(t);
-  const before=read('beatPosition()');el.tap.click();const after=read('beatPosition()');
-  assert(after>=before-.5&&after<=before+.5&&Number.isInteger(after),'TAP lands on the nearest whole beat: '+before+' to '+after);
-  el.bpm.value='90';el.bpm.onchange();assert(Math.abs(read('beatPosition()')-after)<.01,'a new BPM carries the count on');
+  const before=read('beatPosition()');read('tapAt(stamp)');const first=read('beatPosition()');
+  assert(first>=before-.5&&first<before+3.5&&first%4===0,'the first TAP of a run is the first beat of a bar: '+before+' to '+first);
+  for(let i=0;i<14;i++)frame(t+=33);
+  const b2=read('beatPosition()');read('tapAt(stamp)');const after=read('beatPosition()');
+  assert(Number.isInteger(after)&&Math.abs(after-b2)<=.5,'the next lands on the whole beat it falls nearest: '+b2+' to '+after);
+  // TAP acts on the press; the browser's click after it does nothing more; a click from the keyboard or MIDI taps.
+  const n=read('taps.length');el.tap.onclick({isTrusted:true,detail:1});assert.equal(read('taps.length'),n);
+  el.tap.onclick({isTrusted:true,detail:0});assert.equal(read('taps.length'),1,'a tap long after the last begins a run');
+  el.bpm.value='90';el.bpm.onchange();assert(Math.abs(read('beatPosition()')-read('beatPosition()'))<.01);
+  const c0=read('beatPosition()');el.bpm.value='125.63';el.bpm.onchange();assert.equal(read('bpmNow()'),125.63,'a typed BPM to a hundredth');
+  assert.equal(el.bpm.value,'125.6');assert(Math.abs(read('beatPosition()')-c0)<.01,'a new BPM carries the count on');
   // A track that loops: the count keeps rising.
   read('sound={currentTime:7.9,duration:8,pause(){},play(){return Promise.resolve()}};loopsOf=null');
   const l0=read('beatPosition()');read('sound.currentTime=.1');const l1=read('beatPosition()');
@@ -1125,14 +1161,25 @@ test('the beat count goes on through TAP, a new BPM and track loops; a recorded 
 });
 test('MIDI opt-in, learn, note-off filtering, channel match, unmap and disconnect',async()=>{
   let calls=0;const port={};
-  const {el,state,read}=mock({requestMIDIAccess:async opts=>{
+  const {el,ev,state,read,frame}=mock({requestMIDIAccess:async opts=>{
     assert.equal(opts.sysex,false);calls++;return {inputs:new Map([['device',port]])};
   }});
+  let t=0;const tick=()=>frame(t+=33);
   await settle();assert.equal(calls,0);await el.midi.onclick();assert.equal(calls,1);
   const send=(...data)=>port.onmidimessage({data});
   el.binding.value='drive';el.learn.click();send(176,4,60);assert.match(el.note.textContent,/^MIDI: CC 4 CH 1 now plays DRIVE\./);send(176,4,127);
-  assert.equal(state().drive,100);send(177,4,0);assert.equal(state().drive,100);
-  el.unmap.click();send(176,4,0);assert.equal(state().drive,100);
+  tick();assert.equal(state().drive,100);send(177,4,0);tick();assert.equal(state().drive,100);
+  // A stream of CC is applied once a frame, at its latest value; a slider a finger is on ignores it.
+  let inputs=0;const was=el.drive.oninput;el.drive.oninput=e=>{inputs++;was(e)};
+  for(let v=0;v<=40;v++)send(176,4,v);assert.equal(state().drive,100,'not before the frame');tick();
+  assert.equal(inputs,1,'forty-one CC, one change');assert.equal(state().drive,31);
+  ev.pointerdown({pointerId:7,target:{closest:s=>s==='input[type=range]'?el.drive:null}});send(176,4,127);tick();
+  assert.equal(state().drive,31,'the finger on DRIVE has it');ev.pointerup({pointerId:7,clientX:0,clientY:0});send(176,4,127);tick();assert.equal(state().drive,100);
+  el.unmap.click();send(176,4,0);tick();assert.equal(state().drive,100);
+  // A CC button (127 pressed, 0 released) is learned as it is pressed, and presses as it rises through 64.
+  el.binding.value='bypass';el.learn.click();send(176,41,127);assert.match(el.note.textContent,/^MIDI: CC 41 CH 1 now plays BYPASS\./);send(176,41,0);
+  send(176,41,127);assert(read('model.bypass'),'pressed');send(176,41,100);assert(read('model.bypass'),'still held: no second press');
+  send(176,41,0);send(176,41,127);assert(!read('model.bypass'),'pressed again');el.unmap.click();
   el.binding.value='bypass';el.learn.click();send(144,60,80);send(144,60,0);send(128,60,127);
   assert(!read('model.bypass'));send(144,60,85);assert(read('model.bypass'));
   // Learned again for another target: the note says which target lost the key.
@@ -1166,4 +1213,129 @@ test('scanline feedback travels downstream and resets independently on every row
     assert.notDeepEqual(scan(input,{...v,...change},0),hit);
   }
   assert.deepEqual(scan(input,v,0),hit);
+});
+test('pass 9, touch: each finger lets go of only what it held; a finger on the pad takes over from a palm on the picture',async()=>{
+  const {el,read,state,frame}=mock();await settle();
+  el.vhs.click();el.play.click();frame(1);
+  el.pad.onpointerdown({button:0,pointerId:1,clientX:100,clientY:0});el.hit.onpointerdown({button:0,pointerId:2});el.roll.onpointerdown({button:0,pointerId:3});
+  assert.equal(state().chroma,100);assert(read('hit'));assert(read('fault.roll'));
+  el.pad.onpointerup({pointerId:1});
+  assert.equal(read('pointer'),null);assert.equal(read('model.xy.join()'),'0,0','the bend goes back');
+  assert(read('hit'),'HOLD FX stays held by its own finger');assert(read('fault.roll'),'ROLL stays held by its own finger');
+  el.hit.onpointerdown({button:0,pointerId:4});el.hit.onpointerup({pointerId:2});assert(read('hit'),'one of two fingers on HOLD FX lifted');
+  el.hit.onpointerup({pointerId:4});assert(!read('hit'));
+  el.roll.onpointerdown({button:0,pointerId:5});el.roll.onlostpointercapture({pointerId:3});assert(read('fault.roll'));
+  el.roll.onpointerup({pointerId:5});assert(!read('fault.roll'));
+  el.screen.onpointerdown({button:0,pointerId:6,clientX:30,clientY:20});assert.equal(read('pointer'),6,'a palm on the picture');
+  el.pad.onpointerdown({button:0,pointerId:7,clientX:100,clientY:0});assert.equal(read('pointer'),7,'the pad takes over');assert.equal(state().chroma,100);
+  el.screen.onpointerup({pointerId:6});assert.equal(read('pointer'),7,'the palm lifting changes nothing');
+  el.screen.onpointerdown({button:0,pointerId:8,clientX:30,clientY:20});assert.equal(read('pointer'),7,'the picture does not take the pad\'s place');
+  el.pad.onpointerup({pointerId:7});assert.equal(read('pointer'),null);
+  el.hit.onpointerdown({button:0,pointerId:9});el.reset.click();assert(!read('hit'),'RESET lets go of everything');el.hit.onpointerup({pointerId:9});assert(!read('hit'));
+});
+test('pass 9, a set on an iPad: the screen stays on; a track the system stops keeps the beat; a refused track or clip waits for the next tap while the set plays on',async()=>{
+  const {el,ev,read,frame,videos}=mock();await settle();
+  read('locks=[];window.navigator={wakeLock:{request:k=>{const l={kind:k,released:false,release(){this.released=true;return Promise.resolve()}};locks.push(l);return Promise.resolve(l)}}}');
+  read('plays=0;refuse=false;Audio=class{constructor(){this.currentTime=0;this.duration=NaN}play(){plays++;return refuse?Promise.reject({name:"NotAllowedError"}):Promise.resolve()}pause(){}load(){}removeAttribute(){}}');
+  el.vhs.click();el.play.click();await settle();
+  assert.equal(read('locks.length'),1);assert.equal(read('locks[0].kind'),'screen');
+  el.play.click();await settle();assert(read('locks[0].released'),'released on pause');el.play.click();await settle();assert.equal(read('locks.length'),2);
+  let t=0;for(;t<500;t+=33)frame(t);
+  // Stopped by the system: the beat runs on from the effect clock; the next tap restarts the track, on its own bar.
+  el.demoBeat.click();read('sound.onplaying()');read('sound.duration=8;gridBase=0;grid={bpm:120,first:0};sound.currentTime=1');frame(t+=33);
+  const c0=read('beatPosition()');read('sound.onpause()');assert.match(el.note.textContent,/stopped by the system/);
+  for(let i=0;i<30;i++)frame(t+=33);const c1=read('beatPosition()');
+  assert(Math.abs(c1-c0-2)<.1,'a second on, two beats on at 120: '+c0+' to '+c1);assert(read('run'));
+  const p=read('plays');ev.pointerup({isTrusted:true,pointerId:1,clientX:0,clientY:0});assert.equal(read('plays'),p+1,'the next tap starts it');
+  read('sound.onplaying()');frame(t+=33);assert(read('beatPosition()')>c1,'playing, the time not yet moved: the beat runs on');
+  read('sound.currentTime=1.5');const c2=read('beatPosition()');
+  assert(c2>=c1-1e-9,'never back: '+c1+' to '+c2);assert(Math.abs(c2-3-Math.round(c2-3))<1e-9&&Math.round(c2-3)%4===0,'on the track\'s own bar: '+c2);
+  // Refused for want of a tap: the set plays on (no stop, no end of a take), and the next tap starts the track.
+  read('refuse=true');el.removeAudio.click();el.demoBeat.click();await settle();await settle();
+  assert(read('run'),'the set plays on');assert.match(el.note.textContent,/wants a tap/);
+  const s0=read('beatPosition()');for(let i=0;i<15;i++)frame(t+=33);assert(read('beatPosition()')>s0+.8,'the beat runs on');
+  read('refuse=false');const p2=read('plays');ev.pointerup({isTrusted:true,pointerId:2,clientX:0,clientY:0});assert.equal(read('plays'),p2+1);
+  ev.pointerup({isTrusted:true,pointerId:3,clientX:0,clientY:0});assert.equal(read('plays'),p2+1,'only once');
+  // A clip cut in from MIDI that the browser will not start: cut in on its first frame; the next tap starts it.
+  read('const make=document.createElement;document.createElement=k=>{const o=make(k);if(k==="video"){o.calls=0;o.play=()=>{o.calls++;return Promise.reject({name:"NotAllowedError"})}}return o}');
+  el.channel.click();const clip=videos.at(-1);clip.onloadeddata();await settle();await settle();
+  assert.equal(read('media'),clip);assert(read('run'));assert.match(el.note.textContent,/wants a tap/);
+  const n=clip.calls;ev.pointerup({isTrusted:true,pointerId:4,clientX:0,clientY:0});assert.equal(clip.calls,n+1);
+});
+test('pass 9, beat and bar: AUTO FX turns on the count\'s bars, skipping one under a held pad; SIMPLE sliders leave it on; a loop\'s pass is whole bars',async()=>{
+  const {el,frame,read}=mock();await settle();
+  el.bpm.value='120';el.bpm.onchange();el.period.value='1';el.period.onchange();el.vhs.click();el.play.click();el.auto.click();
+  let t=0,look=read('model.current().name');const turns=[];
+  for(;t<9000;t+=33){
+    if(t>=3500&&t<3533)el.pad.onpointerdown({button:0,pointerId:1,clientX:50,clientY:50});
+    if(t>=4600&&t<4633)el.pad.onpointerup({pointerId:1});
+    frame(t);const now=read('model.current().name');if(now!==look){turns.push(+read('beatPosition()').toFixed(2));look=now}
+  }
+  assert(turns.length>=2,'turns '+turns);
+  for(const c of turns)assert(c%4<.1,'on the bar: '+turns);
+  assert(!turns.some(c=>c>6.9&&c<9.3),'the turn under the held pad is skipped: '+turns);
+  el.drive.oninput({target:{value:50}});assert(read('auto'),'DRIVE leaves AUTO FX on');
+  el.loopGain.oninput({target:{value:93}});assert(!read('auto'),'a Pro parameter ends it');
+  read('Audio=class{constructor(){this.currentTime=0;this.duration=NaN}play(){return Promise.resolve()}pause(){}load(){}removeAttribute(){}}');
+  el.demoBeat.click();read('sound.duration=40;grid={bpm:128,first:0}');assert.equal(read('passBeats()'),88,'85.3 beats loop as 22 bars');
+  read('sound.duration=60/128');assert.equal(read('passBeats()'),1,'a one-beat loop is one beat');
+});
+test('pass 9, MIDI clock: the count\'s bar is the clock\'s; STOP and CONTINUE; one clock from two inputs; never back after a gap; a steady BPM',async()=>{
+  const a={},b={};
+  const {el,frame,read}=mock({requestMIDIAccess:async()=>({inputs:new Map([['a',a],['b',b]])})});
+  await settle();await el.midi.onclick();el.follow.click();el.vhs.click();el.play.click();
+  let t=0;for(;t<1300;t+=33)frame(t);
+  const send=(port,at,...data)=>port.onmidimessage({data,timeStamp:at,currentTarget:port});
+  let at=t,pi=0;const pulses=(n,bpm,jitter=0)=>{for(let i=0;i<n;i++){at+=60000/bpm/24;while(t+33<=at)frame(t+=33);send(a,at+(pi++%3-1)*jitter,248);send(b,at+7,248)}};
+  const before=read('beatPosition()');send(a,at,250);pulses(1,120);
+  assert(read('beatBase')>=before-1e-9&&read('beatBase')%4===0,'START: the next beat is the first of a bar, on from '+before+' to '+read('beatBase'));
+  pulses(24*7,120);assert.equal(+el.bpm.value,120,'the second input\'s clock is not added');assert.match(el.mapping.textContent,/CLOCK 120/);
+  const look=read('model.current().name');el.auto.click();el.auto.click();
+  send(a,at,252);assert.match(el.mapping.textContent,/CLOCK STOP/);
+  const s0=read('beatPosition()');pulses(24*3,120);const s1=read('beatPosition()');
+  assert(s1-s0>2.5,'stopped, the count runs on at the BPM: '+s0+' to '+s1);
+  send(a,at,251);pulses(24,120);const n=read('beatBase');assert(n>=s1-.25,'never back on CONTINUE');assert.equal(n%4,0,'on the clock\'s bar: '+n);
+  // A gap: the first beat after it goes on, never back.
+  for(let i=0;i<70;i++)frame(t+=33);at=t;const g=read('beatPosition()');pulses(24,120);assert(read('beatBase')>=g,'after a gap: '+g+' to '+read('beatBase'));
+  // A clock between two whole BPM, with jitter, does not flicker the field (shown over eight beats, once settled).
+  pulses(24*8,125.5,1.5);assert(['125','126'].includes(String(el.bpm.value)),'settled: '+el.bpm.value);let changes=0,shown=el.bpm.value;for(let i=0;i<24*32;i++){pulses(1,125.5,1.5);if(el.bpm.value!==shown){changes++;shown=el.bpm.value}}
+  assert.equal(changes,0,'field changes at 125.5 BPM over 32 beats, shown '+shown);assert(Math.abs(read('bpmNow()')-125.5)<.5,'the count runs at the clock\'s tempo');
+});
+test('pass 9: a track loaded mid-set keeps the count running until it moves; TAP under MIDI clock places its beat; a media clock running behind the sound is measured and made up',async()=>{
+  const port={};
+  const {el,frame,read}=mock({requestMIDIAccess:async()=>({inputs:new Map([['device',port]])})});await settle();
+  read('Audio=class{constructor(){this.currentTime=0;this.duration=NaN;this.paused=false}play(){return Promise.resolve()}pause(){}load(){}removeAttribute(){}}');
+  el.vhs.click();el.play.click();let t=0;for(;t<1000;t+=33)frame(t);
+  const c0=read('beatPosition()');el.demoBeat.click();for(let i=0;i<10;i++)frame(t+=33);
+  assert(read('beatPosition()')>c0+.6,'the count runs on while the track opens: '+c0+' to '+read('beatPosition()'));
+  // WebKit says playing a few frames before the time moves: the count runs on until it has.
+  read('sound.currentTime=.02');read('sound.onplaying()');const cp=read('beatPosition()');for(let i=0;i<3;i++)frame(t+=33);
+  assert(read('beatPosition()')>cp+.15,'playing, the time not yet moved: the count runs on');
+  read('sound.currentTime=.04');const c1=read('beatPosition()');read('sound.currentTime=.54');
+  assert(Math.abs(read('beatPosition()')-c1-1.05)<.01,'then on the track\'s clock');
+  // A clock joined mid-track: a note says how to place it; TAP on the one places a bar at the pulse nearest the tap.
+  el.removeAudio.click();await el.midi.onclick();el.follow.click();
+  const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
+  let at=t;const pulses=n=>{for(let i=0;i<n;i++){at+=60000/120/24;while(t+33<=at)frame(t+=33);send(at,248)}};
+  pulses(30);assert.match(el.note.textContent,/^Following MIDI clock\. START or a song position/);pulses(10);
+  read('tapAt('+(at+2)+')');assert.match(el.note.textContent,/^Beat placed on the MIDI clock/);const placed=read('beatBase');assert.equal(placed%4,0);
+  pulses(24);assert.equal(read('beatBase'),placed+1,'the next clock beat, a beat on: the pulse tapped began it');
+  el.follow.click();
+  // The lag: the graph's latest samples matched against the decoded track, a few times; the count reads on by it.
+  read('queue=[];setTimeout=f=>{queue.push(f);return 1}');
+  el.demoBeat.click();read('sound.currentTime=4;sound.paused=false');
+  read(`(()=>{const d=new Float32Array(22050*8);let s=3,y=0;for(let i=0;i<d.length;i++){y=.95*y+.05*((s=(s*16807)%2147483647)/2147483647-.5);d[i]=y*Math.exp(-(i%11025)/2000)}
+    globalThis.pcmTest=d;pcm={of:sound,data:d,rate:22050};
+    ac.sampleRate=44100;link.connect=()=>{};link.disconnect=()=>{};
+    ac.createAnalyser=()=>({connect(){},disconnect(){},getFloatTimeDomainData(x){
+      const end=(sound.currentTime+.1)*22050;for(let j=0;j<x.length;j++){const u=end-(x.length-j)/2,i=Math.floor(u);x[j]=d[i]+(u-i)*(d[i+1]-d[i])}}});})()`);
+  const p0=read('position()');read('sound.onplaying()');
+  for(let i=0;i<8&&read('lag.of!==sound');i++){read('sound.currentTime+=.23');read('queue.splice(0).forEach(f=>f())')}
+  assert(read('lag.of===sound'),'measured');assert(Math.abs(read('lag.s')-.1)<.001,'100 ms behind: '+read('lag.s'));
+  assert(Math.abs(read('position()-sound.currentTime-lag.s'))<1e-9&&read('lag.s')>.099,'the count reads the track 100 ms on: '+read('position()-sound.currentTime'));assert.equal(read('pcm'),null,'the copy is let go');
+  assert(p0<read('position()'));
+  // With a grid, the count reads the track at the same measured time (the BASS of WebKit's sound on the beat).
+  const withLag=read('grid={bpm:126,first:0};gridBase=0;gridHeld=-Infinity;beatPosition()');
+  const without=read('(()=>{const l=lag;lag={of:null,s:0};gridHeld=-Infinity;const v=beatPosition();lag=l;gridHeld=-Infinity;return v})()');
+  assert(Math.abs(withLag-without-read('lag.s')*126/60)<1e-6,'the grid count is on the measured time: '+(withLag-without));
 });

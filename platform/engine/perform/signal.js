@@ -420,6 +420,8 @@ onmessage=e=>{const m=e.data;if(m.reset)return chain.reset();
   return {
     width:736,height:240,
     get busy(){return busy},
+    // On its own thread, a field comes back a tick after it is sent.
+    get threaded(){return !!worker},
     // rgba: A at 752 x 240; b: B, the same size, or nothing.
     submit(rgba,v,t,g,b){
       const p={};for(const k of signalKeys)p[k]=v[k];
