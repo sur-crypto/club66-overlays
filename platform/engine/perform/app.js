@@ -6,7 +6,7 @@ function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first.
 let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
@@ -209,6 +209,8 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
     Object.hasOwn(signalRanges,k)||Object.hasOwn(timebaseRanges,k)?'signalParams':ranges[k]?'expert':'mixers').append(box);
   // DEGAUSS, beside MAGNET: the coil's field takes what the mask keeps, and anything still on it as it dies.
   if(k==='magnet'){const d=document.createElement('div');d.className='mix';d.innerHTML='<button id="degauss">DEGAUSS</button>';$('expert').append(d)}
+  // POWER, beside EHT: the set switched off (the raster collapses to a line, then a spot) and on (the cathodes warm).
+  if(k==='eht'){const d=document.createElement('div');d.className='mix';d.innerHTML='<button id="power">POWER</button>';$('expert').append(d)}
   $(k).oninput=ev=>{
     motion.release(k);showMotion();
     if(!macroKeys.includes(k))rotate(false);   // a Pro parameter ends AUTO FX; SIMPLE's sliders do not
@@ -220,6 +222,10 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
 }
 {
   $('degauss').onclick=()=>{degaussFrom=maskKept+degaussFrom*degaussLeft();maskKept=0;degaussAt=clock;dirty=true;note('Degaussing.')};
+  $('power').onclick=()=>{
+    if(model.bypass||model.current().wet===0)return note('POWER acts on the set: it is not shown in BYPASS or at MIX 0.');
+    heatAt=heatNow();powerOn=!powerOn;powerAt=clock;pressed('power',!powerOn);dirty=true;note(powerOn?'Power on.':'Power off.');
+  };
 }
 function choose(name){
   rotate(false);keepHeld(()=>model.select(name));clearTrail();refresh();
@@ -228,7 +234,7 @@ function choose(name){
 for(const name of looks) $(name.toLowerCase()).onclick=()=>choose(name);
 shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);clearTrail();refresh()});
 $('reset').onclick=()=>{
-  maskKept=degaussFrom=0;keptHeight=1;degaussAt=-Infinity;
+  maskKept=degaussFrom=0;keptHeight=1;degaussAt=-Infinity;powerOn=true;heatAt=1;powerAt=-Infinity;pressed('power',false);
   if(!fresh){cancelGesture();choose(model.current().name);return note('RESET: '+(display[model.current().name]||model.current().name)+' back to its own settings.'+(model.bypass?' Bypass remains on.':''))}
   rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
   note('RESET: the clean picture, no effects.');
@@ -578,18 +584,42 @@ const MASK_SHOWN=.22,LINES_SHOWN=1.4,HALO_UNIT=5;
 const MASK_KEEPS=.3,DEGAUSS_TIME=2.6,DEGAUSS_TAU=.45,MAGNET_REST=[.7,.4];
 let maskKept=0,keptHeight=1,degaussAt=-Infinity,degaussFrom=0;
 const degaussLeft=()=>{const t=clock-degaussAt;return t>=0&&t<DEGAUSS_TIME?Math.exp(-t/DEGAUSS_TAU):0};
+// EHT (README.md, "The face"): the beam current loads the set's high voltage, through the flyback's source resistance,
+// so the electrons are slower and the deflection throws them further: the raster grows with the picture's light, and
+// line by line beside a bright part (the supply's capacitance holds about 30 lines), and the light falls. The picture's
+// light is measured on the GPU and kept there (halo.frag's mode 2), each frame from the last. Up to 70 a sound set's
+// regulation (3% bigger and 8% dimmer for a white field at 70); past 70 a failing one, 17% bigger and 46% dimmer by 100.
+const EHT_COLS=64,EHT_GRID=40,EHT_ROWS=20,EHT_TAU=.08,EHT_LINES=30,BEAM_SPOT=.004;
+// POWER: off, the vertical deflection stops first (the raster closes to a line in a few hundredths of a second), then
+// the horizontal (the line to a spot), while the tube's charge drains through the beam over seconds; the beam itself
+// rises as the bias collapses, so even a black picture leaves a line and a spot. On, the cathodes warm (about 4 s from
+// cold, sooner while they are still hot): the picture comes up out of black.
+const POWER_UP=4,POWER_COOL=20,POWER_DOWN=6;
+let powerOn=true,powerAt=-Infinity,heatAt=1;
+const heatNow=()=>{const t=Math.max(0,clock-powerAt);return powerOn?Math.min(1,heatAt+t/POWER_UP):heatAt*Math.exp(-t/POWER_COOL)};
+function powerOf(){
+  const t=Math.max(0,clock-powerAt),warm=x=>{const w=Math.min(1,Math.max(0,(x-.15)/.85));return w*w*(3-2*w)};
+  if(powerOn){const h=heatNow();return h>=1?null:{sx:1,sy:1,light:warm(h)}}
+  // (The raster closes no smaller than the beam's spot, 0.4% of the height; the last of the light is gone by 6 s.)
+  if(t>=POWER_DOWN)return {sx:BEAM_SPOT,sy:BEAM_SPOT,light:0};
+  const sy=Math.max(BEAM_SPOT,Math.exp(-t/.035)),sx=Math.max(BEAM_SPOT,Math.exp(-Math.max(0,t-.06)/.22));
+  return {sx,sy,light:warm(heatAt)*Math.exp(-t/1.1)*Math.min(40,1/(sx*sy))*Math.min(1,(POWER_DOWN-t)/2)};
+}
 function magnetOf(v,t){
   const o=x=>Math.max(0,(x-.7)/.3)**2,deep=(x,k)=>x*(1+k*o(x)),m=(v.magnet||0)/100,hand=m>0?1:0;
   // A hand holds it, so it wanders a little; where it is not, the mask keeps the field of where it rested.
   return {land:3.4*deep(m,2),bend:.012*deep(m,3),h:.32-.17*Math.min(m,.7)/.7-.06*o(m),
     x:MAGNET_REST[0]+hand*(.02*Math.sin(1.45*t)+.01*Math.sin(3.8*t+1)),y:MAGNET_REST[1]+hand*(.016*Math.sin(1.2*t+2)+.008*Math.sin(3.3*t))};
 }
-function faceOf(v,mg,kept,left){
-  const o=x=>Math.max(0,(x-.7)/.3)**2,deep=(x,k)=>x*(1+k*o(x)),h=(v.halation||0)/100,c=(v.converge||0)/100,p=(v.purity||0)/100;
-  if(h<=0&&c<=0&&p<=0&&mg.land<=0&&kept<=0&&left<=0)return null;
+function faceOf(v,mg,kept,left,pw=null){
+  const o=x=>Math.max(0,(x-.7)/.3)**2,deep=(x,k)=>x*(1+k*o(x)),h=(v.halation||0)/100,c=(v.converge||0)/100,p=(v.purity||0)/100,e=(v.eht||0)/100;
+  if(h<=0&&c<=0&&p<=0&&mg.land<=0&&kept<=0&&left<=0&&e<=0&&!pw)return null;
+  // EHT's size: the raster's growth for a white field (the dimming, and each line's width, scale with it).
+  const k=.03/.7*deep(e,3);
   return {halation:[.10*deep(h,3),.12*deep(h,3),.07*(1+.8*o(h))],converge:[.003*deep(c,3),.006*deep(c,3)],
     purity:[.25*deep(p,3),.5*deep(p,3)],magnet:[mg.x,mg.y,mg.h,mg.bend],magnetLand:[mg.land,kept],keptAt:[...MAGNET_REST,keptHeight],
-    degauss:left>0?[6*left,.02*left,.06*(clock-degaussAt)]:[0,0,0]};
+    degauss:left>0?[6*left,.02*left,.06*(clock-degaussAt)]:[0,0,0],
+    eht:[k,pw?pw.light:1,pw?pw.sx:1,pw?pw.sy:1],ehtOn:e>0||pw?1:0};
 }
 // Takes and stills: the picture at RENDER, with the tube's structure as RENDER's pixels can carry it, read back into a
 // canvas of its own. It is what a take records and a still saves.
@@ -597,10 +627,12 @@ const takeCanvas=document.createElement('canvas'),takeCtx=takeCanvas.getContext?
 function initGL(){
   const g=canvas.getContext('webgl',{antialias:false,alpha:false,preserveDrawingBuffer:true,depth:false});
   if(!g)throw Error('WebGL unavailable. Open the downloaded HTML in a WebGL-enabled browser.');
-  const NO_FACE={purity:[0,0],magnet:[0,0,1,0],magnetLand:[0,0],keptAt:[0,0,1],degauss:[0,0,0]};
+  const NO_FACE={purity:[0,0],magnet:[0,0,1,0],magnetLand:[0,0],keptAt:[0,0,1],degauss:[0,0,0],eht:[0,1,1,1],ehtOn:0};
   function faceUniforms(us,f){
     const x=f||NO_FACE;g.uniform2f(us.purity,...x.purity);g.uniform4f(us.magnet,...x.magnet);g.uniform2f(us.magnetLand,...x.magnetLand);
     g.uniform3f(us.keptAt,...x.keptAt);g.uniform3f(us.degauss,...x.degauss);
+    // (Without a unit for EHT's state, EHT does nothing; POWER still works.)
+    g.uniform4f(us.eht,...(ehtUnit===null?[0,...x.eht.slice(1)]:x.eht));g.uniform1f(us.ehtOn,x.ehtOn);
   }
   function link(frag){
     const p=g.createProgram();
@@ -620,7 +652,7 @@ function initGL(){
   const shown=['shown0','shown1','shown2','shown3'];
   for(const k of [...shown,'size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
     'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','span','interlace','fieldGap','vector','upAt','vectorTau','stage','raw','rawLinear',
-    'sweepPeriod','sweepShift','sweepBent','sweepTable','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss'])
+    'sweepPeriod','sweepShift','sweepBent','sweepTable','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState'])
     cu[k]=g.getUniformLocation(cam,k);
   // The camera reads the set's pictures on units 8 to 11. Filming, it keeps the set's last four (ring), each with the
   // field it went up in, and films each camera frame once, when the last of its rows has closed, so every pass of the
@@ -672,7 +704,7 @@ function initGL(){
   for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
   g.bindTexture(g.TEXTURE_2D,null);g.activeTexture(g.TEXTURE0);
   const glass=link(assets.glass),gu={};
-  for(const k of ['frame','source','size','flip','tube','warped','curvature','triads','lines','grilleGain','lineGain','face','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss'])
+  for(const k of ['frame','source','size','flip','tube','warped','curvature','triads','lines','grilleGain','lineGain','face','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState'])
     gu[k]=g.getUniformLocation(glass,k);
   g.useProgram(glass);g.uniform1i(gu.frame,7);g.uniform1i(gu.halo,HALO_UNIT);
   g.useProgram(cam);g.uniform1i(cu.halo,HALO_UNIT);
@@ -680,9 +712,46 @@ function initGL(){
   // as the faceplate spreads it. The glass and the camera read one texel of it. Unit 5 is SCAN's, which binds its own
   // texture there before each use; nothing that draws into either grid samples unit 5.
   const haloProg=link(assets.halo),hu={};
-  for(const k of ['frame','source','size','mode','halation','aspect'])hu[k]=g.getUniformLocation(haloProg,k);
+  for(const k of ['frame','source','size','mode','halation','aspect','prior','ehtStep'])hu[k]=g.getUniformLocation(haloProg,k);
   g.useProgram(haloProg);g.uniform1i(hu.frame,7);
+  // EHT's state lives on unit 13, where the GPU has it (16 units on the iPad and most desktops).
+  const ehtUnit=g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS)>13&&g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>13?13:null;
+  if(ehtUnit!==null){g.uniform1i(hu.prior,ehtUnit);g.useProgram(glass);g.uniform1i(gu.ehtState,ehtUnit);g.useProgram(cam);g.uniform1i(cu.ehtState,ehtUnit)}
   let haloFbs=null,haloTex=null,haloSize=null;
+  // EHT's measure and state, on the GPU (nothing is read back): the picture the face shows averaged in light on a grid
+  // 64 x 40 (the halo program's mode 0: at 432p it reads every pixel's neighbourhood, so fine detail does not alias),
+  // then the supply's state from it and from its own last (mode 2, 1 x 20, two textures in turn). The face reads the
+  // newest on ehtUnit. The supply recovers over the time since the state was last made; after a gap (EHT turned up,
+  // SCAN left) it starts from the picture as it is.
+  let ehtFbs=null,ehtTexs=null,ehtNow=0,ehtAt=-Infinity;
+  function ehtTarget(w,h,i){
+    g.activeTexture(g.TEXTURE0+7);g.bindTexture(g.TEXTURE_2D,ehtTexs[i]);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,w,h,0,g.RGBA,g.UNSIGNED_BYTE,i?Uint8Array.from({length:w*h*4},(_,j)=>j%4===0?128:j%4===3?255:0):null);   // no sag, no light yet
+    for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,i?g.LINEAR:g.NEAREST);
+    for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
+    g.bindFramebuffer(g.FRAMEBUFFER,ehtFbs[i]);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,ehtTexs[i],0);
+  }
+  function ehtPass(src){
+    if(ehtUnit===null)return;
+    if(!ehtFbs){
+      ehtFbs=[0,1,2].map(()=>g.createFramebuffer());ehtTexs=[0,1,2].map(()=>g.createTexture());
+      ehtTarget(EHT_COLS,EHT_GRID,0);ehtTarget(1,EHT_ROWS,1);ehtTarget(1,EHT_ROWS,2);ehtNow=1;
+    }
+    g.useProgram(haloProg);g.uniform2f(hu.source,W,H);
+    g.activeTexture(g.TEXTURE0+ehtUnit);g.bindTexture(g.TEXTURE_2D,null);
+    g.activeTexture(g.TEXTURE0+7);
+    g.bindFramebuffer(g.FRAMEBUFFER,ehtFbs[0]);g.viewport(0,0,EHT_COLS,EHT_GRID);g.uniform2f(hu.size,EHT_COLS,EHT_GRID);g.uniform1f(hu.mode,0);
+    g.bindTexture(g.TEXTURE_2D,src);g.drawArrays(g.TRIANGLE_STRIP,0,4);
+    const next=3-ehtNow;
+    g.activeTexture(g.TEXTURE0+ehtUnit);g.bindTexture(g.TEXTURE_2D,ehtTexs[ehtNow]);g.activeTexture(g.TEXTURE0+7);
+    g.bindFramebuffer(g.FRAMEBUFFER,ehtFbs[next]);g.viewport(0,0,1,EHT_ROWS);g.uniform2f(hu.size,1,EHT_ROWS);g.uniform1f(hu.mode,2);
+    const since=clock-ehtAt;ehtAt=clock;
+    g.uniform2f(hu.ehtStep,since>0&&since<.5?1-Math.exp(-since/EHT_TAU):1,Math.exp(-(240/EHT_ROWS)/EHT_LINES));
+    g.bindTexture(g.TEXTURE_2D,ehtTexs[0]);g.drawArrays(g.TRIANGLE_STRIP,0,4);
+    g.bindTexture(g.TEXTURE_2D,null);
+    g.activeTexture(g.TEXTURE0+ehtUnit);g.bindTexture(g.TEXTURE_2D,ehtTexs[next]);ehtNow=next;
+    g.activeTexture(g.TEXTURE0);g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,W,H);g.useProgram(p);
+  }
   function haloPass(src,face){
     const h=90,w=Math.max(1,Math.round(90*W/H));
     if(!haloFbs){haloFbs=[g.createFramebuffer(),g.createFramebuffer()];haloTex=[g.createTexture(),g.createTexture()]}
@@ -1016,10 +1085,12 @@ function initGL(){
     // The magnet is at the set's glass, so it acts where the set's face is shown (not in BYPASS, not on SCAN's display).
     const mg=magnetOf(v,clock);
     if(!clean&&!scanning&&MASK_KEEPS*mg.land>maskKept){maskKept=MASK_KEEPS*mg.land;keptHeight=mg.h}
-    const left=degaussLeft(),face=clean?null:faceOf(v,mg,maskKept+degaussFrom*left,left);
+    const left=degaussLeft(),face=clean?null:faceOf(v,mg,maskKept+degaussFrom*left,left,powerOf());
     if(final&&due){
-      // The halo of the newest picture the camera films (as it is now, where it films only that).
-      if(filmed&&face&&face.halation[0]>0)haloPass(many&&n!==null&&ring.length?ring[ring.length-1].tex:filmTexture,face);
+      // The halo of the newest picture the camera films (as it is now, where it films only that), and EHT's measure.
+      const newest=many&&n!==null&&ring.length?ring[ring.length-1].tex:filmTexture;
+      if(filmed&&face&&face.halation[0]>0)haloPass(newest,face);
+      if(filmed&&!scanning&&face&&v.eht>0)ehtPass(newest);
       g.bindFramebuffer(g.FRAMEBUFFER,frameFb);
       g.useProgram(cam);
       const m=cameraModel(v,n===null?clock:n/v.fps,W,H),bpm=bpmNow(),now=beatPosition();
@@ -1068,6 +1139,7 @@ function initGL(){
       shownNow={tex:final?frameTex:filmTexture,tube,warped:warped?1:0,curvature:v.curvature/100,
         face:face&&!filmed?scanning?{...face,converge:[0,0],...NO_FACE}:face:null};
       if(shownNow.face&&shownNow.face.halation[0]>0)haloPass(shownNow.tex,shownNow.face);
+      if(shownNow.face&&shownNow.face.ehtOn&&v.eht>0)ehtPass(shownNow.tex);
       if(capture)take();else{glassDraw(...bufferSize(),screenGain);glassUp=true}
     }else if(capture)take();
     if(moving)keep(field);

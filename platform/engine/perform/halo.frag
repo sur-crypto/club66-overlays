@@ -16,6 +16,8 @@ uniform vec2 size;         // the grid's size in texels
 uniform float mode;
 uniform vec3 halation;
 uniform float aspect;      // the picture's width over its height
+uniform sampler2D prior;   // mode 2: its own last output
+uniform vec2 ehtStep;      // mode 2: the supply's recovery this frame, and its recovery from one twentieth to the next
 vec3 light(vec2 uv){vec3 t=texture2D(frame,uv).rgb;return t*t;}
 void main(){
     vec2 uv=v_texcoord;
@@ -26,6 +28,23 @@ void main(){
             c+=pow(texture2D(frame,uv+((vec2(i,j)+.5)/n-.5)*s/source).rgb,vec3(2.2));
         }
         gl_FragColor=vec4(sqrt(c/(n.x*n.y)),1.);
+        return;
+    }
+    if(mode>1.5){
+        // EHT's state (1 x 20): frame is mode 0's grid of the picture, 64 x 40. The picture's light as the supply holds it
+        // (g, recovering from its last by ehtStep.x), and this twentieth's sag (r): the charge the beam drew from the top
+        // of the field down to here, beyond that light, recovering by ehtStep.y a twentieth.
+        // One read of the grid: the recursion is linear, so the light (dl) and the held light's share (dw) go through it
+        // apart, and the held light comes off at the end.
+        float row=floor(v_texcoord.y*20.),all=0.,dl=0.,dw=0.;
+        for(int k=0;k<20;k++){
+            float i=19.-float(k),l=0.;
+            for(int x=0;x<64;x++)l+=dot(light(vec2((float(x)+.5)/64.,(2.*i+.5)/40.))+light(vec2((float(x)+.5)/64.,(2.*i+1.5)/40.)),vec3(1./384.));
+            all+=l/20.;
+            if(i>=row){dl=ehtStep.y*dl+(1.-ehtStep.y)*l;dw=ehtStep.y*dw+(1.-ehtStep.y);}
+        }
+        float held=mix(texture2D(prior,vec2(.5)).g,all,ehtStep.x);
+        gl_FragColor=vec4(clamp(.5+.5*(dl-held*dw),0.,1.),held,0.,1.);
         return;
     }
     vec3 ring=vec3(0.);

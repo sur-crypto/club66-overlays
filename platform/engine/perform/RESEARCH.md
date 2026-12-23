@@ -108,7 +108,7 @@ With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to p
 2. Purity and a magnet with DEGAUSS: beams landing on the wrong phosphor, and a local raster bend. (Closed in pass 14.)
 3. Audio into the yoke: the track's waveform on H and V BEND. (Closed in pass 15.)
 4. A VCR shuttle: noise bars and fields read across. (Closed in pass 16.)
-5. EHT sag: the raster swells with brightness, and the power-off collapse.
+5. EHT sag: the raster swells with brightness, and the power-off collapse. (Closed in pass 17.)
 6. Peaking and detail enhancement.
 7. Mask types: slot and delta masks, and a maskless P31 tube for GREEN CRT.
 8. Circuit bend inside the composite signal, so BENT TV can break sync and burst.
@@ -255,3 +255,25 @@ This closes gap 4. SHUTTLE runs the tape at k times play speed (0 is play), from
 - A real deck's servo takes a moment to change speed, and some decks mute the colour in search. Here the speed follows the control at once and the colour stays.
 - The bars do not drift with the tape's own speed error (wow).
 - The field at exactly 0 drops back to play, with no FM path or tape bandwidth unless another tape fault is up. A lane passing through 0 shows that field clean.
+
+## Pass 17: high voltage (EHT, POWER)
+
+This closes gap 5.
+- **EHT.** The beam current loads the tube's high voltage through the supply's source resistance. Lower voltage means slower electrons, which the deflection throws further, and less light. So the raster grows and dims with the picture's light: 3% and 8% for a white field at 70, and 17% and 46% by 100 (a failing supply). Line by line, the supply's charge falls as the beam draws it and recovers over about 30 lines, so the raster bulges sideways beside and below a bright part.
+- **Measured on the GPU.** The first version read an 8 x 20 grid of the picture back to the CPU a frame late. In the browsers that read stalled the main thread: a median of 1.0 ms in WebKit and 3.2 ms in Chrome, a 95th percentile of 7.0 and 8.8 ms, and up to 10.7 ms. On the iPad it could wait out a whole GPU frame. So the measure and the supply's state now stay on the GPU. Two passes a frame, only while EHT is up, write a state texture on unit 13 from the picture and from the state's own last frame, and the face reads it. The grid is 64 x 40: review found that 8 x 20 read only about 3% of a 432p picture, so 2 px stripes measured 0 or 56/255 depending on a 2 px shift, and at 100 fine detail panning across would pump the size by about 4%. At 64 x 40 the same stripes measure 33 to 35 at every shift. The supply recovers over the time since its state was last made (filming at 24 FPS no longer stretches it), and after a gap of more than 0.5 s it starts from the picture as it is.
+- **POWER.** Off: the vertical collapses (0.035 s), then the horizontal (0.22 s); the charge drains over 1.1 s, and the rising beam leaves a line, then a spot, saturating as it concentrates (up to 40 times the light). On: the cathodes warm over 4 s from cold, sooner while still hot (they cool over 20 s).
+
+**Measured:**
+- Cost on the Mac, the two passes alone (200 draws to a finish, the median of 5): grid 0.07 to 0.09 ms in Chrome and 0.19 to 0.21 in WebKit; state 0.19 to 0.20 and 0.22 to 0.23. That is 0.27 to 0.43 ms a frame while EHT is up, against 1.0 to 3.2 ms (median) for the readback it replaces. The halo shader's compile time is unchanged (5 to 8 ms warm). WebKit and Chrome held 30 frames a second at 432p with EHT at 0 and 100, alternating.
+- POWER off at 432p in WebKit: a take still holds the line and the spot (peak 239 of 255 at 0.3 s, 2 s and 4 s), where the first version's take was black from about 0.3 s. Review found that a raster thinner than a pixel fell between the pixel centres; now each pixel is lit by the share of it the raster covers.
+- With EHT at 0 and the set on, paused frames are pixel-identical to pass 16 in WebKit and Chrome over 5 cases (MONITOR, HALATION with CONVERGE, VHS, TUNNEL at full density, and the camera with HALATION).
+- On the CLUB66 card on MONITOR, the letters span 735 px at 0, 745 at 70 (1.4%: the card's light is about 0.3 of white, and the letters' rows widen past the rest) and run past the 768 px edge at 100. The measured rows in both browsers put the light on the letters' rows, 0.4 to 0.67 of white against 0.06 to 0.15 above and below.
+- Node: the uniforms at 70 and 100 (0.03, 0.171), two extra draws a frame with EHT up and nothing read back, the POWER sequence (a line by 0.07 s, a spot by 1 s, dark after 6 s, warm-up from cold and hot), RESET, MIDI and banks.
+
+**Judged by eye:** the bulge beside the bright letters at 100, the line and spot on power-off, and the warm-up, in both browsers and through the camera.
+
+**Still short:**
+- The spot after power-off has no glow round it, and no burn. The camera sees the spot through the face's own pixels, not at its own resolution.
+- The supply's line-by-line recovery starts afresh at the top of each field, and its state is held to 8 bits (steps of about 0.1% of the width at 100).
+- Focus does not soften with the sag.
+- The cost on the iPad's GPU (the two passes, and two texture reads a pixel on the face) is not measured. The state pass runs 20 fragments of 2,560 reads each, so it is bound by one fragment's latency rather than by the GPU's width.

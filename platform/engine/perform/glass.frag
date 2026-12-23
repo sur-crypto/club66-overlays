@@ -60,6 +60,28 @@ uniform vec2 magnetLand;  // the landing error at its peak, in stripes: the magn
 uniform vec3 keptAt;      // where the mask keeps it (as uv), and the height of the field it kept
 uniform vec3 degauss;     // the coil's field now: landing error (stripes), bend (screen heights), the mains phase (cycles)
 // A magnet's field across the beams, a distance r out from it at a height h: 1 at its peak, r = h/2.
+uniform vec4 eht;          // EHT and POWER: the sag's size (EHT), POWER's light, and the deflection's width and height
+                           // (POWER's collapse; 1 while on)
+uniform float ehtOn;
+uniform sampler2D ehtState;// halo.frag's mode 2: each twentieth of the raster's sag line by line (r, about .5), and the
+                           // picture's light as the supply holds it (g)
+// Where the beam that lands at uv was aimed in the picture: the raster grown with the picture's light (or collapsed)
+// about its centre, each line by its own width.
+vec2 ehtK;                 // ehtAim's raster size here, against the face's (width, height)
+vec2 ehtAim(vec2 uv){
+    float grow=eht.x*texture2D(ehtState,vec2(.5)).g,h=(1.+grow)*eht.w,y=.5+(uv.y-.5)/h;
+    float w=.7*eht.x*(2.*texture2D(ehtState,vec2(.5,clamp(y,0.,1.))).r-1.);
+    ehtK=vec2((1.+grow+w)*eht.z,h);
+    return vec2(.5+(uv.x-.5)/ehtK.x,y);
+}
+// How much of a pixel (half of it ph, in the face's units) the raster covers along one axis, for the beam aimed at a
+// with the raster k times the face: a raster collapsed thinner than a pixel still lights it, in proportion.
+float ehtCover(float a,float ph,float k){float hw=ph/max(k,1e-4);return clamp((min(a+hw,1.)-max(a-hw,0.))/(2.*hw),0.,1.);}
+// The light the face gives for light c (in light, from a share of the exposure): the supply's sag dims it, POWER's
+// light, and the beam's own glow as the bias collapses with the set (a black picture still leaves a line, then a spot).
+vec3 ehtLight(vec3 c,float share){
+    return min(vec3(share),(c+.35*share*(1.-eht.w))*eht.y*(1.-2.7*eht.x*texture2D(ehtState,vec2(.5)).g));
+}
 float dipole(float r,float h){float u=r/h,q=inversesqrt(1.+u*u);return 3.4939*u*q*q*q*q*q;}
 // x: the landing error across, in stripes; yz: how far the beam aimed at uv lands from it, in uv.
 vec3 magnetic(vec2 uv){
@@ -122,8 +144,10 @@ void main(){
     vec2 uv=flip>.5?vec2(v_texcoord.x,1.-v_texcoord.y):v_texcoord,s=source/size;
     // Where the beams land: the picture drawn here is the one aimed where the field sends it here. The grille stays.
     bool mag=face>.5&&purity.x+purity.y+magnetLand.x+magnetLand.y+degauss.x>0.;
-    vec2 p=uv;float err=0.;
-    if(mag){vec3 m=magnetic(uv);err=m.x;p=uv-m.yz;}
+    // EHT and POWER: the raster as the high voltage and the deflection draw it.
+    bool sag=face>.5&&ehtOn>.5;
+    vec2 q=sag?ehtAim(uv):uv,p=q;float err=0.;
+    if(mag){vec3 m=magnetic(q);err=m.x;p=q-m.yz;}
     vec3 c=max(s.x,s.y)>1.01?footprint(p,s):clamp(bicubic(p),0.,1.);
     if(face>.5){
         if(converge.x+converge.y>0.){
@@ -136,6 +160,7 @@ void main(){
             c=pow(clamp(land(pow(c,vec3(2.2)),err),0.,1.),vec3(1./2.2));
             if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)c=vec3(0.);      // past the raster's edge
         }
+        if(sag)c=pow(ehtLight(pow(c,vec3(2.2)),1.)*ehtCover(q.x,.5/size.x,ehtK.x)*ehtCover(q.y,.5/size.y,ehtK.y),vec3(1./2.2));
     }
     if(tube>0.){
         vec2 onFace=warped>.5?warp(p):p;
