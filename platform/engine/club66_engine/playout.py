@@ -68,6 +68,7 @@ BUS_AUDIO = "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
 STATION_LOOP = "station:loop"
 SIGNAL = "visual:signal"
 SPEAKER_CHANNEL = "c66-speaker-feed"
+VJMON_CHANNEL = "c66-vj-monitor"       # guest VJs' private music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1)
 DEFAULT_ASSETS = Path(__file__).resolve().parent.parent / "assets"
 CONSOLE_HTML = Path(__file__).resolve().parent / "console.html"
 # Checked at startup so a missing package fails with a clear message, not mid-pipeline.
@@ -722,9 +723,13 @@ class Programme:
         layers = "".join(layer(k, g) for k, g in enumerate(graphics))
         # Speaker feed (F-13): the programme sound after levelling, before the broadcast encode, handed to its own pipeline
         # (speaker.py) so a speaker-side problem never reaches the programme. Muted while output is stopped.
-        speaker_tap = "tee name=pat pat. ! queue ! " if self.SPEAKER else ""
+        speaker_tap = "tee name=pat pat. ! queue ! " if (self.SPEAKER or self.VJMON) else ""
         speaker_branch = (f"pat. ! queue leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! "
                           f"volume name=spkmute ! interaudiosink channel=\"{SPEAKER_CHANNEL}\" sync=false async=false ") if self.SPEAKER else ""
+        # The VJs' music monitor: the same sound, its own leaky branch and channel (vjmonitor in speaker.py), so a
+        # receiver or MediaMTX problem never reaches the programme or the room. Muted while output is stopped.
+        speaker_branch += (f"pat. ! queue leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! "
+                           f"volume name=vjmute ! interaudiosink channel=\"{VJMON_CHANNEL}\" sync=false async=false ") if self.VJMON else ""
         # Every output (Twitch connection or recording) is fed from this tap, through the safety
         # delay when one is set, by the worker's output stage.
         sink = "appsink name=outtap emit-signals=true sync=false async=false max-buffers=0 drop=false"   # behind the Stop valve: see _sink
@@ -925,6 +930,7 @@ class Programme:
 
     next_ready = False               # set by the worker when a "Next set" card is drawn
     SPEAKER = False                  # speaker feed configured (set from --speaker-port before the programme is built)
+    VJMON = False                    # VJ music monitor configured (set from --vj-monitor-url)
     FADE_MS = 0                      # picture fades OFF by default: see docs/release/dec18-audit.md (F-06)
     # Black held after the new source's first frame before fading in: after a switch videorate may keep repeating the
     # old source's last frame (new timestamps) until the new source's frames overtake it, measured up to ~0.3 s.
@@ -1064,6 +1070,9 @@ class Programme:
         spk = self.pipeline.get_by_name("spkmute") if self.SPEAKER else None
         if spk is not None:
             spk.set_property("mute", state.output is Output.STOPPED_LATCHED)    # Stop silences the room too
+        vjm = self.pipeline.get_by_name("vjmute") if self.VJMON else None
+        if vjm is not None:
+            vjm.set_property("mute", state.output is Output.STOPPED_LATCHED)    # ...and the VJs' monitor
 
     def start(self):
         self.pipeline.set_state(Gst.State.PLAYING)
@@ -1348,6 +1357,7 @@ class Worker:
     STALE_VIDEO_S = 2.0
     CONFIG: dict = {}
     SPEAKER = None                   # SpeakerFeed, when configured
+    VJMON = None                     # VjMonitorFeed, when configured
     FROZEN_S = 20.0          # a live picture unchanged this long while on air is treated as frozen
     DEAD_AIR_S = 30.0        # programme sound below DEAD_AIR_DB this long raises an alert (no automatic action)
     DEAD_AIR_DB = -55.0
@@ -2740,6 +2750,8 @@ class Worker:
             "config": self.CONFIG,
             "speaker": ({**self.SPEAKER.status(), "muted": self.engine.state.output is Output.STOPPED_LATCHED}
                         if self.SPEAKER is not None else None),
+            "vj_monitor": ({**self.VJMON.status(), "muted": self.engine.state.output is Output.STOPPED_LATCHED}
+                           if self.VJMON is not None else None),
             "programme": {
                 "uptime_s": round(now - self.programme.started, 1),
                 "frames": self.programme.frames,
@@ -3102,6 +3114,8 @@ class Worker:
                 GLib.idle_add(r.start)
         if self.SPEAKER is not None:
             self.SPEAKER.start()
+        if self.VJMON is not None:
+            self.VJMON.start()
         if self.signal is not None and os.environ.get("CLUB66_SIGNAL_DRIVER", "1") != "0":
             self.signal.start()
         if self.state_dir and (self.state_dir / "clean-picture").exists():
@@ -3624,6 +3638,9 @@ def main(argv=None):
                         "CLUB66_SPEAKER_PASSPHRASE")
     p.add_argument("--speaker-kbps", type=int, default=int(os.environ.get("CLUB66_SPEAKER_KBPS", "320")),
                    help="speaker feed Opus bitrate, kb/s (64-510)")
+    p.add_argument("--vj-monitor-url", default=os.environ.get("CLUB66_VJ_MONITOR_URL", ""),
+                   help="VJ music monitor: the local MediaMTX SRT address to publish to, e.g. srt://127.0.0.1:8890 "
+                        "('' = off); publish secret from CLUB66_VJ_MONITOR_SECRET")
     p.add_argument("--extra-output-label", action="append", default=[], metavar="LABEL",
                    help="label for CLUB66_OUTPUT_2, _3 (default from the address, e.g. Mixcloud)")
     args = p.parse_args(argv)
@@ -3684,13 +3701,22 @@ def main(argv=None):
             raise SystemExit(f"speaker feed: {e} (set CLUB66_SPEAKER_PASSPHRASE)")
         Programme.SPEAKER = True
     Worker.SPEAKER = speaker
+    vjmon = None
+    if args.vj_monitor_url:
+        from .speaker import VjMonitorFeed
+        try:
+            vjmon = VjMonitorFeed(VJMON_CHANNEL, args.vj_monitor_url, os.environ.get("CLUB66_VJ_MONITOR_SECRET", ""))
+        except ValueError as e:
+            raise SystemExit(f"VJ monitor: {e} (set CLUB66_VJ_MONITOR_SECRET)")
+        Programme.VJMON = True
+    Worker.VJMON = vjmon
     # Effective settings and the running commit, reported in /state so rehearsals and soaks verify them, not defaults.
     from .revision import running_revision
     rev = running_revision()
     Worker.CONFIG = {"revision": rev, "fade_ms": Programme.FADE_MS, "delay_s": max(0.0, args.delay_seconds),
                      "video_kbps": args.video_kbps, "audio_kbps": args.audio_kbps, "srt_latency_ms": args.srt_latency_ms,
                      "preset": args.preset, "bandwidth_test": os.environ.get("TWITCH_BANDWIDTH_TEST", "1") != "0",
-                     "speaker_port": args.speaker_port or None}
+                     "speaker_port": args.speaker_port or None, "vj_monitor": bool(args.vj_monitor_url)}
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds,
            auto_card_every_s=args.auto_card_every_seconds, upnext_window_s=args.upnext_window_seconds,

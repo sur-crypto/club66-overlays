@@ -89,3 +89,56 @@ class SpeakerFeed:
     def status(self) -> dict:
         return {"port": self.port, "codec": "opus", "kbps": self.kbps, "running": self.pipeline is not None,
                 "listeners": self.listeners, "restarts": self.restarts, "last_error": self.last_error}
+
+
+class VjMonitorFeed(SpeakerFeed):
+    """The guest VJs' private music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1 §02–§03): the same programme sound as the speaker
+    feed (after levelling, before the safety delay, muted on Stop), in its own pipeline and its own inter-audio channel,
+    published as Opus to the local MediaMTX, which serves it to authorised VJ green rooms as receive-only WebRTC.
+
+    The engine only publishes; who may listen, and when, is decided by the portal (MediaMTX asks it for every reader).
+    A slow, absent or failing MediaMTX restarts only this pipeline: it never backpressures or touches the programme.
+    """
+
+    def __init__(self, channel: str, url: str, secret: str, kbps: int = 128, latency_ms: int = 120,
+                 path: str = "vjmon/live"):
+        if not url.startswith("srt://"):
+            raise ValueError("the VJ monitor needs an srt:// MediaMTX address, e.g. srt://127.0.0.1:8890")
+        if not 16 <= len(secret or "") <= 128:
+            raise ValueError("the VJ monitor needs a publish secret of 16-128 characters")
+        self.channel, self.url, self.secret, self.path = channel, url, secret, path
+        self.port = None
+        self.kbps = max(64, min(510, kbps))
+        self.latency_ms = latency_ms
+        self.pipeline = None
+        self.listeners = 0
+        self.restarts = 0
+        self.last_error = ""
+        self._lock = threading.Lock()
+
+    def _start(self) -> None:
+        desc = (f"interaudiosrc channel=\"{self.channel}\" ! audioconvert ! audioresample ! "
+                f"audio/x-raw,rate=48000,channels=2 ! opusenc bitrate={self.kbps * 1000} frame-size=20 ! "
+                f"mpegtsmux alignment=7 ! srtsink name=srt uri=\"{self.url}?mode=caller\" "
+                f"latency={self.latency_ms} wait-for-connection=false sync=false async=false")
+        p = Gst.parse_launch(desc)
+        srt = p.get_by_name("srt")
+        # The publish credential travels in the SRT stream id, set as a property: never in the launch string or logs.
+        srt.set_property("streamid", f"publish:{self.path}:engine:{self.secret}")
+        bus = p.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message::error", self._on_error)
+        with self._lock:
+            self.pipeline, self.listeners = p, 0
+        p.set_state(Gst.State.PLAYING)
+        log.info("VJ monitor: publishing Opus %d kb/s to MediaMTX path %s", self.kbps, self.path)
+
+    def _restart(self) -> bool:
+        self.stop()
+        self.restarts += 1
+        GLib.timeout_add_seconds(5, lambda: (self.start(), False)[1])     # MediaMTX away: retry calmly
+        return False
+
+    def status(self) -> dict:
+        return {"path": self.path, "codec": "opus", "kbps": self.kbps, "running": self.pipeline is not None,
+                "restarts": self.restarts, "last_error": self.last_error}
