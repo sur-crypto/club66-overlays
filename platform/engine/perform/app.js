@@ -6,7 +6,7 @@ function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first.
 let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',lag:'Lag',iris:'Auto iris',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',killer:'Killer',lag:'Lag',iris:'Auto iris',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
@@ -191,9 +191,10 @@ function refresh(){
     const el=$(k);
     el.value=Math.round(v[k]);
     el.style.setProperty('--v',100*(+el.value-el.min)/(el.max-el.min)+'%');
-    $(k+'Out').textContent=k==='mask'?['GRILLE','SLOT','DELTA','MONO'][v.mask|0]:k==='shutter'?'1/'+Math.round(1/exposureFor(v)):k==='tilt'?(v.tilt/10).toFixed(1)+'°':el.value;
+    $(k+'Out').textContent=k==='mask'?['GRILLE','SLOT','DELTA','MONO'][v.mask|0]:k==='killer'?['BEND','WORKS','HELD','KILLS'][v.killer|0]:k==='shutter'?'1/'+Math.round(1/exposureFor(v)):k==='tilt'?(v.tilt/10).toFixed(1)+'°':el.value;
     // What the slider shows, for a screen reader too, where it is not the number the slider holds.
     if(k==='mask')el.setAttribute('aria-valuetext',['grille','slot','delta','mono'][v.mask|0]);
+    if(k==='killer')el.setAttribute('aria-valuetext',['held with the bend','works','held','kills'][v.killer|0]);
     if(k==='shutter'||k==='tilt')el.setAttribute('aria-valuetext',k==='shutter'?'1/'+Math.round(1/exposureFor(v))+' s':(v.tilt/10).toFixed(1)+' degrees');
   }
   dirty=true;
@@ -1060,7 +1061,7 @@ function initGL(){
     // come back (a knob, LFO or motion lane swinging them in and out does not reset it).
     const unheld=sv.vhold<-15||sv.vhold>70||sv.hhold>70;
     if(unheld)signalUntil=clock+1.5;
-    const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||unheld||bus.on||!!sv.audio||!!sv.shuttle||
+    const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||sv.killer===3||unheld||bus.on||!!sv.audio||!!sv.shuttle||
       Object.values(lfos).some(l=>l.on&&l.depth>0&&faults.includes(l.target))||
       motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)||(k==='hAudio'||k==='vAudio')&&trackOn()));
     let screen=null,fresh=false;

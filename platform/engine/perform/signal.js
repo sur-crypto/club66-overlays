@@ -76,7 +76,7 @@ function signalChain(){
   // Receiver state. `phase` is the subcarrier phase of buf[0], so the carrier stays continuous when the buffer moves.
   let len=0,phase=0,hPos=0,freq=0,vCount=0,vI=0,gain=1,psi=0,burstAmp=.2,killer=80,colour=true,hum=0,fresh=true,bent=0;
   // RF BEAT: the second carrier's phase against the vision carrier's (as a unit phasor).
-  let beatC=1,beatS=0;
+  let beatC=1,beatS=0,other=null,otherW=0,otherAt=0,otherOn=false;
   // Past 70 the frame synchroniser and the tracking band run faster: the extra is added up field by field, so turning
   // the knob changes how fast they go from now on, not where they are (t only ever grows).
   let lastT=null,fsAhead=0,trackAhead=0;
@@ -478,17 +478,30 @@ function signalChain(){
     // the vision carrier and drifting 40 kHz either way over about 20 s of the effect's clock. The detector takes the
     // envelope of the two together, so the picture carries their beat: fine bars that lean and slide as it drifts.
     // At 70 the second carrier is 8% of the vision carrier's peak. Past 70 it rises to a third at 85 and more than the
-    // vision carrier by 100. At about 80 its swing lifts the sync tips past the separator's slice more often than the
-    // run it needs, and every line loses sync at once; by 100 the detector follows the interferer.
+    // vision carrier by 100, and it is another transmitter: it carries the same programme (with its own sync, a fixed
+    // part of a line and a slowly rolling part of a field away from this one's) and its frequency slides down toward
+    // the vision carrier (to 15 kHz above it by 100), so the bars coarsen into broad bands that sweep through, the
+    // keyed AGC pumps on the sync tips the beat lifts and sinks, and the other station's picture and sync come up
+    // through it to fight this one's.
     // Between stations (a gap) the tuner is off the channel, and the second carrier with it; when the station fades
     // or drops (SIGNAL LOSS) it stays, and the AGC turns up for it: it comes up through the fade and quiets the snow.
-    const beat=p.rfBeat>0&&!between?.08/.7*deep(p.rfBeat/100,9):0;
+    const beat=p.rfBeat>0&&!between?.08/.7*deep(p.rfBeat/100,9):0,ob=over(p.rfBeat/100);
     if(rf<1||snow>0||beat>0){
       const g=1/Math.sqrt(rf*rf+7.3*sigma*sigma+beat*beat);   // with no carrier: noise envelope about 0.37 of full scale
       if(beat>0){
-        const w=2*PI*(1.25e6+4e4*sin(2*PI*t/19.7))/(4*3.579545e6),cw=cos(w),sw=sin(w),r=beat*g;   // drifting with time
+        const slide=Math.exp(Math.log(15e3/1.25e6)*ob),R=2*FIELD;
+        const w=2*PI*(1.25e6+4e4*sin(2*PI*t/19.7))*slide/(4*3.579545e6),cw=cos(w),sw=sin(w),r=beat*g;   // drifting with time
+        const late=floor(FIELD*(((t/23+.37)%1+1)%1))+floor(LINE*(.31+.04*sin(2*PI*t/11)));
         let c=beatC,s=beatS;
-        for(let i=s0;i<end;i++){
+        if(ob>0){
+          const k=r*ob*.625,r0=r+k*TIP;let j=((otherAt-late)%R+R)%R;
+          for(let i=s0;i<end;i++){
+            const e=r0-k*other[j];if(++j===R)j=0;
+            const a=rf*(1-.625*(buf[i]-TIP))*g+sigma*g*gauss[(n+=13)&65535]+e*c,q=sigma*g*gauss[(n+=13)&65535]+e*s;
+            buf[i]=(1-Math.sqrt(a*a+q*q))/.625+TIP;
+            const c2=c*cw-s*sw;s=s*cw+c*sw;c=c2;
+          }
+        }else for(let i=s0;i<end;i++){
           const a=rf*(1-.625*(buf[i]-TIP))*g+sigma*g*gauss[(n+=13)&65535]+r*c,q=sigma*g*gauss[(n+=13)&65535]+r*s;
           buf[i]=(1-Math.sqrt(a*a+q*q))/.625+TIP;
           const c2=c*cw-s*sw;s=s*cw+c*sw;c=c2;
@@ -517,26 +530,40 @@ function signalChain(){
   // drives it harder into its rails and cannot lift what comes out past them. BENT SIGNAL is the share of the line that
   // goes through it. The set then does what it does with what comes out: a crushed or ringing sync pulse slices late or
   // not at all, the keyed AGC turns the gain up on a small tip, and a burst the resonator rings on shifts the hue or
-  // kills the colour. Past 70 the loop's gain rises to ten times by 100 (so with LOOP GAIN up the stage oscillates on its
-  // own), and the ring drives the stage three times as hard.
-  let bR1=0,bR2=0,bPrev=0;
+  // kills the colour.
+  // How far BENT SIGNAL goes: the share of the line through the stage rises quickly (two thirds by 30, all of it by 70),
+  // and the stage's own gain rises with it (1.7 times by 70), so the bend is plain by 30 and strong by 70. Past 70 the
+  // loop's gain rises to ten times by 100 and the ring drives the stage three times as hard, so the circuit oscillates.
+  // It squegs: the oscillation's own swing charges the stage's coupling (fast, within a few cycles) and biases it back
+  // (over about six lines), which cuts the loop's gain until the oscillation dies, the charge leaks away and it starts
+  // again. So it comes in bursts, and between them the blanking still gets through: the black blanking bars of the
+  // unlocked picture rake across it (unquenched, the stage holds in oscillation and the top end is a flat moiré).
+  let bR1=0,bR2=0,bPrev=0,bQ=0;
   function bentStage(s0,end,p){
-    const x=p.bentSignal/100,o=over(x),BIAS=.3;
-    const g=(1+(p.drive||0)*.068)*(1+2*o),rail=.25+.0085*(p.clipLevel||0);
+    const x=p.bentSignal/100,o=over(x),BIAS=.3,u=min(x/.7,1),share=1-(1-u)*(1-u);
+    const g=(1+(p.drive||0)*.068)*(1+.7*u)*(1+2*o),rail=.25+.0085*(p.clipLevel||0);
     const radius=.64+.00345*(p.resonance||0),coeff=2*radius*cos(.44+.022*(p.freq||0)),r2c=radius*radius;
     const fb=(p.loopGain||0)*.002*(1+9*o),delay=1+round((p.loopDelay||0)*.11);
+    // The coupling's charge follows the swing's size (its peak, as a sine's, from its power over each 32 samples): it
+    // charges with a time constant of about 20 samples (a few cycles) and leaks away over six lines.
+    const charge=1-.95**32,leak=(1-1/(6*LINE))**32;
     // Both soft clips are cubic: unity for small signals, flat from 1.5 (at 1), and only multiplies in the loop.
-    let r1=bR1,r2=bR2,prev=bPrev;const inv=1/rail,G=gain,iG=1/gain;
-    for(let i=s0;i<end;i++){                                 // i-delay is always inside buf (s0 is past the PAD)
-      const s=buf[i]*G,back=buf[i-delay]*G-BIAS;
-      let pole=coeff*r1-r2c*r2+.65*(s-prev)+fb*back;
-      pole=pole>1.5?1.5:pole<-1.5?-1.5:pole;
-      r2=r1;r1=pole-.14814815*pole*pole*pole;prev=s;
-      let y=(s-BIAS+g*r1)*inv;
-      y=y>1.5?1.5:y<-1.5?-1.5:y;
-      buf[i]=(s+x*(BIAS+rail*(y-.14814815*y*y*y)-s))*iG;
+    let r1=bR1,r2=bR2,prev=bPrev,q=bQ;const inv=1/rail,G=gain,iG=1/gain;
+    for(let c0=s0;c0<end;c0+=32){
+      const fq=fb/(1+6*q),c1=min(end,c0+32);let peak=0;
+      for(let i=c0;i<c1;i++){                                // i-delay is always inside buf (s0 is past the PAD)
+        const s=buf[i]*G,back=buf[i-delay]*G-BIAS;
+        let pole=coeff*r1-r2c*r2+.65*(s-prev)+fq*back;
+        pole=pole>1.5?1.5:pole<-1.5?-1.5:pole;
+        r2=r1;r1=pole-.14814815*pole*pole*pole;prev=s;
+        peak+=r1*r1;
+        let y=(s-BIAS+g*r1)*inv;
+        y=y>1.5?1.5:y<-1.5?-1.5:y;
+        buf[i]=(s+share*(BIAS+rail*(y-.14814815*y*y*y)-s))*iG;
+      }
+      peak=Math.sqrt(2*peak/(c1-c0));q=peak>q?q+charge*(peak-q):q*leak;
     }
-    bR1=r1;bR2=r2;bPrev=prev;
+    bR1=r1;bR2=r2;bPrev=prev;bQ=q;
   }
   function append(p,t,g){
     const s0=len;
@@ -545,6 +572,16 @@ function signalChain(){
     }
     const f0=len;
     encode(f0,g.roll,g.tear);
+    // RF BEAT's other transmitter carries this programme: the last two fields as this set's source encodes them (with
+    // what the deck and ROLL and TEAR do to it; ahead of TIMEBASE, TRACKING, the crease and the link). Kept only while
+    // RF BEAT is up; turned up again, both fields start from this one, so nothing older comes back.
+    if(p.rfBeat>0){
+      const f=buf.subarray(f0,f0+FIELD);
+      if(!other)other=new Float32Array(2*FIELD);
+      if(!otherOn){other.set(f,0);other.set(f,FIELD)}
+      otherAt=otherW;other.set(f,otherW);otherW=otherW?0:FIELD;
+    }
+    otherOn=p.rfBeat>0;
     timebase(f0,p,t);
     tracking(f0,g.track?1:p.tracking/100,t);
     creaseLoss(f0,p,t);
@@ -558,6 +595,8 @@ function signalChain(){
   // oscillator is pulled sideways line by line and the AFC pulls back, so slow bends are held down, fast ripples
   // pass, and a hard bend can pull the set out of lock altogether.
   function receive(p,t){
+    const killMode=p.killer|0,killHold=killMode===2?1:killMode===1?0:
+      min(1,max(0,((p.bentSignal||0)/100-.5)/.12,((p.rfBeat||0)/100-.78)/.12));
     const afc=p.afc/100,kp=.012+.35*afc,ki=kp*kp*.3;
     // Past 70, H HOLD and V HOLD turn the oscillators beyond the range the flywheel and the vertical lock can pull in:
     // by 100 the lines run 120 samples off (the picture breaks into slanted bars) and the field 150 lines long (it
@@ -623,9 +662,11 @@ function signalChain(){
       burstAmp+=.25*(amp-burstAmp);
       if(amp>.07)psi=wrap(psi+.3*slip);
       // The killer averages burst presence (right size, steady phase; noise has neither) over about a field,
-      // so colour comes back a field or so after the picture locks.
+      // so colour comes back a field or so after the picture locks. KILLER is a bend on its line: held (HELD, or by
+      // the bends' wire: BENT SIGNAL's from 50, fully by 62; RF BEAT's from 78, fully by 90) the decoder runs on whatever the gate finds, a ruined burst, a stray
+      // oscillation or noise, at whatever gain the ACC gives it; tied off (KILLS) the set is black and white.
       killer+=.004*((amp>.1&&Math.abs(slip)<.6?100:0)-killer);
-      if(killer>60)colour=true;else if(killer<25)colour=false;
+      if(killMode===3)colour=false;else if(killer>60-100*killHold)colour=true;else if(killer<25-100*killHold)colour=false;
       const row=vCount-VOFF;
       if(gather){
         const at=row+centre,reach=1+100*vbend+(vy?1.5*va+1:0);
@@ -775,7 +816,7 @@ function signalChain(){
       framestore((p.framesync||0)/100,t);
       if(fresh){
         // Start locked: two fields in, the receiver positioned at the first line of the second.
-        len=PAD+200;buf.fill(0,0,len);phase=0;bR1=bR2=bPrev=0;
+        len=PAD+200;buf.fill(0,0,len);phase=0;bR1=bR2=bPrev=bQ=0;otherOn=false;
         append(p,t-1/30,{...g,gap:0,rf:1});fieldStart=len;append(p,t,{...g,gap:0});sweepStart=LOCKED/LINES-1;lastSweep=LINES;syncedSweep=true;
         hPos=len-FIELD;freq=-(2+.35*p.hhold);vCount=LINES-5;vI=0;gain=1;psi=0;burstAmp=.2;killer=100;colour=true;bent=0;vFast=vSlow=.35;centre=0;meanSweep=LINES;prevY=NaN;
         fresh=false;
@@ -792,7 +833,7 @@ function signalChain(){
 // The chain on its own thread, so a live performance keeps its frame rate. One field in flight at a time; the
 // picture is the latest field back, a frame behind the source. Where a worker cannot start, it runs in line.
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
-  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','sharpness','bentSignal','rfBeat','drive','freq','resonance','clipLevel','loopGain','loopDelay','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
+  'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','sharpness','bentSignal','rfBeat','killer','drive','freq','resonance','clipLevel','loopGain','loopDelay','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
   let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};
