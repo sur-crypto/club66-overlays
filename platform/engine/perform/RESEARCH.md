@@ -794,7 +794,9 @@ Where the 610 ms goes: SRT's latency (200 ms, the feed's own setting), VLC's buf
 
 The drift is the page's clock: the arrival holds, and the schedule-ahead shrinks by about 1 ms a minute, the page's audio clock running 15 to 20 ppm faster than the stand-in's (this Mac's system clock). At that rate the schedule-ahead reaches its 50 ms floor after about 3 hours and is set back to 250 ms: a 200 ms gap in the sound analysed (heard by no one), and the count drawn back onto the beat over a few seconds, never jumped. A station clock running faster would instead grow it to the 1 s ceiling. The station's clock against this Mac's or the iPad's audio clock is another pair, with its own rate: not measured.
 
-Not changed here, for the Director with the beat lead: the delay is steady, so it could be offset (the count placed that much early); the helper's chunks and the page's schedule-ahead could be shortened by about 150 ms together, at some risk of the sound running short over the network.
+Left as it is, by decision: the 610 ms stays and the helper's chunks are not trimmed. Whether the count needs a lead depends on where the console's picture joins the programme, which is not settled.
+
+An option, not built: a beat lead, off by default. A single setting for the rig, 0 ms unless set, that places the count that much ahead of the beat it hears (for MASTER BUS, the delay measured here, about 610 ms; for LIVE INPUT, the input's own latency), with nothing changed at 0. It would be a set setting, like ON THE BEAT, not saved in looks or presets. A small lead is safe to get slightly wrong, since the follower keeps drawing the count onto the heard beat less the lead; a large one is only worth it once the picture's own path to the programme is measured.
 
 ### Still not tested
 
