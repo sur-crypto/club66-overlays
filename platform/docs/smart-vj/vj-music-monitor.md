@@ -98,13 +98,76 @@ recorded video. They are paired when the VJ's visual slot overlaps the mix's mus
 - **Not done:** a reference timecode inside the video, beyond the start offset. A real download, which the addendum
   allows when the musician also grants it, is not offered: listening only.
 
+## Timing (VJA-03): what was measured
+
+`tools/vj_align_check.py`, on this staging machine, 24 Dec. Everything is timed on the engine's clock (§05: no
+remote clocks, no round-trip guesses).
+- **The fixture:** a 10 ms click every 4 s, with nothing else. The engine stamps each click at the monitor's tap.
+- **Leg A:** Chromium receives the monitor as the green room does (WHEP) and stamps each click as its audio graph
+  outputs it. The sound card's own latency is not included.
+- **The loop:**
+  - a simulated VJ hears the monitor and shows a small mid-grey square (no flash) in its picture's corner for each
+    click;
+  - it sends its picture back over SRT like OBS;
+  - the engine stamps the square as the picture enters the programme.
+- **Networks:** emulated in user space (relays add delay, jitter and loss, both ways). They are models, not measured
+  routes:
+  - local: none;
+  - typical remote: 40 ms one way, ±10 ms, 0.5 % loss;
+  - international: 120 ms one way, ±30 ms, 1 % loss.
+
+| Measured (60 s each) | Local | Typical remote (emulated) | International (emulated) | Target proposed (§05) |
+|---|---|---|---|---|
+| Monitor to browser, p95 | 390 ms | 467 ms | 588 ms | ≤ 500 ms on an ordinary network: met locally and on the typical model, not on the international one |
+| Music to return picture, p50 (entering the programme) | 834 ms | 932 ms | 1000 ms | — (a fixed offset is what an alignment buffer would remove) |
+| Its spread: p95 − p50 / standard deviation | 16 / 9 ms | 4 / 15 ms | 14 / 13 ms | residual ≤ 100 ms p95 once aligned: met with the simulated VJ |
+| Drift (hour-long soak, local; its last 40 minutes, 599 clicks) | no accumulation: steps only (below) | | | no drift accumulation over an hour: met on this machine |
+
+**The soak:** an hour, local, with the probe then keeping its last 600 click times, so the figures cover the last 40
+minutes. It now keeps 2,000. Five-minute medians:
+- the return picture held at 810 ms for 15 minutes, then 840–842 ms to the end: one video frame (33 ms), once;
+- the simulated VJ's monitor stepped from 246 to 263–267 ms at the same moment;
+- the browser leg moved between 382 and 422 ms as its jitter buffer adapted, and came back to 391–401 ms.
+
+These are steps, not drift: an alignment set once would stay within the 100 ms budget, here by 33 ms. Programme at
+30 fps throughout; no packets lost on the local leg. Files: `docs/smart-vj/calibration/` (summaries without the raw
+stamps).
+
+**Changed because of it:** the monitor's own path was shortened. The inter-pipeline handover is now 20 ms instead of
+100 ms; Opus frames are no longer held to fill large SRT messages (about 80 ms); SRT to the local MediaMTX is 40 ms.
+This took monitor-to-browser p95 from 397 / 457 / 551 ms to 332 / 384 / 473 ms in a like-for-like pair of runs.
+Between sessions on this machine the same leg varies by about ±50 ms (390 ms in the full run above).
+
+**What the numbers do not include:**
+- a real VJ's software, which adds its own audio analysis, rendering and OBS capture (the simulated VJ reacts in a few
+  tens of milliseconds);
+- real home and international routes;
+- the sound card;
+- a real DJ camera, whose sync with the music the addendum also asks about.
+
+They are a floor, not a promise. A real VJ rehearsal with the same tool reading their input gives their number.
+
+**Alignment buffer: a proposal for the Director, not built.** For beat-critical audio-reactive visuals, the addendum's
+route is to delay the music by the measured offset before composition, so picture and sound line up. It is bounded,
+set at a slot boundary, separate from the safety delay, and purged on kill.
+- With the numbers above, the music would wait about 0.85–1.0 s before composition, plus whatever the VJ's own
+  software adds.
+- The DJ camera, if there is one, would need the same delay.
+- The public would see and hear the show that much later. The safety delay is unchanged on top.
+- Decisions needed:
+  - a maximum buffer (suggested: 1.5 s);
+  - whether it applies only to slots marked beat-critical;
+  - the jitter above which the VJ's picture is replaced by a local fallback rather than aligned (suggested: p95 − p50
+    over 150 ms in the VJ's rehearsal).
+- For manually performed visuals, the addendum counts the human lag as artistic, not a defect: no buffer.
+
 ## Acceptance (VJA-01 to VJA-07): what is shown, what is not
 
 | Test | Status | Evidence |
 |---|---|---|
 | VJA-01 End-to-end | **Shown for the transport** | `vj_monitor_check.py` (real engine, real MediaMTX, Chromium): follows a take in 0.25 s, ahead of the 15 s safety delay; Opus over WebRTC in the browser (jitter buffer 57 ms). The audit's browser check opens a VJ's green room, presses Join audio and Leave. Not yet: a live DJ input through SRT (recorded sets only so far) |
 | VJA-02 Pro tools | **Not done** | Needs a VJ with Resolume and TouchDesigner on a Mac and on Windows, reporting versions. Instructions are on the green-room page |
-| VJA-03 Alignment | **Not built** | The bounded pre-composition alignment buffer, the click/marker calibration fixture and the latency report are not built. The VJ's returned picture arrives later than the music by the round trip; for manually performed visuals that is acceptable (§05); for beat-critical reactive work it needs this |
+| VJA-03 Alignment | **Measured; buffer not built** | The calibration fixture and the latency report are built and run (see "Timing" below): monitor to browser, and music to return picture, on one engine clock, on three emulated networks, with a soak. The bounded alignment buffer is not built: it needs the Director's approval of its limits (§05) |
 | VJA-04 Fault isolation | **Shown** | MediaMTX away and back: the programme keeps 30 fps, the monitor republishes by itself, the broadcast file still decodes |
 | VJA-05 Safety | **Shown for Stop** | Silence and Stop reach the monitor in 0.5 s; the safety delay is untouched (the monitor is taken before it, as specified); no VJ audio reaches programme (VJ inputs are picture only, unchanged) |
 | VJA-06 Authorisation | **Shown** | Portal test: no right recorded (even in a window), stopped, no window, expired, declined, tampered, wrong protocol and wrong path are refused; explicit allow and stop work; only the engine may use MediaMTX's API. Engine check: wrong grant and wrong publisher refused; a session already open is closed 1.5–2.5 s after the VJ is withdrawn. Audit: a listening VJ stopped from the staff page sees "Stopped by the producer." |
@@ -112,7 +175,7 @@ recorded video. They are paired when the VJ's visual slot overlaps the mix's mus
 
 ## Gaps and next actions
 
-1. **Alignment (VJA-03)**, as above. It needs a measured budget and the Director's approval of thresholds before use.
+1. **Alignment (VJA-03):** measured, as above. The buffer itself waits for the Director's decisions listed there.
 2. **Mode C:** built 23 Dec, as above. Not done: a timecode inside the video, and downloads.
 3. **Real-VJ tests (VJA-02, VJA-07)**: need a person and both operating systems.
 4. **Decision for the Director:** staff allow each VJ's music monitor by hand (built; §06 says absent or unknown

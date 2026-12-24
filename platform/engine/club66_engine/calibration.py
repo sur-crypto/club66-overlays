@@ -10,7 +10,7 @@ controlled non-flashing click/marker fixture, never assumed from remote clocks o
   that matters for alignment. Each stamps the wall-clock time a small marker square in the top-left corner (a tenth
   of the picture's height; mid-grey on black, well under the area that counts as a flash) appears.
 
-Both keep only the last few hundred times, for tools/vj_align_check.py to read from /state. Neither changes a sample or
+Both keep the last 2,000 times (over an hour of clicks), for tools/vj_align_check.py to read from /state. Neither changes a sample or
 a frame, and neither runs in a show unless switched on.
 """
 from __future__ import annotations
@@ -43,7 +43,7 @@ class ClickProbe:
 
     def __init__(self, threshold: float = 0.25, quiet_s: float = 0.3):
         self.threshold, self.quiet_s = threshold, quiet_s
-        self.times: deque[float] = deque(maxlen=600)
+        self.times: deque[float] = deque(maxlen=2000)   # over an hour at one click every 4 s
         self._last_loud = 0.0
         self.error = ""
         self.seen, self.peak, self.fmt = 0, 0.0, ""      # what the probe sees, to tell a quiet fixture from no audio
@@ -95,7 +95,7 @@ class MarkerProbe:
 
     def __init__(self, on: float = 90, off: float = 40, off_frames: int = 3):
         self.on, self.off, self.off_frames = on, off, off_frames
-        self.times: deque[float] = deque(maxlen=600)
+        self.times: deque[float] = deque(maxlen=2000)   # over an hour at one click every 4 s
         self._dark = 0
         self.error = ""
 
