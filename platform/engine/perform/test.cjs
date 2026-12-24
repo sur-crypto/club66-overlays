@@ -2215,3 +2215,29 @@ test('pass 27: FIELDS +1 FRAME: while fields take longer than a draw, one the th
   const c=await run(12,'1');for(let i=0;i<20;i++)c.draw();c.late(60);c.draw();c.draw();c.late(12);const k=c.sent.length;for(let i=0;i<10;i++)c.draw();
   assert(c.sent.slice(k).every(m=>m.direct),'one stall: nothing waits');
 });
+
+test('READY presets: built in after the saved ones, light to destroyed; never loaded at the start; each a look and its controls, over defaults; not stored or deleted',async()=>{
+  const {el,frame,state,read}=mock();await settle();
+  const fresh=state();assert.equal(fresh.wet,0,'the instrument opens clean: no READY preset is loaded');
+  const list=read('readyLooks.map(r=>r[0]).join()');assert.equal(list,'BEND LIGHT,BEND HARD,BEND OUT,BEND GREY,RF BEAT,BEND + RF,FEEDBACK FLOOD,PAINT FLOOD,DESTROYED');
+  assert.equal(el.library.value,'R:BEND LIGHT','with nothing saved, the first READY preset is chosen in the menu');
+  assert.equal(el.deleteLook.disabled,true,'a READY preset cannot be deleted');assert.equal(el.loadLook.disabled,false);
+  el.vhs.click();el.play.click();let t=0;for(;t<200;t+=33)frame(t);
+  // Something carried across looks, on before: a READY preset sets it back to its default.
+  read("model.adjust('camera',1);model.adjust('paint',1);refresh()");
+  const n=read('readyLooks.length');
+  for(let i=0;i<n;i++){
+    const [name,look,set]=JSON.parse(read('JSON.stringify(readyLooks['+i+'])'));
+    el.library.value='R:'+name;el.library.onchange();assert.equal(el.deleteLook.disabled,true);
+    el.loadLook.click();frame(t+=33);const s=state();
+    assert.equal(s.name,look,name);
+    for(const [k,v] of Object.entries(set))assert.equal(s[k],v,name+' '+k);
+    const base=JSON.parse(read("(model.select('"+look+"'),JSON.stringify(model.current()))"));
+    for(const k of Object.keys(base))if(!(k in set))assert.equal(s[k],read('carried').includes(k)?read('ranges.'+k+'[2]'):base[k],name+': '+k+' is the look\'s own or the default');
+    el.library.value='R:'+name;el.loadLook.click();
+  }
+  assert.equal(read('model.names().length'),0,'not stored');
+  // Saved presets come first; they can still be deleted.
+  el.patchName.value='MINE';el.saveLook.click();assert.equal(el.library.value,'P:MINE');assert.equal(el.deleteLook.disabled,false);
+  assert.deepEqual(read('$("library").items.map(o=>o.value||o.label).join()'),'P:MINE,READY');
+});

@@ -202,12 +202,29 @@ $('midi').onclick=async()=>{
 };
 midiStatus();
 
+// READY: built-in presets, after the saved ones, that show the bends and FB GAIN from a light touch to destroyed. Each is
+// a look and the controls it turns, over the look's own settings and the camera, PAINT, COLOUR, SCAN and face at their
+// defaults. They are only loaded from this menu (never at the start), are not stored, and cannot be deleted.
+const readyLooks=[
+  ['BEND LIGHT','VHS',{bentSignal:30}],
+  ['BEND HARD','VHS',{bentSignal:70}],
+  ['BEND OUT','VHS',{bentSignal:100}],
+  ['BEND GREY','VHS',{bentSignal:100,killer:3}],
+  ['RF BEAT','VHS',{rfBeat:85}],
+  ['BEND + RF','VHS',{bentSignal:60,rfBeat:70}],
+  ['FEEDBACK FLOOD','TUNNEL',{fbGain:75}],
+  ['PAINT FLOOD','VHS',{paint:1,trail:30,fbGain:25,paintZoom:30}],
+  ['DESTROYED','SPIRAL',{bentSignal:100,rfBeat:90,fbGain:30}],
+];
 function library(selected){
-  const names=model.names();
-  $('library').replaceChildren(...names.map(k=>option(k,k.slice(2))));
-  if(selected)$('library').value=selected;
-  for(const id of ['loadLook','deleteLook','library'])$(id).disabled=!names.length;
+  const names=model.names(),group=document.createElement('optgroup');group.label='READY';
+  group.append(...readyLooks.map(([name])=>option('R:'+name,name)));
+  $('library').replaceChildren(...names.map(k=>option(k,k.slice(2))),group);
+  $('library').value=selected||names[0]||'R:'+readyLooks[0][0];
+  $('loadLook').disabled=$('library').disabled=false;fitDelete();
 }
+function fitDelete(){$('deleteLook').disabled=!model.names().includes($('library').value)}
+$('library').onchange=fitDelete;
 $('saveLook').onclick=()=>{
   const name=$('patchName').value.trim(),key='P:'+name;
   if(!name)return note('Enter a name first.');
@@ -216,7 +233,12 @@ $('saveLook').onclick=()=>{
   library(key);persist(name);$('patchName').value='';
 };
 $('loadLook').onclick=()=>{
-  rotate(false);handBack();keepHeld(()=>model.recall($('library').value));
+  const r=readyLooks.find(([name])=>'R:'+name===$('library').value);
+  rotate(false);handBack();
+  keepHeld(()=>{
+    if(!r)return model.recall($('library').value);
+    model.select(r[1]);for(const k of carried)model.adjust(k,ranges[k][2]);for(const [k,v] of Object.entries(r[2]))model.adjust(k,v);
+  });
   if(!model.current().wet)normal();
   clearTrail();refresh();note('Preset loaded. Playback and bypass unchanged.');
 };

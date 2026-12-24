@@ -553,3 +553,16 @@ The target: 30 fields a second at 432p on VHS with one or two bends up, counted 
 **Review** found three races on +1 FRAME, all fixed and tested: an RF gap (a channel cut) arriving while a field waited went onto that field, a frame early and over the old picture's full carrier, so the gap now goes with the draw it was due at; a resize blanks the source, so a waiting field is dropped; a switch back to ON TIME, BYPASS or MIX 0 drops it too. The round trip was a smoothed mean, so one main-thread stall could turn waiting on for a quick thread; it is now the quickest of the last four. The test is a timed simulation: draws every 33 ms, each field back a set time after it was sent. At 45 ms it gives 20 to 24 fields a second on +1 FRAME and 14 to 16 ON TIME. At 12 ms the two are the same, and nothing waits. Every field's beat-locked knobs are read one tick ahead, or two for a field that waited.
 
 **Still needs the iPad:** the thread's round trip there. If it is under 33 ms, FIELDS changes nothing. If it is over, ON TIME runs at 15 and +1 FRAME at 20–25. Whether that smoothness is worth a frame of hand delay is judged by eye and hand, on the iPad.
+
+## Pass 28: READY presets and the quick guide
+
+Nine built-in presets at the end of the PRESETS menu, as starting points for the new controls, from a light touch to destroyed: BEND LIGHT (VHS, BENT SIGNAL 30), BEND HARD (70), BEND OUT (100), BEND GREY (100 with KILLER on KILLS), RF BEAT (VHS, 85), BEND + RF (60 and 70), FEEDBACK FLOOD (TUNNEL, FB GAIN 75), PAINT FLOOD (VHS, PAINT with TRAIL 30, FB GAIN 25 and LOOP ZOOM 30) and DESTROYED (SPIRAL, BENT SIGNAL 100, RF BEAT 90, FB GAIN 30). Each is a look and the controls it turns, over the look's own settings with the camera, PAINT, COLOUR, SCAN and face at their defaults, so a preset looks the same whatever was on before. They load only from the menu, are not stored in banks and cannot be deleted. The names and values are functional placeholders for Eron to rename or retune.
+
+**Judged by eye** (stills of each, playing the dusk loop, in Chrome and WebKit, which agree):
+- the bends step evenly from a soft wobble to no picture, and BEND GREY is the killed grey;
+- RF BEAT is the zigzag bands;
+- FEEDBACK FLOOD is TUNNEL flooding to white and magenta.
+
+On PAINT any gain floods to white: TRAIL keeps the loop near unity, so any gain past 1 runs away. With FB GAIN at 20, 25, 30 or 35 and TRAIL at 30, 40 or 60, the keyed colour sits on a white field each time. PAINT FLOOD keeps that look, with LOOP ZOOM moving the flood. DESTROYED was tried on TUNNEL (FB GAIN 50, 65, 85: a white box), on VHS (bends, RF, snow, tracking and shuttle: an even purple noise) and on SPIRAL. SPIRAL was chosen: a twisting white flood edged with broken signal keeps a shape while nothing of the picture is left.
+
+**Test:** the list and its order; nothing loaded at the start; each preset loads its look and values, and every other control is the look's own or the default (with the camera and PAINT on before); not stored; not deletable; saved presets listed first and still deletable.
