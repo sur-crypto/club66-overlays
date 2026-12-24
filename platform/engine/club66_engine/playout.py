@@ -683,6 +683,28 @@ class VisualPlayer(Source):
         super()._on_message(bus, msg)
 
 
+def layer_shown(gid: str, always_on: bool, state, clean: bool = False, next_ready: bool = False, camcap_for=None) -> bool:
+    """Whether a graphics layer is on air now (a pure rule, so it can be tested without a pipeline)."""
+    # Graphics never sit on the safe slate or on full-screen station screens.
+    over_programme = (state.output is Output.ON and state.video_bus != SAFE_VIDEO
+                      and not state.video_bus.startswith("station:"))
+    show = over_programme and (always_on or gid in state.graphics)
+    if gid == "sponsor":       # the sponsor layer: off in any emergency state
+        show = over_programme and bool(state.sponsor_campaign) and not state.emergency
+    if gid == "next":          # the reverse: only over the intermission loop between sets. Not over Starting
+        # soon: the Director keeps that screen clean (CLUB66, the show title and its date), 11 Dec.
+        show = state.output is Output.ON and not state.emergency and next_ready and state.video_bus == "station:loop"
+    if gid == "camcap":        # only over the camera picture it was drawn for, while that picture is on
+        show = over_programme and not state.emergency and state.video_bus == VISUAL_PLAYER and camcap_for is not None
+    if gid == "bug" and show and layer_shown("upnext", False, state):
+        # The CLUB66 logo (bottom right) gives way to Up next, which takes the same corner for its few minutes near the
+        # end of a set; it comes back when Up next goes (they overlapped in every look, found 24 Dec).
+        show = False
+    if clean:
+        show = False           # natural picture: nothing overlaid (a partner credit stays off too: fail closed)
+    return show
+
+
 def _acq_sources(acq_status, lib) -> list:
     try:
         return acq_status(lib).get("sources", [])
@@ -1093,22 +1115,9 @@ class Programme:
                 a.release(why)
         self._switch_video(state)
         self._switch_audio(state.audio_bus, immediate=state.output is not Output.ON)
-        # Graphics never sit on the safe slate or on full-screen station screens.
-        over_programme = (state.output is Output.ON and state.video_bus != SAFE_VIDEO
-                          and not state.video_bus.startswith("station:"))
         for g in self.graphics:
-            show = over_programme and (g.always_on or g.gid in state.graphics)
-            if g.gid == "sponsor":       # the sponsor layer: off in any emergency state
-                show = over_programme and bool(state.sponsor_campaign) and not state.emergency
-            if g.gid == "next":          # the reverse: only over the intermission loop between sets. Not over Starting
-                # soon: the Director keeps that screen clean (CLUB66, the show title and its date), 11 Dec.
-                show = (state.output is Output.ON and not state.emergency and self.next_ready
-                        and state.video_bus == "station:loop")
-            if g.gid == "camcap":        # only over the camera picture it was drawn for, while that picture is on
-                show = (over_programme and not state.emergency and state.video_bus == VISUAL_PLAYER
-                        and self.camcap_for is not None)
-            if self.clean:
-                show = False             # natural picture: nothing overlaid (a partner credit stays off too: fail closed)
+            show = layer_shown(g.gid, g.always_on, state, clean=self.clean, next_ready=self.next_ready,
+                               camcap_for=self.camcap_for)
             self._show_layer(g, show, instant=(state.output is not Output.ON or getattr(state, "emergency", False)
                                                or self.clean or state.video_bus == SAFE_VIDEO))
         # A latched stop drops all data at the output. Gate II replaces this

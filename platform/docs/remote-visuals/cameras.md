@@ -84,7 +84,20 @@ It follows the on-air look (red and white included). A soft shadow follows the l
 - **Schedule:** each item refreshes at its `refresh_s`, at least 60 s apart (±10%), one capture at a time.
 - **Backoff:** a failing camera backs off, doubling up to 30 min.
 - **Retention:** it keeps the newest 3 captures per camera. It removes rejected, replaced and expired captures, and anything over its own byte budget (2 GB). It never removes the engine's current or next clip; if the engine cannot be reached, it never removes an approved capture.
-- **Resources:** nice 10, one encoder thread, a 2 GB memory ceiling and a 512 MB largest-file ceiling. `infra/gcp/club66-cameras.service` adds a CPU quota of 50%, MemoryMax and idle I/O. The unit is not installed.
+- **Resources:** nice 10, one encoder thread, a 2 GB memory ceiling and a 512 MB largest-file ceiling.
+  `infra/gcp/club66-cameras.service` adds a CPU quota of 50%, MemoryMax and idle I/O. The unit is not installed.
+- **Its own CPU ceiling:** a quarter of a core by default, averaged over 10 minutes (`--cpu-budget`). Over it, due
+  cameras wait for the next round; nothing is dropped. The second soak found the worker without a ceiling at 0.96 of a
+  core: five near-live cameras every minute, at about 11 s of CPU per 6 s capture.
+- **What one capture costs, measured:**
+
+  | Step | CPU before | CPU now |
+  |---|---|---|
+  | Re-encode | 6.4 s (veryfast) | 4.4 s (superfast; deblocking kept, unlike ultrafast) |
+  | Contact sheet | 1.7 s (separate decode) | 0.2 s (from the same decode as the re-encode) |
+  | Flash analysis (every frame, as the admission gate needs) | 2.1 s | 2.1 s |
+  | Picture checks | 0.7 s | 0.7 s |
+  | Total for a 6 s capture | about 11 s | about 7.8 s |
 - **Switch:** it reads the camera switch before every round, and an unreadable switch means off.
 
 ## Independent review (24 Dec)
@@ -125,6 +138,33 @@ Several operators publish time-lapses. Time-lapse is a strong fit for music prog
 - **CLUB66's own time-lapse** from a camera's stills (Caltrans stills update about every 2 minutes; Caltrans keeps no archive). This is an adaptation, so it needs the operator's explicit `timelapse` permission. It is labelled "Time-lapse" with its window and is never presented as near-live.
 - **Flash check:** the same as for any clip. A time-lapse speeds up changes (clouds, headlights, the sun), so it is measured like everything else before review.
 
+## Raw versus processed, and flashes (spec §04)
+
+`tools/camera_reel.py` treats stand-in camera pictures with the offline renderers already used for CLUB66 loops, and
+measures each result with the admission gate (`photosafe.analyse`: general and saturated-red flashes, worst one-second
+window, per grid cell). The stand-ins are synthetic, made by the tool: a night freeway, a day street, an hour of
+sky, and emergency lights. Results, measurements and the frames are in `reel/` (`report.json`, `pairs.jpg`, `reel.mp4`).
+
+| Treatment | Ordinary footage (worst flashes/s) | Emergency lights (5.5/s raw) |
+|---|---|---|
+| clean (Tier 2: display only) | 0.5 | 5.5 |
+| light trails (lagfun) | 0.5 | **0.5**: smooths the flashing away |
+| glow (frei0r) | 0.5 | 5.5 |
+| time smear (frei0r baltan) | 0.5 | 4.5 |
+| edges | 0.5 | 5.5 |
+| mono threshold | 0.5 | **0.0** |
+| feedback zoom (frei0r vertigo) | **15.0**: flashes on its own | 5.5 |
+
+What this shows:
+- **Feedback zoom is not for camera pictures.** It makes ordinary footage flash at 15 per second. The gate catches
+  it: such a clip never airs under the block policy, and under warn it needs a person's approval with the warning.
+- **Light trails and mono threshold calm a flashing picture.** Light trails take the emergency lights from 5.5 to
+  0.5 per second, and mono threshold to 0.
+- **Hard cuts are fine.** The reel (raw, then processed, for each of five pairs, cut every 4 s) measured 1.0 flash
+  per second at worst, so the cuts between bright and dark pictures stay under the limit.
+- **Processing needs the grant's "process" transform** (`rights.process` for the booth). Clean display stays the
+  default.
+
 ## Los Angeles candidates (research, 24 Dec)
 
 `la-camera-candidates.json` lists 18 sources. Each one is pending with no items, so nothing in it can play.
@@ -136,7 +176,7 @@ Method: operators' public pages and terms only. No picture, stream or image was 
 | Source | Landmarks | Rights |
 |---|---|---|
 | Caltrans D7 | PCH at Malibu Pier and Topanga; the Vincent Thomas Bridge; downtown (I-110); the Hollywood Freeway at Hollywood Blvd, S of Mulholland and Barham | CWWP2 says only "There is no charge for the use of this data." That is a fee statement, not a broadcast or adaptation licence, so the spec's Caltrans hold stands. |
-| ALERTCalifornia | Mt Lee above the Hollywood Sign, Hollywood Hills, Baldwin Hills, the Malibu and Santa Monica coast, Mt Wilson and the San Gabriels, Catalina | Open for **non-commercial** use with the credit "ALERTCalifornia \| UC San Diego"; data CC BY-NC-ND 4.0 (no adaptation). CLUB66 carries partner credits and sponsorship, so this probably needs UC San Diego's commercial licence. |
+| ALERTCalifornia | Mt Lee above the Hollywood Sign, Hollywood Hills, Baldwin Hills, the Malibu and Santa Monica coast, Mt Wilson and the San Gabriels, Catalina | Open for **non-commercial** use only, with the credit "ALERTCalifornia \| UC San Diego"; data CC BY-NC-ND 4.0 (no adaptation). CLUB66 is treated as commercial (below), so it needs UC San Diego's commercial licence: held until then. |
 
 **New operators, all held (written permission needed):**
 
@@ -159,8 +199,20 @@ Method: operators' public pages and terms only. No picture, stream or image was 
 
 ## Decisions for the Director
 
-1. Admission of any source, once Sophia records the rights evidence. Caltrans comes first: footage-specific reuse for recording, Twitch and Mixcloud, and the archive.
-2. Whether CLUB66 counts as commercial for ALERTCalifornia's non-commercial terms. If it does, ask UC San Diego for a licence.
+**Decided, 24 Dec:** for rights, CLUB66 is treated as commercial, though it is not run as a business. This is the safe
+reading, with sponsors and partner credits on air. So:
+- **Code:** every camera grant must say commercial use is allowed (`grant.commercial: true`); unset means refused.
+- **Held until licensed:** non-commercial sources, which means ALERTCalifornia (Mt Lee, Baldwin Hills, Catalina,
+  Mt Wilson and the coast) and HPWREN.
+- **The Hollywood Sign:** its image needs the Hollywood Chamber of Commerce's licence wherever the Sign is
+  identifiable.
+- **Usable on their terms:** USGS public-domain footage, and TfL and UK Open Government Licence footage, with
+  credit.
+
+**Open:**
+
+1. Admission of any source, once Sophia records the rights evidence. Caltrans comes first: footage-specific reuse for recording, Twitch and Mixcloud, and the archive, now including commercial use.
+2. Whether to ask UC San Diego for a commercial licence (ALERTCalifornia), and HPWREN for permission.
 3. Whether to ask the City of Redondo Beach, explore.org and Pacific Park for permission. Outreach goes through Marcus.
 4. The Hollywood Sign: ask the Chamber for its position before the Sign airs.
 5. The caption's placement and look: design review (spec D4).

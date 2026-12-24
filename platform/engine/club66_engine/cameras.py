@@ -19,7 +19,9 @@ operator's own path, checked on every redirect; byte and time limits):
     still_sequence  CLUB66's own time-lapse from one camera's stills, collected by the near-live worker over a
                     window. Only where the grant allows a time-lapse to be made ("timelapse" in grant.transform).
 
-The grant says what may be done with the pictures (grant.transform, default none, so nothing):
+The grant must allow commercial use (grant.commercial: true; for rights CLUB66 is treated as commercial, Director,
+24 Dec), and says what may
+be done with the pictures (grant.transform, default none, so nothing):
     record      keep the operator's stream or files and show them later, unchanged (needed for clips, files,
                 operator time-lapses)
     still_hold  show a still for a few seconds
@@ -64,7 +66,7 @@ TZ = {"CA": "America/Los_Angeles", "UK": "Europe/London", "IB": "Europe/Madrid",
 LIM = {"playlist_bytes": 512 * 1024, "segment_bytes": 16 * 1024 ** 2, "clip_bytes": 160 * 1024 ** 2, "max_segments": 60,
        "max_polls": 12, "capture_wall_s": 150, "still_bytes": 8 * 1024 ** 2, "file_bytes": 200 * 1024 ** 2,
        "clip_s": (4, 60), "still_s": (4, 20), "refresh_s": 60, "max_age_s": 1800, "frames": 1000,
-       "segment_deadline_s": 30, "file_deadline_s": 120, "skew_s": 120}
+       "segment_deadline_s": 30, "file_deadline_s": 120, "skew_s": 120, "min_free_bytes": 2 * 1024 ** 3}
 DEFAULT_SECONDS = {"clip": 20, "still": 8}
 
 
@@ -428,16 +430,31 @@ def camera_facts(src: dict, item: dict, media: str, near_live: bool, cap: dict) 
     return cam
 
 
+def check_disk(base: Path) -> None:
+    """A capture needs room: below LIM["min_free_bytes"] free on the library's disk, nothing is fetched (a full disk
+    would fail mid-write, and the show's own recordings share that disk)."""
+    free = shutil.disk_usage(base).free
+    if free < LIM["min_free_bytes"]:
+        raise Refused(f"disk low: {free / 1024 ** 3:.1f} GB free (captures need {LIM['min_free_bytes'] / 1024 ** 3:.0f} GB)")
+
+
 def check_item(src: dict, item: dict) -> None:
     if item.get("in_service") is False:
         raise Refused("the operator lists this camera as out of service")
     if src.get("status") != "approved_source":
         raise Refused(f"{src['id']} is not an approved source")
+    # For rights, CLUB66 is treated as commercial (Director, 24 Dec: assume commercial, though it is not run as a
+    # business; the safe reading with sponsors and partner credits on air). A camera grant must say commercial use is
+    # allowed; unset means no (default deny): a non-commercial licence (ALERTCalifornia's CC BY-NC-ND, HPWREN's) needs a
+    # licence first.
+    if (src.get("grant") or {}).get("commercial") is not True:
+        raise Refused(f"the grant for {src['id']} does not allow commercial use (CLUB66 is treated as commercial)")
 
 
 def capture(w: Worker, src: dict, item: dict, near_live: bool = False, previous: dict | None = None, abort=None) -> tuple[int, int, dict]:
     """One capture from one camera item into the library (awaiting review). Returns (added, duplicates, facts)."""
     check_item(src, item)
+    check_disk(w.base)
     adapter = src.get("adapter")
     with tempfile.TemporaryDirectory(prefix="c66cam") as td:
         td = Path(td)
@@ -509,8 +526,10 @@ class LiveWorker:
     the newest `keep` per camera and removes rejected, replaced and too-old captures (never what the engine is
     playing or has queued). Its own byte budget. The camera switch stops all fetching at once."""
 
+    CPU_WINDOW_S = 600
+
     def __init__(self, library: Path, engine_state_url: str | None = None, budget_bytes: int = 2 * 1024 ** 3,
-                 keep: int = 3, test_loopback: bool = False, log=print, clock=time.time):
+                 keep: int = 3, test_loopback: bool = False, log=print, clock=time.time, cpu_budget: float = 0.25):
         self.w = Worker(library, engine_state_url=engine_state_url, test_loopback=test_loopback, budget_bytes=10 ** 15, log=log)
         self.base = library.parent
         self.lib = library
@@ -519,6 +538,22 @@ class LiveWorker:
         self.state_path = self.dir / "state.json"
         self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {"items": {}}
         self.budget, self.keep, self.log, self.clock = budget_bytes, keep, log, clock
+        # Its own CPU ceiling, as a share of one core averaged over CPU_WINDOW_S (soak, 24 Dec: unthrottled, five
+        # near-live cameras every minute took 0.96 of a core). Over it, captures wait their turn; nothing is skipped
+        # for good, and the show keeps the processor.
+        self.cpu_budget = cpu_budget
+        self._cpu: list[tuple[float, float]] = []          # (wall time, CPU seconds) per capture
+
+    @staticmethod
+    def _cpu_now() -> float:
+        import resource
+        r = resource.getrusage(resource.RUSAGE_CHILDREN)       # every ffmpeg / ffprobe it ran, once finished
+        return time.thread_time() + r.ru_utime + r.ru_stime
+
+    def cpu_share(self) -> float:
+        t = time.time()
+        self._cpu = [(w, c) for w, c in self._cpu if t - w < self.CPU_WINDOW_S]
+        return sum(c for _, c in self._cpu) / self.CPU_WINDOW_S
 
     def save(self):
         tmp = self.state_path.with_suffix(".tmp")
@@ -543,6 +578,10 @@ class LiveWorker:
             st = self.state["items"].setdefault(key, {"next_due": 0, "failures": 0})
             if now < st["next_due"]:
                 continue
+            if self.cpu_share() >= self.cpu_budget:
+                rep.setdefault("deferred", 0)
+                rep["deferred"] += 1                  # over its CPU ceiling: this camera waits for the next round
+                continue
             try:
                 refresh = max(LIM["refresh_s"], int(item.get("refresh_s") or (src.get("camera") or {}).get("refresh_s") or 120))
             except (TypeError, ValueError):
@@ -551,6 +590,7 @@ class LiveWorker:
             st["last_try"] = now
             st["next_due"] = now + min(1800, refresh * 2 ** min(st.get("failures", 0) + 1, 6))
             self.save()
+            c0 = self._cpu_now()
             try:
                 if src["adapter"] == "still_sequence":
                     rep["frames"] += self.collect_frame(src, item, st)
@@ -570,6 +610,7 @@ class LiveWorker:
                 rep["failed"].append(f"{key}: {st['last_error']}")
                 audit(self.base, {"source": src["id"], "item": item["id"], "result": "camera failed", "why": st["last_error"],
                                   "failures": st["failures"]})
+            self._cpu.append((time.time(), max(0.0, self._cpu_now() - c0)))
             self.save()
             if not cameras_switched_on(self.base):      # switched off mid-round: stop at once
                 rep["switch"] = "off"
@@ -581,6 +622,7 @@ class LiveWorker:
     def collect_frame(self, src: dict, item: dict, st: dict) -> int:
         needs(src, "timelapse")
         check_item(src, item)
+        check_disk(self.base)
         fd = self.dir / "frames" / re.sub(r"[^a-z0-9-]", "-", f"{src['id']}-{item['id']}".lower())
         fd.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="c66fr") as td:
@@ -729,6 +771,7 @@ def main(argv=None):
     p.add_argument("--engine", default="http://127.0.0.1:8700/state", help="engine state URL (keeps current and next)")
     p.add_argument("--budget-gb", type=float, default=2)
     p.add_argument("--keep", type=int, default=3)
+    p.add_argument("--cpu-budget", type=float, default=0.25, help="share of one core, averaged over 10 min")
     p.add_argument("--test-loopback", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args(argv)
     lib = Path(a.library).resolve()
@@ -737,7 +780,7 @@ def main(argv=None):
         return
     limit_resources()
     lw = LiveWorker(lib, engine_state_url=a.engine or None, budget_bytes=int(a.budget_gb * 1024 ** 3), keep=a.keep,
-                    test_loopback=a.test_loopback)
+                    test_loopback=a.test_loopback, cpu_budget=max(0.05, min(1.0, a.cpu_budget)))
     if a.command == "once":
         print(json.dumps(lw.tick(), indent=2))
         return

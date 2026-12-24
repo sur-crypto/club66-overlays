@@ -1082,5 +1082,28 @@ White look, 24 Dec (a914d38). The red anniversary poster look in white for every
 - station screens: the standard white ones, unchanged;
 - previews in docs/design/look-white-*.png.
 
-Open: the CLUB66 logo bug (bottom right) and Up next's time line overlap when an operator shows both, in every look.
+Fixed, 24 Dec: the CLUB66 logo (bottom right) and Up next's time line overlapped when both were on, in every look.
+The logo now gives way while Up next is on and comes back after it; the approved layout is unchanged. The rule is a
+pure function now (playout.layer_shown), tested in tests/test_engine_safety.py.
+
+Decided, 24 Dec (Director): for rights, CLUB66 is treated as commercial, though it is not run as a business. Camera
+grants must say commercial use is allowed (grant.commercial), and unset means refused (enforced in cameras.py,
+tested). Non-commercial sources (ALERTCalifornia, HPWREN) are held until licensed, and the Hollywood Sign needs the
+Hollywood Chamber of Commerce's licence.
+
+Camera feeds, the next round (24 Dec):
+- **Worker CPU:** a soak that measured the refresh worker itself found it at 0.96 of a core without a ceiling (five
+  near-live cameras every minute). Two changes:
+  - a capture is cheaper: a faster encoder preset with deblocking kept, and the contact sheet from the same decode;
+    7.8 s of CPU for a 6 s capture instead of 11;
+  - the worker has its own ceiling, a quarter of a core averaged over 10 minutes; over it, cameras wait their turn.
+
+  Soak, 30 min: the worker averaged 0.20 of a core; the programme stayed at 29.8 fps or more; the engine's CPU was
+  unchanged.
+- **Disk:** no capture when under 2 GB is free (found when this machine's disk filled; the show's recordings share
+  the disk).
+- **Raw versus processed:** tools/camera_reel.py on synthetic stand-in footage, every result measured with the
+  admission gate. Feedback zoom makes ordinary footage flash (15/s) and is not for camera pictures. Light trails and
+  mono threshold calm a flashing picture. Hard cuts every 4 s measured 1.0 flash/s. See docs/remote-visuals/reel/.
+- **Evidence:** camera check 39 of 39; unit tests 16; engine tests 278.
 

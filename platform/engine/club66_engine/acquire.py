@@ -238,14 +238,24 @@ def probe(path: Path) -> dict:
             "duration_s": round(dur, 2), "had_audio": any(s.get("codec_type") == "audio" for s in d.get("streams", []))}
 
 
-def normalise(src: Path, dst: Path) -> None:
-    """Engine-ready: H.264, fits 1920x1080 (never upscaled, padded to 16:9), 30 fps, source audio removed."""
+def normalise(src: Path, dst: Path, preset: str = "veryfast", sheet: Path | None = None, sheet_frames: int = 6,
+              duration_s: float | None = None) -> None:
+    """Engine-ready: H.264, fits 1920x1080 (never upscaled, padded to 16:9), 30 fps, source audio removed. With sheet:
+    a contact sheet of sheet_frames frames spread over the whole clip, from the same decode (camera captures)."""
     vf = ("scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,"
           "pad='max(iw,ceil(ih*16/9/2)*2)':'max(ih,ceil(iw*9/16/2)*2)':(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p")
     threads = ["-threads", os.environ["C66_FFMPEG_THREADS"]] if os.environ.get("C66_FFMPEG_THREADS", "").isdigit() else []
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", *threads, *LOCAL_ONLY, "-i", str(src), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf,
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-movflags", "+faststart",
-                        "-map_metadata", "-1", str(dst)], capture_output=True, text=True, timeout=LIMITS["normalise_timeout_s"])
+    enc = ["-c:v", "libx264", "-preset", preset, "-crf", "20", "-movflags", "+faststart", "-map_metadata", "-1"]
+    if sheet is not None:
+        tile = "3x2" if sheet_frames <= 6 else "4x3"
+        rate = max(0.0005, sheet_frames / max(1.0, duration_s or 1.0))
+        graph = f"[0:v:0]{vf},split=2[v][s];[s]fps={rate:.6f},scale=320:-2,tile={tile}:padding=4:color=black[sh]"
+        cmd = ["ffmpeg", "-v", "error", "-y", *threads, *LOCAL_ONLY, "-i", str(src), "-filter_complex", graph,
+               "-map", "[v]", "-an", "-sn", "-dn", *enc, str(dst), "-map", "[sh]", "-frames:v", "1", "-update", "1", str(sheet)]
+    else:
+        cmd = ["ffmpeg", "-v", "error", "-y", *threads, *LOCAL_ONLY, "-i", str(src), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf,
+               *enc, str(dst)]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=LIMITS["normalise_timeout_s"])
     if r.returncode:
         raise Refused(f"could not normalise: {r.stderr.strip()[-160:]}")
 
@@ -476,7 +486,14 @@ class Worker:
         # two workers adding at the same time can never pick the same id or overwrite each other's file.
         aid = f".tmp-{os.getpid()}-{time.monotonic_ns()}"
         out = self.clips / f"{aid}.mp4"
-        normalise(f, out)
+        sheet_tmp = self.previews / f"{aid}-sheet.jpg"
+        if camera:
+            # Camera captures: the faster x264 preset (deblocking kept; measured 4.4 s against 6.4 s of CPU for a 6 s
+            # 720p clip) and the contact sheet from the same decode, so the refresh worker stays small beside the show.
+            normalise(f, out, preset="superfast", sheet=sheet_tmp, sheet_frames=6 if info["duration_s"] <= 60 else 12,
+                      duration_s=info["duration_s"])
+        else:
+            normalise(f, out)
         fp = fingerprint(out)
         for other, a in man.acquired().items():
             if camera and (a.get("camera") or {}).get("camera_id") != camera.get("camera_id"):
@@ -490,14 +507,6 @@ class Worker:
         thumb = self.previews / f"{aid}.jpg"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(info["duration_s"] / 2), *LOCAL_ONLY, "-i", str(out), "-frames:v", "1",
                         "-vf", "scale=320:-2", str(thumb)], capture_output=True, timeout=60)
-        if camera:
-            # Frames evenly over the whole capture, however long (6, or 12 past a minute): a person reviews all of it.
-            sheet = self.previews / f"{aid}-sheet.jpg"
-            dur = max(1.0, probe(out)["duration_s"])
-            n, tile = (6, "3x2") if dur <= 60 else (12, "4x3")
-            subprocess.run(["ffmpeg", "-v", "error", "-y", *LOCAL_ONLY, "-i", str(out), "-vf",
-                            f"fps={max(0.0005, n / dur):.6f},scale=320:-2,tile={tile}:padding=4:color=black", "-frames:v", "1",
-                            str(sheet)], capture_output=True, timeout=180)
         grant = src["grant"]
         standing = {} if camera else (src.get("standing_approval") or {})
         auto = bool(standing.get("approved_by") and item["id"] in standing.get("items", []))
@@ -533,9 +542,6 @@ class Worker:
             entry["rights"]["process"] = "process" in (grant.get("transform") or [])
             entry["provenance"]["capture"] = camera.get("capture_facts", {})
             entry["camera"].pop("capture_facts", None)
-        tmp = aid
-        sheet_tmp = self.previews / f"{tmp}-sheet.jpg"
-
         def insert(doc):
             new, n = f"{src['id']}-{slug}", 2
             while new in doc["assets"] or (self.clips / f"{new}.mp4").exists():

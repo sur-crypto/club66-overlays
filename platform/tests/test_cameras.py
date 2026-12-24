@@ -232,3 +232,37 @@ def test_retention_with_the_engine_playing_and_unreachable(tmp_path):
     # The engine cannot be asked: what cannot be on air still goes (no unbounded growth); approved ones stay.
     build(); lw._engine_pins = lambda: None; lw.retain(NOW.timestamp())
     assert left() == {"cap0", "cap4"}
+
+
+def test_camera_grants_must_allow_commercial_use():
+    """CLUB66 is commercial (Director, 24 Dec): unset or false means refused, before anything is fetched."""
+    item = {"id": "x"}
+    for grant in ({}, {"commercial": False}, {"commercial": "yes"}):
+        with pytest.raises(acquire.Refused, match="commercial"):
+            cameras.check_item({"id": "s", "status": "approved_source", "grant": grant}, item)
+    cameras.check_item({"id": "s", "status": "approved_source", "grant": {"commercial": True}}, item)
+
+
+def test_the_refresh_worker_keeps_to_its_cpu_ceiling(tmp_path):
+    """Over its share of a core (averaged over 10 min), a due camera waits: nothing is fetched."""
+    (tmp_path / "sources.json").write_text(json.dumps({"sources": [
+        {"id": "cal", "creator": "C", "status": "approved_source", "adapter": "camera_still", "delivery_hosts": ["127.0.0.1"],
+         "grant": {"commercial": True, "transform": ["still_hold"]},
+         "items": [{"id": "x", "url": "http://127.0.0.1:9/never", "near_live": True}]}]}))
+    (tmp_path / "library.json").write_text(json.dumps({"assets": {}}))
+    lw = cameras.LiveWorker(tmp_path / "library.json", engine_state_url=None, cpu_budget=0.25, log=lambda *a: None)
+    lw._cpu = [(__import__("time").time(), 200.0)]          # 200 s of CPU in the last 10 min: a third of a core
+    rep = lw.tick()
+    assert rep.get("deferred") == 1 and rep["failed"] == [] and "last_try" not in lw.state["items"].get("cal:x", {})
+    lw._cpu = []
+    rep = lw.tick()                                          # under the ceiling: tried (and failed: nothing listens)
+    assert rep.get("deferred") is None and rep["failed"] and lw.state["items"]["cal:x"]["last_try"]
+
+
+def test_no_capture_when_the_disk_is_low(tmp_path, monkeypatch):
+    import shutil
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: type("U", (), {"free": 500 * 1024 ** 2})())
+    with pytest.raises(acquire.Refused, match="disk low"):
+        cameras.check_disk(tmp_path)
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: type("U", (), {"free": 50 * 1024 ** 3})())
+    cameras.check_disk(tmp_path)

@@ -1,5 +1,5 @@
 {
-  "about": "Los Angeles camera candidates for CLUB66-SPEC-GEO-VISUAL-2026 (research 24 Dec 2026, operators' public pages and terms only; no camera picture, stream or image was fetched or looked at). Every entry is status pending with no items: nothing is admitted by being listed. tier_proposed is the researcher's reading, not a rights decision. Views marked unverified were not checked visually. Move an entry to sources.json only with recorded evidence and the Director's admission.",
+  "about": "Los Angeles camera candidates for CLUB66-SPEC-GEO-VISUAL-2026 (research 24 Dec 2026, operators' public pages and terms only; no camera picture, stream or image was fetched or looked at). Every entry is status pending with no items: nothing is admitted by being listed. tier_proposed is the researcher's reading, not a rights decision. Views marked unverified were not checked visually. Move an entry to sources.json only with recorded evidence and the Director's admission. Director, 24 Dec: for rights, CLUB66 is treated as commercial (though it is not run as a business), so a non-commercial licence is not enough: such sources need a licence first, and every grant must say commercial use is allowed (grant.commercial).",
   "sources": [
     {
       "id": "CA-CALTRANS-D7-PCH-MALIBU",
@@ -24,7 +24,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "A no-charge statement, not a broadcast or adaptation licence: held under the spec's own Caltrans rule (footage-specific evidence first).",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 2,
       "landmark": "Pacific Coast Highway: Malibu Pier, Malibu Lagoon, Big Rock, Las Flores, Topanga Beach",
@@ -55,13 +56,14 @@
         "credit": "ALERTCalifornia | UC San Diego",
         "transform": [],
         "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
-      "tier_proposed": 2,
+      "tier_proposed": 3,
       "landmark": "Baldwin Hills overlook over the basin (rotating camera; view unverified)",
       "page": "https://cameras.alertcalifornia.org/?id=baldwinhills-cam01",
       "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
-      "notes": "baldwinhills-cam01/-cam02.",
+      "notes": "baldwinhills-cam01/-cam02. Commercial use (as CLUB66 is treated) needs a licence from UC San Diego's Office of Innovation and Commercialization: held until then.",
       "items": []
     },
     {
@@ -86,13 +88,14 @@
         "credit": "ALERTCalifornia | UC San Diego",
         "transform": [],
         "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization. The Sign's likeness: Hollywood Chamber of Commerce trademark licensing.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
-      "tier_proposed": 2,
+      "tier_proposed": 3,
       "landmark": "Mt Lee (summit above the Hollywood Sign), Hollywood Hills, Star Mountain on Mulholland",
       "page": "https://cameras.alertcalifornia.org/?id=mtlee-cam02",
       "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
-      "notes": "mtlee-cam01 (N), mtlee-cam02 (S), hollywood-cam01/02, briar-cam01/02. Whether the letters are in frame is unverified.",
+      "notes": "mtlee-cam01 (N), mtlee-cam02 (S), hollywood-cam01/02, briar-cam01/02. Whether the letters are in frame is unverified. Commercial use (as CLUB66 is treated) needs a licence from UC San Diego's Office of Innovation and Commercialization: held until then. The Sign's image in a commercial programme: the Hollywood Chamber of Commerce's licence applies.",
       "items": []
     },
     {
@@ -117,13 +120,14 @@
         "credit": "ALERTCalifornia | UC San Diego",
         "transform": [],
         "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
-      "tier_proposed": 2,
+      "tier_proposed": 3,
       "landmark": "Malibu and Santa Monica Mountains coast; Santa Monica bluff",
       "page": "https://cameras.alertcalifornia.org/?id=saddle-cam01",
       "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
-      "notes": "saddle, corralcanyon, castro, ranchodelcielo, encinalcanyon, wilshire (cam01/02 each). Ocean views unverified.",
+      "notes": "saddle, corralcanyon, castro, ranchodelcielo, encinalcanyon, wilshire (cam01/02 each). Ocean views unverified. Commercial use (as CLUB66 is treated) needs a licence from UC San Diego's Office of Innovation and Commercialization: held until then.",
       "items": []
     },
     {
@@ -148,13 +152,14 @@
         "credit": "ALERTCalifornia | UC San Diego",
         "transform": [],
         "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
-      "tier_proposed": 2,
+      "tier_proposed": 3,
       "landmark": "Mt Wilson, Mt Lukens, Verdugo Peak, Mt Harvard, Mt Disappointment over the basin",
       "page": "https://cameras.alertcalifornia.org/?id=mtwilson-cam02",
       "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
-      "notes": "Overlaps the HPWREN Mt Wilson candidate in the spec.",
+      "notes": "Overlaps the HPWREN Mt Wilson candidate in the spec. Commercial use (as CLUB66 is treated) needs a licence from UC San Diego's Office of Innovation and Commercialization: held until then.",
       "items": []
     },
     {
@@ -179,13 +184,14 @@
         "credit": "ALERTCalifornia | UC San Diego",
         "transform": [],
         "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
-      "tier_proposed": 2,
+      "tier_proposed": 3,
       "landmark": "Catalina: Avalon, Two Harbors, Cactus Peak",
       "page": "https://cameras.alertcalifornia.org/?id=avalon-cam01",
       "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
-      "notes": "Views unverified.",
+      "notes": "Views unverified. Commercial use (as CLUB66 is treated) needs a licence from UC San Diego's Office of Innovation and Commercialization: held until then.",
       "items": []
     },
     {
@@ -211,7 +217,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "As CA-CALTRANS-D7-PCH-MALIBU.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 2,
       "landmark": "Vincent Thomas Bridge; Port of Los Angeles and Long Beach approaches",
@@ -243,13 +250,14 @@
         "credit": "",
         "transform": [],
         "restrictions": "As CA-CALTRANS-D7-PCH-MALIBU; the Hollywood Sign trademark if the Sign is in frame.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 2,
       "landmark": "Downtown (I-110) and the Hollywood Freeway below the Hollywood Hills (US-101)",
       "page": "https://cwwp2.dot.ca.gov/vm/loc/d7/us101607hollywoodblvd.htm",
       "timelapse": "no published time-lapse",
-      "notes": "I-110 (188) 1st St, (832)-(835); US-101 (607) Hollywood Blvd, (613) S of Mulholland Dr, (614) Barham Blvd (stills only). Skyline and Sign unverified.",
+      "notes": "I-110 (188) 1st St, (832)-(835); US-101 (607) Hollywood Blvd, (613) S of Mulholland Dr, (614) Barham Blvd (stills only). Skyline and Sign unverified. The Sign's image in a commercial programme: the Hollywood Chamber of Commerce's licence applies.",
       "items": []
     },
     {
@@ -272,7 +280,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "No terms found; YouTube live only (no extraction). Written permission needed.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "King Harbor channel; the beach south of the pier; sunsets over the bay",
@@ -301,7 +310,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "Written permission needed; YouTube live.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "Santa Monica Beach and Pier, the bay to Point Mugu",
@@ -330,7 +340,8 @@
         "credit": "Courtesy of EarthCam (licensed use)",
         "transform": [],
         "restrictions": "Licence required: EarthCam licenses footage, time-lapses included.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "Main Channel, San Pedro (USS Iowa, Vincent Thomas Bridge area); East Basin, Wilmington",
@@ -359,7 +370,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "No camera terms; All Rights Reserved.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "Pacific Wheel, the pier, the beach from Malibu to Palos Verdes",
@@ -388,7 +400,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "No viewer terms found.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "Santa Monica Bay from Manhattan Beach, Malibu Pier, Venice, Manhattan and Hermosa piers",
@@ -417,7 +430,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "Personal or internal business use only.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "Avalon Harbor from Mt Ada; Two Harbors",
@@ -446,13 +460,14 @@
         "credit": "",
         "transform": [],
         "restrictions": "Webcam offline when checked ('working on restoring our webcams'); the Sign's likeness is a Hollywood Chamber of Commerce trademark.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "The Hollywood Sign",
       "page": "https://www.hollywoodsign.org/webcam",
       "timelapse": "unknown",
-      "notes": "The only camera framed on the Sign. Ask the Trust when it is back, and the Chamber about the trademark.",
+      "notes": "The only camera framed on the Sign. Ask the Trust when it is back, and the Chamber about the trademark. The Sign's image in a commercial programme: the Hollywood Chamber of Commerce's licence applies.",
       "items": []
     },
     {
@@ -475,7 +490,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "Unverified: the host did not answer.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "The basin from the Mt Wilson 150-ft solar tower",
@@ -504,7 +520,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "Prohibited without written authorisation.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "Hollywood Boulevard; a downtown skyline stream; Venice",
@@ -533,7 +550,8 @@
         "credit": "",
         "transform": [],
         "restrictions": "Broadcast prohibited.",
-        "expires": null
+        "expires": null,
+        "commercial": null
       },
       "tier_proposed": 3,
       "landmark": "Mt Wilson, Santa Monica, LAX, Catalina",

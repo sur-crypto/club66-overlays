@@ -95,9 +95,11 @@ SHIFT = [0.0]           # the near-live part advances the fixture's clock with t
 def live_playlist(segs, pdt=True, window=5, target=2, relative=False, ahead_s=0):
     k = int((time.time() + SHIFT[0] - T0) / 2) + window
     lines = ["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{target}", f"#EXT-X-MEDIA-SEQUENCE:{k - window}"]
+    now = time.time()
     for n in range(k - window, k):
-        if pdt:
-            lines.append("#EXT-X-PROGRAM-DATE-TIME:" + datetime.fromtimestamp(T0 + n * 2 + ahead_s, timezone.utc).isoformat().replace("+00:00", "Z"))
+        if pdt:      # the live edge at real time (SHIFT moves the content on, never the clock), plus any skew under test
+            at = now - (k - n) * 2 + ahead_s
+            lines.append("#EXT-X-PROGRAM-DATE-TIME:" + datetime.fromtimestamp(at, timezone.utc).isoformat().replace("+00:00", "Z"))
         # relative: names beside the playlist, as Wowza-style servers (Caltrans) publish them
         lines += ["#EXTINF:2.0,", segs[n % len(segs)].name if relative else f"/seg/{segs[n % len(segs)].name}"]
     return "\n".join(lines) + "\n"
@@ -197,7 +199,7 @@ doc["programme"]["dwell_s"] = 8
 before_clips = set(p.name for p in (V / "clips").iterdir())
 G = lambda transform, credit, **kw: {"statement": "Fixture grant for the check (not a real operator)", "url": B + "/terms",
                                      "checked": "2026-12-24", "uses": ["live", "recording"], "destinations": ["recording"],
-                                     "credit_required": True, "credit": credit, "transform": transform, **kw}
+                                     "credit_required": True, "credit": credit, "transform": transform, "commercial": True, **kw}
 H_ = ["127.0.0.1"]
 it = lambda i, url, **kw: {"id": i, "url": B + url, "camera_id": i.upper(), "title": kw.pop("title", f"Fixture {i}"), **kw}
 reg = {"sources": [
@@ -228,6 +230,8 @@ reg = {"sources": [
      "items": [it("tl", "/hpwren/timelapse.mp4", media="timelapse", title="Mt Wilson looking south (fixture)",
                   window_from=(datetime.now(timezone.utc) - timedelta(hours=4)).isoformat(),
                   window_to=(datetime.now(timezone.utc) - timedelta(hours=1)).isoformat())]},
+    {"id": "fx-noncommercial", "creator": "Non-commercial operator", "status": "approved_source", "adapter": "camera_still",
+     "delivery_hosts": H_, "grant": G(["still_hold"], "Fixture", commercial=False), "items": [it("nc", "/still/day.jpg")]},
     {"id": "fx-held", "creator": "Held operator", "status": "pending", "adapter": "hls_clip", "delivery_hosts": H_,
      "grant": G(["record"], "x"), "items": [it("held", "/cal/live.m3u8")]},
 ]}
@@ -260,10 +264,11 @@ expect = {"enc": "encrypted", "offhost": "not an approved delivery host", "redir
           "long": "too long", "notm3u": "not an HLS playlist", "bytes": "byte limit", "outage": "out of service",
           "offline": "Connection refused", "black": "black picture", "flat": "flat, single-colour", "placeholder": "camera unavailable",
           "stale": "stale", "future": "in the future", "notimage": "not a camera still", "missing": "HTTP 404",
-          "day2": "does not allow showing a held still", "jamold": "stale", "offpath": "outside the path approved"}
+          "day2": "does not allow showing a held still", "jamold": "stale", "offpath": "outside the path approved",
+          "nc": "does not allow commercial use"}
 bad = {k: refused.get(k) for k, v in expect.items() if v.lower() not in (refused.get(k) or "").lower()}
 check("every failure refused, for its own reason (offline, 404, stale, future-dated, placeholder, black, flat, encrypted, "
-      "off-host and off-path, redirect, oversized, too-long segments, not a playlist, out of service, grant)", not bad, bad or "")
+      "off-host and off-path, redirect, oversized, too-long segments, not a playlist, out of service, grant, non-commercial)", not bad, bad or "")
 check("a held (pending) source is never fetched", "/cal/live.m3u8" in hits and not any(i["id"] == "held" and i.get("state")
       for s in json.loads((V / "sources.json").read_text())["sources"] for i in s["items"]))
 night_ok = "night" in caps and "black" in refused
@@ -308,8 +313,10 @@ reg2["sources"] += [
                 "refresh_s": 60, "window_s": 600, "min_frames": 6, "fps": 8}]}]
 (V / "sources.json").write_text(json.dumps(reg2, indent=2))
 clock = [time.time()]
+# The schedule test runs 12 refreshes back to back in real time, so it gets a whole core (the CPU ceiling would rightly
+# make cameras wait); the soak below runs the worker at its default ceiling, a quarter of a core.
 lw = cameras.LiveWorker(V / "library.json", engine_state_url=None, keep=2, test_loopback=True, log=lambda *a: None,
-                        clock=lambda: clock[0])
+                        clock=lambda: clock[0], cpu_budget=1.0)
 reps = []
 for i in range(12):
     reps.append(lw.tick())
@@ -326,8 +333,10 @@ check("near-live: a capture at each refresh (a repeat of the same bytes is a dup
       edge_tries == 12 and sum(r["captured"] for r in reps) >= 6 and len(edge) == 2 and all(nl[a]["camera"]["freshness"] == "near-live" and not nl[a]["approved"]
                                                                     for _, a in edge), (edge_tries, sum(r["captured"] for r in reps), edge))
 fu = nl[edge[-1][1]]["camera"]
-check("near-live freshness ceiling recorded (captured + the operator's 10 min)",
-      abs((cameras.parse_time(fu["fresh_until"]) - cameras.parse_time(fu["captured_to"])).total_seconds() - 600) < 1, fu)
+fetched_at = cameras.parse_time(nl[edge[-1][1]]["provenance"]["capture"].get("fetched"))
+want_fu = min(cameras.parse_time(fu["captured_to"]), fetched_at or cameras.parse_time(fu["captured_to"])) + timedelta(seconds=600)
+check("near-live freshness ceiling recorded (filmed + the operator's 10 min, never past fetched + 10 min)",
+      abs((cameras.parse_time(fu["fresh_until"]) - want_fu).total_seconds()) < 1, fu)
 check("a still that has not changed is refused (frozen camera), and the camera backs off",
       "has not updated" in st["nl-still:frozen"]["last_error"] and st["nl-still:frozen"]["failures"] >= 1, st["nl-still:frozen"])
 dn = st["nl-cal:down"]
@@ -372,7 +381,7 @@ def switch(v):
     d_ = json.loads(rot.read_text()) if rot.exists() else {}
     d_["cameras"] = v
     rot.write_text(json.dumps(d_))
-lw_a = cameras.LiveWorker(V / "library.json", engine_state_url=None, keep=2, test_loopback=True, log=lambda *a: None)
+lw_a = cameras.LiveWorker(V / "library.json", engine_state_url=None, keep=2, test_loopback=True, log=lambda *a: None, cpu_budget=1.0)
 lw_a.state["items"] = {k: {**v, "next_due": 1e12} for k, v in lw.state["items"].items()}     # only the long capture is due
 threading.Timer(3.0, lambda: switch("off")).start()
 t_a = time.time()
@@ -542,19 +551,37 @@ try:
         base = sample(120)
         stop = [False]
         lw2 = cameras.LiveWorker(V / "library.json", engine_state_url=E + "/state", keep=3, test_loopback=True, log=lambda *a: None)
-        th = threading.Thread(target=lambda: lw2.run(stop=lambda: stop[0], idle_s=5), daemon=True)
+        import resource
+        worker_cpu = {}
+
+        def run_worker():
+            t0 = time.thread_time()
+            lw2.run(stop=lambda: stop[0], idle_s=5)
+            worker_cpu["thread_s"] = time.thread_time() - t0
+        kids0 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        th = threading.Thread(target=run_worker, daemon=True)
         th.start()
+        t_soak = time.time()
         during = sample(SOAK)
         stop[0] = True
+        th.join(120)
+        kids1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        # The worker's own CPU: its thread, plus every ffmpeg and ffprobe it ran (finished children of this process; the
+        # engine, still running, is not among them), as a share of one core over the soak.
+        w_s = worker_cpu.get("thread_s", 0) + (kids1.ru_utime + kids1.ru_stime) - (kids0.ru_utime + kids0.ru_stime)
+        worker_share = round(w_s / max(1.0, time.time() - t_soak), 3)
+        worker_rss_mb = round(kids1.ru_maxrss / 1024)
         fps = [f for f, _ in during if f]
         cpu_b = sorted(c for _, c in base if c is not None)
         cpu_d = sorted(c for _, c in during if c is not None)
         med = lambda xs: xs[len(xs) // 2] if xs else None
         caps_n = sum(1 for a in acquire.Manifest(V / "library.json").doc["assets"].values()
                      if (a.get("camera") or {}).get("freshness") == "near-live")
-        check(f"soak {SOAK} s with the refresh worker: programme at 29 fps or more throughout, engine CPU about unchanged",
-              fps and min(fps) >= 29 and (med(cpu_d) or 0) <= (med(cpu_b) or 0) + 0.1,
-              {"fps_min": min(fps) if fps else None, "cpu_before": med(cpu_b), "cpu_during": med(cpu_d), "near_live_kept": caps_n})
+        check(f"soak {SOAK} s with the refresh worker: programme at 29 fps or more throughout, engine CPU about unchanged, "
+              "the worker itself within its ceiling (a quarter of a core; at most 0.35 measured)",
+              fps and min(fps) >= 29 and (med(cpu_d) or 0) <= (med(cpu_b) or 0) + 0.1 and worker_share <= 0.35,
+              {"fps_min": min(fps) if fps else None, "engine_cpu_before": med(cpu_b), "engine_cpu_during": med(cpu_d),
+               "worker_cpu_share_of_a_core": worker_share, "largest_child_rss_mb": worker_rss_mb, "near_live_kept": caps_n})
 finally:
     if eng.poll() is None:
         eng.terminate(); eng.wait(15)

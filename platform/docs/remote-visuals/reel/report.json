@@ -1,0 +1,259 @@
+{
+  "treatments": [
+    {
+      "source": "night-freeway",
+      "treatment": "clean",
+      "flashes_per_s": 0.0,
+      "peak": 0.4,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.40; contrast 0.39"
+    },
+    {
+      "source": "night-freeway",
+      "treatment": "light-trails",
+      "flashes_per_s": 0.0,
+      "peak": 0.39,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.39; contrast 0.39"
+    },
+    {
+      "source": "night-freeway",
+      "treatment": "glow",
+      "flashes_per_s": 0.0,
+      "peak": 0.51,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.51; contrast 0.45"
+    },
+    {
+      "source": "night-freeway",
+      "treatment": "time-smear",
+      "flashes_per_s": 0.0,
+      "peak": 0.36,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.36; contrast 0.29"
+    },
+    {
+      "source": "night-freeway",
+      "treatment": "edges",
+      "flashes_per_s": 0.0,
+      "peak": 0.24,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.24; contrast 0.24"
+    },
+    {
+      "source": "night-freeway",
+      "treatment": "mono-threshold",
+      "flashes_per_s": 0.0,
+      "peak": 0.4,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.40; contrast 0.40"
+    },
+    {
+      "source": "night-freeway",
+      "treatment": "feedback-zoom",
+      "flashes_per_s": 0.0,
+      "peak": 0.1,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.10; contrast 0.10"
+    },
+    {
+      "source": "day-street",
+      "treatment": "clean",
+      "flashes_per_s": 0.0,
+      "peak": 0.93,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.93; contrast 0.72"
+    },
+    {
+      "source": "day-street",
+      "treatment": "light-trails",
+      "flashes_per_s": 0.0,
+      "peak": 0.97,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.97; contrast 0.79"
+    },
+    {
+      "source": "day-street",
+      "treatment": "glow",
+      "flashes_per_s": 0.0,
+      "peak": 1.0,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 1.00; contrast 0.59"
+    },
+    {
+      "source": "day-street",
+      "treatment": "time-smear",
+      "flashes_per_s": 0.5,
+      "peak": 0.88,
+      "passes": true,
+      "check": "max 0.50 flashes/s in any one second in any grid cell; peak brightness 0.88; contrast 0.58"
+    },
+    {
+      "source": "day-street",
+      "treatment": "edges",
+      "flashes_per_s": 0.0,
+      "peak": 0.46,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.46; contrast 0.35"
+    },
+    {
+      "source": "day-street",
+      "treatment": "mono-threshold",
+      "flashes_per_s": 0.0,
+      "peak": 1.0,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 1.00; contrast 1.00"
+    },
+    {
+      "source": "day-street",
+      "treatment": "feedback-zoom",
+      "flashes_per_s": 15.0,
+      "peak": 0.88,
+      "passes": false,
+      "check": "max 15.00 flashes/s in any one second in any grid cell; peak brightness 0.88; contrast 0.65"
+    },
+    {
+      "source": "sky-timelapse",
+      "treatment": "clean",
+      "flashes_per_s": 0.5,
+      "peak": 0.74,
+      "passes": true,
+      "check": "max 0.50 flashes/s in any one second in any grid cell; peak brightness 0.74; contrast 0.67"
+    },
+    {
+      "source": "sky-timelapse",
+      "treatment": "light-trails",
+      "flashes_per_s": 0.5,
+      "peak": 0.76,
+      "passes": true,
+      "check": "max 0.50 flashes/s in any one second in any grid cell; peak brightness 0.76; contrast 0.74"
+    },
+    {
+      "source": "sky-timelapse",
+      "treatment": "glow",
+      "flashes_per_s": 0.5,
+      "peak": 0.91,
+      "passes": true,
+      "check": "max 0.50 flashes/s in any one second in any grid cell; peak brightness 0.91; contrast 0.79"
+    },
+    {
+      "source": "sky-timelapse",
+      "treatment": "time-smear",
+      "flashes_per_s": 1.0,
+      "peak": 0.59,
+      "passes": true,
+      "check": "max 1.00 flashes/s in any one second in any grid cell; peak brightness 0.59; contrast 0.46"
+    },
+    {
+      "source": "sky-timelapse",
+      "treatment": "edges",
+      "flashes_per_s": 0.5,
+      "peak": 0.37,
+      "passes": true,
+      "check": "max 0.50 flashes/s in any one second in any grid cell; peak brightness 0.37; contrast 0.34"
+    },
+    {
+      "source": "sky-timelapse",
+      "treatment": "mono-threshold",
+      "flashes_per_s": 0.5,
+      "peak": 1.0,
+      "passes": true,
+      "check": "max 0.50 flashes/s in any one second in any grid cell; peak brightness 1.00; contrast 0.98"
+    },
+    {
+      "source": "sky-timelapse",
+      "treatment": "feedback-zoom",
+      "flashes_per_s": 15.0,
+      "peak": 0.7,
+      "passes": false,
+      "check": "max 15.00 flashes/s in any one second in any grid cell; peak brightness 0.70; contrast 0.40"
+    },
+    {
+      "source": "emergency-lights",
+      "treatment": "clean",
+      "flashes_per_s": 5.5,
+      "peak": 0.27,
+      "passes": false,
+      "check": "max 5.50 flashes/s in any one second in any grid cell (saturated red 5.50/s); peak brightness 0.27; contrast 0.22"
+    },
+    {
+      "source": "emergency-lights",
+      "treatment": "light-trails",
+      "flashes_per_s": 0.5,
+      "peak": 0.28,
+      "passes": true,
+      "check": "max 0.50 flashes/s in any one second in any grid cell (saturated red 0.50/s); peak brightness 0.28; contrast 0.27"
+    },
+    {
+      "source": "emergency-lights",
+      "treatment": "glow",
+      "flashes_per_s": 5.5,
+      "peak": 0.33,
+      "passes": false,
+      "check": "max 5.50 flashes/s in any one second in any grid cell (saturated red 5.50/s); peak brightness 0.33; contrast 0.22"
+    },
+    {
+      "source": "emergency-lights",
+      "treatment": "time-smear",
+      "flashes_per_s": 4.5,
+      "peak": 0.23,
+      "passes": false,
+      "check": "max 4.50 flashes/s in any one second in any grid cell (saturated red 4.50/s); peak brightness 0.23; contrast 0.17"
+    },
+    {
+      "source": "emergency-lights",
+      "treatment": "edges",
+      "flashes_per_s": 5.5,
+      "peak": 0.13,
+      "passes": false,
+      "check": "max 5.50 flashes/s in any one second in any grid cell (saturated red 5.50/s); peak brightness 0.13; contrast 0.11"
+    },
+    {
+      "source": "emergency-lights",
+      "treatment": "mono-threshold",
+      "flashes_per_s": 0.0,
+      "peak": 0.0,
+      "passes": true,
+      "check": "max 0.00 flashes/s in any one second in any grid cell; peak brightness 0.00; contrast 0.00"
+    },
+    {
+      "source": "emergency-lights",
+      "treatment": "feedback-zoom",
+      "flashes_per_s": 5.5,
+      "peak": 0.11,
+      "passes": false,
+      "check": "max 5.50 flashes/s in any one second in any grid cell (saturated red 5.50/s); peak brightness 0.11; contrast 0.09"
+    }
+  ],
+  "unsafe_treatments": [
+    "feedback-zoom"
+  ],
+  "reel": {
+    "pairs": [
+      [
+        "night-freeway",
+        "light-trails"
+      ],
+      [
+        "day-street",
+        "glow"
+      ],
+      [
+        "sky-timelapse",
+        "time-smear"
+      ],
+      [
+        "night-freeway",
+        "edges"
+      ],
+      [
+        "day-street",
+        "mono-threshold"
+      ]
+    ],
+    "cut_every_s": 4,
+    "flashes_per_s": 1.0,
+    "passes": true,
+    "check": "max 1.00 flashes/s in any one second in any grid cell; peak brightness 1.00; contrast 0.55"
+  }
+}
