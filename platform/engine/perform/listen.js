@@ -13,7 +13,7 @@ const listenBands={bass:[30,180],mids:[250,2000],hats:[4600,9600]};
 const listenDefaults={sens:1,attack:0,release:.167,sharp:1.75,response:{bass:'hybrid',mids:'hybrid',hats:'hybrid'}};
 function listener(){
   const FLOOR=-110,keys=Object.keys(listenBands);
-  let prev=null,gate=0,slow=FLOOR,onAll=0,onMean=0,onPeak=0,binsOf=0;
+  let prev=null,gate=0,slow=FLOOR,onAll=0,onMean=0,onPeak=0,binsOf=0,since=-1;
   const band={};
   for(const k of keys)band[k]={i0:0,i1:0,onRef:0,lvRef:FLOOR,env:0,hit:0,level:0,out:0};
   const edges=(len,rate)=>{
@@ -30,35 +30,45 @@ function listener(){
     }
     const n=i1-i0;return [10*Math.log10(p/n+1e-30),rise/n];
   }
+  // The whole band the gate reads: 30 Hz to 16 kHz.
+  const whole=(spec,rate)=>{const hz=rate/(2*spec.length);return measure(spec,Math.max(1,Math.ceil(30/hz)),Math.min(spec.length,Math.ceil(16000/hz)))};
   return {
     get gate(){return gate},
     get crest(){return onPeak/(onMean+1e-6)},
     get slow(){return slow},
     band:k=>band[k],
-    reset(){prev=null;gate=0;slow=FLOOR;onAll=onMean=onPeak=0;for(const k of keys)Object.assign(band[k],{onRef:0,lvRef:FLOOR,env:0,hit:0,level:0,out:0})},
+    reset(){prev=null;gate=0;slow=FLOOR;onAll=onMean=onPeak=0;since=-1;for(const k of keys)Object.assign(band[k],{onRef:0,lvRef:FLOOR,env:0,hit:0,level:0,out:0})},
     // spec: the analyser's dB a bin; rate: its sample rate; dt: seconds since the last frame; o: listenDefaults' keys.
     step(spec,rate,dt,o=listenDefaults){
       // The first frame only sets where the next rises from (from nothing, it would be one huge rise).
-      if(!prev||binsOf!==spec.length){edges(spec.length,rate);for(let i=0;i<spec.length;i++)prev[i]=spec[i]>FLOOR?spec[i]:FLOOR;return {bass:0,mids:0,hats:0,gate}}
+      if(!prev||binsOf!==spec.length){edges(spec.length,rate);since=whole(spec,rate)[0]<-105?-1:0;for(let i=0;i<spec.length;i++)prev[i]=spec[i]>FLOOR?spec[i]:FLOOR;return {bass:0,mids:0,hats:0,gate}}
       dt=Math.min(Math.max(dt,0),.25);
-      const hz=rate/(2*spec.length),[all,rise]=measure(spec,Math.max(1,Math.ceil(30/hz)),Math.min(spec.length,Math.ceil(16000/hz)));
+      // So do the frames after silence (the whole band under -105 dB), as when a track or a source starts, until the
+      // analyser's window (fftSize: twice the bins) is full of sound: the window fills over 46 ms at 44.1 kHz, so the
+      // first three or four frames rise from nothing, not from an onset. Counted, they set the gate's averages and every
+      // band's reference to huge values, which held the gate shut on a real set for 11 s and opened it on steady noise
+      // as they unwound. since: seconds from the first frame of sound to the frame before this one; -1, none.
+      const [all,risen]=whole(spec,rate),full=since>=2*spec.length/rate,rise=full?risen:0;since=all<-105?-1:since<0?0:since+dt;
       // The gate: above the floor (a slow level, about a second), and onsets that stand out from their own average.
       slow=10*Math.log10(10**(slow/10)+(10**(all/10)-10**(slow/10))*(1-Math.exp(-dt/1))+1e-30);
       // From the first frame, so a steady noise does not open the gate while the averages fill.
       onAll=rise;if(!onMean&&!onPeak)onMean=onPeak=onAll;
       onMean+=(onAll-onMean)*(1-Math.exp(-dt/2));onPeak=Math.max(onAll,onPeak*Math.exp(-dt/3));
-      // Measured: steady noise 1.0 to 1.2; music 1.6 and up (quiet passages excepted). Silence: under the floor.
-      const crest=onPeak/(onMean+1e-6),open=slow>-105&&crest>1.6?1:slow<-110||crest<1.35?0:gate>.5?1:0;
+      // Measured: steady noise 1.0 to 1.4 at most (hum with hiss); music 1.6 and up, though the busy passages of real
+      // sets dip to 1.1 to 1.3 between hits, so once open the gate holds until 1.2 (at 1.35 it shut on 23% of a 128 BPM
+      // set with a clear kick). Silence: under the floor.
+      const crest=onPeak/(onMean+1e-6),open=slow>-105&&crest>1.6?1:slow<-110||crest<1.2?0:gate>.5?1:0;
       gate+=(open-gate)*(1-Math.exp(-dt/(open>gate?.15:.6)));
       const decay=Math.exp(-dt*Math.LN10/Math.max(.02,o.release??.167));
       for(const k of keys){
-        const b=band[k],[level,on]=measure(spec,b.i0,b.i1);
+        const b=band[k],[level,risen]=measure(spec,b.i0,b.i1),on=full?risen:0;
         // Running references: the onset's peak lets go over about 4 s, the level's by 2 dB a second; both have a floor
-        // so the noise under a quiet sound is not raised to full. 1.2 of the peak is full, so most hits are not pinned.
+        // so the noise under a quiet sound is not raised to full. A rise of 0.65 of the peak is a full hit, and the
+        // level at its peak is full, so a real set's ordinary beat reaches 55 to 90 and only its strongest are pinned.
         b.onRef=Math.max(on,b.onRef*Math.exp(-dt/4),.6);
         b.lvRef=Math.max(level,b.lvRef-2*dt,-90);
-        b.hit=Math.min(1,on/(1.2*b.onRef));
-        b.level=Math.min(1,10**((level-b.lvRef)/20)/1.12);
+        b.hit=Math.min(1,on/(.65*b.onRef));
+        b.level=Math.min(1,10**((level-b.lvRef)/20));
         const r=o.response?.[k]||'hybrid',raw=r==='hit'?b.hit:r==='level'?b.level:.65*b.hit+.35*b.level;
         const x=Math.min(1,raw*(o.sens??1));
         if(x>b.env)b.env=o.attack>0?b.env+(x-b.env)*(1-Math.exp(-dt/o.attack)):x;

@@ -658,11 +658,11 @@ The Director's brief: one SOURCE selector in both views (TRACK, LIVE INPUT, MAST
 
 Each frame, from the analyser's float dB spectrum (2048 points, unsmoothed), for BASS (30 to 180 Hz), MIDS (250 Hz to 2 kHz) and HATS (4.6 to 9.6 kHz):
 
-- HIT: the mean rise of the band's log spectrum from the frame before, falls ignored, against its own running peak (letting go over about 4 s, with a floor), 1.2 of the peak full. A sustained note does not rise, so it does not hold the knob up between kicks.
-- LEVEL: the band's level against its running peak (letting go at 2 dB a second, floor -90 dBFS), as an amplitude.
+- HIT: the mean rise of the band's log spectrum from the frame before, falls ignored, against its own running peak (letting go over about 4 s, with a floor), 1.2 of the peak full (0.65 since pass 33, below). A sustained note does not rise, so it does not hold the knob up between kicks.
+- LEVEL: the band's level against its running peak (letting go at 2 dB a second, floor -90 dBFS), as an amplitude (held to 1/1.12 of it until pass 33; full at the peak since).
 - HYBRID: 0.65 HIT + 0.35 LEVEL, after the hybrid envelope of extract_frame_envelope in Kentskooking's ComfyUI-MiniMaxH3-Experiment (sampling/audio_lora.py, MIT), which normalises over a whole file; ours is causal, with the running references standing in.
 - Then an instant attack (ATTACK slows it), a release to a tenth in RELEASE (167 ms, as the reference's), and a power of SHARP (1.75). SENS scales the input to the curve.
-- A gate keeps silence and steady noise still: the sound's slow level (about 1 s) must be above -105 dBFS, and its onsets must stand out from their own average (the peak of the whole-spectrum rise over 3 s against its mean over 2 s: steady noise measured 1.0 to 1.2, music 1.6 and up, quiet passages of the real sets excepted, where it dips to 1.1); it opens over 0.15 s and closes over 0.6 s. The first frame after a reset only sets where the next frame rises from.
+- A gate keeps silence and steady noise still: the sound's slow level (about 1 s) must be above -105 dBFS, and its onsets must stand out from their own average (the peak of the whole-spectrum rise over 3 s against its mean over 2 s: steady noise measured 1.0 to 1.2, music 1.6 and up, quiet passages of the real sets excepted, where it dips to 1.1); it opens over 0.15 s and closes over 0.6 s. (Pass 33: it closed below 1.35, which shut it on busy passages of real sets; it now closes below 1.2, and still opens above 1.6.) The first frame after a reset only sets where the next frame rises from; since pass 33 no rise counts after silence (under -105 dB) until the analyser's window is full of sound, 46 ms at 44.1 kHz.
 
 Why 2048 points and not the reference's 4096 (85 ms): offline (the analyser modelled: Blackman window, 30 frames a second) 2048 gave the kick a larger lead over the moment before the next kick on every sound and its peak 20 ms sooner; the tables below are at 2048.
 
@@ -847,3 +847,101 @@ fps (ms a draw):
 - A live input or the master bus driving it (the track was used); MIDI CC on SYNTH's knobs from a controller (the mapping is the same code as every other CC).
 - A browser that cannot build the program: the fallback is tested in the mock only.
 - An option, not built: at 720p in WebKit, the screen pass could read SYNTH from a texture, with the CPU's copies made only for the signal chain and the sampler. That would save the snapshot on the clean picture, but would make SYNTH take a different road from footage.
+
+## Pass 33: hit strength, and the start from silence
+
+The parent's check of eab1e3c found that the hits were held too low on real sets. Its earlier aims set a ceiling (pinned under 10%) but no floor. Three things followed from that. Full could not be reached: 1/1.2 and 1/1.12 through SHARP 1.75 topped out at 75. The median beat's peak was 40 to 55 on the six real clips. And the gate shut on music, on 23% of set2_2400 (a clear 12 dB swing in the low band each beat, at 128 BPM). The new aims: the median beat's peak at least 55 on every real clip and 70 on the loop; the kick at least twice the level between; pinned under 10%; the gate never shut on the real clips; and shut on steady noise.
+
+### The constants
+
+The parent proposed: a hit full at 0.7 of the onset's running peak, the level's /1.12 dropped, and the gate opening above 1.4 (was 1.6) and closing below 1.2 (was 1.35). Measured offline over the same clips (listen.js, 2048-point Blackman FFT at 60 a second, the first 3 s left out), and changed in two places:
+
+- **The hit is full at 0.65 of the peak** (0.7 proposed). BASS on the loop reaches 76 rather than 71, so it clears the aim by more than one point, and HATS on set1_600 reaches 56 rather than 54. The kick stays at least 2.07 times the level between. Below 0.65 the real sets gain nothing, because set1_1500 is held at 56 by its LEVEL part, and the kick's lead over the level between falls to 2.0.
+- **The gate still opens above 1.6** (1.4 proposed). On the six clips, opening at 1.4, 1.5 or 1.6 makes no difference: only the close does. Hum with hiss reaches a crest of 1.40, so an opening at 1.4 has no margin over it. At 1.6 the margin is 0.2.
+- As proposed: the gate closes below 1.2 (at 1.25 it still shut on 14% of set2_2400), and the level is full at its running peak.
+
+### The start from silence
+
+In the browsers, the clips ran differently from offline. With the new constants, set2_2400's mean gate over 12 s was 0.29 in Chrome and 0.25 in WebKit, and steady noise opened the gate (hum with hiss 0.56 in WebKit, room noise 0.29 in Chrome). The cause is how a sound starts. The page resets the listener whenever no sound plays, and a track or a source starts from silence. Captured from Chrome and replayed through listen.js (the gate the same to the last digit, frame for frame), a start goes:
+- one frame just above nothing: -109.9 dB over the whole band, still under the gate's -105 floor, its bins up by 0.1 dB;
+- then the analyser's window filling with sound. It is 2048 samples, 46 ms at 44.1 kHz, so three or four frames rise from nothing: room noise came up 4.8 and 7.2 dB, against 2.7 once steady, and set2_2400 came up 31.6 dB in one frame.
+
+Counted, the frame above nothing set the gate's averages near 0, and the window's rise then stood 20 to 45 times above them. The gate opened on room noise within 0.3 s and held for 6 s. Where the window's rise came first instead, it set both averages, and every band's reference, to one huge value. The crest then sat near 1.0 for 11 s, and the gate stayed shut on music. Offline the clips started on their first frame with a full window, so none of this showed.
+
+The first frame after a reset already only set where the next rises from. Now no rise counts until the analyser's window is full of sound: from the first frame over -105 dB, for twice the bins over the sample rate (46 ms at 44.1 kHz, 43 ms at 48), which is three frames at 30 a second and four at 60. Frames under -105 count none either. This was measured offline with half a second of digital silence before each clip, so the window fills as in the browsers, at 44.1 kHz with the browsers' uneven steps (below) and their 12 s window. Under those conditions set2_600's mean gate goes from 0.79–0.88 to 0.99–1.00, room noise goes from 0.16 to 0, and every steady noise stays shut. Without a silence before, the numbers are as before, but for set2_600: 88 to 94 at the median beat, because its first frames carried a large rise too.
+
+### Hearing at the draw's 30 a second
+
+The page hears once a draw, and it draws at most 30 times a second (a draw is at least 31 ms after the last), so the bands and the gate step at 30 a second. The parent's script steps at 60. The browsers also step unevenly: the audio clock moves 512 or 768 samples between frames at 60 a second, 1280 or 1536 at 30.
+
+Hearing at 60 a second (each animation frame, at most once in 14 ms) was tried and not kept: it does not hold the gate better. With a start from silence, over whole clips, set2_2400's mean gate is 0.77 to 0.87 at 60 a second and 0.89 to 0.96 at 30, at 44.1 and 48 kHz with even or uneven steps. Every other clip is 0.99 to 1.00 at both, and the noises are shut at both. Measured at 30 a second, the page's rate, from each clip's first frame at 48 kHz (median beat peak / kick / between, pinned):
+
+| Clip | BASS | MIDS | HATS | pinned (B/M/H) | gate shut |
+| --- | --- | --- | --- | --- | --- |
+| loop_hot | 92/81/5 | 79/47/6 | 99/61/3 | 3/3/5% | 0% |
+| set1_600 | 77/45/17 | 74/50/11 | 65/42/6 | 1/2/1% | 0% |
+| set1_1500 | 60/51/1 | 94/56/7 | 98/55/4 | 1/3/5% | 0% |
+| set1_2400 | 90/73/21 | 97/58/18 | 97/56/9 | 1/4/3% | 0% |
+| set2_600 | 89/52/22 | 99/69/43 | 92/55/12 | 2/7/3% | 0% |
+| set2_1500 | 95/65/18 | 99/73/25 | 99/71/13 | 3/7/5% | 0% |
+| set2_2400 | 81/56/16 | 96/62/28 | 99/75/23 | 1/3/4% | 3% (17% before the start rule) |
+
+At 30 a second every aim is met but one: the gate is shut on 3% of set2_2400. Its first 12 s are a busy passage whose crest is 1.1 to 1.5, under the 1.6 that opens the gate, and above 1.6 only now and then. A gate that shuts there stays shut until the first clear beat. A track started in that passage opens the gate only at that beat, about 12 s in, at either rate. The opening cannot come down to meet that passage: with the browsers' uneven steps, hum with hiss reaches a crest of 1.57 (1.42 with even steps), and an opening at 1.4 or 1.5 opened on it. Holding a busy passage open from the start needs a measure that tells it from hum with hiss; the whole-band crest does not.
+
+### Measured offline at 60 a second (whole clips, the first 3 s left out)
+
+As the parent's script measures. Median beat peak / mean at the kick / mean between, before (2434952) and after; pinned and gate shut after (the gate shut before in brackets):
+
+| Clip | BASS | MIDS | HATS | pinned (B/M/H) | gate shut |
+| --- | --- | --- | --- | --- | --- |
+| loop_hot | 45/31/3 → 76/57/7 | 54/28/3 → 78/45/7 | 58/26/2 → 83/41/6 | 0/1/0% | 0% |
+| set1_600 | 51/26/10 → 82/44/21 | 41/23/4 → 68/39/9 | 31/16/3 → 56/28/7 | 1/0/0% | 0% |
+| set1_1500 | 40/22/1 → 56/40/2 | 53/29/3 → 84/46/7 | 63/24/3 → 93/38/5 | 0/1/1% | 0% |
+| set1_2400 | 54/35/14 → 87/64/29 | 64/33/9 → 96/52/18 | 58/30/5 → 88/48/10 | 0/1/1% | 0% |
+| set2_600 | 54/31/14 → 94/62/29 | 69/38/22 → 99/67/44 | 52/29/5 → 86/50/13 | 1/4/1% | 0% (3%) |
+| set2_1500 | 55/34/10 → 88/59/20 | 69/36/14 → 99/66/22 | 71/38/4 → 97/56/10 | 1/2/2% | 0% |
+| set2_2400 | 42/26/6 → 82/53/16 | 62/32/8 → 97/60/27 | 58/34/6 → 94/68/27 | 0/2/2% | 0% (23%) |
+| room noise, white, pink, hum with hiss, crowd-like pink | 0 | 0 | 0 | 0 | 100% |
+
+- **BASS meets every aim.** The lowest real clip is 56 (set1_1500), the loop 76, the kick at least 2.1 times the level between (set1_600 and set2_600), and pinned at most 1%.
+- **HATS:** at least 56 on every clip, with the strongest twelfth of the beat at least 2.5 times the weakest.
+- **MIDS:** 68 to 99 at the median beat, pinned at most 4%. The kick-to-between ratio is 1.5 on set2_600 (1.7 before), because MIDS is not a kick band and is busy between kicks too. The "twice between" aim is for the kick, so it is not applied to MIDS.
+- **Music into noise:** after 12 s of a set, the gate shuts 0.3 to 1.7 s later than before once steady noise takes over: 5.0 to 8.3 s after the change, against 4.6 to 7.9. It never reopens.
+- **Tests:** the listen tests now include:
+  - the beat's floor (the groove's median beat at least 0.7, where 0.59 and 0.38 before);
+  - LEVEL full at its peak;
+  - a busy passage, made exactly: onsets 1.23 to 1.32 above their average hold the gate open (at a close of 1.35 it shut after 11 s), a steady onset shuts it within a second, and 1.45 to 1.55 does not open a shut gate;
+  - a sound from silence, a bassline started between kicks: the gate opens within 2 s and the median beat is at least 0.5 once open (0.19 when the start set the references);
+  - steady noise from silence never opens the gate;
+  - a start as the browsers make it, one frame just above nothing and then the window filling over three frames: on steady noise the gate stays shut (with the frame above nothing counted, it opened fully), and on music it opens within 2 s.
+  
+  Each change fails a test when reverted: the start rule for the gate and for the bands, counting the frame above nothing, counting from the second frame of sound rather than a full window, the close, the opening, the hit's reference and the level.
+
+### Measured in the browsers
+
+Playwright on this Mac, Chrome and then headless WebKit (load average 1.8 to 2.9), VHS on, each clip loaded as a file from silence, at 44.1 kHz; 12 s measured after a 3 s wait, from the page's own BASS, MIDS and HATS each animation frame. HEAD (677a0fa) → now, Chrome then WebKit; the median beat's peak; pinned now in the worse engine (0% everywhere at HEAD):
+
+| Clip | gate | BASS | MIDS | HATS | pinned now (B/M/H) |
+| --- | --- | --- | --- | --- | --- |
+| loop_hot | 1.00, 1.00 → 1.00, 1.00 | 59, 57 → 99, 96 | 58, 67 → 98, 85 | 75, 74 → 99, 99 | 4/3/5% |
+| set1_600 | 1.00, 1.00 → 1.00, 1.00 | 23, 32 → 57, 65 | 47, 51 → 81, 82 | 18, 14 → 25, 47 | 1/1/1% |
+| set1_1500 | 1.00, 1.00 → 1.00, 1.00 | 46, 41 → 65, 74 | 66, 69 → 86, 87 | 64, 69 → 96, 96 | 2/2/4% |
+| set1_2400 | 0.98, 0.87 → 1.00, 1.00 | 44, 48 → 86, 86 | 65, 64 → 99, 99 | 58, 49 → 92, 97 | 1/5/3% |
+| set2_600 | 0.73, 0.98 → 1.00, 1.00 | 34, 44 → 98, 84 | 42, 59 → 99, 99 | 41, 45 → 87, 83 | 5/11/3% |
+| set2_1500 | 0.91, 1.00 → 1.00, 1.00 | 52, 52 → 96, 96 | 75, 75 → 99, 99 | 75, 74 → 99, 99 | 3/8/5% |
+| set2_2400 | 0.29, 0.19 → 0.66, 0.44 | 0, 0 → 46, 0 | 0, 0 → 83, 0 | 0, 0 → 66, 0 | 0/2/5% |
+| hum with hiss | 0.00, 0.35 → 0.00, 0.03 | 0 | 0 | 0 | 0 |
+| crowd-like pink | 0.29, 0.63 → 0.00, 0.00 | 0, 16 → 0, 0 | 0, 18 → 0, 0 | 0, 18 → 0, 0 | 0 |
+| room noise, loud pink (not run at HEAD) | → 0.00, 0.00 | 0 | 0 | 0 | 0 |
+
+- **The gate** holds on every real clip but set2_2400, whose 12 s here fall in its busy opening passage (above), and stays shut on every noise but for 0.03 of hum with hiss in WebKit. Before, hum with hiss and the crowd-like noise opened it in WebKit (0.35, 0.63), and the crowd-like noise did in Chrome (0.29).
+- **BASS** reaches 57 to 99 at the median beat where the gate is open, against 23 to 59 at HEAD.
+- **MIDS:** 81 to 99. Pinned reaches 10% (Chrome) and 11% (WebKit) on set2_600 in this window, at the aim's limit. Over the whole clip offline it is 7% at 30 a second and 4% at 60.
+- **HATS on set1_600** stays under 55 in this window: 25 and 47, against 18 and 14 at HEAD. Over the whole clip offline it is 65 at 30 a second and 56 at 60.
+- **Tempo** is untouched: the follower reads the waveform, not these bands.
+
+### Not tested
+
+- A real iPad: its sample rate (likely 48 kHz, where the window fills over 43 ms) and its frame pacing, which set the steps the bands and the gate take.
+- LIVE INPUT and MASTER BUS with these constants. Both start from silence as a track does, so the start rule applies to them in the same way.
+- A real silent break inside a set: the start rule applies after it as after a track's start.

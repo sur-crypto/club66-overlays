@@ -2455,6 +2455,15 @@ function groove({level=0,sustained=false,seconds=20,fps=30}={}){
   }
   return out;
 }
+// Spectra whose whole-band onset (the mean rise, dB, 30 Hz to 16 kHz, that the gate reads) is r each frame: alternate
+// bins move against each other, so half of them rise by 2r and the level stays put.
+function onsetFrames(rs,{level=-40}={}){
+  const N=2048,hz=48000/(2*N);let x=0;
+  return rs.map(r=>{x+=x>0?-2*r:2*r;const s=new Float32Array(N).fill(level);for(let i=Math.ceil(30/hz);i<Math.ceil(16000/hz);i++)s[i]=level+(i%2?x:-x);return s});
+}
+// Two onsets a beat at 126 BPM (one every 7 frames at 30 a second), the rest a steady rise below them, set so the
+// onsets stand c above their average as they land (c times 0.94 just before the next).
+const onsetBeats=(c,seconds=30)=>{const b=(7/c-1)/6;return Array.from({length:30*seconds},(_,t)=>t%7?b:1)};
 function listenRun(frames,o){const {listener,listenDefaults}=require('./listen.js');const L=listener();return frames.map(f=>({...f,...L.step(f.s,48000,1/30,{...listenDefaults,...o})}))}
 function kickRatio(run,key){
   const at=[],before=[];for(const f of run.slice(120)){if(f.ph<.12)at.push(f[key]);else if(f.ph>.85)before.push(f[key])}
@@ -2471,6 +2480,60 @@ test('listen: the kick stands clear of the level between kicks, over a sustained
   // LEVEL on a sustained bassline stays up between kicks; HIT does not.
   const lv=kickRatio(listenRun(groove({sustained:true}),{response:{bass:'level'}}),'bass'),hit=kickRatio(listenRun(groove({sustained:true}),{response:{bass:'hit'}}),'bass');
   assert(lv.before>3*hit.before,'level between kicks '+lv.before.toFixed(2)+', hit '+hit.before.toFixed(2));
+});
+test('listen: an ordinary beat reaches 0.7 and more, hot and quiet, over a sustained bassline too; under 10% pinned',()=>{
+  // The aim (from the six real clips): the median beat's peak at least 55 on a real set and 70 on the loop. At 1.2 of
+  // the onset's peak and the level over 1.12 this groove's median beat peaked at 0.59 (0.38 over a bassline).
+  for(const level of [0,-30])for(const sustained of [false,true]){
+    const run=listenRun(groove({level,sustained})).slice(120),w={};
+    for(const f of run){const j=Math.floor(f.t*126/60);w[j]=Math.max(w[j]||0,f.bass)}
+    const q=Object.values(w).slice(0,-1).sort((a,b)=>a-b),pinned=run.filter(f=>f.bass>=.99).length/run.length;
+    assert(q[q.length>>1]>=.7,`median beat ${q[q.length>>1].toFixed(2)} at ${level} dB${sustained?', sustained':''}`);assert(pinned<.1,'pinned '+pinned);
+  }
+  // LEVEL at the band's own running peak is full (it was held to 0.89).
+  const lv=listenRun(groove({}),{response:{bass:'level'},sharp:1}).slice(120);assert(Math.max(...lv.map(f=>f.bass))>.99);
+});
+test('listen: the gate holds through a busy passage (onsets 1.23 to 1.32 above their average) and shuts on a steady one; 1.45 to 1.55 does not open it',()=>{
+  const {listener,listenDefaults}=require('./listen.js');
+  const go=(frames,L)=>frames.map(s=>{const r=L.step(s,48000,1/30,listenDefaults);return {gate:r.gate,crest:L.crest}});
+  // Open on the groove, then a passage like a real set's busiest (measured 1.1 to 1.3 between hits): at a close of
+  // 1.35 it shut after 11 s; it holds.
+  let L=listener();go(groove({seconds:6}).map(f=>f.s),L);const busy=go(onsetFrames(onsetBeats(1.32)),L),late=busy.slice(-300);
+  assert(late.every(f=>f.crest>1.2&&f.crest<1.35),'the passage: '+Math.min(...late.map(f=>f.crest)).toFixed(3)+' to '+Math.max(...late.map(f=>f.crest)).toFixed(3));
+  assert(busy.every(f=>f.gate>.9),'held: '+Math.min(...busy.map(f=>f.gate)).toFixed(2));
+  // A steady onset (as steady noise: 1.0) shuts it within a second.
+  const steady=go(onsetFrames(Array(300).fill(.7)),L);assert(steady.findIndex(f=>f.gate<.5)<30&&steady.at(-1).gate<.01);
+  // Shut, onsets standing 1.45 to 1.55 above their average (hum with hiss measured up to 1.40) do not open it; 1.9 does.
+  L=listener();go(onsetFrames(Array(180).fill(.7)),L);const mid=go(onsetFrames(onsetBeats(1.55)),L);
+  assert(mid.slice(-300).every(f=>f.crest>1.4&&f.crest<1.6)&&mid.every(f=>f.gate<.01),'1.55 stays shut');
+  L=listener();go(onsetFrames(Array(180).fill(.7)),L);const hi=go(onsetFrames(onsetBeats(1.9)),L);assert(hi.findIndex(f=>f.gate>.5)<60,'1.9 opens it within 2 s');
+});
+test('listen: a sound starting from silence (a track loaded, a source chosen) opens the gate within 2 s and hits at once; steady noise from silence does not, nor as the analyser\'s window fills',()=>{
+  // The frames after silence only set where the next rise from, until the analyser's window is full of sound. Counted,
+  // their huge rises set the gate's averages and the bands' references, which held the gate shut for seconds and could
+  // open it on noise as they unwound.
+  // A bassline under the kick, started between kicks, as a real set starts: every band at full level at once.
+  const spec=listenSpec(),silence=Array.from({length:30},()=>({s:spec({floor:-Infinity})}));
+  for(const level of [0,-30])for(const quiet of [silence,silence.slice(0,1)]){
+    const run=listenRun([...quiet,...groove({level,sustained:true,seconds:8}).slice(5)]).slice(quiet.length);
+    const open=run.findIndex(f=>f.gate>.9);assert(open>=0&&open<60,`${level} dB: open at frame ${open}`);
+    const w={};for(const f of run.slice(open)){const j=Math.floor(f.t*126/60-.01);w[j]=Math.max(w[j]||0,f.bass)}
+    const q=Object.values(w).slice(1,-1).sort((a,b)=>a-b);assert(q[q.length>>1]>=.5,`${level} dB: the median beat once open ${q[q.length>>1].toFixed(2)} (0.19 when the start set the references)`);
+  }
+  const seed={s:9},noise=listenRun([...silence,...Array.from({length:600},()=>({s:spec({floor:-40,jitter:6,seed})}))]);
+  assert(noise.every(f=>f.gate<.01),'noise from silence: '+Math.max(...noise.map(f=>f.gate)).toFixed(2));
+  // As the browsers start a track: one frame just above nothing, still under the floor (-109 dB, its bins up by 1 dB),
+  // then the window filling over three frames (-70, -44, -40.5 dB) before the noise is steady at -40. Counting the first
+  // set the gate's averages near 0, and the window's 26 dB rise then stood 20 times above them: the gate opened.
+  const s2={s:21},fill=listenRun([...silence,{s:spec({floor:-109})},...[-70,-44,-40.5].map(floor=>({s:spec({floor,jitter:6,seed:s2})})),
+    ...Array.from({length:600},()=>({s:spec({floor:-40,jitter:6,seed:s2})}))]);
+  assert(fill.every(f=>f.gate<.01),'noise as the window fills: '+Math.max(...fill.map(f=>f.gate)).toFixed(2));
+  // Music the same way: counted, the window's rise set both averages to 26 dB and the gate stayed shut for seconds.
+  const g=groove({sustained:true,seconds:8}).slice(5),up=[-30,-4,-.5].map((d,i)=>({s:g[i].s.map(v=>v+d)}));
+  const music=listenRun([...silence,{s:spec({floor:-109})},...up,...g.slice(3)]).slice(31),opened=music.findIndex(f=>f.gate>.9);
+  assert(opened>=0&&opened<60,'music as the window fills: open at frame '+opened);
+  // A sound, silence, the sound again: the same.
+  const back=listenRun([...groove({seconds:4}),...silence,...silence,...groove({seconds:6})]).slice(-180+60);assert(back.every(f=>f.gate>.9));
 });
 test('listen: silence and steady room noise move nothing; music opens the gate',()=>{
   const spec=listenSpec(),seed={s:3};
