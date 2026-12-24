@@ -161,6 +161,12 @@
   .dest:last-child { border-bottom: 0; }
   .dest .nm { font-size: 13px; } .dest .st { font-size: 11px; color: var(--ink-3); font-family: var(--mono); text-align: right; }
   .dest .st.bad { color: var(--red); } .dest .st.ok { color: var(--green); } .dest .st.warn { color: var(--amber); }
+  /* The alignment row (staging): its status wraps on its own line, so a refusal is read in full; ms, Set, Off in a row. */
+  #aln-row { grid-template-columns: 1fr 1fr 1fr; }
+  #aln-row .hd { flex-direction: column; align-items: flex-start; gap: 4px; }
+  #aln-row .st { white-space: normal; text-align: left; }
+  .dest input.aln { width: 100%; min-height: 44px; background: transparent; color: inherit; border: 1px solid var(--line, #333); padding: 0 8px; font: inherit; box-sizing: border-box; }
+  #aln-row .hint { grid-column: 1 / -1; margin: 2px 0 0; }
   .dest .btn { min-height: 44px; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
   .seg .btn { min-height: 40px; } .seg .btn + .btn { border-left: 0; }
@@ -537,6 +543,9 @@
         <div id="dest-list"></div>
         <div class="dest" id="spk-row" hidden><div class="hd"><span class="nm">Speaker feed</span><span class="st" id="spk-st" role="status"></span></div></div>
         <div class="dest" id="vjm-row" hidden><div class="hd"><span class="nm">VJ music monitor</span><span class="st" id="vjm-st" role="status"></span></div></div>
+        <div class="dest" id="aln-row" hidden><div class="hd"><span class="nm">Music aligned to the VJ (staging)</span><span class="st" id="aln-st" role="status"></span></div>
+          <input class="aln" type="number" id="aln-ms" min="0" step="10" inputmode="numeric" aria-label="Alignment in milliseconds" aria-describedby="aln-note"><button class="btn" id="aln-set">Set</button><button class="btn" id="aln-off">Off</button>
+          <p class="hint" id="aln-note">Delays the music before the picture is added, by the VJ's measured lag, so beat-locked visuals land on the beat. Kill, Stop, a sound change or a picture change away from the VJ turn it off and discard what it holds. Never a key.</p></div>
         <p class="hint">Each destination connects and reconnects on its own. Switching one off (two presses) leaves the others on air and stays off after a restart. Stop all output stops every one.</p>
       </div>
     </section>
@@ -880,6 +889,17 @@ function renderDests(outs, stopped) {
   // The guest VJs' private music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1, VJA-07): sending or not, how many VJs are
   // listening (MediaMTX's own session list), muted by Stop. Who may listen is decided in the portal (Show night).
   $('vjm-row').hidden = !vm;
+  const al = S.alignment;                       // VJA-03 alignment (staging): shown only when the engine has it
+  $('aln-row').hidden = !al;
+  if (al) {
+    const said = window.C66_ALN_SAID;             // a refusal stays readable for 8 s, not replaced by the next refresh
+    $('aln-st').textContent = said && Date.now() < said.until ? said.text
+      : al.ms ? `${al.ms} ms, on ${al.engaged_on}` + (al.error ? ' · ' + al.error : '')
+      : 'Off' + (al.log && al.log[0] && al.log[0].to_ms === 0 && al.log[0].why ? ` (${al.log[0].why})` : '') + ` · up to ${al.max_ms} ms`;
+    $('aln-st').className = 'st ' + (al.error ? 'warn' : al.ms ? 'ok' : '');
+    $('aln-ms').max = al.max_ms;
+    $('aln-off').disabled = !al.ms;
+  }
   if (vm) {
     const st = $('vjm-st'), n = (vm.listening || []).length;
     st.textContent = !vm.running ? 'Not running' + (vm.last_error ? ': ' + vm.last_error : '')
@@ -1704,6 +1724,22 @@ function visLoop() {
 visLoop();
 
 refresh(); setInterval(refresh, 700); previewLoop(); thumbLoop(); logLoop();
+</script>
+<script>
+// Alignment (VJA-03, staging): Set and Off, through the engine's own refusal rules; nothing on a key.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  async function align(ms) {
+    const r = await fetch('/programme/align', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token, 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ ms }) });
+    const j = await r.json().catch(() => ({}));
+    const text = r.ok ? (ms ? `${ms} ms set` : 'Off') : ('Not set: ' + (j.error || r.status));
+    window.C66_ALN_SAID = r.ok ? null : { text, until: Date.now() + 8000 };
+    $('aln-st').textContent = text;
+  }
+  $('aln-set').onclick = () => { const v = Math.round(Number($('aln-ms').value)); if (Number.isFinite(v)) align(v); };
+  $('aln-off').onclick = () => align(0);
+})();
 </script>
 </body>
 </html>

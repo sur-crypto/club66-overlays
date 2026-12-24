@@ -147,19 +147,39 @@ Between sessions on this machine the same leg varies by about ±50 ms (390 ms in
 
 They are a floor, not a promise. A real VJ rehearsal with the same tool reading their input gives their number.
 
-**Alignment buffer: a proposal for the Director, not built.** For beat-critical audio-reactive visuals, the addendum's
-route is to delay the music by the measured offset before composition, so picture and sound line up. It is bounded,
-set at a slot boundary, separate from the safety delay, and purged on kill.
-- With the numbers above, the music would wait about 0.85–1.0 s before composition, plus whatever the VJ's own
-  software adds.
-- The DJ camera, if there is one, would need the same delay.
-- The public would see and hear the show that much later. The safety delay is unchanged on top.
-- Decisions needed:
-  - a maximum buffer (suggested: 1.5 s);
-  - whether it applies only to slots marked beat-critical;
-  - the jitter above which the VJ's picture is replaced by a local fallback rather than aligned (suggested: p95 − p50
-    over 150 ms in the VJ's rehearsal).
-- For manually performed visuals, the addendum counts the human lag as artistic, not a defect: no buffer.
+**Alignment delay: built in staging, off by default, not for use on air until the Director approves its limits.**
+`engine/club66_engine/align.py`, with Master Control's "Music aligned to the VJ (staging)" row and
+`POST /programme/align`.
+- **What it does:** for beat-critical audio-reactive visuals it delays the music before composition by the VJ's
+  measured lag, so the VJ's picture and the sound it reacts to leave the engine together.
+- **Where it sits:** after the monitor tap, so VJs still hear the music early. It comes before the encoder; the
+  safety delay is untouched, after it.
+- **Present only with `CLUB66_VJ_ALIGN=1`.** Without it, the programme pipeline is exactly as before.
+- **Limits, with the proposed values as defaults pending approval:**
+  - at most 1,500 ms (`CLUB66_VJ_ALIGN_MAX_MS`); more is refused, never clipped;
+  - only while the output is on and a guest VJ input is the programme picture;
+  - set by an operator, audited, never on a key.
+- **Releases itself:** on Kill, Stop, a sound change, or the picture leaving that VJ (the engine's own frozen-picture
+  fallback included). Releasing discards the audio it holds, so a killed source's held music never airs.
+- **Engaging and releasing are audible:** engaging inserts a silence of the delay; releasing skips the same length.
+  Use them at a boundary.
+- **Shown, in the broadcast output file** (after the 15 s safety delay), by `tools/vj_align_apply_check.py`:
+  - without it, each VJ marker followed its click by 854–856 ms;
+  - aligned to the measured 872 ms, they coincided within 18 ms (under one frame);
+  - a sound change just after a click released it and discarded 825 ms: that click never aired, only its marker
+    did;
+  - Kill released it the same way;
+  - the safety delay stayed at 15 s; the programme kept 29+ fps;
+  - the VJ heard every click throughout.
+  - Unit tests: `tests/test_align_stage.py`.
+- **Still the Director's to decide before any use:**
+  - the maximum;
+  - whether it is used only on slots marked beat-critical (today an operator sets it by hand; there is no per-slot
+    automation);
+  - the jitter above which a VJ's picture gets the local fallback instead of alignment (proposed: p95 − p50 over
+    150 ms in their rehearsal).
+- **Not covered:** a DJ camera's own delay, when one is on air with a VJ; the alignment only follows a VJ picture.
+- For manually performed visuals the addendum counts the human lag as artistic: no alignment.
 
 ## Acceptance (VJA-01 to VJA-07): what is shown, what is not
 
@@ -167,7 +187,7 @@ set at a slot boundary, separate from the safety delay, and purged on kill.
 |---|---|---|
 | VJA-01 End-to-end | **Shown for the transport** | `vj_monitor_check.py` (real engine, real MediaMTX, Chromium): follows a take in 0.25 s, ahead of the 15 s safety delay; Opus over WebRTC in the browser (jitter buffer 57 ms). The audit's browser check opens a VJ's green room, presses Join audio and Leave. Not yet: a live DJ input through SRT (recorded sets only so far) |
 | VJA-02 Pro tools | **Not done** | Needs a VJ with Resolume and TouchDesigner on a Mac and on Windows, reporting versions. Instructions are on the green-room page |
-| VJA-03 Alignment | **Measured; buffer not built** | The calibration fixture and the latency report are built and run (see "Timing" below): monitor to browser, and music to return picture, on one engine clock, on three emulated networks, with a soak. The bounded alignment buffer is not built: it needs the Director's approval of its limits (§05) |
+| VJA-03 Alignment | **Measured; alignment built in staging** | The calibration fixture and report are built and run, on three emulated networks with an hour-long soak (see "Timing"). The alignment delay is built, off by default, and shown in the broadcast output: VJ marker and click from 855 ms apart to within 18 ms; purged on a sound change and on Kill. Use on air waits for the Director's approval of its limits |
 | VJA-04 Fault isolation | **Shown** | MediaMTX away and back: the programme keeps 30 fps, the monitor republishes by itself, the broadcast file still decodes |
 | VJA-05 Safety | **Shown for Stop** | Silence and Stop reach the monitor in 0.5 s; the safety delay is untouched (the monitor is taken before it, as specified); no VJ audio reaches programme (VJ inputs are picture only, unchanged) |
 | VJA-06 Authorisation | **Shown** | Portal test: no right recorded (even in a window), stopped, no window, expired, declined, tampered, wrong protocol and wrong path are refused; explicit allow and stop work; only the engine may use MediaMTX's API. Engine check: wrong grant and wrong publisher refused; a session already open is closed 1.5–2.5 s after the VJ is withdrawn. Audit: a listening VJ stopped from the staff page sees "Stopped by the producer." |
@@ -175,7 +195,8 @@ set at a slot boundary, separate from the safety delay, and purged on kill.
 
 ## Gaps and next actions
 
-1. **Alignment (VJA-03):** measured, as above. The buffer itself waits for the Director's decisions listed there.
+1. **Alignment (VJA-03):** measured and built in staging, as above. Use on air waits for the Director's decisions
+   listed there.
 2. **Mode C:** built 23 Dec, as above. Not done: a timecode inside the video, and downloads.
 3. **Real-VJ tests (VJA-02, VJA-07)**: need a person and both operating systems.
 4. **Decision for the Director:** staff allow each VJ's music monitor by hand (built; §06 says absent or unknown

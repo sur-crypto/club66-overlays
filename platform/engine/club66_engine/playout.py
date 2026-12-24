@@ -729,6 +729,13 @@ class Programme:
         # Speaker feed (F-13): the programme sound after levelling, before the broadcast encode, handed to its own pipeline
         # (speaker.py) so a speaker-side problem never reaches the programme. Muted while output is stopped.
         speaker_tap = "tee name=pat pat. ! queue ! " if (self.SPEAKER or self.VJMON) else ""
+        # The alignment delay (align.py, VJA-03): staging only, after the tap so the VJs still hear the music early,
+        # before the encoder; the safety delay is untouched, after it. Off: the pipeline is exactly as before.
+        from . import align
+        self.align = align.AlignStage() if (align.ENABLED and speaker_tap) else None
+        align_stage = ("appsink name=alignin sync=false async=false emit-signals=true max-buffers=0 drop=false "
+                       "appsrc name=alignout is-live=true format=time do-timestamp=false min-latency=0 ! ") if self.align else ""
+        mux_queue = "queue max-size-buffers=0 max-size-bytes=0 max-size-time=3000000000" if self.align else "queue"
         speaker_branch = (f"pat. ! queue leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! "
                           f"volume name=spkmute ! interaudiosink channel=\"{SPEAKER_CHANNEL}\" sync=false async=false ") if self.SPEAKER else ""
         # The VJs' music monitor: the same sound, its own leaky branch and channel (vjmonitor in speaker.py), so a
@@ -766,8 +773,8 @@ class Programme:
             # Loudness: measured before the gain (prelevel), levelled by gain only (pgain), switches faded (pfade).
             f"input-selector name=asel sync-streams=false cache-buffers=false ! audioconvert ! audioresample ! "
             f"{AUDIO_CAPS} ! level name=prelevel interval=100000000 ! volume name=pgain ! volume name=pfade ! "
-            f"level name=meter interval=100000000 ! {speaker_tap}audioconvert ! avenc_aac bitrate={audio_kbps * 1000} ! "
-            f"aacparse ! queue ! mux. "
+            f"level name=meter interval=100000000 ! {speaker_tap}{align_stage}audioconvert ! avenc_aac bitrate={audio_kbps * 1000} ! "
+            f"aacparse ! {mux_queue} ! mux. "
             f"{speaker_branch}"
             f"flvmux name=mux streamable=true ! valve name=gate drop=false ! {sink} "
             f"{vbranches}{abranches}{layers}{safe}"
@@ -1053,6 +1060,14 @@ class Programme:
 
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
+        a = getattr(self, "align", None)
+        if a is not None and a.ms:                 # VJA-03: what ends the pairing releases the alignment, held audio and all
+            why = ("output stopped" if state.output is not Output.ON else
+                   "the sound changed" if state.audio_bus != a.engaged_audio else
+                   "the picture left the aligned VJ" if state.video_bus != a.engaged_on else
+                   "a source was killed" if (a.engaged_on in state.killed_sources or a.engaged_audio in state.killed_sources) else None)
+            if why:
+                a.release(why)
         self._switch_video(state)
         self._switch_audio(state.audio_bus, immediate=state.output is not Output.ON)
         # Graphics never sit on the safe slate or on full-screen station screens.
@@ -1089,6 +1104,8 @@ class Programme:
             mk = calibration.marker_for("programme:" + c) if c.startswith("live/") else None   # the programme
             if mk is not None:
                 mk.attach(self.pipeline.get_by_name(f"vq{i}").get_static_pad("src"))
+        if self.align is not None:
+            self.align.attach(self.pipeline.get_by_name("alignin"), self.pipeline.get_by_name("alignout"))
         self.pipeline.set_state(Gst.State.PLAYING)
 
     def force_keyframe(self) -> None:
@@ -2772,6 +2789,7 @@ class Worker:
                         if self.SPEAKER is not None else None),
             "vj_monitor": ({**self.VJMON.status(), "muted": self.engine.state.output is Output.STOPPED_LATCHED}
                            if self.VJMON is not None else None),
+            "alignment": self.programme.align.status() if getattr(self.programme, "align", None) else None,
             "calibration": __import__("club66_engine.calibration", fromlist=["status"]).status(),   # None unless switched on
             "programme": {
                 "uptime_s": round(now - self.programme.started, 1),
@@ -2861,6 +2879,26 @@ class Worker:
         return True, ""
 
     TRANSITIONS = (0, 600, 1000)     # the operator's choices: cut, or a dip through black of 0.6 s or 1 s
+
+    def set_alignment(self, ms, actor: str = "console") -> tuple[bool, str]:
+        """The music's alignment delay to the VJ on programme (VJA-03; staging). Only with the stage present, only
+        while the output is on and a live VJ input is the programme picture; 0 releases it. Audited."""
+        a = getattr(self.programme, "align", None)
+        if a is None:
+            return False, "alignment is not available in this engine (staging: CLUB66_VJ_ALIGN=1)"
+        s = self.engine.state
+        if type(ms) is not int:
+            return False, "ms must be a whole number"
+        if ms:
+            src = self.sources.get(s.video_bus)
+            if s.output is not Output.ON:
+                return False, "output is stopped"
+            if not (src is not None and src.kind == "live" and not src.has_audio):
+                return False, "the programme picture is not a guest VJ input"
+        ok, err = a.set(ms, f"set by {actor}", on=s.video_bus if ms else None, audio=s.audio_bus if ms else None)
+        self.audit.append({"at": time.time(), "op": "align", "origin": "operator", "actor": actor, "source": s.video_bus if ms else None,
+                           "value": ms, "accepted": ok, "reason": err})
+        return ok, err
 
     def set_transition(self, ms: int, actor: str = "console") -> bool:
         """Cut or dip for ordinary picture changes, chosen in Master Control (north-star review, 20 Dec: ATEM's CUT /
@@ -3431,6 +3469,19 @@ def _handler(worker: Worker):
                 GLib.idle_add(lambda: (worker.set_clean(on), done.set(), False)[2])
                 done.wait(5)
                 return self._send(200, {"ok": True, "clean_picture": worker.programme.clean})
+            if self.path == "/programme/align":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    ms = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}").get("ms")
+                except (ValueError, AttributeError):
+                    return self._send(400, {"error": "bad json"})
+                done, res = threading.Event(), []
+                GLib.idle_add(lambda: (res.append(worker.set_alignment(ms)), done.set(), False)[2])
+                done.wait(5)
+                ok, err = res[0] if res else (False, "engine busy")
+                return self._send(200 if ok else 400, {"ok": ok, "error": err,
+                                                       "alignment": worker.programme.align.status() if worker.programme.align else None})
             if self.path == "/programme/transition":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
