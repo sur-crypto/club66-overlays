@@ -803,3 +803,47 @@ An option, not built: a beat lead, off by default. A single setting for the rig,
 - The real server: its firewall, the internet between it and here, and the feed itself (GStreamer's Opus encoder and MPEG-TS muxer, alignment 7; the stand-in uses ffmpeg's, with the same 1316-byte packets). That waits for the Director's OK to open the port.
 - A refusal that prints none of the lines the helper reads would leave VLC asking again about 50 times a second while the helper says no feed: libsrt 1.5 prints one for a wrong passphrase and a rejection; other versions were not tried.
 - The helper over the network (--lan) to the iPad; the iPad's clock against the feed's.
+
+## Pass 32: SYNTH, a picture source made from nothing
+
+Asked for: a source made from nothing, as a button in the source row, in B's menu and on CH +, through the same chain as footage, ON THE BEAT included. Generators (oscillators, noise fields and shapes) that modulate each other. The sound moves the picture: the motion follows the beat count, pushed 1.0 to 2.5 times on each hit; BASS, MIDS and HATS reach different things; with no sound it moves on the BPM, and silence settles it rather than freezing it. SIMPLE has one button and a short menu of patches; PRO has each generator's controls, as LFO, MOD and MIDI targets. Use the existing WebGL context: no second canvas, no library, nothing from hydra-synth. README.md, "SYNTH", describes what was built.
+
+### How it reaches the chain
+
+Everything that treats footage reads the source canvas (`base`): the sampler, MOSH, SLIT SCAN and HOLD on it, the screen pass from its upload, and the signal chain from its 752 x 240 raster. So SYNTH is drawn into `base` (and into B's raster), not beside it. It is drawn by one GL program in the screen's own context, into the top left of the canvas, and copied from there with `drawImage`. The screen pass then draws over the whole canvas, as it does at every draw, so nothing of SYNTH's own drawing is ever shown or saved. It is drawn inside the draw, after the knobs are read for it, so LFOs, motion lanes, MOD and the bands reach it on the frame they are read for; the source's FX then run on it, as they run on a clip's frame.
+
+The alternative, drawing into a texture and reading it back, costs a read back of the whole picture at every draw (`readPixels`, a stall). For the take, at 1080p, that was measured at 29 ms in WebKit and 6 ms in Chrome. The copy from the canvas costs WebKit a snapshot of the whole buffer; Chrome copies on the GPU.
+
+Where the screen's buffer is smaller than the picture by more than a tenth, SYNTH is drawn and copied a cell at a time, so it is not softer than a clip. Within a tenth it is drawn at the buffer's size and scaled up in one copy. In a 759 x 427 buffer at 432p, four cells cost WebKit 14 ms a draw, against 8 ms for one copy.
+
+### Measured
+
+The draw's main-thread time (drawSource plus gpu.draw, median over 6 s, about 180 draws) and the page's own fps meter, with the 126 loop playing. These were taken in Playwright on this Mac (8 cores), Chrome 159 and WebKit (Playwright build 2140), headless, in a 1180 x 820 window. The canvas's buffer was 759 x 427 at a pixel ratio of 1 and 1518 x 854 at 2. Load averages were 3.5 to 4.3, so these numbers were taken under load. The main-thread time leaves out the GPU's own time; the meter includes it.
+
+fps (ms a draw):
+
+| Case | Chrome | WebKit | WebKit at 2x |
+|---|---|---|---|
+| 432p clean, clip (TWO YEARS) | 30 (0.7) | 21 (42) | 21 (43) |
+| 432p clean, SYNTH BARS / MARBLE | 30 (0.6 / 0.5) | 30 (9 / 8) | 30 (12 / 9) |
+| 432p VHS, clip | 30 (6.2) | 19 (44) | 19 (44) |
+| 432p VHS, SYNTH BARS / MARBLE | 30 (8.9 / 9.0) | 30 (11 / 12) | 30 (12 / 12) |
+| 720p clean, clip | 30 (0.7) | 17 (51) | 17 (51) |
+| 720p clean, SYNTH BARS / MARBLE | 30 (0.7 / 0.7) | 30 (22 / 22) | 30 (20 / 20) |
+| 720p VHS, clip | 30 (7.0) | 15 (53) | 14 (53) |
+| 720p VHS, SYNTH BARS / MARBLE | 30 (14.6 / 14.8) | 26 (24 / 24) | 27 to 28 (22 / 22) |
+| 720p VHS, the CLUB66 card | | 30 (17) | 30 (17) |
+
+- **432p holds 30 fps** with SYNTH in both browsers, clean and through VHS, at both pixel ratios. MARBLE, the heaviest patch (the noise field read twice more for WARP), costs no more than BARS.
+- **Before and after, for a clip.** Playwright's WebKit takes about 43 ms a draw over a clip, the same in a build of the last commit (2434952): 21, 20, 17 and 15 fps there against 21, 19, 17 and 15 here. SYNTH changed nothing for a clip. That WebKit build's video decoding is a poor baseline (Safari's own decoder is not measured here), so the card is in the table as well.
+- **720p in WebKit:** through VHS, SYNTH costs about 5 to 8 ms a draw more than the card (the copy's snapshot, and at a pixel ratio of 1, four cells), and the meter reads 26 to 28. Chrome holds 30.
+- **The noise field repeats exactly at its period:** drawn at a drift and at the drift plus 256 cells in both browsers, no pixel differs by more than 1 level, while a move of 3 cells changes it by up to 235.
+- **Tests:** the suite has 122 tests, all passing. Mutations caught by the SYNTH tests: the GL state left unrestored, a cell placed at the wrong rows, frameInto blanking B, the source's FX skipped, SYNTH drawn after the upload, SIDES not rounded, B drawn on the clean picture, the motion not reset as SYNTH comes in, and levels taken with no time passing. The shader's period is checked in the browsers, as above, not by the node tests.
+- **Stills** of each candidate patch, clean and through VHS, MONITOR and BENT TV, were taken with SAVE PNG at 432p while the 126 loop played. They went to the Director, and the menu is theirs to settle.
+
+### Not tested
+
+- An iPad's GPU, Safari's own video decoder against SYNTH, and a large iPad buffer at 720p (the snapshot grows with the buffer).
+- A live input or the master bus driving it (the track was used); MIDI CC on SYNTH's knobs from a controller (the mapping is the same code as every other CC).
+- A browser that cannot build the program: the fallback is tested in the mock only.
+- An option, not built: at 720p in WebKit, the screen pass could read SYNTH from a texture, with the CPU's copies made only for the signal chain and the sampler. That would save the snapshot on the clean picture, but would make SYNTH take a different road from footage.

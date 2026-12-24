@@ -1,8 +1,17 @@
 // Scene snapshots contain settings only. Never persist media or momentary offsets.
 const knobs = ['drive','chroma','bend','syncAmt','decay','noiseAmt','wet'];
 const macroKeys=['amount','freq','drive','feedback','timebase','speed','wet'];
+// SYNTH (synth.frag, synth.js): the picture source made from nothing, its generators' knobs and how far the sound
+// reaches them. OSC: FREQ (0.5 to 90 cycles a picture height), ANGLE (-90 to 90 degrees), WAVE (sine to square),
+// SPREAD (its colours apart), CROSS (with its perpendicular), MOTION (cycles a beat: 0 still, 50 one a bar, 100 two a
+// beat). NOISE: SCALE (1 to 32 cells a height), WARP, NOISE (over the picture). SHAPE: SIDES (2, a circle; 3 to 8), SIZE,
+// KEY, FM. BASS zooms the picture, MIDS bend it (WARP) and HATS lay the noise on it; PUSH is how far each hit pushes the
+// motion ahead (x1 to x2.5). Kept across looks; the defaults are the first patch's.
+const synthRanges={synthFreq:[0,100,40],synthAngle:[-100,100,0],synthWave:[0,100,75],synthSpread:[0,100,45],synthCross:[0,100,0],
+  synthRate:[0,100,50],synthScale:[0,100,40],synthWarp:[0,100,0],synthNoise:[0,100,0],synthSides:[2,8,2],synthSize:[0,100,0],
+  synthKey:[0,100,0],synthFm:[0,100,0],synthBass:[0,100,40],synthMids:[0,100,30],synthHats:[0,100,25],synthPush:[0,100,60]};
 // Sliders MIDI can learn as a CC: SIMPLE's, and the set's bending and hold controls (across each one's own range).
-const ccKeys=[...macroKeys,'bend','vbend','vhold','hhold','tapeNoise','tapeSpeed','deviation','halation','converge','purity','magnet','hAudio','vAudio','shuttle','eht','sharpness','mask','bentSignal','rfBeat','killer','fbGain','lag','iris'];
+const ccKeys=[...macroKeys,'bend','vbend','vhold','hhold','tapeNoise','tapeSpeed','deviation','halation','converge','purity','magnet','hAudio','vAudio','shuttle','eht','sharpness','mask','bentSignal','rfBeat','killer','fbGain','lag','iris',...Object.keys(synthRanges)];
 const dspRanges={amount:[0,100,0],freq:[0,100,42],feedback:[0,100,0],speed:[0,100,50],
   resonance:[0,100,65],clipLevel:[0,100,58],zoom:[-100,100,40],spin:[-100,100,0],
   tint:[-100,100,0],flow:[0,100,0],fbGain:[0,100,0]};
@@ -40,8 +49,8 @@ const scanRanges={scan:[0,1,0],scanLines:[16,160,64],scanHeight:[-100,100,40],sc
 // the guns landing apart; PURITY, the beams landing on their neighbours' stripes; MAGNET, a magnet at the glass. Off
 // until turned up; kept across looks, as the set is the same set.
 const faceRanges={halation:[0,100,0],converge:[0,100,0],purity:[0,100,0],magnet:[0,100,0],eht:[0,100,0],mask:[0,3,0]};
-const carried=[...Object.keys(faceRanges),...Object.keys(cameraRanges),...Object.keys(paintRanges),...Object.keys(colourRanges),...Object.keys(scanRanges)];
-const ranges = {...dspRanges,...tubeRanges,...faceRanges,...timebaseRanges,...signalRanges,...cameraRanges,...paintRanges,...colourRanges,...scanRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
+const carried=[...Object.keys(synthRanges),...Object.keys(faceRanges),...Object.keys(cameraRanges),...Object.keys(paintRanges),...Object.keys(colourRanges),...Object.keys(scanRanges)];
+const ranges = {...dspRanges,...tubeRanges,...faceRanges,...timebaseRanges,...signalRanges,...cameraRanges,...paintRanges,...colourRanges,...scanRanges,...synthRanges,hue:[-180,180,0], sat:[0,200,100], bri:[-50,50,0], con:[0,200,100],
                 density:[0,100,85], curvature:[0,100,40], segments:[2,16,6]};
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 function controller(presets,patches={}) {
@@ -75,10 +84,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:24,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:25,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -109,6 +118,7 @@ function controller(presets,patches={}) {
           if(bank.version<22&&k==='iris'){clean[k]=0;continue}
           if(bank.version<23&&k==='killer'){clean[k]=0;continue}
           if(bank.version<24&&k==='fbGain'){clean[k]=0;continue}
+          if(bank.version<25&&Object.hasOwn(synthRanges,k)){clean[k]=synthRanges[k][2];continue}
           if(bank.version>=7&&bank.version<10&&k==='bands'){clean[k]=tubeRanges.bands[2];continue}
           if(bank.version>=7&&bank.version<10&&k==='colourBands'){clean[k]=Number.isInteger(s.bands)&&s.bands>=2&&s.bands<=8?s.bands:4;continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}
@@ -143,9 +153,13 @@ function pulse(seconds,bpm){
   const phase=seconds*bpm/60;
   return Math.exp(-5*(phase-Math.floor(phase)));
 }
+// MOD and BASS, MIDS and HATS: a knob pushed toward its top as the level rises (SYNTH's generators as well).
+const modTargets=['bend','chroma','drive','syncAmt','feedback','amount','freq','synthFreq','synthAngle','synthWave','synthSpread',
+  'synthCross','synthRate','synthScale','synthWarp','synthNoise','synthSides','synthSize','synthKey','synthFm'];
 function modulate(v,key,depth,level){
-  if(!['bend','chroma','drive','syncAmt','feedback','amount','freq'].includes(key)||!Number.isFinite(depth*level))return v;
-  return {...v,[key]:v[key]+(100-v[key])*clamp(depth/100,0,1)*clamp(level,0,1)};
+  if(!modTargets.includes(key)||!Number.isFinite(depth*level))return v;
+  const top=ranges[key]?.[1]??100;
+  return {...v,[key]:v[key]+(top-v[key])*clamp(depth/100,0,1)*clamp(level,0,1)};
 }
 function band(values,rate,low,high){
   const first=Math.max(1,Math.ceil(low*2*values.length/rate));
@@ -198,4 +212,4 @@ function midiClock(){
     },
   };
 }
-if(typeof module==='object') module.exports={controller,knobs,ranges,modulate,pulse,band,tempo,midiClock};
+if(typeof module==='object') module.exports={controller,knobs,ranges,synthRanges,modTargets,modulate,pulse,band,tempo,midiClock};

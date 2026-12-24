@@ -79,12 +79,12 @@ def build():
               'clips':clips(local),'patches':PATCHES,'presets':{name:list(vars(c).values()) for name,c in PRESETS.items()},
               'vert':(ROOT/'screen.vert').read_text(), 'frag':(ROOT/'analog.frag').read_text(),
               'camera':(ROOT/'camera.frag').read_text(), 'glass':(ROOT/'glass.frag').read_text(),
-              'halo':(ROOT/'halo.frag').read_text()}
+              'halo':(ROOT/'halo.frag').read_text(), 'synth':(ROOT/'synth.frag').read_text()}
     template=(ROOT/'index.in.html').read_text().replace('<!--BUMPERS-->',''.join(
         '<button id="%s" hidden>%s</button>'%(key,html.escape(label)) for key,label,_ in local)).replace(
         '<!--BUMPER-DATA-->',''.join('<script type="application/octet-stream" id="%sData">%s</script>'%(
         key,base64.b64encode(path.read_bytes()).decode()) for key,_,path in local))
-    for part in ['sampler','deck','mapping','receiver','signal','camera','tempo','listen','mod','scan','mosh']:
+    for part in ['sampler','deck','mapping','receiver','signal','camera','tempo','listen','mod','synth','scan','mosh']:
         template=template.replace('/*'+part.upper()+'*/',(ROOT/(part+'.js')).read_text())
     return template.replace('/*ASSETS*/',json.dumps(assets)).replace(
         '/*CONTROL*/',(ROOT/'controls.js').read_text()).replace('/*APP*/',(ROOT/'app.js').read_text()).replace(

@@ -17,6 +17,10 @@ let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
   colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',killer:'Killer',fbGain:'FB gain',bentHit:'Bent hit',rfHit:'RF hit',lag:'Lag',iris:'Auto iris',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+Object.assign(labels,{synthFreq:'Synth freq',synthAngle:'Synth angle',synthWave:'Synth wave',synthSpread:'Synth spread',
+  synthCross:'Synth cross',synthRate:'Synth motion',synthScale:'Synth scale',synthWarp:'Synth warp',synthNoise:'Synth noise',
+  synthSides:'Synth sides',synthSize:'Synth size',synthKey:'Synth key',synthFm:'Synth FM',synthBass:'Bass zoom',
+  synthMids:'Mids warp',synthHats:'Hats noise',synthPush:'Hit push'});
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
@@ -190,6 +194,8 @@ function wireHit(id){
 }
 const base=document.createElement('canvas'),ctx=base.getContext('2d',{alpha:false});
 const card=new Image(),back=new Image(),front=new Image();
+// SYNTH as a source (A or B): drawn in the draw (initGL), into the source canvas or B's, as a clip is drawn there.
+const synth=Object.freeze({synth:true}),synthMove=synthMotion();
 // Opening state: every effect amount at zero (FREQ and SPEED are rates and keep their values).
 function blank(){model.select('RECEIVER');for(const k of ['amount','drive','feedback','timebase','wet'])set(k,0)}
 media=card;blank();
@@ -227,6 +233,8 @@ function refresh(){
   $('scanLift').value=[20,40,70,-40].includes(v.scanHeight)?String(v.scanHeight):'';
   $('paintMotion').value=Object.keys(motions).find(m=>motions[m].every((x,i)=>x===v[['paintZoom','paintSpin','paintDrift'][i]]))||'';
   $('trailMode').value=[25,60,100].includes(v.trail)?String(v.trail):'';
+  $('synthPatch').value=Object.keys(synthPatches).find(n=>Object.entries(synthPatches[n]).every(([k,x])=>v[k]===x))||'';
+  $('synthPatch').hidden=!(media===synth||bus.on&&bus.item===synth);
   $('point').style.left=x*100+'%'; $('point').style.bottom=y*100+'%';
   $('xyOut').textContent=Math.round(100*x)+' / '+Math.round(100*y);
   // The pad is read as a slider: its value is BEND, and its text gives both axes.
@@ -253,7 +261,7 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
   // The slider is named by its label alone; the value beside it is not announced on every change.
   box.innerHTML='<label for="'+k+'"><span id="'+k+'Name">'+(labels[k]||k).toUpperCase()+'</span><output id="'+k+'Out" aria-live="off"></output></label>'+
     '<input id="'+k+'" type="range" min="'+min+'" max="'+max+'" aria-labelledby="'+k+'Name">';
-  $(macroKeys.includes(k)?'macros':Object.hasOwn(cameraRanges,k)?'cameraParams':Object.hasOwn(paintRanges,k)?'paintParams':
+  $(macroKeys.includes(k)?'macros':Object.hasOwn(synthRanges,k)?'synthParams':Object.hasOwn(cameraRanges,k)?'cameraParams':Object.hasOwn(paintRanges,k)?'paintParams':
     Object.hasOwn(colourRanges,k)?'colourParams':Object.hasOwn(scanRanges,k)?'scanParams':Object.hasOwn(tubeRanges,k)?'tubeParams':Object.hasOwn(dspRanges,k)?'circuitParams':
     Object.hasOwn(signalRanges,k)||Object.hasOwn(timebaseRanges,k)?'signalParams':ranges[k]?'expert':'mixers').append(box);
   // DEGAUSS, beside MAGNET: the coil's field takes what the mask keeps, and anything still on it as it dies.
@@ -324,8 +332,8 @@ function arm(kind,id,name='',tag=''){
   if(!holding()||kind!=='source'&&kind!=='look'&&!model.current().wet&&!armed.has('look'))return null;
   if(was)disarm(kind);
   const step=beatStep(),pos=beatPosition();
-  // A clip, a file or CH + cannot be cued on a line already passed: it takes the next. CLUB66 and DUSK are ready.
-  const cues=kind==='source'&&id!=='ident'&&id!=='demo';
+  // A clip, a file or CH + cannot be cued on a line already passed: it takes the next. CLUB66, DUSK and SYNTH are ready.
+  const cues=kind==='source'&&id!=='ident'&&id!=='demo'&&id!=='synth';
   if(armedLine===null){armedLine=step*Math.ceil((pos-(cues?0:LATE*bpmNow()/60))/step-1e-9);armedSeen=pos+leadBeats}
   const e={kind,id,name,tag,ready:true,act:null};armed.set(kind,e);mark(id,true);
   $('armedNote').textContent='Armed: lands on the next '+(step===4?'bar':'beat')+'.'+again(id);
@@ -435,6 +443,18 @@ $('scanLift').onchange=()=>{if($('scanLift').value){model.adjust('scanHeight',+$
 $('paintMotion').onchange=()=>{const m=motions[$('paintMotion').value];if(m){['paintZoom','paintSpin','paintDrift'].forEach((k,i)=>model.adjust(k,m[i]));refresh()}};
 $('trailMode').onchange=()=>{if($('trailMode').value){model.adjust('trail',+$('trailMode').value);refresh()}};
 const lfoNames={wet:'MIX',colourMix:'COLOUR'};
+// SYNTH's patches (SIMPLE's menu beside SYNTH, while it is A or B): each sets every one of SYNTH's knobs. Moved off
+// them in PRO, the menu shows CUSTOM.
+for(const n of [...Object.keys(synthPatches),'']){const o=document.createElement('option');o.value=n;o.textContent=n||'CUSTOM';o.hidden=!n;$('synthPatch').append(o)}
+$('synthPatch').onchange=()=>{
+  const m=synthPatches[$('synthPatch').value];if(!m)return;
+  for(const [k,x] of Object.entries(m))model.adjust(k,x);
+  refresh();note('SYNTH: '+$('synthPatch').value+'.');
+};
+// SYNTH's generators as MOD's and the bands' targets too.
+for(const id of ['target','bassTarget','midsTarget','hatsTarget'])for(const k of modTargets.filter(k=>Object.hasOwn(synthRanges,k))){
+  const o=document.createElement('option');o.value=k;o.textContent=(labels[k]||k).toUpperCase();$(id).append(o);
+}
 for(const id of ['A','B']){
   const l=lfos[id],add=(sel,value,text)=>{const o=document.createElement('option');o.value=String(value);o.textContent=text;$(sel).append(o)};
   for(const k of lfoTargets)add('lfo'+id+'Target',k,lfoNames[k]||(labels[k]||k).toUpperCase());
@@ -461,12 +481,13 @@ $('motionRec').onclick=()=>{
 };
 function dropB(){
   if(bus.item?.tagName==='VIDEO')bus.item.pause();
-  bus.on=false;bus.choice='none';bus.item=null;bus.pending=null;bus.take=null;showFader();dirty=true;
+  bus.on=false;bus.choice='none';bus.item=null;bus.pending=null;bus.take=null;showFader();dirty=true;refresh();
 }
 // choice: the menu's value for it, which the menu then shows.
 function useB(item,choice){
+  if(item===synth&&bus.item!==synth&&media!==synth)synthMove.reset();
   if(bus.item?.tagName==='VIDEO'&&bus.item!==item)bus.item.pause();
-  bus.on=true;bus.item=item;bus.pending=null;bus.choice=choice;$('bSource').value=choice;dirty=true;
+  bus.on=true;bus.item=item;bus.pending=null;bus.choice=choice;$('bSource').value=choice;dirty=true;refresh();
   if(item?.tagName==='VIDEO'&&run)item.play().catch(e=>{if(e?.name==='NotAllowedError')owe(item)});
 }
 // A clip goes on screen once it has presented a frame: WebKit's first draw of a local clip that has not yet blocks the
@@ -524,6 +545,7 @@ $('bSource').onchange=()=>{
   if(needsLook('B goes through the vision mixer to the set')){$('bSource').value=bus.choice;return}
   if(choice==='card')useB(card,choice);
   else if(choice==='dusk')useB(null,choice);
+  else if(choice==='synth')useB(synth,choice);
   else if(choice==='file'&&bus.fileItem)useB(bus.fileItem,choice);
   else if(assets.clips[choice])openB(assets.clips[choice],true,choice);
   note('B: '+$('bSource').selectedOptions?.[0]?.textContent.slice(3)+'. Move the fader or press TAKE.');
@@ -1022,6 +1044,47 @@ function initGL(){
   g.uniform1i(u.tex,0);g.uniform1i(u.history,1);
   // SCAN's vector display, with its own phosphor on unit 5.
   const scan=scanDisplay(g,quad);g.useProgram(p);
+  // SYNTH (synth.frag): drawn into the top left of the canvas at the source picture's size, and copied from there into
+  // the source canvas (A) and B's raster, as a clip's frame is drawn into them. Where the screen's buffer is smaller
+  // than the picture by more than a tenth it is drawn and copied a cell at a time (the whole picture's viewport placed
+  // so the cell lands at the top left), so it is not softer than a clip; within a tenth it is drawn at the buffer's size
+  // and scaled up, in one copy (WebKit takes a snapshot of the whole buffer for each copy: in a 759 x 427 buffer at 432p,
+  // four cells cost it 14 ms a draw against 8). The screen pass then draws over the whole canvas, as it does at
+  // every draw. One program, linked when SYNTH is first drawn, and no texture: no second canvas or context. A browser
+  // that cannot build it says so, and the set goes back to CLUB66.
+  let synthProg=null;const su={};
+  function synthDraw(v,dt,clean){
+    if(synthProg===false)return;
+    if(!synthProg){
+      try{synthProg=link(assets.synth)}catch(e){
+        synthProg=false;$('synth').disabled=true;
+        if(bus.item===synth){dropB();$('bSource').value='none'}
+        if(media===synth)swap(card,'','CLUB66 / 14',false);
+        $('bSource').querySelector?.('option[value="synth"]')?.remove();
+        if(channels.includes('synth')){channels.splice(channels.indexOf('synth'),1);nextChannel=0;$('channel').disabled=!channels.length}
+        return note('SYNTH is not available in this browser: '+String(e.message||e).slice(0,80));
+      }
+      for(const k of ['size','phase','drift','turn','zoom','osc','crossed','field','shape'])su[k]=g.getUniformLocation(synthProg,'s_'+k);
+    }
+    // B is drawn only when it can be seen: not on the clean picture.
+    const toA=media===synth,toB=bus.on&&bus.item===synth&&!clean;
+    if(!toA&&!toB)return;
+    const bw=base.width,bh=base.height,[dw,dh]=bufferSize(),s=Math.min(1,dw/bw||1,dh/bh||1),one=s>=.9;
+    const cw=one?bw:Math.min(bw,dw),ch=one?bh:Math.min(bh,dh),k=synthMove.step(v,heard,beatPosition(),dt);
+    try{
+      g.bindFramebuffer(g.FRAMEBUFFER,null);g.useProgram(synthProg);
+      g.uniform2f(su.size,bw,bh);g.uniform1f(su.phase,k.phase);g.uniform2f(su.drift,...k.drift);g.uniform1f(su.turn,k.turn);
+      g.uniform1f(su.zoom,k.zoom);g.uniform4f(su.osc,...k.osc);g.uniform1f(su.crossed,k.crossed);g.uniform3f(su.field,...k.field);
+      g.uniform4f(su.shape,...k.shape);
+      for(let y=0;y<bh;y+=ch)for(let x=0;x<bw;x+=cw){
+        const w=Math.min(cw,bw-x),h=Math.min(ch,bh-y),f=one?s:1,sw=Math.floor(w*f),sh=Math.floor(h*f);
+        g.viewport(-x||0,(dh||bh)-Math.floor(bh*f)+y,Math.floor(bw*f),Math.floor(bh*f));g.drawArrays(g.TRIANGLE_STRIP,0,4);
+        if(toA)ctx.drawImage(canvas,0,0,sw,sh,x,y,w,h);
+        if(toB)bPixels.drawImage(canvas,0,0,sw,sh,x*752/bw,y*240/bh,w*752/bw,h*240/bh);
+      }
+    }finally{g.viewport(0,0,W,H);g.useProgram(p)}
+    if(toA)sourceFX();
+  }
   g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);
   function resize(){
     waiting=null;   // the source is redrawn at its new size at the next draw: a field waiting would be sent from a blank one
@@ -1177,6 +1240,7 @@ function initGL(){
     const scene=model.current(),current=animated(moved(scene),dt);
     const held=c=>hit?{...c,bend:Math.max(64,c.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85,amount:Math.max(64,c.amount),feedback:Math.max(78,c.feedback),timebase:Math.max(70,c.timebase)}:c;
     const v=held(current),clean=model.bypass||scene.wet===0;
+    if(media===synth||bus.on&&bus.item===synth)synthDraw(current,dt,clean);
     g.activeTexture(g.TEXTURE0);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,base);
     g.uniform1i(u.look,looks.indexOf(v.name));g.uniform1i(u.shape,v.shape);
@@ -1263,7 +1327,7 @@ function initGL(){
     // The loops' random rounding changes every frame, whatever SPEED (a still picture redraws the same).
     if(dt>0)frameNo=(frameNo+1)%4096;g.uniform1f(u.frameNo,frameNo);
     g.uniform1f(u.frameStep,step);
-    for(const k of controls)if(k!=='speed')g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
+    for(const k of controls)if(k!=='speed'&&!Object.hasOwn(synthRanges,k))g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
     // FB GAIN acts once a pass: a still picture's redraws (and the first frame of a run) make none.
     if(!(dt>0))g.uniform1f(u.fbGain,0);
     g.uniform1f(u.wet,clean?0:v.wet/100);
@@ -1390,6 +1454,7 @@ function initGL(){
 // A source as it fills a w x h frame, drawn onto c at ow x oh: a clip or still (item), or the DUSK scene (null).
 // 16:9 shows the whole clip; the other formats fill the frame and crop, except the CLUB66 card, which is kept whole.
 function frameInto(c,item,w,h,ow=w,oh=h){
+  if(item===synth)return;   // SYNTH has drawn itself there in this draw (and holds its last picture there between draws)
   const sx=ow/w,sy=oh/h,fill=w*9!==h*16;
   if(item){
     const mw=item.videoWidth||item.naturalWidth,mh=item.videoHeight||item.naturalHeight;
@@ -1403,7 +1468,8 @@ function frameInto(c,item,w,h,ow=w,oh=h){
     c.drawImage(front,949*motion+(768-cw)/2,(432-ch)/2,cw,ch,0,0,ow,oh);
   }
 }
-function drawSource(){frameInto(ctx,media,base.width,base.height);sourceFX()}
+// (SYNTH is drawn, and its FX run, in the draw: it is moved by the knobs as they are drawn.)
+function drawSource(){if(media===synth)return;frameInto(ctx,media,base.width,base.height);sourceFX()}
 function setRun(next){
   if(!next)dropArmed();
   transport(next);keepAwake(next);
@@ -1433,6 +1499,7 @@ function letGo(item){
 // A loop or FREEZE keeps playing the old picture: the note says so. say=false leaves a newer note in place.
 function swap(next,url,name,say=true){
   const old=media;
+  if(next===synth&&old!==synth&&!(bus.on&&bus.item===synth))synthMove.reset();
   if(old!==next)letGo(old);
   if(mediaURL&&mediaURL!==url)URL.revokeObjectURL(mediaURL);
   media=next;mediaURL=url;dirty=true;refresh();
@@ -1442,8 +1509,8 @@ function swap(next,url,name,say=true){
   note('Loaded '+name+'. '+(run?'Playing.':'Press Play.')+(held?' '+cache.mode.toUpperCase()+' plays the old picture until LIVE.':'')+' All processing stays in this browser.');
 }
 $('play').onclick=()=>{setRun(!run);note(run?'Playing.':'Paused.')};
-// Armed, CLUB66 and DUSK let go of a clip still opening at once, as they do acting at once.
-for(const [id,item,name] of [['ident',()=>card,'CLUB66 / 14'],['demo',()=>null,'Dusk / 01']])$(id).onclick=()=>{
+// Armed, CLUB66, DUSK and SYNTH let go of a clip still opening at once, as they do acting at once.
+for(const [id,item,name] of [['ident',()=>card,'CLUB66 / 14'],['demo',()=>null,'Dusk / 01'],['synth',()=>synth,'SYNTH']])$(id).onclick=()=>{
   const e=arm('source',id),go=()=>{generation++;swap(item(),'',name)};
   if(e===null)go();else if(e!=='cancelled'){generation++;e.act=go}
 };

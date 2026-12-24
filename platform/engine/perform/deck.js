@@ -149,13 +149,24 @@ $('loss').onclick=()=>{
   if(!run)return note('Press PLAY first: SIGNAL LOSS needs the picture running.');
   lossAt=clock;clearTrail();note('SIGNAL LOSS: the carrier drops for 0.3 s, then the set relocks.');
 };
-const channels=Object.keys(assets.clips);
-$('channel').disabled=!channels.length;
+// The bundled clips, then SYNTH.
+const channels=[...Object.keys(assets.clips),'synth'];
 $('channel').onclick=()=>{
   if(!channels.length)return;
   const cue=arm('source','channel');if(cue==='cancelled')return;
   const was=nextChannel,id=channels[nextChannel++%channels.length];
   if(cue){cue.undo=()=>nextChannel=was;cue.name='CH + ('+$(id).textContent+')'}
+  if(id==='synth'){
+    // As a clip tuned in: dead air for a moment, then a signal at its own timing that the set has to find.
+    const go=()=>{
+      generation++;swap(synth,'','SYNTH',!run);if(!run)return;
+      if(!model.bypass&&model.current().wet){lossAt=clock;retune=1+Math.floor(Math.random()*signalField)}
+      note(sound?'Channel changed. Audio continues.':'Channel changed.');
+    };
+    // Armed, it lets go of a clip still opening at once, as the SYNTH button does.
+    if(cue){generation++;cue.act=go}else go();
+    return;
+  }
   openMedia({name:$(id).textContent,type:'video/mp4'},assets.clips[id],true,cue);
 };
 showMode();
