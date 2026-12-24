@@ -66,4 +66,13 @@ function lagShape(v){
   const x=(v.lag||0)/100,o=Math.max(0,(x-.7)/.3)**2;
   return x>0?[Math.min(.95,.6*x/.7+.35*o),.25,1.05/x*(1-.6*o)]:[0,1,1];
 }
-if(typeof module==='object')module.exports={cameraModel,exposureFor,closesAfter,frameDone,FIELD_RATE,maskShape,lagShape};
+// AUTO IRIS (halo.frag's irisStep.yzw): the servo's natural frequency (radians a second), its damping and the fastest
+// it moves (stops a second). Up to 70 it is quicker as it rises (a change of a stop and a half settles in about a second
+// at 10, 0.3 s at 70) and overshoots by 3 to 5%. Past 70 by 100 it is twice as quick and its damping falls to a tenth:
+// metering once a frame, it is then unstable and hunts without settling, about three-quarters of a stop either way
+// about four times a second, and the picture pumps round its level.
+function irisShape(v){
+  const x=(v.iris||0)/100,o=Math.max(0,(x-.7)/.3)**2;
+  return [2*Math.PI*(.3+1.7*Math.min(x,.7)/.7)*(1+o),.7-.6*o,8*(1+o)];
+}
+if(typeof module==='object')module.exports={cameraModel,exposureFor,closesAfter,frameDone,FIELD_RATE,maskShape,lagShape,irisShape};

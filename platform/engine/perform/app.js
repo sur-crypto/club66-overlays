@@ -6,7 +6,7 @@ function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first.
 let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',lag:'Lag',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',lag:'Lag',iris:'Auto iris',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
@@ -654,7 +654,7 @@ function initGL(){
   const shown=['shown0','shown1','shown2','shown3'];
   for(const k of [...shown,'size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
     'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','span','interlace','fieldGap','vector','upAt','vectorTau','stage','raw','rawLinear',
-    'sweepPeriod','sweepShift','sweepBent','sweepTable','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState','maskKind','maskA','maskB','lag','lagPrior','lagCollect'])
+    'sweepPeriod','sweepShift','sweepBent','sweepTable','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState','maskKind','maskA','maskB','lag','lagPrior','lagCollect','irisOn','irisState'])
     cu[k]=g.getUniformLocation(cam,k);
   // The camera reads the set's pictures on units 8 to 11. Filming, it keeps the set's last four (ring), each with the
   // field it went up in, and films each camera frame once, when the last of its rows has closed, so every pass of the
@@ -714,7 +714,7 @@ function initGL(){
   // as the faceplate spreads it. The glass and the camera read one texel of it. Unit 5 is SCAN's, which binds its own
   // texture there before each use; nothing that draws into either grid samples unit 5.
   const haloProg=link(assets.halo),hu={};
-  for(const k of ['frame','source','size','mode','halation','aspect','prior','ehtStep'])hu[k]=g.getUniformLocation(haloProg,k);
+  for(const k of ['frame','source','size','mode','halation','aspect','prior','ehtStep','irisPrior','irisFrames','irisStep'])hu[k]=g.getUniformLocation(haloProg,k);
   g.useProgram(haloProg);g.uniform1i(hu.frame,7);
   // EHT's state lives on unit 13, where the GPU has it (16 units on the iPad and most desktops).
   const ehtUnit=g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS)>13&&g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>13?13:null;
@@ -724,6 +724,12 @@ function initGL(){
   const lagUnit=g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS)>14&&g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>14?14:null;
   if(lagUnit!==null){g.useProgram(cam);g.uniform1i(cu.lagPrior,lagUnit)}
   let rawFb2=null,rawTex2=null,lagSize='',lagNow=0,lagN=null,lagFresh=true;
+  // AUTO IRIS: the light in the camera's view, from EHT's grid of the picture (made here when EHT is not up), and the
+  // iris's state from it and from its own last (the halo program's mode 3, 1 x 1, two textures in turn), on irisUnit.
+  // Without a sixteenth unit, no iris.
+  const irisUnit=g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS)>15&&g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>15?15:null;
+  if(irisUnit!==null){g.useProgram(haloProg);g.uniform1i(hu.irisPrior,irisUnit);g.useProgram(cam);g.uniform1i(cu.irisState,irisUnit)}
+  let irisFbs=null,irisTexs=null,irisNow=0,irisAt=-Infinity,irisLive=false;
   let haloFbs=null,haloTex=null,haloSize=null;
   // EHT's measure and state, on the GPU (nothing is read back): the picture the face shows averaged in light on a grid
   // 64 x 40 (the halo program's mode 0: at 432p it reads every pixel's neighbourhood, so fine detail does not alias),
@@ -738,8 +744,8 @@ function initGL(){
     for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
     g.bindFramebuffer(g.FRAMEBUFFER,ehtFbs[i]);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,ehtTexs[i],0);
   }
-  function ehtPass(src){
-    if(ehtUnit===null)return;
+  function ehtGrid(src){
+    if(ehtUnit===null)return false;
     if(!ehtFbs){
       ehtFbs=[0,1,2].map(()=>g.createFramebuffer());ehtTexs=[0,1,2].map(()=>g.createTexture());
       ehtTarget(EHT_COLS,EHT_GRID,0);ehtTarget(1,EHT_ROWS,1);ehtTarget(1,EHT_ROWS,2);ehtNow=1;
@@ -749,6 +755,10 @@ function initGL(){
     g.activeTexture(g.TEXTURE0+7);
     g.bindFramebuffer(g.FRAMEBUFFER,ehtFbs[0]);g.viewport(0,0,EHT_COLS,EHT_GRID);g.uniform2f(hu.size,EHT_COLS,EHT_GRID);g.uniform1f(hu.mode,0);
     g.bindTexture(g.TEXTURE_2D,src);g.drawArrays(g.TRIANGLE_STRIP,0,4);
+    return true;
+  }
+  function ehtPass(src){
+    if(!ehtGrid(src))return;
     const next=3-ehtNow;
     g.activeTexture(g.TEXTURE0+ehtUnit);g.bindTexture(g.TEXTURE_2D,ehtTexs[ehtNow]);g.activeTexture(g.TEXTURE0+7);
     g.bindFramebuffer(g.FRAMEBUFFER,ehtFbs[next]);g.viewport(0,0,1,EHT_ROWS);g.uniform2f(hu.size,1,EHT_ROWS);g.uniform1f(hu.mode,2);
@@ -772,6 +782,34 @@ function initGL(){
     g.bindTexture(g.TEXTURE_2D,null);g.bindFramebuffer(g.FRAMEBUFFER,frameFb);
     lagSize=ok?W+'x'+H+rawLinear:'';lagNow=0;lagFresh=true;
     return ok;
+  }
+  // The iris's state for this frame, from the camera's last frame (src). eht: EHT's state is in use this frame (kept
+  // bound); live: the iris ran last frame (if not, it starts where it stands at 0).
+  function irisPass(src,v,eht,live){
+    if(irisUnit===null||!ehtGrid(src))return false;
+    if(eht){g.activeTexture(g.TEXTURE0+ehtUnit);g.bindTexture(g.TEXTURE_2D,ehtTexs[ehtNow])}
+    if(!irisFbs){
+      irisFbs=[g.createFramebuffer(),g.createFramebuffer()];irisTexs=[g.createTexture(),g.createTexture()];
+      for(const i of [0,1]){
+        g.activeTexture(g.TEXTURE0+7);g.bindTexture(g.TEXTURE_2D,irisTexs[i]);
+        g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array([128,0,128,0]));   // as before, still
+        for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.NEAREST);
+        for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
+        g.bindFramebuffer(g.FRAMEBUFFER,irisFbs[i]);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,irisTexs[i],0);
+      }
+    }
+    const since=clock-irisAt,next=1-irisNow;irisAt=clock;
+    g.useProgram(haloProg);
+    g.activeTexture(g.TEXTURE0+irisUnit);g.bindTexture(g.TEXTURE_2D,irisTexs[irisNow]);
+    g.activeTexture(g.TEXTURE0+7);g.bindTexture(g.TEXTURE_2D,ehtTexs[0]);
+    g.bindFramebuffer(g.FRAMEBUFFER,irisFbs[next]);g.viewport(0,0,1,1);g.uniform2f(hu.size,1,1);g.uniform1f(hu.mode,3);
+    // Camera frames since the last (a stall of the page's drawing is stepped frame by frame); half a second or more, it holds.
+    g.uniform1f(hu.irisFrames,Math.min(32,Math.max(1,Math.round(since*v.fps))));
+    g.uniform4f(hu.irisStep,!live?-1:since>0&&since<.5?since:0,...irisShape(v));
+    g.drawArrays(g.TRIANGLE_STRIP,0,4);g.bindTexture(g.TEXTURE_2D,null);
+    g.activeTexture(g.TEXTURE0+irisUnit);g.bindTexture(g.TEXTURE_2D,irisTexs[next]);irisNow=next;
+    g.activeTexture(g.TEXTURE0);g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,W,H);g.useProgram(p);
+    return true;
   }
   function haloPass(src,face){
     const h=90,w=Math.max(1,Math.round(90*W/H));
@@ -1112,11 +1150,15 @@ function initGL(){
     const mg=magnetOf(v,clock);
     if(!clean&&!scanning&&MASK_KEEPS*mg.land>maskKept){maskKept=MASK_KEEPS*mg.land;keptHeight=mg.h}
     const left=degaussLeft(),face=clean?null:faceOf(v,mg,maskKept+degaussFrom*left,left,powerOf());
+    // AUTO IRIS starts again (where it stands at 0) whenever it has not been filming with the camera.
+    if(!filmed||!(v.iris>0))irisLive=false;
     if(final&&due){
       // The halo of the newest picture the camera films (as it is now, where it films only that), and EHT's measure.
       const newest=many&&n!==null&&ring.length?ring[ring.length-1].tex:filmTexture;
       if(filmed&&face&&face.halation[0]>0)haloPass(newest,face);
       if(filmed&&!scanning&&face&&v.eht>0)ehtPass(newest);
+      // AUTO IRIS: driven by the camera's last frame, which frameTex holds until the camera draws this one.
+      const iris=filmed&&v.iris>0&&irisPass(frameTex,v,!scanning&&!!face&&v.eht>0&&ehtUnit!==null,irisLive);irisLive=iris;
       g.bindFramebuffer(g.FRAMEBUFFER,frameFb);
       g.useProgram(cam);
       const m=cameraModel(v,n===null?clock:n/v.fps,W,H),bpm=bpmNow(),now=beatPosition();
@@ -1134,7 +1176,7 @@ function initGL(){
       g.uniform3f(cu.vectorTau,...scanCameraTaus(kind,v.scanPersist));
       g.uniform2f(cu.rot,...m.rot);g.uniform2f(cu.offset,...m.offset);
       g.uniform3f(cu.grilleGain,...m.grilleGain);g.uniform2f(cu.lineGain,...m.lineGain);g.uniform4f(cu.maskA,...m.maskA);g.uniform4f(cu.maskB,...m.maskB);
-      g.uniform1f(cu.filming,filmed?1:0);g.uniform1f(cu.interlace,woven?1:0);g.uniform1f(cu.fieldGap,1/(2*v.fps));
+      g.uniform1f(cu.filming,filmed?1:0);g.uniform1f(cu.irisOn,iris?1:0);g.uniform1f(cu.interlace,woven?1:0);g.uniform1f(cu.fieldGap,1/(2*v.fps));
       // The beat at the start of the camera frame, or now; kept under 64 beats so the shader keeps its precision.
       const at=filmed?now-(clock-m.start)*bpm/60:now;
       g.uniform1f(cu.beat,((at%64)+64)%64);g.uniform1f(cu.beatRate,bpm/60);g.uniform1f(cu.fieldNow,(FIELD_RATE*clock)%1);

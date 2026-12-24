@@ -42,6 +42,10 @@ uniform float span;                 // the frame's length in seconds (the time s
 // RAW is in light where the GPU draws into half float (rawLinear 1), otherwise encoded into 8 bits.
 uniform float stage, rawLinear;
 uniform sampler2D raw;
+// AUTO IRIS (README.md, "Camera"): the iris's opening, in stops from where it stands as before (halo.frag's mode 3).
+uniform float irisOn;
+uniform sampler2D irisState;
+float irisAt(){vec4 p=floor(texture2D(irisState,vec2(.5))*255.+.5);return (p.r*256.+p.g)/65536.*16.-8.;}
 // LAG (README.md, "Camera"): a tube camera. Its photoconductive target holds each site's charge, and the beam that
 // reads it takes only part of the charge a frame; what it leaves is read in the frames after. lag.x is the share it
 // leaves of a small charge (the share falls as the charge grows: lag.y is the charge that halves it), and lag.z the
@@ -315,6 +319,7 @@ float site(vec2 s,vec4 r,vec4 g,vec4 b,vec3 flash){
         float structure=max(0.,maskAt(q,k))*max(0.,scan(qy,level));
         light=(c+fl)*mix(1.,structure,density)+.003;
     }
+    light*=mix(1.,exp2(irisAt()),irisOn);
     // Shot noise grows with the gain a short exposure needs; read noise is the floor.
     float gain=1./min(1.,rate*openTime());
     float sigma=sqrt(1.2e-4*gain*light)+.0015*gain;

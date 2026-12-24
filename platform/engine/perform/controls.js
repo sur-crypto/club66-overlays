@@ -2,7 +2,7 @@
 const knobs = ['drive','chroma','bend','syncAmt','decay','noiseAmt','wet'];
 const macroKeys=['amount','freq','drive','feedback','timebase','speed','wet'];
 // Sliders MIDI can learn as a CC: SIMPLE's, and the set's bending and hold controls (across each one's own range).
-const ccKeys=[...macroKeys,'bend','vbend','vhold','hhold','tapeNoise','tapeSpeed','deviation','halation','converge','purity','magnet','hAudio','vAudio','shuttle','eht','sharpness','mask','bentSignal','rfBeat','lag'];
+const ccKeys=[...macroKeys,'bend','vbend','vhold','hhold','tapeNoise','tapeSpeed','deviation','halation','converge','purity','magnet','hAudio','vAudio','shuttle','eht','sharpness','mask','bentSignal','rfBeat','lag','iris'];
 const dspRanges={amount:[0,100,0],freq:[0,100,42],feedback:[0,100,0],speed:[0,100,50],
   resonance:[0,100,65],clipLevel:[0,100,58],zoom:[-100,100,40],spin:[-100,100,0],
   tint:[-100,100,0],flow:[0,100,0]};
@@ -21,7 +21,7 @@ const signalRanges={snow:[0,100,0],weakSync:[0,100,0],ghost:[0,100,0],hum:[0,100
 // FPS, READOUT (rolling-shutter readout as a share of the frame period; 0 is a global shutter), FRAMING (how much
 // of the frame the screen fills), TILT (tenths of a degree), FOCUS and HANDHELD. Kept across looks.
 const cameraRanges={camera:[0,1,0],shutter:[0,100,20],fps:[24,60,30],readout:[0,100,95],framing:[0,100,20],
-  tilt:[-100,100,12],focus:[0,100,85],handheld:[0,100,35],lag:[0,100,0],interlace:[0,1,0]};
+  tilt:[-100,100,12],focus:[0,100,85],handheld:[0,100,35],lag:[0,100,0],iris:[0,100,0],interlace:[0,1,0]};
 // PAINT (analog.frag): a keyer switches between the picture and a loop of the set filmed by a camera on the monitor.
 // KEY CLIP is the comparator's level on the input's luma, KEY GAIN how hard it switches, KEY INVERT keys the dark
 // parts instead. TRAIL is how long the loop keeps what it holds (100 holds it); the loop's camera zooms, spins and
@@ -75,10 +75,10 @@ function controller(presets,patches={}) {
       if(!Number.isFinite(x)||!Number.isFinite(y)) return release();
       xy=[clamp(x,0,1),clamp(y,0,1)];
     },
-    serialize(){return JSON.stringify({version:21,slots:Object.fromEntries(memory)})},
+    serialize(){return JSON.stringify({version:22,slots:Object.fromEntries(memory)})},
     restore(json){
       const bank=JSON.parse(json);
-      if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
+      if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22].includes(bank?.version)||!bank.slots||typeof bank.slots!=='object'||Array.isArray(bank.slots))throw Error('Invalid bank');
       const valid=new Map();
       for(const [slot,s] of Object.entries(bank.slots)){
         if((!['A','B'].includes(slot)&&!named(slot))||typeof s?.name!=='string'||!Object.hasOwn(presets,s.name))throw Error('Unknown scene');
@@ -106,6 +106,7 @@ function controller(presets,patches={}) {
           if(bank.version<19&&k==='bentSignal'){clean[k]=0;continue}
           if(bank.version<20&&k==='rfBeat'){clean[k]=0;continue}
           if(bank.version<21&&k==='lag'){clean[k]=0;continue}
+          if(bank.version<22&&k==='iris'){clean[k]=0;continue}
           if(bank.version>=7&&bank.version<10&&k==='bands'){clean[k]=tubeRanges.bands[2];continue}
           if(bank.version>=7&&bank.version<10&&k==='colourBands'){clean[k]=Number.isInteger(s.bands)&&s.bands>=2&&s.bands<=8?s.bands:4;continue}
           if(bank.version===1&&Object.hasOwn(dspRanges,k)){clean[k]=dspRanges[k][2];continue}

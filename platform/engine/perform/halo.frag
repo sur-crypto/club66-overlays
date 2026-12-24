@@ -18,6 +18,11 @@ uniform vec3 halation;
 uniform float aspect;      // the picture's width over its height
 uniform sampler2D prior;   // mode 2: its own last output
 uniform vec2 ehtStep;      // mode 2: the supply's recovery this frame, and its recovery from one twentieth to the next
+uniform sampler2D irisPrior;// mode 3: its own last output
+uniform float irisFrames;  // mode 3: camera frames since the last state (at least 1)
+uniform vec4 irisStep;     // mode 3: seconds since the last state (0: hold it; below 0: start where it stands at 0), the servo's
+                           // natural frequency (radians a second), its damping, and the fastest the iris moves (stops a second)
+const float IRIS_REF=.26;  // the light AUTO IRIS brings the camera's frame to (its centre-weighted mean, in light): set so typical looks film at about their level without it
 vec3 light(vec2 uv){vec3 t=texture2D(frame,uv).rgb;return t*t;}
 void main(){
     vec2 uv=v_texcoord;
@@ -28,6 +33,38 @@ void main(){
             c+=pow(texture2D(frame,uv+((vec2(i,j)+.5)/n-.5)*s/source).rgb,vec3(2.2));
         }
         gl_FragColor=vec4(sqrt(c/(n.x*n.y)),1.);
+        return;
+    }
+    if(mode>2.5){
+        // AUTO IRIS's state (1 x 1; README.md, "Camera"). frame is mode 0's grid of the camera's own last frame, 64 x 40:
+        // the video the iris is driven by, so whatever reaches it (the picture, the mask and lines, HALATION, EHT, the
+        // strobe, POWER, the camera's noise) counts. It is metered at 16 x 12 points, weighted to the centre. The error
+        // is the stops that bring that light to IRIS_REF; the iris turns by a servo of natural frequency irisStep.y and
+        // damping irisStep.z, no faster than irisStep.w stops a second, within -6 to +4 stops of where it stands as
+        // before. It meters once a camera frame and holds that error through the frame, so a quick servo with little
+        // damping overshoots and, past that, hunts. Over irisFrames frames with no new video (a stall), the error each
+        // frame is what it would have metered: the light's target stays where the last frame put it.
+        // Stored: the opening (r, g) and its speed (b, a), sixteen bits each; 0 stops and 0 speed are exact.
+        float sum=0.,wsum=0.;
+        for(int j=0;j<12;j++)for(int i=0;i<16;i++){
+            vec2 d=vec2((float(i)+.5)/8.-1.,(float(j)+.5)/6.-1.);
+            float w=exp(-2.*dot(d,d));
+            sum+=w*dot(light(.5+.5*d),vec3(.2126,.7152,.0722));wsum+=w;
+        }
+        vec4 p=floor(texture2D(irisPrior,vec2(.5))*255.+.5);
+        float at=(p.r*256.+p.g)/65536.*16.-8.,v=(p.b*256.+p.a)/65536.*128.-64.;
+        if(irisStep.x<0.){at=0.;v=0.;}
+        else if(irisStep.x>0.){
+            float want=at+log2(IRIS_REF/max(sum/wsum,1e-5)),h=irisStep.x/irisFrames/4.,w=irisStep.y;
+            for(int f=0;f<32;f++){
+                if(float(f)>=irisFrames)break;
+                float e=want-at;
+                for(int k=0;k<4;k++){v=clamp(v+h*(w*w*e-2.*irisStep.z*w*v),-irisStep.w,irisStep.w);at+=h*v;}
+                if(at<-6.||at>4.){at=clamp(at,-6.,4.);v=0.;}
+            }
+        }
+        float a=min(floor((at+8.)/16.*65536.+.5),65535.),b=min(floor(clamp((v+64.)/128.,0.,1.)*65536.+.5),65535.);
+        gl_FragColor=vec4(floor(a/256.),mod(a,256.),floor(b/256.),mod(b,256.))/255.;
         return;
     }
     if(mode>1.5){

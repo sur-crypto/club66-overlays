@@ -114,8 +114,8 @@ With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to p
 8. Circuit bend inside the composite signal, so BENT TV can break sync and burst. (Closed in pass 20.)
 9. An interfering carrier. (Closed in pass 21.)
 10. A tube camera with lag. (Closed in pass 22.)
-11. A camera auto-iris.
-12. A 480i set.
+11. A camera auto-iris. (Closed in pass 23.)
+12. A 480i set. (Left: see pass 23.)
 
 STROBFY's pixelation bursts and whole-bar takes are also absent. So are LZX's feedback gain above unity and EYESY's audio scopes. The SIGNAL, ACID and GREEN CRT inks and BENT TV's colour map are still drawn palettes, not modelled faults. On-screen text such as a PLAY or date label is the Director's call.
 
@@ -439,3 +439,33 @@ This closes gap 10.
 - Lag is per camera frame, not per field: with interlace on, both fields share the frame's step.
 - The read noise goes into the charge with the shot noise, so LAG smooths it as it smooths the light (roughly halving the shadows' noise); a vidicon's preamp noise comes after the read.
 - On the 8-bit RAW path a stored charge is quantized each frame (about 3% of a mid-grey charge a step), which may band a slow trail. Whether the iPad draws into half float decides which path it takes; that needs the iPad.
+
+## Pass 23: the camera's auto-iris (AUTO IRIS), and why there is no 480i set
+
+This closes gap 11.
+- **AUTO IRIS** (CAMERA, off by default, kept across looks with the camera's settings) lets the camera set its own exposure. It is learnable as a MIDI CC and kept in banks (version 22; older banks load it at 0).
+- **The meter is the camera's own video**, as with a video-drive auto-iris lens. Before the camera draws a frame, the halo program averages its last frame to a 64 x 40 grid (mode 0, EHT's grid pass) and a 1 x 1 pass (mode 3) meters that at 16 x 12 points weighted to the centre. So everything the camera sees counts: the room beside the screen, the mask and lines, HALATION, EHT, the strobe, POWER, its own noise and clipping. The reference (0.26 in light) was set so typical looks film near their level without it: settled at 50, the looks sit between 0.85 stop closed (TUNNEL) and 0.1 open (ACID).
+- **The servo.** Second order: the error is the stops that bring the metered light to the reference, metered once a camera frame and held through it, four steps a frame, its speed slew-limited. The opening and its speed are kept in 16 bits each (0 exact), in two 1 x 1 textures in turn on texture unit 15. The camera multiplies each photosite's light by the opening before its noise, so the noise follows the light, as at a lens.
+- **Curve.** Up to 70 it is quicker as it rises and as damped (0.7). Past 70 it is up to twice as quick and its damping falls to a tenth by 100, where, metering once a frame, it is unstable.
+- **Starts, stalls and holds.** Turned on, or after the camera was off or in BYPASS, it starts where the iris stands at 0 and eases to its level, so the picture does not jump. After a stall in the page's drawing it steps through each camera frame missed (up to 32), each with the error it would have metered; after half a second or more it holds.
+
+**Measured** (WebKit, the iris's 1 x 1 state read after every pass; a grey test still on MONITOR, SHUTTER fully open so the roll bar does not move the meter):
+- A step of 1.45 stops (the set's BRIGHTNESS and CONTRAST): overshoot 3.1% at 10, 3.5% at 30, 4.3% at 70, 13% at 85; to 5% of the step in 1.07 s at 10, 0.60 s at 30 and 0.29 s at 70. At 100 it never settles: it swings between 0.76 closed and 0.59 open at 3.8 cycles a second.
+- The servo's model in JS (the shader's steps, 16-bit state): a two-stop change, slew-limited, overshoots 5% at 70 and 10% at 85; at 100 a limit cycle of ±0.71 stop at 3.9 Hz. The reviewer found steps of a stop or less overshoot more (7% at 70, 19% at 85 in the model).
+- Stalls: with the page stalled 300 ms just after the change, at 70 the pass after the stall went from 1.11 to 0.13 and the iris settled at 0.12 closed, never past 0.13. Pass 23's first draft, integrating the stall against one held error, went to 1.39 closed.
+- What the meter sees (at 70): settled at 0.11 closed; POWER off for 4 s, fully open (+4); EHT 100, 0.05 open (the raster dims); HALATION 100, 1.0 closed; FRAMING 0, 0.16 open; FRAMING 100, 0.59 closed.
+- With the usual SHUTTER on a still, the roll bar's drift moves the meter, so at 70 the opening wanders by about a quarter of a stop at a third of a cycle a second.
+- Resets: CAMERA off and on, and BYPASS on and off, start again from 0 (they had carried on from the old opening).
+- At IRIS 0, paused frames pixel-identical to pass 22 in WebKit and Chrome over 8 cases (the camera on BENT TV, GREEN CRT, MONITOR with HALATION, ACID with EHT, VHS at SHUTTER 60, interlaced with LAG; TUNNEL with EHT and HALATION and GREEN CRT unfilmed) and the 18-case set, screen and take (36 of 36).
+- Node: the pass-23 test (the shapes; the shader's error recomputed each frame over a stall; the same 16-bit decoding in both shaders; the app: on, the start from where it stands, a frame at a time, a stall of nine frames, CAMERA off and on; off; on again; MIDI; banks; no iris without a sixteenth unit). The suite: 99 of 99.
+- Cost: the grid pass is EHT's (0.07 to 0.21 ms on this Mac); the 1 x 1 pass reads 192 texels.
+
+**Review:** a peer review found that a stall in the page's drawing was integrated against one held error, so the iris flew past its level (fixed: stepped frame by frame); that the meter read the set's picture, not what the camera saw, so POWER off, EHT and HALATION did not move it (now driven by the camera's own video); and that the resets depended on the camera's frame being drawn (CAMERA off and on carried on from the old opening; now it starts again whenever it has not been filming). Its notes on the overshoot of small steps and the range are in the README.
+
+**Judged by eye:** the pumping at 100 in the time trace, and the breathing with the roll bar.
+
+**Still short:**
+- No iris diffraction (sharpness falling as it closes) and no depth of field change: the opening changes only the light.
+- The camera's noise is metered with the picture, so in the dark it holds the iris a little short of where a black-clamped meter would.
+
+**Gap 12, a 480i set, is left, for PERFORM's own reason.** Each field would still be 262.5 lines, so the signal worker's cost a field would hardly change (it would need the half-line field timing and the equalising pulses). But at the 432p PERFORM plays at on the iPad, the output has 432 rows for the 480 lines a 480i raster draws, so the line structure, the twitter and the combing that make interlace what it is fall below the output's resolution and alias away. It would show only at 1080p, with the glass and the take drawing twice the lines. The camera's own INTERLACED mode already gives the combing of interlaced capture.
