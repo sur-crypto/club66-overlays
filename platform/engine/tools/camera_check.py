@@ -73,6 +73,8 @@ ff("-f", "lavfi", "-i", "testsrc=s=352x288:r=25:d=10", "-c:v", "libx264", "-pres
    str(FX / "jamcam.mp4"))                                                                       # TfL-like 352x288
 ff("-f", "lavfi", "-i", day.replace(":d=1", ":d=12") + ",drawbox=x='t*80':y=500:w=60:h=30:color=white:t=fill", "-t", "12",
    "-r", "4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(FX / "timelapse.mp4"))   # HPWREN-like
+ff("-f", "lavfi", "-i", day.replace(":d=1", ":d=12") + ",drawbox=x='900-t*60':y=470:w=90:h=40:color=0xffeeaa:t=fill", "-t", "12",
+   "-r", "4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(FX / "timelapse2.mp4"))  # another window
 # Emergency lights washing the scene: red and blue alternating at 5 Hz over most of the picture (a flashing picture a
 # camera can show). Over half the screen: well above the WCAG flash-area threshold (about 11%); a small light is not.
 ff("-f", "lavfi", "-i", "color=c=0x0a0c12:s=1280x720:r=30:d=20", "-vf",
@@ -90,13 +92,14 @@ seq_n = [0]
 SHIFT = [0.0]           # the near-live part advances the fixture's clock with the worker's own
 
 
-def live_playlist(segs, pdt=True, window=5, target=2):
+def live_playlist(segs, pdt=True, window=5, target=2, relative=False, ahead_s=0):
     k = int((time.time() + SHIFT[0] - T0) / 2) + window
     lines = ["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{target}", f"#EXT-X-MEDIA-SEQUENCE:{k - window}"]
     for n in range(k - window, k):
         if pdt:
-            lines.append("#EXT-X-PROGRAM-DATE-TIME:" + datetime.fromtimestamp(T0 + n * 2, timezone.utc).isoformat().replace("+00:00", "Z"))
-        lines += ["#EXTINF:2.0,", f"/seg/{segs[n % len(segs)].name}"]
+            lines.append("#EXT-X-PROGRAM-DATE-TIME:" + datetime.fromtimestamp(T0 + n * 2 + ahead_s, timezone.utc).isoformat().replace("+00:00", "Z"))
+        # relative: names beside the playlist, as Wowza-style servers (Caltrans) publish them
+        lines += ["#EXTINF:2.0,", segs[n % len(segs)].name if relative else f"/seg/{segs[n % len(segs)].name}"]
     return "\n".join(lines) + "\n"
 
 
@@ -137,6 +140,10 @@ class H(http.server.BaseHTTPRequestHandler):
         routes = {
             "/cal/live.m3u8": lambda: self.send(live_playlist(SEGS).encode(), m3u),
             "/cal/nopdt.m3u8": lambda: self.send(live_playlist(SEGS, pdt=False).encode(), m3u),
+            "/cal/D7/CCTV-1.stream/playlist.m3u8": lambda: self.send(
+                b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720\nchunklist_w1.m3u8\n", m3u),
+            "/cal/D7/CCTV-1.stream/chunklist_w1.m3u8": lambda: self.send(live_playlist(SEGS, relative=True).encode(), m3u),
+            "/cal/ahead.m3u8": lambda: self.send(live_playlist(SEGS, ahead_s=3600).encode(), m3u),
             "/cal/master.m3u8": lambda: self.send(("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\n/cal/nopdt.m3u8\n"
                                                    "#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720\n/cal/live.m3u8\n"
                                                    "#EXT-X-STREAM-INF:BANDWIDTH=20000000,RESOLUTION=3840x2160\n/cal/uhd.m3u8\n").encode(), m3u),
@@ -159,6 +166,7 @@ class H(http.server.BaseHTTPRequestHandler):
             "/jamcams.tfl/old.mp4": lambda: self.send((FX / "jamcam.mp4").read_bytes(), "video/mp4", time.time() - 7200),
             "/elsewhere/00001.mp4": lambda: self.send((FX / "jamcam.mp4").read_bytes(), "video/mp4", time.time()),
             "/hpwren/timelapse.mp4": lambda: self.send((FX / "timelapse.mp4").read_bytes(), "video/mp4", time.time() - 600),
+            "/hpwren/timelapse2.mp4": lambda: self.send((FX / "timelapse2.mp4").read_bytes(), "video/mp4", time.time() - 600),
         }
         if p in routes:
             return routes[p]()
@@ -170,6 +178,8 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(b"", "text/plain", code=302, headers=[("Location", "https://evil.example/seg.ts")])
         if p.startswith("/seg/") and (FX / p[5:]).exists():
             return self.send((FX / p[5:]).read_bytes(), "video/mp2t")
+        if p.startswith("/cal/D7/CCTV-1.stream/seg") and (FX / p.rsplit("/", 1)[1]).exists():
+            return self.send((FX / p.rsplit("/", 1)[1]).read_bytes(), "video/mp2t")
         if p.startswith("/fl/") and (FX / p[4:]).exists():
             return self.send((FX / p[4:]).read_bytes(), "video/mp2t")
         self.send(b"not found", "text/plain", code=404)
@@ -194,6 +204,7 @@ reg = {"sources": [
     {"id": "fx-cal", "creator": "Fixture Caltrans", "status": "approved_source", "adapter": "hls_clip", "delivery_hosts": H_,
      "camera": {"territory": "CA"}, "grant": G(["record"], "Fixture Caltrans"),
      "items": [it("live", "/cal/live.m3u8", title="I-10 at I-110 (fixture)", seconds=10),
+               it("wowza", "/cal/D7/CCTV-1.stream/playlist.m3u8", seconds=6),
                it("nopdt", "/cal/nopdt.m3u8", seconds=6), it("master", "/cal/master.m3u8", seconds=6),
                it("disc", "/cal/disc.m3u8", seconds=20), it("enc", "/cal/enc.m3u8"), it("offhost", "/cal/offhost.m3u8"),
                it("redirect", "/cal/redirect.m3u8"), it("long", "/cal/long.m3u8"), it("notm3u", "/cal/notm3u.m3u8"),
@@ -228,8 +239,11 @@ rep = w.run()
 man = acquire.Manifest(V / "library.json")
 caps = {a["camera"]["item"]: (aid, a) for aid, a in man.doc["assets"].items() if a.get("camera")}
 refused = {r.split(":")[1]: r.split(":", 2)[2].strip() for r in rep["refused"]}
-check("Phase 1 batch: the expected clips, at most 12, from a fresh library", set(caps) == {"live", "nopdt", "master", "disc", "flash",
-      "day", "night", "jam", "tl"} and len(caps) <= 12, sorted(caps))
+check("Phase 1 batch: the expected clips, at most 12, from a fresh library", set(caps) == {"live", "wowza", "nopdt", "master", "disc",
+      "flash", "day", "night", "jam", "tl"} and len(caps) <= 12, sorted(caps))
+check("relative addresses resolve beside their playlist (a Wowza-style .../CCTV-1.stream/ variant and chunklist)",
+      caps["wowza"][1]["provenance"]["capture"]["playlist"].endswith("/cal/D7/CCTV-1.stream/chunklist_w1.m3u8"),
+      caps["wowza"][1]["provenance"]["capture"].get("playlist"))
 check("nothing from a camera is approved (no standing approval for unseen pictures)",
       not any(a.get("approved") for _, a in caps.values()) and all(a["provenance"]["approval"] == "awaiting review" for _, a in caps.values()))
 live = caps["live"][1]["camera"]
@@ -279,7 +293,12 @@ reg2["sources"] += [
      "camera": {"territory": "CA"}, "grant": G(["record"], "Fixture Caltrans", max_age_s=600),
      "items": [{"id": "edge", "url": B + "/cal/live.m3u8", "camera_id": "NL-1", "title": "PCH at Topanga (fixture)", "near_live": True,
                 "refresh_s": 60, "seconds": 6},
-               {"id": "down", "url": f"http://127.0.0.1:{DEAD}/x.m3u8", "camera_id": "NL-DOWN", "near_live": True, "refresh_s": 60}]},
+               {"id": "down", "url": f"http://127.0.0.1:{DEAD}/x.m3u8", "camera_id": "NL-DOWN", "near_live": True, "refresh_s": 60},
+               {"id": "ahead", "url": B + "/cal/ahead.m3u8", "camera_id": "NL-AHEAD", "near_live": True, "refresh_s": 60, "seconds": 6}]},
+    {"id": "nl-hpwren", "creator": "Fixture HPWREN", "status": "approved_source", "adapter": "camera_file", "delivery_hosts": H_,
+     "camera": {"territory": "CA"}, "grant": G(["record"], "Fixture HPWREN"),
+     "items": [{"id": "tl", "url": B + "/hpwren/timelapse2.mp4", "camera_id": "NL-TL", "media": "timelapse", "near_live": True,
+                "refresh_s": 60}]},
     {"id": "nl-still", "creator": "Fixture stills", "status": "approved_source", "adapter": "camera_still", "delivery_hosts": H_,
      "camera": {"territory": "CA"}, "grant": G(["still_hold"], "Fixture stills"),
      "items": [{"id": "frozen", "url": B + "/still/day.jpg", "camera_id": "NL-2", "near_live": True, "refresh_s": 60, "seconds": 5}]},
@@ -319,22 +338,68 @@ tls = [a for a in nl.values() if a["camera"]["camera_id"] == "NL-3"]
 check("CLUB66's own time-lapse from one camera's stills (grant allows it): recorded, never near-live",
       len(tls) == 1 and tls[0]["camera"]["media"] == "timelapse" and tls[0]["camera"]["freshness"] == "recorded"
       and tls[0]["provenance"]["capture"]["stills"] >= 6, [t["provenance"].get("capture") for t in tls])
+ah = [a for a in nl.values() if a["camera"]["camera_id"] == "NL-AHEAD"]
+check("a stream clock an hour ahead is not trusted: our fetch time, approximate, and the ceiling from when we fetched it",
+      ah and all(a["camera"]["approximate"] and "ahead" in a["camera"]["time_source"]
+                 and (cameras.parse_time(a["camera"]["fresh_until"]) - datetime.now(timezone.utc)).total_seconds() < 601 for a in ah),
+      [a["camera"].get("time_source") for a in ah])
+tln = [a for a in nl.values() if a["camera"]["camera_id"] == "NL-TL"]
+check("an operator time-lapse refreshed by the worker is never labelled near-live", tln and all(
+      a["camera"]["freshness"] == "recorded" and a["camera"]["fresh_until"] is None for a in tln), [a["camera"]["freshness"] for a in tln])
+sha_of = lambda aid: acquire.Manifest(V / "library.json").doc["assets"][aid]["sha256"]
+appr = lambda aid: acquire.review(V / "library.json", aid, "approve", "check", seen_sha256=sha_of(aid))
 newest, older = edge[-1][1], edge[0][1]
-acquire.review(V / "library.json", older, "approve", "check")
-acquire.review(V / "library.json", newest, "approve", "check")
+check("a camera capture cannot be approved without playing it whole (no checksum), nor from the portal",
+      not acquire.review(V / "library.json", newest, "approve", "check")
+      and not acquire.review(V / "library.json", newest, "approve", "staff", seen_sha256=sha_of(newest), via="portal"))
+appr(older)
+appr(newest)
 d = acquire.Manifest(V / "library.json").doc["assets"]
 check("approving the newer capture retires the older one in the same write", d[older].get("superseded") and not d[newest].get("superseded"))
 lw.tick()
 check("retention removes the replaced capture (file and entry)", older not in acquire.Manifest(V / "library.json").doc["assets"]
       and not (V / "clips" / f"{older}.mp4").exists())
+# The camera switch stops a capture in the middle (a 20 s capture that has to wait for the live edge), and a one-off
+# run fetches no camera at all while it is off.
+reg3 = json.loads((V / "sources.json").read_text())
+reg3["sources"].append({"id": "nl-abort", "creator": "Fixture Caltrans", "status": "approved_source", "adapter": "hls_clip",
+                        "delivery_hosts": H_, "camera": {"territory": "CA"}, "grant": G(["record"], "Fixture Caltrans"),
+                        "items": [{"id": "long", "url": B + "/cal/nopdt.m3u8", "camera_id": "NL-ABORT", "near_live": True,
+                                   "refresh_s": 60, "seconds": 30}]})
+(V / "sources.json").write_text(json.dumps(reg3, indent=2))
+rot = V / "rotation.json"
+def switch(v):
+    d_ = json.loads(rot.read_text()) if rot.exists() else {}
+    d_["cameras"] = v
+    rot.write_text(json.dumps(d_))
+lw_a = cameras.LiveWorker(V / "library.json", engine_state_url=None, keep=2, test_loopback=True, log=lambda *a: None)
+lw_a.state["items"] = {k: {**v, "next_due": 1e12} for k, v in lw.state["items"].items()}     # only the long capture is due
+threading.Timer(3.0, lambda: switch("off")).start()
+t_a = time.time()
+rep_a = lw_a.tick()
+check("the camera switch stops a capture already under way (within a second or two)",
+      any("switched off" in f for f in rep_a["failed"]) and time.time() - t_a < 10
+      and not any((a.get("camera") or {}).get("camera_id") == "NL-ABORT" for a in acquire.Manifest(V / "library.json").doc["assets"].values()),
+      (rep_a["failed"], round(time.time() - t_a, 1)))
+lw_a.state = {"items": {}}
+lw_a.save()
+before = dict(hits)
+for s_ in reg3["sources"]:
+    for i_ in s_.get("items", []):
+        i_.pop("state", None)
+(V / "sources.json").write_text(json.dumps(reg3, indent=2))
+rep_p1 = acquire.Worker(V / "library.json", test_loopback=True, budget_bytes=10 ** 12, log=lambda *a: None).run(only="fx-cal")
+check("a one-off run fetches no camera while the switch is off", hits == before and any("switched off" in r for r in rep_p1["refused"]),
+      rep_p1["refused"][:2])
+switch("on")
 
 # ---------------------------------------------------------------- engine: on air, with its credit, and the switches
 music = WORK / "music.mp4"
 ff("-f", "lavfi", "-i", "color=c=0x202020:s=640x360:r=30:d=300", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=300",
    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(music))
 rec_id = caps["live"][0]
-acquire.review(V / "library.json", rec_id, "approve", "check")
-acquire.review(V / "library.json", caps["flash"][0], "approve", "check")
+appr(rec_id)
+appr(caps["flash"][0])
 m = acquire.Manifest(V / "library.json")
 m.doc["collections"]["cams"] = {"label": "Cameras", "items": [rec_id, newest, caps["flash"][0]], "shuffle": False}
 m.save()
@@ -386,11 +451,15 @@ try:
     check("a camera picture plays with its credit on air (the place, the operator and when it was filmed)",
           (s["visuals"]["current"] or {}).get("id") in cam_ids and cc.get("asset") == (s["visuals"]["current"] or {}).get("id")
           and cc.get("lines") and "Fixture Caltrans" in cc["lines"][1] and ("Recorded" in cc["lines"][1] or "Near-live" in cc["lines"][1]), cc)
+    on_air_at = []            # (programme uptime, the asset feeding the picture, credit shown)
     seen, t_end = set(), time.time() + 30
     while time.time() < t_end:
-        v = get("/state"); seen.add((v["visuals"]["current"] or {}).get("id")); time.sleep(0.5)
-    check("a flashing camera clip never airs under the block policy; the replaced capture never airs",
-          caps["flash"][0] not in seen and older not in seen and cam_ids <= seen, sorted(x_ for x_ in seen if x_))
+        v = get("/state"); cur = (v["visuals"]["current"] or {}).get("id"); seen.add(cur)
+        on_air_at.append((v["programme"]["uptime_s"], cur, (v["visuals"].get("camera_credit") or {}).get("asset"),
+                          (v["visuals"].get("camera_credit") or {}).get("lines")))
+        time.sleep(0.5)
+    check("a flashing camera clip never airs under the block policy", caps["flash"][0] not in seen and cam_ids <= seen,
+          sorted(x_ for x_ in seen if x_))
     # Clean picture hides every overlay, so a camera picture whose grant needs the credit comes off at once.
     t = time.time(); post("/graphics/clean", {"on": True})
     s = wait(lambda v: (v["visuals"]["current"] or {}).get("id") not in cam_ids, 5)
@@ -398,6 +467,37 @@ try:
           (s["visuals"]["current"] or {}).get("id") not in cam_ids, f"{time.time() - t:.1f} s, now {(s['visuals']['current'] or {}).get('id')}")
     post("/graphics/clean", {"on": False})
     s = wait(lambda v: (v["visuals"]["current"] or {}).get("id") in cam_ids, 30)
+    # Replacing the near-live picture on air does not blank it: it finishes its turn, and never airs again.
+    cmd("visual_cue", value=newest)
+    s = wait(lambda v: (v["visuals"]["current"] or {}).get("id") == newest, 8)
+    m_ = acquire.Manifest(V / "library.json").doc["assets"]
+    successor = sorted((a["camera"]["captured_to"], aid) for aid, a in m_.items() if (a.get("camera") or {}).get("camera_id") == "NL-1"
+                       and aid != newest and a["camera"]["captured_to"] > m_[newest]["camera"]["captured_to"])
+    if not successor:          # make a newer capture of that camera to approve
+        SHIFT[0] += 67
+        cameras.capture(acquire.Worker(V / "library.json", test_loopback=True, log=lambda *a: None),
+                        next(s_ for s_ in json.loads((V / "sources.json").read_text())["sources"] if s_["id"] == "nl-cal"),
+                        {"id": "edge", "url": B + "/cal/live.m3u8", "camera_id": "NL-1", "title": "PCH at Topanga (fixture)", "seconds": 6},
+                        near_live=True)
+        m_ = acquire.Manifest(V / "library.json").doc["assets"]
+        successor = sorted((a["camera"]["captured_to"], aid) for aid, a in m_.items() if (a.get("camera") or {}).get("camera_id") == "NL-1"
+                           and aid != newest and a["camera"]["captured_to"] > m_[newest]["camera"]["captured_to"])
+    succ = successor[-1][1]
+    appr(succ)
+    time.sleep(4)
+    still = get("/state")
+    check("approving a newer capture does not blank the one on air (it finishes its turn)",
+          (still["visuals"]["current"] or {}).get("id") == newest, (still["visuals"]["current"] or {}).get("id"))
+    cmd("visual_cue", value=succ)
+    seen2, t_end = set(), time.time() + 6
+    while time.time() < t_end:
+        seen2.add((get("/state")["visuals"]["current"] or {}).get("id")); time.sleep(0.5)
+    r_ = cmd("visual_cue", value=newest)
+    time.sleep(2)
+    check("...and the replaced capture never airs again (a cue of it is refused)",
+          newest not in seen2 and (get("/state")["visuals"]["current"] or {}).get("id") != newest, r_)
+    cmd("visual_mode", value="curated")
+    newest = succ
     t = time.time()
     r = post("/visuals/library", {"op": "cameras", "value": "off", "actor": "check"})
     s = wait(lambda v: (v["visuals"]["current"] or {}).get("id") not in cam_ids and v["visuals"].get("cameras") == "off", 5)
@@ -406,6 +506,11 @@ try:
     before = dict(hits)
     rep_off = lw.tick()
     check("...and the refresh worker stops fetching while it is off", rep_off["switch"] == "off" and hits == before)
+    for _ in range(12):        # a CLUB66 loop on air meanwhile: no camera credit over it
+        v = get("/state"); cur = (v["visuals"]["current"] or {}).get("id")
+        on_air_at.append((v["programme"]["uptime_s"], cur, (v["visuals"].get("camera_credit") or {}).get("asset"),
+                          (v["visuals"].get("camera_credit") or {}).get("lines")))
+        time.sleep(0.5)
     post("/visuals/library", {"op": "cameras", "value": "on", "actor": "check"})
     # The freshness ceiling: the near-live capture's time runs out while it may be on air.
     def expire(d_):
@@ -454,6 +559,42 @@ finally:
     if eng.poll() is None:
         eng.terminate(); eng.wait(15)
     srv.shutdown()
+
+# ---------------------------------------------------------------- the composited picture: the credit is on the camera picture
+# The caption's own letter shapes (as drawn for those lines) looked for in the programme's top left: on the camera
+# picture nearly all of them are bright; over a CLUB66 loop only as many as the loop's own picture happens to light.
+from club66_engine.cards import render_camera_caption  # noqa: E402
+import numpy as np  # noqa: E402
+
+
+def glyph_share(t, lines):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", str(WORK / "out.flv"), "-frames:v", "1", "-vf",
+                          "scale=1920:1080,crop=1400:420:0:0,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
+    if len(raw) != 1400 * 420:
+        return -1.0
+    frame = np.frombuffer(raw, np.uint8).reshape(420, 1400)
+    cap = np.asarray(render_camera_caption(lines[0], lines[1], "dark"))
+    glyph = (cap[..., 3] > 240) & (cap[..., :3].min(axis=2) > 230)
+    return round(float((frame[glyph] > 160).mean()), 2)
+
+
+def steady(pred):
+    """Middles of stretches of 5 samples (2.5 s) with the same picture and the same credit text: away from cuts and
+    from a minutes-ago line changing, whatever small offset there is between the engine's uptime and the file."""
+    out = []
+    for i in range(2, len(on_air_at) - 2):
+        win = on_air_at[i - 2:i + 3]
+        if all(pred(w) and (w[1], w[3]) == (win[0][1], win[0][3]) for w in win):
+            out.append(on_air_at[i])
+    return out[::4][:3]
+
+
+cam_s = steady(lambda w: w[1] in cam_ids and w[2] == w[1] and w[3])
+loop_s = steady(lambda w: bool(w[1]) and w[1].startswith("c66-") and w[2] is None)
+lit = max((glyph_share(t, ln) for t, _, _, ln in cam_s), default=None)
+dark = max((glyph_share(t, cam_s[0][3]) for t, _, _, _ in loop_s), default=None) if cam_s else None
+check("in the programme itself: the credit's letters are on the camera picture, and not over a CLUB66 loop",
+      lit is not None and dark is not None and lit > 0.8 and dark < 0.4, {"camera picture": lit, "CLUB66 loop": dark})
 
 # ---------------------------------------------------------------- caption contrast over the captures and white
 import numpy as np  # noqa: E402

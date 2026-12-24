@@ -501,11 +501,16 @@ class VisualPlayer(Source):
         self._relay = None          # appsrc ! intervideosink: the only writer of the shared picture
         self._relay_src = None
         self._feeder = None         # the clip pipeline whose frames the relay passes on
+        self._pipe_asset: dict = {}  # clip pipeline -> its asset (make before break: two can run for a moment)
+        self.feeding_asset: str | None = None   # the clip actually on the picture now (not the one just asked for)
+        self.on_feeding = lambda asset: None    # called on the main loop when that changes
         self.clip_last = 0.0        # last frame from the clip on the picture (before the relay)
         self._relay_since = 0.0     # when the current relay was started
         self._relay_restarts: list[float] = []
         self.relay_failed = False   # recovery given up: the supervisor keeps the picture on its fallback
 
+    feeding_asset = None                # class defaults, for players built without __init__ (tests)
+    on_feeding = staticmethod(lambda asset: None)
     RETIRE_AFTER_FIRST_FRAME_MS = 120   # the new clip has written a few frames before the old one lets go
     RETIRE_FALLBACK_MS = 3000           # a new clip that never starts: the old one still stops
     RELAY_STALE_S = 2.0                 # clip frames arriving but none leaving the relay for this long: relay broken
@@ -533,6 +538,8 @@ class VisualPlayer(Source):
                 f"d. ! queue ! identity name=ctap ! {v}")
             self.started_at = time.monotonic()
             self.start()
+            if self.pipeline is not None:
+                self._pipe_asset[self.pipeline] = asset
             # A clip change is not a lost signal: the new clip gets the usual grace period to
             # deliver its first frame before the watchdog may treat the player as stale.
             self.last_video = time.monotonic()
@@ -548,11 +555,11 @@ class VisualPlayer(Source):
             self.last_video = self.last_audio = 0.0
             self.thumb = self.pv = None
 
-    @staticmethod
-    def _retire(pipe) -> bool:
+    def _retire(self, pipe) -> bool:
         if pipe is not None:
             pipe.get_bus().remove_signal_watch()
             pipe.set_state(Gst.State.NULL)
+            getattr(self, "_pipe_asset", {}).pop(pipe, None)
         return False
 
     def _retire_when_new_plays(self, old) -> None:
@@ -606,10 +613,17 @@ class VisualPlayer(Source):
         self._relay_since = time.monotonic()
         self._relay.set_state(Gst.State.PLAYING)
 
+    def _set_feeding(self, asset) -> None:
+        """From the streaming thread: the clip now on the picture; the worker hears it on the main loop."""
+        if asset != self.feeding_asset:
+            self.feeding_asset = asset
+            GLib.idle_add(lambda: (self.on_feeding(asset), False)[1])
+
     def _relay_stop(self, keep_feeder: bool = False) -> None:
         relay, self._relay, self._relay_src = self._relay, None, None
         if not keep_feeder:
             self._feeder = None
+            self._set_feeding(None)
         if relay is not None:
             relay.set_state(Gst.State.NULL)
 
@@ -644,6 +658,7 @@ class VisualPlayer(Source):
             if pipe is not self.pipeline:
                 return Gst.FlowReturn.OK        # the old clip, after the new one has taken over
             self._feeder = pipe
+            self._set_feeding(getattr(self, "_pipe_asset", {}).get(pipe))
         src = self._relay_src
         if src is not None:
             buf = sample.get_buffer().copy()    # shares the picture memory; the relay restamps it
@@ -1089,9 +1104,9 @@ class Programme:
                 # soon: the Director keeps that screen clean (CLUB66, the show title and its date), 11 Dec.
                 show = (state.output is Output.ON and not state.emergency and self.next_ready
                         and state.video_bus == "station:loop")
-            if g.gid == "camcap":        # only over the camera picture it was drawn for
+            if g.gid == "camcap":        # only over the camera picture it was drawn for, while that picture is on
                 show = (over_programme and not state.emergency and state.video_bus == VISUAL_PLAYER
-                        and bool(state.visual_current) and self.camcap_for == state.visual_current)
+                        and self.camcap_for is not None)
             if self.clean:
                 show = False             # natural picture: nothing overlaid (a partner credit stays off too: fail closed)
             self._show_layer(g, show, instant=(state.output is not Output.ON or getattr(state, "emergency", False)
@@ -1500,6 +1515,8 @@ class Worker:
         self._camcap_cache: dict = {}                         # camera credit images, by (clip, lines, look)
         self._camcap_key = None
         self._camcap_busy = False
+        # The credit follows the picture really on air: the player tells us when its clip takes over the picture.
+        self.player.on_feeding = lambda asset: self._camcap_guarded()
         self._credit_key: tuple | None = None
         self.vchannels = {s.video_channel for s in sources if s.has_video}
         self.achannels = {s.audio_channel for s in sources if s.has_audio}
@@ -1751,7 +1768,7 @@ class Worker:
                 log.warning("visual review from portal refused: %s is a camera capture (approve it in Master Control)", aid)
                 continue
             ok = review(self.library.path, aid, str(d.get("decision", "")),
-                        f"{str(d.get('actor', 'staff'))[:60]} (portal)")
+                        f"{str(d.get('actor', 'staff'))[:60]} (portal)", via="portal")
             self._review_acks[did] = ok
             log.info("visual review from portal: %s %s by %s -> %s", d.get("decision"), d.get("asset"), d.get("actor"),
                      "OK" if ok else "refused")
@@ -2480,7 +2497,7 @@ class Worker:
     def _sync(self):
         s = self.engine.state
         self._restart_stations_coming_on(s)
-        self._camcap_sync(apply=False)          # a camera picture's credit is in the layer before the picture shows
+        self._camcap_guarded(apply=False)       # a camera picture's credit is ready before its picture shows
         self.programme.apply(s)
         if VISUAL_PLAYER not in s.killed_sources and s.visual_current != self.player.asset:
             a = self.library.assets.get(s.visual_current or "")
@@ -2579,13 +2596,28 @@ class Worker:
             GLib.idle_add(done)
         threading.Thread(target=work, daemon=True, name="camera-credit").start()
 
+    def _camcap_guarded(self, apply: bool = True):
+        """Camera credit work never stops the main loop (Stop, the watchdog): any fault hides the credit, and the
+        picture comes off at the next check because its caption cannot be shown."""
+        try:
+            self._camcap_sync(apply)
+        except Exception as e:      # noqa: BLE001
+            log.warning("camera credit hidden: %s", e)
+            self.programme.camcap_for = None
+            self.library.captions_ok = False
+            if apply:
+                self.programme.apply(self.engine.state)
+        return False
+
     def _camcap_sync(self, apply: bool = True):
-        """The credit layer follows the picture on air: the camera clip's own credit (from the cache, else drawn at
-        once, before the picture shows), or nothing."""
+        """The credit layer follows the picture really on air (the player's feeding clip, which takes over only at
+        its first frame): that camera clip's own credit, from the cache (drawn ahead, off the main loop), else drawn
+        at once (a camera picture with no credit is never shown), or nothing."""
         if "camcap" not in self.graphics:
             return
         s = self.engine.state
-        aid = s.visual_current
+        self._camcap_prepare(s.visual_current)          # the incoming clip's credit, ready when its picture takes over
+        aid = self.player.feeding_asset
         t = self._camcap_text(aid)
         if t is None:
             if self.programme.camcap_for is not None:
@@ -2614,6 +2646,11 @@ class Worker:
         s = self.engine.state
         for asset in (s.visual_current, s.visual_next):
             why = asset and self._ineligible(asset)
+            # A near-live picture replaced by a newer capture of its camera finishes its turn (it is still within its
+            # ceiling and was approved): taking it off now would blank the picture in Manual or on hold. It is never
+            # chosen again; queued next, it comes off the queue.
+            if why and asset == s.visual_current and why == "a newer capture of this camera replaced it":
+                continue
             if why:
                 self.submit(self._sup(Op.VISUAL_BLOCK, None, f"{asset}: {why}", value=asset))
 
@@ -2636,9 +2673,12 @@ class Worker:
         # Revalidate on air: a clip whose rights or readiness lapsed comes off at once.
         self._revalidate_on_air()
         s = self.engine.state
-        self._camcap_prepare(s.visual_next)
-        self._camcap_prepare(s.visual_current)
-        self._camcap_sync()
+        try:
+            self._camcap_prepare(s.visual_next)
+            self._camcap_prepare(s.visual_current)
+        except Exception as e:      # noqa: BLE001
+            log.warning("camera credit not prepared: %s", e)
+        self._camcap_guarded()
         if s.visual_mode is VisualMode.MANUAL or s.visual_hold:
             return
         if time.monotonic() < self._visual_retry_at:
@@ -3443,6 +3483,13 @@ def _handler(worker: Worker):
                 return self._send(200, {"candidates": items, "sources": _acq_sources(acq_status, lib),
                                         "cameras": "on" if worker.library.cameras_on else "off"})
 
+            if path.startswith("/visuals/camera-clip/") and worker.library.path:
+                # A camera capture awaiting review, whole, for Master Control's player (approval needs it played through).
+                aid = urllib.parse.unquote(path[len("/visuals/camera-clip/"):]).removesuffix(".mp4")
+                a = worker.library.assets.get(aid)
+                if a is not None and a.camera is not None and re.fullmatch(r"[a-z0-9-]{1,90}", aid) and a.path.exists():
+                    return self._raw(200, a.path.read_bytes(), "video/mp4")
+                return self._send(404, {"error": "no camera capture"})
             if path.startswith("/visuals/preview/") and worker.library.path:
                 aid = urllib.parse.unquote(path[len("/visuals/preview/"):]).removesuffix(".jpg")
                 f = worker.library.path.parent / "previews" / f"{aid}.jpg"
@@ -3468,9 +3515,12 @@ def _handler(worker: Worker):
                 except ValueError:
                     return self._send(400, {"error": "bad request"})
                 from .acquire import review
+                seen = body.get("seen_sha256")
                 ok = bool(worker.library.path) and review(worker.library.path, str(body.get("id", "")),
-                                                         str(body.get("decision", "")), str(body.get("actor", "operator"))[:60])
-                return self._send(200 if ok else 404, {"ok": ok})
+                                                         str(body.get("decision", "")), str(body.get("actor", "operator"))[:60],
+                                                         seen_sha256=str(seen)[:64] if seen else None, via="console")
+                return self._send(200 if ok else 409, {"ok": ok, **({} if ok else {"error": "not changed: a camera capture is "
+                                                       "approved only after playing all of it here"})})
             if self.path == "/output/dump":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})

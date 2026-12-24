@@ -80,7 +80,8 @@ def _url_ok(u: urllib.parse.ParseResult, allowed: list[str]) -> bool:
     storage endpoint) is pinned to the operator's own path, so the allowlist cannot reach anyone else's files there."""
     host = (u.hostname or "").lower().rstrip(".")
     path = urllib.parse.unquote(u.path or "/")
-    if "/../" in path + "/" or "\\" in path:
+    # No dot segments, no backslash, no ';' (some servers read "/prefix/..;/x" as a parent path).
+    if "/../" in path + "/" or "/./" in path + "/" or "\\" in path or ";" in path or u.params:
         return False
     for a in allowed:
         h, _, prefix = a.partition("/")
@@ -92,8 +93,9 @@ def _url_ok(u: urllib.parse.ParseResult, allowed: list[str]) -> bool:
 
 
 def _bad_ip(ip) -> bool:
-    return (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified
-            or str(ip) in ("169.254.169.254", "fd00:ec2::254"))
+    # Only globally routable addresses (this also refuses carrier-grade NAT 100.64.0.0/10 and other special ranges).
+    return (not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved
+            or ip.is_unspecified or str(ip) in ("169.254.169.254", "fd00:ec2::254"))
 
 
 def _public_ip(host: str, allow_loopback: bool) -> None:
@@ -127,9 +129,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch(url: str, dest: Path, allowed: list[str], max_bytes: int, test_loopback: bool = False, log=print) -> dict:
-    """Download one authorised URL to dest, checking every hop. Returns facts about the transfer."""
+def fetch(url: str, dest: Path, allowed: list[str], max_bytes: int, test_loopback: bool = False, log=print,
+          deadline_s: float | None = None, abort=None) -> dict:
+    """Download one authorised URL to dest, checking every hop. Returns facts about the transfer. deadline_s: the
+    whole transfer, redirects included, must finish within it (a slow drip cannot hold it open); abort: a callable
+    asked between reads, true to stop (the camera switch)."""
     hops = []
+    until = time.monotonic() + deadline_s if deadline_s else None
     opener = urllib.request.build_opener(_NoRedirect)
     for _ in range(8):
         u = urllib.parse.urlparse(url)
@@ -154,9 +160,14 @@ def fetch(url: str, dest: Path, allowed: list[str], max_bytes: int, test_loopbac
         if size and size > max_bytes:
             raise Refused(f"{size} bytes is over the {max_bytes} byte limit")
         got, h, last = 0, hashlib.sha256(), time.time()
+        read = getattr(resp, "read1", None) or resp.read          # read1: at most one receive, so limits are checked often
         with dest.open("wb") as f:
             while True:
-                chunk = resp.read(1 << 20)
+                if until is not None and time.monotonic() > until:
+                    raise Refused(f"download took longer than {deadline_s:.0f} s")
+                if abort is not None and abort():
+                    raise Refused("stopped: camera feeds switched off")
+                chunk = read(1 << 16)
                 if not chunk:
                     break
                 got += len(chunk)
@@ -167,6 +178,8 @@ def fetch(url: str, dest: Path, allowed: list[str], max_bytes: int, test_loopbac
                 last = time.time()
                 h.update(chunk)
                 f.write(chunk)
+        if size and got != size:
+            raise Refused(f"incomplete download: {got} of {size} bytes")
         return {"bytes": got, "sha256": h.hexdigest(), "hops": hops, "content_type": resp.headers.get("Content-Type", ""),
                 "final_url": url, "last_modified": resp.headers.get("Last-Modified") or "", "etag": resp.headers.get("ETag") or ""}
     raise Refused("too many redirects")
@@ -350,8 +363,11 @@ class Worker:
                     continue                      # the near-live worker's (cameras.py live), not a one-off run's
                 try:
                     if adapter in ("hls_clip", "camera_still", "camera_file"):
-                        from .cameras import capture
-                        n, d, _ = capture(self, src, item)
+                        from .cameras import cameras_switched_on, capture
+                        if not cameras_switched_on(self.base):
+                            report["refused"].append(f"{src['id']}:{item['id']}: camera feeds are switched off (not fetched)")
+                            continue
+                        n, d, _ = capture(self, src, item, abort=lambda: not cameras_switched_on(self.base))
                         report["acquired"] += n
                         report["duplicates"] += d
                         item["state"], item["last_ok"] = "done", now_iso()
@@ -389,6 +405,8 @@ class Worker:
         item = next(i for i in src["items"] if i["id"] == item_id)
         if src["status"] != "approved_source":
             raise Refused(f"{source_id} is not an approved source")
+        if src.get("adapter") in ("hls_clip", "camera_still", "camera_file", "still_sequence"):
+            raise Refused("camera sources are captured by the camera adapters, never taken in by hand")
         facts = {"sha256": sha256(path), "bytes": path.stat().st_size, "hops": ["intake"]}
         with tempfile.TemporaryDirectory(prefix="c66acq") as td:
             files = safe_videos(path, Path(td))[0] if zipfile.is_zipfile(path) else [path]
@@ -454,10 +472,9 @@ class Worker:
             if a["provenance"].get("source_sha256") == raw_sha:
                 return "duplicate"
         slug = re.sub(r"[^a-z0-9]+", "-", (camera or {}).get("slug") or f.stem.lower()).strip("-")[:48] or "clip"
-        aid = f"{src['id']}-{slug}"
-        n = 2
-        while aid in man.doc["assets"]:
-            aid, n = f"{src['id']}-{slug}-{n}", n + 1
+        # Work under temporary names; the id is chosen, and the files renamed to it, under the library lock (below), so
+        # two workers adding at the same time can never pick the same id or overwrite each other's file.
+        aid = f".tmp-{os.getpid()}-{time.monotonic_ns()}"
         out = self.clips / f"{aid}.mp4"
         normalise(f, out)
         fp = fingerprint(out)
@@ -474,12 +491,13 @@ class Worker:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(info["duration_s"] / 2), *LOCAL_ONLY, "-i", str(out), "-frames:v", "1",
                         "-vf", "scale=320:-2", str(thumb)], capture_output=True, timeout=60)
         if camera:
+            # Frames evenly over the whole capture, however long (6, or 12 past a minute): a person reviews all of it.
             sheet = self.previews / f"{aid}-sheet.jpg"
-            n = 6
-            rate = max(0.05, n / max(1.0, info["duration_s"]))
+            dur = max(1.0, probe(out)["duration_s"])
+            n, tile = (6, "3x2") if dur <= 60 else (12, "4x3")
             subprocess.run(["ffmpeg", "-v", "error", "-y", *LOCAL_ONLY, "-i", str(out), "-vf",
-                            f"fps={rate:.4f},scale=320:-2,tile=3x2:padding=4:color=black", "-frames:v", "1", str(sheet)],
-                           capture_output=True, timeout=120)
+                            f"fps={max(0.0005, n / dur):.6f},scale=320:-2,tile={tile}:padding=4:color=black", "-frames:v", "1",
+                            str(sheet)], capture_output=True, timeout=180)
         grant = src["grant"]
         standing = {} if camera else (src.get("standing_approval") or {})
         auto = bool(standing.get("approved_by") and item["id"] in standing.get("items", []))
@@ -508,14 +526,33 @@ class Worker:
                            "original": info, "approval": f"standing grant approved by {standing['approved_by']}"
                            if auto and m["flashes_per_s"] < 3.0 else "awaiting review"},
             "fingerprint": fp, "last_used": time.time()}
-        entry = man.doc["assets"][aid]
+        entry = man.doc["assets"].pop(aid)
         if camera:
             entry["camera"] = {k: v for k, v in camera.items() if k != "slug"}
             entry["rights"]["credit_required"] = bool(grant.get("credit_required", True))
             entry["rights"]["process"] = "process" in (grant.get("transform") or [])
             entry["provenance"]["capture"] = camera.get("capture_facts", {})
             entry["camera"].pop("capture_facts", None)
-        Manifest.update(self.lib_path, lambda doc: doc["assets"].__setitem__(aid, entry))
+        tmp = aid
+        sheet_tmp = self.previews / f"{tmp}-sheet.jpg"
+
+        def insert(doc):
+            new, n = f"{src['id']}-{slug}", 2
+            while new in doc["assets"] or (self.clips / f"{new}.mp4").exists():
+                new, n = f"{src['id']}-{slug}-{n}", n + 1
+            os.replace(out, self.clips / f"{new}.mp4")
+            if thumb.exists():
+                os.replace(thumb, self.previews / f"{new}.jpg")
+            if sheet_tmp.exists():
+                os.replace(sheet_tmp, self.previews / f"{new}-sheet.jpg")
+            doc["assets"][new] = {**entry, "file": f"clips/{new}.mp4"}
+            return new
+        try:
+            aid = Manifest.update(self.lib_path, insert)
+        finally:
+            for p_ in (out, thumb, sheet_tmp):
+                if p_.name.startswith(".tmp-"):
+                    p_.unlink(missing_ok=True)
         audit(self.base, {"source": src["id"], "item": item["id"], "member": f.name, "result": "added", "asset": aid,
                           "sha256": entry["sha256"], "photosensitive_safe": m["flashes_per_s"] < 3.0})
         self.last_added = aid
@@ -610,14 +647,27 @@ def status(library: Path) -> dict:
             "cached_bytes": sum((base / a["file"]).stat().st_size for a in acq.values() if (base / a["file"]).exists())}
 
 
-def review(library: Path, aid: str, decision: str, actor: str) -> bool:
-    """Approve or reject an acquired clip (operator review). Approval never bypasses eligibility rules."""
+def _when(v) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else None
+
+
+def review(library: Path, aid: str, decision: str, actor: str, seen_sha256: str | None = None, via: str = "console") -> bool:
+    """Approve or reject an acquired clip (operator review). Approval never bypasses eligibility rules. A camera
+    capture is approved only from Master Control, by someone who played the whole capture there: the approval carries
+    the checksum of what was played (seen_sha256), and must match the capture (no approval of pictures nobody has
+    seen; a capture changed since cannot ride on an earlier look). Checked here, under the library lock."""
     if decision not in ("approve", "reject"):
         return False
 
     def apply(doc):
         a = doc["assets"].get(aid)
         if not a or not a.get("provenance"):
+            return False
+        if a.get("camera") and decision == "approve" and (via != "console" or not seen_sha256 or seen_sha256 != a.get("sha256")):
             return False
         a["approved"] = decision == "approve"
         a["rejected"] = decision == "reject"
@@ -631,7 +681,10 @@ def review(library: Path, aid: str, decision: str, actor: str) -> bool:
                 if oid == aid or oc.get("freshness") != "near-live" or oc.get("source") != cam.get("source") \
                         or oc.get("camera_id") != cam.get("camera_id"):
                     continue
-                if str(oc.get("captured_to")) < str(cam.get("captured_to")):
+                mine, theirs = _when(cam.get("captured_to")), _when(oc.get("captured_to"))
+                if mine is None or theirs is None:
+                    continue
+                if theirs < mine:
                     o["superseded"] = True
                 elif o.get("approved") and not o.get("superseded"):
                     a["superseded"] = True        # a newer capture of this camera is already the one on air

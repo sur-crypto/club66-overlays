@@ -140,17 +140,33 @@ def _parse_time(v) -> datetime | None:
     return t
 
 
+def _safe_time(v) -> datetime | None:
+    """A camera field's time, or None when it is missing, malformed or has no zone (never raises: these are read on
+    the engine's main loop)."""
+    try:
+        return _parse_time(v)
+    except (ValueError, TypeError):
+        return None
+
+
 def camera_caption(c: dict, now: datetime) -> tuple[str, str]:
     """The two lines of a camera picture's on-air credit: the place, then the operator's credit and when it was
     filmed, in the camera's own local time. Never more than it is: a recorded clip says when it was recorded, a
     near-live one how many minutes old it is (it cannot air past its freshness ceiling), a time-lapse its window;
     a time we only estimated says "about"."""
+    try:
+        return _camera_caption(c, now)
+    except Exception:          # noqa: BLE001 - a caption that cannot be formed says only the place and the credit
+        return str(c.get("place") or "")[:60], str(c.get("credit") or c.get("operator") or "")[:80]
+
+
+def _camera_caption(c: dict, now: datetime) -> tuple[str, str]:
     from zoneinfo import ZoneInfo
     try:
         tz = ZoneInfo(str(c.get("tz") or "UTC"))
     except (KeyError, ValueError):
         tz = timezone.utc
-    end, start = _parse_time(c.get("captured_to")), _parse_time(c.get("captured_from"))
+    end, start = _safe_time(c.get("captured_to")), _safe_time(c.get("captured_from"))
     if end is None:
         return str(c.get("place") or ""), str(c.get("credit") or "")
     start = start or end
@@ -215,16 +231,20 @@ class Asset:
             return "camera feeds are switched off"
         if self.superseded:
             return "a newer capture of this camera replaced it"
-        if _parse_time(c.get("captured_to")) is None or c.get("media") not in ("clip", "still", "timelapse"):
+        end = _safe_time(c.get("captured_to"))
+        if end is None or (c.get("captured_from") and _safe_time(c.get("captured_from")) is None) \
+                or c.get("media") not in ("clip", "still", "timelapse"):
             return "no capture time recorded"
         if c.get("freshness") == "near-live":
-            fu = _parse_time(c.get("fresh_until"))
-            if fu is None or now >= fu:
+            fu = _safe_time(c.get("fresh_until"))
+            if c.get("media") == "timelapse" or fu is None or now >= fu:
                 return "near-live picture too old to air"
         elif c.get("freshness") != "recorded":
             return "unknown camera freshness"
-        if self.credit_required and not lib.captions_ok:
-            return "its on-screen credit cannot be shown now (Clean picture, or no caption layer)"
+        # Every camera picture carries its caption (what it is and when it was filmed), credit required or not: the
+        # label is what keeps a recording from passing for live (independent review, 24 Dec).
+        if not lib.captions_ok:
+            return "its caption (what and when) cannot be shown now (Clean picture, or no caption layer)"
         return None
 
     def eligibility(self, destination: str, now: datetime) -> str | None:
@@ -288,6 +308,37 @@ class Selection:
 
 class Refused(Exception):
     """An operator change the engine will not make; the message says why."""
+
+
+def validate_rotation(doc: dict) -> tuple:
+    """rotation.json's settings, checked: (dwell, {asset: (out, weight)}, cameras). Raises ValueError."""
+    if not isinstance(doc, dict):
+        raise ValueError("not an object")
+    dwell = doc.get("dwell_s")
+    if dwell is not None and (type(dwell) is not int or not 5 <= dwell <= 3600):
+        raise ValueError(f"dwell_s {dwell!r}")
+    settings = {}
+    for aid, r in (doc.get("assets") or {}).items():
+        if r.get("rotation", "in") not in ("in", "out") or r.get("weight", 1) not in WEIGHTS:
+            raise ValueError(f"settings for {aid!r}")
+        settings[aid] = (r.get("rotation") == "out", r.get("weight", 1))
+    cams = doc.get("cameras")
+    if cams is not None and cams not in ("on", "off"):
+        raise ValueError(f"cameras {cams!r}")
+    return dwell, settings, cams
+
+
+def cameras_switched_on(base: Path) -> bool:
+    """The camera switch as the engine applies it, for any process that needs it (the refresh worker, one-off
+    acquisition runs): rotation.json's "cameras", else the library's programme.cameras (only "on" means on); an
+    unreadable or invalid file of either means off."""
+    try:
+        prog = json.loads((base / "library.json").read_text()).get("programme") or {}
+        default = "on" if prog.get("cameras", "on") == "on" else "off"
+        _, _, cams = validate_rotation(RotationFile(base / "rotation.json").read())
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+    return (cams or default) == "on"
 
 
 class RotationFile:
@@ -405,7 +456,7 @@ class Library:
                                       "shuffle": bool(c.get("shuffle"))}
                                 for cid, c in doc.get("collections", {}).items()}
             prog = doc.get("programme") or {}
-            self.cameras_default = "off" if prog.get("cameras") == "off" else "on"
+            self.cameras_default = "on" if prog.get("cameras", "on") == "on" else "off"      # only "on" means on
             self.programme = Profile.from_json(prog)
             self.default_collection = prog.get("default_collection")
             self.dwell_s = max(5, int(prog.get("dwell_s", DEFAULT_DWELL_S)))
@@ -433,17 +484,7 @@ class Library:
         self.rotation_mtime = self.rotation.mtime()
         try:
             doc = self.rotation.read()
-            dwell = doc.get("dwell_s")
-            if dwell is not None and (type(dwell) is not int or not 5 <= dwell <= 3600):
-                raise ValueError(f"dwell_s {dwell!r}")
-            settings = {}
-            for aid, r in (doc.get("assets") or {}).items():
-                if r.get("rotation", "in") not in ("in", "out") or r.get("weight", 1) not in WEIGHTS:
-                    raise ValueError(f"settings for {aid!r}")
-                settings[aid] = (r.get("rotation") == "out", r.get("weight", 1))
-            cams = doc.get("cameras")
-            if cams is not None and cams not in ("on", "off"):
-                raise ValueError(f"cameras {cams!r}")
+            dwell, settings, cams = validate_rotation(doc)
         except (ValueError, TypeError, AttributeError) as e:
             self.rotation_error = (f"rotation settings unreadable ({e}): all cleared clips in, weight 1, library dwell, "
                                    "camera feeds off")
@@ -523,7 +564,7 @@ class Library:
                   "reason": (reason or "")[:200]}
         if undo_of is not None:
             change["undo_of"] = undo_of
-        else:
+        elif op != "cameras":       # the camera switch is a safety control: Undo never turns camera feeds back on
             stack.append({"n": change["n"], "op": op, "asset": asset, "before": before})
             del stack[:-RotationFile.KEEP_UNDO]
         log.append(change)

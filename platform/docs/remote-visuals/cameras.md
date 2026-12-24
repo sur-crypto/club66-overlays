@@ -87,6 +87,31 @@ It follows the on-air look (red and white included). A soft shadow follows the l
 - **Resources:** nice 10, one encoder thread, a 2 GB memory ceiling and a 512 MB largest-file ceiling. `infra/gcp/club66-cameras.service` adds a CPU quota of 50%, MemoryMax and idle I/O. The unit is not installed.
 - **Switch:** it reads the camera switch before every round, and an unreadable switch means off.
 
+## Independent review (24 Dec)
+
+A fresh reviewer read the camera code against the spec's rules. It was given the code and the rules, not these
+notes. It found 11 important problems and none critical. Each was checked in the code, then fixed:
+
+| Finding | Fix |
+|---|---|
+| A malformed or zone-less time in a camera entry raised on the engine's main loop: the watchdog could stop, and while that clip was current Stop was not applied | Camera times are read safely and an unreadable one fails closed for that clip; caption work is guarded, so the programme is always updated |
+| Relative playlist addresses resolved one folder too high (every Wowza-style Caltrans stream would have failed) | Every address resolved against the playlist's own address, by the standard rules; a fixture with relative names in a `.stream/` folder |
+| A stream clock running ahead made "under a minute ago" for old pictures | A clock ahead by more than 2 min is not trusted (our fetch time, marked approximate); the ceiling never runs past fetch time plus the ceiling; operator files dated in the future are refused |
+| An operator time-lapse could be labelled near-live | Near-live only for clips and stills |
+| The label was required only when a credit was | Every camera picture needs its caption on screen |
+| The caption changed with the engine's state, before the picture did (the player keeps the old clip until the new one's first frame) | The caption follows the clip actually on the picture; the player reports when it changes |
+| Retention could delete the only approved picture, kept everything while the engine was unreachable, and decided outside the lock | The newest approved capture per camera is protected; when the engine cannot be asked, only what cannot be on air is removed; decided under the lock |
+| One-off runs ignored the camera switch; a slow drip could hold a download open | One-off runs respect the switch; every camera download has a deadline, checks the switch between reads, and must be complete |
+| An unexpected error could crash the refresh worker into a restart loop | Errors handled per camera; the next attempt is saved before each one |
+| Approval was based on six frames, and only the first ~100 s of a long capture | The contact sheet covers the whole capture (12 frames past a minute). Approval needs the capture played to the end in Master Control, and carries its checksum. Approvals without it, and portal approvals, are refused under the lock |
+| Approving a newer capture blanked the one on air | The replaced picture finishes its turn, then never airs again |
+
+Smaller fixes:
+- **The switch:** the engine and the worker now read it the same way, and Undo never turns camera feeds back on.
+- **Addresses:** `;` and dot segments are refused; only global addresses are fetched.
+- **Times and ids:** zone-less times fail closed; ISO times are compared as times; the clip's id is chosen under the lock.
+- **Hand intake:** never takes a camera source.
+
 ## Proposed addition to the spec: time-lapse (for Marcus to fold into V0.3)
 
 Several operators publish time-lapses. Time-lapse is a strong fit for music programming: hours of a city in seconds, at a steady pace.
@@ -143,13 +168,21 @@ Method: operators' public pages and terms only. No picture, stream or image was 
 
 ## Evidence
 
-- **`tools/camera_check.py`, 30 of 30:**
+- **`tools/camera_check.py`, 39 of 39** after the review's fixes (30 of 30 before them):
   - every listed failure refused for its own reason;
   - Phase 1 batch of 9 clips from a fresh library, none approved;
   - near-live schedule, backoff, frozen still, retention, replacement and switch;
   - the engine: credit on air; off at once for Clean picture, the switch and the freshness ceiling;
   - a flashing camera clip (red and blue emergency lights over most of the picture) never airs under the block policy;
   - caption contrast in every look.
-- **`tests/test_cameras.py`:** 8 unit tests.
-- **Engine suite:** 269 tests.
-- **Soak:** see below.
+  - after the fixes, also: relative addresses in a `.stream/` folder; a stream clock an hour ahead; a time-lapse
+    never near-live; approvals refused without the played checksum or from the portal; the switch stopping a
+    capture under way and a one-off run; a replaced capture finishing its turn and never airing again;
+  - and, in the programme picture itself, the caption's letters on the camera picture (all of them) and not over a
+    CLUB66 loop (9%).
+- **`tests/test_cameras.py`:** 13 unit tests.
+- **Engine suite:** 274 tests.
+- **Soak, 30 min, with the refresh worker beside the engine:** the programme at 29.8 fps or more throughout; the
+  engine's CPU 1.31 cores during, 1.53 before (unchanged); near-live captures kept within retention (4). This
+  measures the engine's process, not the worker's own CPU, which the systemd unit caps at 50% of a core. It ran on
+  the code before the review's fixes.

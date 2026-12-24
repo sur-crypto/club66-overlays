@@ -249,7 +249,8 @@
   .rv img { width: 160px; aspect-ratio: 16/9; object-fit: cover; background: #000; }
   .rv-b { display: flex; flex-direction: column; gap: 6px; } .rv .warn { color: var(--amber); } .rv .mono { font-family: var(--mono); }
   .rv-src { list-style: none; font-size: 12px; color: var(--ink-3); display: grid; gap: 4px; }
-  .rv.cam { grid-template-columns: 320px 1fr auto; } .rv.cam img { width: 320px; aspect-ratio: auto; object-fit: contain; }
+  .rv.cam { grid-template-columns: 320px 1fr auto; } .rv.cam img, .rv.cam video { width: 320px; aspect-ratio: auto; object-fit: contain; background: #000; }
+  .rv.cam .rv-media { display: grid; gap: 6px; }
   .rv-cams { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
   @media (max-width: 700px) { .rv, .rv.cam { grid-template-columns: 1fr; } .rv.cam img { width: 100%; } }
   .lanes { position: relative; padding: 22px 0 4px 76px; margin-bottom: 14px; }
@@ -1565,8 +1566,19 @@ async function refreshReview(force) {
   pend.forEach(c => {
     const cam = c.camera;
     const el = document.createElement('div'); el.className = cam ? 'rv cam' : 'rv';
-    const img = document.createElement('img'); img.alt = cam ? 'Six frames from across the capture' : '';
-    img.src = '/visuals/preview/' + encodeURIComponent(c.id + (cam && c.sheet ? '-sheet' : '')) + '.jpg'; el.appendChild(img);
+    const img = document.createElement('img'); img.alt = cam ? 'Frames from across the whole capture' : '';
+    img.src = '/visuals/preview/' + encodeURIComponent(c.id + (cam && c.sheet ? '-sheet' : '')) + '.jpg';
+    let played = !cam;            // a camera capture is approved only once all of it has been played here
+    if (cam) {
+      const media = document.createElement('div'); media.className = 'rv-media'; media.appendChild(img);
+      const v = document.createElement('video'); v.controls = true; v.muted = true; v.preload = 'none'; v.playsInline = true;
+      v.src = '/visuals/camera-clip/' + encodeURIComponent(c.id) + '.mp4';
+      v.setAttribute('aria-label', 'The whole capture: play it to the end to approve');
+      let furthest = 0;
+      v.addEventListener('timeupdate', () => { if (!v.seeking && v.currentTime <= furthest + 1.5) furthest = Math.max(furthest, v.currentTime); });
+      v.addEventListener('ended', () => { if (furthest >= v.duration - 1.5) { played = true; el.querySelectorAll('[data-dec=approve]').forEach(b => { b.disabled = !may; }); el.querySelector('.rv-said').textContent = 'Played to the end: you can approve it.'; } });
+      media.appendChild(v); el.appendChild(media);
+    } else { el.appendChild(img); }
     const t = document.createElement('div'); t.className = 'rv-t';
     const line = (txt, cls) => { const p = document.createElement('div'); p.textContent = txt; if (cls) p.className = cls; t.appendChild(p); };
     line(c.title + ' · ' + Math.round(c.duration_s) + ' s', 'v');
@@ -1585,14 +1597,23 @@ async function refreshReview(force) {
     el.appendChild(t);
     const b = document.createElement('div'); b.className = 'rv-b';
     [['approve', 'Approve', 'btn primary'], ['reject', 'Reject', 'btn danger']].forEach(([dec, label, cls]) => {
-      const btn = document.createElement('button'); btn.className = cls; btn.textContent = label; btn.disabled = dec === 'approve' && !may;
+      const btn = document.createElement('button'); btn.className = cls; btn.textContent = label; btn.dataset.dec = dec;
+      btn.disabled = dec === 'approve' && (!may || !played);
       btn.addEventListener('click', async () => {
-        await fetch('/visuals/review', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
-                                          body: JSON.stringify({ id: c.id, decision: dec, actor: 'operator' }) });
+        let j = {};
+        try {
+          const r = await fetch('/visuals/review', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
+                                                     body: JSON.stringify({ id: c.id, decision: dec, actor: 'operator', seen_sha256: cam && played ? c.sha256 : undefined }) });
+          j = await r.json();
+        } catch (e) { j = { error: 'engine not reachable' }; }
+        if (j.error) { el.querySelector('.rv-said').textContent = j.error; return; }
         refreshReview(true);
       });
       b.appendChild(btn);
     });
+    const said = document.createElement('div'); said.className = 'hint rv-said'; said.setAttribute('role', 'status');
+    if (cam) said.textContent = 'Play the whole capture to approve it.';
+    b.appendChild(said);
     el.appendChild(b); list.appendChild(el);
   });
   const src = $('rv-src'); src.textContent = '';

@@ -51,6 +51,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -62,7 +63,8 @@ TRANSFORMS = {"record": "keeping and showing the operator's footage", "still_hol
 TZ = {"CA": "America/Los_Angeles", "UK": "Europe/London", "IB": "Europe/Madrid", "ES": "Europe/Madrid"}
 LIM = {"playlist_bytes": 512 * 1024, "segment_bytes": 16 * 1024 ** 2, "clip_bytes": 160 * 1024 ** 2, "max_segments": 60,
        "max_polls": 12, "capture_wall_s": 150, "still_bytes": 8 * 1024 ** 2, "file_bytes": 200 * 1024 ** 2,
-       "clip_s": (4, 60), "still_s": (4, 20), "refresh_s": 60, "max_age_s": 1800, "frames": 1000}
+       "clip_s": (4, 60), "still_s": (4, 20), "refresh_s": 60, "max_age_s": 1800, "frames": 1000,
+       "segment_deadline_s": 30, "file_deadline_s": 120, "skew_s": 120}
 DEFAULT_SECONDS = {"clip": 20, "still": 8}
 
 
@@ -80,11 +82,13 @@ def _http_time(v: str) -> datetime | None:
 
 
 def parse_time(v) -> datetime | None:
+    """An ISO time with its zone; anything else (no zone, malformed, missing) is None: a time we cannot place is not
+    guessed (the engine fails closed on it the same way)."""
     try:
         t = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
     except ValueError:
         return None
-    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    return t if t.tzinfo else None
 
 
 def needs(src: dict, what: str) -> None:
@@ -115,7 +119,9 @@ def frame_stats(path: Path, frames: int = 6, image: bool = False) -> list[dict]:
     """Grey 64x36 samples spread over the capture: mean, spread, 99th percentile (highlights), share of the most
     common level (flatness), and the frame itself (to compare frames)."""
     dur = 0.0 if image else probe(path)["duration_s"]
-    vf = "scale=64:36,format=gray" if image else f"fps={max(0.05, frames / max(1.0, dur)):.4f},scale=64:36,format=gray"
+    if not image and dur > 60:
+        frames = 12                                        # a long capture: more samples, still spread over all of it
+    vf = "scale=64:36,format=gray" if image else f"fps={max(0.0005, frames / max(1.0, dur)):.6f},scale=64:36,format=gray"
     raw = subprocess.run(["ffmpeg", "-v", "error", *LOCAL_ONLY, "-i", str(path), "-vf", vf, "-frames:v", str(1 if image else frames),
                           "-f", "rawvideo", "-"], capture_output=True, timeout=120).stdout
     out = []
@@ -165,8 +171,14 @@ def _playlist(url: str, allowed: list[str], td: Path, loopback: bool):
     f.unlink(missing_ok=True)
     if not text.lstrip().startswith("#EXTM3U"):
         raise Refused("not an HLS playlist")
-    base = facts["final_url"].rsplit("/", 1)[0] + "/"
-    return m3u8.loads(text, uri=base), facts["final_url"], time.time()
+    # Every address in the playlist is resolved against the playlist's own final address (after redirects), by the
+    # standard rules (RFC 3986), not by the parser's base guess: "chunklist.m3u8" beside ".../CCTV-1.stream/playlist.m3u8"
+    # is ".../CCTV-1.stream/chunklist.m3u8" (independent review, 24 Dec).
+    return m3u8.loads(text), facts["final_url"], time.time()
+
+
+def _abs(final: str, uri: str | None) -> str | None:
+    return urllib.parse.urljoin(final, uri) if uri else None
 
 
 def _media_playlist(src: dict, item: dict, td: Path, loopback: bool):
@@ -179,7 +191,7 @@ def _media_playlist(src: dict, item: dict, td: Path, loopback: bool):
         if not ok:
             raise Refused("no rendition at or under 1080p and 8 Mb/s")
         choice = max(ok, key=lambda p: (p.stream_info.bandwidth or 0))
-        pl, final, at = _playlist(choice.absolute_uri, allowed, td, loopback)
+        pl, final, at = _playlist(_abs(final, choice.uri), allowed, td, loopback)
         if pl.is_variant:
             raise Refused("nested variant playlists")
     return pl, final, at
@@ -194,7 +206,12 @@ def _refuse_unsupported(pl) -> None:
             raise Refused("byte-range segments are not supported")
 
 
-def capture_hls(src: dict, item: dict, td: Path, loopback: bool = False) -> tuple[Path, dict]:
+def _stop_if(abort) -> None:
+    if abort is not None and abort():
+        raise Refused("stopped: camera feeds switched off")
+
+
+def capture_hls(src: dict, item: dict, td: Path, loopback: bool = False, abort=None) -> tuple[Path, dict]:
     """A continuous run of segments from the live edge (or the start of a recorded stream), about `seconds` long."""
     want = _seconds(item, "clip")
     started = time.monotonic()
@@ -207,7 +224,7 @@ def capture_hls(src: dict, item: dict, td: Path, loopback: bool = False) -> tupl
     seq0 = int(pl.media_sequence or 0)
     polls = 0
 
-    def take(pl, fetched_at):
+    def take(pl, fetched_at, final):
         segs = list(pl.segments)
         seq = int(pl.media_sequence or 0)
         if not pl.is_endlist:                 # live: start far enough back from the edge for one capture
@@ -225,18 +242,20 @@ def capture_hls(src: dict, item: dict, td: Path, loopback: bool = False) -> tupl
             if not 0 < d <= target * 1.5 + 0.5:
                 raise Refused(f"segment {n} lasts {d:.1f} s against a target of {target:.0f} s")
             pdt = getattr(s, "current_program_date_time", None) or s.program_date_time
-            got[n] = {"uri": s.absolute_uri, "dur": d, "disc": bool(s.discontinuity), "pdt": pdt, "seen": fetched_at,
-                      "map": getattr(getattr(s, "init_section", None), "absolute_uri", None)}
+            got[n] = {"uri": _abs(final, s.uri), "dur": d, "disc": bool(s.discontinuity), "pdt": pdt, "seen": fetched_at,
+                      "map": _abs(final, getattr(getattr(s, "init_section", None), "uri", None))}
 
-    take(pl, at)
+    take(pl, at, final)
     while sum(g["dur"] for g in got.values()) < want and not pl.is_endlist:
         polls += 1
         if polls > LIM["max_polls"] or time.monotonic() - started > LIM["capture_wall_s"]:
             break
-        time.sleep(min(target, 10))
+        for _ in range(int(min(target, 10) * 4)):
+            time.sleep(0.25)
+            _stop_if(abort)
         pl, final, at = _media_playlist(src, item, td, loopback)
         _refuse_unsupported(pl)
-        take(pl, at)
+        take(pl, at, final)
     if not got:
         raise Refused("the playlist lists no segments")
     # The longest unbroken run (a discontinuity starts a new one), from its start up to `want` seconds.
@@ -259,11 +278,14 @@ def capture_hls(src: dict, item: dict, td: Path, loopback: bool = False) -> tupl
     size, files, init = 0, [], None
     for n in use:
         g = got[n]
+        _stop_if(abort)
         if g["map"] and init is None:               # fMP4: its initialisation section, once
             init = td / "init.mp4"
-            fetch(g["map"], init, src["delivery_hosts"], LIM["segment_bytes"], loopback)
+            fetch(g["map"], init, src["delivery_hosts"], LIM["segment_bytes"], loopback,
+                  deadline_s=LIM["segment_deadline_s"], abort=abort)
         fs = td / f"seg-{n:012d}.{'m4s' if g['map'] else 'ts'}"
-        r = fetch(g["uri"], fs, src["delivery_hosts"], LIM["segment_bytes"], loopback)
+        r = fetch(g["uri"], fs, src["delivery_hosts"], LIM["segment_bytes"], loopback,
+                  deadline_s=LIM["segment_deadline_s"], abort=abort)
         size += r["bytes"]
         if size > item.get("max_bytes", LIM["clip_bytes"]):
             raise Refused("capture passed its byte limit")
@@ -280,22 +302,31 @@ def capture_hls(src: dict, item: dict, td: Path, loopback: bool = False) -> tupl
         lst.write_text("".join(f"file '{f.name}'\n" for f in files))
         _ff([*LOCAL_ONLY, "-f", "concat", "-safe", "0", "-i", str(lst), "-map", "0:v:0", "-an", "-c", "copy", str(out)], timeout=120)
     first, last = got[use[0]], got[use[-1]]
-    if first["pdt"]:
-        start = first["pdt"].astimezone(timezone.utc)
-        end, src_t, approx = start + timedelta(seconds=total), "the stream's own clock (program date-time)", False
+    seen = datetime.fromtimestamp(last["seen"], timezone.utc)          # the live edge when we saw its last segment
+    pdt_end = first["pdt"].astimezone(timezone.utc) + timedelta(seconds=total) if first["pdt"] else None
+    if pdt_end is not None and pdt_end > seen + timedelta(seconds=LIM["skew_s"]):
+        # The stream's clock is ahead of ours (a camera in another zone stamped as UTC, a wrong clock): never trusted for
+        # a "minutes ago" line (independent review, 24 Dec). Our own fetch time, marked approximate, instead.
+        pdt_end = None
+        skew_note = " (the stream's clock was ahead of ours)"
     else:
-        end = datetime.fromtimestamp(last["seen"], timezone.utc)      # the live edge when we saw its last segment
-        start, src_t, approx = end - timedelta(seconds=total), "our fetch time", True
-        if pl.is_endlist:
-            raise Refused("a recorded stream with no program date-time: its capture time is unknown")
+        skew_note = ""
+    if pdt_end is not None and (pl.is_endlist or pdt_end >= seen - timedelta(seconds=LIM["skew_s"] + 3 * target)):
+        start, end, src_t, approx = pdt_end - timedelta(seconds=total), pdt_end, "the stream's own clock (program date-time)", False
+    elif pl.is_endlist:
+        raise Refused("a recorded stream with no usable program date-time: its capture time is unknown")
+    else:
+        end, src_t, approx = seen, "our fetch time" + (skew_note or (" (the stream's clock was behind ours)" if pdt_end else "")), True
+        start = end - timedelta(seconds=total)
     return out, {"from": start, "to": end, "time_source": src_t, "approximate": approx, "segments": len(use),
-                 "seconds": round(total, 2), "bytes": size, "playlist": final}
+                 "seconds": round(total, 2), "bytes": size, "playlist": final, "fetched": seen}
 
 
 # ------------------------------------------------------------------ stills and files
-def fetch_still(src: dict, item: dict, td: Path, loopback: bool = False, previous: dict | None = None) -> tuple[Path, dict]:
+def fetch_still(src: dict, item: dict, td: Path, loopback: bool = False, previous: dict | None = None, abort=None) -> tuple[Path, dict]:
     f = td / "still"
-    facts = fetch(item["url"], f, src["delivery_hosts"], item.get("max_bytes", LIM["still_bytes"]), loopback)
+    facts = fetch(item["url"], f, src["delivery_hosts"], item.get("max_bytes", LIM["still_bytes"]), loopback,
+                  deadline_s=LIM["segment_deadline_s"], abort=abort)
     r = subprocess.run(["ffprobe", "-v", "error", *LOCAL_ONLY, "-print_format", "json", "-show_streams", str(f)],
                        capture_output=True, text=True, timeout=30)
     try:
@@ -317,7 +348,7 @@ def fetch_still(src: dict, item: dict, td: Path, loopback: bool = False, previou
     ext = {"mjpeg": ".jpg", "png": ".png", "webp": ".webp"}[st[0]["codec_name"]]
     f = f.rename(td / f"still{ext}")
     return f, {"from": when, "to": when, "time_source": src_t, "approximate": approx, "sha256": facts["sha256"],
-               "width": st[0].get("width"), "height": st[0].get("height")}
+               "width": st[0].get("width"), "height": st[0].get("height"), "fetched": now}
 
 
 def still_to_clip(still: Path, seconds: int, out: Path) -> None:
@@ -327,15 +358,22 @@ def still_to_clip(still: Path, seconds: int, out: Path) -> None:
          "-tune", "stillimage", "-an", str(out)], timeout=120)
 
 
-def fetch_file(src: dict, item: dict, td: Path, loopback: bool = False) -> tuple[Path, dict]:
-    f = td / "file"
-    facts = fetch(item["url"], f, src["delivery_hosts"], item.get("max_bytes", LIM["file_bytes"]), loopback)
-    info = probe(f)
+def fetch_file(src: dict, item: dict, td: Path, loopback: bool = False, abort=None) -> tuple[Path, dict]:
     media = item.get("media", "clip")
+    if media == "timelapse" and bool(item.get("window_from")) != bool(item.get("window_to")):
+        raise Refused("give an operator time-lapse's window whole (from and to, with their zone), or neither")
+    f = td / "file"
+    facts = fetch(item["url"], f, src["delivery_hosts"], item.get("max_bytes", LIM["file_bytes"]), loopback,
+                  deadline_s=LIM["file_deadline_s"], abort=abort)
+    info = probe(f)
     lm = _http_time(facts.get("last_modified", ""))
     now = datetime.now(timezone.utc)
+    if lm and lm > now + timedelta(minutes=5):
+        raise Refused("the file is dated in the future: its time cannot be trusted")
     if media == "timelapse":
         start, end = parse_time(item.get("window_from")), parse_time(item.get("window_to"))
+        if item.get("window_from") and not (start and end and start < end <= now + timedelta(minutes=5)):
+            raise Refused("the time-lapse window is not a valid past window with its time zone")
         if not (start and end):
             if not lm:
                 raise Refused("an operator time-lapse with no window and no Last-Modified: its time is unknown")
@@ -350,7 +388,7 @@ def fetch_file(src: dict, item: dict, td: Path, loopback: bool = False) -> tuple
         age = (now - end).total_seconds()
         if age > max_age_s(src):
             raise Refused(f"stale: the operator's clip is {age / 60:.0f} min old (limit {max_age_s(src) // 60} min)")
-    return f.rename(td / "file.mp4"), {"from": start, "to": end, "time_source": src_t, "approximate": approx}
+    return f.rename(td / "file.mp4"), {"from": start, "to": end, "time_source": src_t, "approximate": approx, "fetched": now}
 
 
 def assemble_timelapse(frames: list[Path], fps: int, out: Path, td: Path) -> None:
@@ -367,7 +405,15 @@ def assemble_timelapse(frames: list[Path], fps: int, out: Path, td: Path) -> Non
 
 # ------------------------------------------------------------------ one capture into the library
 def camera_facts(src: dict, item: dict, media: str, near_live: bool, cap: dict) -> dict:
+    near_live = near_live and media in ("clip", "still")      # a time-lapse is never "near-live", whatever the item says
     terr = str(item.get("territory") or (src.get("camera") or {}).get("territory") or "").upper()
+    # The ceiling runs from when it was filmed, and never past when we fetched it plus the ceiling (a clock that runs
+    # ahead cannot stretch it).
+    fresh = None
+    if near_live:
+        fresh = cap["to"] + timedelta(seconds=max_age_s(src))
+        if cap.get("fetched"):
+            fresh = min(fresh, cap["fetched"] + timedelta(seconds=max_age_s(src)))
     cam = {"source": src["id"], "item": item["id"], "camera_id": str(item.get("camera_id") or item["id"])[:60],
            "place": str(item.get("title") or item["id"])[:80], "territory": terr,
            "tz": str(item.get("tz") or TZ.get(terr, "UTC")), "operator": src["creator"],
@@ -375,9 +421,9 @@ def camera_facts(src: dict, item: dict, media: str, near_live: bool, cap: dict) 
            "media": media, "freshness": "near-live" if near_live else "recorded",
            "captured_from": _iso(cap["from"]), "captured_to": _iso(cap["to"]),
            "time_source": cap["time_source"], "approximate": bool(cap["approximate"]),
-           "fresh_until": _iso(cap["to"] + timedelta(seconds=max_age_s(src))) if near_live else None,
-           "title": f"{item.get('title') or item['id']} · {cap['to'].strftime('%d %b %H:%M')} UTC"[:80],
-           "slug": f"{item['id']}-{cap['to'].strftime('%Y%m%dt%H%M%S')}".lower(),
+           "fresh_until": _iso(fresh) if fresh else None,
+           "title": f"{item.get('title') or item['id']} · {cap['to'].astimezone(timezone.utc).strftime('%d %b %H:%M')} UTC"[:80],
+           "slug": f"{item['id']}-{cap['to'].astimezone(timezone.utc).strftime('%Y%m%dt%H%M%S')}".lower(),
            "capture_facts": {k: (v if not isinstance(v, datetime) else _iso(v)) for k, v in cap.items()}}
     return cam
 
@@ -389,7 +435,7 @@ def check_item(src: dict, item: dict) -> None:
         raise Refused(f"{src['id']} is not an approved source")
 
 
-def capture(w: Worker, src: dict, item: dict, near_live: bool = False, previous: dict | None = None) -> tuple[int, int, dict]:
+def capture(w: Worker, src: dict, item: dict, near_live: bool = False, previous: dict | None = None, abort=None) -> tuple[int, int, dict]:
     """One capture from one camera item into the library (awaiting review). Returns (added, duplicates, facts)."""
     check_item(src, item)
     adapter = src.get("adapter")
@@ -397,24 +443,25 @@ def capture(w: Worker, src: dict, item: dict, near_live: bool = False, previous:
         td = Path(td)
         if adapter == "hls_clip":
             needs(src, "record")
-            path, cap = capture_hls(src, item, td, w.test_loopback)
+            path, cap = capture_hls(src, item, td, w.test_loopback, abort)
             media = "clip"
             _check_picture(path, src)
         elif adapter == "camera_still":
             needs(src, "still_hold")
-            still, cap = fetch_still(src, item, td, w.test_loopback, previous)
+            still, cap = fetch_still(src, item, td, w.test_loopback, previous, abort)
             _check_picture(still, src, image=True)
             path, media = td / "held.mp4", "still"
             still_to_clip(still, _seconds(item, "still"), path)
         elif adapter == "camera_file":
             needs(src, "record")
-            path, cap = fetch_file(src, item, td, w.test_loopback)
+            path, cap = fetch_file(src, item, td, w.test_loopback, abort)
             media = item.get("media", "clip")
             if media not in ("clip", "timelapse"):
                 raise Refused(f"unknown media {media!r}")
             _check_picture(path, src)
         else:
             raise Refused(f"{adapter} is assembled by the near-live worker, not captured on its own")
+        _stop_if(abort)
         facts = {"sha256": sha256(path), "bytes": path.stat().st_size, "hops": ["camera"]}
         cam = camera_facts(src, item, media, near_live, cap)
         r = w.add_clip(src, item, path, facts, camera=cam)
@@ -436,8 +483,10 @@ def timelapse_from_frames(w: Worker, src: dict, item: dict, frames: list[tuple[d
         out = td / "timelapse.mp4"
         assemble_timelapse([p for _, p in frames], fps, out, td)
         _check_picture(out, src)
-        cap = {"from": frames[0][0], "to": frames[-1][0], "time_source": "each still's Last-Modified (or fetch time)",
-               "approximate": False, "stills": len(frames), "fps": fps}
+        approx = any(str(p.stem).endswith("-a") for _, p in frames)
+        cap = {"from": frames[0][0], "to": frames[-1][0],
+               "time_source": "each still's Last-Modified" + (" (some by our fetch time)" if approx else ""),
+               "approximate": approx, "stills": len(frames), "fps": fps}
         cam = camera_facts(src, item, "timelapse", False, cap)      # a time-lapse is never "near-live"
         facts = {"sha256": sha256(out), "bytes": out.stat().st_size, "hops": ["camera stills"]}
         r = w.add_clip(src, item, out, facts, camera=cam)
@@ -447,16 +496,10 @@ def timelapse_from_frames(w: Worker, src: dict, item: dict, frames: list[tuple[d
 
 # ------------------------------------------------------------------ Phase 3: near-live refresh
 def cameras_switched_on(base: Path) -> bool:
-    """The camera switch (Master Control writes it into rotation.json; the library can set the default). Fails
-    closed: an unreadable rotation or library file means off."""
-    try:
-        prog = (json.loads((base / "library.json").read_text()).get("programme") or {})
-        rot_p = base / "rotation.json"
-        rot = json.loads(rot_p.read_text()) if rot_p.exists() else {}
-        v = rot.get("cameras", prog.get("cameras", "on"))
-    except (OSError, ValueError, AttributeError):
-        return False
-    return v == "on"
+    """The camera switch, read exactly as the engine reads it (visuals.cameras_switched_on): Master Control writes it
+    into rotation.json, the library can set the default, and anything unreadable or invalid means off."""
+    from .visuals import cameras_switched_on as engine_switch
+    return engine_switch(base)
 
 
 class LiveWorker:
@@ -492,28 +535,35 @@ class LiveWorker:
         rep = {"switch": "on", "captured": 0, "failed": [], "removed": 0, "frames": 0, "timelapses": 0}
         if not cameras_switched_on(self.base):
             rep["switch"] = "off"
-            rep["removed"] = self.retain(now)
+            rep["removed"] = self.retain(time.time())     # ceilings are wall-clock times
             return rep
+        off = lambda: not cameras_switched_on(self.base)
         for src, item in self.items():
             key = f"{src['id']}:{item['id']}"
             st = self.state["items"].setdefault(key, {"next_due": 0, "failures": 0})
             if now < st["next_due"]:
                 continue
-            refresh = max(LIM["refresh_s"], int(item.get("refresh_s") or (src.get("camera") or {}).get("refresh_s") or 120))
+            try:
+                refresh = max(LIM["refresh_s"], int(item.get("refresh_s") or (src.get("camera") or {}).get("refresh_s") or 120))
+            except (TypeError, ValueError):
+                refresh = 120
+            # Saved before the attempt: a crash or a kill mid-capture never brings the same camera straight back.
             st["last_try"] = now
+            st["next_due"] = now + min(1800, refresh * 2 ** min(st.get("failures", 0) + 1, 6))
+            self.save()
             try:
                 if src["adapter"] == "still_sequence":
                     rep["frames"] += self.collect_frame(src, item, st)
                     rep["timelapses"] += self.maybe_timelapse(src, item, st)
                 else:
                     prev = st.get("last") if src["adapter"] == "camera_still" else None
-                    added, _, cap = capture(self.w, src, item, near_live=True, previous=prev)
+                    added, _, cap = capture(self.w, src, item, near_live=True, previous=prev, abort=off)
                     rep["captured"] += added
                     if cap.get("sha256"):
                         st["last"] = {"sha256": cap["sha256"], "at": _iso(cap["to"])}
                 st.update(failures=0, last_ok=now_iso(), last_error="")
                 st["next_due"] = now + refresh * random.uniform(0.9, 1.1)
-            except (Refused, OSError, urllib.error.URLError, subprocess.SubprocessError, ValueError) as e:
+            except Exception as e:   # noqa: BLE001 - one camera's bad answer (or bad registry entry) must not stop the worker
                 st["failures"] = st.get("failures", 0) + 1
                 st["last_error"] = f"{type(e).__name__}: {str(e)[:160]}" if not isinstance(e, Refused) else str(e)[:200]
                 st["next_due"] = now + min(1800, refresh * 2 ** min(st["failures"], 6)) * random.uniform(0.9, 1.1)
@@ -524,7 +574,7 @@ class LiveWorker:
             if not cameras_switched_on(self.base):      # switched off mid-round: stop at once
                 rep["switch"] = "off"
                 break
-        rep["removed"] = self.retain(now)
+        rep["removed"] = self.retain(time.time())     # ceilings are wall-clock times
         return rep
 
     # -- still_sequence: frames for CLUB66's own time-lapse
@@ -534,9 +584,11 @@ class LiveWorker:
         fd = self.dir / "frames" / re.sub(r"[^a-z0-9-]", "-", f"{src['id']}-{item['id']}".lower())
         fd.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="c66fr") as td:
-            still, cap = fetch_still(src, item, Path(td), self.w.test_loopback, st.get("last"))
+            still, cap = fetch_still(src, item, Path(td), self.w.test_loopback, st.get("last"),
+                                     abort=lambda: not cameras_switched_on(self.base))
             _check_picture(still, src, image=True)
-            name = cap["to"].strftime("%Y%m%dT%H%M%SZ") + ".jpg"
+            # The frame's time in its name; "-a" when it is our fetch time (the time-lapse is then marked approximate).
+            name = cap["to"].astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + ("-a" if cap["approximate"] else "") + ".jpg"
             if still.suffix != ".jpg":
                 _ff([*LOCAL_ONLY, "-i", str(still), str(fd / name)], timeout=30)
             else:
@@ -553,9 +605,10 @@ class LiveWorker:
         frames = []
         for f in sorted(fd.glob("*.jpg")):
             try:
-                frames.append((datetime.strptime(f.stem, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc), f))
+                frames.append((datetime.strptime(f.stem.removesuffix("-a"), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc), f))
             except ValueError:
                 f.unlink()
+        frames.sort()
         if not frames or (frames[-1][0] - frames[0][0]).total_seconds() < window:
             return 0
         if len(frames) < max(6, int(item.get("min_frames") or 24)):
@@ -570,48 +623,67 @@ class LiveWorker:
         return int(r == "added")
 
     # -- retention, expiry and budget
-    def retain(self, now: float) -> int:
-        pins = self.w.pinned() if self.w.engine_state_url else set()
-        engine_unknown = bool(self.w.engine_state_url) and not pins
-        doc = Manifest(self.lib).doc
-        cams = {aid: a for aid, a in doc["assets"].items() if (a.get("camera") or {}).get("freshness") == "near-live"}
-        drop = set()
-        t_now = datetime.fromtimestamp(now, timezone.utc)
-        by_cam: dict[str, list] = {}
-        for aid, a in cams.items():
-            c = a["camera"]
-            fu = parse_time(c.get("fresh_until"))
-            if a.get("rejected") or a.get("superseded") or (fu is not None and t_now >= fu):
-                drop.add(aid)
-            else:
-                by_cam.setdefault(f"{c['source']}:{c['camera_id']}", []).append((c.get("captured_to", ""), aid))
-        for lst in by_cam.values():
-            lst.sort(reverse=True)
-            drop |= {aid for _, aid in lst[self.keep:]}
-        used = sum((self.base / a["file"]).stat().st_size for aid, a in cams.items()
-                   if aid not in drop and (self.base / a["file"]).exists())
-        for _, aid in sorted((a["camera"].get("captured_to", ""), aid) for aid, a in cams.items() if aid not in drop):
-            if used <= self.budget:
-                break
-            used -= (self.base / cams[aid]["file"]).stat().st_size if (self.base / cams[aid]["file"]).exists() else 0
-            drop.add(aid)
-        drop -= pins
-        if engine_unknown:
-            drop = {aid for aid in drop if not cams[aid].get("approved")}   # engine unreachable: keep what could be on air
-        if not drop:
-            return 0
+    def _engine_pins(self) -> set[str] | None:
+        """What the engine is playing and has queued, or None when it cannot be asked."""
+        if not self.w.engine_state_url:
+            return set()
+        try:
+            import urllib.request
+            with urllib.request.urlopen(self.w.engine_state_url, timeout=3) as r:
+                v = json.loads(r.read()).get("visuals") or {}
+            return {(x.get("id") if isinstance(x, dict) else x) for x in (v.get("current"), v.get("next")) if x}
+        except (OSError, ValueError):
+            return None
 
-        def apply(d):
+    def retain(self, now: float) -> int:
+        """Near-live captures: removed when rejected, replaced or past their ceiling; otherwise the newest `keep` per
+        camera, never counting against them the newest approved one (the camera's picture on air stays until another
+        is approved), and within the byte budget. Never what the engine is playing or has queued; when the engine
+        cannot be asked, only what cannot be on air (unapproved, rejected, replaced, too old). Decided under the
+        library lock, on the file as it is then."""
+        pins = self._engine_pins()
+        t_now = datetime.fromtimestamp(now, timezone.utc)
+        dropped: dict[str, dict] = {}
+
+        def decide(doc):
+            cams = {aid: a for aid, a in doc["assets"].items() if (a.get("camera") or {}).get("freshness") == "near-live"}
+            gone = lambda a: a.get("rejected") or a.get("superseded") or not (parse_time(a["camera"].get("fresh_until")) or t_now) > t_now
+            drop = {aid for aid, a in cams.items() if gone(a)}
+            protect = set()
+            by_cam: dict[str, list] = {}
+            for aid, a in cams.items():
+                if aid not in drop:
+                    by_cam.setdefault(f"{a['camera'].get('source')}:{a['camera'].get('camera_id')}", []).append(
+                        (parse_time(a["camera"].get("captured_to")) or t_now, aid))
+            for lst in by_cam.values():
+                lst.sort(reverse=True)
+                approved = [aid for _, aid in lst if cams[aid].get("approved")]
+                if approved:
+                    protect.add(approved[0])
+                others = [aid for _, aid in lst if aid not in protect]
+                drop |= set(others[max(0, self.keep - len(protect & {aid for _, aid in lst})):])
+            size = lambda aid: (self.base / cams[aid]["file"]).stat().st_size if (self.base / cams[aid]["file"]).exists() else 0
+            used = sum(size(aid) for aid in cams if aid not in drop)
+            for _, aid in sorted(((parse_time(cams[a]["camera"].get("captured_to")) or t_now), a) for a in cams if a not in drop | protect):
+                if used <= self.budget:
+                    break
+                used -= size(aid)
+                drop.add(aid)
+            if pins is None:      # the engine cannot be asked: nothing that could be on air
+                drop = {aid for aid in drop if not cams[aid].get("approved") or gone(cams[aid])}
+            else:
+                drop -= pins
             for aid in drop:
-                d["assets"].pop(aid, None)
-        Manifest.update(self.lib, apply)
-        for aid in drop:
-            for p in (self.base / cams[aid]["file"], self.base / "previews" / f"{aid}.jpg", self.base / "previews" / f"{aid}-sheet.jpg"):
+                dropped[aid] = doc["assets"].pop(aid)
+            return len(drop)
+        n = Manifest.update(self.lib, decide)
+        for aid, a in dropped.items():
+            for p in (self.base / a["file"], self.base / "previews" / f"{aid}.jpg", self.base / "previews" / f"{aid}-sheet.jpg"):
                 p.unlink(missing_ok=True)
             audit(self.base, {"asset": aid, "result": "camera capture removed",
-                              "why": "rejected" if cams[aid].get("rejected") else "replaced" if cams[aid].get("superseded")
+                              "why": "rejected" if a.get("rejected") else "replaced" if a.get("superseded")
                               else "too old for near-live, or over the keep / byte limit"})
-        return len(drop)
+        return n
 
     def run(self, stop=lambda: False, idle_s: float = 5.0) -> None:
         while not stop():

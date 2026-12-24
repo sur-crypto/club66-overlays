@@ -89,8 +89,8 @@ def test_engine_rules_for_camera_pictures(tmp_path):
     assert el("old") == "near-live picture too old to air"
     assert el("repl") == "a newer capture of this camera replaced it"
     assert el("notime") == "no capture time recorded"
-    lib.captions_ok = False                       # Clean picture: the credit cannot be shown, so the picture cannot air
-    assert "credit cannot be shown" in el("rec") and el("plain") is None
+    lib.captions_ok = False                       # Clean picture: the caption cannot be shown, so the picture cannot air
+    assert "cannot be shown" in el("rec") and el("plain") is None
     lib.captions_ok = True
     lib.edit("cameras", None, "off", "test", destination="twitch", now=NOW)        # the camera switch
     assert lib.cameras_on is False and el("rec") == "camera feeds are switched off" and el("plain") is None
@@ -112,16 +112,17 @@ def test_camera_switch_fails_closed(tmp_path):
 
 def test_approving_a_near_live_capture_retires_the_older_ones(tmp_path):
     lib = tmp_path / "library.json"
-    cap = lambda t: {"provenance": {"source": "cal"}, "approved": False,
+    cap = lambda t: {"provenance": {"source": "cal"}, "approved": False, "sha256": "s" + t,
                      "camera": {**CAM, "freshness": "near-live", "captured_to": t}}
     lib.write_text(json.dumps({"assets": {"a": cap("2026-12-24T22:00:00Z"), "b": cap("2026-12-24T22:02:00Z"),
                                           "c": cap("2026-12-24T22:04:00Z"), "other": {**cap("2026-12-24T21:00:00Z"),
                                           "camera": {**CAM, "camera_id": "D7-2", "freshness": "near-live"}}}}))
-    assert acquire.review(lib, "a", "approve", "t") and acquire.review(lib, "c", "approve", "t")
+    ok = lambda aid: acquire.review(lib, aid, "approve", "t", seen_sha256=json.loads(lib.read_text())["assets"][aid]["sha256"])
+    assert ok("a") and ok("c")
     d = json.loads(lib.read_text())["assets"]
     assert d["a"].get("superseded") and d["b"].get("superseded") and not d["c"].get("superseded")
     assert not d["other"].get("superseded")                       # another camera is untouched
-    assert acquire.review(lib, "b", "approve", "t")               # an older one approved later: replaced at once
+    assert ok("b")                                                # an older one approved later: replaced at once
     assert json.loads(lib.read_text())["assets"]["b"]["superseded"] is True
 
 
@@ -154,3 +155,80 @@ def test_a_grant_must_allow_what_is_done_with_the_pictures():
             cameras.needs(src, what)
     with pytest.raises(acquire.Refused):
         cameras.needs({"id": "x", "grant": {}}, "record")          # default: nothing
+
+
+def test_a_camera_capture_is_approved_only_by_someone_who_played_all_of_it(tmp_path):
+    lib = tmp_path / "library.json"
+    lib.write_text(json.dumps({"assets": {"cap": {"provenance": {"source": "cal"}, "approved": False, "sha256": "abc",
+                                                  "camera": CAM}, "loop": {"provenance": {"source": "x"}, "approved": False}}}))
+    assert not acquire.review(lib, "cap", "approve", "t")                                 # nothing played
+    assert not acquire.review(lib, "cap", "approve", "t", seen_sha256="other")            # not this capture
+    assert not acquire.review(lib, "cap", "approve", "staff", seen_sha256="abc", via="portal")   # one still, not all of it
+    assert acquire.review(lib, "cap", "reject", "staff", via="portal")                     # rejecting needs nothing
+    assert acquire.review(lib, "cap", "approve", "t", seen_sha256="abc")
+    assert acquire.review(lib, "loop", "approve", "t")                                     # other clips as before
+
+
+def test_camera_times_never_raise_and_fail_closed(tmp_path):
+    lib = _lib(tmp_path, {"nozone": {"camera": {**CAM, "captured_from": "2026-12-24T10:00:00"}},
+                          "garbage": {"camera": {**CAM, "captured_to": "soon"}},
+                          "tl-near": {"camera": {**CAM, "media": "timelapse", "freshness": "near-live",
+                                                 "fresh_until": (NOW + timedelta(hours=1)).isoformat()}},
+                          "nocredit": {"camera": CAM, "rights": {"uses": ["live"], "destinations": ["twitch"],
+                                                                 "expires": "2027-12-31T00:00:00Z", "credit_required": False}}})
+    el = lambda aid: lib.assets[aid].eligibility("twitch", NOW)
+    assert el("nozone") == "no capture time recorded" and el("garbage") == "no capture time recorded"
+    assert el("tl-near") == "near-live picture too old to air"          # a time-lapse is never near-live
+    assert el("nocredit") is None
+    lib.captions_ok = False
+    assert "cannot be shown" in el("nocredit")      # no credit needed, but the caption (what and when) still is
+    # The caption itself never raises, whatever the entry holds.
+    assert visuals.camera_caption({"place": "x", "credit": "y", "captured_to": "soon", "tz": "Nowhere/Never"}, NOW) == ("x", "y")
+    assert cameras.parse_time("2026-12-24T10:00:00") is None and cameras.parse_time("2026-12-24T10:00:00Z") is not None
+
+
+def test_engine_and_worker_read_the_camera_switch_the_same_way(tmp_path):
+    def setup(rotation, programme):
+        d = tmp_path / str(len(list(tmp_path.iterdir())))
+        d.mkdir()
+        lib = _lib(d, {"rec": {"camera": CAM}}, rotation=rotation, programme=programme)
+        return lib.cameras_on, cameras.cameras_switched_on(d)
+    for rotation, programme, want in ((None, {}, True), ({"cameras": "off"}, {}, False), (None, {"cameras": False}, False),
+                                      (None, {"cameras": "off"}, False), ({"cameras": "on"}, {"cameras": "off"}, True),
+                                      ({"assets": {"x": {"weight": 9}}, "cameras": "on"}, {}, False)):
+        assert setup(rotation, programme) == (want, want), (rotation, programme)
+
+
+def test_the_camera_switch_is_not_on_the_undo_stack(tmp_path):
+    lib = _lib(tmp_path, {"rec": {"camera": CAM}, "plain": {}})
+    lib.edit("weight", "plain", 2, "t", destination="twitch", now=NOW)
+    lib.edit("cameras", None, "off", "t", destination="twitch", now=NOW)
+    lib.undo("t", destination="twitch", now=NOW)                    # undoes the weight, never the switch
+    assert lib.cameras_on is False and lib.assets["plain"].weight == 1
+
+
+def test_retention_with_the_engine_playing_and_unreachable(tmp_path):
+    (tmp_path / "clips").mkdir()
+    (tmp_path / "previews").mkdir()
+    (tmp_path / "sources.json").write_text(json.dumps({"sources": []}))
+    def build():
+        assets = {}
+        for i in range(5):
+            aid = f"cap{i}"
+            (tmp_path / "clips" / f"{aid}.mp4").write_bytes(b"x" * 1000)
+            assets[aid] = {"file": f"clips/{aid}.mp4", "provenance": {"source": "cal"}, "approved": i == 0,
+                           "camera": {**CAM, "freshness": "near-live", "captured_to": f"2026-12-24T22:0{i}:00Z",
+                                      "fresh_until": "2099-01-01T00:00:00Z"}}
+        assets["cap1"]["rejected"] = True
+        (tmp_path / "library.json").write_text(json.dumps({"assets": assets}))
+    left = lambda: set(json.loads((tmp_path / "library.json").read_text())["assets"])
+    lw = cameras.LiveWorker(tmp_path / "library.json", engine_state_url=None, keep=2, log=lambda *a: None)
+    # The approved one is the oldest: it is the camera's picture on air, so it stays; keep counts it.
+    build(); lw._engine_pins = lambda: set(); lw.retain(NOW.timestamp())
+    assert left() == {"cap0", "cap4"}
+    # What the engine has queued is never removed.
+    build(); lw._engine_pins = lambda: {"cap2"}; lw.retain(NOW.timestamp())
+    assert left() == {"cap0", "cap4", "cap2"}
+    # The engine cannot be asked: what cannot be on air still goes (no unbounded growth); approved ones stay.
+    build(); lw._engine_pins = lambda: None; lw.retain(NOW.timestamp())
+    assert left() == {"cap0", "cap4"}

@@ -1059,3 +1059,28 @@ browser checks 50 of 50 and 3 of 3.
 Booth line, 24 Dec (7f60280): OSC through a bridge on the operator's computer (python-osc), with the booth's own
 guards. Programme and safety addresses are refused, and fader moves are coalesced. OSC checks: 9 of 9.
 
+Camera feeds, 24 Dec (2c03b1f). The geographic spec's Phase 1 (recorded clips) and Phase 3 (near-live refresh),
+approved by the Director for development. No source is admitted, no real camera was contacted, and nothing is
+deployed. Details, the Los Angeles candidate register, the proposed time-lapse addition to the spec and the
+Director's decisions are in docs/remote-visuals/cameras.md.
+- **Capture:** live HLS clips, held stills, operator clips and time-lapses, and CLUB66's own time-lapse from stills,
+  all through the checked fetch. Shared hosts are pinned to the operator's own path.
+- **Rights:** the grant lists what may be done with the pictures; the default is nothing.
+- **Review:** every capture waits for a person, who sees a six-frame contact sheet.
+- **On air:** a camera picture plays only with its credit, labelled with when it was filmed. A near-live picture
+  past its freshness ceiling comes off at once, and so does any camera picture when the camera switch or Clean
+  picture is turned on.
+- **Independent review:** 11 important findings, none critical, each checked and fixed. Among them: a malformed
+  time could stop the main loop applying Stop; relative playlist addresses resolved one folder too high; the caption
+  could change before the picture did; approval now needs the whole capture played.
+- **Evidence after the fixes:** camera check 39 of 39 (including the caption found in the programme picture
+  itself); unit tests 13; engine tests 274; portal tests 170. Soak: 30 min with the refresh worker, at least
+  29.8 fps, engine CPU unchanged.
+
+White look, 24 Dec (a914d38). The red anniversary poster look in white for every overlay:
+- the artist card, Next set, Up next, the partner credit and the camera credit;
+- station screens: the standard white ones, unchanged;
+- previews in docs/design/look-white-*.png.
+
+Open: the CLUB66 logo bug (bottom right) and Up next's time line overlap when an operator shows both, in every look.
+
