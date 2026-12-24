@@ -234,3 +234,42 @@ def test_two_years_lineup_stays_title_safe_in_the_red_look():
             assert xs, n
             assert 96 <= min(xs) + ox and max(xs) + ox <= 1824, (n, min(xs) + ox, max(xs) + ox)
             assert 54 <= min(ys) + oy and max(ys) + oy <= 1026, (n, min(ys) + oy, max(ys) + oy)
+
+
+# ---------------------------------------------------------------- white look (Director, 24 Dec)
+def test_white_look_is_the_poster_look_in_white():
+    """The red poster look in white: the same heavy type, layout and canvas for the artist card, Next set, Up next,
+    the partner credit and the camera credit; no poster red anywhere in it."""
+    pytest.importorskip("PIL")
+    from club66_engine.cards import (CANVAS_H, CANVAS_W, STYLES, render_camera_caption, render_card, render_credit_refined,
+                                     render_upnext)
+    assert STYLES["white"] == "White"
+    imgs = (render_card("Hurricane Richard", "Two Years · Live from Los Angeles", ASSETS / "logo.png", style="white", visual="Lumen"),
+            render_card("Jackie C", "21:40 PT", ASSETS / "logo.png", label="Next set", style="white"),
+            render_upnext("Jackie C", "21:40 PT · in 12 min", "white"),
+            render_credit_refined("In partnership with", "+s", "surdam.us", "white"),
+            render_camera_caption("Hollywood Sign, Los Angeles", "Caltrans · Recorded 24 Dec, 14:05 PST", "white"))
+    for img in imgs:
+        assert img.size == (CANVAS_W, CANVAS_H) and img.mode == "RGBA"
+        assert _red_share(img) < 0.01, "red in the white look"
+        assert [p for p in img.getdata() if p[3] > 240 and min(p[:3]) > 230], "no white type"
+        a = img.getchannel("A")
+        assert max(a.getpixel((x, 0)) for x in range(0, CANVAS_W, 7)) <= 3        # no straight cut at the top
+    # The same type and layout as the red look: the name's glyphs sit in the same place, only the ink changes.
+    red = render_card("Hurricane Richard", "Two Years", ASSETS / "logo.png", style="red")
+    white = render_card("Hurricane Richard", "Two Years", ASSETS / "logo.png", style="white")
+    assert red.getchannel("A").getbbox() == white.getchannel("A").getbbox()
+
+
+def test_white_look_uses_the_standard_station_screens_and_red_for_the_last_sets_still_means_red(tmp_path):
+    playout = _playout()
+    w = _worker(playout, tmp_path)
+    assert w.set_card_style("white")[0]
+    assert w._station_look() == "white"
+    w._station_look_tick(time.monotonic())
+    # The standard screens are already the poster layout in white on black: the white look plays them.
+    assert all(s.file_path == s.look_paths[None] for s in w.sources.values() if getattr(s, "look_paths", None))
+    start = _show(w, n_sets=4, start=time.time() - 10)
+    w.set_peak(4)
+    w._peak_tick(start + 5)
+    assert w.card_style == "red"                           # the automatic switch goes to red from the white look too

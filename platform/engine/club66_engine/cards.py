@@ -377,7 +377,7 @@ def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now pl
     if style in REFINED:
         return render_refined(name, sub, label, style, kind, date, visual)
     if style in RED_LOOK:
-        return render_red(name, sub, label, visual)
+        return render_red(name, sub, label, visual, style)
     return _render_card_base(name, sub, logo_path, label, style, visual, kind, date)
 
 
@@ -388,7 +388,7 @@ def render_upnext(name: str, when: str, style: str = "") -> Image.Image:
     W, H = CANVAS_W * S, CANVAS_H * S
     name = name.strip().upper()
     red = style in RED_LOOK
-    ink, weight = (RED, "ExtraBold") if red else (WHITE, "Regular")
+    ink, weight = (poster_ink(style), "ExtraBold") if red else (WHITE, "Regular")
     name_px = 52
     nf = _display(weight, name_px) if red else _font(weight, name_px)
     tr = -0.015 * name_px if red else 0.0
@@ -426,7 +426,7 @@ def render_credit_refined(disclosure: str, name: str, url: str = "", style: str 
     Marks 02), an optional short web address. Not clickable: the link itself goes in the stream description."""
     W, H = CANVAS_W * S, CANVAS_H * S
     red = style in RED_LOOK
-    ink = RED if red else WHITE
+    ink = poster_ink(style) if red else WHITE
     # Red look: its heavy type for the disclosure and address; the brand's name keeps its own lettering either way.
     kick, addr = ((_font("Bold", 19), 19, -0.3), (_font("Bold", 21), 21, -0.3)) if red else ((_mono(17), 17, 4.2), (_mono(20), 20, 1.6))
     small = WHITE                                    # red look: the small lines white, the name red (Director, 11 Dec)
@@ -454,9 +454,17 @@ def render_credit_refined(disclosure: str, name: str, url: str = "", style: str 
 # over the Line look's soft scrim rather than a box (G-1: "I don't like such a big box"). Up next and the partner
 # credit follow it in red; the station screens have red versions (station-event.html, body.red). Selectable from
 # Master Control, and optionally switched on for the last sets of the night (Worker.peak_red_last).
-RED_LOOK = {"red": "Red"}
+# White look (Director, 24 Dec: "a new white version for all the overlays from the red anniversary style"): the same
+# poster type, layout, scrim and halos, in white. Its station screens are the standard ones, which are already this
+# poster layout in white on black (station-event.html without body.red), so it needs no files of its own.
+RED_LOOK = {"red": "Red", "white": "White"}      # the poster looks: heavy, tight caps (red, or the same in white)
 STYLES.update(RED_LOOK)
 RED = (255, 23, 23)                   # measured from the poster: #FF1717
+
+
+def poster_ink(style: str) -> tuple[int, int, int]:
+    """The accent of a poster look: the poster red, or white for the white look."""
+    return WHITE if style == "white" else RED
 RED_SCRIM = 250                       # darker than Line's (235): red on near-black, as the poster
 # Shape (margin, top, bottom, blur px), Director 19 Dec: hug the text instead of a wide patch. Measured over the
 # brightest show loops (city lights, headlight trails): red name 3.21:1 (large text, needs 3), white lines
@@ -483,7 +491,7 @@ def _tight_text(d, x, top, text, font, size, tracking, fill):
         x += font.getlength(ch) + (0 if ch == " " else tracking * S)
 
 
-def render_red(name: str, sub: str, label: str = "Now playing", visual: str | None = None) -> Image.Image:
+def render_red(name: str, sub: str, label: str = "Now playing", visual: str | None = None, style: str = "red") -> Image.Image:
     name = name.strip().upper()
     label = (label or "Now playing").strip().upper()
     sub = (sub or "").strip().upper()
@@ -498,7 +506,7 @@ def render_red(name: str, sub: str, label: str = "Now playing", visual: str | No
     # The name in the poster red; the small lines in white (Director, 11 Dec): red at 24-30 px fell below WCAG 4.5:1
     # over bright footage (3.3-4.0:1, 1.6:1 over white), white measures 13-20:1 over the same clips and 6.3:1 over white.
     rows = [(label, _font("Bold", 24), 24, -0.4, 12, WHITE)]           # (text, font, size, tracking, gap after, ink)
-    rows.append((name, nf, name_px, tr_name, 10, RED))
+    rows.append((name, nf, name_px, tr_name, 10, poster_ink(style)))
     if visual:
         rows.append((f"VISUALS {visual.strip().upper()}", _font("Bold", 26), 26, -0.4, 8, WHITE))
     if sub:
@@ -517,3 +525,49 @@ def render_red(name: str, sub: str, label: str = "Now playing", visual: str | No
         y += (sz + g) * S
     canvas.alpha_composite(_shadowed(text, 1.5, 0.45))
     return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
+
+
+# ---------------------------------------------------------------- camera feeds (geographic spec V0.2, D4)
+def _hug(alpha_1x, grow: int, blur: float, strength: float):
+    """A soft shadow that follows the letters (grown a few pixels, blurred), not a box: just enough darkness right
+    around the glyphs for them to read on bright pictures. Works on the final-size alpha (numpy, separable max)."""
+    import numpy as np
+    from PIL import ImageFilter
+    a = np.asarray(alpha_1x, dtype=np.uint8)
+    for axis in (0, 1):
+        m = a.copy()
+        for k in range(1, grow + 1):
+            m = np.maximum(m, np.roll(a, k, axis)); m = np.maximum(m, np.roll(a, -k, axis))
+        a = m
+    sh = Image.fromarray(a).filter(ImageFilter.GaussianBlur(blur))
+    return sh.point(lambda v: round(v * strength))
+
+
+def render_camera_caption(place: str, line: str, style: str = "") -> Image.Image:
+    """The credit and time line for a camera picture, top left (the partner credit is top right, the artist card
+    bottom left, the logo bottom right). Two lines, left-aligned, no box: the place in the card's light weight (the
+    red look's heavy caps in red), then the operator's credit and when it was filmed ("Recorded 24 Dec, 14:05 PST",
+    "Near-live · 6 min ago") in the small line. Camera pictures are often bright sky or concrete and the credit is a
+    rights condition, so each line has a soft shadow that follows its letters (a box was too much black, Director,
+    24 Dec), sized to its WCAG target over white: the place 3:1 (large text), the small line 4.5:1 (measured in
+    tools/camera_check.py). Development placement: design review before anything airs (spec D4)."""
+    import numpy as np
+    W, H = CANVAS_W * S, CANVAS_H * S
+    red = style in RED_LOOK
+    big = (_font("Bold", 30), 30, -0.3) if red else (_font("Regular", 30), 30, 0.1)
+    small = (_font("Bold", 17), 17, -0.2) if red else (_mono(17), 17, 1.6)
+    x0, y0 = 80, 48
+    place = " ".join(str(place).split())[:60]
+    line = " ".join(str(line).split())[:90]
+    l1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _text(ImageDraw.Draw(l1), x0 * S, y0 * S, place.upper() if red else place, *big, (*(poster_ink(style) if red else WHITE), 255))
+    l2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _text(ImageDraw.Draw(l2), x0 * S, (y0 + 30 + 10) * S, line.upper(), *small, (*WHITE, 255))
+    l1, l2 = (x.resize((CANVAS_W, CANVAS_H), Image.LANCZOS) for x in (l1, l2))
+    s1 = _hug(l1.getchannel("A"), 7, 2.5, 0.97 if style == "red" else 0.6)     # red on bright sky needs the most
+    s2 = _hug(l2.getchannel("A"), 7, 2.5, 0.7)
+    out = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
+    out.putalpha(Image.fromarray(np.maximum(np.asarray(s1), np.asarray(s2))))
+    out.alpha_composite(l1)
+    out.alpha_composite(l2)
+    return out
