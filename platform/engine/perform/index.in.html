@@ -137,10 +137,29 @@ aside .bank{flex-wrap:wrap}aside .bank:not(#looks) button{white-space:nowrap}
 #edit,#tap{min-width:44px}.upload{min-width:max-content}#midiRow select{max-width:none}
 @media(max-width:740px){#timebank button{min-height:44px}#patchName{font-size:16px}}
 #receiver[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
+/* SIMPLE: what PRO adds is hidden (app.js, proOnly), and the rest closes up, in the order picture, sampler, sound,
+   looks, AUTO FX, RESET and BYPASS, presets. A landscape window wide and tall enough has the picture and the sampler
+   on the left, and on the right the sound, then the looks and the presets: everything on one screen, or the picture
+   still in view at the foot. Upright, the sound stays under the sampler; on a phone, it comes before the looks. */
+@media(min-width:741px) and (min-height:560px) and (orientation:landscape){
+main[data-view=simple]{display:grid;grid-template-columns:minmax(0,2.35fr) minmax(298px,1fr);grid-template-rows:auto auto repeat(5,auto) 1fr;column-gap:clamp(18px,2.3vw,38px);align-content:start}
+main[data-view=simple]>header,main[data-view=simple]>.bar{grid-column:1/-1}
+main[data-view=simple] .deck,main[data-view=simple] .stage{display:contents}
+main[data-view=simple] #picture{grid-column:1;grid-row:3/-1}
+main[data-view=simple] .transport{grid-column:2;grid-row:3;margin:0;padding:0;border:0}
+/* The track's name takes the line beside REMOVE, so RECORD and the slot kept for Save take share the next. */
+main[data-view=simple] .transport>#trackName{flex:1 1 60%;max-width:none}
+main[data-view=simple] #tune{grid-column:2;grid-row:4;gap:6px}main[data-view=simple] #motionBar{flex:1 1 24px;width:auto;min-width:24px}
+main[data-view=simple] aside{grid-column:2;grid-row:5;border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+main[data-view=simple] #named{grid-column:2;grid-row:6;margin:12px 0 0}
+main[data-view=simple]>footer{grid-column:2;grid-row:7;align-self:start;justify-content:flex-start}
+}
+@media(min-width:741px) and (min-height:560px) and (orientation:landscape) and (max-width:950px){main[data-view=simple]{grid-template-columns:minmax(0,1.9fr) minmax(236px,1fr)}}
+@media(max-width:740px){main[data-view=simple] aside{order:4;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}}
 /* Safari draws native menus at a fixed 18 px and ignores min-height: draw them here so they meet touch size. */
 select{-webkit-appearance:none;appearance:none;padding-right:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6'%3E%3Cpath d='M.5.5 4.5 5 8.5.5' fill='none' stroke='%23ddd'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;background-size:9px 6px}
 </style>
-<main>
+<main id="app" data-view="simple">
 <header><h1>CLUB66 <span>ANALOG / 14</span></h1>
 <div class="group"><button id="perform" aria-pressed="true">SIMPLE</button><button id="edit" aria-pressed="false">PRO</button></div></header>
 <div class="bar"><span class="status" id="title">PRIVATE PREVIEW</span><span id="meter">INITIALIZING</span></div>
@@ -153,7 +172,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <label class="upload">OPEN CLIP<input id="file" type="file" accept="video/*,image/jpeg,image/webp,image/png"></label>
 <select id="format" aria-label="Format"><option value="16:9" selected>16:9</option><option value="9:16">9:16</option><option value="4:5">4:5</option><option value="1:1">1:1</option></select><button id="still">SAVE PNG</button><span class="meta" id="filename">CLUB66 / 14</span></div>
 <div class="tools" id="clipRack" hidden><span class="label">CLIPS</span><button id="filmClip" hidden>FILM</button><button id="flowerClip" hidden>FLOWER</button><button id="titleClip" hidden>TWO YEARS</button><button id="gridClip" hidden>LATTICE</button><button id="spinClip" hidden>SPIRAL</button><!--BUMPERS--></div>
-<div role="status" id="note">Choose a clip, then PLAY. B toggles clean video. Add 126 LOOP for sound. Drag the picture or pad. Intense colors and moving patterns.</div>
+<div role="status" id="note">Choose a clip, then PLAY. B toggles clean video. Add 126 LOOP for sound. Drag the picture. Intense colors and moving patterns.</div>
 <section id="timebank" aria-label="Video sampler">
 <output id="timing" aria-live="off">LIVE</output><select id="division" aria-label="Length in beats"><option value=".25">¼ BEAT</option><option value=".5">½ BEAT</option><option value="1" selected>1 BEAT</option></select>
 <button id="freeze">FREEZE</button><button id="repeat">REPEAT</button><button id="reverse">REVERSE</button><button id="delay">DELAY</button><button id="echo">ECHO</button>
@@ -167,10 +186,10 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <button id="capture">RECORD</button><a id="download" hidden>Save take</a></section>
 <div class="tools" id="tune">
 <label class="label">MOD <select id="mode"><option value="off">OFF</option><option value="pulse">PULSE</option><option value="bass">BASS</option><option value="mids">MIDS</option><option value="high">HATS</option></select></label>
-<select id="target" aria-label="Effect target"><option value="amount">AMOUNT</option><option value="feedback">FEEDBACK</option><option value="freq">FREQ</option><option value="bend">BEND</option><option value="chroma">CHROMA</option><option value="syncAmt">SYNC</option><option value="drive">DRIVE</option></select>
+<select id="target" aria-label="Effect target" hidden><option value="amount">AMOUNT</option><option value="feedback">FEEDBACK</option><option value="freq">FREQ</option><option value="bend">BEND</option><option value="chroma">CHROMA</option><option value="syncAmt">SYNC</option><option value="drive">DRIVE</option></select>
 <button id="tap">TAP</button><label class="label">BPM <input type="number" id="bpm" value="126" min="50" max="200" step="any"></label><button id="bpmHalf" hidden aria-label="Half the tempo">÷2</button><button id="bpmDouble" hidden aria-label="Double the tempo">×2</button><button id="byEar" hidden aria-pressed="true">AUTO BPM</button>
-<label class="label">ON THE BEAT <select id="onBeat" aria-label="On the beat: sources, looks and switches land on the next beat or bar"><option value="off" selected>OFF</option><option value="beat">BEAT</option><option value="bar">BAR</option></select></label><span id="armedNote" hidden>Armed: lands on the next beat. Press again to cancel.</span>
-<label class="label">DEPTH <input type="range" id="depth" value="36" min="0" max="100"></label><span id="motionBar"><i id="motionLevel"></i></span>
+<label class="label" id="onBeatBox" hidden>ON THE BEAT <select id="onBeat" aria-label="On the beat: sources, looks and switches land on the next beat or bar"><option value="off" selected>OFF</option><option value="beat">BEAT</option><option value="bar">BAR</option></select></label><span id="armedNote" hidden>Armed: lands on the next beat. Press again to cancel.</span>
+<label class="label" id="depthBox" hidden>DEPTH <input type="range" id="depth" value="36" min="0" max="100"></label><span id="motionBar"><i id="motionLevel"></i></span>
 </div>
 </div>
 <aside><button id="receiver" aria-pressed="true">BENT TV &nbsp; / &nbsp; COMPOSITE</button><div class="bank" id="looks">
@@ -181,15 +200,15 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <div class="bank"><button id="auto" aria-pressed="false">AUTO FX</button>
 <select id="period" aria-label="Rotate every"><option value="4">4 BARS</option><option value="8" selected>8 BARS</option><option value="16">16 BARS</option><option value="32">32 BARS</option></select>
 <button id="hit" aria-pressed="false">HOLD FX</button></div>
-<div class="bank" id="faults" role="group" aria-label="Signal faults: hold to apply"><button id="roll" aria-pressed="false">ROLL</button><button id="tear" aria-pressed="false">TEAR</button><button id="track" aria-pressed="false">TRACK</button></div>
-<div class="row"><span class="label">XY / MOMENTARY</span><output id="xyOut" aria-live="off">0 / 0</output></div>
-<div id="pad" tabindex="0" role="slider" aria-label="BEND and CHROMA. Hold and drag or use arrow keys. Release to restore." aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="BEND 0, CHROMA 0"><span>↑ CHROMA</span><span>BEND →</span><span>HOLD + DRAG</span><i id="point"></i></div>
-<div class="bank" id="desk"><button id="reset">RESET</button><button id="bypass">BYPASS</button><button id="camera" aria-pressed="false">CAMERA</button><button id="interlace" aria-pressed="false">INTERLACED</button></div>
-<section id="macros" aria-label="Performance controls"></section>
-<div class="bank" id="strobes"><button id="strobe" aria-pressed="false">STROBE</button><select id="strobeMode" aria-label="Strobe"><option value="cut">CUT</option><option value="flash">FLASH</option><option value="double">DOUBLE</option><option value="hold">HOLD</option></select><select id="strobeRate" aria-label="Strobe rate"><option value=".25">BAR</option><option value=".5">1/2</option><option value="1">1/4</option><option value="2" selected>1/8</option><option value="4">1/16</option><option value="8">1/32</option></select><select id="strobeDuty" aria-label="Strobe length"><option value=".25">25%</option><option value=".5" selected>50%</option><option value=".75">75%</option><option value="1">100%</option></select></div>
-<div class="bank" id="painting"><button id="paint" aria-pressed="false">PAINT</button><select id="keyInvert" aria-label="Key"><option value="0">BRIGHT</option><option value="1">DARK</option></select><select id="paintMotion" aria-label="Paint motion"><option value="still">STILL</option><option value="in">ZOOM IN</option><option value="out">ZOOM OUT</option><option value="spin">SPIN</option><option value="drift">DRIFT</option><option value="" hidden>CUSTOM</option></select><select id="trailMode" aria-label="Trail"><option value="25">SHORT</option><option value="60">LONG</option><option value="100">HOLD</option><option value="" hidden>CUSTOM</option></select></div>
-<div class="bank" id="colouring"><button id="colour" aria-pressed="false">COLOUR</button><select id="palette" aria-label="Palette"><option value="0">CLUB66</option><option value="1">HEAT</option><option value="2">ICE</option><option value="3">ACID</option></select><select id="colourBands" aria-label="Bands"><option value="2">2 BANDS</option><option value="3">3 BANDS</option><option value="4">4 BANDS</option><option value="5">5 BANDS</option><option value="6">6 BANDS</option><option value="8">8 BANDS</option></select><select id="colourRate" aria-label="Colour step"><option value="0">HOLD</option><option value="1">BAR</option><option value="2">1/2</option><option value="3">1/4</option><option value="4">1/8</option><option value="5">1/16</option></select></div>
-<section id="extras" aria-label="More effects">
+<div class="bank" id="faults" hidden role="group" aria-label="Signal faults: hold to apply"><button id="roll" aria-pressed="false">ROLL</button><button id="tear" aria-pressed="false">TEAR</button><button id="track" aria-pressed="false">TRACK</button></div>
+<div class="row" id="xyRow" hidden><span class="label">XY / MOMENTARY</span><output id="xyOut" aria-live="off">0 / 0</output></div>
+<div id="pad" hidden tabindex="0" role="slider" aria-label="BEND and CHROMA. Hold and drag or use arrow keys. Release to restore." aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="BEND 0, CHROMA 0"><span>↑ CHROMA</span><span>BEND →</span><span>HOLD + DRAG</span><i id="point"></i></div>
+<div class="bank" id="desk"><button id="reset">RESET</button><button id="bypass">BYPASS</button><button id="camera" hidden aria-pressed="false">CAMERA</button><button id="interlace" hidden aria-pressed="false">INTERLACED</button></div>
+<section id="macros" hidden aria-label="Performance controls"></section>
+<div class="bank" id="strobes" hidden><button id="strobe" aria-pressed="false">STROBE</button><select id="strobeMode" aria-label="Strobe"><option value="cut">CUT</option><option value="flash">FLASH</option><option value="double">DOUBLE</option><option value="hold">HOLD</option></select><select id="strobeRate" aria-label="Strobe rate"><option value=".25">BAR</option><option value=".5">1/2</option><option value="1">1/4</option><option value="2" selected>1/8</option><option value="4">1/16</option><option value="8">1/32</option></select><select id="strobeDuty" aria-label="Strobe length"><option value=".25">25%</option><option value=".5" selected>50%</option><option value=".75">75%</option><option value="1">100%</option></select></div>
+<div class="bank" id="painting" hidden><button id="paint" aria-pressed="false">PAINT</button><select id="keyInvert" aria-label="Key"><option value="0">BRIGHT</option><option value="1">DARK</option></select><select id="paintMotion" aria-label="Paint motion"><option value="still">STILL</option><option value="in">ZOOM IN</option><option value="out">ZOOM OUT</option><option value="spin">SPIN</option><option value="drift">DRIFT</option><option value="" hidden>CUSTOM</option></select><select id="trailMode" aria-label="Trail"><option value="25">SHORT</option><option value="60">LONG</option><option value="100">HOLD</option><option value="" hidden>CUSTOM</option></select></div>
+<div class="bank" id="colouring" hidden><button id="colour" aria-pressed="false">COLOUR</button><select id="palette" aria-label="Palette"><option value="0">CLUB66</option><option value="1">HEAT</option><option value="2">ICE</option><option value="3">ACID</option></select><select id="colourBands" aria-label="Bands"><option value="2">2 BANDS</option><option value="3">3 BANDS</option><option value="4">4 BANDS</option><option value="5">5 BANDS</option><option value="6">6 BANDS</option><option value="8">8 BANDS</option></select><select id="colourRate" aria-label="Colour step"><option value="0">HOLD</option><option value="1">BAR</option><option value="2">1/2</option><option value="3">1/4</option><option value="4">1/8</option><option value="5">1/16</option></select></div>
+<section id="extras" hidden aria-label="More effects">
 <div class="bank" id="slits"><button id="slit" aria-pressed="false">SLIT SCAN</button><select id="slitMode" aria-label="Slit scan"><option value="down">DOWN</option><option value="up">UP</option><option value="across">ACROSS</option><option value="wave">WAVE</option></select><select id="slitDepth" aria-label="Slit scan depth"><option value=".25">1/4 BEAT</option><option value=".5">1/2 BEAT</option><option value="1" selected>1 BEAT</option><option value="2">2 BEATS</option><option value="3">3 BEATS</option></select></div>
 <div class="bank" id="moshing"><button id="mosh" aria-pressed="false">MOSH</button><button id="bloom" aria-pressed="false" aria-disabled="true">BLOOM</button><select id="moshKey" aria-label="Key frames"><option value="0">NO KEY</option><option value="1">KEY 1 BEAT</option><option value="4">KEY 1 BAR</option><option value="8">KEY 2 BARS</option><option value="16">KEY 4 BARS</option></select></div>
 <div class="bank" id="scanning"><button id="scan" aria-pressed="false">SCAN</button><select id="scanLines" aria-label="Scan lines"><option value="32">32 LINES</option><option value="48">48 LINES</option><option value="64">64 LINES</option><option value="96">96 LINES</option><option value="128">128 LINES</option></select><select id="scanPhosphor" aria-label="Phosphor"><option value="0">RGB</option><option value="1">P31</option><option value="2">P4</option><option value="3">P7</option></select><select id="scanLift" aria-label="Scan height"><option value="20">LOW</option><option value="40">MID</option><option value="70">HIGH</option><option value="-40">DOWN</option><option value="" hidden>CUSTOM</option></select></div>
@@ -206,12 +225,12 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <label class="label">RENDER <select id="resolution"><option value="384">216p</option><option value="768" selected>432p</option><option value="1280">720p</option><option value="1920">1080p</option></select></label>
 <label class="label">FIELDS <select id="fieldQueue" aria-label="Signal fields: on time, or one a draw a frame later"><option value="0" selected>ON TIME</option><option value="1">+1 FRAME</option></select></label>
 </div><div id="expert"></div></section>
-<div class="row bottom"><div class="group"><button id="storeA">STORE A</button><button id="recallA" disabled>RECALL A</button></div><span class="meta"><button id="exportBank">EXPORT</button><label class="upload">IMPORT<input id="importBank" type="file" accept=".json"></label></span><div class="group"><button id="storeB">STORE B</button><button id="recallB" disabled>RECALL B</button></div></div>
+<div class="row bottom" id="scenes" hidden><div class="group"><button id="storeA">STORE A</button><button id="recallA" disabled>RECALL A</button></div><span class="meta"><button id="exportBank">EXPORT</button><label class="upload">IMPORT<input id="importBank" type="file" accept=".json"></label></span><div class="group"><button id="storeB">STORE B</button><button id="recallB" disabled>RECALL B</button></div></div>
 <div class="tools" id="named"><span class="label">PRESETS</span>
-<input id="patchName" placeholder="Name this look" aria-label="New preset name" maxlength="32"><button id="saveLook">SAVE</button>
-<select id="library" aria-label="Saved presets"></select><button id="loadLook">LOAD</button><button id="deleteLook">DELETE</button></div>
-<div class="tools" id="midiRow"><button id="midi">CONNECT MIDI</button><select id="binding" aria-label="MIDI target"></select><button id="follow" disabled aria-pressed="false">CLOCK</button><button id="learn" disabled>LEARN</button><button id="unmap">UNMAP</button><span class="meta" id="mapping">MIDI OFF</span></div>
-<footer><span>LOCAL ONLY / VIDEO INPUT MUTED / NO BROADCAST</span><span>Space · play &nbsp; B · bypass &nbsp; S · strobe &nbsp; P · paint &nbsp; C · colour &nbsp; T · slit scan &nbsp; X · scan &nbsp; D · mosh &nbsp; M · motion &nbsp; 1–8 · SIGNAL to KALEIDO</span></footer>
+<input id="patchName" hidden placeholder="Name this look" aria-label="New preset name" maxlength="32"><button id="saveLook" hidden>SAVE</button>
+<select id="library" aria-label="Presets"></select><button id="loadLook">LOAD</button><button id="deleteLook" hidden>DELETE</button></div>
+<div class="tools" id="midiRow" hidden><button id="midi">CONNECT MIDI</button><select id="binding" aria-label="MIDI target"></select><button id="follow" disabled aria-pressed="false">CLOCK</button><button id="learn" disabled>LEARN</button><button id="unmap">UNMAP</button><span class="meta" id="mapping">MIDI OFF</span></div>
+<footer><span>LOCAL ONLY / VIDEO INPUT MUTED / NO BROADCAST</span><span>Space · play &nbsp; B · bypass &nbsp; <span id="proKeys" hidden>S · strobe &nbsp; P · paint &nbsp; C · colour &nbsp; T · slit scan &nbsp; X · scan &nbsp; D · mosh &nbsp; M · motion &nbsp; </span>1–8 · SIGNAL to KALEIDO</span></footer>
 </main>
 <!--BUMPER-DATA--><script>
 "use strict";

@@ -35,6 +35,9 @@ const motion=motionRecorder([...controls.filter(k=>!switches.includes(k)),...Obj
 // AUTO FX and the opening state set MIX themselves (set), which leaves a recorded MIX lane playing.
 const set=model.adjust.bind(model);
 model.adjust=(k,value)=>{motion.release(k);return set(k,value)};
+// Sliders moved in PRO (stillOn, beside view): a look, scene or preset sets them all again.
+let knobsMoved=false;
+for(const k of ['select','recall']){const own=model[k].bind(model);model[k]=(...a)=>{knobsMoved=false;return own(...a)}}
 let motionShown='',lanesShown='';
 // The recorded lanes let go of their knobs (a scene or preset recalled sets them all); a loop being recorded is dropped,
 // as the recall would be recorded into it.
@@ -274,6 +277,7 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
     d.innerHTML='<button id="'+h+'" aria-pressed="false">'+(h==='bentHit'?'BENT HIT':'RF HIT')+'</button>';$('signalParams').append(d);wireHit(h);
   }
   $(k).oninput=ev=>{
+    if(proView()&&!carried.includes(k))knobsMoved=true;
     motion.release(k);showMotion();
     if(!macroKeys.includes(k))rotate(false);   // a Pro parameter ends AUTO FX; SIMPLE's sliders do not
     if(k==='feedback'&&+ev.target.value===0)clearTrail();
@@ -300,17 +304,25 @@ function choose(name){
 // with it on to the next line (a source lands a draw ahead while the chain runs: see land). Pressing the armed button again cancels it; a newer choice of its kind (a source, a look,
 // each switch) replaces it. AUTO FX and REC MOTION pressed while a look is armed join it, so they come after it, as
 // they would pressed after it. Pausing, BYPASS, RESET and a change of the menu drop all that is armed, unplayed.
+// SIMPLE has no ON THE BEAT: there, once a sound has given the tempo (the track's found, or a live sound's taken) and is
+// playing, sources and looks land on the next beat by themselves, and AUTO FX and REC MOTION pressed while a look waits
+// join it. With no sound, or no tempo found, they act at once. ON THE BEAT (PRO) is the manual setting, in both views.
+// What is armed keeps its line through a change of view; if the sound stops or its tempo is lost first, it lands at once.
 const armed=new Map(),LATE=.04;
 // The chain's field is shown a tick after it is made (two for one that waited): while the chain runs on its thread, all
 // that is armed lands that much before the line, so the picture the chain makes changes on the first frame drawn at
 // or after it, and what is drawn here (the glass, the looks without the chain) up to a frame before.
-let armedLine=null,leadBeats=0,armedSeen=0;
-const beatStep=()=>({beat:1,bar:4})[$('onBeat').value]||0;
-const holding=()=>beatStep()>0&&run&&!model.bypass&&bpmNow()>0;
+let armedLine=null,leadBeats=0,armedSeen=0,armedStep=0;
+const manualStep=()=>({beat:1,bar:4})[$('onBeat').value]||0;
+const soundBeat=()=>soundOn()&&(source==='track'?!!grid:heardLock);
+const ownBeat=kind=>!proView()&&soundBeat()&&(kind==='source'||kind==='look'||armed.has('look'));
+// The line's step: what is armed already, else ON THE BEAT, else SIMPLE's own beat.
+const beatStep=kind=>armed.size?armedStep:manualStep()||(ownBeat(kind)?1:0);
+const playing=()=>run&&!model.bypass&&bpmNow()>0;
 const unset=(b,k)=>b.removeAttribute?b.removeAttribute(k):b.setAttribute(k,'');
 function mark(id,on){
   const b=$(id);if(!b)return;
-  if(on){b.setAttribute('data-armed',beatStep()===4?'bar':'beat');b.setAttribute('aria-describedby','armedNote')}
+  if(on){b.setAttribute('data-armed',armedStep===4?'bar':'beat');b.setAttribute('aria-describedby','armedNote')}
   else{unset(b,'data-armed');unset(b,'aria-describedby')}
 }
 const armedName=e=>e.name||($(e.id)?.textContent||e.id).trim();
@@ -329,12 +341,13 @@ function arm(kind,id,name='',tag=''){
   const was=armed.get(kind);
   if(was&&was.id===id&&was.tag===tag){disarm(kind);note(armedName(was)+': cancelled.');return 'cancelled'}
   // At MIX 0 or bypassed a switch acts at once (and says it needs a look), unless it comes in with an armed look.
-  if(!holding()||kind!=='source'&&kind!=='look'&&!model.current().wet&&!armed.has('look'))return null;
+  const step=beatStep(kind);
+  if(!step||!playing()||kind!=='source'&&kind!=='look'&&!model.current().wet&&!armed.has('look'))return null;
   if(was)disarm(kind);
-  const step=beatStep(),pos=beatPosition();
+  const pos=beatPosition();
   // A clip, a file or CH + cannot be cued on a line already passed: it takes the next. CLUB66, DUSK and SYNTH are ready.
   const cues=kind==='source'&&id!=='ident'&&id!=='demo'&&id!=='synth';
-  if(armedLine===null){armedLine=step*Math.ceil((pos-(cues?0:LATE*bpmNow()/60))/step-1e-9);armedSeen=pos+leadBeats}
+  if(armedLine===null){armedStep=step;armedLine=step*Math.ceil((pos-(cues?0:LATE*bpmNow()/60))/step-1e-9);armedSeen=pos+leadBeats}
   const e={kind,id,name,tag,ready:true,act:null};armed.set(kind,e);mark(id,true);
   $('armedNote').textContent='Armed: lands on the next '+(step===4?'bar':'beat')+'.'+again(id);
   note(armedName(e)+': armed for the next '+(step===4?'bar':'beat')+'.'+again(id));
@@ -346,8 +359,14 @@ function onBeat(kind,id,act,name='',tag=''){const e=arm(kind,id,name,tag);if(e==
 // (where the count will be when its picture is shown). A look, a scene or a switch is drawn at once, so it lands on the
 // first draw at or after the line. A source and a look armed together are seen on the same frame.
 function land(){
-  if(!holding())return dropArmed(true);
-  const step=beatStep(),now=beatPosition(),pos=now+leadBeats,next=step*Math.floor(pos/step+1e-9)+step;
+  if(!playing())return dropArmed(true);
+  if(!manualStep()&&!soundBeat()){
+    const waiting=armed.get('source');if(waiting&&!waiting.ready)return;
+    const due=[...armed.values()];armed.clear();armedLine=null;
+    for(const e of due){mark(e.id,false);e.act?.()}
+    return;
+  }
+  const step=armedStep,now=beatPosition(),pos=now+leadBeats,next=step*Math.floor(pos/step+1e-9)+step;
   // The count put back (a bar found, a TAP, a clock's song position): the line is the next one from here. Put forward
   // past the line, or past it in a stall (over 100 ms since the last draw), it would land off the beat: the next line.
   const jumped=pos-armedSeen>.1*bpmNow()/60;armedSeen=pos;
@@ -361,11 +380,11 @@ function land(){
   for(const e of due){mark(e.id,false);e.act?.()}
 }
 $('onBeat').onchange=()=>{
-  const dropped=dropArmed(),step=beatStep();
+  const dropped=dropArmed(),step=manualStep();
   note((step?'ON THE BEAT: sources, looks, scenes, presets and the set\'s switches land on the next '+(step===4?'bar':'beat')+'.':'ON THE BEAT off: everything acts at once.')+(dropped?' Armed changes dropped.':''));
 };
 for(const name of looks) $(name.toLowerCase()).onclick=()=>onBeat('look',name.toLowerCase(),()=>choose(name),display[name]||name);
-shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);clearTrail();refresh()});
+shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);knobsMoved=true;model.adjust('shape',i);clearTrail();refresh()});
 $('reset').onclick=()=>{
   dropArmed();maskKept=degaussFrom=0;keptHeight=1;degaussAt=-Infinity;powerOn=true;heatAt=1;powerAt=-Infinity;pressed('power',false);
   if(!fresh){cancelGesture();choose(model.current().name);return note('RESET: '+(display[model.current().name]||model.current().name)+' back to its own settings.'+(model.bypass?' Bypass remains on.':''))}
@@ -594,11 +613,40 @@ for(const slot of ['A','B']){
   // ON THE BEAT recalls the scene as it was stored when RECALL was pressed.
   $('recall'+slot).onclick=()=>{const kept=model.stored(slot);onBeat('look','recall'+slot,()=>{rotate(false);handBack();keepHeld(()=>model.recall(slot,kept));if(!model.current().wet)normal();clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))})};
 }
+// SIMPLE shows the picture's sources, the sampler, the sound, the looks, AUTO FX, RESET, BYPASS and the READY presets;
+// PRO adds the rest. The page opens on SIMPLE with these hidden, so they take no room, no focus and no Tab. Switching
+// views changes nothing that plays, sounds or is set: what PRO left on carries on in SIMPLE, and the note says what.
+const proOnly=['faults','xyRow','pad','camera','interlace','macros','strobes','painting','colouring','extras','target','depthBox',
+  'onBeatBox','master','scenes','patchName','saveLook','deleteLook','midiRow','proKeys'];
+function proView(){return $('master').hidden===false}
+// The presets menu keeps each view's choice: SIMPLE lists the READY presets only (mapping.js).
+const picked={};
 function view(master){
-  $('master').hidden=!master;
+  if(master===proView())return;
+  picked[master?'simple':'pro']=$('library').value;
+  for(const id of proOnly)$(id).hidden=!master;
+  $('app').setAttribute('data-view',master?'pro':'simple');
   // ×2, ÷2 and AUTO BPM beside BPM are PRO's.
   $('bpmHalf').hidden=$('bpmDouble').hidden=!master;beatButtons();
-  pressed('perform',!master);pressed('edit',master);
+  pressed('perform',!master);pressed('edit',master);library(picked[master?'pro':'simple']);
+  const on=master?[]:stillOn();
+  if(on.length)note('Still on from PRO: '+on.join(', ')+'.');
+}
+// What PRO has on that SIMPLE does not show (the device's settings, RENDER, FIELDS, INPUT and MIDI, aside). Sliders
+// count once moved in PRO, until a look, scene or preset sets them again; the face's, which looks carry, by their value.
+function stillOn(){
+  const v=model.current(),on=[];
+  if(strobe.on)on.push('STROBE');if(v.paint>0)on.push('PAINT');if(v.colourMix>0)on.push('COLOUR');if(slit.on)on.push('SLIT SCAN');
+  if(v.scan>0)on.push('SCAN');if(mosh.on)on.push(mosh.bloom?'MOSH, BLOOM':'MOSH');if(v.camera>0)on.push('CAMERA');if(v.interlace>0)on.push('INTERLACED');
+  for(const id of ['A','B'])if(lfos[id].on)on.push('LFO '+id);
+  if(bus.on)on.push('SOURCE B');if(motion.state!=='idle')on.push('REC MOTION');
+  const val=(id,d)=>$(id).value||d;
+  if(val('mode','off')!=='off'&&(val('target','amount')!=='amount'||val('depth','36')!=='36'))on.push('MOD '+($('target').selectedOptions?.[0]?.textContent||val('target','amount').toUpperCase()));
+  if(['bass','mids','hats'].some(b=>val(b+'Target','none')!=='none')||audioMoved())on.push('AUDIO');
+  if(val('onBeat','off')!=='off')on.push('ON THE BEAT');
+  const face=Object.keys(faceRanges).filter(k=>v[k]!==faceRanges[k][2]).map(k=>(labels[k]||k).toUpperCase());
+  if(knobsMoved||face.length)on.push(...face,...(knobsMoved?['SLIDERS']:[]));
+  return on;
 }
 $('perform').onclick=()=>view(false);
 $('edit').onclick=()=>view(true);
@@ -711,6 +759,8 @@ document.addEventListener('keydown',e=>{
   if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||typing)return;
   const id=shortcuts[e.key.toLowerCase()];
   if(e.key===' '){if((/^(BUTTON|A)$/.test(t.tagName)||t.type==='file')&&keyed)return;spaced=true;$('play').click()}
+  // In SIMPLE, a key for a control in PRO only says so. (MIDI works in both.)
+  else if(id&&id!=='bypass'&&!proView())note($(id).textContent+' is in PRO.');
   else if(id)$(id).click();
   else if(/^[1-8]$/.test(e.key)){const name=order[+e.key-1];onBeat('look',name.toLowerCase(),()=>choose(name),display[name]||name)}
   else return;
@@ -1538,7 +1588,7 @@ function openMedia(file,embedded,tune=false,cue=null){
   // A refused file leaves a clip still opening alone.
   if(!openable(file)){note('Select a video, PNG, JPG or WebP.');return}
   const token=++generation;
-  note((embedded?'Opening '+file.name+'…':'Opening local file…')+(cue?' It lands on the next '+(beatStep()===4?'bar':'beat')+'.'+again(cue.id):''));
+  note((embedded?'Opening '+file.name+'…':'Opening local file…')+(cue?' It lands on the next '+(armedStep===4?'bar':'beat')+'.'+again(cue.id):''));
   // Anything done while it opens says what it did; the cut then changes the name above the picture and no note.
   const opened=noted;
   const item=video?document.createElement('video'):new Image(),url=embedded?'':URL.createObjectURL(file);

@@ -23,12 +23,14 @@ function mock(navigator,extra={},globals={},page=html){
       setAttribute(k,v){this[k]=v},getContext:(kind,options)=>{if(kind==='webgl')gl.options=options;return gl},click(){this.onclick()},
       getBoundingClientRect:()=>({left:0,bottom:100,width:100,height:100}),setPointerCapture(){},
       replaceChildren(...items){this.items=items;this.value=items[0]?.value||''},
-      append(box){if(box.innerHTML)for(const id of box.innerHTML.matchAll(/ id="(\w+)"/g))elements[id[1]]=element();else (this.options||=[]).push(box)},
+      append(...boxes){for(const box of boxes)if(box.innerHTML)for(const id of box.innerHTML.matchAll(/ id="(\w+)"/g))elements[id[1]]=element();else (this.options||=[]).push(box)},
       async decode(){},pause(){},async play(){},captureStream:()=>({getTracks:()=>tracks,addTrack:()=>added++}),toBlob(cb){cb(new Blob(['png']))},
     };
   }
-  for(const item of page.split('<script>')[0].matchAll(/<(\w+) [^>]*?\bid="(\w+)"/g)){
-    assert(!elements[item[2]],item[2]);elements[item[2]]=element(item[1]);
+  // Each element as the page opens: hidden if the page hides it; a button with its label.
+  for(const item of page.split('<script>')[0].matchAll(/<(\w+) ([^>]*?\bid="(\w+)"[^>]*)>([^<]*)/g)){
+    assert(!elements[item[3]],item[3]);elements[item[3]]=element(item[1]);if(/(^|\s)hidden(\s|=|$)/.test(item[2]))elements[item[3]].hidden=true;
+    if(item[1]==='button'&&item[4].trim())elements[item[3]].textContent=item[4].trim();
   }
   // Inert data (local clips): its text, and remove().
   for(const [,id,text] of page.split('<script>')[0].matchAll(/<script type="application\/octet-stream" id="(\w+)">([^<]*)<\/script>/g))
@@ -79,6 +81,20 @@ test('scene snapshots never capture offsets or override bypass',()=>{
   m.recall('B');assert.equal(m.current().name,'ACID');
 });
 const settle=()=>new Promise(r=>setImmediate(r));
+// The page's own nesting: each static element's nearest ancestor with an id (null at the top).
+function nesting(page){
+  const up={},stack=[],empty=new Set(['input','br','img','meta','link','hr','source','wbr']);
+  for(const m of page.split('<script>')[0].replace(/<!--[\s\S]*?-->/g,'').matchAll(/<(\/?)(\w+)([^>]*)>/g)){
+    const [,close,tag,attrs]=m;
+    if(close){while(stack.length&&stack.pop().tag!==tag);continue}
+    const id=attrs.match(/\bid="(\w+)"/)?.[1],above=stack.findLast(s=>s.id)?.id;
+    if(id)up[id]=above||null;
+    if(!empty.has(tag))stack.push({tag,id});
+  }
+  return up;
+}
+// The static elements shown (none of them or their ancestors hidden), in the page's order.
+const shownIn=(el,up=nesting(html))=>Object.keys(up).filter(id=>{for(let a=id;a;a=up[a])if(el[a]?.hidden)return false;return true});
 test('embedded controls and render loop preserve view state and bypass',async()=>{
   const {el,frame,state,ev,uniform,gl,read}=mock();await settle();
   frame(1);assert.equal(gl.count,2,'the screen pass, then the glass');assert.equal(uniform.look,12);
@@ -820,7 +836,7 @@ test('CAMERA films the set: refused on the clean picture, kept across looks, off
   m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().camera,0);assert.equal(m.current().fps,30);
 });
 test('STROBE: refused on the clean picture; CUT, FLASH and DOUBLE on the beam in the final pass, HOLD in the frame store',async()=>{
-  const {el,frame,uniform,gl,read,ev}=mock();await settle();
+  const {el,frame,uniform,gl,read,ev}=mock();await settle();el.edit.click();   // PRO's controls
   el.strobe.click();assert.equal(read('strobe.on'),false);assert.match(el.note.textContent,/look first/);
   el.vhs.click();el.play.click();el.strobe.click();assert.equal(el.strobe['aria-pressed'],'true');
   let n=gl.count;frame(100);assert.equal(gl.count-n,3,'the screen pass, the set\'s beam, then the glass');assert(uniform.tube>0,'the grille shows over the strobe');
@@ -1118,7 +1134,7 @@ test('newest tuned channel wins and keeps audio playing',{skip:!data.clips.title
   assert(read('run'));assert.equal(read('cache.mode'),'forward');
 });
 test('named presets round-trip, reject excessive banks, keep bypass',async()=>{
-  const {el,read,state}=mock();await settle();
+  const {el,read,state}=mock();await settle();el.edit.click();   // PRO's controls
   el.green.click();el.patchName.value='Night / 01';el.saveLook.click();
   const raw=read('model.serialize()');el.circuit.click();el.bypass.click();
   el.loadLook.click();assert.equal(state().name,'GREEN');assert(read('model.bypass'));
@@ -2232,7 +2248,7 @@ test('pass 27: FIELDS +1 FRAME: while fields take longer than a draw, one the th
 });
 
 test('READY presets: built in after the saved ones, light to destroyed; never loaded at the start; each a look and its controls, over defaults; not stored or deleted',async()=>{
-  const {el,frame,state,read}=mock();await settle();
+  const {el,frame,state,read}=mock();await settle();el.edit.click();   // PRO's controls
   const fresh=state();assert.equal(fresh.wet,0,'the instrument opens clean: no READY preset is loaded');
   const list=read('readyLooks.map(r=>r[0]).join()');assert.equal(list,'BEND LIGHT,BEND HARD,BEND OUT,BEND GREY,RF BEAT,BEND + RF,FEEDBACK FLOOD,PAINT FLOOD,DESTROYED');
   assert.equal(el.library.value,'R:BEND LIGHT','with nothing saved, the first READY preset is chosen in the menu');
@@ -2259,7 +2275,7 @@ test('READY presets: built in after the saved ones, light to destroyed; never lo
 
 test('pass 29: ON THE BEAT: on BEAT or BAR, a source, a look, a scene, a preset and the set\'s switches are armed and land together on the line; OFF, paused and bypassed act at once',{skip:!data.clips.titleClip},async()=>{
   assert(/<select id="onBeat"[^>]*><option value="off" selected>OFF<\/option><option value="beat">BEAT<\/option><option value="bar">BAR<\/option><\/select>/.test(html),'ON THE BEAT opens OFF');
-  const {el,ev,frame,read,videos}=mock();await settle();
+  const {el,ev,frame,read,videos}=mock();await settle();el.edit.click();   // PRO's controls
   let t=0;const draw=()=>frame(t+=33),pos=()=>read('beatPosition()'),look=()=>read('model.current().name');
   const key=k=>ev.keydown({key:k,target:{tagName:'CANVAS'},preventDefault(){},stopPropagation(){}});
   const frac=()=>pos()-Math.floor(pos()),mid=()=>{while(frac()<.3||frac()>.6)draw()};
@@ -2353,7 +2369,7 @@ test('pass 29: ON THE BEAT: on BEAT or BAR, a source, a look, a scene, a preset 
 });
 
 test('pass 29 review: ON THE BEAT lands in the order pressed, as OFF would; switches come in with the first look; CLUB66 and DUSK take a late press; a jump past the line waits; AUTO FX and REC MOTION after a look come after it; a scene or preset as it was when pressed',{skip:!data.clips.titleClip},async()=>{
-  const {el,ev,frame,read,videos}=mock();await settle();
+  const {el,ev,frame,read,videos}=mock();await settle();el.edit.click();   // PRO's controls
   let t=0;const draw=(gap=33)=>frame(t+=gap),pos=()=>read('beatPosition()'),look=()=>read('model.current().name');
   const key=k=>ev.keydown({key:k,target:{tagName:'CANVAS'},preventDefault(){},stopPropagation(){}});
   const frac=(s=1)=>pos()%s,mid=(s=1)=>{while(frac(s)<.3*s||frac(s)>.6*s)draw()};
@@ -2928,4 +2944,120 @@ test('the gate held by a steady beat: LIVE INPUT and MASTER BUS for 20 s after a
   // A new source starts afresh; a live hold never carries over to a track.
   el.source.value='track';el.source.onchange();await drain();assert.equal(hold(),false,'TRACK');
   el.source.value='live';el.source.onchange();await drain();for(let i=0;i<5;i++)frame(t+=33);assert.equal(hold(),false,'LIVE INPUT again: afresh');
+});
+// SIMPLE: what the Director chose (README, "SIMPLE and PRO"). The static elements each view shows, as the page opens.
+const SIMPLE_SHOWS=['app','perform','edit','title','meter','picture','screen','play','ident','demo','synth','file','format','still','filename',
+  'clipRack','titleClip','gridClip','spinClip','note','timebank','timing','division','freeze','repeat','reverse','delay','echo','scratch','seek',
+  'forward','loss','channel','source','demoBeat','song','removeAudio','trackName','capture','tune','mode','tap','bpm','motionBar','motionLevel',
+  'receiver','looks','circuit','tunnel','liquid','spiral','fold','green','glitch','acid','monitor','vhs','tape','prism','auto','period','hit',
+  'desk','reset','bypass','named','library','loadLook'];
+const PRO_ADDS=['target','bpmHalf','bpmDouble','onBeatBox','onBeat','depthBox','depth','faults','roll','tear','track','xyRow','xyOut','pad','point',
+  'camera','interlace','macros','strobes','strobe','strobeMode','strobeRate','strobeDuty','painting','paint','keyInvert','paintMotion','trailMode',
+  'colouring','colour','palette','colourBands','colourRate','extras','slits','slit','slitMode','slitDepth','moshing','mosh','bloom','moshKey',
+  'scanning','scan','scanLines','scanPhosphor','scanLift','bRow','bSource','bMode','fileB','faderRow','take','fader','faderOut','lfoRowA','lfoA',
+  'lfoATarget','lfoAShape','lfoARate','lfoRowB','lfoB','lfoBTarget','lfoBShape','lfoBRate','motionRow','motionRec','motionBars','master','tube',
+  'tubeParams','signalBox','signalParams','cameraBox','cameraParams','paintBox','paintParams','colourBox','colourParams','scanBox','scanParams',
+  'synthBox','synthParams','modBox','modParams','lfoADepthOut','lfoADepth','lfoBDepthOut','lfoBDepth','audioBox','inputDevice','audioParams',
+  'bassRow','bassDepthOut','bassTarget','bassResponse','bassDepth','midsRow','midsDepthOut','midsTarget','midsResponse','midsDepth','hatsRow',
+  'hatsDepthOut','hatsTarget','hatsResponse','hatsDepth','audioSensOut','audioSens','audioAttackOut','audioAttack','audioReleaseOut','audioRelease',
+  'audioSharpOut','audioSharp','circuitParams','mixers','flat','mirror','kaleido','resolution','fieldQueue','expert','scenes','storeA','recallA',
+  'exportBank','importBank','storeB','recallB','patchName','saveLook','deleteLook','midiRow','midi','binding','follow','learn','unmap','mapping','proKeys'];
+test('SIMPLE and PRO: each shows its own controls (explicit lists); the page opens on SIMPLE, with PRO\'s hidden in the page itself',async()=>{
+  const up=nesting(html);
+  // Hidden before any script runs: no flash of PRO's controls as the page loads.
+  const opening=Object.fromEntries(Object.keys(up).map(id=>[id,{hidden:new RegExp('<\\w+ [^>]*\\bid="'+id+'"[^>]*\\shidden[\\s>=]').test(html.split('<script>')[0])}]));
+  assert.deepEqual(shownIn(opening,up).filter(id=>!['synthPatch','filmClip','flowerClip','titleClip','gridClip','spinClip','clipRack','download','byEar','armedNote','tube'].includes(id)),
+    SIMPLE_SHOWS.filter(id=>!['clipRack','titleClip','gridClip','spinClip'].includes(id)),'as written in the page');
+  const {el,read}=mock();await settle();
+  assert.equal(el.app['data-view'],undefined,'the page says SIMPLE itself');assert.match(html,/<main id="app" data-view="simple">/);
+  assert.deepEqual(shownIn(el,up),SIMPLE_SHOWS);assert.equal(el.perform['aria-pressed'],undefined);
+  el.edit.click();const pro=shownIn(el,up);
+  assert.deepEqual(pro.filter(id=>!SIMPLE_SHOWS.includes(id)),PRO_ADDS);assert(SIMPLE_SHOWS.every(id=>pro.includes(id)),'PRO loses nothing');
+  assert.equal(el.app['data-view'],'pro');assert.equal(el.edit['aria-pressed'],'true');
+  el.perform.click();assert.deepEqual(shownIn(el,up),SIMPLE_SHOWS);assert.equal(el.app['data-view'],'simple');
+  // Everything still opens off: nothing plays, sounds or listens until pressed.
+  assert.equal(read('run'),false);assert(!read('sound'));assert.equal(read('soundOn()'),false);assert.equal(read('fresh'),true);
+});
+const everything=read=>JSON.parse(read(`JSON.stringify({v:model.current(),bypass:model.bypass,xy:model.xy,run,source,strobe,slit:{...slit},
+  mosh:{on:mosh.on,bloom:mosh.bloom,key:mosh.key},lfos,bus:{on:bus.on,choice:bus.choice,fader:bus.fader,mode:bus.mode,take:!!bus.take},motion:motion.state,
+  lanes:motion.lanes,armed:[...armed.keys()],bpm:bpmNow(),grid,pos:beatPosition(),audio:audioSettings(),byEar,heardLock,auto,hit,fresh})`));
+test('SIMPLE and PRO: a switch of view changes nothing that plays, sounds or is set; what PRO left on is named, and carries on',async()=>{
+  const {el,read,frame}=mock();await settle();let t=0;const tick=n=>{for(let i=0;i<n;i++)frame(t+=33)};
+  const values=()=>Object.fromEntries(Object.entries(el).filter(([id])=>!['perform','edit','app','note','library'].includes(id)).map(([id,e])=>[id,[e.value,e['aria-pressed'],e.disabled,e.textContent,e['data-armed']]]));
+  // Nothing on from PRO: nothing said.
+  el.edit.click();el.tunnel.click();el.play.click();tick(5);el.note.textContent='';el.perform.click();assert.equal(el.note.textContent,'');
+  el.edit.click();
+  el.strobe.click();el.lfoA.click();el.bSource.value='card';el.bSource.onchange();el.fader.value='60';el.fader.oninput({target:el.fader});
+  el.onBeat.value='bar';el.onBeat.onchange();el.drive.value='90';el.drive.oninput({target:el.drive});el.auto.click();tick(5);
+  const before=everything(read),shown=values(),picked=el.library.value;
+  el.perform.click();
+  assert.deepEqual(everything(read),before,'the picture, the sound, the source, the count and every setting as they were');assert.deepEqual(values(),shown);
+  assert.equal(el.note.textContent,'Still on from PRO: STROBE, LFO A, SOURCE B, ON THE BEAT, SLIDERS.');
+  tick(5);assert(read('strobe.on')&&read('lfos.A.on')&&read('bus.fader')===60&&read('auto'),'and carry on in SIMPLE');
+  const simple=everything(read);el.edit.click();assert.deepEqual(everything(read),simple);assert.equal(el.library.value,picked);
+  // Sliders set again by a look are no longer PRO's; the face's, which looks carry, count by their value.
+  const landed=()=>{for(let i=0;i<300&&read('armed.size');i++)tick(1)};
+  el.vhs.click();landed();el.perform.click();assert.equal(el.note.textContent,'Still on from PRO: STROBE, LFO A, SOURCE B, ON THE BEAT.');
+  el.edit.click();el.halation.value='30';el.halation.oninput({target:el.halation});el.vhs.click();landed();el.perform.click();
+  assert.match(el.note.textContent,/ON THE BEAT, HALATION\.$/);
+});
+test('SIMPLE lands sources and looks on the beat by itself once a sound has given the tempo; with none, at once; ON THE BEAT stays PRO\'s, OFF',async()=>{
+  const pending=[],wav=Buffer.from(data.beat.split(',')[1],'base64'),at=wav.indexOf('data')+8,ch=wav.readUInt16LE(22),rate=wav.readUInt32LE(24);
+  const pcm=new Float32Array((wav.length-at)/2/ch);for(let i=0;i<pcm.length;i++)pcm[i]=wav.readInt16LE(at+2*ch*i)/32768;
+  class OfflineAudioContext{decodeAudioData(){return new Promise(r=>pending.push(()=>r({length:pcm.length,sampleRate:rate,numberOfChannels:1,getChannelData:()=>pcm})))}}
+  class Audio{constructor(){Object.assign(this,{currentTime:0,paused:true,duration:15.238})}play(){this.paused=false;return Promise.resolve()}pause(){this.paused=true}load(){}removeAttribute(){}}
+  const {el,read,frame}=mock(undefined,{OfflineAudioContext},{Audio});await settle();
+  let t=0;const draw=()=>{read('sound&&!sound.paused&&(sound.currentTime=(sound.currentTime+.033)%sound.duration)');frame(t+=33)};
+  const look=()=>read('model.current().name'),pos=()=>read('beatPosition()'),frac=()=>pos()-Math.floor(pos()),mid=()=>{for(let i=0;i<60&&(frac()<.3||frac()>.6);i++)draw()};
+  el.vhs.click();el.play.click();for(let i=0;i<5;i++)draw();
+  // A sound, its tempo not yet found: at once.
+  el.demoBeat.click();await drain();for(let i=0;i<5;i++)draw();assert.equal(read('grid'),null);el.tunnel.click();assert.equal(look(),'TUNNEL');
+  pending.shift()();await drain();assert(read('grid.bpm')>125);assert(read('soundOn()'),'the track plays');
+  for(let i=0;i<10;i++)draw();
+  // Found: armed, shown as armed, on the next beat; ON THE BEAT is still OFF.
+  mid();const line=Math.ceil(pos());el.glitch.click();assert.equal(look(),'TUNNEL');assert.equal(el.glitch['data-armed'],'beat');
+  assert.match(el.note.textContent,/^GLITCH: armed for the next beat/);assert.equal(read('manualStep()'),0);
+  for(let i=0;i<60&&look()!=='GLITCH';i++)draw();assert.equal(look(),'GLITCH');assert(pos()>=line-.05,'on the beat');assert.equal(el.glitch['data-armed'],'');
+  // A source too.
+  mid();el.demo.click();assert.equal(el.demo['data-armed'],'beat');for(let i=0;i<60&&el.demo['data-armed'];i++)draw();assert.equal(el.filename.textContent,'Dusk / 01');
+  // PRO, ON THE BEAT OFF: at once.
+  el.edit.click();mid();el.acid.click();assert.equal(look(),'ACID');el.perform.click();
+  // Armed, and the sound gone before the line: it lands at once.
+  mid();el.liquid.click();assert.equal(look(),'ACID');el.removeAudio.click();await drain();draw();assert.equal(look(),'LIQUID');
+  // No sound: at once.
+  el.tape.click();assert.equal(look(),'TAPE');
+  // ON THE BEAT set in PRO is the manual setting in SIMPLE too, and keeps its value.
+  el.edit.click();el.onBeat.value='bar';el.onBeat.onchange();el.perform.click();assert.equal(el.onBeat.value,'bar');
+  el.prism.click();assert.equal(el.prism['data-armed'],'bar');assert.equal(look(),'TAPE');
+});
+test('SIMPLE lands looks on the beat once a live sound\'s tempo is taken, and at once before',async()=>{
+  const {el,read,frame}=liveMock();await settle();let t=0;el.vhs.click();el.play.click();for(;t<300;t+=33)frame(t);
+  el.source.value='live';el.source.onchange();await drain();for(let i=0;i<5;i++)frame(t+=33);
+  el.tunnel.click();assert.equal(read('model.current().name'),'TUNNEL','no tempo yet: at once');
+  for(let i=0;i<2;i++)read('tempoHeard({bpm:128,confidence:9,first:.1},{end:stamp,length:8})');assert.equal(read('heardLock'),true);
+  el.glitch.click();assert.equal(read('model.current().name'),'TUNNEL');assert.equal(el.glitch['data-armed'],'beat');
+});
+test('SIMPLE: a key for a control in PRO says so and does nothing; MIDI plays it in both views; B, Space and 1–8 work',async()=>{
+  const port={};
+  const {el,ev,read,frame}=mock({requestMIDIAccess:async()=>({inputs:new Map([['device',port]])})});await settle();
+  const key=k=>ev.keydown({key:k,target:{tagName:'CANVAS'},preventDefault(){},stopPropagation(){}});
+  el.vhs.click();el.play.click();frame(33);
+  for(const [k,id,name] of [['s','strobe','STROBE'],['p','paint','PAINT'],['c','colour','COLOUR'],['t','slit','SLIT SCAN'],['x','scan','SCAN'],['d','mosh','MOSH'],['m','motionRec','REC MOTION']]){
+    const was=JSON.stringify(everything(read));key(k);assert.equal(el.note.textContent,name+' is in PRO.');assert.equal(JSON.stringify(everything(read)),was,id);
+  }
+  key('1');assert.equal(read('model.current().name'),'FOLD');key('b');assert.equal(read('model.bypass'),true);key('b');
+  el.edit.click();key('s');assert.equal(read('strobe.on'),true,'in PRO, S plays STROBE');key('s');
+  await el.midi.onclick();const send=(...data)=>port.onmidimessage({data});
+  el.binding.value='strobe';el.learn.click();send(176,20,127);send(176,20,0);assert.equal(read('strobe.on'),false,'learned, not pressed');
+  el.perform.click();send(176,20,127);frame(66);assert.equal(read('strobe.on'),true,'MIDI plays STROBE in SIMPLE');
+});
+test('SIMPLE lists the READY presets only; PRO the saved ones first; each view keeps its choice',async()=>{
+  const {el,read}=mock();await settle();
+  const listed=()=>el.library.items.flatMap(o=>o.options?o.options.map(x=>x.value):[o.value]);
+  const ready=['BEND LIGHT','BEND HARD','BEND OUT','BEND GREY','RF BEAT','BEND + RF','FEEDBACK FLOOD','PAINT FLOOD','DESTROYED'].map(n=>'R:'+n);
+  assert.deepEqual(listed(),ready);
+  el.edit.click();el.patchName.value='MINE';el.saveLook.click();assert.deepEqual(listed(),['P:MINE',...ready]);assert.equal(el.library.value,'P:MINE');
+  el.perform.click();assert.deepEqual(listed(),ready);assert.equal(el.library.value,'R:BEND LIGHT');
+  el.library.value='R:RF BEAT';el.edit.click();assert.equal(el.library.value,'P:MINE');el.perform.click();assert.equal(el.library.value,'R:RF BEAT');
+  el.loadLook.click();assert.equal(read('model.current().rfBeat'),85,'LOAD in SIMPLE');
 });

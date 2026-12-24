@@ -210,6 +210,8 @@ function audioSettings(){
   return {sens:n('audioSens',100)/100,attack:n('audioAttack',0)/1000,release:n('audioRelease',167)/1000,sharp:n('audioSharp',175)/100,
     response:{bass:$('bassResponse').value,mids:$('midsResponse').value,hats:$('hatsResponse').value},hold:gateHeld()};
 }
+// PRO's AUDIO moved off how it opens: SIMPLE shows none of it, so going to SIMPLE says so (app.js, stillOn).
+const audioMoved=()=>{const a=audioSettings();return a.sens!==1||a.attack!==0||a.release!==.167||a.sharp!==1.75||Object.values(a.response).some(r=>(r||'hybrid')!=='hybrid')};
 function hear(dt){
   if(!listening()||!analyser.getFloatFrequencyData){if(heard!==quiet){ears.reset();heard=quiet}return heard}
   if(!spectrum||spectrum.length!==analyser.frequencyBinCount)spectrum=new Float32Array(analyser.frequencyBinCount);
@@ -546,7 +548,6 @@ function tempoHeard(r,w){
   dirty=true;
   if(!heardLock){heardLock=true;note('Tempo from the sound: '+bpmText(bpm)+' BPM.'+(proView()?' TAP or a typed BPM takes over; AUTO BPM hands it back.':''))}
 }
-const proView=()=>$('master').hidden===false;
 function overrideEar(){if(source!=='track'&&byEar&&proView()){byEar=false;phaseDebt=0;beatButtons()}}
 // AUTO BPM (PRO; in SIMPLE too while PRO has taken the tempo over): lit while the tempo comes from the sound. Pressed
 // with a track, it finds the track's tempo again; with a live source, it hands the tempo back to the sound, or holds it.

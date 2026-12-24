@@ -995,3 +995,63 @@ Each fails a test when reverted: the hold in listen.js; silence shutting a held 
 - A real set's breakdowns, for the release.
 - A long file, where findTempo reads up to 126 s of it, so the reading lands later than these 0.3 s.
 - A real iPad.
+
+## Pass 35: SIMPLE cut down
+
+The Director approved cutting SIMPLE down to the looks, AUTO FX, the clips and SYNTH, the sampler and the sound, with RESET, BYPASS and the READY presets ("sure if that's what's on simple"). Their table for SIMPLE: live audio reactivity automatic; presets a curated CLUB66 selection; the analog effects one click; a footage-only mode (BYPASS); beat synchronisation automatic. README, "SIMPLE and PRO", has what each view shows and does.
+
+### Measured in the browsers
+
+Playwright on this Mac, Chrome and headless WebKit; the build as committed (three clips); load average 2.9 to 3.7. "13 clips" is the same build with eight more clip buttons, named as the iPad's bumpers, to give the rack the iPad's length (no clip data).
+
+| Window | SIMPLE's page height | with 13 clips | PRO's (as at HEAD) |
+| --- | --- | --- | --- |
+| 1180x820 | 886 (884 WebKit): 66 px of scroll | 933: 113 px | 5743 (5730) |
+| 820x1180 | fits | fits | 6704 (6689) |
+| 1366x1024 | fits | fits | 5639 (5626) |
+| 390x844 | 1387 | 1485 | 7683 (7658) |
+
+At HEAD, SIMPLE at 1180x820 was PRO less the panels below the deck: 1125 px, the right column empty under BYPASS. Now, at 1180x820, the header and status bar (125 px) scroll away before the picture does, so the whole picture stays in view at the foot of the page, with 13 clips too.
+
+Further checks, all at the four sizes in both engines:
+- No control under 44 px either way, and no sideways scroll, in either view.
+- PRO: every element is where it was at HEAD, apart from the four wrappers given ids to hide (ON THE BEAT's, DEPTH's, the XY row, the scenes row) and the footer's keys.
+- SIMPLE's Tab order: 50 stops, in the order picture, sampler, sound, looks, AUTO FX, RESET, BYPASS, PRESETS, LOAD; none in PRO.
+- With scripts off, no PRO control shows.
+
+SIMPLE's own beat with the 126 LOOP at 1180x820:
+- Before the track's tempo is found, a look lands at once.
+- Once it is found, a press 0.3 to 0.6 into a beat is armed, and lands 0.02 to 0.09 beats after the next beat (draws at 30 a second). This was 8 presses of 8 in Chrome. In WebKit it was 7 of 8: the press at 2.30 landed at 4.05.
+- That skip is not SIMPLE's. In headless WebKit the count jumps 0.46 beats in one frame early in the track. The guard for a count put forward past the line (On the beat) then takes the next line. ON THE BEAT at HEAD skips the same beat, 2.30 to 4.05. Chrome's count steps 0.06 at most.
+
+### Tests
+
+Six tests:
+- the controls each view shows, as explicit lists, and as written in the page (hidden before any script runs);
+- a switch of view leaving everything the same, and the note of what PRO left on;
+- SIMPLE's own beat with a track;
+- SIMPLE's own beat with a live sound;
+- the keys for PRO's controls in SIMPLE, and MIDI in both views;
+- the presets menu in each view.
+
+Each fails a test when reverted:
+- the hiding;
+- one hidden attribute in the page;
+- a switch of view that stops AUTO FX;
+- the note;
+- sliders cleared by a look;
+- SIMPLE's own beat;
+- PRO taking it too;
+- a live tempo counting;
+- an armed press landing at once when the sound goes;
+- the keys;
+- the READY-only menu;
+- each view's own choice in the menu.
+
+The mock behind the tests now opens each element as the page writes it (hidden where it is hidden, a button with its label), and appends several children at once, as the DOM does.
+
+### Not tested
+
+- A real iPad, and the iPad's own bumpers.
+- Phone landscape (under 560 px high), where SIMPLE keeps the two columns of PRO.
+- The beat in SIMPLE with a live input or MASTER BUS in a browser: offline and in the page's unit tests only.

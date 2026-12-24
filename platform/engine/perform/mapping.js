@@ -216,11 +216,13 @@ const readyLooks=[
   ['PAINT FLOOD','VHS',{paint:1,trail:30,fbGain:25,paintZoom:30}],
   ['DESTROYED','SPIRAL',{bentSignal:100,rfBeat:90,fbGain:30}],
 ];
+// SIMPLE lists the READY presets only, the curated selection; PRO lists the saved ones first, then READY.
 function library(selected){
-  const names=model.names(),group=document.createElement('optgroup');group.label='READY';
+  const names=proView()?model.names():[],group=document.createElement('optgroup');group.label='READY';
   group.append(...readyLooks.map(([name])=>option('R:'+name,name)));
   $('library').replaceChildren(...names.map(k=>option(k,k.slice(2))),group);
-  $('library').value=selected||names[0]||'R:'+readyLooks[0][0];
+  const keys=[...names,...readyLooks.map(([name])=>'R:'+name)];
+  $('library').value=keys.includes(selected)?selected:keys[0];
   $('loadLook').disabled=$('library').disabled=false;fitDelete();
 }
 function fitDelete(){$('deleteLook').disabled=!model.names().includes($('library').value)}
