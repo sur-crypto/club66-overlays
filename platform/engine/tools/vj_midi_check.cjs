@@ -19,7 +19,9 @@ const assert = require('node:assert/strict');
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     await ctx.addInitScript(() => {
       const input = { id: 'in-1', name: 'Test Controller', state: 'connected', onmidimessage: null };
-      navigator.requestMIDIAccess = async () => ({ inputs: new Map([[input.id, input]]), outputs: new Map(), onstatechange: null, sysexEnabled: false });
+      window.__sent = [];
+      const output = { id: 'out-1', name: 'Test Controller', state: 'connected', send: (d) => window.__sent.push(Array.from(d)) };
+      navigator.requestMIDIAccess = async () => ({ inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]]), onstatechange: null, sysexEnabled: false });
       window.__midi = (...bytes) => input.onmidimessage && input.onmidimessage({ data: new Uint8Array(bytes) });
       window.__routes = [];
       const f = window.fetch; window.fetch = (u, o) => { if (String(u).endsWith('/command') && !String(u).includes('/vj/')) window.__routes.push(o && o.body); return f(u, o); };
@@ -68,11 +70,25 @@ const assert = require('node:assert/strict');
     await page.evaluate(() => __midi(0x80, 36, 0));
     ok('a pad presses Tap', true);
 
+    // Lights: a pad mapped to Layer 2 on/off is lit while the layer is on, and follows a change made on the screen.
+    await page.click('#midi-learn');
+    await page.locator('#layers .layer').nth(1).locator('input[type=checkbox]').click();
+    await page.evaluate(() => __midi(0x90, 38, 100));
+    await wait(async () => /Layer 2 on\/off ← Note 38/.test(await page.textContent('#midi-st')), 'layer pad learnt');
+    await page.click('#midi-learn');
+    const lit = async () => await page.evaluate(() => { const m = __sent.filter((x) => x[0] === 0x90 && x[1] === 38); return m.length ? m[m.length - 1][2] : null; });
+    const on2 = (await get()).smart_vj.preview[1].enabled;
+    await wait(async () => (await lit()) === (on2 ? 127 : 0), 'light shows the layer');
+    await page.locator('#layers .layer').nth(1).locator('input[type=checkbox]').click();
+    await wait(async () => (await get()).smart_vj.preview[1].enabled === !on2, 'layer toggled on screen');
+    await wait(async () => (await lit()) === (!on2 ? 127 : 0), 'light follows the screen');
+    ok('lights: the layer pad shows the layer, and follows a change on the screen', true, await page.evaluate(() => __sent.slice(-3)));
+
     // Kept across a reload; a mapping edited to name Kill does nothing.
     await page.evaluate(() => { const m = JSON.parse(localStorage.getItem('c66.booth.midi.v1')); m['Test Controller|note|0|40'] = 'kill';
       m['Test Controller|note|0|41'] = 'route'; localStorage.setItem('c66.booth.midi.v1', JSON.stringify(m)); });
     await open();
-    ok('the mapping is kept in this browser', await page.locator('#midi-map li').count() === 4, await page.locator('#midi-map').textContent());
+    ok('the mapping is kept in this browser', await page.locator('#midi-map li').count() === 5, await page.locator('#midi-map').textContent());
     await page.evaluate(() => { __midi(0x90, 40, 100); __midi(0x90, 41, 100); });
     await page.waitForTimeout(800);
     const s1 = await get();

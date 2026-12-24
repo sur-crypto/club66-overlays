@@ -113,8 +113,10 @@ The Visual Booth takes a MIDI controller through Web MIDI, in Chrome or Edge. Sa
 - **Storage:** the mapping is kept in the browser (localStorage), per controller name.
 - **Check:** `tools/vj_midi_check.cjs`, run by `vj_live_check.py --engine` with `C66_VJ_BROWSER_TEST=1`. It gives the
   real booth a stand-in controller.
+- **Lights (24 Dec):** sent to the controller's own output, the one with the same name as its input. A pad mapped to
+  a layer's on/off is lit while the layer is on, and follows changes made on the screen. Take scene and Cancel are lit
+  while a take is queued. Only changes are sent, and lights never change anything in the booth.
 - **Not yet:**
-  - LED feedback to the controller;
   - OSC;
   - a test with a physical controller (headless Chromium has no MIDI devices).
 

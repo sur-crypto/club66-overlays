@@ -342,7 +342,7 @@ function onMessage(input,e){const d=e.data;if(!d||d.length<3)return;const st=d[0
     for(const x of document.querySelectorAll('.midi-pick'))x.classList.remove('midi-pick');picked=null;return}
   if(learning)return;
   const t=map[key];if(t)apply(t,kind,v,key)}
-function wire(){for(const i of access.inputs.values())i.onmidimessage=e=>onMessage(i,e);say(status())}
+function wire(){for(const i of access.inputs.values())i.onmidimessage=e=>onMessage(i,e);for(const k in sentLed)delete sentLed[k];say(status())}
 $('midi-connect').onclick=async()=>{
   if(!navigator.requestMIDIAccess){say('This browser has no MIDI. Use Chrome or Edge (Safari has none).');return}
   try{access=await navigator.requestMIDIAccess({sysex:false})}catch(e){say('MIDI not allowed: '+(e.message||e.name)+'. Allow MIDI for this page in the browser.');return}
@@ -351,6 +351,19 @@ $('midi-learn').onclick=()=>setLearning(!learning);
 $('midi-clear').onclick=()=>{map={};save();list();say(status())};
 document.addEventListener('keydown',e=>{if(learning&&e.key==='Escape'){setLearning(false);e.stopPropagation()}},true);
 list();
+// Lights on the controller (as Resolume and VDMX do): a pad mapped to a layer's on/off is lit while the layer is on;
+// Take scene and Cancel are lit while a take is queued. Only to the controller's own output (same name as its
+// input); only what changed is sent. Lights never change anything in the booth.
+const sentLed={};
+function ledTargets(){const out=[];for(const k in map){const t=map[k];if(!mappable(t))continue;const [dev,kind,ch,num]=k.split('|');out.push({k,t,dev,kind,ch:Number(ch),num:Number(num)})}return out}
+function ledOn(t){if(!state)return null;
+  const m=/^L(\d+)\.enabled$/.exec(t);if(m){const l=draft[Number(m[1])-1];return l?!!l.enabled:null}
+  if(t==='take'||t==='cancel')return state.pending_s!==null&&state.pending_s!==undefined;
+  return null}
+setInterval(()=>{if(!access)return;const outs=[...access.outputs.values()];if(!outs.length)return;
+  for(const x of ledTargets()){const on=ledOn(x.t);if(on===null)continue;const key=x.k;if(sentLed[key]===on)continue;
+    const o=outs.find(o=>o.name===x.dev);if(!o)continue;
+    try{o.send(x.kind==='cc'?[0xB0|x.ch,x.num,on?127:0]:[0x90|x.ch,x.num,on?127:0]);sentLed[key]=on}catch(_){}}},150);
 window.C66_MIDI={targetOf,mappable};       // for the browser check
 })();
 </script></body></html>
