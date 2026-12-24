@@ -618,6 +618,13 @@ Eron's bumper clips are played from the iPad build only and are never committed:
 
 ### The bumpers' memory: carried outside the script
 
+**Correction.** The figures in this section's first two lists are resident size (RSS). RSS counts memory the system can take back, and it overstated the bumpers' cost several times over. macOS `footprint`, page process plus GPU (video) process, three fresh WebKit runs per page, load average about 7–9:
+- Without the bumpers: 57–58 + 63–70 MB idle, a peak of 224–244 MB while flipping through every clip twice, and 82–86 + 103–107 MB after. Median press to cut: 243–297 ms.
+- fff6387 (clips in the script): 108 + 61–66 MB idle, a peak of 278–297 MB, and 131–134 + 93–98 MB after. Median cut: 266–275 ms.
+- 09e1c6a (clips outside it): 87–89 + 66–68 MB idle, a peak of 257–272 MB, and 103–106 + 94–104 MB after. Median cut: 253–267 ms.
+
+So carrying them outside the script saves about 20 MB idle and 28 MB after, on the page process only. That is about 40% of what the bumpers cost there, with no change to how fast they cue. The change is kept. The RSS lists below are left as measured.
+
 **Measured**, WebKit's content process idle after load, three fresh browsers per page. This is memory, so the Mac's load at the time (averages 6–14) matters little. Why WebKit holds so much more for the clips inside the script is not established. The script has a few characters past Latin-1, which makes WebKit hold all of it at two bytes a character, but the built-in clips' 4.2 MB costs almost nothing there (below), so that alone does not explain it.
 - Without the bumpers: 160–176 MB. With them as data URLs in the script, as in fff6387: 331–469 MB.
 - Their buttons kept and their data dropped: 161–177 MB, so the buttons cost nothing.

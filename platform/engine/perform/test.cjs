@@ -2417,7 +2417,7 @@ test('bumpers: ANALOG_BUMPERS makes each MP4 in a local folder a source button, 
   assert.match(rack,new RegExp('<button id="spinClip" hidden>SPIRAL</button>'+labels.map((l,i)=>`<button id="bumper${i+1}" hidden>${l}</button>`).join('')+'</div>$'));
   const clips=JSON.parse(page.split('const assets=')[1].split(';\n')[0]).clips,keys=labels.map((_,i)=>'bumper'+(i+1));
   assert.deepEqual(Object.keys(clips).slice(-7),keys);
-  // Each rides outside the script, in an inert element: inside it, WebKit held 170 to 300 MB more for them.
+  // Each rides outside the script, in an inert element: inside it, they added about 50 MB to WebKit's page process.
   assert.equal(clips.bumper2,'#bumper2Data');
   assert(page.split('<script>\n')[0].includes('<script type="application/octet-stream" id="bumper2Data">'+Buffer.from('two').toString('base64')+'</script>'));
   assert(!page.split('<script>\n')[1].includes('data:video/mp4;base64,'+Buffer.from('two').toString('base64')));

@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const model=controller(assets.presets,assets.patches), canvas=$('screen');
-// Local clips (a build option) ride outside this script, in inert elements: inside it, WebKit held 170 to 300 MB more
-// for 11 MB of them, outside it about 75 MB (measured; why, not established). Each is read once as the page starts into
+// Local clips (a build option) ride outside this script, in inert elements: inside it, they added about 50 MB to WebKit's
+// page process (macOS footprint), outside it about 30 MB (measured; why, not established). Each is read once as it starts into
 // the data URL the built-in clips play from (from a Blob URL, WebKit took 0.7 to 2.2 s to cut one in, against 0.2 to
 // 0.3 s), and its element is let go. One whose element is gone (a copy of the page saved as it ran) is left out.
 for(const [id,src] of Object.entries(assets.clips)){
