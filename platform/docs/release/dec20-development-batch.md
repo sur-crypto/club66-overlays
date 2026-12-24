@@ -1043,3 +1043,19 @@ VJA-03 alignment delay, 24 Dec (1f72cf4): built in staging, off by default, not 
 - **Engine change:** needs Sophia's review. It also needs the Director's decisions on the maximum, the per-slot use
   and the fallback threshold.
 
+Independent review of the VJ work, 24 Dec (b6442ba). A fresh reviewer read the engine and portal changes against the
+addendum's rules: no critical fault in Kill / Stop. Nine findings, each checked in the code and fixed:
+- **Most important:** a monitor session could be labelled as another VJ and so escape Stop. MediaMTX's check now ties
+  the label to the grant.
+- **Feed restarts:** one failure could start two monitor (or speaker) pipelines, doubling at each failure. Now one
+  restart, one pipeline.
+- **Session lifetime:** window ends now apply by the engine's own clock during a portal outage, there are at most two
+  sessions per VJ, and Leave closes the session at MediaMTX.
+- **Smaller fixes:** in the alignment stage; HTTP ranges for Mode C; auditing of every alignment request.
+
+Evidence: portal tests 170; engine tests 258; the monitor and alignment checks pass. Full audit: axe 0, targets 0,
+browser checks 50 of 50 and 3 of 3.
+
+Booth line, 24 Dec (7f60280): OSC through a bridge on the operator's computer (python-osc), with the booth's own
+guards. Programme and safety addresses are refused, and fader moves are coalesced. OSC checks: 9 of 9.
+

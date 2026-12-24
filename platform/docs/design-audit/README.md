@@ -319,3 +319,11 @@ After Mode C (recorded collaboration): one full run, published whole.
 
 Results: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
 shift 0.010; phone LCP median 872 ms; browser checks 49 of 49 and 3 of 3.
+
+After the independent review's fixes (b6442ba): one full run, published whole.
+- The VJ green room's Leave now also closes the session at MediaMTX: a WHEP DELETE, answered 200, across origins.
+- The run before it caught the DELETE sent after the connection had closed (404, since MediaMTX had already ended
+  the session). It is now sent first.
+
+Results: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
+shift 0.010; phone LCP median 854 ms; browser checks 50 of 50 and 3 of 3.
