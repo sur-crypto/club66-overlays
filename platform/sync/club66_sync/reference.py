@@ -161,17 +161,25 @@ def add_reference_routes(app, h):
                              (subject, what)).fetchone():
                 c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)", (vj["email"], subject, what))
         size = int(mix["size_bytes"])
-        m = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("range", ""))
-        if m and (m.group(1) or m.group(2)):
+        # RFC 9110 ranges (independent review, 24 Dec): one valid range gets 206 (at most MAX_RANGE of it; the browser
+        # asks again); a range past the end, 416; no Range, or one this does not understand, the whole file with 200.
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("range", "").strip())
+        start, end, partial = 0, size - 1, False
+        if m and (m.group(1) or m.group(2)) and size > 0:
             if m.group(1):
-                start = int(m.group(1)); end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
-            else:
-                start = max(0, size - int(m.group(2))); end = size - 1
-            if start >= size or start > end:
-                return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
-        else:
-            start, end = 0, size - 1
-        end = min(end, start + MAX_RANGE - 1)
+                a_, b_ = int(m.group(1)), (int(m.group(2)) if m.group(2) else None)
+                if b_ is None or a_ <= b_:
+                    if a_ >= size:
+                        return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+                    start, end, partial = a_, min(b_ if b_ is not None else size - 1, size - 1), True
+            elif int(m.group(2)) > 0:
+                start, end, partial = max(0, size - int(m.group(2))), size - 1, True
+        if partial:
+            end = min(end, start + MAX_RANGE - 1)
+        common = {"Accept-Ranges": "bytes", "Cache-Control": "private, no-store", "Content-Disposition": "inline",
+                  "X-Content-Type-Options": "nosniff"}
+        if size == 0:
+            return Response(b"", status_code=200, media_type=mix["content_type"], headers=common)
         stream = h.storage.open_range(mix["object_name"], start, end)
 
         def body():
@@ -183,9 +191,10 @@ def add_reference_routes(app, h):
                     yield b
             finally:
                 stream.close()
-        headers = {"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{size}", "Content-Length": str(end - start + 1),
-                   "Cache-Control": "private, no-store", "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"}
-        return StreamingResponse(body(), status_code=206, media_type=mix["content_type"], headers=headers)
+        headers = {**common, "Content-Length": str(end - start + 1)}
+        if partial:
+            headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+        return StreamingResponse(body(), status_code=206 if partial else 200, media_type=mix["content_type"], headers=headers)
 
     @app.post("/me/registrations/{rid}/made-for")
     def made_for(request: Request, rid: str, csrf: str = Form(""), mix: str = Form(""), start: str = Form("0")):

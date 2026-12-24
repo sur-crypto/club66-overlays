@@ -2884,20 +2884,21 @@ class Worker:
         """The music's alignment delay to the VJ on programme (VJA-03; staging). Only with the stage present, only
         while the output is on and a live VJ input is the programme picture; 0 releases it. Audited."""
         a = getattr(self.programme, "align", None)
-        if a is None:
-            return False, "alignment is not available in this engine (staging: CLUB66_VJ_ALIGN=1)"
         s = self.engine.state
-        if type(ms) is not int:
-            return False, "ms must be a whole number"
-        if ms:
-            src = self.sources.get(s.video_bus)
-            if s.output is not Output.ON:
-                return False, "output is stopped"
-            if not (src is not None and src.kind == "live" and not src.has_audio):
-                return False, "the programme picture is not a guest VJ input"
-        ok, err = a.set(ms, f"set by {actor}", on=s.video_bus if ms else None, audio=s.audio_bus if ms else None)
+        src = self.sources.get(s.video_bus)
+        if a is None:
+            ok, err = False, "alignment is not available in this engine (staging: CLUB66_VJ_ALIGN=1)"
+        elif type(ms) is not int:
+            ok, err = False, "ms must be a whole number"
+        elif ms and s.output is not Output.ON:
+            ok, err = False, "output is stopped"
+        elif ms and not (src is not None and src.kind == "live" and not src.has_audio):
+            ok, err = False, "the programme picture is not a guest VJ input"
+        else:
+            ok, err = a.set(ms, f"set by {actor}", on=s.video_bus if ms else None, audio=s.audio_bus if ms else None)
+        # Every request audited, refusals included (independent review, 24 Dec).
         self.audit.append({"at": time.time(), "op": "align", "origin": "operator", "actor": actor, "source": s.video_bus if ms else None,
-                           "value": ms, "accepted": ok, "reason": err})
+                           "value": ms if type(ms) is int else str(ms)[:20], "accepted": ok, "reason": err})
         return ok, err
 
     def set_transition(self, ms: int, actor: str = "console") -> bool:
@@ -3175,6 +3176,9 @@ class Worker:
             self.SPEAKER.start()
         if self.VJMON is not None:
             self.VJMON.start()
+            # Windows end by the engine's own clock too, portal reply or not (independent review, 24 Dec): off the
+            # main loop, at most one check at a time (VjMonitorFeed.enforce).
+            GLib.timeout_add_seconds(5, lambda: (threading.Thread(target=self.VJMON.enforce, daemon=True).start(), True)[1])
         if self.signal is not None and os.environ.get("CLUB66_SIGNAL_DRIVER", "1") != "0":
             self.signal.start()
         if self.state_dir and (self.state_dir / "clean-picture").exists():
@@ -3476,10 +3480,25 @@ def _handler(worker: Worker):
                     ms = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}").get("ms")
                 except (ValueError, AttributeError):
                     return self._send(400, {"error": "bad json"})
-                done, res = threading.Event(), []
-                GLib.idle_add(lambda: (res.append(worker.set_alignment(ms)), done.set(), False)[2])
-                done.wait(5)
-                ok, err = res[0] if res else (False, "engine busy")
+                # A refusal for "busy" is final: once answered, the queued change is cancelled, never applied later
+                # (independent review, 24 Dec).
+                done, res, gate = threading.Event(), [], {"state": "pending", "lock": threading.Lock()}
+                def go():
+                    with gate["lock"]:
+                        if gate["state"] != "pending":
+                            return False
+                        gate["state"] = "running"
+                    res.append(worker.set_alignment(ms)); done.set()
+                    return False
+                GLib.idle_add(go)
+                if not done.wait(5):
+                    with gate["lock"]:
+                        cancelled = gate["state"] == "pending"
+                        if cancelled:
+                            gate["state"] = "cancelled"
+                    if not cancelled:
+                        done.wait(5)                      # it had started: report what it did
+                ok, err = res[0] if res else (False, "engine busy: not changed")
                 return self._send(200 if ok else 400, {"ok": ok, "error": err,
                                                        "alignment": worker.programme.align.status() if worker.programme.align else None})
             if self.path == "/programme/transition":

@@ -364,15 +364,21 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
             return None
         return next((w for w in windows(reg, now) if w[0] <= now < w[1]), None)
 
-    def vjmon_allowed(c) -> list[str]:
-        """Who may be listening to the music monitor right now, for the engine to close anyone else's open session
-        (§03: revoke on cancellation or expiry, not only at the next start). None when the monitor is off."""
+    def vjmon_allowed(c) -> list[dict]:
+        """Who may be listening to the music monitor right now, and until when, for the engine to close anyone else's
+        open session (§03: revoke on cancellation or expiry, not only at the next start). The engine also closes a
+        session at its "until" by its own clock, so a window still ends while the portal is unreachable."""
         if not h.vjmon_secret:
             return []
         now = datetime.now(timezone.utc)
         regs = c.execute("SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON e.id = r.event_id "
                          "WHERE r.format = 'vj_live' AND r.status = 'confirmed' AND e.starts_at > now() - interval '2 days'").fetchall()
-        return [str(r["id"]) for r in regs if _monitor_window(r, now)]
+        out = []
+        for r in regs:
+            w = _monitor_window(r, now)
+            if w:
+                out.append({"id": str(r["id"]), "until": int(w[1].timestamp())})
+        return out
 
     @app.post("/me/registrations/{rid}/live/monitor")
     def monitor_grant(request: Request, rid: str, csrf: str = Form("")):
@@ -431,7 +437,10 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         if b.get("action") != "read" or b.get("protocol") != "webrtc":
             return Response(status_code=401)                       # listening is WebRTC only; nothing else
         rid = _grant_ok(b.get("token") or "")
-        if not rid:
+        # The session's ?vj= label must be the grant's own signup: the engine closes sessions by that label, so a
+        # session labelled as another VJ would escape Stop (independent review, 24 Dec).
+        label = urllib.parse.parse_qs(str(b.get("query") or "")).get("vj")
+        if not rid or label != [rid]:
             return Response(status_code=401)
         with h.db() as c:
             reg = c.execute("SELECT r.*, e.title, e.starts_at, " + PROG + "FROM event_registration r JOIN event e ON "

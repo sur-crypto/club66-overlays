@@ -476,9 +476,14 @@ async function afterCaptures() {
     check('Green room (VJ): Join audio admits her to the music monitor and says what it hears', /Listening|silent/.test(st), st);
     await vp.locator('.vjmon').scrollIntoViewIfNeeded();
     await vp.screenshot({ path: path.join(out, 'shots', 'green-room-vj-monitor-390.jpg'), type: 'jpeg', quality: 80, fullPage: false });
+    const deletes = [];
+    vp.on('response', (r) => { if (r.request().method() === 'DELETE' && r.url().includes('/vjmon/live/whep')) deletes.push(r.status() + ' ' + new URL(r.url()).pathname); });
     await vp.click('#vjm-leave');
     const left = await vp.textContent('#vjm-st');
     check('Green room (VJ): Leave stops the music monitor', /Not joined/.test(left) && !(await vp.isHidden('#vjm-join')), left);
+    await vp.waitForTimeout(1500);
+    // Leave also closes the session at MediaMTX (WHEP DELETE), across origins, freeing its place at once.
+    check('Green room (VJ): Leave closes the session at MediaMTX', deletes.length === 1 && /^2\d\d /.test(deletes[0]), JSON.stringify(deletes));
     // Stopped by staff while listening (addendum §03): the engine closes her session; the page says why, not
     // "Listening." or a bare "connection lost". Then allowed again, as the fixture was.
     await vp.click('#vjm-join');

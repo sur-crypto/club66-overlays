@@ -14,7 +14,8 @@ music-to-return-picture offset, so a guest VJ's picture and the sound it reacts 
 
 How: the programme sound leaves the pipeline into an appsink and comes back through an appsrc, each buffer re-stamped
 by the delay. The stage itself holds the delayed audio and hands each buffer on only shortly before it is due (LEAD),
-so releasing it discards what it holds: nothing delayed is left downstream to air after a kill. The appsink is fed by
+so releasing it discards what it holds. What has already been handed on (at most LEAD, 60 ms, and what sits in the
+encoder, as without the alignment) still airs: a kill is as immediate as it is without the stage. The appsink is fed by
 the speaker tap's tee, which shares buffers between branches, so a buffer is copied before its timestamps change.
 """
 from __future__ import annotations
@@ -51,6 +52,7 @@ class AlignStage:
         self.error = ""
         self._held: deque = deque()               # delayed buffers, in order, not yet handed on
         self._pushed_end: int | None = None
+        self._gen = 0                              # bumped on every shorter delay: buffers taken before it are not sent
         self._stop = threading.Event()
 
     def attach(self, appsink, appsrc) -> None:
@@ -72,7 +74,10 @@ class AlignStage:
                     due.append(self._held.popleft())
                 if due:
                     self._pushed_end = due[-1].pts + due[-1].duration
+                gen = self._gen
             for b in due:
+                if self._gen != gen:               # released while these were on their way: they never air
+                    break
                 self.src.emit("push-buffer", b)
 
     def stop(self) -> None:
@@ -86,6 +91,7 @@ class AlignStage:
             prev, self.ms, self._target = self.ms, ms, ms * 1_000_000
             self.engaged_on, self.engaged_audio = (on, audio) if ms else (None, None)
             if ms < prev:                       # a shorter delay: what is held past it never airs (purge on kill)
+                self._gen += 1
                 cut = (self._pushed_end or 0) + ms * 1_000_000 - LEAD_NS
                 keep = deque(b for b in self._held if b.pts < cut) if ms else deque()
                 purged = sum(b.duration for b in self._held if b not in keep) / 1e6
@@ -133,9 +139,18 @@ class AlignStage:
         """One buffer in: re-stamped by the delay, after silence for a longer delay or trimmed for a shorter one."""
         size = b.get_size()
         dur = b.duration if b.duration != Gst.CLOCK_TIME_NONE else size // self.bpf * 1_000_000_000 // self.rate
-        pts = seg.to_running_time(Gst.Format.TIME, b.pts) + self._target
+        rt = seg.to_running_time(Gst.Format.TIME, b.pts) if b.pts != Gst.CLOCK_TIME_NONE else Gst.CLOCK_TIME_NONE
+        if rt is None or rt == Gst.CLOCK_TIME_NONE or rt < 0 or rt >= 1 << 62:
+            self.dropped_ms += dur / 1e6               # no valid time: dropped, never followed by endless silence
+            return
+        pts = rt + self._target
         if self._end is not None and pts > self._end + TOLERANCE_NS:              # a longer delay: silence first
-            self._silence(self._end, pts)
+            gap = pts - self._end
+            if gap <= self.max_ms * 1_000_000 + 100_000_000:
+                self._silence(self._end, pts)
+            else:                                      # a jump in the stream's own time: start again from it
+                self.error = f"alignment: a {gap / 1e9:.1f} s jump in the sound's time, not filled"
+                self._end = None
         if self._end is not None and pts < self._end - TOLERANCE_NS:              # shorter: drop the overlap
             over = self._end - pts
             if over >= dur:

@@ -296,9 +296,20 @@
       vol = document.getElementById('vjm-vol'), out = document.getElementById('vjm-out'), audio = new Audio(), pc = null, timer = null, quiet = 0;
   audio.autoplay = true;
   function say(t) { if (st.textContent !== t) st.textContent = t; }
+  // The WHEP session is closed at MediaMTX on Leave or loss, not left to time out (independent review, 24 Dec): it
+  // frees its place at once, and the engine's count of who is listening is right.
+  var sess = null;
+  // The DELETE goes first and the connection closes once it is answered (or after 1 s): closed the other way round,
+  // MediaMTX has already ended the session itself and the DELETE finds nothing (404).
+  function hangUp(old) {
+    var s = sess; sess = null;
+    var done = s ? Promise.race([fetch(s.url, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + s.token }, keepalive: true }).catch(function () {}),
+                                 new Promise(function (ok) { setTimeout(ok, 1000); })]) : Promise.resolve();
+    done.then(function () { if (old) old.close(); });
+  }
   function stop(msg) {
     if (timer) clearInterval(timer); timer = null;
-    if (pc) pc.close(); pc = null; audio.srcObject = null;
+    hangUp(pc); pc = null; audio.srcObject = null;
     join.hidden = false; leave.hidden = true; say(msg || 'Not joined.');
   }
   vol.addEventListener('input', function () { audio.volume = vol.value / 100; });
@@ -323,7 +334,7 @@
     catch (e) { return null; }
   }
   async function lost() {
-    if (timer) clearInterval(timer); timer = null; if (pc) pc.close(); pc = null; audio.srcObject = null;
+    if (timer) clearInterval(timer); timer = null; hangUp(pc); pc = null; audio.srcObject = null;
     var s = await why();
     if (s && s.open === false) { tries = 0; return stop(s.reason); }
     if (tries >= 3) { tries = 0; return stop('Connection lost. Join audio again.'); }
@@ -347,6 +358,8 @@
       var offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       var r = await fetch(gj.url, { method: 'POST', headers: { 'Content-Type': 'application/sdp', 'Authorization': 'Bearer ' + gj.token }, body: offer.sdp });
       if (r.status !== 201) { join.disabled = false; tries = 0; return stop(r.status === 404 ? 'No music is being sent right now.' : 'Not admitted: reload the page and try again.'); }
+      var loc = r.headers.get('Location');
+      if (loc) sess = { url: new URL(loc, gj.url).href, token: gj.token };
       await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() });
       join.hidden = true; join.disabled = false; leave.hidden = false; say('Connected. Waiting for sound…');
       // What is heard, said apart from what is broken: silence in the music is not a lost connection (§03).
@@ -365,7 +378,7 @@
     } catch (e) { join.disabled = false; if (tries) return lost(); stop('Could not connect: check your network, then Join audio again.'); }
   }
   leave.addEventListener('click', function () { tries = 0; stop('Not joined.'); });
-  window.addEventListener('pagehide', function () { if (pc) pc.close(); });
+  window.addEventListener('pagehide', function () { var old = pc; pc = null; hangUp(null); if (old) old.close(); });
 })();
 </script>
 {% endif %}

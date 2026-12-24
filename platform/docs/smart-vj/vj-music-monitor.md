@@ -160,7 +160,9 @@ They are a floor, not a promise. A real VJ rehearsal with the same tool reading 
   - only while the output is on and a guest VJ input is the programme picture;
   - set by an operator, audited, never on a key.
 - **Releases itself:** on Kill, Stop, a sound change, or the picture leaving that VJ (the engine's own frozen-picture
-  fallback included). Releasing discards the audio it holds, so a killed source's held music never airs.
+  fallback included). Releasing discards the audio it holds, so a killed source's held music never airs. What has
+  already gone on to the encoder (at most 60 ms ahead, plus the encoder's own buffer, as without the stage) still
+  airs: a kill is as immediate as it is without alignment.
 - **Engaging and releasing are audible:** engaging inserts a silence of the delay; releasing skips the same length.
   Use them at a boundary.
 - **Shown, in the broadcast output file** (after the 15 s safety delay), by `tools/vj_align_apply_check.py`:
@@ -241,6 +243,23 @@ would need the same delay.
 | A VJ must stop hearing the music now | — | **Stop their music** (Show night or their signup). Their session closes within seconds |
 | Alignment on and the VJ's picture freezes or drops | The engine's fallback takes the picture; the alignment releases itself and discards what it held | Nothing for the alignment. Set it again only when that VJ is back on the picture |
 | Alignment sounds wrong (the beat is off) | — | **Off** in the alignment row, then measure again in rehearsal (above). Off is always safe |
+
+## Independent review (24 Dec)
+
+A fresh reviewer read the engine and portal changes against the addendum's rules, given the code and the rules but not
+these notes. No critical fault was found in the Kill and Stop logic. Nine findings, each checked in the code and fixed:
+
+| Finding | Fix | Shown by |
+|---|---|---|
+| A session's `?vj=` label was not tied to its grant, so a session labelled as another allowed VJ could escape Stop | MediaMTX's check refuses a read whose label is not the grant's own signup | portal test: a wrong or empty label is refused |
+| One failure posts two errors; each started a monitor pipeline, one orphaned and still publishing, doubling at each later failure | Errors from a replaced pipeline are ignored; one restart pending at a time; starting stops any pipeline still running (speaker feed and monitor) | `tests/test_feed_restart.py` (both feeds); `vj_monitor_check.py` |
+| "Engine busy" on the alignment could turn into an accept later | A busy refusal cancels the queued change; it is never applied afterwards | — (the path needs a stalled main loop) |
+| A buffer without a valid time could make the alignment fill silence without end, under its lock | It is dropped; a gap over the maximum is never filled | `tests/test_align_stage.py`; `vj_align_apply_check.py` |
+| A release landing between "taken off the queue" and "sent on" let up to ~65 ms through | A counter bumped on release is checked before each buffer goes on. What is already in the encoder still airs, as without the stage | `vj_align_apply_check.py` (the held click never airs) |
+| Mode C answered a request without a range, or a malformed one, with 206 | 200 and the whole file; a valid single range 206; past the end 416 | portal test |
+| One grant could open any number of sessions and fill MediaMTX's places | The engine keeps at most two per VJ; the green room closes its session at MediaMTX on Leave or loss (WHEP DELETE) | the audit: Leave closes the session |
+| While the portal is unreachable, sessions past their window were never closed | The portal sends each window's end; the engine closes at it by its own clock, on a timer too | portal test: each VJ comes with "until" |
+| Some alignment refusals were not audited; an empty field turned it off | Every request audited; Set with an empty field asks for a value | — |
 
 ## Acceptance (VJA-01 to VJA-07): what is shown, what is not
 

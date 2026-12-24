@@ -1737,7 +1737,12 @@ refresh(); setInterval(refresh, 700); previewLoop(); thumbLoop(); logLoop();
     window.C66_ALN_SAID = r.ok ? null : { text, until: Date.now() + 8000 };
     $('aln-st').textContent = text;
   }
-  $('aln-set').onclick = () => { const v = Math.round(Number($('aln-ms').value)); if (Number.isFinite(v)) align(v); };
+  // An empty field is not 0: Set asks for a value rather than turning the alignment off (independent review, 24 Dec).
+  $('aln-set').onclick = () => {
+    const raw = $('aln-ms').value.trim(), v = Math.round(Number(raw));
+    if (!raw || !Number.isFinite(v)) { window.C66_ALN_SAID = { text: 'Enter the alignment in ms', until: Date.now() + 8000 }; $('aln-st').textContent = 'Enter the alignment in ms'; return; }
+    align(v);
+  };
   $('aln-off').onclick = () => align(0);
 })();
 </script>

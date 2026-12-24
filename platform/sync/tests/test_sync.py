@@ -37,7 +37,7 @@ STAFF = "producer@club66.test"
 # times around it are shifted forward in whole weeks (same weekday), so the suite sees the calendar it was written for.
 import math as _math  # noqa: E402
 from datetime import date as _date, datetime as _dt, timedelta as _td  # noqa: E402
-SHIFT_DAYS = 7 * _math.ceil(max(0, (_date.today() - _date(2026, 12, 17)).days) / 7)
+SHIFT_DAYS = 7 * _math.ceil(max(0, (_date.today() - _date(2026, 12, 17)).days + 1) / 7)   # the show 3-9 days ahead, never 2 or fewer
 
 
 def sd(s: str) -> str:
@@ -4225,16 +4225,21 @@ def test_vj_music_monitor_grant_and_mediamtx_check(env):
     assert 'id="vjm-join" disabled' not in me.get(f"/me/registrations/{rid}/live").text
     g = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok}).json()
     assert g["url"] == f"https://monitor.test/vjmon/live/whep?vj={rid}" and g["token"].startswith(rid + ".")
-    auth = lambda **b: client.post("/internal/vjmon/auth", json={"path": "vjmon/live", **b}).status_code
+    auth = lambda **b: client.post("/internal/vjmon/auth", json={"path": "vjmon/live", "query": f"vj={rid}", **b}).status_code
     assert auth(action="read", protocol="webrtc", token=g["token"]) == 200
     assert auth(action="read", protocol="rtsp", token=g["token"]) == 401                     # listening is WebRTC only
     assert auth(action="read", protocol="webrtc", token=g["token"][:-2] + "00") == 401       # tampered
     assert auth(action="read", protocol="webrtc", token="") == 401
+    # The session's label must be the grant's own signup, or the engine could not close it on Stop (review, 24 Dec).
+    assert auth(action="read", protocol="webrtc", token=g["token"], query="vj=11111111-2222-3333-4444-555555555555") == 401
+    assert auth(action="read", protocol="webrtc", token=g["token"], query="") == 401
     assert auth(action="publish", protocol="srt", user="engine", password=secret) == 200
     assert auth(action="publish", protocol="srt", user="engine", password="wrong") == 401
     assert client.post("/internal/vjmon/auth", json={"path": "other", "action": "read", "protocol": "webrtc", "token": g["token"]}).status_code == 401
     # The engine is told who may be listening, to close anyone else's open session; only it may use MediaMTX's API.
-    assert g["url"].endswith("?vj=" + rid) and telemetry(client, {"inputs": {}}).json()["vjmon"] == [rid]
+    vl = telemetry(client, {"inputs": {}}).json()["vjmon"]
+    assert g["url"].endswith("?vj=" + rid) and [x["id"] for x in vl] == [rid]
+    assert 0 < vl[0]["until"] - time.time() <= 31 * 60          # the window's end, for the engine's own clock
     # What the engine reports reaches staff: listening now, on the signup and on Show night (VJA-07).
     ev = rows(pg, "SELECT id, starts_at FROM event WHERE slug = '2026-12-18'")[0]
     rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) "
@@ -4317,8 +4322,12 @@ def test_mode_c_recorded_collaboration_private_listening_and_made_for(env, tmp_p
     r = get(vj, vid, m1, range="bytes=4-103")
     assert r.status_code == 206 and r.content == audio[4:104] and r.headers["content-range"] == f"bytes 4-103/{len(audio)}"
     assert r.headers["cache-control"] == "private, no-store" and r.headers["content-disposition"] == "inline"
-    full = get(vj, vid, m1)
-    assert full.status_code == 206 and full.content == audio
+    full = get(vj, vid, m1)                                   # no Range: the whole file, 200 (RFC 9110; review, 24 Dec)
+    assert full.status_code == 200 and full.content == audio and "content-range" not in full.headers
+    odd = get(vj, vid, m1, range="bytes=500-100")             # a range it does not understand: ignored, the whole file
+    assert odd.status_code == 200 and odd.content == audio
+    tail = get(vj, vid, m1, range="bytes=-10")
+    assert tail.status_code == 206 and tail.content == audio[-10:]
     assert get(vj, vid, m1, range=f"bytes={len(audio) + 5}-").status_code == 416
     logged = rows(pg, "SELECT what FROM staff_activity WHERE subject = %s AND what LIKE 'listened%%'", f"registration:{vid}")
     assert [l["what"] for l in logged] == ["listened to Mix Artist's mix (revision 1) to prepare"]
@@ -4350,6 +4359,6 @@ def test_mode_c_recorded_collaboration_private_listening_and_made_for(env, tmp_p
     assert get(vj, vid, m2).status_code == 403 and "hasn't shared their mix" in page(vj, vid)
     # Shared again, but the show is over: refused.
     musician.post(f"/me/registrations/{mid}/reference", data={"csrf": csrf(musician, f"/me/registrations/{mid}/submit"), "share": "on"})
-    assert get(vj, vid, m2).status_code == 206
+    assert get(vj, vid, m2).status_code == 200
     rows(pg, "UPDATE event SET ends_at = now() - interval '1 minute', starts_at = now() - interval '2 hours' WHERE id = %s RETURNING 1", ev["id"])
     assert get(vj, vid, m2).status_code == 403
