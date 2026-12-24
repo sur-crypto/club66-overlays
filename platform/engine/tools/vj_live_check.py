@@ -358,6 +358,8 @@ def engine_smoke():
                     subprocess.run(["node",str(Path(__file__).with_name("vj_browser_check.cjs")),url],env=env,check=True,timeout=50)
                     subprocess.run(["node",str(Path(__file__).with_name("vj_midi_check.cjs")),url],env=env,check=True,timeout=90)
                     assert post("/vj/command",{"op":"reset_black"})[0] in (200,400)   # the MIDI check kills the booth once
+                    if os.environ.get("C66_VJ_OSC_PYTHON"):        # a Python with python-osc: the OSC bridge, end to end
+                        subprocess.run([os.environ["C66_VJ_OSC_PYTHON"],str(Path(__file__).with_name("vj_osc_check.py")),url],env=env,check=True,timeout=90)
                 assert post("/command",{"op":"select_audio","source":"file:pulse126"})[0]==200
                 await_state(lambda s:s["engine"]["audio_bus"]=="file:pulse126" and not s["smart_vj"]["live_beat"]["locked"],4)
                 reacquired=await_state(lambda s:s["smart_vj"]["live_beat"]["locked"] and

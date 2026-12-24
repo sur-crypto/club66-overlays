@@ -116,8 +116,18 @@ The Visual Booth takes a MIDI controller through Web MIDI, in Chrome or Edge. Sa
 - **Lights (24 Dec):** sent to the controller's own output, the one with the same name as its input. A pad mapped to
   a layer's on/off is lit while the layer is on, and follows changes made on the screen. Take scene and Cancel are lit
   while a take is queued. Only changes are sent, and lights never change anything in the booth.
+- **OSC (24 Dec):** `tools/vj_osc_bridge.py` turns OSC into the booth's own guarded commands, for TouchOSC, Lemur,
+  Open Stage Control or a VJ program that sends OSC. It runs on the operator's computer with
+  `pip install python-osc==1.9.3`; the engine needs nothing new.
+  - **Addresses:** the same controls MIDI may map (`/booth/layer/<n>/opacity`, `…/enabled`, `…/source`, `/booth/tap`,
+    `/booth/take` and so on). Programme and safety addresses are refused and change nothing.
+  - **Fader moves are coalesced:** at most one edit every 50 ms, the last value winning.
+  - **Network:** it listens on this computer only, unless `--allow-network` with `--allow-from <sender IP>`. OSC has
+    no password.
+  - **The token** comes from the environment and is never printed.
+  - **Check:** `tools/vj_osc_check.py`, run by `vj_live_check.py --engine` when `C66_VJ_OSC_PYTHON` names a Python
+    with python-osc; 9 of 9.
 - **Not yet:**
-  - OSC;
   - a test with a physical controller (headless Chromium has no MIDI devices).
 
 ## Scene library (23 December 2026)

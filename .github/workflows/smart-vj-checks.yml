@@ -59,11 +59,13 @@ jobs:
         run: |
           npm install --no-save --prefix platform playwright@1.51.1
           platform/node_modules/.bin/playwright install --with-deps chromium
+          python3 -m venv /tmp/oscenv && /tmp/oscenv/bin/pip install -q python-osc==1.9.3     # the OSC bridge's check
       - name: Compile and run actual private recording
         working-directory: platform/engine
         env:
           PYTHONPATH: .
           C66_VJ_BROWSER_TEST: "1"
+          C66_VJ_OSC_PYTHON: /tmp/oscenv/bin/python
         run: |
           /usr/bin/python3 -m py_compile club66_engine/playout.py club66_engine/vj_bridge.py club66_engine/vj_beat.py
           /usr/bin/python3 tools/vj_live_check.py --engine
