@@ -1562,7 +1562,13 @@ async function refreshReview(force) {
   $('rv-count').textContent = pend.length + ' to review · ' + d.candidates.filter(c => c.approved).length + ' approved';
   const list = $('rv-list'); list.textContent = '';
   document.querySelectorAll('#cams [data-cams]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cams === d.cameras)));
-  const local = (iso, tz) => { try { return new Intl.DateTimeFormat('en-GB', { timeZone: tz || 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short' }).format(new Date(iso)); } catch (e) { return iso; } };
+  // As the on-air caption says it: "24 Dec, 14:05 PST" (the zone's own short name, in the camera's local time).
+  const local = (iso, tz) => { try {
+    const d = new Date(iso), z = tz || 'UTC';
+    const day = new Intl.DateTimeFormat('en-GB', { timeZone: z, day: 'numeric', month: 'short' }).format(d);
+    const hm = new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    const zone = (new Intl.DateTimeFormat('en-US', { timeZone: z, timeZoneName: 'short' }).formatToParts(d).find(p => p.type === 'timeZoneName') || {}).value || z;
+    return day + ', ' + hm + ' ' + zone; } catch (e) { return iso; } };
   pend.forEach(c => {
     const cam = c.camera;
     const el = document.createElement('div'); el.className = cam ? 'rv cam' : 'rv';
@@ -1590,7 +1596,7 @@ async function refreshReview(force) {
       line('Filmed ' + (cam.media === 'timelapse' ? local(cam.captured_from, cam.tz) + ' to ' : '') + local(cam.captured_to, cam.tz) + ' · time from ' + cam.time_source + (cam.approximate ? ' (approximate)' : ''), 'hint');
       if (cam.freshness === 'near-live') line('Can air until ' + local(cam.fresh_until, cam.tz) + ' · approving replaces the earlier picture of this camera', 'hint');
       if (c.camera_problem) line('Cannot air now: ' + c.camera_problem, 'hint warn');
-      line('Look at all six frames: a camera can show a collision, an emergency or people. Nothing from a camera is approved unseen.', 'hint');
+      line('Play it to the end before approving: a camera can show a collision, an emergency or people. Nothing from a camera is approved unseen.', 'hint');
     }
     line('Grant: ' + (c.evidence || 'none recorded'), 'hint');
     line('From ' + c.provenance.source + ' / ' + c.provenance.item + ' · sha256 ' + (c.sha256 || '').slice(0, 12), 'hint mono');
