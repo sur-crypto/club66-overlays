@@ -483,7 +483,9 @@ async function busLoop(job){
     }catch{said=said||'the bus helper is not answering.'}
     if(job!==busJob)return;
     if(busState!==said){busState=said;$('trackName').textContent='NO BUS';note('MASTER BUS: '+said+' Retrying.'+runsOn())}
-    await new Promise(r=>setTimeout(r,wait*1000));wait=Math.min(8,wait*2);
+    // It asks the helper on this Mac (or this network), not the station: at most 2 s apart, so a feed or a helper back
+    // is followed within about 2 s (with 8 s, measured against the SRT stand-in, it took 8).
+    await new Promise(r=>setTimeout(r,wait*1000));wait=Math.min(2,wait*2);
   }
 }
 function busFeed(bytes){

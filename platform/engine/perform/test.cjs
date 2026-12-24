@@ -2589,6 +2589,12 @@ test('SOURCE: MASTER BUS from the helper: missing, refused and dropped feeds sai
   const b=read('beatPosition()');for(let i=0;i<30;i++)frame(t+=33);assert(read('beatPosition()')>b+1.5,'the beat runs on');
   await wake();assert.equal(fetches.length,4,'it comes back');
   el.source.value='track';el.source.onchange();await drain();assert.equal(read('busNodes.length'),0,'let go');
+  // However long the feed is away, the helper is asked at most 2 s apart, so its return is followed within about 2 s.
+  {const down=()=>()=>Promise.resolve({status:503,ok:false,json:async()=>({state:'no-feed'}),body:null});
+    const {el,timers}=liveMock({protocol:'http:',fetchSeq:Array.from({length:8},down)});await settle();el.tunnel.click();el.play.click();
+    el.source.value='bus';el.source.onchange();await drain();const waits=[];
+    for(let i=0;i<6;i++){const due=timers.filter(x=>x[1]>=1000);timers.length=0;waits.push(...due.map(x=>x[1]).filter(ms=>[1000,2000,4000,8000].includes(ms)));for(const [f] of due)f();await drain()}
+    assert.deepEqual(waits,[1000,2000,2000,2000,2000,2000])}
   // Not served by the helper: said, and not asked again.
   for(const m of [liveMock({protocol:'file:'}),liveMock({protocol:'http:',fetchSeq:[reply(404,{})]})]){await settle();
     m.el.source.value='bus';m.el.source.onchange();await drain();assert.match(m.el.note.textContent,/^MASTER BUS needs the console opened from the bus helper on this Mac \(bus\.py prints the address\)\./);
