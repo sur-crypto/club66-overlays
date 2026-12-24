@@ -527,3 +527,29 @@ Video feedback (a camera looking at its own monitor) settles while the loop's ga
 **Review** found two defects, both fixed. Paused redraws (dt 0) still applied the gain, so PAINT's loop grew with every slider moved while paused; the gain is now off when no pass is made. On PAINT the gain amplified the loop's random rounding, so black no longer stayed black; the gain now acts on what comes back, before the rounding. The README's decay wording was corrected: decay follows FEEDBACK or TRAIL.
 
 **Eron's call:** FB GAIN is the look's, as FEEDBACK is, so a change of look (AUTO FX included) sets it back to 0. It could instead be carried across looks with PAINT's settings.
+
+## Pass 27: speed: fields a second, FIELDS
+
+The target: 30 fields a second at 432p on VHS with one or two bends up, counted as fields the signal thread returns, not page draws. The page draws at about 30 a second; a draw that needs the chain sends a field if the thread is free and shows the field that came back since. So a thread that takes longer than a draw misses every other draw, and the signal halves to 15, a cliff rather than a slope.
+
+**Measured on this Mac** (VHS, BENT SIGNAL 30 and RF BEAT 20, 4 s per run, builds run in alternation, the machine otherwise idle):
+- As shipped, the thread's round trip is 15–16 ms: 29–30 fields a second in WebKit and Chrome. The target holds here.
+- To stand in for a slower machine, scratch builds add a busy wait to every field in the worker (20, 30 and 40 ms, so the round trip is about 35, 45 and 55 ms). At each, the fields fall to 15 or 14: the cliff.
+- Node, the chain on captured frames: 16.6 ms a field with the two bends, 12.4 ms stock. The decoder's line loop is the largest share (26%), then BENT SIGNAL's stage (12%), the RF link (11%) and the raster (9%).
+
+**Savings tried:** the decoder's line loop multiplies each sample by the gain three times; a version that multiplies once and rolls the products along is byte-identical (50 random fault sets up to 100), but measured in alternation it was within noise (16.2–17.0 ms against 16.2–16.7). Not kept: not worth the change. The loops are already tight; a real saving would mean restructuring the chain, which risks its output.
+
+**Sending the next field when the thread comes back** (not at the next draw) is what moves the cliff. It is kept as FIELDS, beside RENDER: ON TIME (the default, exactly as before) or +1 FRAME. On +1 FRAME, a draw that finds the thread busy, while its round trip is longer than a draw, keeps that draw's knobs and sends the field the moment the thread is free. Measured (fields a second, ON TIME → +1 FRAME, WebKit / Chrome):
+- round trip ~15 ms (this Mac): 30 → 30 / 29.3 → 29.5, unchanged; nothing waits;
+- ~35 ms: 15 → 21.5–25 / 15 → 23.8–24.3;
+- ~45 ms: 15 → 20.3–20.8 / 15 → 19.3–19.8;
+- ~55 ms: 13.8 → 16.8 / 14.3 → 17.0.
+
+**Timing:**
+- Control to picture: on ON TIME a field is shown one draw after its knobs are read, or two when the thread is slower than a draw. On +1 FRAME, a field that waited is shown three draws after its knobs: a knob moved by hand shows a frame (33 ms) later. This is the one-frame delay, and why it is Eron's choice and off by default.
+- Beat: the knobs that follow the beat (LFOs, motion lanes, COLOUR's step, TAKE's fader) are read ahead by the draws the field will take. On +1 FRAME a waiting field reads two ticks ahead. It was measured to be shown exactly one draw later than ON TIME's fields (the test checks the two-tick read), so against the beat it lands on the same tick as ON TIME's.
+- STROBE and the camera are drawn at each draw, not in the chain, so they are unchanged. The draw rate stays at 30. The draws' 90th-percentile gap is unchanged (34.7–35 ms). The worst gap in 4 s rose from about 36 ms to 41 ms (Chrome) and 48 ms (WebKit), because the source is copied for the waiting field between draws.
+
+**Review** found three races on +1 FRAME, all fixed and tested: an RF gap (a channel cut) arriving while a field waited went onto that field, a frame early and over the old picture's full carrier, so the gap now goes with the draw it was due at; a resize blanks the source, so a waiting field is dropped; a switch back to ON TIME, BYPASS or MIX 0 drops it too. The round trip was a smoothed mean, so one main-thread stall could turn waiting on for a quick thread; it is now the quickest of the last four. The test is a timed simulation: draws every 33 ms, each field back a set time after it was sent. At 45 ms it gives 20 to 24 fields a second on +1 FRAME and 14 to 16 ON TIME. At 12 ms the two are the same, and nothing waits. Every field's beat-locked knobs are read one tick ahead, or two for a field that waited.
+
+**Still needs the iPad:** the thread's round trip there. If it is under 33 ms, FIELDS changes nothing. If it is over, ON TIME runs at 15 and +1 FRAME at 20–25. Whether that smoothness is worth a frame of hand delay is judged by eye and hand, on the iPad.

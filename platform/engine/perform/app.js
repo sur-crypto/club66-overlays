@@ -911,6 +911,20 @@ function initGL(){
   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,512,288,0,g.RGBA,g.UNSIGNED_BYTE,null);
   // The composite signal chain: the source at 752 x 240 in, the decoded television picture out on texture 3.
   const chain=signalThread(),raster=document.createElement('canvas');
+  // A field the thread was too busy to take at a draw waits here (its knobs, effect time and faults, as read at that
+  // draw) and is sent the moment the thread is free, from the source as it is then, so a thread a little slower than a
+  // draw returns about a field a draw, not one every other draw. Only the latest waits, and only while fields take
+  // longer than a draw to come back: a quicker thread that is busy at a draw (rarely) skips it, as before.
+  let waiting=null;
+  chain.onfree=()=>{
+    const q=waiting;waiting=null;if(!q||!run||$('fieldQueue').value!=='1'||model.bypass||!model.current().wet)return;
+    rasterPixels.drawImage(base,0,0,752,240);
+    let b=null;
+    if(q.bus&&bus.on){frameInto(bPixels,bus.item,base.width,base.height,752,240);b=bPixels.getImageData(0,0,752,240).data}
+    // The RF gap goes with the field read at the draw it was due at (as ON TIME pairs it with that draw's carrier); one
+    // that came after waits for the next draw.
+    chain.submit(rasterPixels.getImageData(0,0,752,240).data,q.sv,q.t,q.g,b);if(retune===q.g.gap)retune=0;
+  };
   raster.width=752;raster.height=240;
   const rasterPixels=raster.getContext('2d',{alpha:false,willReadFrequently:true});
   g.uniform1i(u.composite,3);
@@ -921,6 +935,7 @@ function initGL(){
   const scan=scanDisplay(g,quad);g.useProgram(p);
   g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);
   function resize(){
+    waiting=null;   // the source is redrawn at its new size at the next draw: a field waiting would be sent from a blank one
     // RENDER sets the short side (216p to 1080p); FORMAT the shape. Sides are kept even for the video encoders. The
     // source picture the set is fed is drawn at most 720 lines: what the signal carries is far less, and copying a
     // larger picture to the GPU each frame costs Safari most of a frame.
@@ -1085,8 +1100,12 @@ function initGL(){
       Object.keys(hitKeys).some(k=>current[k]>0);
     if(momentary)signalUntil=clock+1.5;
     // The chain's field comes back a tick later from its thread, so its knobs (the LFOs and motion lanes on them, TAKE's
-    // fader, COLOUR's step) are read for the beat it is shown on, as the strobe is drawn for it.
-    const ahead=chain.threaded&&dt>0?bpmNow()/60*dt:0;
+    // fader, COLOUR's step) are read for the beat it is shown on, as the strobe is drawn for it. A field that waits for
+    // the thread (busy, and slower than a draw) is shown a tick later again, so its knobs are read two ticks ahead.
+    // FIELDS on +1 FRAME (off by default) lets a field wait: a thread slower than a draw then returns about a field a
+    // draw instead of one every other draw, each shown a tick later than ON TIME shows its field.
+    const waits=chain.threaded&&dt>0&&chain.busy&&chain.trip>1000*dt&&$('fieldQueue').value==='1';
+    const ahead=chain.threaded&&dt>0?bpmNow()/60*dt*(waits?2:1):0;
     const sv=routed(ahead?held(modulate(moved(scene,ahead),$('target').value,+$('depth').value,envelope)):v);
     // COLOUR's sequencer: steps a beat for each setting of STEP, from the beat grid, TAP, BPM or clock.
     const perBeat=[0,.25,.5,1,2,4][v.colourRate]||0;
@@ -1113,8 +1132,8 @@ function initGL(){
         rasterPixels.drawImage(base,0,0,752,240);
         let b=null;
         if(bus.on){frameInto(bPixels,bus.item,base.width,base.height,752,240);b=bPixels.getImageData(0,0,752,240).data}
-        chain.submit(rasterPixels.getImageData(0,0,752,240).data,sv,fxTime,{...fault,rf,gap:retune},b);retune=0;
-      }
+        chain.submit(rasterPixels.getImageData(0,0,752,240).data,sv,fxTime,{...fault,rf,gap:retune},b);retune=0;waiting=null;
+      }else if(waits)waiting={sv,t:fxTime,g:{...fault,rf,gap:retune},bus:bus.on};
       const decoded=chain.take();screen=decoded.screen;fresh=decoded.fresh;sweepNow=decoded.sweep;
       if(fresh)sweepField=Math.ceil(FIELD_RATE*clock-1e-6);
       if(fresh&&sweepTex&&sweepNow&&sweepNow[2]>0){
@@ -1126,7 +1145,7 @@ function initGL(){
         g.activeTexture(g.TEXTURE0+3);
         g.texSubImage2D(g.TEXTURE_2D,0,0,0,chain.width,chain.height,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(screen.buffer));
       }
-    }else{chain.reset();sweepNow=null}
+    }else{chain.reset();sweepNow=null;waiting=null}
     // Until the first field of a run is back, looks see the source.
     g.uniform1f(u.signal,screen?1:0);
     // BENT TV's circuit is fed the decoded picture while the chain runs, otherwise the source.

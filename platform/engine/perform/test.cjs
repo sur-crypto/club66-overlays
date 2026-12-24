@@ -7,7 +7,7 @@ const {controller}=require('./controls.js');
 const html=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8',maxBuffer:12000000});
 const js=html.split('<script>')[1].split('</script>')[0];
 const data=JSON.parse(js.split('const assets=')[1].split(';\n')[0]);
-function mock(navigator,extra={}){
+function mock(navigator,extra={},globals={}){
   const elements={},events={},uniform={},raf=[],videos=[];
   const gl=new Proxy({
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
@@ -48,7 +48,7 @@ function mock(navigator,extra={}){
   const ctx={Blob,MediaRecorder:Recorder,ImageData:class {constructor(data,width,height){Object.assign(this,{data,width,height})}},Audio:class {play(){return Promise.resolve()} pause(){} load(){} removeAttribute(){}},
     setTimeout:()=>0,clearTimeout:()=>{},document:{getElementById:id=>elements[id],createElement:tag=>{const obj=element(tag);if(tag==='video')videos.push(obj);return obj},addEventListener:(k,v)=>events[k]=v},
     requestAnimationFrame:f=>raf.push(f),Image:function(){return element('img')},
-    atob,performance,window:{navigator,AudioContext,MediaRecorder:Recorder,addEventListener:(k,v)=>events[k]=v,...extra},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}}};
+    atob,performance,window:{navigator,AudioContext,MediaRecorder:Recorder,addEventListener:(k,v)=>events[k]=v,...extra},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}},...globals};
   vm.runInNewContext(js,ctx);
   return {read:code=>vm.runInNewContext(code,ctx),added:()=>added,el:elements,ev:events,uniform,gl,videos,frame:t=>raf.shift()(t),state:()=>vm.runInNewContext('model.current()',ctx)};
 }
@@ -2168,4 +2168,50 @@ test('pass 26: FB GAIN: the loop camera\'s gain past unity; runs away while it i
   el.storeA.click();const m=read('model');const bank=JSON.parse(m.serialize());assert.equal(bank.version,24);assert.equal(bank.slots.A.fbGain,100);
   const bad=JSON.parse(m.serialize());bad.slots.A.fbGain=101;assert.throws(()=>m.restore(JSON.stringify(bad)),'past 100 is refused');
   bank.version=23;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().fbGain,0,'older banks load it at 0');
+});
+
+test('pass 27: FIELDS +1 FRAME: while fields take longer than a draw, one the thread was too busy for waits and is sent as it comes back, read two ticks ahead; ON TIME and a quick thread as before',async()=>{
+  const {signalThread}=require('./signal.js');
+  // The thread on its own: each field's round trip is timed, and onfree is called as each comes back.
+  {let w;global.Worker=class{constructor(){w=this}postMessage(){}};global.URL=URL;global.Blob=Blob;
+   try{const t=signalThread();let freed=0;t.onfree=()=>freed++;assert(t.threaded);
+     t.submit(new Uint8ClampedArray(752*240*4),{},0,{});assert(t.busy);w.onmessage({data:{gen:0,screen:new Uint8ClampedArray(4),sweep:new Float32Array(3)}});
+     assert(!t.busy);assert.equal(freed,1);assert(t.trip>=0&&t.trip<1e3);
+   }finally{delete global.Worker}}
+  assert(/<select id="fieldQueue"[^>]*><option value="0" selected>ON TIME<\/option><option value="1">\+1 FRAME<\/option><\/select>/.test(html),'FIELDS opens ON TIME');
+  // The app, with a thread that returns each field `late` ms after it was sent, in time order with the draws (every 33 ms).
+  const run=async(late,queue)=>{
+    let now=0,t=0,worker=null,inflight=null,drawing=false;const sent=[],beatAt=new Map();
+    class Worker{constructor(){worker=this}postMessage(m){if(m.rgba){m.direct=drawing;sent.push(m);inflight={m,due:now+late}}}}
+    const {el,frame,read}=mock(undefined,{},{Worker,performance:{now:()=>now}});await settle();
+    el.fieldQueue.value=queue;el.vhs.click();el.play.click();el.snow.value='30';el.snow.oninput({target:el.snow});el.colourRate.value='3';el.colourRate.onchange();
+    const back=()=>{const {m}=inflight;inflight=null;worker.onmessage({data:{gen:m.gen,screen:new Uint8ClampedArray(736*240*4),sweep:new Float32Array(3+240)}})};
+    const until=T=>{while(inflight&&inflight.due<=T){now=inflight.due;back()}};
+    const draw=()=>{const T=t+33;until(T);t=T;now=T;drawing=true;frame(T);drawing=false;beatAt.set(read('fxTime'),read('beatPosition()'))};
+    return {el,read,draw,sent,beatAt,late:x=>late=x,hold:()=>{const q=inflight;inflight=null;return ()=>{inflight=q;until(Infinity)}}};
+  };
+  const tick=126/60*.033;
+  for(const [late,queue,rate] of [[45,'1',[20,24]],[45,'0',[14,16]],[12,'1',[29,31]],[12,'0',[29,31]]]){
+    const a=await run(late,queue);for(let i=0;i<20;i++)a.draw();
+    const n=a.sent.length;for(let i=0;i<60;i++)a.draw();const got=(a.sent.length-n)/2;
+    assert(got>=rate[0]&&got<=rate[1],late+' ms, FIELDS '+queue+': '+got+' fields a second');
+    // Each field's knobs are read a tick ahead of its draw, or two for one that waited (sent as the thread came back).
+    for(const m of a.sent.slice(n)){const ahead=(m.p.colourStep-a.beatAt.get(m.t))/tick;assert(Math.abs(ahead-(m.direct?1:2))<1e-6,late+' '+queue+': '+ahead)}
+    assert.equal(a.sent.slice(n).some(m=>!m.direct),queue==='1'&&late>33,'only a slow thread on +1 FRAME waits');
+  }
+  // On +1 FRAME, slow: a waiting field keeps its own draw's knobs, effect time and RF gap; it goes with ON TIME, a resize
+  // and a reset.
+  const a=await run(45,'1');for(let i=0;i<20;i++)a.draw();
+  let resume=a.hold();a.draw();a.el.snow.value='60';a.el.snow.oninput({target:a.el.snow});const t1=a.read('fxTime'),s1=a.sent.at(-1).p.snow;
+  a.read('retune=7');resume();const q=a.sent.at(-1);
+  assert(!q.direct&&q.t===t1&&q.p.snow===s1,'its own draw\'s knobs and time');assert.equal(q.g.gap,0,'a cut after it began to wait is not on it');assert.equal(a.read('retune'),7,'but kept for the next draw');
+  a.read('retune=0');
+  for(const [what,act] of [['ON TIME',()=>a.el.fieldQueue.value='0'],['a resize',()=>a.read('gpu.resize()')],['BYPASS',()=>a.el.bypass.click()]]){
+    for(let i=0;i<6;i++)a.draw();resume=a.hold();a.draw();const k=a.sent.length;act();resume();
+    assert(a.sent.length===k||a.sent.at(-1).direct,what+': the waiting field is not sent');
+    a.el.fieldQueue.value='1';if(what==='BYPASS')a.el.bypass.click();
+  }
+  // A stall (one slow return) does not make a quick thread wait: the quickest of the last four returns counts.
+  const c=await run(12,'1');for(let i=0;i<20;i++)c.draw();c.late(60);c.draw();c.draw();c.late(12);const k=c.sent.length;for(let i=0;i<10;i++)c.draw();
+  assert(c.sent.slice(k).every(m=>m.direct),'one stall: nothing waits');
 });

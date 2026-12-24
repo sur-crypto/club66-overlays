@@ -835,7 +835,9 @@ function signalChain(){
 const signalKeys=['timebase','wow','jitter','snow','weakSync','ghost','hum','tracking','afc','vhold','hhold',
   'crease','framesync','interference','bend','vbend','tapeNoise','tapeSpeed','deviation','hAudio','vAudio','audio','shuttle','sharpness','bentSignal','rfBeat','killer','drive','freq','resonance','clipLevel','loopGain','loopDelay','swing','colourMix','palette','colourBands','colourSoft','colourStep','colourRate','fader','bMode','aspect'];
 function signalThread(){
-  let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false;
+  let worker=null,chain=null,last=null,lastSweep=null,fresh=false,busy=false,gen=0,running=false,onfree=null,sentAt=0;
+  // The last four round trips: the thread counts as slower than a draw only if even the quickest of them is.
+  const trips=[0,0,0,0];let tripAt=0;
   const local=()=>{worker=null;busy=false;chain=chain||signalChain()};
   try{
     const source=`const signalField=${signalField};const signalChain=${signalChain};const chain=signalChain();
@@ -843,7 +845,7 @@ onmessage=e=>{const m=e.data;if(m.reset)return chain.reset();
   const screen=chain.process(new Uint8ClampedArray(m.rgba),m.p,m.t,m.g,m.b?new Uint8ClampedArray(m.b):null).slice(),sweep=chain.sweep.slice();
   postMessage({gen:m.gen,screen,sweep},[screen.buffer,sweep.buffer])}`;
     worker=new Worker(URL.createObjectURL(new Blob([source],{type:'text/javascript'})));
-    worker.onmessage=e=>{busy=false;if(e.data.gen===gen){last=e.data.screen;lastSweep=e.data.sweep;fresh=true}};
+    worker.onmessage=e=>{busy=false;trips[tripAt++&3]=performance.now()-sentAt;if(e.data.gen===gen){last=e.data.screen;lastSweep=e.data.sweep;fresh=true}onfree?.()};
     worker.onerror=e=>{e.preventDefault?.();local()};
   }catch{local()}
   return {
@@ -851,11 +853,15 @@ onmessage=e=>{const m=e.data;if(m.reset)return chain.reset();
     get busy(){return busy},
     // On its own thread, a field comes back a tick after it is sent.
     get threaded(){return !!worker},
+    // How long a field takes to come back, in ms: the quickest of the last four (a stall does not count).
+    get trip(){return Math.min(trips[0],trips[1],trips[2],trips[3])},
+    // Called as each field comes back, so the next can be sent at once rather than at the next draw.
+    set onfree(f){onfree=f},
     // rgba: A at 752 x 240; b: B, the same size, or nothing.
     submit(rgba,v,t,g,b){
       const p={};for(const k of signalKeys)p[k]=v[k];
       running=true;
-      if(worker){busy=true;worker.postMessage({gen,rgba:rgba.buffer,p,t,g,b:b?.buffer},b?[rgba.buffer,b.buffer]:[rgba.buffer])}
+      if(worker){busy=true;sentAt=performance.now();worker.postMessage({gen,rgba:rgba.buffer,p,t,g,b:b?.buffer},b?[rgba.buffer,b.buffer]:[rgba.buffer])}
       else{last=chain.process(rgba,p,t,g,b||null);lastSweep=chain.sweep;fresh=true}
     },
     // The latest field, and whether it is new since the last call.
