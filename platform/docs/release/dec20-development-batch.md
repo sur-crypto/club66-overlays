@@ -1030,3 +1030,16 @@ VJA-03 timing, 24 Dec (04481f2, 3cde268).
 
 Booth line, 24 Dec (a97eb56): lights on the MIDI controller for layer on/off and a queued take. Booth checks: 14 of 14.
 
+VJA-03 alignment delay, 24 Dec (1f72cf4): built in staging, off by default, not for use on air until approved.
+- **What it does:** delays the music before composition by a guest VJ's measured lag. It sits after the monitor tap
+  and before the encoder, separate from the safety delay. It is bounded (1,500 ms proposed), operator-set and
+  audited.
+- **Releases itself:** on Kill, Stop, a sound change, or the picture leaving the VJ, and discards what it held.
+- **Shown in the broadcast output:**
+  - marker and click went from 855 ms apart to within 18 ms;
+  - the held click never aired after a sound change;
+  - the safety delay stayed at 15 s, and the programme at 29+ fps.
+- **Evidence:** engine tests 256; Master Control spot audit: axe 0, targets 0 at four widths.
+- **Engine change:** needs Sophia's review. It also needs the Director's decisions on the maximum, the per-slot use
+  and the fallback threshold.
+
