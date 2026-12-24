@@ -30,6 +30,9 @@ function mock(navigator,extra={},globals={},page=html){
   for(const item of page.split('<script>')[0].matchAll(/<(\w+) [^>]*?\bid="(\w+)"/g)){
     assert(!elements[item[2]],item[2]);elements[item[2]]=element(item[1]);
   }
+  // Inert data (local clips): its text, and remove().
+  for(const [,id,text] of page.split('<script>')[0].matchAll(/<script type="application\/octet-stream" id="(\w+)">([^<]*)<\/script>/g))
+    Object.assign(elements[id],{textContent:text,remove(){delete elements[id]}});
   elements.resolution.value='768';
   const tracks=[{stop(){}}];
   let added=0;
@@ -1327,6 +1330,16 @@ test('pass 9, a set on an iPad: the screen stays on; a track the system stops ke
   el.channel.click();const clip=videos.at(-1);clip.onloadeddata();await settle();await settle();
   assert.equal(read('media'),clip);assert(read('run'));assert.match(el.note.textContent,/wants a tap/);
   const n=clip.calls;ev.pointerup({isTrusted:true,pointerId:4,clientX:0,clientY:0});assert.equal(clip.calls,n+1);
+  // So for a clip from the rack and a local file: each cut in on its first frame, saying so, and the next tap starts it.
+  el.gridClip.textContent='LATTICE';
+  for(const [open,name] of [[()=>el.gridClip.click(),'LATTICE'],[()=>el.file.onchange({target:{files:[{name:'own.mp4',type:'video/mp4'}]}}),'own.mp4']]){
+    open();const v=videos.at(-1);v.onloadeddata();await settle();await settle();
+    assert.equal(read('media'),v,name);assert.match(el.note.textContent,new RegExp('Loaded '+name+'\\. The browser wants a tap'));
+    const k=v.calls;ev.pointerup({isTrusted:true,pointerId:5,clientX:0,clientY:0});assert.equal(v.calls,k+1,name+': the tap starts it');
+  }
+  // Paused while the browser refuses it: cut in, and PLAY (not a tap) starts it.
+  el.spinClip.click();const sv=videos.at(-1);sv.onloadeddata();el.play.click();await settle();await settle();
+  assert.equal(read('media'),sv);assert(!read('run'));assert.doesNotMatch(el.note.textContent,/wants a tap/);assert(!read('owed.has(media)'));
 });
 test('pass 9, beat and bar: AUTO FX turns on the count\'s bars, skipping one under a held pad; SIMPLE sliders leave it on; a loop\'s pass is whole bars',async()=>{
   const {el,frame,read}=mock();await settle();
@@ -2404,10 +2417,22 @@ test('bumpers: ANALOG_BUMPERS makes each MP4 in a local folder a source button, 
   assert.match(rack,new RegExp('<button id="spinClip" hidden>SPIRAL</button>'+labels.map((l,i)=>`<button id="bumper${i+1}" hidden>${l}</button>`).join('')+'</div>$'));
   const clips=JSON.parse(page.split('const assets=')[1].split(';\n')[0]).clips,keys=labels.map((_,i)=>'bumper'+(i+1));
   assert.deepEqual(Object.keys(clips).slice(-7),keys);
-  assert.equal(clips.bumper2,'data:video/mp4;base64,'+Buffer.from('two').toString('base64'));
-  // The page plays them as it plays the built-in clips: their buttons, B's menu, CH +.
+  // Each rides outside the script, in an inert element: inside it, WebKit held 170 to 300 MB more for them.
+  assert.equal(clips.bumper2,'#bumper2Data');
+  assert(page.split('<script>\n')[0].includes('<script type="application/octet-stream" id="bumper2Data">'+Buffer.from('two').toString('base64')+'</script>'));
+  assert(!page.split('<script>\n')[1].includes('data:video/mp4;base64,'+Buffer.from('two').toString('base64')));
+  // As the page starts, each is read once into the data URL the built-in clips play from, and its element let go.
   const {el,read,videos}=mock(undefined,{},{},page);await settle();
-  assert.equal(el.bumper1.hidden,false);el.bumper3.click();assert.equal(videos.at(-1).src,clips.bumper3);
+  const url=bytes=>'data:video/mp4;base64,'+Buffer.from(bytes).toString('base64');
+  assert.deepEqual(keys.map(k=>read('assets.clips.'+k)),['one','two','ab','ten','3d','a','z'].map(url));
+  assert.equal(el.bumper2Data,undefined);
+  // The page plays them as it plays the built-in clips: their buttons, B's menu, CH +.
+  assert.equal(el.bumper1.hidden,false);el.bumper3.click();assert.equal(videos.at(-1).src,url('ab'));
+  el.vhs.click();el.bSource.value='bumper5';el.bSource.onchange();assert.equal(videos.at(-1).src,url('3d'));
+  // A copy of the page saved as it ran has the list but not the data: that clip is left out, and the rest plays.
+  const saved=mock(undefined,{},{},page.replace(/<script type="application\/octet-stream" id="bumper2Data">[^<]*<\/script>/,''));await settle();
+  assert.equal(saved.read('assets.clips.bumper2'),undefined);assert.notEqual(saved.el.bumper2.hidden,false,'never shown');assert.equal(saved.el.bumper3.hidden,false);
+  assert(!Array.from(saved.read('channels')).includes('bumper2'));assert(!saved.el.bSource.options.some(o=>o.value==='bumper2'));
   assert(el.bSource.options.some(o=>o.value==='bumper7'));
   assert.deepEqual(Array.from(read('channels')).slice(-7),keys);
 });

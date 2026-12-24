@@ -55,10 +55,12 @@ def clips(local=()):
         folder=Path(os.environ['ANALOG_SAMPLES']).resolve()
         for key,filename in [('filmClip','friday.mp4'),('flowerClip','flower.mp4')]:
             paths[key]=folder/filename
-    for key,_,path in local:
-        paths[key]=path
-    return {key:'data:video/mp4;base64,'+base64.b64encode((root/path).read_bytes()).decode()
-            for key,path in paths.items() if (root/path).is_file()}
+    found={key:'data:video/mp4;base64,'+base64.b64encode((root/path).read_bytes()).decode()
+           for key,path in paths.items() if (root/path).is_file()}
+    # Local clips ride outside the script, each in an inert element the page reads once as it starts (see app.js).
+    for key,_,_ in local:
+        found[key]='#'+key+'Data'
+    return found
 
 
 def build():
@@ -79,7 +81,9 @@ def build():
               'camera':(ROOT/'camera.frag').read_text(), 'glass':(ROOT/'glass.frag').read_text(),
               'halo':(ROOT/'halo.frag').read_text()}
     template=(ROOT/'index.in.html').read_text().replace('<!--BUMPERS-->',''.join(
-        '<button id="%s" hidden>%s</button>'%(key,html.escape(label)) for key,label,_ in local))
+        '<button id="%s" hidden>%s</button>'%(key,html.escape(label)) for key,label,_ in local)).replace(
+        '<!--BUMPER-DATA-->',''.join('<script type="application/octet-stream" id="%sData">%s</script>'%(
+        key,base64.b64encode(path.read_bytes()).decode()) for key,_,path in local))
     for part in ['sampler','deck','mapping','receiver','signal','camera','tempo','mod','scan','mosh']:
         template=template.replace('/*'+part.upper()+'*/',(ROOT/(part+'.js')).read_text())
     return template.replace('/*ASSETS*/',json.dumps(assets)).replace(

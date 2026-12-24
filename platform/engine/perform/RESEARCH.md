@@ -604,14 +604,37 @@ A scripted 16-bar set showed sources landing visibly late: a clip is cued and cu
 
 ## Local bumpers: ANALOG_BUMPERS (a build option)
 
-Eron's bumper clips are played from the iPad build only and are never committed: the repository is public, and they are his own renders. `ANALOG_BUMPERS`, beside `ANALOG_SAMPLES`, names a local folder; each MP4 in it becomes a source button at the end of CLIPS, ordered by the number its name starts with and labelled with the rest of the name. Each goes into `assets.clips` as the built-in clips do, so it is in B's menu and on CH +, and plays with ON THE BEAT, MOSH, SCAN and TAKE through the same path. Like the built-in clips, the buttons are not MIDI targets (CH + is). Without the variable the built page is byte-identical to the one before the option (compared with `cmp`). build.py refuses to write a page with them inside the repository, and the test suite builds its page with the variable cleared, so a shell that has it set neither fails the tests nor loads the clips into them.
+Eron's bumper clips are played from the iPad build only and are never committed: the repository is public, and they are his own renders. `ANALOG_BUMPERS`, beside `ANALOG_SAMPLES`, names a local folder; each MP4 in it becomes a source button at the end of CLIPS, ordered by the number its name starts with and labelled with the rest of the name. Each is listed in `assets.clips` as the built-in clips are (its data rides outside the script: see the memory section below), so it is in B's menu and on CH +, and plays with ON THE BEAT, MOSH, SCAN and TAKE through the same path. Like the built-in clips, the buttons are not MIDI targets (CH + is). Without the variable the built page is byte-identical to the one before the option (compared with `cmp`), but for the few lines that read local clips, which find none, and the fix to a refused clip below. build.py refuses to write a page with them inside the repository, and the test suite builds its page with the variable cleared, so a shell that has it set neither fails the tests nor loads the clips into them.
 
 **Measured** with eight 960 × 540 H.264 clips, about 8 MB, built into a 16.4 MB page (5.7 MB without). Playwright on this Mac, machine otherwise idle:
 - Load (file to the controls ready): WebKit 0.7–1.0 s with them against 0.4–0.8 s without (two runs each); Chrome 0.7–1.0 s against 0.6 s.
-- Memory, the test browser's content process: WebKit 432 MB idle with them against 171 MB without, and 524 MB against 264 MB after every clip played twice. Chrome's renderer: 154 against 136 MB, and 290 against 260 MB. WebKit holds about 260 MB more for 10.7 MB more page, presumably the page and its script held as text, and the clips as strings; this was not broken down further.
+- Memory, the test browser's content process: WebKit 432 MB idle with them against 171 MB without, and 524 MB against 264 MB after every clip played twice. Chrome's renderer: 154 against 136 MB, and 290 against 260 MB. WebKit holds about 260 MB more for 10.7 MB more page; broken down and cut in the next section.
 - Press to cut (OFF): the bumpers 218–313 ms in WebKit and 61–117 ms in Chrome, as the built-in clips in the same page (222–466 and 80–339).
 - With ON THE BEAT, the picture change from the line (bumpers, DUSK and the card; 30 presses each): Chrome 0–59 ms, 28 of 30 on the first frame at or after the line and all within one; WebKit 13–113 ms, 23 of 30 on it and 27 within one (one more reading, 69 ms early, is a cut too faint to find).
 - The rack: two rows on the iPad in both orientations and three on a phone, every button at least 44 px, none outside the page or overlapping.
 - With each bumper as the source, MOSH and SCAN change the picture, B with a bumper takes over a bar with TAKE, and CH + steps through all eleven clips. No page errors.
 
 **Still needs the iPad:** whether Safari keeps the 16 MB page without reloading the tab (the memory above is headless WebKit on a Mac), and its load time there.
+
+### The bumpers' memory: carried outside the script
+
+**Measured**, WebKit's content process idle after load, three fresh browsers per page. This is memory, so the Mac's load at the time (averages 6–14) matters little. Why WebKit holds so much more for the clips inside the script is not established. The script has a few characters past Latin-1, which makes WebKit hold all of it at two bytes a character, but the built-in clips' 4.2 MB costs almost nothing there (below), so that alone does not explain it.
+- Without the bumpers: 160–176 MB. With them as data URLs in the script, as in fff6387: 331–469 MB.
+- Their buttons kept and their data dropped: 161–177 MB, so the buttons cost nothing.
+- The same bytes in inert `<script type="application/octet-stream">` elements the page never reads: 235–260 MB. Removed after load: 234–241 MB. Read into Blob URLs: 246–251 MB.
+- The three built-in clips (4.2 MB of base64) moved out of the script the same way: 154–157 MB against 156–163 MB. The default page keeps them where they are.
+
+**Chosen:** each bumper rides in an inert element, which the page reads once as it starts into the data URL the built-in clips already play from, then removes. Blob URLs were rejected: from one, WebKit took 0.7–2.2 s to cut a bumper in, against 0.2–0.3 s.
+
+**Measured, before and after** (the bumper page, two runs per engine, load average 5–14; marked as under load):
+- WebKit: 234–236 MB idle against 423–446 MB, and 327–330 MB against 512–540 MB after every clip played twice. Press to cut for the bumpers: 175–323 ms against 174–349 ms (the final page, at load average 8: 208–390 ms, 237 MB idle, 336 MB after). File to controls ready: 0.55–0.59 s against 0.68–0.71 s.
+- Chrome (one run each): renderer 141 MB idle against 154 MB, and 266 MB against 297 MB after. Press to cut 57–86 ms against 59–131 ms. Controls ready 0.58 s against 1.07 s.
+- ON THE BEAT (bumpers, DUSK and the card; 27 presses each): Chrome 25 of 27 on the first frame at or after the line, all within one. WebKit 19 of 27 on it and 23 within one; the worst was the first press, 433 ms late behind a 380 ms gap in drawing.
+- Sources only in WebKit, the old page and the new one alternated, two runs each (30 presses each): 14 of 30 on the frame against 16 of 30. A cut from one bumper to the next is often too alike to place by picture: readings run from −3 to +4 frames, and the early ones cannot happen. No difference between the two pages shows through that.
+- MOSH, SCAN, B with TAKE and CH + with every bumper, in both engines: as before, no page errors.
+
+**Not measured:** Safari on the iPad itself.
+
+## A clip refused for want of a tap (fix)
+
+In the path where the browser refuses to start a clip without a tap (iPadOS in Low Power Mode, or a cut from MIDI), `cut()` returned nothing for a clip from the rack or a local file, and `true` only for CH + while playing. The clip was cut in on its first frame with a note saying it was playing, and no later tap started it. It now returns `true` for every cut it makes; paused meanwhile, the note says to press PLAY, which starts it. The test, which covered CH + only, now covers a rack clip, a local file and a pause before the refusal, and fails against the old code.

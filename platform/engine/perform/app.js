@@ -1,5 +1,15 @@
 const $=id=>document.getElementById(id);
 const model=controller(assets.presets,assets.patches), canvas=$('screen');
+// Local clips (a build option) ride outside this script, in inert elements: inside it, WebKit held 170 to 300 MB more
+// for 11 MB of them, outside it about 75 MB (measured; why, not established). Each is read once as the page starts into
+// the data URL the built-in clips play from (from a Blob URL, WebKit took 0.7 to 2.2 s to cut one in, against 0.2 to
+// 0.3 s), and its element is let go. One whose element is gone (a copy of the page saved as it ran) is left out.
+for(const [id,src] of Object.entries(assets.clips)){
+  if(src[0]!=='#')continue;
+  const box=$(src.slice(1));
+  if(!box){delete assets.clips[id];continue}
+  assets.clips[id]='data:video/mp4;base64,'+box.textContent;box.remove();
+}
 // The status line. Where it shows over the controls (a phone, a short window) it fades a few seconds after it changes.
 let noteTimer=0;
 function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first. '+what[0].toUpperCase()+what.slice(1):'Choose a look first: '+what)+'.'}
@@ -1485,7 +1495,8 @@ function openMedia(file,embedded,tune=false,cue=null){
       }
       const say=noted===opened;
       swap(item,url,file.name,say&&!(tune&&run));
-      if(!tune||!run)return;
+      // true: it is cut in (a clip the browser will not start then waits for a tap).
+      if(!tune||!run)return true;
       // A new station: dead air for a moment, then a signal at its own timing that the set has to find.
       if(!model.bypass&&model.current().wet){lossAt=clock;retune=1+Math.floor(Math.random()*signalField)}
       if(say)note(sound?'Channel changed. Audio continues.':'Channel changed.');
@@ -1506,7 +1517,8 @@ function openMedia(file,embedded,tune=false,cue=null){
       // next tap starts it.
       if(e?.name==='NotAllowedError'){
         item.pause();
-        const go=checked=>{if(cut(checked)){owe(item);note('Loaded '+file.name+'. The browser wants a tap to start it: tap any control.')}};
+        // Paused meanwhile, PLAY starts it, as cut()'s note says.
+        const go=checked=>{if(cut(checked)&&run){owe(item);note('Loaded '+file.name+'. The browser wants a tap to start it: tap any control.')}};
         if(cue)return ready(()=>go(true));
         return go();
       }
