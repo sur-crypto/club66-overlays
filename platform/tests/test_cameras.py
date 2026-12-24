@@ -1,0 +1,156 @@
+"""Camera feeds (geographic spec V0.2; Director, 24 Dec: Phase 1 and Phase 3 in development): the rules that do not
+need a network or a pipeline. The end-to-end run with fixture cameras is engine/tools/camera_check.py."""
+import json
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from club66_engine import acquire, cameras, visuals
+
+NOW = datetime(2026, 12, 24, 22, 5, tzinfo=timezone.utc)          # 14:05 PST
+
+
+def test_shared_hosts_are_pinned_to_the_operators_path():
+    allowed = ["s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/", "wzmedia.dot.ca.gov", "*.hpwren.ucsd.edu"]
+    ok = lambda u: acquire._url_ok(urllib.parse.urlparse(u), allowed)
+    assert ok("https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/00001.06514.mp4")
+    assert not ok("https://s3-eu-west-1.amazonaws.com/someone-elses-bucket/x.mp4")
+    assert not ok("https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/../other/x.mp4")
+    assert not ok("https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk%2F..%2Fother/x.mp4")
+    assert not ok("https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.ukX/x.mp4")
+    assert ok("https://wzmedia.dot.ca.gov/D7/CCTV-1.stream/playlist.m3u8") and ok("https://c1.hpwren.ucsd.edu/a.mp4")
+    assert not ok("https://evil.example/jamcams.tfl.gov.uk/x.mp4")
+
+
+def _frame(mean, sd=0.0, p99=None, flat=0.2, px=None):
+    return {"mean": mean, "sd": sd, "p99": mean if p99 is None else p99, "flat": flat, "px": px or bytes(range(256)) * 9}
+
+
+def test_picture_checks_tell_a_dark_camera_from_a_night_scene():
+    lights = bytes((i * 37) % 256 for i in range(2304))
+    assert "black" in cameras.picture_problem([_frame(0.01, p99=0.04, flat=0.99)] * 6)
+    assert cameras.picture_problem([_frame(0.03, p99=0.7, flat=0.6, px=bytes(((i * 7 + k) % 256) for i in range(2304))) for k in range(6)]) is None
+    assert "flat" in cameras.picture_problem([_frame(0.5, flat=0.97)] * 3)
+    # A night street: one dark level almost everywhere, and its lights: kept (a person still looks at it).
+    night = [{**_frame(0.04, p99=0.7, flat=0.95, px=bytes(((i * 3 + k) % 256) for i in range(2304))), "median": 0.03} for k in range(6)]
+    assert cameras.picture_problem(night) is None
+    assert "unchanging" in cameras.picture_problem([_frame(0.4, flat=0.3, px=lights)] * 6)
+    moving = [_frame(0.4, flat=0.3, px=bytes(((i + 5 * k) % 256) for i in range(2304))) for k in range(6)]
+    assert cameras.picture_problem(moving) is None
+
+
+def test_the_caption_says_what_the_picture_is_and_never_more():
+    base = {"place": "I-10 at I-110", "credit": "Caltrans", "tz": "America/Los_Angeles", "media": "clip",
+            "freshness": "recorded", "captured_from": "2026-12-24T22:04:40Z", "captured_to": "2026-12-24T22:05:00Z"}
+    assert visuals.camera_caption(base, NOW) == ("I-10 at I-110", "Caltrans · Recorded 24 Dec, 14:05 PST")
+    near = {**base, "freshness": "near-live", "captured_to": (NOW - timedelta(minutes=6, seconds=20)).isoformat()}
+    assert visuals.camera_caption(near, NOW)[1] == "Caltrans · Near-live · 6 min ago"
+    assert visuals.camera_caption({**near, "approximate": True}, NOW)[1] == "Caltrans · Near-live · about 6 min ago"
+    assert visuals.camera_caption({**near, "captured_to": NOW.isoformat()}, NOW)[1].endswith("under a minute ago")
+    tl = {**base, "media": "timelapse", "captured_from": "2026-12-24T14:00:00Z", "captured_to": "2026-12-24T17:00:00Z"}
+    assert visuals.camera_caption(tl, NOW)[1] == "Caltrans · Time-lapse · 24 Dec, 06:00–09:00 PST"
+    tfl = {**base, "credit": "Powered by TfL Open Data", "tz": "Europe/London", "media": "still"}
+    assert visuals.camera_caption(tfl, NOW)[1] == "Powered by TfL Open Data · Still · 24 Dec, 22:05 GMT"
+
+
+def _lib(tmp_path: Path, assets: dict, rotation=None, programme=None) -> visuals.Library:
+    clips = tmp_path / "clips"
+    clips.mkdir(exist_ok=True)
+    doc = {"assets": {}, "collections": {}, "programme": programme or {}}
+    for aid, extra in assets.items():
+        f = clips / f"{aid}.mp4"
+        f.write_bytes(aid.encode())
+        doc["assets"][aid] = {"file": f"clips/{aid}.mp4", "sha256": acquire.sha256(f), "approved": True,
+                              "photosensitive_safe": True, "flashes_per_s": 0.1, "provenance": {"source": "cal"},
+                              "rights": {"uses": ["live"], "destinations": ["twitch"], "expires": "2027-12-31T00:00:00Z",
+                                         "credit_required": True}, **extra}
+    (tmp_path / "library.json").write_text(json.dumps(doc))
+    if rotation is not None:
+        (tmp_path / "rotation.json").write_text(rotation if isinstance(rotation, str) else json.dumps(rotation))
+    lib = visuals.Library(tmp_path / "library.json", flash_policy="warn")
+    lib.captions_ok = True
+    return lib
+
+
+CAM = {"source": "cal", "camera_id": "D7-1", "media": "clip", "freshness": "recorded", "place": "x", "credit": "Caltrans",
+       "captured_from": "2026-12-24T22:04:40Z", "captured_to": "2026-12-24T22:05:00Z", "tz": "America/Los_Angeles"}
+
+
+def test_engine_rules_for_camera_pictures(tmp_path):
+    near = {**CAM, "freshness": "near-live", "fresh_until": (NOW + timedelta(minutes=10)).isoformat()}
+    lib = _lib(tmp_path, {"rec": {"camera": CAM}, "near": {"camera": near},
+                          "old": {"camera": {**near, "fresh_until": (NOW - timedelta(seconds=1)).isoformat()}},
+                          "repl": {"camera": near, "superseded": True}, "notime": {"camera": {**CAM, "captured_to": None}},
+                          "plain": {}})
+    el = lambda aid: lib.assets[aid].eligibility("twitch", NOW)
+    assert el("rec") is None and el("near") is None and el("plain") is None
+    assert el("old") == "near-live picture too old to air"
+    assert el("repl") == "a newer capture of this camera replaced it"
+    assert el("notime") == "no capture time recorded"
+    lib.captions_ok = False                       # Clean picture: the credit cannot be shown, so the picture cannot air
+    assert "credit cannot be shown" in el("rec") and el("plain") is None
+    lib.captions_ok = True
+    lib.edit("cameras", None, "off", "test", destination="twitch", now=NOW)        # the camera switch
+    assert lib.cameras_on is False and el("rec") == "camera feeds are switched off" and el("plain") is None
+    assert json.loads((tmp_path / "rotation.json").read_text())["cameras"] == "off"
+    lib.edit("cameras", None, "on", "test", destination="twitch", now=NOW)
+    assert lib.cameras_on and el("rec") is None
+    with pytest.raises(visuals.Refused):
+        lib.edit("cameras", None, "maybe", "test")
+
+
+def test_camera_switch_fails_closed(tmp_path):
+    lib = _lib(tmp_path, {"rec": {"camera": CAM}}, rotation="{not json")
+    assert lib.cameras_on is False and "camera feeds off" in lib.rotation_error
+    assert cameras.cameras_switched_on(tmp_path) is False                  # the refresh worker reads the same switch
+    (tmp_path / "b").mkdir()
+    lib2 = _lib(tmp_path / "b", {"rec": {"camera": CAM}}, programme={"cameras": "off"})     # the library's default: off
+    assert lib2.cameras_on is False and cameras.cameras_switched_on(tmp_path / "b") is False
+
+
+def test_approving_a_near_live_capture_retires_the_older_ones(tmp_path):
+    lib = tmp_path / "library.json"
+    cap = lambda t: {"provenance": {"source": "cal"}, "approved": False,
+                     "camera": {**CAM, "freshness": "near-live", "captured_to": t}}
+    lib.write_text(json.dumps({"assets": {"a": cap("2026-12-24T22:00:00Z"), "b": cap("2026-12-24T22:02:00Z"),
+                                          "c": cap("2026-12-24T22:04:00Z"), "other": {**cap("2026-12-24T21:00:00Z"),
+                                          "camera": {**CAM, "camera_id": "D7-2", "freshness": "near-live"}}}}))
+    assert acquire.review(lib, "a", "approve", "t") and acquire.review(lib, "c", "approve", "t")
+    d = json.loads(lib.read_text())["assets"]
+    assert d["a"].get("superseded") and d["b"].get("superseded") and not d["c"].get("superseded")
+    assert not d["other"].get("superseded")                       # another camera is untouched
+    assert acquire.review(lib, "b", "approve", "t")               # an older one approved later: replaced at once
+    assert json.loads(lib.read_text())["assets"]["b"]["superseded"] is True
+
+
+def test_retention_keeps_the_newest_and_never_what_could_be_on_air(tmp_path):
+    (tmp_path / "clips").mkdir()
+    (tmp_path / "previews").mkdir()
+    (tmp_path / "sources.json").write_text(json.dumps({"sources": []}))
+    assets = {}
+    for i in range(6):
+        aid = f"cap{i}"
+        (tmp_path / "clips" / f"{aid}.mp4").write_bytes(b"x" * 1000)
+        assets[aid] = {"file": f"clips/{aid}.mp4", "provenance": {"source": "cal"}, "approved": i >= 4,
+                       "camera": {**CAM, "freshness": "near-live", "captured_to": f"2026-12-24T22:0{i}:00Z",
+                                  "fresh_until": "2099-01-01T00:00:00Z"}}
+    assets["cap0"]["rejected"] = True
+    assets["cap1"]["camera"]["fresh_until"] = "2020-01-01T00:00:00Z"        # too old for near-live
+    (tmp_path / "library.json").write_text(json.dumps({"assets": assets}))
+    lw = cameras.LiveWorker(tmp_path / "library.json", engine_state_url=None, keep=2, log=lambda *a: None)
+    removed = lw.retain(NOW.timestamp())
+    left = set(json.loads((tmp_path / "library.json").read_text())["assets"])
+    assert left == {"cap4", "cap5"} and removed == 4
+    assert not (tmp_path / "clips" / "cap0.mp4").exists() and (tmp_path / "clips" / "cap5.mp4").exists()
+
+
+def test_a_grant_must_allow_what_is_done_with_the_pictures():
+    src = {"id": "cal", "grant": {"transform": ["record"]}}
+    cameras.needs(src, "record")
+    for what in ("still_hold", "timelapse", "process"):
+        with pytest.raises(acquire.Refused):
+            cameras.needs(src, what)
+    with pytest.raises(acquire.Refused):
+        cameras.needs({"id": "x", "grant": {}}, "record")          # default: nothing

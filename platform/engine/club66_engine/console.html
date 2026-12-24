@@ -249,7 +249,9 @@
   .rv img { width: 160px; aspect-ratio: 16/9; object-fit: cover; background: #000; }
   .rv-b { display: flex; flex-direction: column; gap: 6px; } .rv .warn { color: var(--amber); } .rv .mono { font-family: var(--mono); }
   .rv-src { list-style: none; font-size: 12px; color: var(--ink-3); display: grid; gap: 4px; }
-  @media (max-width: 700px) { .rv { grid-template-columns: 1fr; } }
+  .rv.cam { grid-template-columns: 320px 1fr auto; } .rv.cam img { width: 320px; aspect-ratio: auto; object-fit: contain; }
+  .rv-cams { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  @media (max-width: 700px) { .rv, .rv.cam { grid-template-columns: 1fr; } .rv.cam img { width: 100%; } }
   .lanes { position: relative; padding: 22px 0 4px 76px; margin-bottom: 14px; }
   .lanes .tk { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .lane { position: relative; height: 40px; margin: 6px 0; background: #0a0a0a; border: 1px solid var(--line); }
@@ -579,9 +581,9 @@
           <div class="seg" role="group" aria-label="On-air look: 2.0">
             <button class="btn" data-style="line">Line</button><button class="btn" data-style="glass">Glass</button><button class="btn" data-style="type">Type</button>
           </div>
-          <div class="hint">Red · cards and station screens</div>
-          <div class="seg" role="group" aria-label="On-air look: red">
-            <button class="btn" data-style="red" title="Red type on black, as the event's poster set. Station screens turn red once each is off air.">Red</button>
+          <div class="hint">Poster · cards and station screens</div>
+          <div class="seg" role="group" aria-label="On-air look: poster">
+            <button class="btn" data-style="red" title="Red type on black, as the event's poster set. Station screens turn red once each is off air.">Red</button><button class="btn" data-style="white" title="The red poster look in white. Station screens are the standard white ones.">White</button>
           </div>
           <div class="hint" id="peak-hint">Red for the last sets</div>
           <div class="seg" role="group" aria-label="Turn red for the last sets of the night" id="peak">
@@ -709,6 +711,9 @@
     <div class="sec-head"><span class="label">Acquired visuals · review</span><span class="label" id="rv-count"></span></div>
     <div class="sec-body">
       <p class="hint">Fetched automatically from approved creator sources. Nothing here plays until approved, and approval never overrides the photosensitivity, rights or destination checks.</p>
+      <div class="rv-cams"><span class="label">Camera feeds</span>
+        <div class="seg" role="group" aria-label="Camera feeds" id="cams"><button class="btn" data-cams="on">On</button><button class="btn" data-cams="off" title="Takes every camera picture off air at once and stops the refresh worker fetching">Off</button></div>
+        <span class="hint" id="cams-said"></span></div>
       <div class="rv-list" id="rv-list"></div>
       <!-- Source admin notes folded away: a live surface needs the count, not the notes (north-star review, 20 Dec). -->
       <details class="rv-more"><summary class="label">Sources and their status</summary><ol class="rv-src" id="rv-src"></ol></details>
@@ -1555,15 +1560,26 @@ async function refreshReview(force) {
   $('review').hidden = !d.candidates.length && !d.sources.length;
   $('rv-count').textContent = pend.length + ' to review · ' + d.candidates.filter(c => c.approved).length + ' approved';
   const list = $('rv-list'); list.textContent = '';
+  document.querySelectorAll('#cams [data-cams]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cams === d.cameras)));
+  const local = (iso, tz) => { try { return new Intl.DateTimeFormat('en-GB', { timeZone: tz || 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short' }).format(new Date(iso)); } catch (e) { return iso; } };
   pend.forEach(c => {
-    const el = document.createElement('div'); el.className = 'rv';
-    const img = document.createElement('img'); img.alt = ''; img.src = '/visuals/preview/' + encodeURIComponent(c.id) + '.jpg'; el.appendChild(img);
+    const cam = c.camera;
+    const el = document.createElement('div'); el.className = cam ? 'rv cam' : 'rv';
+    const img = document.createElement('img'); img.alt = cam ? 'Six frames from across the capture' : '';
+    img.src = '/visuals/preview/' + encodeURIComponent(c.id + (cam && c.sheet ? '-sheet' : '')) + '.jpg'; el.appendChild(img);
     const t = document.createElement('div'); t.className = 'rv-t';
     const line = (txt, cls) => { const p = document.createElement('div'); p.textContent = txt; if (cls) p.className = cls; t.appendChild(p); };
     line(c.title + ' · ' + Math.round(c.duration_s) + ' s', 'v');
     line(c.credit + ' · ' + (c.descriptors || []).join(', '), 'hint');
     const may = c.approvable ?? c.photosensitive_safe;
     line((c.photosensitive_safe ? 'Flashes: under 3/s · ' : may ? 'Flashing: may play, the event page carries the warning · ' : 'Flashes: over the limit (never plays) · ') + (c.photosensitive_check || ''), c.photosensitive_safe ? 'hint' : 'hint warn');
+    if (cam) {   // a camera capture: where, when, how the time is known, and whether it can still air
+      line(cam.place + ' · ' + cam.operator + ' · ' + ({ clip: 'clip', still: 'still', timelapse: 'time-lapse' }[cam.media] || cam.media) + ' · ' + cam.freshness, 'v');
+      line('Filmed ' + (cam.media === 'timelapse' ? local(cam.captured_from, cam.tz) + ' to ' : '') + local(cam.captured_to, cam.tz) + ' · time from ' + cam.time_source + (cam.approximate ? ' (approximate)' : ''), 'hint');
+      if (cam.freshness === 'near-live') line('Can air until ' + local(cam.fresh_until, cam.tz) + ' · approving replaces the earlier picture of this camera', 'hint');
+      if (c.camera_problem) line('Cannot air now: ' + c.camera_problem, 'hint warn');
+      line('Look at all six frames: a camera can show a collision, an emergency or people. Nothing from a camera is approved unseen.', 'hint');
+    }
     line('Grant: ' + (c.evidence || 'none recorded'), 'hint');
     line('From ' + c.provenance.source + ' / ' + c.provenance.item + ' · sha256 ' + (c.sha256 || '').slice(0, 12), 'hint mono');
     el.appendChild(t);
@@ -1698,6 +1714,16 @@ async function gfxPost(path, body, okMsg) {
         const b = await r.json(); toast(b.ok ? okMsg : 'Refused: ' + (b.error || ''), !b.ok); refresh(); } catch (e) { toast('Engine not responding', true); }
 }
 document.querySelectorAll('#looks [data-style]').forEach(b => b.onclick = () => gfxPost('/graphics/style', { style: b.dataset.style }, 'Look: ' + b.textContent));
+document.querySelectorAll('#cams [data-cams]').forEach(b => b.onclick = async () => {
+  let j = {};
+  try {
+    const r = await fetch('/visuals/library', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
+                                                body: JSON.stringify({ op: 'cameras', value: b.dataset.cams, actor: 'operator' }) });
+    j = await r.json();
+  } catch (e) { j = { error: 'engine not reachable' }; }
+  $('cams-said').textContent = j.error ? 'Not changed: ' + j.error : (b.dataset.cams === 'off' ? 'Camera feeds off: nothing from a camera plays' : 'Camera feeds on: approved captures may play');
+  refreshReview(true);
+});
 document.querySelectorAll('#peak [data-peak]').forEach(b => b.onclick = () => gfxPost('/graphics/peak', { last_sets: Number(b.dataset.peak) },
   Number(b.dataset.peak) ? `Red for the last ${b.dataset.peak} sets` : 'Red for the last sets: off'));
 $('next-form').onsubmit = ev => { ev.preventDefault(); const v = $('next-name').value.trim(); $('next-name').blur();

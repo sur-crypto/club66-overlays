@@ -668,6 +668,13 @@ class VisualPlayer(Source):
         super()._on_message(bus, msg)
 
 
+def _acq_sources(acq_status, lib) -> list:
+    try:
+        return acq_status(lib).get("sources", [])
+    except (OSError, ValueError, KeyError):
+        return []
+
+
 class Graphic:
     """A compositor layer: a fixed PNG (logo bug) or an artist card the engine redraws ("card")."""
 
@@ -942,6 +949,7 @@ class Programme:
         GLib.timeout_add(10, down)
 
     next_ready = False               # set by the worker when a "Next set" card is drawn
+    camcap_for = None                # the camera clip whose credit the "camcap" layer holds now (set by the worker)
     SPEAKER = False                  # speaker feed configured (set from --speaker-port before the programme is built)
     VJMON = False                    # VJ music monitor configured (set from --vj-monitor-url)
     FADE_MS = 0                      # picture fades OFF by default: see docs/release/dec18-audit.md (F-06)
@@ -1081,6 +1089,9 @@ class Programme:
                 # soon: the Director keeps that screen clean (CLUB66, the show title and its date), 11 Dec.
                 show = (state.output is Output.ON and not state.emergency and self.next_ready
                         and state.video_bus == "station:loop")
+            if g.gid == "camcap":        # only over the camera picture it was drawn for
+                show = (over_programme and not state.emergency and state.video_bus == VISUAL_PLAYER
+                        and bool(state.visual_current) and self.camcap_for == state.visual_current)
             if self.clean:
                 show = False             # natural picture: nothing overlaid (a partner credit stays off too: fail closed)
             self._show_layer(g, show, instant=(state.output is not Output.ON or getattr(state, "emergency", False)
@@ -1421,6 +1432,9 @@ class Worker:
                                    for sid in self.card_sources]
             # Partner credit (sponsor layer): top right, shown only while an authorised placement is on.
             graphics = graphics + [Graphic("sponsor", None, 1920 - 80 - 1400, 48, label="Partner credit", kind="card")]
+            # Camera credit: top left, over a camera feed picture only, with the operator's credit and when it was
+            # filmed (geographic spec V0.2, D4). A camera clip whose grant needs the credit cannot play without it.
+            graphics = graphics + [Graphic("camcap", None, 0, 0, label="Camera credit", kind="card")]
             # "Next set": who is up next, over the intermission and starting-soon screens only (drawn by the engine).
             graphics = graphics + [Graphic("next", None, CANVAS_X, CANVAS_Y, label="Next set", kind="card")]
             # "Up next" bug over the programme, bottom-right (the artist card is bottom-left), now and then near the
@@ -1483,6 +1497,9 @@ class Worker:
         self.state_dir = state_dir
         self._auto_card: tuple[str, float] | None = None   # (graphic id, when shown) for the auto-hide timer
         self.visual_credit: str | None = None               # VJ named on the card while their picture is on air
+        self._camcap_cache: dict = {}                         # camera credit images, by (clip, lines, look)
+        self._camcap_key = None
+        self._camcap_busy = False
         self._credit_key: tuple | None = None
         self.vchannels = {s.video_channel for s in sources if s.has_video}
         self.achannels = {s.audio_channel for s in sources if s.has_audio}
@@ -1680,6 +1697,8 @@ class Worker:
                 from .acquire import Manifest
                 rows = []
                 for aid, a in Manifest(lib).acquired().items():
+                    if a.get("camera"):
+                        continue    # camera captures are reviewed in Master Control, with all six frames (not one still)
                     pv = a.get("provenance") or {}
                     rows.append({"id": aid, "title": a.get("title"), "creator": a.get("creator"), "credit": a.get("credit"),
                                  "duration_s": a.get("duration_s"), "descriptors": a.get("descriptors", [])[:12],
@@ -1725,7 +1744,13 @@ class Worker:
             did = str(d.get("id", ""))[:64]
             if not did or did in self._review_acks:
                 continue
-            ok = review(self.library.path, str(d.get("asset", ""))[:90], str(d.get("decision", "")),
+            aid = str(d.get("asset", ""))[:90]
+            a = self.library.assets.get(aid)
+            if a is not None and a.camera is not None and d.get("decision") == "approve":
+                self._review_acks[did] = False      # never approved from a single preview still (no portal contact sheet)
+                log.warning("visual review from portal refused: %s is a camera capture (approve it in Master Control)", aid)
+                continue
+            ok = review(self.library.path, aid, str(d.get("decision", "")),
                         f"{str(d.get('actor', 'staff'))[:60]} (portal)")
             self._review_acks[did] = ok
             log.info("visual review from portal: %s %s by %s -> %s", d.get("decision"), d.get("asset"), d.get("actor"),
@@ -2192,8 +2217,10 @@ class Worker:
         return True, ""
 
     def _station_look(self) -> str | None:
+        """The station screens' version for the on-air look: the look's own files where the manifest has them (red),
+        else the standard screens (the white look's are the standard ones)."""
         from .cards import RED_LOOK
-        return "red" if self.card_style in RED_LOOK else None
+        return self.card_style if self.card_style in RED_LOOK else None
 
     def _station_look_tick(self, now: float) -> None:
         """Station screens in the on-air look. A screen is re-pointed to its other version only once it has been off
@@ -2238,8 +2265,7 @@ class Worker:
             return
         self._peak_applied = info["key"]
         self._save_peak()
-        from .cards import RED_LOOK
-        if self.card_style not in RED_LOOK:
+        if self.card_style != "red":      # "red for the last sets" means red, from any other look (white included)
             self.set_card_style("red", actor=f"automatic: last {self.peak_red_last} sets", origin="supervisor")
 
     def set_peak(self, last_sets, actor: str = "console") -> tuple[bool, str]:
@@ -2454,6 +2480,7 @@ class Worker:
     def _sync(self):
         s = self.engine.state
         self._restart_stations_coming_on(s)
+        self._camcap_sync(apply=False)          # a camera picture's credit is in the layer before the picture shows
         self.programme.apply(s)
         if VISUAL_PLAYER not in s.killed_sources and s.visual_current != self.player.asset:
             a = self.library.assets.get(s.visual_current or "")
@@ -2512,6 +2539,84 @@ class Worker:
             self._airtime[aid] += dt
             self._last_on_air[aid] = time.time()
 
+    # -- camera credit (geographic spec V0.2): drawn off the main loop ahead of time; shown only with its picture
+    def _camcap_text(self, aid):
+        a = self.library.assets.get(aid or "")
+        if a is None or a.camera is None:
+            return None
+        from .visuals import camera_caption
+        return camera_caption(a.camera, self.selector.now())
+
+    def _camcap_draw(self, key) -> bytes:
+        from .cards import render_camera_caption
+        return render_camera_caption(key[1], key[2], key[3]).tobytes()
+
+    def _camcap_prepare(self, aid):
+        """Draw the credit for a camera clip that is queued (or whose minutes-ago line changed) in the background."""
+        if "camcap" not in self.graphics or getattr(self, "_camcap_busy", False):
+            return
+        t = self._camcap_text(aid)
+        key = (aid, *t, self.card_style) if t else None
+        if key is None or key in self._camcap_cache:
+            return
+        self._camcap_busy = True
+
+        def work():
+            try:
+                data = self._camcap_draw(key)
+            except Exception as e:           # noqa: BLE001 - never let a drawing fault reach the main loop
+                log.warning("camera credit not drawn: %s", e)
+                data = None
+
+            def done():
+                self._camcap_busy = False
+                if data:
+                    self._camcap_cache[key] = data
+                    while len(self._camcap_cache) > 6:
+                        self._camcap_cache.pop(next(iter(self._camcap_cache)))
+                    self._camcap_sync()
+                return False
+            GLib.idle_add(done)
+        threading.Thread(target=work, daemon=True, name="camera-credit").start()
+
+    def _camcap_sync(self, apply: bool = True):
+        """The credit layer follows the picture on air: the camera clip's own credit (from the cache, else drawn at
+        once, before the picture shows), or nothing."""
+        if "camcap" not in self.graphics:
+            return
+        s = self.engine.state
+        aid = s.visual_current
+        t = self._camcap_text(aid)
+        if t is None:
+            if self.programme.camcap_for is not None:
+                self.programme.camcap_for = None
+                if apply:
+                    self.programme.apply(s)
+            return
+        want = (aid, *t, self.card_style)
+        if want != self._camcap_key:
+            data = self._camcap_cache.get(want)
+            if data is None and self.programme.camcap_for == aid:
+                self._camcap_prepare(aid)    # same clip, newer minutes-ago line: keep the shown one until it is drawn
+                return
+            if data is None:
+                data = self._camcap_cache[want] = self._camcap_draw(want)
+            self.programme.set_card(self.graphics["camcap"], data)
+            self._camcap_key = want
+        if self.programme.camcap_for != aid:
+            self.programme.camcap_for = aid
+            if apply:
+                self.programme.apply(s)
+
+    def _revalidate_on_air(self):
+        """A clip whose rights, readiness or camera conditions lapsed comes off at once (current and next)."""
+        self.library.captions_ok = "camcap" in self.graphics and not self.programme.clean
+        s = self.engine.state
+        for asset in (s.visual_current, s.visual_next):
+            why = asset and self._ineligible(asset)
+            if why:
+                self.submit(self._sup(Op.VISUAL_BLOCK, None, f"{asset}: {why}", value=asset))
+
     def _visual_tick(self):
         self._count_airtime()
         if self.library.changed():
@@ -2525,14 +2630,15 @@ class Worker:
             self.library.verify()
             self._verified_at = time.monotonic()
         s = self.engine.state
+        self.library.captions_ok = "camcap" in self.graphics and not self.programme.clean
         if VISUAL_PLAYER in s.killed_sources or s.output is Output.STOPPED_LATCHED:
             return
         # Revalidate on air: a clip whose rights or readiness lapsed comes off at once.
-        for asset in (s.visual_current, s.visual_next):
-            why = asset and self._ineligible(asset)
-            if why:
-                self.submit(self._sup(Op.VISUAL_BLOCK, None, f"{asset}: {why}", value=asset))
+        self._revalidate_on_air()
         s = self.engine.state
+        self._camcap_prepare(s.visual_next)
+        self._camcap_prepare(s.visual_current)
+        self._camcap_sync()
         if s.visual_mode is VisualMode.MANUAL or s.visual_hold:
             return
         if time.monotonic() < self._visual_retry_at:
@@ -2944,11 +3050,14 @@ class Worker:
         a = self.library.assets.get(change["asset"] or "")
         if a is not None and a.out and s.visual_next == a.id:
             self.submit(self._sup(Op.VISUAL_BLOCK, None, "taken out of rotation by the operator", value=a.id))
+        if change["op"] == "cameras":
+            self._revalidate_on_air()        # the camera switch: a camera picture on air or queued comes off now
         return change
 
     def set_clean(self, on: bool, actor: str = "console") -> None:
         self.programme.clean = bool(on)
         self.programme.apply(self.engine.state)
+        self._revalidate_on_air()            # a camera picture whose credit is now hidden comes off at once
         if self.state_dir:
             try:
                 flag = self.state_dir / "clean-picture"
@@ -3009,6 +3118,10 @@ class Worker:
             "destination_id": self.destination_id,
             "library_error": lib.error,
             "dwell_s": lib.dwell_s,
+            "cameras": "on" if lib.cameras_on else "off",
+            "camera_credit": ({"asset": self.programme.camcap_for, "lines": list(self._camcap_key[1:3])}
+                              if self.programme.camcap_for and self._camcap_key and self._camcap_key[0] == self.programme.camcap_for
+                              else None),
             "current": info(s.visual_current),
             "next": info(s.visual_next),
             "elapsed_s": round(time.monotonic() - self.player.started_at, 1) if playing else None,
@@ -3320,13 +3433,16 @@ def _handler(worker: Worker):
                           "approvable": approvable(a, worker.flash_policy),
                           "evidence": (a.get("rights") or {}).get("evidence"), "sha256": a.get("sha256"),
                           "provenance": a.get("provenance"), "approved": a.get("approved"), "rejected": a.get("rejected", False),
-                          "cached": a.get("cached", True)}
+                          "cached": a.get("cached", True),
+                          # Camera captures: where and when, whether it can still air, and the whole-capture contact sheet.
+                          "camera": a.get("camera"), "superseded": a.get("superseded", False),
+                          "camera_problem": (worker.library.assets[aid].camera_problem(worker.selector.now())
+                                             if aid in worker.library.assets and a.get("camera") else None),
+                          "sheet": bool(a.get("camera")) and (lib.parent / "previews" / f"{aid}-sheet.jpg").exists()}
                          for aid, a in man.acquired().items()]
-                try:
-                    st = acq_status(lib)
-                except (OSError, ValueError, KeyError):
-                    st = {"sources": []}
-                return self._send(200, {"candidates": items, "sources": st.get("sources", [])})
+                return self._send(200, {"candidates": items, "sources": _acq_sources(acq_status, lib),
+                                        "cameras": "on" if worker.library.cameras_on else "off"})
+
             if path.startswith("/visuals/preview/") and worker.library.path:
                 aid = urllib.parse.unquote(path[len("/visuals/preview/"):]).removesuffix(".jpg")
                 f = worker.library.path.parent / "previews" / f"{aid}.jpg"

@@ -71,7 +71,24 @@ def now_iso() -> str:
 # ------------------------------------------------------------------ network rules
 def _host_ok(host: str, allowed: list[str]) -> bool:
     host = (host or "").lower().rstrip(".")
-    return any(host == a or (a.startswith("*.") and host.endswith(a[1:])) for a in allowed)
+    return any(host == a or (a.startswith("*.") and host.endswith(a[1:])) for a in (x.split("/", 1)[0] for x in allowed))
+
+
+def _url_ok(u: urllib.parse.ParseResult, allowed: list[str]) -> bool:
+    """An approved delivery address. An entry is a host ("wzmedia.dot.ca.gov", "*.example.org") or a host and a path
+    ("s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/"): a shared host (one that serves many owners, such as a cloud
+    storage endpoint) is pinned to the operator's own path, so the allowlist cannot reach anyone else's files there."""
+    host = (u.hostname or "").lower().rstrip(".")
+    path = urllib.parse.unquote(u.path or "/")
+    if "/../" in path + "/" or "\\" in path:
+        return False
+    for a in allowed:
+        h, _, prefix = a.partition("/")
+        if not (host == h or (h.startswith("*.") and host.endswith(h[1:]))):
+            continue
+        if not prefix or path.startswith("/" + prefix if prefix.endswith("/") else "/" + prefix + "/"):
+            return True
+    return False
 
 
 def _bad_ip(ip) -> bool:
@@ -121,6 +138,8 @@ def fetch(url: str, dest: Path, allowed: list[str], max_bytes: int, test_loopbac
             raise Refused(f"not https: {url[:80]}")
         if not _host_ok(u.hostname, allowed):
             raise Refused(f"host {u.hostname} is not an approved delivery host for this source")
+        if not _url_ok(u, allowed):
+            raise Refused(f"{u.hostname}{u.path[:60]} is outside the path approved for this source on a shared host")
         _public_ip(u.hostname, test_loopback)
         hops.append(u.hostname)
         req = urllib.request.Request(url, headers={"User-Agent": UA})
@@ -148,7 +167,8 @@ def fetch(url: str, dest: Path, allowed: list[str], max_bytes: int, test_loopbac
                 last = time.time()
                 h.update(chunk)
                 f.write(chunk)
-        return {"bytes": got, "sha256": h.hexdigest(), "hops": hops, "content_type": resp.headers.get("Content-Type", "")}
+        return {"bytes": got, "sha256": h.hexdigest(), "hops": hops, "content_type": resp.headers.get("Content-Type", ""),
+                "final_url": url, "last_modified": resp.headers.get("Last-Modified") or "", "etag": resp.headers.get("ETag") or ""}
     raise Refused("too many redirects")
 
 
@@ -184,8 +204,13 @@ def safe_videos(archive: Path, out: Path) -> tuple[list[Path], list[str]]:
     return got, refused
 
 
+# Every ffmpeg and ffprobe run reads a local file and nothing else: a downloaded "clip" that is really a playlist
+# (or any container that names other addresses) cannot make them fetch from the network (cameras, 24 Dec).
+LOCAL_ONLY = ["-protocol_whitelist", "file"]
+
+
 def probe(path: Path) -> dict:
-    r = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)],
+    r = subprocess.run(["ffprobe", "-v", "error", *LOCAL_ONLY, "-print_format", "json", "-show_streams", "-show_format", str(path)],
                        capture_output=True, text=True, timeout=60)
     if r.returncode:
         raise Refused(f"unreadable media: {r.stderr.strip()[:120]}")
@@ -205,7 +230,7 @@ def normalise(src: Path, dst: Path) -> None:
     vf = ("scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,"
           "pad='max(iw,ceil(ih*16/9/2)*2)':'max(ih,ceil(iw*9/16/2)*2)':(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p")
     threads = ["-threads", os.environ["C66_FFMPEG_THREADS"]] if os.environ.get("C66_FFMPEG_THREADS", "").isdigit() else []
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", *threads, "-i", str(src), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf,
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", *threads, *LOCAL_ONLY, "-i", str(src), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf,
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-movflags", "+faststart",
                         "-map_metadata", "-1", str(dst)], capture_output=True, text=True, timeout=LIMITS["normalise_timeout_s"])
     if r.returncode:
@@ -215,7 +240,7 @@ def normalise(src: Path, dst: Path) -> None:
 def fingerprint(path: Path) -> list[int]:
     """32x18 grey frame from the middle: catches the same clip re-encoded under another name."""
     d = probe(path)["duration_s"]
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(d / 2), "-i", str(path), "-frames:v", "1", "-vf",
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(d / 2), *LOCAL_ONLY, "-i", str(path), "-frames:v", "1", "-vf",
                           "scale=32:18,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
     return list(raw[:576])
 
@@ -321,14 +346,24 @@ class Worker:
             for item in src.get("items", []):
                 if item.get("state") in ("done", "queued_manual", "pending") and not item.get("refresh"):
                     continue
+                if item.get("near_live") or adapter == "still_sequence":
+                    continue                      # the near-live worker's (cameras.py live), not a one-off run's
                 try:
-                    if adapter == "youtube_discovery":
+                    if adapter in ("hls_clip", "camera_still", "camera_file"):
+                        from .cameras import capture
+                        n, d, _ = capture(self, src, item)
+                        report["acquired"] += n
+                        report["duplicates"] += d
+                        item["state"], item["last_ok"] = "done", now_iso()
+                    elif adapter == "youtube_discovery":
                         report["discovered"] += self.youtube(src, item)
                     elif adapter == "mediafire":
                         item["state"] = "queued_manual"
                         item["note"] = ("MediaFire has no supported automated download path; queued for one-time "
                                         "creator-approved pack acquisition (put the pack in the intake folder)")
                         report["queued"].append(f"{src['id']}:{item['id']}")
+                    elif adapter not in ("direct_https", "dropbox_folder", "vimeo_download"):
+                        raise Refused(f"unknown adapter {adapter!r}")
                     else:
                         n, d = self.acquire_item(src, item)
                         report["acquired"] += n
@@ -408,14 +443,17 @@ class Worker:
                 dups += r == "duplicate"
         return added, dups
 
-    def add_clip(self, src: dict, item: dict, f: Path, facts: dict) -> str:
+    def add_clip(self, src: dict, item: dict, f: Path, facts: dict, camera: dict | None = None) -> str:
+        """One clip into the library. camera: a capture from a camera feed (cameras.py): its capture facts are
+        recorded, the operator's credit is the credit, it never takes a standing approval (no approval of pictures
+        nobody has seen), and the review gets a contact sheet of the whole capture, not one frame."""
         info = probe(f)
         man = Manifest(self.lib_path)
         raw_sha = sha256(f)
         for aid, a in man.acquired().items():
             if a["provenance"].get("source_sha256") == raw_sha:
                 return "duplicate"
-        slug = re.sub(r"[^a-z0-9]+", "-", f.stem.lower()).strip("-")[:40] or "clip"
+        slug = re.sub(r"[^a-z0-9]+", "-", (camera or {}).get("slug") or f.stem.lower()).strip("-")[:48] or "clip"
         aid = f"{src['id']}-{slug}"
         n = 2
         while aid in man.doc["assets"]:
@@ -424,21 +462,32 @@ class Worker:
         normalise(f, out)
         fp = fingerprint(out)
         for other, a in man.acquired().items():
-            if same_picture(fp, a.get("fingerprint") or []):
+            if camera and (a.get("camera") or {}).get("camera_id") != camera.get("camera_id"):
+                continue                      # a camera's view is meant to look alike capture after capture
+            if same_picture(fp, a.get("fingerprint") or []) and not (camera and camera.get("freshness") == "near-live"):
                 out.unlink()
                 audit(self.base, {"source": src["id"], "member": f.name, "result": "duplicate", "of": other})
                 return "duplicate"
         from .photosafe import analyse, summary
         m = analyse(out)
         thumb = self.previews / f"{aid}.jpg"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(info["duration_s"] / 2), "-i", str(out), "-frames:v", "1",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(info["duration_s"] / 2), *LOCAL_ONLY, "-i", str(out), "-frames:v", "1",
                         "-vf", "scale=320:-2", str(thumb)], capture_output=True, timeout=60)
+        if camera:
+            sheet = self.previews / f"{aid}-sheet.jpg"
+            n = 6
+            rate = max(0.05, n / max(1.0, info["duration_s"]))
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *LOCAL_ONLY, "-i", str(out), "-vf",
+                            f"fps={rate:.4f},scale=320:-2,tile=3x2:padding=4:color=black", "-frames:v", "1", str(sheet)],
+                           capture_output=True, timeout=120)
         grant = src["grant"]
-        standing = src.get("standing_approval") or {}
+        standing = {} if camera else (src.get("standing_approval") or {})
         auto = bool(standing.get("approved_by") and item["id"] in standing.get("items", []))
         man.doc["assets"][aid] = {
-            "file": f"clips/{aid}.mp4", "sha256": sha256(out), "title": f.stem.replace("_", " ")[:80],
-            "creator": src["creator"], "credit": src.get("credit") or f"Visuals: {src['creator']}",
+            "file": f"clips/{aid}.mp4", "sha256": sha256(out),
+            "title": ((camera or {}).get("title") or f.stem.replace("_", " "))[:80],
+            "creator": src["creator"],
+            "credit": (camera or {}).get("credit") or src.get("credit") or f"Visuals: {src['creator']}",
             "duration_s": round(probe(out)["duration_s"], 2),
             "descriptors": sorted(set(item.get("tags", []) + derive_tags(m, info))), "genres": [],
             "energy": round(min(1.0, 0.3 + m["motion"] * 0.7), 2), "motion": m["motion"],
@@ -460,9 +509,16 @@ class Worker:
                            if auto and m["flashes_per_s"] < 3.0 else "awaiting review"},
             "fingerprint": fp, "last_used": time.time()}
         entry = man.doc["assets"][aid]
+        if camera:
+            entry["camera"] = {k: v for k, v in camera.items() if k != "slug"}
+            entry["rights"]["credit_required"] = bool(grant.get("credit_required", True))
+            entry["rights"]["process"] = "process" in (grant.get("transform") or [])
+            entry["provenance"]["capture"] = camera.get("capture_facts", {})
+            entry["camera"].pop("capture_facts", None)
         Manifest.update(self.lib_path, lambda doc: doc["assets"].__setitem__(aid, entry))
         audit(self.base, {"source": src["id"], "item": item["id"], "member": f.name, "result": "added", "asset": aid,
                           "sha256": entry["sha256"], "photosensitive_safe": m["flashes_per_s"] < 3.0})
+        self.last_added = aid
         return "added"
 
     # -- YouTube: discovery only, official API, metadata and preview links; never media
@@ -476,7 +532,7 @@ class Worker:
             q["key"] = key
             url = f"{api}/{path}?{urllib.parse.urlencode(q)}"
             u = urllib.parse.urlparse(url)
-            if not _host_ok(u.hostname, allowed):
+            if not _host_ok(u.hostname, allowed) or not _url_ok(u, allowed):
                 raise Refused(f"{u.hostname} not approved")
             _public_ip(u.hostname, self.test_loopback)
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=20) as r:
@@ -566,6 +622,19 @@ def review(library: Path, aid: str, decision: str, actor: str) -> bool:
         a["approved"] = decision == "approve"
         a["rejected"] = decision == "reject"
         a["provenance"]["approval"] = f"{decision}d by {actor} at {now_iso()}"
+        cam = a.get("camera") or {}
+        if decision == "approve" and cam.get("freshness") == "near-live":
+            # One near-live picture per camera: approving a capture retires the older ones of that camera in the
+            # same write, so the pool changes from one to the other at once (atomic replacement).
+            for oid, o in doc["assets"].items():
+                oc = o.get("camera") or {}
+                if oid == aid or oc.get("freshness") != "near-live" or oc.get("source") != cam.get("source") \
+                        or oc.get("camera_id") != cam.get("camera_id"):
+                    continue
+                if str(oc.get("captured_to")) < str(cam.get("captured_to")):
+                    o["superseded"] = True
+                elif o.get("approved") and not o.get("superseded"):
+                    a["superseded"] = True        # a newer capture of this camera is already the one on air
         return True
     if not Manifest.update(library, apply):
         return False

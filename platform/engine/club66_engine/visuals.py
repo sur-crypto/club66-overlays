@@ -140,6 +140,39 @@ def _parse_time(v) -> datetime | None:
     return t
 
 
+def camera_caption(c: dict, now: datetime) -> tuple[str, str]:
+    """The two lines of a camera picture's on-air credit: the place, then the operator's credit and when it was
+    filmed, in the camera's own local time. Never more than it is: a recorded clip says when it was recorded, a
+    near-live one how many minutes old it is (it cannot air past its freshness ceiling), a time-lapse its window;
+    a time we only estimated says "about"."""
+    from zoneinfo import ZoneInfo
+    try:
+        tz = ZoneInfo(str(c.get("tz") or "UTC"))
+    except (KeyError, ValueError):
+        tz = timezone.utc
+    end, start = _parse_time(c.get("captured_to")), _parse_time(c.get("captured_from"))
+    if end is None:
+        return str(c.get("place") or ""), str(c.get("credit") or "")
+    start = start or end
+    e, b = end.astimezone(tz), start.astimezone(tz)
+    zone = e.strftime("%Z")
+    day = lambda t: f"{t.day} {t.strftime('%b')}"
+    about = "about " if c.get("approximate") else ""
+    media = c.get("media")
+    if c.get("freshness") == "near-live":
+        mins = int(max(0, (now - end).total_seconds()) // 60)
+        ago = "under a minute ago" if mins < 1 else f"{about}{mins} min ago"
+        when = ("Still · " if media == "still" else "Near-live · ") + ago
+    elif media == "timelapse":
+        when = (f"Time-lapse · {day(b)}, {b:%H:%M}–{e:%H:%M} {zone}" if b.date() == e.date()
+                else f"Time-lapse · {day(b)} {b:%H:%M} – {day(e)} {e:%H:%M} {zone}")
+    elif media == "still":
+        when = f"Still · {day(e)}, {about}{e:%H:%M} {zone}"
+    else:
+        when = f"Recorded {day(e)}, {about}{e:%H:%M} {zone}"
+    return str(c.get("place") or "")[:60], f"{c.get('credit') or c.get('operator') or ''} · {when}"
+
+
 @dataclass
 class Asset:
     id: str
@@ -168,11 +201,40 @@ class Asset:
     flashes_per_s: float | None = None   # measured rate (None: never measured)
     weight: int = 1                # from rotation.json: 1, 2 or 3
     out: bool = False              # from rotation.json: taken out of rotation (automation never picks it)
+    camera: dict | None = None     # a camera feed capture (cameras.py): where, when, recorded or near-live
+    superseded: bool = False       # a near-live capture replaced by a newer approved one of the same camera
+    credit_required: bool = False
+    library: "Library | None" = field(default=None, repr=False, compare=False)
+
+    def camera_problem(self, now: datetime) -> str | None:
+        """Camera captures (geographic spec V0.2): the camera switch, one near-live picture per camera, the
+        freshness ceiling, a known capture time, and the operator's credit on screen when the grant needs it."""
+        c = self.camera
+        lib = self.library
+        if lib is None or not lib.cameras_on:
+            return "camera feeds are switched off"
+        if self.superseded:
+            return "a newer capture of this camera replaced it"
+        if _parse_time(c.get("captured_to")) is None or c.get("media") not in ("clip", "still", "timelapse"):
+            return "no capture time recorded"
+        if c.get("freshness") == "near-live":
+            fu = _parse_time(c.get("fresh_until"))
+            if fu is None or now >= fu:
+                return "near-live picture too old to air"
+        elif c.get("freshness") != "recorded":
+            return "unknown camera freshness"
+        if self.credit_required and not lib.captions_ok:
+            return "its on-screen credit cannot be shown now (Clean picture, or no caption layer)"
+        return None
 
     def eligibility(self, destination: str, now: datetime) -> str | None:
         """None if the asset may go on air on this destination now; otherwise the reason it may not."""
         if not self.approved:
             return "not approved"
+        if self.camera is not None:
+            why = self.camera_problem(now)
+            if why:
+                return why
         if not self.ready:
             return self.problem or "not technically ready"
         why = flash_reason(self.photosensitive_safe, self.flashes_per_s, self.flash_policy)
@@ -292,6 +354,9 @@ class Library:
         self.rotation_error: str = ""
         self.dwell_set_by = "library"              # or "operator" (rotation.json)
         self.rotation_doc: dict = {}
+        self.cameras_on = False                    # camera switch: rotation.json "cameras", else programme.cameras
+        self.cameras_default = "on"
+        self.captions_ok = False                   # set by the engine: a camera's credit can be shown on air now
         self._hash_cache: dict[tuple[str, float, int], str] = {}
         self.load()
 
@@ -331,11 +396,16 @@ class Library:
                     sha256=a.get("sha256"), flash_check=str(a.get("photosensitive_check") or ""),
                     source=str((a.get("provenance") or {}).get("source") or ""),
                     licence=str((a.get("provenance") or {}).get("licence") or ""), flash_policy=self.flash_policy,
-                    flashes_per_s=flashes_per_s(a))
+                    flashes_per_s=flashes_per_s(a),
+                    camera=a.get("camera") if isinstance(a.get("camera"), dict) else None,
+                    superseded=a.get("superseded") is True,
+                    credit_required=(rights.get("credit_required") is not False) if isinstance(a.get("camera"), dict)
+                    else rights.get("credit_required") is True, library=self)
             self.collections = {cid: {"label": c.get("label", cid), "items": [i for i in c.get("items", [])],
                                       "shuffle": bool(c.get("shuffle"))}
                                 for cid, c in doc.get("collections", {}).items()}
             prog = doc.get("programme") or {}
+            self.cameras_default = "off" if prog.get("cameras") == "off" else "on"
             self.programme = Profile.from_json(prog)
             self.default_collection = prog.get("default_collection")
             self.dwell_s = max(5, int(prog.get("dwell_s", DEFAULT_DWELL_S)))
@@ -356,7 +426,9 @@ class Library:
         plainer, never empty), the console says why, and edits are refused until it is fixed, so it is never
         overwritten blind."""
         self.dwell_set_by, self.rotation_error, self.rotation_mtime, self.rotation_doc = "library", "", None, {}
+        self.cameras_on = False                    # fail closed until the rotation file has been read
         if not self.rotation:
+            self.cameras_on = self.cameras_default == "on"
             return
         self.rotation_mtime = self.rotation.mtime()
         try:
@@ -369,10 +441,15 @@ class Library:
                 if r.get("rotation", "in") not in ("in", "out") or r.get("weight", 1) not in WEIGHTS:
                     raise ValueError(f"settings for {aid!r}")
                 settings[aid] = (r.get("rotation") == "out", r.get("weight", 1))
+            cams = doc.get("cameras")
+            if cams is not None and cams not in ("on", "off"):
+                raise ValueError(f"cameras {cams!r}")
         except (ValueError, TypeError, AttributeError) as e:
-            self.rotation_error = f"rotation settings unreadable ({e}): all cleared clips in, weight 1, library dwell"
+            self.rotation_error = (f"rotation settings unreadable ({e}): all cleared clips in, weight 1, library dwell, "
+                                   "camera feeds off")
             return
         self.rotation_doc = doc
+        self.cameras_on = (cams or self.cameras_default) == "on"
         if dwell is not None:
             self.dwell_s, self.dwell_set_by = dwell, "operator"
         for aid, (out, weight) in settings.items():
@@ -401,6 +478,14 @@ class Library:
             doc.pop("dwell_s", None) if value is None else doc.update(dwell_s=value)
             lib = self._library_dwell()
             shown = (lib if before is None else before, lib if value is None else value)
+        elif op == "cameras":
+            # The camera switch (geographic spec V0.2, kill switch): off takes every camera capture out of the pool
+            # at once (the engine takes one on air off immediately) and stops the refresh worker fetching.
+            if value not in ("on", "off"):
+                raise Refused("camera feeds are on or off")
+            before = doc.get("cameras", self.cameras_default)
+            doc["cameras"] = value
+            shown = (before, value)
         elif op in ("rotation", "weight"):
             a = self.assets.get(asset or "")
             if a is None:

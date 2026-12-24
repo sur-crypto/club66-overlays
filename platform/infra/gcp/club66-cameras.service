@@ -1,0 +1,29 @@
+[Unit]
+# Camera feeds, near-live refresh (geographic spec V0.2, Phase 3). NOT INSTALLED: development only (Director, 24 Dec).
+# Installing it needs the Director's written approval, an admitted camera source, Sophia's review and a soak on the
+# show server. It never contacts a camera that is not an approved source in sources.json, and nothing it captures
+# plays before a person approves it in Master Control.
+Description=CLUB66 camera feeds (near-live refresh)
+After=network-online.target club66-engine.service
+Wants=network-online.target
+
+[Service]
+User=club66
+Group=club66
+ExecStart=/usr/bin/python3 -m club66_engine.cameras live --library /var/lib/club66/visuals/library.json --engine http://127.0.0.1:8700/state
+WorkingDirectory=/opt/club66/platform/engine
+# Small beside the show: a quarter of the CPU of a 2-core server at most, a memory ceiling, idle I/O, low priority.
+CPUQuota=50%
+MemoryMax=1536M
+IOSchedulingClass=idle
+Nice=10
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/club66/visuals
+
+[Install]
+WantedBy=multi-user.target

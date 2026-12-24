@@ -1,0 +1,546 @@
+{
+  "about": "Los Angeles camera candidates for CLUB66-SPEC-GEO-VISUAL-2026 (research 24 Dec 2026, operators' public pages and terms only; no camera picture, stream or image was fetched or looked at). Every entry is status pending with no items: nothing is admitted by being listed. tier_proposed is the researcher's reading, not a rights decision. Views marked unverified were not checked visually. Move an entry to sources.json only with recorded evidence and the Director's admission.",
+  "sources": [
+    {
+      "id": "CA-CALTRANS-D7-PCH-MALIBU",
+      "creator": "Caltrans District 7 (California Department of Transportation)",
+      "status": "pending",
+      "adapter": "hls_clip",
+      "delivery_hosts": [
+        "cwwp2.dot.ca.gov",
+        "wzmedia.dot.ca.gov"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "There is no charge for the use of this data.",
+        "url": "https://cwwp2.dot.ca.gov/documentation/cctv/cctv.htm",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "A no-charge statement, not a broadcast or adaptation licence: held under the spec's own Caltrans rule (footage-specific evidence first).",
+        "expires": null
+      },
+      "tier_proposed": 2,
+      "landmark": "Pacific Coast Highway: Malibu Pier, Malibu Lagoon, Big Rock, Las Flores, Topanga Beach",
+      "page": "https://cwwp2.dot.ca.gov/vm/loc/d7/sr1250malibupier.htm",
+      "timelapse": "no published time-lapse; the CCTV data lists each camera's previous stills (CLUB66's own time-lapse would need the 'timelapse' grant)",
+      "notes": "SR-1 (236) Topanga Canyon Rd, (238) Malibu Pier and Cross Creek Way, (240) W of Big Rock Dr, (250) Malibu Pier. SR-1 (229)-(235) out of service when checked. City of Malibu's PCH cameras are published through Caltrans. Ocean in frame unverified.",
+      "items": []
+    },
+    {
+      "id": "CA-ALERTCA-BALDWIN-HILLS",
+      "creator": "ALERTCalifornia, UC San Diego (sponsor SCE)",
+      "status": "pending",
+      "adapter": "camera_still",
+      "delivery_hosts": [
+        "cameras.alertcalifornia.org"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "Our live feeds are open source and recordings and screen grabs are available to the public for non-commercial use with credit.",
+        "url": "https://alertcalifornia.org/terms/",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "credit": "ALERTCalifornia | UC San Diego",
+        "transform": [],
+        "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization.",
+        "expires": null
+      },
+      "tier_proposed": 2,
+      "landmark": "Baldwin Hills overlook over the basin (rotating camera; view unverified)",
+      "page": "https://cameras.alertcalifornia.org/?id=baldwinhills-cam01",
+      "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
+      "notes": "baldwinhills-cam01/-cam02.",
+      "items": []
+    },
+    {
+      "id": "CA-ALERTCA-HOLLYWOOD-HILLS",
+      "creator": "ALERTCalifornia, UC San Diego (sponsors CAL FIRE, SCE)",
+      "status": "pending",
+      "adapter": "camera_still",
+      "delivery_hosts": [
+        "cameras.alertcalifornia.org"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "Our live feeds are open source and recordings and screen grabs are available to the public for non-commercial use with credit.",
+        "url": "https://alertcalifornia.org/terms/",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "credit": "ALERTCalifornia | UC San Diego",
+        "transform": [],
+        "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization. The Sign's likeness: Hollywood Chamber of Commerce trademark licensing.",
+        "expires": null
+      },
+      "tier_proposed": 2,
+      "landmark": "Mt Lee (summit above the Hollywood Sign), Hollywood Hills, Star Mountain on Mulholland",
+      "page": "https://cameras.alertcalifornia.org/?id=mtlee-cam02",
+      "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
+      "notes": "mtlee-cam01 (N), mtlee-cam02 (S), hollywood-cam01/02, briar-cam01/02. Whether the letters are in frame is unverified.",
+      "items": []
+    },
+    {
+      "id": "CA-ALERTCA-MALIBU-SM-COAST",
+      "creator": "ALERTCalifornia, UC San Diego (sponsors SCE, CAL FIRE)",
+      "status": "pending",
+      "adapter": "camera_still",
+      "delivery_hosts": [
+        "cameras.alertcalifornia.org"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "Our live feeds are open source and recordings and screen grabs are available to the public for non-commercial use with credit.",
+        "url": "https://alertcalifornia.org/terms/",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "credit": "ALERTCalifornia | UC San Diego",
+        "transform": [],
+        "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization.",
+        "expires": null
+      },
+      "tier_proposed": 2,
+      "landmark": "Malibu and Santa Monica Mountains coast; Santa Monica bluff",
+      "page": "https://cameras.alertcalifornia.org/?id=saddle-cam01",
+      "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
+      "notes": "saddle, corralcanyon, castro, ranchodelcielo, encinalcanyon, wilshire (cam01/02 each). Ocean views unverified.",
+      "items": []
+    },
+    {
+      "id": "CA-ALERTCA-SAN-GABRIELS",
+      "creator": "ALERTCalifornia, UC San Diego (sponsor SCE; links via HPWREN and Geolinks)",
+      "status": "pending",
+      "adapter": "camera_still",
+      "delivery_hosts": [
+        "cameras.alertcalifornia.org"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "Our live feeds are open source and recordings and screen grabs are available to the public for non-commercial use with credit.",
+        "url": "https://alertcalifornia.org/terms/",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "credit": "ALERTCalifornia | UC San Diego",
+        "transform": [],
+        "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization.",
+        "expires": null
+      },
+      "tier_proposed": 2,
+      "landmark": "Mt Wilson, Mt Lukens, Verdugo Peak, Mt Harvard, Mt Disappointment over the basin",
+      "page": "https://cameras.alertcalifornia.org/?id=mtwilson-cam02",
+      "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
+      "notes": "Overlaps the HPWREN Mt Wilson candidate in the spec.",
+      "items": []
+    },
+    {
+      "id": "CA-ALERTCA-CATALINA",
+      "creator": "ALERTCalifornia, UC San Diego (sponsor SCE)",
+      "status": "pending",
+      "adapter": "camera_still",
+      "delivery_hosts": [
+        "cameras.alertcalifornia.org"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "Our live feeds are open source and recordings and screen grabs are available to the public for non-commercial use with credit.",
+        "url": "https://alertcalifornia.org/terms/",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "credit": "ALERTCalifornia | UC San Diego",
+        "transform": [],
+        "restrictions": "CC BY-NC-ND 4.0: no commercial use, no adaptation; commercial licence via UC San Diego Office of Innovation and Commercialization.",
+        "expires": null
+      },
+      "tier_proposed": 2,
+      "landmark": "Catalina: Avalon, Two Harbors, Cactus Peak",
+      "page": "https://cameras.alertcalifornia.org/?id=avalon-cam01",
+      "timelapse": "yes: the viewer plays back 5 min to 12 h windows; archive footage on request",
+      "notes": "Views unverified.",
+      "items": []
+    },
+    {
+      "id": "CA-CALTRANS-D7-HARBOR-BRIDGES",
+      "creator": "Caltrans District 7 (California Department of Transportation)",
+      "status": "pending",
+      "adapter": "hls_clip",
+      "delivery_hosts": [
+        "cwwp2.dot.ca.gov",
+        "wzmedia.dot.ca.gov"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "There is no charge for the use of this data.",
+        "url": "https://cwwp2.dot.ca.gov/documentation/cctv/cctv.htm",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "As CA-CALTRANS-D7-PCH-MALIBU.",
+        "expires": null
+      },
+      "tier_proposed": 2,
+      "landmark": "Vincent Thomas Bridge; Port of Los Angeles and Long Beach approaches",
+      "page": "https://cwwp2.dot.ca.gov/vm/loc/d7/sr47952westtower.htm",
+      "timelapse": "no published time-lapse",
+      "notes": "SR-47 (952) West Tower, (953) East of Ferry; several port-area cameras out of service when checked. View unverified.",
+      "items": []
+    },
+    {
+      "id": "CA-CALTRANS-D7-DTLA-HOLLYWOOD",
+      "creator": "Caltrans District 7 (California Department of Transportation)",
+      "status": "pending",
+      "adapter": "hls_clip",
+      "delivery_hosts": [
+        "cwwp2.dot.ca.gov",
+        "wzmedia.dot.ca.gov"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "There is no charge for the use of this data.",
+        "url": "https://cwwp2.dot.ca.gov/documentation/cctv/cctv.htm",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "As CA-CALTRANS-D7-PCH-MALIBU; the Hollywood Sign trademark if the Sign is in frame.",
+        "expires": null
+      },
+      "tier_proposed": 2,
+      "landmark": "Downtown (I-110) and the Hollywood Freeway below the Hollywood Hills (US-101)",
+      "page": "https://cwwp2.dot.ca.gov/vm/loc/d7/us101607hollywoodblvd.htm",
+      "timelapse": "no published time-lapse",
+      "notes": "I-110 (188) 1st St, (832)-(835); US-101 (607) Hollywood Blvd, (613) S of Mulholland Dr, (614) Barham Blvd (stills only). Skyline and Sign unverified.",
+      "items": []
+    },
+    {
+      "id": "CA-REDONDO-KING-HARBOR",
+      "creator": "City of Redondo Beach (Waterfront and Economic Development, Harbor)",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "",
+        "url": "https://www.redondo.org/departments/waterfront_and_economic_development/harbor/web_cams.php",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "No terms found; YouTube live only (no extraction). Written permission needed.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "King Harbor channel; the beach south of the pier; sunsets over the bay",
+      "page": "https://www.redondo.org/departments/waterfront_and_economic_development/harbor/web_cams.php",
+      "timelapse": "unknown",
+      "notes": "Municipal: the most promising city-run camera to ask. Ask the department through redondo.org.",
+      "items": []
+    },
+    {
+      "id": "CA-EXPLORE-SANTA-MONICA",
+      "creator": "explore.org (Explore Annenberg LLC)",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "may not be copied, reproduced, republished, uploaded, posted, transmitted or distributed without the written permission of explore",
+        "url": "https://explore.org/terms-of-service",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "Written permission needed; YouTube live.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "Santa Monica Beach and Pier, the bay to Point Mugu",
+      "page": "https://explore.org/livecams/santa-monica-beach/santa-monica-beach-cam",
+      "timelapse": "unknown",
+      "notes": "Ask explore.org's press office (contact in its terms).",
+      "items": []
+    },
+    {
+      "id": "CA-POLA-EARTHCAM",
+      "creator": "Port of Los Angeles (Harbor Department) with EarthCam, Inc.",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "All images and video are the exclusive copyright of EarthCam, Inc.",
+        "url": "https://www.earthcam.com/company/mediapriorityaccess/",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": true,
+        "credit": "Courtesy of EarthCam (licensed use)",
+        "transform": [],
+        "restrictions": "Licence required: EarthCam licenses footage, time-lapses included.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "Main Channel, San Pedro (USS Iowa, Vincent Thomas Bridge area); East Basin, Wilmington",
+      "page": "https://www.earthcam.com/usa/california/losangeles/port/",
+      "timelapse": "EarthCam time-lapse sections; LA items unverified",
+      "notes": "The Port's own page refused automated reading (403). Paid licence: no spend is authorised.",
+      "items": []
+    },
+    {
+      "id": "CA-PACPARK-SM-PIER",
+      "creator": "Pacific Park on the Santa Monica Pier",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "",
+        "url": "https://pacpark.com/santa-monica-pier-live-cams/",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "No camera terms; All Rights Reserved.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "Pacific Wheel, the pier, the beach from Malibu to Palos Verdes",
+      "page": "https://pacpark.com/santa-monica-pier-live-cams/",
+      "timelapse": "unknown",
+      "notes": "Its media page says it supplies stationary HD cameras to broadcasters: ask its press team.",
+      "items": []
+    },
+    {
+      "id": "CA-HDONTAP-LA-COAST",
+      "creator": "HDOnTap / Swell Magnet",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "",
+        "url": "",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "No viewer terms found.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "Santa Monica Bay from Manhattan Beach, Malibu Pier, Venice, Manhattan and Hermosa piers",
+      "page": "https://hdontap.com/stream/958883/santa-monica-bay-live-webcam/",
+      "timelapse": "time-lapse tabs on some pages",
+      "notes": "Ask its sales team.",
+      "items": []
+    },
+    {
+      "id": "CA-CCN-CATALINA",
+      "creator": "Catalina Island Company / Coastal Camera Network LLC",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "All images, videos, and data captured by our webcams remain the property of Coastal Camera Network LLC unless otherwise specified in a separate agreement.",
+        "url": "https://coastalcameranetwork.com/terms-and-conditions/",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "Personal or internal business use only.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "Avalon Harbor from Mt Ada; Two Harbors",
+      "page": "https://www.visitcatalinaisland.com/webcams/mt-ada-webcam",
+      "timelapse": "unknown",
+      "notes": "Ask Coastal Camera Network.",
+      "items": []
+    },
+    {
+      "id": "CA-HSTRUST-HOLLYWOOD-SIGN",
+      "creator": "Hollywood Sign Trust",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "Any commercial use of these two trademarks requires the payment of a licensing fee.",
+        "url": "https://hollywoodchamber.net/licensing-information/",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "Webcam offline when checked ('working on restoring our webcams'); the Sign's likeness is a Hollywood Chamber of Commerce trademark.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "The Hollywood Sign",
+      "page": "https://www.hollywoodsign.org/webcam",
+      "timelapse": "unknown",
+      "notes": "The only camera framed on the Sign. Ask the Trust when it is back, and the Chamber about the trademark.",
+      "items": []
+    },
+    {
+      "id": "CA-UCLA-MTWILSON-TOWERCAM",
+      "creator": "UCLA Department of Physics and Astronomy",
+      "status": "pending",
+      "adapter": "camera_still",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "",
+        "url": "",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "Unverified: the host did not answer.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "The basin from the Mt Wilson 150-ft solar tower",
+      "page": "http://obs.astro.ucla.edu/towercam.htm",
+      "timelapse": "unknown",
+      "notes": "Ask the department.",
+      "items": []
+    },
+    {
+      "id": "CA-SKYLINE-LA",
+      "creator": "SkylineWebcams (VisioRay)",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "Without VisioRay's written authorisation, it is prohibited ... to record, download, copy ... retransmit or republish the Content",
+        "url": "https://www.skylinewebcams.com/en/terms-of-use.html",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "Prohibited without written authorisation.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "Hollywood Boulevard; a downtown skyline stream; Venice",
+      "page": "https://www.skylinewebcams.com/en/webcam/united-states/california/los-angeles.html",
+      "timelapse": "unknown",
+      "notes": "Effectively blocked.",
+      "items": []
+    },
+    {
+      "id": "CA-FOX11-LA-WEBCAMS",
+      "creator": "FOX 11 Los Angeles",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "This material may not be published, broadcast, rewritten, or redistributed.",
+        "url": "https://www.foxlocal.com/terms-of-use/index.html",
+        "checked": "2026-12-24",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "Broadcast prohibited.",
+        "expires": null
+      },
+      "tier_proposed": 3,
+      "landmark": "Mt Wilson, Santa Monica, LAX, Catalina",
+      "page": "https://www.foxla.com/live-webcams-southern-california",
+      "timelapse": "unknown",
+      "notes": "Blocked.",
+      "items": []
+    }
+  ]
+}
