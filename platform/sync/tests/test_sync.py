@@ -4387,3 +4387,8 @@ def test_programme_shows_what_aired_against_the_plan(lenv):
     rows(pg, "UPDATE programme_slot SET actual_end = now() - interval '1 minute' WHERE title = 'Long set' RETURNING 1")
     page = s.get("/staff/programme?event=2026-12-18").text                  # over: said in the past tense
     assert "Music: Long set ran 2 min into Next set" in page and "ran 2 min over" in page
+    rows(pg, "UPDATE programme_slot SET actual_start = starts_at - interval '20 minutes' WHERE title = 'Opening' RETURNING 1")
+    page = s.get("/staff/programme?event=2026-12-18").text                  # started early: its bar is inside the timeline
+    import re as _re
+    lefts = [float(x) for x in _re.findall(r'class="act[^"]*" aria-hidden="true" style="left:(-?[0-9.e-]+)%', page)]
+    assert lefts and min(lefts) >= 0

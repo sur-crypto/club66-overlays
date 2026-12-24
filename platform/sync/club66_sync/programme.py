@@ -812,10 +812,13 @@ def add_programme_routes(app, h) -> None:
         end = max([s["ends_at"] for s in slots] + ([ev["starts_at"] + timedelta(hours=3)] if ev else []), default=None)
         now = datetime.now(timezone.utc)
         live = slot_states(slots, now, t.get("timeline") or {})
-        # The span covers what actually aired too (a set that ran over is drawn to its real end).
+        # The span covers what actually aired too (a set that started early or ran over is drawn to its real times).
         ends = [x["actual_to"] for x in live.values() if x.get("actual_to")]
+        starts = [x["actual_from"] for x in live.values() if x.get("actual_from")]
         if ends and end:
             end = max([end, *ends])
+        if starts and start:
+            start = min([start, *starts])
         return h.render(request, "programme.html", ev=ev, evs=evs, slots=slots, people=people, error=error, ro=ro,
                         contributions=CONTRIBUTIONS,
                         sources=t.get("sources") or {}, collections=t.get("collections") or [], timeline=t.get("timeline"),
