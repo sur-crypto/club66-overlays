@@ -1016,3 +1016,17 @@ Mode C, recorded collaboration, 23 Dec.
 Evidence: portal tests 170. Full audit: axe 0, targets 0, browser checks 49 of 49 (Mode C playback and seeking) and 3 of
 3. Downloads stay off: listening only.
 
+VJA-03 timing, 24 Dec (04481f2, 3cde268).
+- **Built:** engine probes, off unless switched on, and a measuring tool. Both legs are timed on the engine's clock,
+  on three emulated networks, with an hour-long soak.
+- **Monitor to browser, p95:** 390 / 467 / 588 ms on the local, typical remote and international models. The target
+  (≤ 500 ms) is met on the first two.
+- **Music to the VJ's returned picture:** 834 / 932 / 1000 ms. Its spread is under 20 ms, and there is no drift
+  accumulation over the hour.
+- **Monitor path shortened from what was measured:** about 65 ms off p95 in a like-for-like pair of runs. This changes
+  the engine, so it needs Sophia's review.
+- **Alignment buffer:** not built. It is a proposal with three decisions for the Director, in
+  `docs/smart-vj/vj-music-monitor.md`.
+
+Booth line, 24 Dec (a97eb56): lights on the MIDI controller for layer on/off and a queued take. Booth checks: 14 of 14.
+
