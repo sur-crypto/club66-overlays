@@ -542,7 +542,11 @@ class LiveWorker:
         # near-live cameras every minute took 0.96 of a core). Over it, captures wait their turn; nothing is skipped
         # for good, and the show keeps the processor.
         self.cpu_budget = cpu_budget
-        self._cpu: list[tuple[float, float]] = []          # (wall time, CPU seconds) per capture
+        # (monotonic time, CPU seconds) per capture. Kept in state.json by wall time, so a restart (or a "once" run)
+        # still sees the last 10 minutes; a clock step cannot stretch the window (independent review, 24 Dec).
+        off = time.monotonic() - time.time()
+        self._cpu: list[tuple[float, float]] = [(w + off, c) for w, c in self.state.get("cpu", [])
+                                                if isinstance(w, (int, float)) and isinstance(c, (int, float))]
 
     @staticmethod
     def _cpu_now() -> float:
@@ -551,14 +555,19 @@ class LiveWorker:
         return time.thread_time() + r.ru_utime + r.ru_stime
 
     def cpu_share(self) -> float:
-        t = time.time()
-        self._cpu = [(w, c) for w, c in self._cpu if t - w < self.CPU_WINDOW_S]
+        t = time.monotonic()
+        self._cpu = [(m, c) for m, c in self._cpu if t - m < self.CPU_WINDOW_S]
         return sum(c for _, c in self._cpu) / self.CPU_WINDOW_S
 
     def save(self):
-        tmp = self.state_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.state, indent=2))
-        os.replace(tmp, self.state_path)
+        off = time.time() - time.monotonic()
+        self.state["cpu"] = [(round(m + off, 1), round(c, 2)) for m, c in self._cpu if time.monotonic() - m < self.CPU_WINDOW_S]
+        try:
+            tmp = self.state_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.state, indent=2))
+            os.replace(tmp, self.state_path)
+        except OSError as e:        # a full disk must not stop the worker (it pauses captures on low disk anyway)
+            self.log(f"camera state not saved: {e}")
 
     def items(self) -> list[tuple[dict, dict]]:
         self.w.registry = json.loads(self.w.sources_path.read_text())
@@ -572,16 +581,26 @@ class LiveWorker:
             rep["switch"] = "off"
             rep["removed"] = self.retain(time.time())     # ceilings are wall-clock times
             return rep
+        try:
+            check_disk(self.base)                     # low disk pauses the round; no camera is counted as failing
+        except Refused as e:
+            rep["paused"] = str(e)
+            rep["removed"] = self.retain(time.time())
+            return rep
         off = lambda: not cameras_switched_on(self.base)
-        for src, item in self.items():
-            key = f"{src['id']}:{item['id']}"
+        # Most overdue first: a camera that had to wait goes before one that was just captured, so under the CPU
+        # ceiling every camera gets its turn (independent review, 24 Dec: a fixed order starved the last ones).
+        keyed = [(src, item, f"{src['id']}:{item['id']}") for src, item in self.items()]
+        keyed.sort(key=lambda x: self.state["items"].get(x[2], {}).get("next_due", 0))
+        for src, item, key in keyed:
             st = self.state["items"].setdefault(key, {"next_due": 0, "failures": 0})
             if now < st["next_due"]:
                 continue
             if self.cpu_share() >= self.cpu_budget:
-                rep.setdefault("deferred", 0)
-                rep["deferred"] += 1                  # over its CPU ceiling: this camera waits for the next round
+                rep["deferred"] = rep.get("deferred", 0) + 1     # over its CPU ceiling: waits for the next round
+                st.setdefault("deferred_since", now_iso())
                 continue
+            st.pop("deferred_since", None)
             try:
                 refresh = max(LIM["refresh_s"], int(item.get("refresh_s") or (src.get("camera") or {}).get("refresh_s") or 120))
             except (TypeError, ValueError):
@@ -610,7 +629,7 @@ class LiveWorker:
                 rep["failed"].append(f"{key}: {st['last_error']}")
                 audit(self.base, {"source": src["id"], "item": item["id"], "result": "camera failed", "why": st["last_error"],
                                   "failures": st["failures"]})
-            self._cpu.append((time.time(), max(0.0, self._cpu_now() - c0)))
+            self._cpu.append((time.monotonic(), max(0.0, self._cpu_now() - c0)))
             self.save()
             if not cameras_switched_on(self.base):      # switched off mid-round: stop at once
                 rep["switch"] = "off"
@@ -730,7 +749,7 @@ class LiveWorker:
     def run(self, stop=lambda: False, idle_s: float = 5.0) -> None:
         while not stop():
             rep = self.tick()
-            if rep["captured"] or rep["failed"] or rep["removed"] or rep["timelapses"]:
+            if rep["captured"] or rep["failed"] or rep["removed"] or rep["timelapses"] or rep.get("deferred") or rep.get("paused"):
                 self.log(json.dumps(rep))
             time.sleep(idle_s)
 

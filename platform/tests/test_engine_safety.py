@@ -190,3 +190,14 @@ def test_layers_on_air_and_the_logo_gives_way_to_up_next():
     assert layer_shown("camcap", False, e.state, camcap_for="cam-1") and not layer_shown("camcap", False, e.state)
     e.apply(cmd(Op.SELECT_VIDEO, source="station:loop"))
     assert not layer_shown("camcap", False, e.state, camcap_for="cam-1") and not layer_shown("bug", False, e.state)
+    # "Next set" only over the intermission loop, once drawn; nothing over the safe slate; the partner credit only
+    # while authorised, and never in an emergency (stop).
+    assert layer_shown("next", False, e.state, next_ready=True) and not layer_shown("next", False, e.state)
+    e.apply(cmd(Op.SELECT_VIDEO, source=VISUAL_PLAYER))
+    assert not layer_shown("next", False, e.state, next_ready=True)
+    e.apply(cmd(Op.SPONSOR_LAYER, value="camp-1"))
+    assert layer_shown("sponsor", False, e.state) and layer_shown("logo-always", True, e.state)
+    e.apply(cmd(Op.SELECT_VIDEO, source=SAFE_VIDEO))
+    assert not layer_shown("logo-always", True, e.state) and not layer_shown("sponsor", False, e.state)
+    e.apply(cmd(Op.STOP_ALL_OUTPUT))
+    assert not any(layer_shown(g, True, e.state, next_ready=True, camcap_for="c") for g in ("sponsor", "next", "camcap", "bug"))

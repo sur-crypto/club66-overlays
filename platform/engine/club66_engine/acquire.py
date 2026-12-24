@@ -244,14 +244,21 @@ def normalise(src: Path, dst: Path, preset: str = "veryfast", sheet: Path | None
     a contact sheet of sheet_frames frames spread over the whole clip, from the same decode (camera captures)."""
     vf = ("scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,"
           "pad='max(iw,ceil(ih*16/9/2)*2)':'max(ih,ceil(iw*9/16/2)*2)':(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p")
-    threads = ["-threads", os.environ["C66_FFMPEG_THREADS"]] if os.environ.get("C66_FFMPEG_THREADS", "").isdigit() else []
-    enc = ["-c:v", "libx264", "-preset", preset, "-crf", "20", "-movflags", "+faststart", "-map_metadata", "-1"]
+    n_threads = os.environ.get("C66_FFMPEG_THREADS", "")
+    # The thread limit before the input caps the decoder and the filters; repeated with each output it caps that
+    # output's encoder too (independent review, 24 Dec: before, only the decoder was limited).
+    out_threads = ["-threads", n_threads] if n_threads.isdigit() else []
+    threads = [*out_threads, "-filter_threads", n_threads] if n_threads.isdigit() else []
+    enc = ["-c:v", "libx264", "-preset", preset, "-crf", "20", "-movflags", "+faststart", "-map_metadata", "-1", *out_threads]
+    if sheet is not None and not duration_s:
+        raise ValueError("a contact sheet needs the clip's duration")
     if sheet is not None:
         tile = "3x2" if sheet_frames <= 6 else "4x3"
         rate = max(0.0005, sheet_frames / max(1.0, duration_s or 1.0))
         graph = f"[0:v:0]{vf},split=2[v][s];[s]fps={rate:.6f},scale=320:-2,tile={tile}:padding=4:color=black[sh]"
         cmd = ["ffmpeg", "-v", "error", "-y", *threads, *LOCAL_ONLY, "-i", str(src), "-filter_complex", graph,
-               "-map", "[v]", "-an", "-sn", "-dn", *enc, str(dst), "-map", "[sh]", "-frames:v", "1", "-update", "1", str(sheet)]
+               "-map", "[v]", "-an", "-sn", "-dn", *enc, str(dst), "-map", "[sh]", "-frames:v", "1", "-update", "1",
+               *out_threads, str(sheet)]
     else:
         cmd = ["ffmpeg", "-v", "error", "-y", *threads, *LOCAL_ONLY, "-i", str(src), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", vf,
                *enc, str(dst)]
@@ -487,11 +494,29 @@ class Worker:
         aid = f".tmp-{os.getpid()}-{time.monotonic_ns()}"
         out = self.clips / f"{aid}.mp4"
         sheet_tmp = self.previews / f"{aid}-sheet.jpg"
+        try:
+            return self._add_normalised(src, item, f, facts, camera, info, raw_sha, man, slug, aid, out, sheet_tmp)
+        finally:
+            for p_ in (out, sheet_tmp, self.previews / f"{aid}.jpg"):     # temporary names only; renamed ones are gone
+                p_.unlink(missing_ok=True)
+
+    def _add_normalised(self, src, item, f, facts, camera, info, raw_sha, man, slug, aid, out, sheet_tmp) -> str:
         if camera:
             # Camera captures: the faster x264 preset (deblocking kept; measured 4.4 s against 6.4 s of CPU for a 6 s
             # 720p clip) and the contact sheet from the same decode, so the refresh worker stays small beside the show.
-            normalise(f, out, preset="superfast", sheet=sheet_tmp, sheet_frames=6 if info["duration_s"] <= 60 else 12,
-                      duration_s=info["duration_s"])
+            n_sheet = 6 if info["duration_s"] <= 60 else 12
+            normalise(f, out, preset="superfast", sheet=sheet_tmp, sheet_frames=n_sheet, duration_s=info["duration_s"])
+            made = probe(out)["duration_s"]
+            if abs(made - info["duration_s"]) > 0.5:
+                # The source's stated length was not the clip's: the sheet would miss part of it. Made again from the
+                # clip itself, so the review always covers the whole capture.
+                n_sheet = 6 if made <= 60 else 12
+                r = subprocess.run(["ffmpeg", "-v", "error", "-y", *LOCAL_ONLY, "-i", str(out), "-vf",
+                                    f"fps={max(0.0005, n_sheet / max(1.0, made)):.6f},scale=320:-2,tile={'3x2' if n_sheet == 6 else '4x3'}"
+                                    ":padding=4:color=black", "-frames:v", "1", "-update", "1", str(sheet_tmp)],
+                                   capture_output=True, timeout=180)
+                if r.returncode:
+                    raise Refused("could not make the contact sheet for review")
         else:
             normalise(f, out)
         fp = fingerprint(out)
@@ -540,6 +565,7 @@ class Worker:
             entry["camera"] = {k: v for k, v in camera.items() if k != "slug"}
             entry["rights"]["credit_required"] = bool(grant.get("credit_required", True))
             entry["rights"]["process"] = "process" in (grant.get("transform") or [])
+            entry["rights"]["commercial"] = grant.get("commercial") is True
             entry["provenance"]["capture"] = camera.get("capture_facts", {})
             entry["camera"].pop("capture_facts", None)
         def insert(doc):

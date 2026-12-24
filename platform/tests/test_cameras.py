@@ -65,7 +65,7 @@ def _lib(tmp_path: Path, assets: dict, rotation=None, programme=None) -> visuals
         doc["assets"][aid] = {"file": f"clips/{aid}.mp4", "sha256": acquire.sha256(f), "approved": True,
                               "photosensitive_safe": True, "flashes_per_s": 0.1, "provenance": {"source": "cal"},
                               "rights": {"uses": ["live"], "destinations": ["twitch"], "expires": "2027-12-31T00:00:00Z",
-                                         "credit_required": True}, **extra}
+                                         "credit_required": True, "commercial": True}, **extra}
     (tmp_path / "library.json").write_text(json.dumps(doc))
     if rotation is not None:
         (tmp_path / "rotation.json").write_text(rotation if isinstance(rotation, str) else json.dumps(rotation))
@@ -175,11 +175,15 @@ def test_camera_times_never_raise_and_fail_closed(tmp_path):
                           "tl-near": {"camera": {**CAM, "media": "timelapse", "freshness": "near-live",
                                                  "fresh_until": (NOW + timedelta(hours=1)).isoformat()}},
                           "nocredit": {"camera": CAM, "rights": {"uses": ["live"], "destinations": ["twitch"],
-                                                                 "expires": "2027-12-31T00:00:00Z", "credit_required": False}}})
+                                                                 "expires": "2027-12-31T00:00:00Z", "credit_required": False,
+                                                                 "commercial": True}},
+                          "noncommercial": {"camera": CAM, "rights": {"uses": ["live"], "destinations": ["twitch"],
+                                                                      "expires": "2027-12-31T00:00:00Z"}}})
     el = lambda aid: lib.assets[aid].eligibility("twitch", NOW)
     assert el("nozone") == "no capture time recorded" and el("garbage") == "no capture time recorded"
     assert el("tl-near") == "near-live picture too old to air"          # a time-lapse is never near-live
     assert el("nocredit") is None
+    assert el("noncommercial") == "its grant does not allow commercial use"      # checked on air too, not only at fetch
     lib.captions_ok = False
     assert "cannot be shown" in el("nocredit")      # no credit needed, but the caption (what and when) still is
     # The caption itself never raises, whatever the entry holds.
@@ -251,12 +255,52 @@ def test_the_refresh_worker_keeps_to_its_cpu_ceiling(tmp_path):
          "items": [{"id": "x", "url": "http://127.0.0.1:9/never", "near_live": True}]}]}))
     (tmp_path / "library.json").write_text(json.dumps({"assets": {}}))
     lw = cameras.LiveWorker(tmp_path / "library.json", engine_state_url=None, cpu_budget=0.25, log=lambda *a: None)
-    lw._cpu = [(__import__("time").time(), 200.0)]          # 200 s of CPU in the last 10 min: a third of a core
-    rep = lw.tick()
-    assert rep.get("deferred") == 1 and rep["failed"] == [] and "last_try" not in lw.state["items"].get("cal:x", {})
-    lw._cpu = []
-    rep = lw.tick()                                          # under the ceiling: tried (and failed: nothing listens)
-    assert rep.get("deferred") is None and rep["failed"] and lw.state["items"]["cal:x"]["last_try"]
+    import time as _t
+    monkey_disk = lambda base: None                          # the disk here is not what this test is about
+    cameras_check_disk, cameras.check_disk = cameras.check_disk, monkey_disk
+    try:
+        lw._cpu = [(_t.monotonic(), 200.0)]                  # 200 s of CPU in the last 10 min: a third of a core
+        rep = lw.tick()
+        assert rep.get("deferred") == 1 and rep["failed"] == [] and "last_try" not in lw.state["items"].get("cal:x", {})
+        assert lw.state["items"]["cal:x"]["deferred_since"]
+        lw._cpu = []
+        rep = lw.tick()                                      # under the ceiling: tried (refused: plain http, not test mode)
+        assert rep.get("deferred") is None and any("not https" in f for f in rep["failed"])
+        assert "deferred_since" not in lw.state["items"]["cal:x"]
+        # The window is kept across a restart (saved by wall time, read back on the monotonic clock).
+        lw._cpu = [(_t.monotonic(), 200.0)]
+        lw.save()
+        lw2 = cameras.LiveWorker(tmp_path / "library.json", engine_state_url=None, cpu_budget=0.25, log=lambda *a: None)
+        assert 0.3 < lw2.cpu_share() < 0.35
+    finally:
+        cameras.check_disk = cameras_check_disk
+
+
+def test_under_the_cpu_ceiling_every_camera_gets_its_turn(tmp_path, monkeypatch):
+    """The most overdue camera goes first, so no camera is starved by the ones listed before it (review, 24 Dec)."""
+    import time as _t
+    srcs = [{"id": f"c{i}", "creator": "C", "status": "approved_source", "adapter": "camera_still", "delivery_hosts": ["x"],
+             "grant": {"commercial": True, "transform": ["still_hold"]},
+             "items": [{"id": "x", "url": "https://x/s.jpg", "near_live": True, "refresh_s": 60}]} for i in range(5)]
+    (tmp_path / "sources.json").write_text(json.dumps({"sources": srcs}))
+    (tmp_path / "library.json").write_text(json.dumps({"assets": {}}))
+    clock = [1000.0]
+    lw = cameras.LiveWorker(tmp_path / "library.json", engine_state_url=None, cpu_budget=0.25, log=lambda *a: None,
+                            clock=lambda: clock[0])
+    taken = []
+    monkeypatch.setattr(cameras, "check_disk", lambda base: None)
+
+    def fake_capture(w, src, item, near_live=False, previous=None, abort=None):
+        taken.append(src["id"])
+        lw._cpu.append((_t.monotonic(), 150.0))              # each capture "costs" enough that only one fits per round
+        return 1, 0, {}
+    monkeypatch.setattr(cameras, "capture", fake_capture)
+    for _ in range(10):
+        lw._cpu = []
+        lw.tick()
+        clock[0] += 61
+    assert set(taken) == {f"c{i}" for i in range(5)}, taken          # every camera captured
+    assert max(taken.count(f"c{i}") for i in range(5)) - min(taken.count(f"c{i}") for i in range(5)) <= 1
 
 
 def test_no_capture_when_the_disk_is_low(tmp_path, monkeypatch):
@@ -266,3 +310,19 @@ def test_no_capture_when_the_disk_is_low(tmp_path, monkeypatch):
         cameras.check_disk(tmp_path)
     monkeypatch.setattr(shutil, "disk_usage", lambda p: type("U", (), {"free": 50 * 1024 ** 3})())
     cameras.check_disk(tmp_path)
+
+
+def test_a_collection_can_name_a_camera_and_follow_its_current_capture(tmp_path):
+    near = lambda t, **kw: {"camera": {**CAM, "freshness": "near-live", "captured_to": t,
+                                       "fresh_until": (NOW + timedelta(minutes=10)).isoformat()}, **kw}
+    lib = _lib(tmp_path, {"a": near("2026-12-24T22:00:00Z"), "b": near("2026-12-24T22:04:00Z"),
+                          "c": near("2026-12-24T22:05:00Z", approved=False), "plain": {}})
+    lib.collections = {"cams": {"label": "Cameras", "items": ["camera:cal/D7-1", "plain"], "shuffle": False}}
+    sel = visuals.Selector(lib, "twitch")
+    assert lib.resolve("camera:cal/D7-1", "twitch", NOW) == "b"          # newest that may air (c is not approved)
+    assert sel.from_collection("cams", NOW).asset == "b" and sel.from_collection("cams", NOW).asset == "plain"
+    lib.assets["b"].superseded = True                                       # replaced: the camera's next best
+    assert lib.resolve("camera:cal/D7-1", "twitch", NOW) == "a"
+    lib.cameras_on = False                                                  # switched off: nothing for the camera
+    assert lib.resolve("camera:cal/D7-1", "twitch", NOW) == "camera:cal/D7-1"
+    assert sel.from_collection("cams", NOW).asset == "plain"

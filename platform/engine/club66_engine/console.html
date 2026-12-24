@@ -1112,7 +1112,7 @@ function render() {
     (L.trim_db ? ` · trim ${L.trim_db > 0 ? '+' : ''}${L.trim_db} dB` : '');
   if ($('now-lvl').textContent !== lt) $('now-lvl').textContent = lt;
   $('trim-down').disabled = $('trim-up').disabled = !L || L.mode === 'off' || stopped;
-  const names = Object.fromEntries(S.graphics.map(g => [g.id, g.label]));
+  const names = Object.fromEntries(S.graphics.map(g => [g.id, g.label + (g.hidden_by_upnext ? ' (hidden while Up next shows)' : '')]));
   $('now-g').textContent = e.graphics.length ? e.graphics.map(g => names[g] || g).join(', ') : 'None';
 
   // Safety + mode

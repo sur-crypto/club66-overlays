@@ -410,7 +410,8 @@ rec_id = caps["live"][0]
 appr(rec_id)
 appr(caps["flash"][0])
 m = acquire.Manifest(V / "library.json")
-m.doc["collections"]["cams"] = {"label": "Cameras", "items": [rec_id, newest, caps["flash"][0]], "shuffle": False}
+# The near-live camera is named, not one capture: the collection follows its current approved capture.
+m.doc["collections"]["cams"] = {"label": "Cameras", "items": [rec_id, "camera:nl-cal/NL-1", caps["flash"][0]], "shuffle": False}
 m.save()
 st_dir = WORK / "state"
 st_dir.mkdir()
@@ -457,6 +458,9 @@ try:
     cam_ids = {rec_id, newest}
     s = wait(lambda v: (v["visuals"]["current"] or {}).get("id") in cam_ids and v["visuals"].get("camera_credit"))
     cc = s["visuals"].get("camera_credit") or {}
+    check("a curated collection that names a camera plays its current capture",
+          newest in {x[1] for x in [(0, (get("/state")["visuals"]["current"] or {}).get("id"))]} or
+          wait(lambda v: (v["visuals"]["current"] or {}).get("id") == newest, 30)["visuals"]["current"]["id"] == newest)
     check("a camera picture plays with its credit on air (the place, the operator and when it was filmed)",
           (s["visuals"]["current"] or {}).get("id") in cam_ids and cc.get("asset") == (s["visuals"]["current"] or {}).get("id")
           and cc.get("lines") and "Fixture Caltrans" in cc["lines"][1] and ("Recorded" in cc["lines"][1] or "Near-live" in cc["lines"][1]), cc)

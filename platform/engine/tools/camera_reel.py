@@ -23,8 +23,13 @@ sys.path.insert(0, str(ROOT))
 from club66_engine.photosafe import analyse, summary  # noqa: E402
 
 WORK = Path(sys.argv[1]).resolve()
+MARK = WORK / ".camera_reel"
+# Only ever clears a folder this tool made (or an empty one): never a checkout, a docs folder or the current directory.
+if WORK.exists() and any(WORK.iterdir()) and not MARK.exists():
+    sys.exit(f"{WORK} is not empty and was not made by camera_reel.py: give a new folder")
 shutil.rmtree(WORK, ignore_errors=True)
 (WORK / "src").mkdir(parents=True)
+MARK.write_text("made by camera_reel.py\n")
 (WORK / "out").mkdir()
 ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", "30", "-an"]
 THREADS = ["-threads", "2"]
@@ -84,7 +89,8 @@ ordinary = [r for r in rows if r["source"] != "emergency-lights" and "passes" in
 unsafe = sorted({r["treatment"] for r in ordinary if not r["passes"]})
 wanted = [("night-freeway", "light-trails"), ("day-street", "glow"), ("sky-timelapse", "time-smear"), ("night-freeway", "edges"),
           ("day-street", "mono-threshold"), ("sky-timelapse", "feedback-zoom")]
-pairs = [(s_, t) for s_, t in wanted if t not in unsafe]
+rendered = {(r["source"], r["treatment"]) for r in rows if "passes" in r}
+pairs = [(s_, t) for s_, t in wanted if t not in unsafe and (s_, t) in rendered and (s_, "clean") in rendered]
 lst = WORK / "reel.txt"
 parts = []
 for src, t in pairs:

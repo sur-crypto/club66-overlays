@@ -1115,11 +1115,20 @@ class Programme:
                 a.release(why)
         self._switch_video(state)
         self._switch_audio(state.audio_bus, immediate=state.output is not Output.ON)
+        self._last_state = state
+        instant = (state.output is not Output.ON or getattr(state, "emergency", False) or self.clean or state.video_bus == SAFE_VIDEO)
+        up = next((g for g in self.graphics if g.gid == "upnext"), None)
+        if up is not None and getattr(up, "shown", False) and not instant and not layer_shown(
+                "upnext", up.always_on, state, clean=self.clean, next_ready=self.next_ready, camcap_for=self.camcap_for):
+            # Up next fades out: the logo comes back once it has gone, not under it (independent review, 24 Dec).
+            self._bug_hold_until = time.monotonic() + (self.CARD_MOTION_MS + 60) / 1000
+            GLib.timeout_add(self.CARD_MOTION_MS + 80, lambda: (self.apply(self._last_state), False)[1])
         for g in self.graphics:
             show = layer_shown(g.gid, g.always_on, state, clean=self.clean, next_ready=self.next_ready,
                                camcap_for=self.camcap_for)
-            self._show_layer(g, show, instant=(state.output is not Output.ON or getattr(state, "emergency", False)
-                                               or self.clean or state.video_bus == SAFE_VIDEO))
+            if g.gid == "bug" and show and time.monotonic() < getattr(self, "_bug_hold_until", 0.0):
+                show = False
+            self._show_layer(g, show, instant=instant)
         # A latched stop drops all data at the output. Gate II replaces this
         # with tearing down the destination connection and blocking reconnect.
         self.gate.set_property("drop", state.output is Output.STOPPED_LATCHED)
@@ -2969,7 +2978,10 @@ class Worker:
                               "artist": self.engine.state.artist(sid), "has_video": s.has_video,
                               "has_audio": s.has_audio, "can_name": sid in self.card_sources} for sid, s in self.sources.items()},
             # Cards are listed only for inputs that have an artist name.
-            "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on, "kind": g.kind, "source": g.source}
+            "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on, "kind": g.kind, "source": g.source,
+                          # on, but stepping aside: the logo while Up next takes its corner
+                          "hidden_by_upnext": g.gid == "bug" and "bug" in self.engine.state.graphics
+                          and layer_shown("upnext", False, self.engine.state)}
                          for g in self.graphics.values() if g.kind != "card" or self.engine.state.artist(g.source)],
             "auto_card_s": self.auto_card_s if self.cards_ok else 0,
             "auto_card_every_s": self.auto_card_every_s if self.cards_ok else 0,

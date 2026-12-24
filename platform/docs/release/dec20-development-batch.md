@@ -1106,4 +1106,9 @@ Camera feeds, the next round (24 Dec):
   admission gate. Feedback zoom makes ordinary footage flash (15/s) and is not for camera pictures. Light trails and
   mono threshold calm a flashing picture. Hard cuts every 4 s measured 1.0 flash/s. See docs/remote-visuals/reel/.
 - **Evidence:** camera check 39 of 39; unit tests 16; engine tests 278.
+- **Second review (this round):** 1 important finding (cameras late in the list starved under the CPU ceiling) and
+  8 minor, each fixed (see docs/remote-visuals/cameras.md).
+- **Collections name cameras:** a curated collection can list `camera:<source>/<camera id>` and follows that
+  camera's current approved capture.
+- **Evidence:** camera check 40 of 40; camera unit tests 18; engine tests 280; Master Control audit clean.
 

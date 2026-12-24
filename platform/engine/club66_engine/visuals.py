@@ -220,6 +220,7 @@ class Asset:
     camera: dict | None = None     # a camera feed capture (cameras.py): where, when, recorded or near-live
     superseded: bool = False       # a near-live capture replaced by a newer approved one of the same camera
     credit_required: bool = False
+    commercial: bool = False       # camera captures: the grant allowed commercial use (recorded at capture)
     library: "Library | None" = field(default=None, repr=False, compare=False)
 
     def camera_problem(self, now: datetime) -> str | None:
@@ -231,6 +232,8 @@ class Asset:
             return "camera feeds are switched off"
         if self.superseded:
             return "a newer capture of this camera replaced it"
+        if not self.commercial:          # CLUB66 is treated as commercial (Director, 24 Dec): checked on air too
+            return "its grant does not allow commercial use"
         end = _safe_time(c.get("captured_to"))
         if end is None or (c.get("captured_from") and _safe_time(c.get("captured_from")) is None) \
                 or c.get("media") not in ("clip", "still", "timelapse"):
@@ -451,7 +454,8 @@ class Library:
                     camera=a.get("camera") if isinstance(a.get("camera"), dict) else None,
                     superseded=a.get("superseded") is True,
                     credit_required=(rights.get("credit_required") is not False) if isinstance(a.get("camera"), dict)
-                    else rights.get("credit_required") is True, library=self)
+                    else rights.get("credit_required") is True, commercial=rights.get("commercial") is True,
+                    library=self)
             self.collections = {cid: {"label": c.get("label", cid), "items": [i for i in c.get("items", [])],
                                       "shuffle": bool(c.get("shuffle"))}
                                 for cid, c in doc.get("collections", {}).items()}
@@ -624,6 +628,24 @@ class Library:
     def eligible(self, destination: str, now: datetime) -> dict[str, Asset]:
         return {i: a for i, a in self.assets.items() if a.eligibility(destination, now) is None}
 
+    def resolve(self, item: str, destination: str, now: datetime) -> str:
+        """A collection entry as a clip id. "camera:<source>/<camera id>" stands for that camera: its newest capture
+        that may air now (approved, not replaced, within its ceiling). A near-live camera gets a new id at every
+        refresh, so a curated collection names the camera, not one capture. Anything else is a clip id as it is; an
+        entry that resolves to nothing comes back unchanged (and is skipped as not in the library)."""
+        if not item.startswith("camera:"):
+            return item
+        ref = item[len("camera:"):]
+        best = None
+        for aid, a in self.assets.items():
+            c = a.camera
+            if c is None or f"{c.get('source')}/{c.get('camera_id')}" != ref or a.eligibility(destination, now) is not None:
+                continue
+            t = _safe_time(c.get("captured_to"))
+            if t is not None and (best is None or t > best[0]):
+                best = (t, aid)
+        return best[1] if best else item
+
     def set_external_profiles(self, data: dict[str, dict]) -> None:
         self.external = {" ".join(k.lower().split()): Profile.from_json(v) for k, v in (data or {}).items()}
 
@@ -662,7 +684,7 @@ class Selector:
         col = self.lib.collections.get(cid or "")
         if not col:
             return Selection(None, [f"collection {cid!r} not found"], fallback=True)
-        items = list(col["items"])
+        items = [self.lib.resolve(i, self.destination, now) for i in col["items"]]     # camera entries: the current capture
         if not items:
             return Selection(None, [f"collection {cid!r} is empty"], fallback=True)
         reasons = []

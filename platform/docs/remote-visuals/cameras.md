@@ -80,6 +80,11 @@ The credit layer ("camcap", top left):
 
 It follows the on-air look (red and white included). A soft shadow follows the letters (no box: Director, 24 Dec). Over pure white it measured 4.3:1 for the place (needs 3) and 5.4:1 for the small line (needs 4.5). The red look's red place line measured 3.8:1.
 
+**Collections name cameras, not captures.** A near-live camera gets a new clip id at every refresh, so a curated
+collection lists it as `camera:<source>/<camera id>` (for example `camera:cal-d07/D7-0123`). The engine plays that
+camera's newest capture that may air now: approved, not replaced, and within its ceiling. If there is none (the
+switch is off, or nothing is approved), the entry is skipped like a missing clip.
+
 **Near-live worker** (`python -m club66_engine.cameras live`). It runs items marked `near_live`:
 - **Schedule:** each item refreshes at its `refresh_s`, at least 60 s apart (±10%), one capture at a time.
 - **Backoff:** a failing camera backs off, doubling up to 30 min.
@@ -137,6 +142,26 @@ Several operators publish time-lapses. Time-lapse is a strong fit for music prog
   These need only `record` (they are shown as published) and are labelled with their window.
 - **CLUB66's own time-lapse** from a camera's stills (Caltrans stills update about every 2 minutes; Caltrans keeps no archive). This is an adaptation, so it needs the operator's explicit `timelapse` permission. It is labelled "Time-lapse" with its window and is never presented as near-live.
 - **Flash check:** the same as for any clip. A time-lapse speeds up changes (clouds, headlights, the sun), so it is measured like everything else before review.
+
+## Second independent review (24 Dec, this round's changes)
+
+A fresh review of the commercial rule, the CPU ceiling, the faster encoding, the disk guard and the logo rule found
+one important problem and several minor ones. Each was checked in the code and fixed:
+
+| Finding | Fix |
+|---|---|
+| Under the CPU ceiling, cameras late in the list could be starved for good (fixed order, no turn-taking) | The most overdue camera goes first; a waiting camera records since when; the worker logs deferrals (test: five cameras, one capture per round, every camera gets its turn) |
+| Low disk counted as a failure for every camera, with backoff up to 30 min | Low disk pauses the round; no camera is counted as failing |
+| A contact-sheet temp file was left on the duplicate path and on errors | Temp files removed on every path |
+| The sheet used the source's stated length; a wrong one would leave part of the capture unseen | The clip as made is measured; if it differs, the sheet is made again from it; a sheet needs a length |
+| The logo came back under Up next's fade (about 0.3 s) | It returns after the fade; Master Control says "hidden while Up next shows" |
+| The CPU window used wall time and started from zero after a restart | Monotonic time; the window is kept in state.json across restarts |
+| Commercial use was checked only when fetching | Checked on air too (`rights.commercial`) |
+| The thread limit applied to the decoder only | It now also limits each output's encoder and the filters |
+| The reel tool cleared whatever folder it was given, and crashed on a failed render | It only clears a folder it made, and skips pairs that did not render |
+
+The tests were tightened: the ceiling test asserts its own reason, the window survives a restart, and turns are fair.
+Layer rules are tested for every layer: sponsor, next, camera credit, logo, safe slate and Stop.
 
 ## Raw versus processed, and flashes (spec §04)
 
@@ -232,8 +257,9 @@ reading, with sponsors and partner credits on air. So:
     capture under way and a one-off run; a replaced capture finishing its turn and never airing again;
   - and, in the programme picture itself, the caption's letters on the camera picture (all of them) and not over a
     CLUB66 loop (9%).
-- **`tests/test_cameras.py`:** 13 unit tests.
-- **Engine suite:** 274 tests.
+- **`tests/test_cameras.py`:** 18 unit tests.
+- **Engine suite:** 280 tests.
+- **`tools/camera_check.py`:** 40 of 40, now including a curated collection that names a camera.
 - **Soak, 30 min, with the refresh worker beside the engine:** the programme at 29.8 fps or more throughout; the
   engine's CPU 1.31 cores during, 1.53 before (unchanged); near-live captures kept within retention (4). This
   measures the engine's process, not the worker's own CPU, which the systemd unit caps at 50% of a core. It ran on
