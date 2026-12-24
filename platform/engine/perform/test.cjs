@@ -2068,3 +2068,70 @@ test('pass 24: BENT SIGNAL and RF BEAT played to their ends; KILLER: the colour 
   const bad=JSON.parse(m.serialize());bad.slots.A.killer=4;assert.throws(()=>m.restore(JSON.stringify(bad)),'KILLER past KILLS is refused');
   bank.version=22;m.restore(JSON.stringify(bank));m.recall('A');assert.equal(m.current().killer,0);
 });
+
+test('pass 25: BENT HIT and RF HIT: held, the bend at the top; let go, exactly where it was; MIDI; REC MOTION',async()=>{
+  const port={};
+  const {el,ev,frame,state,uniform,read}=mock({requestMIDIAccess:async()=>({inputs:new Map([['device',port]])})});await settle();
+  el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+  const now=k=>read('moved(model.current(),1e-9).'+k);       // what the chain is given (read only: nothing recorded)
+  const src=require('fs').readFileSync(__dirname+'/app.js','utf8');assert(/'BENT HIT':'RF HIT'/.test(src),'the buttons\' names');
+  assert.equal(uniform.signal,0,'off: no chain');
+  el.bentSignal.value='25';el.bentSignal.oninput({target:el.bentSignal});for(let i=0;i<4;i++)frame(t+=33);
+  // A finger: held, BENT SIGNAL at 100 and the knob untouched; let go, 25 again.
+  el.bentHit.onpointerdown({button:0,pointerId:1});frame(t+=33);
+  assert.equal(now('bentSignal'),100);assert.equal(state().bentSignal,25,'the knob stays');assert.equal(el.bentHit['aria-pressed'],'true');
+  el.bentHit.onpointerup({pointerId:1});frame(t+=33);assert.equal(now('bentSignal'),25,'let go: where it was');assert.equal(el.bentHit['aria-pressed'],'false');
+  // Two fingers: it lets go with the last. The keyboard holds it as a finger does.
+  el.bentHit.onpointerdown({button:0,pointerId:1});el.bentHit.onpointerdown({button:0,pointerId:2});el.bentHit.onpointerup({pointerId:1});
+  assert.equal(now('bentSignal'),100,'one finger still on it');el.bentHit.onpointerup({pointerId:2});assert.equal(now('bentSignal'),25);
+  const key=k=>({key:k,preventDefault(){},repeat:false});
+  el.rfHit.onkeydown(key(' '));assert.equal(now('rfBeat'),100,'RF HIT: RF BEAT at the top');el.rfHit.onkeyup(key(' '));assert.equal(now('rfBeat'),0);
+  // Off with the bend at 0, a hit runs the chain and the set runs on 1.5 s after it, as after a fault.
+  el.bentSignal.value='0';el.bentSignal.oninput({target:el.bentSignal});for(let i=0;i<60;i++)frame(t+=33);assert.equal(uniform.signal,0);
+  el.bentHit.onpointerdown({button:0,pointerId:3});for(let i=0;i<4;i++)frame(t+=33);assert.equal(uniform.signal,1,'a hit runs the chain');
+  el.bentHit.onpointerup({pointerId:3});for(let i=0;i<20;i++)frame(t+=33);assert.equal(uniform.signal,1,'and the set runs on');
+  for(let i=0;i<60;i++)frame(t+=33);assert.equal(uniform.signal,0,'then stands down');
+  // BYPASS lets go of a held hit; so does leaving the window, for a finger.
+  el.bentHit.onpointerdown({button:0,pointerId:4});el.bypass.click();assert.equal(read('hitBy.bentHit.size'),0);assert.equal(el.bentHit['aria-pressed'],'false');
+  el.bypass.click();assert.equal(read('model.bypass'),false);
+  el.bentHit.onpointerdown({button:0,pointerId:4});ev.blur();assert.equal(now('bentSignal'),0,'window blur lets a finger go');
+  // MIDI: a note held is the hit held; a CC button, likewise. A quick press and release after LEARN lets go.
+  await el.midi.onclick();const send=(at,...data)=>port.onmidimessage({data,timeStamp:at});
+  el.binding.value='bentHit';el.learn.click();send(1000,144,60,100);send(1050,128,60,0);
+  send(2000,144,60,100);frame(t+=33);assert.equal(now('bentSignal'),100,'NOTE 60 holds BENT HIT');
+  send(2100,144,60,0);frame(t+=33);assert.equal(now('bentSignal'),0,'note-on at velocity 0 lets go');
+  el.binding.value='rfHit';el.learn.click();send(3000,176,40,127);send(3900,176,40,0);
+  send(4000,176,40,127);frame(t+=33);assert.equal(now('rfBeat'),100,'a CC button holds RF HIT');
+  send(4060,176,40,0);frame(t+=33);assert.equal(now('rfBeat'),0,'and lets go as it falls');
+  // A key still held keeps its hit through a window blur, and lets go when nothing could release it any more: its release
+  // taken by LEARN, UNMAP, DISCONNECT.
+  send(5000,144,60,100);ev.blur();frame(t+=33);assert.equal(now('bentSignal'),100,'a MIDI hold outlasts a window blur');
+  el.binding.value='killer';el.learn.click();send(5100,128,60,0);frame(t+=33);assert.equal(now('bentSignal'),0,'its release under LEARN lets go');el.learn.click();
+  send(5200,144,60,100);frame(t+=33);assert.equal(now('bentSignal'),100);el.binding.value='bentHit';el.unmap.click();frame(t+=33);assert.equal(now('bentSignal'),0,'UNMAP lets go');
+  send(5300,176,40,127);frame(t+=33);assert.equal(now('rfBeat'),100);await el.midi.onclick();frame(t+=33);assert.equal(now('rfBeat'),0,'DISCONNECT lets go');
+  // REC MOTION: the hit is a lane of its own, played back where it fell; the knob keeps its own value.
+  el.bentSignal.value='20';el.bentSignal.oninput({target:el.bentSignal});
+  el.motionBars.value='4';el.motionRec.click();for(let i=0;i<10;i++)frame(t+=33);
+  el.bentHit.onpointerdown({button:0,pointerId:5});for(let i=0;i<8;i++)frame(t+=33);el.bentHit.onpointerup({pointerId:5});
+  while(read('motion.state')==='recording')frame(t+=33);
+  assert.equal(read('motion.lanes.join()'),'bentHit','only the hit is recorded');
+  let up=0,down=0;for(let i=0;i<80;i++){frame(t+=33);if(now('bentSignal')===100)up++;else if(now('bentSignal')===20)down++}
+  assert(up>4&&down>up,'played back: '+up+' hit, '+down+' not');assert.equal(state().bentSignal,20);
+  assert.match(el.note.textContent,/BENT HIT/,'the note names the lane');
+  // Held live, the hit is the performer's again.
+  el.bentHit.onpointerdown({button:0,pointerId:6});assert.equal(read('motion.lanes.join()'),'');el.bentHit.onpointerup({pointerId:6});
+  for(let i=0;i<40;i++){frame(t+=33);assert.equal(now('bentSignal'),20)}
+  // Held past the end of a take, the hit stays at the top while it is held: the lane playing its start does not drop it.
+  el.motionRec.click();for(let i=0;i<10;i++)frame(t+=33);el.rfHit.onpointerdown({button:0,pointerId:7});
+  while(read('motion.state')==='recording')frame(t+=33);assert.equal(read('motion.lanes.join()'),'rfHit');
+  for(let i=0;i<80;i++){frame(t+=33);assert.equal(now('rfBeat'),100,'held: '+i)}
+  el.rfHit.onpointerup({pointerId:7});
+});
+
+test('the page\'s one script declares each top-level function once (a second declaration would silently replace the first)',()=>{
+  const fs=require('fs'),parts=[...fs.readFileSync(__dirname+'/index.in.html','utf8').matchAll(/^\/\*([A-Z]+)\*\/$/gm)].map(m=>m[1].toLowerCase()).filter(p=>p!=='assets');
+  const seen=new Map(),twice=[];
+  for(const part of parts){const file=(part==='control'?'controls':part==='live'?'performance':part)+'.js';
+    for(const m of fs.readFileSync(__dirname+'/'+file,'utf8').matchAll(/^function ([\w$]+)/gm)){if(seen.has(m[1]))twice.push(m[1]+' in '+seen.get(m[1])+' and '+file);else seen.set(m[1],file)}}
+  assert(parts.length>=12,'parts: '+parts);assert.deepEqual(twice,[]);
+});

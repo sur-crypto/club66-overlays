@@ -6,14 +6,17 @@ function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first.
 let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',killer:'Killer',lag:'Lag',iris:'Auto iris',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',killer:'Killer',bentHit:'Bent hit',rfHit:'RF hit',lag:'Lag',iris:'Auto iris',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
 const switches=['camera','paint','keyInvert','palette','colourBands','colourRate','scan','scanLines','scanPhosphor','interlace'];
 // LFO A and B and the motion recorder (mod.js): performer state, kept across looks, not stored in scenes.
 const lfos={A:{on:false,target:'bend',shape:'sine',rate:3,depth:40},B:{on:false,target:'hue',shape:'triangle',rate:1,depth:40}};
-const motion=motionRecorder(controls.filter(k=>!switches.includes(k)));
+// BENT HIT and RF HIT (beside BENT SIGNAL and RF BEAT) are recorded as lanes of their own, so a hit is played back
+// where it fell and the slider keeps its own lane.
+const hitKeys={bentHit:'bentSignal',rfHit:'rfBeat'};
+const motion=motionRecorder([...controls.filter(k=>!switches.includes(k)),...Object.keys(hitKeys)]);
 // Any change made to a knob, by slider, button or menu, hands its recorded lane back.
 // AUTO FX and the opening state set MIX themselves (set), which leaves a recorded MIX lane playing.
 const set=model.adjust.bind(model);
@@ -34,9 +37,13 @@ function showMotion(){
 // The knobs as moved by the motion lanes and the LFOs, now or `ahead` beats on (read only: nothing is recorded).
 function moved(v,ahead=0){
   const beat=beatPosition()+ahead,padLive=model.xy.some(Boolean)||pointer!==null;
-  let out=ahead?motion.peek(beat,v,padLive):motion.step(beat,v,padLive);
+  const live={...v,...liveHits()};
+  let out=ahead?motion.peek(beat,live,padLive):motion.step(beat,live,padLive);
+  for(const k in hitKeys)if(live[k]>out[k])out={...out,[k]:live[k]};   // a hit held now wins over its lane
   if(!ahead)showMotion();
   for(const l of Object.values(lfos))out=applyLFO(out,l,beat);
+  // A hit held (live or from its lane) puts its slider at the top; let go, the slider is where it was.
+  for(const [k,to] of Object.entries(hitKeys))if(out[k]>0)out={...out,[to]:ranges[to][1]};
   return out;
 }
 // Source B and the vision mixer (signal.js). Performer state, kept across looks, not stored in scenes.
@@ -70,6 +77,8 @@ let fxTime=0,frameNo=0;
 let auto=false, hit=false;
 // Momentary signal faults (signal.js): ROLL removes vertical sync, TEAR horizontal sync, TRACK detunes the tape.
 const fault={roll:false,tear:false,track:false},faultBy={roll:new Set(),tear:new Set(),track:new Set()};
+// Who holds BENT HIT and RF HIT: pointers, the keyboard and MIDI keys. A hit lets go when the last of them does.
+const hitBy={bentHit:new Set(),rfHit:new Set()};
 // Every knob that used to draw damage now acts on the signal. SYNC breaks it in the look's own way: tape looks
 // crease and switch heads badly, GLITCH's frame synchroniser slips, everything else picks up impulse interference.
 // NOISE is snow at the tuner, on top of SNOW. BEND is pulled into the set's horizontal oscillator; GREEN CRT and
@@ -144,6 +153,31 @@ for(const id of Object.keys(fault)){
   };
   button.onblur=()=>set(false);
 }
+// BENT HIT and RF HIT are held like the faults; MIDI holds them by its key (mapping.js calls onhold). Pressed while
+// its lane plays, the hit is the performer's again.
+// The hits as held now: 1 while anything holds them (the recorder starts from these, and writes them as they change).
+function liveHits(){const o={};for(const k in hitKeys)o[k]=hitBy[k].size?1:0;return o}
+function holdHit(id,by,on){
+  const was=hitBy[id].size>0;
+  if(on){
+    if(!was&&(model.bypass||!model.current().wet))return note(firstLook('the signal faults act on the effect path'));
+    hitBy[id].add(by);if(!was){motion.release(id);showMotion()}
+  }else hitBy[id].delete(by);
+  pressed(id,hitBy[id].size>0);dirty=true;
+}
+// Lets go of every holder of a hit that `which` picks (the pointers, or all but MIDI).
+function dropHit(id,which){for(const b of [...hitBy[id]])if(which(b))hitBy[id].delete(b);pressed(id,hitBy[id].size>0);dirty=true}
+function wireHit(id){
+  const button=$(id);
+  button.onpointerdown=e=>{if(e.button!==0)return;button.setPointerCapture(e.pointerId);holdHit(id,'pointer '+e.pointerId,true)};
+  button.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat)holdHit(id,'key',true)}};
+  button.onkeyup=e=>{if([' ','Enter'].includes(e.key))holdHit(id,'key',false)};
+  button.onpointercancel=button.onpointerup=button.onlostpointercapture=e=>{
+    if(e?.pointerId==null)dropHit(id,b=>b.startsWith('pointer'));else holdHit(id,'pointer '+e.pointerId,false);
+  };
+  button.onblur=()=>dropHit(id,b=>!b.startsWith('midi'));
+  button.onhold=(key,on)=>holdHit(id,'midi '+key,on);
+}
 const base=document.createElement('canvas'),ctx=base.getContext('2d',{alpha:false});
 const card=new Image(),back=new Image(),front=new Image();
 // Opening state: every effect amount at zero (FREQ and SPEED are rates and keep their values).
@@ -151,9 +185,12 @@ function blank(){model.select('RECEIVER');for(const k of ['amount','drive','feed
 media=card;blank();
 function pressed(id,value){$(id).setAttribute('aria-pressed',String(value))}
 function clearTrail(){historyValid=false;scanned=false;dirty=true}
-function cancelGesture(){
+// Leaving the window or the page lets go of what fingers and keys hold (keepMidi): a MIDI key still held lets go of
+// its hit with its own release.
+function cancelGesture(keepMidi=false){
   pointer=null;bentBy=null;model.release();holdBy.clear();if(hit)punch(false);
   for(const id in fault){faultBy[id].clear();if(fault[id]){fault[id]=false;pressed(id,false)}}
+  for(const id in hitBy)if(hitBy[id].size)dropHit(id,b=>!keepMidi||!b.startsWith('midi'));
 }
 // A look, scene or preset chosen with another finger keeps what the first holds: the pad's bend goes onto the new
 // look, and HOLD FX and the faults let go when their own finger lifts. A clean picture, BYPASS and RESET let go of all.
@@ -213,6 +250,11 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
   if(k==='magnet'){const d=document.createElement('div');d.className='mix';d.innerHTML='<button id="degauss">DEGAUSS</button>';$('expert').append(d)}
   // POWER, beside EHT: the set switched off (the raster collapses to a line, then a spot) and on (the cathodes warm).
   if(k==='eht'){const d=document.createElement('div');d.className='mix';d.innerHTML='<button id="power">POWER</button>';$('expert').append(d)}
+  // BENT HIT and RF HIT, beside their sliders: held, the slider's bend is at the top; let go, it is where it was.
+  for(const [h,to] of Object.entries({bentHit:'bentSignal',rfHit:'rfBeat'}))if(k===to){
+    const d=document.createElement('div');d.className='mix';
+    d.innerHTML='<button id="'+h+'" aria-pressed="false">'+(h==='bentHit'?'BENT HIT':'RF HIT')+'</button>';$('signalParams').append(d);wireHit(h);
+  }
   $(k).oninput=ev=>{
     motion.release(k);showMotion();
     if(!macroKeys.includes(k))rotate(false);   // a Pro parameter ends AUTO FX; SIMPLE's sliders do not
@@ -331,7 +373,7 @@ for(const id of ['A','B']){
 $('motionRec').onclick=()=>{
   if(motion.state==='idle'){
     if(!run)return note('Press PLAY first, then REC MOTION, and move the knobs or the pad.');
-    motion.arm(beatPosition(),+$('motionBars').value||8,model.current());
+    motion.arm(beatPosition(),+$('motionBars').value||8,{...model.current(),...liveHits()});
     note('Recording knob and pad moves for '+$('motionBars').selectedOptions?.[0]?.textContent+'. Press again to stop early.');
   }else motion.stop(beatPosition());
   showMotion();dirty=true;
@@ -480,8 +522,8 @@ $('pad').onkeydown=e=>{
 $('pad').onkeyup=e=>{if(e.key.startsWith('Arrow')){arrows.delete(e.key);if(!arrows.size&&pointer===null){model.release();refresh()}}};
 // Leaving the pad lets go of its arrow-key bend only: a press on another control is not cancelled by it.
 $('pad').onblur=()=>{arrows.clear();if(pointer===null){model.release();refresh()}};
-window.addEventListener('blur',release);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){release();setRun(false)}});
+window.addEventListener('blur',()=>{cancelGesture(true);refresh()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelGesture(true);refresh();setRun(false)}});
 // Letters work wherever focus is, except where they are typed, or in a menu reached with the keyboard, where they
 // choose an option. Space plays, except on a button or link reached with the keyboard. A menu or button last used with
 // the pointer keeps focus, so the keys are taken here before it sees them. (The browser's own record of how focus
@@ -526,7 +568,7 @@ document.addEventListener('pointerup',e=>{
   slideOn(e.pointerId);payOwed(e);sliding.delete(e.pointerId);
   const b=touched.get(e.pointerId);touched.delete(e.pointerId);downs.delete(e.pointerId);
   if(!b||document.elementFromPoint?.(e.clientX,e.clientY)?.closest?.('button')!==b)return;
-  if(!touched.size&&!downs.size&&pointer===null&&!arrows.size&&!hit&&!Object.values(fault).some(Boolean))b.focus?.({preventScroll:true,focusVisible:false});
+  if(!touched.size&&!downs.size&&pointer===null&&!arrows.size&&!hit&&!Object.values(fault).some(Boolean)&&!Object.values(hitBy).some(s=>[...s].some(b=>!b.startsWith('midi'))))b.focus?.({preventScroll:true,focusVisible:false});
   tappedBy=b;b.click();tapGuard=performance.now()+500;
 },true);
 document.addEventListener('pointercancel',e=>{
@@ -1039,7 +1081,8 @@ function initGL(){
     fxTime+=dt*v.speed/50;
     // SIGNAL LOSS and CH +: the carrier is gone for 0.3 s and returns over 0.14 s. The receiver keeps running for
     // 1.5 s after any fault so the relock is seen; with no fault set it stands down and looks see the clean source.
-    const rf=clamp((clock-lossAt-.3)/.14,0,1),momentary=fault.roll||fault.tear||fault.track||rf<1||retune>0;
+    const rf=clamp((clock-lossAt-.3)/.14,0,1),momentary=fault.roll||fault.tear||fault.track||rf<1||retune>0||
+      Object.keys(hitKeys).some(k=>current[k]>0);
     if(momentary)signalUntil=clock+1.5;
     // The chain's field comes back a tick later from its thread, so its knobs (the LFOs and motion lanes on them, TAKE's
     // fader, COLOUR's step) are read for the beat it is shown on, as the strobe is drawn for it.
@@ -1063,7 +1106,7 @@ function initGL(){
     if(unheld)signalUntil=clock+1.5;
     const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||sv.killer===3||unheld||bus.on||!!sv.audio||!!sv.shuttle||
       Object.values(lfos).some(l=>l.on&&l.depth>0&&faults.includes(l.target))||
-      motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)||(k==='hAudio'||k==='vAudio')&&trackOn()));
+      motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)||Object.hasOwn(hitKeys,k)||(k==='hAudio'||k==='vAudio')&&trackOn()));
     let screen=null,fresh=false;
     if(live){
       if(!chain.busy){

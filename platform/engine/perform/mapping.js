@@ -1,7 +1,7 @@
 // Opt-in input only. Learn maps absolute CC to sliders and note-on to buttons. A latching pad (in toggle mode, its LED
 // on at one press and off at the next) sends its release at the next press, not as the finger lifts: the first
 // release after LEARN tells which it is (under 0.7 s, a momentary pad), and a latching pad's release presses too.
-const actions=[...ccKeys,'strobe','paint','colour','lfoA','lfoB','motionRec','take','slit','scan','mosh','bloom','freeze','repeat','reverse','delay','echo','forward','loss','channel','degauss','power','bypass','recallA','recallB',...order.map(x=>x.toLowerCase())];
+const actions=[...ccKeys,'strobe','paint','colour','lfoA','lfoB','motionRec','take','slit','scan','mosh','bloom','freeze','repeat','reverse','delay','echo','forward','loss','channel','degauss','power','bypass','bentHit','rfHit','recallA','recallB',...order.map(x=>x.toLowerCase())];
 const bindings=new Map(),latched=new Set(),learnedAt=new Map(),pressedAt=new Map();
 let access=null,learning=null,follow=false,clockTimer=0,clockAlive=false;
 const midiTempo=midiClock();
@@ -29,8 +29,11 @@ function saveMap(quiet){
   catch{kept=false;if(!quiet)note('Mapping retained for this session only.')}
   midiStatus();return kept;
 }
+// A held button (BENT HIT, RF HIT) a key holds lets go when the key is unmapped, taken for another target, released
+// while LEARN is on, or its input goes; otherwise nothing could release it.
+function releaseKey(key){const id=bindings.get(key);if(id&&typeof $(id)?.onhold==='function')$(id).onhold(key,false)}
 function unbind(target){
-  for(const [key,id] of bindings)if(target===id){bindings.delete(key);latched.delete(key);learnedAt.delete(key)}
+  for(const [key,id] of bindings)if(target===id){releaseKey(key);bindings.delete(key);latched.delete(key);learnedAt.delete(key)}
 }
 let clockBeat=null,clockPort=null,clockPlaced=false,clockNew=false;
 // TAP under the clock places its beat: the pulse nearest the tap begins a bar (as START does), at the clock's tempo,
@@ -108,12 +111,12 @@ function message(e){
   const was=ccLast.get(key)??0,rose=cc&&value>=64&&!(was>=64),fell=cc&&value<64&&was>=64,off=!cc&&(kind===128||!value);
   if(cc)ccLast.set(key,value);
   if(learning){
-    if(fell||off)learnedAt.delete(key);
+    if(fell||off){learnedAt.delete(key);releaseKey(key)}
     // A slider learns a CC; a button learns a note, or a CC button as it is pressed.
     if(ccKeys.includes(learning)?!cc:off||cc&&!rose)return;
     // Learned: the note names the key and its target, and the target it was taken from.
     const nameOf=id=>(labels[id]||$(id).textContent||id).toUpperCase(),was=bindings.get(key);
-    const target=learning;unbind(target);bindings.set(key,target);latched.delete(key);learning=null;
+    const target=learning;unbind(target);releaseKey(key);bindings.set(key,target);latched.delete(key);learning=null;
     if(!ccKeys.includes(target))learnedAt.set(key,at);
     const kept=saveMap(true);
     note('MIDI: '+key+' now plays '+nameOf(target)+'.'+(was&&was!==target?' '+nameOf(was)+' is unmapped.':'')+(kept?'':' Mapping retained for this session only.'));
@@ -138,7 +141,12 @@ function message(e){
       }
     }
   }
+  // A held button (BENT HIT, RF HIT) is held while its key is: its release always lets go, even the one that tells a
+  // latching pad from a momentary one (the press before it held the button).
+  const holds=typeof $(id).onhold==='function';
+  if(holds&&(fell||off)){learnedAt.delete(key);return $(id).onhold(key,false)}
   if(first||$(id).disabled)return;
+  if(holds){if(!cc||rose)$(id).onhold(key,true);return}
   if(ccKeys.includes(id)){
     // A slider a finger is on is the finger's. A stream of CC is applied once a frame (tick): each slider's latest.
     if(!cc||[...sliding.values()].includes($(id)))return;
@@ -176,6 +184,7 @@ $('unmap').onclick=()=>{
 $('midi').onclick=async()=>{
   if(access){
     for(const port of access.inputs.values())port.onmidimessage=null;
+    for(const key of bindings.keys())releaseKey(key);
     access.onstatechange=null;access=null;learning=null;follow=false;
     // Released with the connection: the count runs on at the BPM from where it is.
     clockGone();
@@ -185,7 +194,8 @@ $('midi').onclick=async()=>{
   $('midi').disabled=true;
   try{
     access=await window.navigator.requestMIDIAccess({sysex:false});
-    access.onstatechange=inputs;inputs();
+    // An input unplugged: a hit one of its keys held lets go (a key names a channel and number on any input).
+    access.onstatechange=e=>{if(e?.port?.state==='disconnected')for(const key of bindings.keys())releaseKey(key);inputs()};inputs();
     $('learn').disabled=$('follow').disabled=false;$('midi').textContent='DISCONNECT MIDI';note('MIDI connected: '+access.inputs.size+' input'+(access.inputs.size===1?'':'s')+'.');
   }catch{note('MIDI unavailable or permission declined.')}
   finally{$('midi').disabled=false}
