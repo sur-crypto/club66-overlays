@@ -100,7 +100,7 @@ class VjMonitorFeed(SpeakerFeed):
     A slow, absent or failing MediaMTX restarts only this pipeline: it never backpressures or touches the programme.
     """
 
-    def __init__(self, channel: str, url: str, secret: str, kbps: int = 128, latency_ms: int = 120,
+    def __init__(self, channel: str, url: str, secret: str, kbps: int = 128, latency_ms: int = 40,
                  path: str = "vjmon/live", api: str = "http://127.0.0.1:9997"):
         if not url.startswith("srt://"):
             raise ValueError("the VJ monitor needs an srt:// MediaMTX address, e.g. srt://127.0.0.1:8890")
@@ -124,9 +124,12 @@ class VjMonitorFeed(SpeakerFeed):
         self._lock = threading.Lock()
 
     def _start(self) -> None:
-        desc = (f"interaudiosrc channel=\"{self.channel}\" ! audioconvert ! audioresample ! "
-                f"audio/x-raw,rate=48000,channels=2 ! opusenc bitrate={self.kbps * 1000} frame-size=20 ! "
-                f"mpegtsmux alignment=7 ! srtsink name=srt uri=\"{self.url}?mode=caller\" "
+        # Kept short for the VJ (VJA-03 measured it): the inter-pipeline handover reads in 10 ms periods with 20 ms
+        # latency (its default is 100 ms), and each Opus frame leaves in its own SRT message (alignment=7 held about
+        # 80 ms of audio at 128 kb/s before sending).
+        desc = (f"interaudiosrc channel=\"{self.channel}\" latency-time=20000000 period-time=10000000 buffer-time=200000000 ! "
+                f"audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! opusenc bitrate={self.kbps * 1000} frame-size=20 ! "
+                f"mpegtsmux alignment=1 ! srtsink name=srt uri=\"{self.url}?mode=caller\" "
                 f"latency={self.latency_ms} wait-for-connection=false sync=false async=false")
         p = Gst.parse_launch(desc)
         srt = p.get_by_name("srt")

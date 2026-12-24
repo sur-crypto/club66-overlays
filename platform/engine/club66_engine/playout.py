@@ -171,6 +171,11 @@ class Source:
             el = self.pipeline.get_by_name(name)
             if el is not None:
                 el.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._mark(attr))
+        if self.kind == "live":                                        # staging calibration only (VJA-03)
+            from . import calibration
+            mk, vt = calibration.marker_for("decoded:" + self.sid), self.pipeline.get_by_name("vtap")
+            if mk is not None and vt is not None:
+                mk.attach(vt.get_static_pad("src"))
         thumb = self.pipeline.get_by_name("thumb")
         if thumb is not None:
             _latest_jpeg(thumb, self, "thumb")
@@ -816,6 +821,7 @@ class Programme:
                 self.set_card(g, bytes(CANVAS_W * CANVAS_H * 4))
         peer = lambda q: self.pipeline.get_by_name(q).get_static_pad("src").get_peer()
         self.vpads = {c: peer(f"vq{i}") for i, c in enumerate(vchannels)}
+        self._vchannels = list(vchannels)
         self.apads = {c: peer(f"aq{i}") for i, c in enumerate(achannels)}
         self.pipeline.get_by_name("ftap").get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._count)
         # Picture lag (E-1): how far behind the clock the programme picture reaching the compositor is. Healthy is a
@@ -1075,6 +1081,14 @@ class Programme:
             vjm.set_property("mute", state.output is Output.STOPPED_LATCHED)    # ...and the VJs' monitor
 
     def start(self):
+        from . import calibration
+        vjm = self.pipeline.get_by_name("vjmute") if self.VJMON else None
+        if calibration.CLICKS is not None and vjm is not None:        # staging calibration only (VJA-03)
+            calibration.CLICKS.attach(vjm.get_static_pad("src"))
+        for i, c in enumerate(self._vchannels):                      # ...and each live input's picture as it enters
+            mk = calibration.marker_for("programme:" + c) if c.startswith("live/") else None   # the programme
+            if mk is not None:
+                mk.attach(self.pipeline.get_by_name(f"vq{i}").get_static_pad("src"))
         self.pipeline.set_state(Gst.State.PLAYING)
 
     def force_keyframe(self) -> None:
@@ -2758,6 +2772,7 @@ class Worker:
                         if self.SPEAKER is not None else None),
             "vj_monitor": ({**self.VJMON.status(), "muted": self.engine.state.output is Output.STOPPED_LATCHED}
                            if self.VJMON is not None else None),
+            "calibration": __import__("club66_engine.calibration", fromlist=["status"]).status(),   # None unless switched on
             "programme": {
                 "uptime_s": round(now - self.programme.started, 1),
                 "frames": self.programme.frames,

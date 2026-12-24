@@ -1,0 +1,230 @@
+{
+ "conditions": {
+  "local": {
+   "network": {
+    "one_way_ms": 0.0,
+    "jitter_ms": 0.0,
+    "udp_loss": 0.0
+   },
+   "monitor_to_browser": {
+    "n": 14,
+    "p50_ms": 385.5,
+    "p95_ms": 390.1,
+    "max_ms": 390.7,
+    "std_ms": 3.6,
+    "drift_ms_per_min": 1.74,
+    "missed": 0,
+    "webrtc": {
+     "packets": 2999,
+     "lost": 0,
+     "jitter_ms": 2,
+     "jitter_buffer_ms": 39,
+     "concealed": 381,
+     "base_latency_ms": 10,
+     "output_latency_ms": 32
+    },
+    "error": null
+   },
+   "music_to_return_picture": {
+    "n": 14,
+    "p50_ms": 834.3,
+    "p95_ms": 849.8,
+    "max_ms": 868.7,
+    "std_ms": 9.1,
+    "drift_ms_per_min": -9.04,
+    "missed": 0
+   },
+   "music_to_return_decoded": {
+    "n": 14,
+    "p50_ms": 536.0,
+    "p95_ms": 550.1,
+    "max_ms": 571.0,
+    "std_ms": 9.3,
+    "drift_ms_per_min": -8.35,
+    "missed": 0
+   },
+   "sim_vj_monitor_heard": {
+    "n": 14,
+    "p50_ms": 294.1,
+    "p95_ms": 298.1,
+    "max_ms": 300.0,
+    "std_ms": 2.9,
+    "drift_ms_per_min": -2.74,
+    "missed": 0
+   },
+   "clicks": 14
+  },
+  "typical remote (emulated)": {
+   "network": {
+    "one_way_ms": 40.0,
+    "jitter_ms": 10.0,
+    "udp_loss": 0.005
+   },
+   "monitor_to_browser": {
+    "n": 13,
+    "p50_ms": 452.2,
+    "p95_ms": 466.7,
+    "max_ms": 468.0,
+    "std_ms": 7.3,
+    "drift_ms_per_min": -12.6,
+    "missed": 1,
+    "webrtc": {
+     "packets": 2964,
+     "lost": 20,
+     "jitter_ms": 6,
+     "jitter_buffer_ms": 28,
+     "concealed": 13367,
+     "base_latency_ms": 10,
+     "output_latency_ms": 32
+    },
+    "error": null
+   },
+   "music_to_return_picture": {
+    "n": 14,
+    "p50_ms": 932.1,
+    "p95_ms": 935.7,
+    "max_ms": 936.6,
+    "std_ms": 15.1,
+    "drift_ms_per_min": 14.79,
+    "missed": 0
+   },
+   "music_to_return_decoded": {
+    "n": 14,
+    "p50_ms": 634.0,
+    "p95_ms": 637.5,
+    "max_ms": 638.3,
+    "std_ms": 15.0,
+    "drift_ms_per_min": 14.89,
+    "missed": 0
+   },
+   "sim_vj_monitor_heard": {
+    "n": 14,
+    "p50_ms": 374.4,
+    "p95_ms": 383.0,
+    "max_ms": 384.9,
+    "std_ms": 7.1,
+    "drift_ms_per_min": -1.03,
+    "missed": 0
+   },
+   "clicks": 14
+  },
+  "international (emulated)": {
+   "network": {
+    "one_way_ms": 120.0,
+    "jitter_ms": 30.0,
+    "udp_loss": 0.01
+   },
+   "monitor_to_browser": {
+    "n": 13,
+    "p50_ms": 556.4,
+    "p95_ms": 587.8,
+    "max_ms": 591.1,
+    "std_ms": 14.2,
+    "drift_ms_per_min": 41.98,
+    "missed": 1,
+    "webrtc": {
+     "packets": 2908,
+     "lost": 42,
+     "jitter_ms": 18,
+     "jitter_buffer_ms": 45,
+     "concealed": 28401,
+     "base_latency_ms": 10,
+     "output_latency_ms": 32
+    },
+    "error": null
+   },
+   "music_to_return_picture": {
+    "n": 14,
+    "p50_ms": 1000.2,
+    "p95_ms": 1014.6,
+    "max_ms": 1036.1,
+    "std_ms": 12.7,
+    "drift_ms_per_min": 17.72,
+    "missed": 0
+   },
+   "music_to_return_decoded": {
+    "n": 14,
+    "p50_ms": 703.0,
+    "p95_ms": 719.5,
+    "max_ms": 739.9,
+    "std_ms": 13.4,
+    "drift_ms_per_min": 17.96,
+    "missed": 0
+   },
+   "sim_vj_monitor_heard": {
+    "n": 13,
+    "p50_ms": 453.0,
+    "p95_ms": 468.0,
+    "max_ms": 472.6,
+    "std_ms": 12.6,
+    "drift_ms_per_min": 11.88,
+    "missed": 1
+   },
+   "clicks": 14
+  },
+  "soak, local": {
+   "network": {
+    "one_way_ms": 0.0,
+    "jitter_ms": 0.0,
+    "udp_loss": 0.0
+   },
+   "monitor_to_browser": {
+    "n": 171,
+    "p50_ms": 432.1,
+    "p95_ms": 446.7,
+    "max_ms": 453.1,
+    "std_ms": 14.1,
+    "drift_ms_per_min": -1.25,
+    "missed": 0,
+    "webrtc": {
+     "packets": 180000,
+     "lost": 0,
+     "jitter_ms": 4,
+     "jitter_buffer_ms": 37,
+     "concealed": 1320,
+     "base_latency_ms": 10,
+     "output_latency_ms": 32
+    },
+    "error": null
+   },
+   "music_to_return_picture": {
+    "n": 171,
+    "p50_ms": 864.4,
+    "p95_ms": 898.0,
+    "max_ms": 901.4,
+    "std_ms": 15.2,
+    "drift_ms_per_min": -0.08,
+    "missed": 0
+   },
+   "music_to_return_decoded": {
+    "n": 171,
+    "p50_ms": 565.9,
+    "p95_ms": 600.0,
+    "max_ms": 603.0,
+    "std_ms": 14.5,
+    "drift_ms_per_min": 0.09,
+    "missed": 0
+   },
+   "sim_vj_monitor_heard": {
+    "n": 171,
+    "p50_ms": 328.5,
+    "p95_ms": 334.1,
+    "max_ms": 355.8,
+    "std_ms": 3.9,
+    "drift_ms_per_min": -0.07,
+    "missed": 0
+   },
+   "clicks": 171
+  }
+ },
+ "fixture": "click every 4 s; marker square, top-left, a tenth of the picture's height, mid-grey",
+ "srt_latency_ms": 1500,
+ "probe_errors": {},
+ "tap": {
+  "buffers": 152795,
+  "peak": 0.891,
+  "format": "S16LE 48000 Hz x2"
+ },
+ "programme_fps_end": 30.0,
+ "note": "Run of 24 Dec on this machine: three conditions of 60 s, then a soak that ran 11 minutes, not an hour: the click file ended (recorded sets do not loop). The tool now makes the fixture as long as the run."
+}
