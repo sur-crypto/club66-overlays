@@ -655,6 +655,7 @@ function view(master){
   // ×2, ÷2 and AUTO BPM beside BPM are PRO's.
   $('bpmHalf').hidden=$('bpmDouble').hidden=!master;beatButtons();
   pressed('perform',!master);pressed('edit',master);library(picked[master?'pro':'simple']);
+  fitPicture();
   const {clears,keeps}=master?{clears:[],keeps:[]}:stillOn(),all=[...clears,...keeps];
   if(all.length)note('Still on from PRO: '+all.join(', ')+'.'+(!clears.length?'':keeps.length?' RESET turns off all but '+keeps.join(', ')+'.':' RESET turns '+(all.length>1?'them':'it')+' off.'));
 }
@@ -778,6 +779,20 @@ document.addEventListener('change',e=>{
 // In a narrow window the picture stays at the top: what takes focus scrolls into view below it, not under it.
 const stuck=()=>{const s=$('screen');document.documentElement?.style?.setProperty?.('--stuck',(window.getComputedStyle?.(s)?.position==='sticky'?s.offsetHeight+8:0)+'px')};
 window.addEventListener?.('resize',stuck);if(window.ResizeObserver)new ResizeObserver(stuck).observe($('screen'));
+// SIMPLE in landscape: the picture takes the height its column leaves (index.in.html, --around). What is around it is
+// what sits above it (the header, the PREVIEW line when that has its own, the gap), what is under it in the picture's column
+// (the sources, the clips, the note kept at its two lines, so a longer one does not shrink the picture, and the sampler)
+// and the page's foot. None of it depends on the picture's own size, so the picture is sized once for each change.
+function fitPicture(){
+  const pic=$('picture'),c=$('screen'),n=$('note'),head=document.querySelector?.('main>header'),bar=document.querySelector?.('main>.bar');
+  const style=window.getComputedStyle;if(!head?.getBoundingClientRect||!style||!pic.offsetHeight)return;
+  const top=Math.max(head.getBoundingClientRect().bottom,bar?.getBoundingClientRect().bottom||0)+(window.scrollY||0)+(parseFloat(style(pic).marginTop)||0);
+  const rest=pic.offsetHeight-c.offsetHeight-n.offsetHeight+(parseFloat(style(n).minHeight)||0);
+  const around=Math.ceil(top+rest+(parseFloat(style($('app')).paddingBottom)||0))+1;
+  $('app').style.setProperty('--around',around+'px');
+}
+window.addEventListener?.('resize',fitPicture);
+if(window.ResizeObserver){const o=new ResizeObserver(()=>fitPicture());for(const id of ['clipRack','timebank'])o.observe($(id));o.observe(document.querySelector('main>header'));o.observe(document.querySelector('#picture>.tools'))}
 document.addEventListener('keydown',e=>{
   payOwed(e);
   const t=e.target,keyed=t!==pointed&&!(pointed?.tagName==='LABEL'&&pointed.contains?.(t));

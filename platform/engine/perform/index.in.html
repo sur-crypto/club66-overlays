@@ -139,22 +139,34 @@ aside .bank{flex-wrap:wrap}aside .bank:not(#looks) button{white-space:nowrap}
 #receiver[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
 /* SIMPLE: what PRO adds is hidden (app.js, proOnly), and the rest closes up, in the order picture, sampler, sound,
    looks, AUTO FX, RESET and BYPASS, presets. A landscape window wide and tall enough has the picture and the sampler
-   on the left, and on the right the sound, then the looks and the presets: everything on one screen, or the picture
-   still in view at the foot. Upright, the sound stays under the sampler; on a phone, it comes before the looks. */
+   on the left, and on the right the sound, then the looks and the presets, all on one screen: the picture takes the
+   height its column leaves (app.js, fitPicture, sets --around: the header above it, what is under it, the page's foot),
+   never narrower than 560 px (or the column). From 1000 px wide the PREVIEW line sits in the header's, and the page
+   has less at its foot.
+   Upright, the sound stays under the sampler; on a phone, it comes before the looks. */
 @media(min-width:741px) and (min-height:560px) and (orientation:landscape){
-main[data-view=simple]{display:grid;grid-template-columns:minmax(0,2.35fr) minmax(298px,1fr);grid-template-rows:auto auto repeat(5,auto) 1fr;column-gap:clamp(18px,2.3vw,38px);align-content:start}
-main[data-view=simple]>header,main[data-view=simple]>.bar{grid-column:1/-1}
+main[data-view=simple]{display:grid;grid-template-columns:minmax(0,2.35fr) minmax(298px,1fr);column-gap:clamp(18px,2.3vw,38px);align-content:start;padding-bottom:12px;
+  grid-template-areas:"head head" "bar bar" "pic sound" "pic tune" "pic looks" "pic presets" "pic foot" "pic .";grid-template-rows:auto auto repeat(5,auto) 1fr}
+main[data-view=simple]>header{grid-area:head}main[data-view=simple]>.bar{grid-area:bar}
 main[data-view=simple] .deck,main[data-view=simple] .stage{display:contents}
-main[data-view=simple] #picture{grid-column:1;grid-row:3/-1}
-main[data-view=simple] .transport{grid-column:2;grid-row:3;margin:0;padding:0;border:0}
+main[data-view=simple] #picture{grid-area:pic}
+main[data-view=simple] #picture>canvas{width:min(100%,max(560px,calc((100vh - var(--around,340px))*var(--ar))))}
+main[data-view=simple] .transport{grid-area:sound;margin:0;padding:0;border:0}
 /* The track's name takes the line beside REMOVE, so RECORD and the slot kept for Save take share the next. */
 main[data-view=simple] .transport>#trackName{flex:1 1 60%;max-width:none}
-main[data-view=simple] #tune{grid-column:2;grid-row:4;gap:6px}main[data-view=simple] #motionBar{flex:1 1 24px;width:auto;min-width:24px}
-main[data-view=simple] aside{grid-column:2;grid-row:5;border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
-main[data-view=simple] #named{grid-column:2;grid-row:6;margin:12px 0 0}
-main[data-view=simple]>footer{grid-column:2;grid-row:7;align-self:start;justify-content:flex-start}
+main[data-view=simple] #tune{grid-area:tune;gap:6px}main[data-view=simple] #motionBar{flex:1 1 24px;width:auto;min-width:24px}
+main[data-view=simple] aside{grid-area:looks;border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+main[data-view=simple] #named{grid-area:presets;margin:12px 0 0}
+main[data-view=simple]>footer{grid-area:foot;align-self:start;justify-content:flex-start}
 }
+@supports(height:100svh){@media(min-width:741px) and (min-height:560px) and (orientation:landscape){
+main[data-view=simple] #picture>canvas{width:min(100%,max(560px,calc((100svh - var(--around,340px))*var(--ar))))}}}
 @media(min-width:741px) and (min-height:560px) and (orientation:landscape) and (max-width:950px){main[data-view=simple]{grid-template-columns:minmax(0,1.9fr) minmax(236px,1fr)}}
+@media(min-width:1000px) and (min-height:560px) and (orientation:landscape){
+main[data-view=simple]{grid-template-areas:"head head" "pic sound" "pic tune" "pic looks" "pic presets" "pic foot" "pic .";grid-template-rows:auto repeat(5,auto) 1fr}
+main[data-view=simple]>header{height:64px}main[data-view=simple]>.bar{grid-area:head;justify-self:center;height:auto;gap:28px}
+main[data-view=simple] #picture,main[data-view=simple] .transport{margin-top:8px}
+}
 @media(max-width:740px){main[data-view=simple] aside{order:4;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}}
 /* Safari draws native menus at a fixed 18 px and ignores min-height: draw them here so they meet touch size. */
 select{-webkit-appearance:none;appearance:none;padding-right:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6'%3E%3Cpath d='M.5.5 4.5 5 8.5.5' fill='none' stroke='%23ddd'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;background-size:9px 6px}

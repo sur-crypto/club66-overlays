@@ -1114,3 +1114,51 @@ Measured with the built-in clips pressed at 0.91 of a beat, so that each missed 
 - The bumpers themselves were not available here.
 
 Test: in SIMPLE with the 126 LOOP, a clip that misses its beat ends on "Loaded … Playing."; with a newer note in between, that note stays; and the same under ON THE BEAT at BAR in PRO. Reverting the fix fails the test, and so does letting every late cut speak over a newer note.
+
+## Pass 38: SIMPLE on one screen in landscape
+
+The parent's aim, within the SIMPLE brief: one screen at 1180x820. With the iPad's bumpers, the page was 933 px tall there, and the LIVE row (FREEZE to SCRATCH, LIVE, SIGNAL LOSS, CH +) sat half off the bottom. Safari's own bars take more of the height on a real iPad.
+
+In SIMPLE landscape only:
+- The picture takes the height its column leaves, instead of a fixed share of the width (it was the full column, or (100svh − 340 px) × the aspect).
+  - app.js, fitPicture, measures what is around the picture and sets --around: above it the header (or the PREVIEW line on its own row) and an 8 px gap; under it the sources, the clips, the note and the sampler; then the page's foot.
+  - The note is counted at its two lines, so a longer note does not resize the picture. The longest note so far stays at two lines at 759 px.
+  - None of what is measured depends on the picture's size, so it is sized once for each change: on a resize, a change of view, or when the header, the sources, the clips or the sampler change size.
+  - The picture is never narrower than 560 px, or the column if that is narrower.
+- From 1000 px wide, the PREVIEW / size line sits in the header's line, the header is 64 px tall rather than 80, and the page's foot is 12 px rather than 36.
+
+### Measured (Chrome and headless WebKit; WebKit within 2 px)
+
+| Window, clip buttons | Page height before → now | LIVE row's bottom | Picture width before → now |
+| --- | --- | --- | --- |
+| 1180x820, 3 (no bumpers) | 886 → 820: no scroll | 782 | 759 → 759 |
+| 1180x820, 11 | 933 → 820: no scroll | 797 | 759 → 693 |
+| 1180x820, 13 | 933 → 820: no scroll | 797 | 759 → 693 |
+| 1180x750, 11 or 13 | 916 → 809 | 727: all on screen | 729 → 569 |
+| 1180x750, 3 | 886 → 809 | 818 → 727 | 729 → 661 |
+| 1366x1024, 3 or 13 | fits → fits, 61 px higher | 849 / 901 | 879 → 879 |
+| 1194x834 (iPad Pro 11), 13 | — → 834: no scroll | 811 | — → 718 |
+| 1133x744 (iPad mini), 13 | — → 860 | 722: all on screen | — → 560 |
+| 1080x810 (iPad), 13 | — → 871 | 787: all on screen | — → 676 |
+
+- At 1180x750 the page still scrolls by 57 to 59 px. That is the right column's foot: the footer's text and key list, under the presets. Every control, LIVE's included, is on screen.
+- No control is under 44 px and nothing scrolls sideways, at either size with 11 or 13 clips.
+- PRO's boxes are identical to the previous build at 1180x820, 1180x750, 820x1180, 1366x1024 and 390x844, in both engines.
+- So are SIMPLE's upright (820x1180) and on the phone (390x844).
+- The fit follows a resize (750 to 820 and back), a trip to PRO and back, and the longest note.
+- Under 1000 px wide (960x600, 800x600) the PREVIEW line keeps its own row. There the picture is 560 px or the column, against 462 and 427 before, and the page scrolls as it did.
+
+The 11- and 13-button runs used builds with dummy buttons named as bumpers. No clip is in them.
+
+### Tests
+
+The page's rules (SIMPLE only, landscape only, the 560 px floor, the fold from 1000 px) and fitPicture's arithmetic: the header or the PREVIEW line on its own row, the gap, what is under the picture, the note at two lines, the foot. Each fails a test when reverted:
+- the note at its real height;
+- the PREVIEW line not counted;
+- the gap not counted;
+- the old fixed share;
+- no fold.
+
+### Not tested
+
+- A real iPad with Safari's bars, and the bumpers themselves.

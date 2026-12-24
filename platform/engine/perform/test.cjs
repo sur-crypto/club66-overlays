@@ -3149,3 +3149,23 @@ test('a clip late for the beat: once it lands, the note that it was late gives w
   el.edit.click();el.onBeat.value='bar';el.onBeat.onchange();
   await late('spinClip');assert.equal(el.note.textContent,'Loaded '+el.spinClip.textContent+'. Playing. All processing stays in this browser.');
 });
+
+test('SIMPLE in landscape: the picture takes the height its column leaves, the note counted at its two lines; from 1000 px the PREVIEW line is in the header\'s',async()=>{
+  const {read}=mock();await settle();
+  // The page's rules: only SIMPLE's, only in landscape; never narrower than 560 px (or the column).
+  const rule='main[data-view=simple] #picture>canvas{width:min(100%,max(560px,calc((100vh - var(--around,340px))*var(--ar))))}';
+  const landscape=html.split('@media(min-width:741px) and (min-height:560px) and (orientation:landscape){')[1].split('\n}')[0];
+  assert(landscape.includes(rule),'in the landscape rules');assert(html.includes(rule.replace('100vh','100svh')),'and by the small viewport where there is one');
+  const wide=html.split('@media(min-width:1000px) and (min-height:560px) and (orientation:landscape){')[1].split('\n}')[0];
+  assert(wide.includes('grid-template-areas:"head head" "pic sound"')&&wide.includes('main[data-view=simple]>.bar{grid-area:head;'),'the PREVIEW line in the header\'s');
+  // What is around the picture: above it the header (or the PREVIEW line on its own row) and the gap; under it what is in
+  // its column, the note at its two lines; and the page's foot.
+  const around=b=>read(`(()=>{const b=${JSON.stringify(b)};
+    document.querySelector=s=>({'main>header':{getBoundingClientRect:()=>({bottom:b.head})},'main>.bar':{getBoundingClientRect:()=>({bottom:b.bar})}})[s]||null;
+    window.getComputedStyle=e=>({minHeight:e===$('note')?'36px':'0px',paddingBottom:e===$('app')?'12px':'0px',marginTop:e===$('picture')?'8px':'0px'});
+    window.scrollY=0;let set=null;$('app').style.setProperty=(k,v)=>{if(k==='--around')set=v};
+    $('picture').offsetHeight=b.pic;$('screen').offsetHeight=b.screen;$('note').offsetHeight=b.note;fitPicture();return set})()`);
+  assert.equal(around({head:64,bar:40,pic:810,screen:398,note:36}),(64+8+(810-398)+12+1)+'px');
+  assert.equal(around({head:64,bar:40,pic:828,screen:398,note:54}),(64+8+(810-398)+12+1)+'px','a note of three lines leaves the picture as it is');
+  assert.equal(around({head:80,bar:125,pic:810,screen:398,note:36}),(125+8+(810-398)+12+1)+'px','the PREVIEW line on its own row: under it');
+});
