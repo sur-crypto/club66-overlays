@@ -2535,6 +2535,19 @@ test('listen: a sound starting from silence (a track loaded, a source chosen) op
   // A sound, silence, the sound again: the same.
   const back=listenRun([...groove({seconds:4}),...silence,...silence,...groove({seconds:6})]).slice(-180+60);assert(back.every(f=>f.gate>.9));
 });
+test('listen: held (the page has read a steady beat), a busy passage opens the gate the crest would not, and only silence shuts it',()=>{
+  const {listener,listenDefaults}=require('./listen.js'),go=(frames,L,hold)=>frames.map(s=>L.step(s,48000,1/30,{...listenDefaults,hold}));
+  // A busy passage from the start: onsets 1.32 above their average, under the 1.6 that opens the gate.
+  const busy=onsetFrames(onsetBeats(1.32,20));
+  assert(go(busy,listener(),false).every(f=>f.gate<.01),'not held: the crest never opens it');
+  const L=listener(),held=go(busy,L,true);assert(held.findIndex(f=>f.gate>.9)<30&&held.slice(30).every(f=>f.gate>.9),'held: open within a second, and open throughout');
+  // Silence, held: shut within 3 s (the slow level never quite reaches -110 on a muted feed), and the bands fall as they
+  // do unheld, over the release: under 0.001 within half a second.
+  const spec=listenSpec(),quiet=go(Array.from({length:120},()=>spec({floor:-Infinity})),L,true);
+  assert(quiet[90].gate<.01,'silence shuts a held gate: '+quiet[90].gate.toFixed(2));assert(quiet.slice(15).every(f=>f.bass<.001&&f.mids<.001&&f.hats<.001));
+  // The sound back, still held: open again.
+  assert(go(busy.slice(0,60),L,true).at(-1).gate>.9);
+});
 test('listen: silence and steady room noise move nothing; music opens the gate',()=>{
   const spec=listenSpec(),seed={s:3};
   const silent=listenRun(Array.from({length:300},()=>({s:spec({floor:-Infinity})})));assert(silent.every(f=>f.bass===0&&f.mids===0&&f.hats===0));
@@ -2879,4 +2892,40 @@ test('layout: SOURCE and the tempo row come straight after the sampler, in the p
   // the sampler, then the transport and the tempo row.
   assert(html.includes('@media(max-width:740px){.stage,#picture{display:contents}aside{order:1}#timebank{order:2}.transport,#tune{order:3}}'));
   assert(html.includes('#bpmHalf,#bpmDouble{min-width:44px}'),'44 px targets');
+});
+test('the gate held by a steady beat: a TRACK once its tempo reads 7 or more, for that track only; noise does not hold it',async()=>{
+  let s=5;const noise=new Float32Array(22050*20).map(()=>(s=(s*16807)%2147483647)/2147483647-.5),pending=[];let pcm=noise,rate=22050;
+  class OfflineAudioContext{decodeAudioData(){return new Promise(r=>pending.push(()=>r({length:pcm.length,sampleRate:rate,numberOfChannels:1,getChannelData:()=>pcm})))}}
+  class Audio{constructor(){Object.assign(this,{currentTime:0,paused:true,duration:15.238})}play(){this.paused=false;return Promise.resolve()}pause(){this.paused=true}load(){}removeAttribute(){}}
+  const {el,read}=mock(undefined,{OfflineAudioContext},{Audio});await settle();
+  assert.equal(read('audioSettings().hold'),false,'nothing loaded');
+  el.demoBeat.click();await drain();assert.equal(read('audioSettings().hold'),false,'before the reading lands');
+  pending.shift()();await drain();assert.equal(read('grid'),null);assert.equal(read('audioSettings().hold'),false,'noise reads under 7');
+  const wav=Buffer.from(data.beat.split(',')[1],'base64'),at=wav.indexOf('data')+8,ch=wav.readUInt16LE(22);rate=wav.readUInt32LE(24);pcm=new Float32Array((wav.length-at)/2/ch);for(let i=0;i<pcm.length;i++)pcm[i]=wav.readInt16LE(at+2*ch*i)/32768;
+  el.byEar.click();await drain();pending.shift()();await drain();assert(read('grid.bpm')>125);assert.equal(read('audioSettings().hold'),true,'the 126 LOOP reads 7 or more');
+  // TAP or a typed BPM change the count, not the track: still held. A new track is not, until its own reading lands.
+  el.tap.click();assert.equal(read('audioSettings().hold'),true);
+  el.demoBeat.click();await drain();assert.equal(read('audioSettings().hold'),false,'a new track');pending.shift()();await drain();assert.equal(read('audioSettings().hold'),true);
+  el.removeAudio.click();await drain();assert.equal(read('audioSettings().hold'),false,'no track');
+});
+test('the gate held by a steady beat: LIVE INPUT and MASTER BUS for 20 s after a reading of 7 or more; reset with the source and the follower',async()=>{
+  const {el,read,frame}=liveMock();await settle();el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+  el.source.value='live';el.source.onchange();await drain();for(let i=0;i<5;i++)frame(t+=33);
+  const heard=c=>read(`tempoHeard({bpm:128,confidence:${c},first:.1},{end:stamp,length:8})`),hold=()=>read('audioSettings().hold');
+  assert.equal(hold(),false,'no reading yet: the crest gate alone');
+  heard(6.9);assert.equal(hold(),false,'under 7');heard(7.4);assert.equal(hold(),false,'one window of 7 or more');
+  heard(7.4);assert.equal(hold(),true,'two agreeing: the follower takes the reading');
+  // Readings under 7 (a breakdown) keep it for 20 s from the last taken, then it lets go.
+  heard(3.5);heard(5);assert.equal(hold(),true);
+  read('steadyAt=performance.now()-19900');assert.equal(hold(),true,'19.9 s on');read('steadyAt=performance.now()-20100');assert.equal(hold(),false,'20.1 s on');
+  heard(9);heard(9);assert.equal(hold(),true);
+  // AUTO BPM restarts the follower, and with it the hold.
+  el.edit.click();el.byEar.click();assert.equal(hold(),false,'AUTO BPM');heard(9);heard(9);assert.equal(hold(),true);
+  // Windows spanning silence into steady noise, as measured: high readings, each at another tempo. None is taken.
+  el.byEar.click();el.byEar.click();assert.equal(hold(),false);
+  for(const [c,bpm] of [[30.3,93],[31.6,71],[15.1,112],[4,112],[19.4,94],[8.7,133],[6.6,144]])read(`tempoHeard({bpm:${bpm},confidence:${c},first:.1},{end:stamp,length:8})`);
+  assert.equal(hold(),false,'silence into noise holds nothing');
+  // A new source starts afresh; a live hold never carries over to a track.
+  el.source.value='track';el.source.onchange();await drain();assert.equal(hold(),false,'TRACK');
+  el.source.value='live';el.source.onchange();await drain();for(let i=0;i<5;i++)frame(t+=33);assert.equal(hold(),false,'LIVE INPUT again: afresh');
 });

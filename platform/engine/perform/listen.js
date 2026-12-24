@@ -38,7 +38,8 @@ function listener(){
     get slow(){return slow},
     band:k=>band[k],
     reset(){prev=null;gate=0;slow=FLOOR;onAll=onMean=onPeak=0;since=-1;for(const k of keys)Object.assign(band[k],{onRef:0,lvRef:FLOOR,env:0,hit:0,level:0,out:0})},
-    // spec: the analyser's dB a bin; rate: its sample rate; dt: seconds since the last frame; o: listenDefaults' keys.
+    // spec: the analyser's dB a bin; rate: its sample rate; dt: seconds since the last frame; o: listenDefaults' keys,
+    // and hold: a steady beat heard (the page's tempo reading), which holds the gate open against everything but silence.
     step(spec,rate,dt,o=listenDefaults){
       // The first frame only sets where the next rises from (from nothing, it would be one huge rise).
       if(!prev||binsOf!==spec.length){edges(spec.length,rate);since=whole(spec,rate)[0]<-105?-1:0;for(let i=0;i<spec.length;i++)prev[i]=spec[i]>FLOOR?spec[i]:FLOOR;return {bass:0,mids:0,hats:0,gate}}
@@ -57,7 +58,10 @@ function listener(){
       // Measured: steady noise 1.0 to 1.4 at most (hum with hiss); music 1.6 and up, though the busy passages of real
       // sets dip to 1.1 to 1.3 between hits, so once open the gate holds until 1.2 (at 1.35 it shut on 23% of a 128 BPM
       // set with a clear kick). Silence: under the floor.
-      const crest=onPeak/(onMean+1e-6),open=slow>-105&&crest>1.6?1:slow<-110||crest<1.2?0:gate>.5?1:0;
+      // Held, only silence shuts it and the floor opens it: a busy passage whose onsets do not stand out (a real set's
+      // opening read 1.1 to 1.5 for 12 s, under the 1.6 that opens it) still has its beat. Silence is this frame under
+      // -105 dB, or the slow level under -110, which a muted feed never quite reaches.
+      const crest=onPeak/(onMean+1e-6),open=o.hold?(all<-105||slow<-110?0:slow>-105?1:gate>.5?1:0):slow>-105&&crest>1.6?1:slow<-110||crest<1.2?0:gate>.5?1:0;
       gate+=(open-gate)*(1-Math.exp(-dt/(open>gate?.15:.6)));
       const decay=Math.exp(-dt*Math.LN10/Math.max(.02,o.release??.167));
       for(const k of keys){

@@ -158,6 +158,7 @@ function findTempo(m,file){
     return analyse({data,rate:buffer.sampleRate});
   }).then(r=>{
     if(sound!==m||job!==tempoJob||!r)return;
+    if(r.confidence>=7)steadyTrack=m;
     // No steady beat (noise, a pad, speech; measured: loops 11.6 to 17.7, steady passages of real sets 7.6 and up, room
     // noise 2.2 to 5.1): no grid, and the BPM stays as it was.
     if(!(r.confidence>=7))return note('No steady beat found in the track: the BPM stays at '+bpmText(bpmNow())+'. TAP or type a BPM to set one.');
@@ -197,10 +198,17 @@ function yokeAudio(){
 // PRO's AUDIO settings are the engine's; SIMPLE leaves them as they open (HYBRID, the reference's release and curve).
 const ears=listener(),quiet={bass:0,mids:0,hats:0,gate:0};let spectrum=null,heard=quiet;
 const listening=()=>soundOn();
+// A steady beat holds the gate open against everything but silence (listen.js). A track holds it once its tempo reads
+// 7 or more (findTempo), for as long as it is the track. A live sound (LIVE INPUT, MASTER BUS) holds it for 20 s after
+// the follower last took a reading (two windows of 7 or more agreeing). Steady passages of real sets read 7.6 and up;
+// noise has read at most 5.9. Under 7, or before a reading lands, the crest gate works alone, as it opens a live sound
+// early.
+const HOLD=20000;let steadyTrack=null,steadyAt=-Infinity;
+const gateHeld=()=>source==='track'?!!sound&&steadyTrack===sound:performance.now()-steadyAt<HOLD;
 function audioSettings(){
   const n=(id,d)=>{const v=+$(id).value;return Number.isFinite(v)&&$(id).value!==''?v:d};
   return {sens:n('audioSens',100)/100,attack:n('audioAttack',0)/1000,release:n('audioRelease',167)/1000,sharp:n('audioSharp',175)/100,
-    response:{bass:$('bassResponse').value,mids:$('midsResponse').value,hats:$('hatsResponse').value}};
+    response:{bass:$('bassResponse').value,mids:$('midsResponse').value,hats:$('hatsResponse').value},hold:gateHeld()};
 }
 function hear(dt){
   if(!listening()||!analyser.getFloatFrequencyData){if(heard!==quiet){ears.reset();heard=quiet}return heard}
@@ -376,7 +384,7 @@ function leaveSource(next){
   if(was==='live')dropLive();
   if(was==='bus')stopBus();
   source=next;$('source').value=next;
-  ears.reset();follower.reset();heardGen++;heardPos=-1;phaseDebt=0;byEar=true;heardLock=false;heardPhased=false;liveScale=1;
+  ears.reset();follower.reset();heardGen++;steadyAt=-Infinity;steadyTrack=null;heardPos=-1;phaseDebt=0;byEar=true;heardLock=false;heardPhased=false;liveScale=1;
   $('trackName').textContent=next==='track'?'NO TRACK':next==='live'?'LIVE INPUT':'MASTER BUS';
   return true;
 }
@@ -513,7 +521,7 @@ function followBeat(dt){
   if(!heardWave||heardWave.length!==n)heardWave=new Float32Array(n);
   wide.getFloatTimeDomainData?.(heardWave);
   // Listening again after a pause or a change: the window starts afresh, so none spans the gap.
-  if(heardPos<0){follower.reset();heardGen++}
+  if(heardPos<0){follower.reset();heardGen++;steadyAt=-Infinity}
   const fresh=heardPos<0?n:pos-heardPos;heardPos=pos;
   if(fresh>0)follower.push(heardWave.subarray(n-Math.min(n,fresh)),rate,t,Math.max(0,fresh-n));
   const w=!heardBusy&&follower.take(t);
@@ -523,6 +531,9 @@ function followBeat(dt){
 }
 function tempoHeard(r,w){
   const got=follower.read(r,bpmNow()/liveScale,w);
+  // A reading the follower takes (two windows of 7 or more agreeing within 0.5%) holds the gate, whoever has the tempo.
+  // One window alone does not: those spanning silence into steady noise read 6.6 to 31.6, each at another tempo.
+  if(got&&source!=='track')steadyAt=performance.now();
   if(!got||source==='track'||!byEar||clockBpm||follow&&clockAlive)return;
   const bpm=got.bpm*liveScale;
   if(bpm<50||bpm>200)return;
@@ -550,7 +561,7 @@ $('byEar').onclick=()=>{
     if(grid)return note('The tempo is the track\'s: '+bpmText(grid.bpm)+' BPM.');
     findTempo(sound,trackFile);return note('Finding the track\'s tempo.');
   }
-  byEar=!byEar;phaseDebt=0;follower.reset();heardGen++;heardLock=false;heardPhased=false;beatButtons();
+  byEar=!byEar;phaseDebt=0;follower.reset();heardGen++;steadyAt=-Infinity;heardLock=false;heardPhased=false;beatButtons();
   note(byEar?'The tempo comes from the sound again, in about 12 s.':'Tempo held at '+bpmText(bpmNow())+' BPM.');
 };
 

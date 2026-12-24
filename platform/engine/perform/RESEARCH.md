@@ -662,7 +662,7 @@ Each frame, from the analyser's float dB spectrum (2048 points, unsmoothed), for
 - LEVEL: the band's level against its running peak (letting go at 2 dB a second, floor -90 dBFS), as an amplitude (held to 1/1.12 of it until pass 33; full at the peak since).
 - HYBRID: 0.65 HIT + 0.35 LEVEL, after the hybrid envelope of extract_frame_envelope in Kentskooking's ComfyUI-MiniMaxH3-Experiment (sampling/audio_lora.py, MIT), which normalises over a whole file; ours is causal, with the running references standing in.
 - Then an instant attack (ATTACK slows it), a release to a tenth in RELEASE (167 ms, as the reference's), and a power of SHARP (1.75). SENS scales the input to the curve.
-- A gate keeps silence and steady noise still: the sound's slow level (about 1 s) must be above -105 dBFS, and its onsets must stand out from their own average (the peak of the whole-spectrum rise over 3 s against its mean over 2 s: steady noise measured 1.0 to 1.2, music 1.6 and up, quiet passages of the real sets excepted, where it dips to 1.1); it opens over 0.15 s and closes over 0.6 s. (Pass 33: it closed below 1.35, which shut it on busy passages of real sets; it now closes below 1.2, and still opens above 1.6.) The first frame after a reset only sets where the next frame rises from; since pass 33 no rise counts after silence (under -105 dB) until the analyser's window is full of sound, 46 ms at 44.1 kHz.
+- A gate keeps silence and steady noise still: the sound's slow level (about 1 s) must be above -105 dBFS, and its onsets must stand out from their own average (the peak of the whole-spectrum rise over 3 s against its mean over 2 s: steady noise measured 1.0 to 1.2, music 1.6 and up, quiet passages of the real sets excepted, where it dips to 1.1); it opens over 0.15 s and closes over 0.6 s. (Pass 33: it closed below 1.35, which shut it on busy passages of real sets; it now closes below 1.2, and still opens above 1.6.) The first frame after a reset only sets where the next frame rises from; since pass 33 no rise counts after silence (under -105 dB) until the analyser's window is full of sound, 46 ms at 44.1 kHz. Since pass 34 a steady beat (a tempo reading of 7 or more) holds it open against everything but silence (below).
 
 Why 2048 points and not the reference's 4096 (85 ms): offline (the analyser modelled: Blackman window, 30 frames a second) 2048 gave the kick a larger lead over the moment before the next kick on every sound and its peak 20 ms sooner; the tables below are at 2048.
 
@@ -945,3 +945,53 @@ Playwright on this Mac, Chrome and then headless WebKit (load average 1.8 to 2.9
 - A real iPad: its sample rate (likely 48 kHz, where the window fills over 43 ms) and its frame pacing, which set the steps the bands and the gate take.
 - LIVE INPUT and MASTER BUS with these constants. Both start from silence as a track does, so the start rule applies to them in the same way.
 - A real silent break inside a set: the start rule applies after it as after a track's start.
+
+## Pass 34: the gate held by a steady beat
+
+The crest gate cannot hold set2_2400's opening passage (pass 33): a track started there opened the gate only at its first clear beat, about 12 s in. The tempo reading already tells a beat from noise. The parent measured detectTempo's confidence at 52a2cd3: whole files of the real clips 7.9 to 11.8 (set2_2400 8.2); set2_2400's 8 s windows 5.9 to 12.4 (7.4 from its fourth); whole-file noises 2.1 to 3.4, the highest single noise window 4.3. So a reading of 7 or more holds the gate open, and then only silence shuts it:
+
+- **TRACK:** once findTempo reads 7 or more for the file, for as long as it is the track. A new track, REMOVE, or another source lets go; going back to TRACK reloads the file, which reads it again. Under 7, or before the reading lands, the crest gate works alone, as before.
+- **LIVE INPUT, MASTER BUS:** each reading the follower takes holds it for 20 s. A reading is taken when two of its windows (8 s, every 2 s) in a row read 7 or more and agree within 0.5% (three when far from the count). One window alone does not count, however high it reads (below). The hold lets go when the source changes, when the follower starts afresh (after a pause, or AUTO BPM pressed), or 20 s after the last reading taken. The crest gate still opens it before then, as now.
+- **Silence:** a held gate shuts on a frame under -105 dB over the whole band, or the slow level under -110. A muted feed's slow level never quite reaches -110, so the frame rule is what shuts it: within 3 s, the bands falling as before, over the release.
+
+### Measured
+
+As a TRACK in the browsers (Playwright on this Mac, Chrome then headless WebKit, load average 2.5 to 4.6; VHS on; each file loaded from silence at 44.1 kHz). The reading lands when the gate is held; the gate and the median beat's peak are measured over the 14 s from then:
+
+| Clip | held after the sound starts | gate (Chrome, WebKit) | BASS | MIDS | HATS | before the reading |
+| --- | --- | --- | --- | --- | --- | --- |
+| set2_2400 | 0.27 s | 0.99, 0.96 | 56, 55 | 94, 95 | 88, 87 | 0.02, 0.00 |
+| set2_600 | 0.26 s | 0.99, 0.97 | 95, 94 | 99, 99 | 92, 97 | 0.00, 0.00 |
+| set1_600 | 0.24–0.26 s | 1.00, 0.97 | 64, 58 | 89, 86 | 34, 30 | 0.14, 0.00 |
+| loop_hot | 0.14–0.16 s | 0.99, 0.96 | 95, 95 | 85, 86 | 99, 99 | 0.00, 0.00 |
+| hum with hiss, crowd-like, room noise, loud pink | never | 0.00, 0.00 | 0 | 0 | 0 | |
+
+The gate is under 1.00 for its first frames, as it opens over 0.15 s. Pinned is at most 3% for BASS and 6% for HATS; for MIDS it reaches 11% on set2_600 in Chrome (9% in WebKit), as without the hold. HATS on set1_600 is unchanged by the hold: that clip's hats are quiet in these 14 s.
+
+The live path offline (the page's follower, detectTempo and listener on clips joined end to end, 48 kHz, 30 frames a second). A release of 0 is the crest gate alone:
+
+| Sequence | gap between readings of 7 or more | gate, release 0 → 10, 15, 20, 30 s |
+| --- | --- | --- |
+| set1_2400, then set2_2400 (its opening passage) | 10 s | 0.95 → 1.00 at each |
+| set2_1500, then set2_600 (its opening passage) | 22 s | 1.00 at each (the crest gate holds it) |
+| set2_1500, then crowd-like noise 20 s, then hum with hiss | | crowd-like shut 6.2 s after the music; 12.5 s at 10; 17.4 s at 15; held throughout its 20 s at 20 and 30 |
+| set1_600, then room noise 20 s, then loud pink | | room noise shut 7.3 s after the music; 14.4 s at 10; 19.4 s at 15; held throughout its 20 s at 20 and 30 |
+
+**A window spanning silence reads high.** The steady noises after 5 s of digital silence, as on a muted feed brought back, gave the windows that spanned the step these readings: 6.6 to 31.6, each at another tempo. Hum with hiss read 30.3 at 93 BPM, 31.6 at 71 and 15.1 at 112. set2_2400 after silence read 25.2 at 74 BPM. Windows with no silence in them read 4.4 at most on noise. Holding on any window of 7 or more held the gate open on every noise but room noise after silence, for 20 s (mean gate 0.84). The follower takes none of those readings, since no two agree, so the hold is on the readings it takes. Measured that way, every noise after silence is never held (gate 0.00), and set2_2400 and set2_600 after silence read their beat from 26 s and 28 s in. As a TRACK, a whole noise file with 1 to 5 s of silence before it reads at most 5.9; set2_2400 reads 7.5 to 8.0.
+
+**The release.** 20 s is kept. It bridges set2_2400's passage (a 10 s gap between readings taken). set2_600's 22 s gap outlasts it by 2 s, but the crest gate holds that passage alone. Judged from the window, not measured: a breakdown up to about 25 s is bridged, since the 8 s window still reads 7 or more for a few seconds into one. The cost: steady noise straight after a live sound's music holds the gate open for about 22 s, against 6 to 7 s with the crest gate alone. The bands then move on the noise's own rises. Silence shuts the gate at once, but it does not end the hold. With 1 s of silence between the music and the noise, the gate shut on the silence, then opened again on the noise for 19.4 s (4.7 s with the crest gate alone). Letting a silent stretch end a live hold would be a one-line change. At 10 s the noise would be held about 12 s, and the breakdowns bridged would be up to about 15 s. A real set's breakdowns would decide between them: there are no full set recordings here, only 40 s clips.
+
+### Tests
+
+- listen.js: held, a busy passage the crest would never open (onsets 1.32 above their average) opens the gate within a second and holds it; silence shuts a held gate within 3 s; the sound back, it opens again.
+- TRACK: not held before the reading, nor on noise's; held once the 126 LOOP reads; still held through TAP; a new track is not held until its own reading; REMOVE lets go.
+- LIVE: not held under 7 (6.9), nor on one window of 7.4; held on two agreeing; kept through readings under 7 for 19.9 s, let go at 20.1 s; AUTO BPM, TRACK and a new LIVE INPUT start afresh; the readings measured across silence into noise hold nothing.
+
+Each fails a test when reverted: the hold in listen.js; silence shutting a held gate; the track's reading taken; the live reading taken; holding on one window rather than a reading taken; the 20 s; AUTO BPM's reset; the resets with the source and with a restarted follower.
+
+### Not tested
+
+- LIVE INPUT and MASTER BUS in a browser with real readings: the live path is measured offline, with the page's own follower, detectTempo and listener, and in the app's tests.
+- A real set's breakdowns, for the release.
+- A long file, where findTempo reads up to 126 s of it, so the reading lands later than these 0.3 s.
+- A real iPad.
