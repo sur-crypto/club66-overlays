@@ -45,8 +45,8 @@ function handBack(){if(motion.state==='recording')motion.clear();for(const k of 
 function showMotion(){
   const lanes=motion.lanes.map(k=>(labels[k]||k).toUpperCase()).join(', ');
   if(motion.state===motionShown&&lanes===lanesShown)return;
-  const was=motionShown;motionShown=motion.state;lanesShown=lanes;pressed('motionRec',motionShown!=='idle');
-  $('motionRec').textContent={idle:'REC MOTION',recording:'RECORDING',playing:'MOTION ON'}[motionShown];
+  const was=motionShown;motionShown=motion.state;lanesShown=lanes;pressed('motionRec',motionShown==='recording'||motionShown==='playing');
+  $('motionRec').textContent={idle:'REC MOTION',recording:'RECORDING',playing:'MOTION ON',kept:'PLAY MOTION'}[motionShown];
   if(motionShown==='playing')note('Motion loops on the beat: '+lanes+'. Move a knob to take it back.');
   else if(motionShown==='idle'&&was==='recording')note('Nothing moved, so nothing was recorded.');
   else if(motionShown==='idle'&&was==='playing')note('Motion off. Every knob is yours again.');
@@ -385,11 +385,34 @@ $('onBeat').onchange=()=>{
 };
 for(const name of looks) $(name.toLowerCase()).onclick=()=>onBeat('look',name.toLowerCase(),()=>choose(name),display[name]||name);
 shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);knobsMoved=true;model.adjust('shape',i);clearTrail();refresh()});
+// RESET in SIMPLE also turns off what PRO left on, which SIMPLE cannot show, each as its own button would, and keeps
+// its settings (modes, rates, palettes, targets, depths) for PRO. Source B is taken off, the fader at A: loaded at A it
+// leaves the picture as it is but runs the signal chain every field. REC MOTION stops and keeps its take, for PRO.
+// MOD's target and DEPTH go back to how the page opens, as SIMPLE cannot set them. The face, AUDIO's settings, ON THE
+// BEAT, RENDER, FIELDS, MIDI, the sound and the count are left as they are. PRO's RESET is as it was.
+function proOff(){
+  const v=model.current(),off=[],also=[];
+  for(const [id,on,name] of [['strobe',strobe.on,'STROBE'],['paint',v.paint>0,'PAINT'],['colour',v.colourMix>0,'COLOUR'],['slit',slit.on,'SLIT SCAN'],
+    ['scan',v.scan>0,'SCAN'],['mosh',mosh.on,mosh.bloom?'MOSH, BLOOM':'MOSH'],['camera',v.camera>0,'CAMERA']])if(on){off.push(name);own[id]()}
+  if(model.current().interlace>0){off.push('INTERLACED');$('interlace').onclick()}
+  for(const id of ['A','B'])if(lfos[id].on){off.push('LFO '+id);$('lfo'+id).onclick()}
+  if(motion.state==='recording'||motion.state==='playing'){off.push('REC MOTION');motion.keep(beatPosition());showMotion()}
+  for(const b of ['bass','mids','hats'])if(($(b+'Target').value||'none')!=='none'){off.push(b.toUpperCase());$(b+'Target').value='none'}
+  if(bus.on||bus.pending){also.push('SOURCE B taken off');bus.take=null;bus.fader=0;$('bSource').value='none';dropB()}
+  if(($('target').value||'amount')!=='amount'||($('depth').value||'36')!=='36'){
+    also.push('MOD back to AMOUNT, DEPTH 36');$('target').value='amount';$('depth').value='36';$('depth').oninput();
+  }
+  if(!off.length&&!also.length)return '';
+  dirty=true;
+  const left=stillOn().keeps;
+  return (off.length?' Off from PRO: '+off.join(', ')+'; their settings are kept in PRO.':'')+(also.length?' '+also.join('; ')+'.':'')+(left.length?' Left on: '+left.join(', ')+'.':'');
+}
 $('reset').onclick=()=>{
   dropArmed();maskKept=degaussFrom=0;keptHeight=1;degaussAt=-Infinity;powerOn=true;heatAt=1;powerAt=-Infinity;pressed('power',false);
-  if(!fresh){cancelGesture();choose(model.current().name);return note('RESET: '+(display[model.current().name]||model.current().name)+' back to its own settings.'+(model.bypass?' Bypass remains on.':''))}
+  const said=proView()?'':proOff();
+  if(!fresh){cancelGesture();choose(model.current().name);return note('RESET: '+(display[model.current().name]||model.current().name)+' back to its own settings.'+(model.bypass?' Bypass remains on.':'')+said)}
   rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
-  note('RESET: the clean picture, no effects.');
+  note('RESET: the clean picture, no effects.'+said);
 };
 const strobeNote=()=>note(strobe.on?'Strobe on the beat: '+$('strobeMode').selectedOptions?.[0]?.textContent+' '+$('strobeRate').selectedOptions?.[0]?.textContent+'.':'Strobe off.');
 $('strobe').onclick=()=>{
@@ -495,7 +518,8 @@ $('motionRec').onclick=()=>{
     if(!run)return note('Press PLAY first, then REC MOTION, and move the knobs or the pad.');
     motion.arm(beatPosition(),+$('motionBars').value||8,{...model.current(),...liveHits()});
     note('Recording knob and pad moves for '+$('motionBars').selectedOptions?.[0]?.textContent+'. Press again to stop early.');
-  }else motion.stop(beatPosition());
+  }else if(motion.state==='kept')motion.resume();   // a take RESET kept in SIMPLE plays again
+  else motion.stop(beatPosition());
   showMotion();dirty=true;
 };
 function dropB(){
@@ -602,7 +626,8 @@ $('camera').onclick=()=>{
   note(on?'Camera on. Shutter, frame rate, framing and focus are in PRO.':'Camera off.');
 };
 // The set's switches change a section, so ON THE BEAT holds them too; each is armed on its own.
-for(const id of ['scan','mosh','paint','colour','slit','strobe','camera']){const act=$(id).onclick;$(id).onclick=e=>onBeat(id,id,()=>act(e))}
+const own={};
+for(const id of ['scan','mosh','paint','colour','slit','strobe','camera']){const act=own[id]=$(id).onclick;$(id).onclick=e=>onBeat(id,id,()=>act(e))}
 // A look landing stops AUTO FX and lets go of a recording, as a look pressed by hand does: AUTO FX and REC MOTION
 // pressed after it, while it waits, wait with it and come after it.
 for(const id of ['auto','motionRec']){const act=$(id).onclick;$(id).onclick=e=>armed.has('look')||armed.has(id)?onBeat(id,id,()=>act(e)):act(e)}
@@ -629,24 +654,25 @@ function view(master){
   // ×2, ÷2 and AUTO BPM beside BPM are PRO's.
   $('bpmHalf').hidden=$('bpmDouble').hidden=!master;beatButtons();
   pressed('perform',!master);pressed('edit',master);library(picked[master?'pro':'simple']);
-  const on=master?[]:stillOn();
-  if(on.length)note('Still on from PRO: '+on.join(', ')+'.');
+  const {clears,keeps}=master?{clears:[],keeps:[]}:stillOn(),all=[...clears,...keeps];
+  if(all.length)note('Still on from PRO: '+all.join(', ')+'.'+(!clears.length?'':keeps.length?' RESET turns off all but '+keeps.join(', ')+'.':' RESET turns '+(all.length>1?'them':'it')+' off.'));
 }
-// What PRO has on that SIMPLE does not show (the device's settings, RENDER, FIELDS, INPUT and MIDI, aside). Sliders
-// count once moved in PRO, until a look, scene or preset sets them again; the face's, which looks carry, by their value.
+// What PRO has on that SIMPLE does not show (the device's settings, RENDER, FIELDS, INPUT and MIDI, aside): what RESET
+// in SIMPLE turns off (clears), and what it leaves (keeps): ON THE BEAT, the face and AUDIO's settings. Sliders count
+// once moved in PRO, until a look, scene or preset sets them again; the face's, which looks carry, by their value.
 function stillOn(){
-  const v=model.current(),on=[];
-  if(strobe.on)on.push('STROBE');if(v.paint>0)on.push('PAINT');if(v.colourMix>0)on.push('COLOUR');if(slit.on)on.push('SLIT SCAN');
-  if(v.scan>0)on.push('SCAN');if(mosh.on)on.push(mosh.bloom?'MOSH, BLOOM':'MOSH');if(v.camera>0)on.push('CAMERA');if(v.interlace>0)on.push('INTERLACED');
-  for(const id of ['A','B'])if(lfos[id].on)on.push('LFO '+id);
-  if(bus.on)on.push('SOURCE B');if(motion.state!=='idle')on.push('REC MOTION');
-  const val=(id,d)=>$(id).value||d;
-  if(val('mode','off')!=='off'&&(val('target','amount')!=='amount'||val('depth','36')!=='36'))on.push('MOD '+($('target').selectedOptions?.[0]?.textContent||val('target','amount').toUpperCase()));
-  if(['bass','mids','hats'].some(b=>val(b+'Target','none')!=='none')||audioMoved())on.push('AUDIO');
-  if(val('onBeat','off')!=='off')on.push('ON THE BEAT');
-  const face=Object.keys(faceRanges).filter(k=>v[k]!==faceRanges[k][2]).map(k=>(labels[k]||k).toUpperCase());
-  if(knobsMoved||face.length)on.push(...face,...(knobsMoved?['SLIDERS']:[]));
-  return on;
+  const v=model.current(),clears=[],keeps=[],val=(id,d)=>$(id).value||d;
+  if(strobe.on)clears.push('STROBE');if(v.paint>0)clears.push('PAINT');if(v.colourMix>0)clears.push('COLOUR');if(slit.on)clears.push('SLIT SCAN');
+  if(v.scan>0)clears.push('SCAN');if(mosh.on)clears.push(mosh.bloom?'MOSH, BLOOM':'MOSH');if(v.camera>0)clears.push('CAMERA');if(v.interlace>0)clears.push('INTERLACED');
+  for(const id of ['A','B'])if(lfos[id].on)clears.push('LFO '+id);
+  if(bus.on)clears.push('SOURCE B');if(motion.state==='recording'||motion.state==='playing')clears.push('REC MOTION');
+  for(const b of ['bass','mids','hats'])if(val(b+'Target','none')!=='none')clears.push(b.toUpperCase());
+  if(val('mode','off')!=='off'&&(val('target','amount')!=='amount'||val('depth','36')!=='36'))clears.push('MOD '+($('target').selectedOptions?.[0]?.textContent||val('target','amount').toUpperCase()));
+  if(knobsMoved)clears.push('SLIDERS');
+  if(val('onBeat','off')!=='off')keeps.push('ON THE BEAT');
+  keeps.push(...Object.keys(faceRanges).filter(k=>v[k]!==faceRanges[k][2]).map(k=>(labels[k]||k).toUpperCase()));
+  if(audioMoved())keeps.push('AUDIO');
+  return {clears,keeps};
 }
 $('perform').onclick=()=>view(false);
 $('edit').onclick=()=>view(true);

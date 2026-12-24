@@ -33,6 +33,7 @@ function applyLFO(v,lfo,beat){
 // The motion recorder. REC starts at the beat it is pressed nearest and runs for 1, 2 or 4 bars; every knob moved during
 // that time, the XY pad's BEND and CHROMA included, is written 24 times a beat. Then it loops on the beat until
 // CLEAR. A knob the performer moves while it plays is handed back to them; the pad held live wins over its lanes.
+// Kept (RESET in SIMPLE): recording or playing stops, and the take is kept, as it was, to play again (resume).
 function motionRecorder(keys){
   const STEPS=24;
   let state='idle',origin=0,length=4,base=null,lanes=new Map(),last=-1,look='';
@@ -59,6 +60,8 @@ function motionRecorder(keys){
     arm(beat,beats,v){state='recording';origin=Math.round(beat);length=beats;base={...v};lanes=new Map();last=-1;look=v.name},
     clear(){state='idle';lanes=new Map()},
     stop(beat){if(state!=='recording')return this.clear();stop(beat)},
+    keep(beat){if(state==='recording')stop(beat);if(state==='playing')state='kept'},
+    resume(){if(state==='kept')state='playing'},
     release(key){if(state!=='playing')return;lanes.delete(key);if(!lanes.size)state='idle'},
     step(beat,v,padLive){
       if(state==='recording'){

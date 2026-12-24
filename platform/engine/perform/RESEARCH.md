@@ -1055,3 +1055,49 @@ The mock behind the tests now opens each element as the page writes it (hidden w
 - A real iPad, and the iPad's own bumpers.
 - Phone landscape (under 560 px high), where SIMPLE keeps the two columns of PRO.
 - The beat in SIMPLE with a live input or MASTER BUS in a browser: offline and in the page's unit tests only.
+
+## Pass 36: RESET in SIMPLE turns off what PRO left on
+
+The parent's decision, within the Director's brief: in SIMPLE, RESET also turns PRO's controls off and keeps their settings for PRO; PRO's RESET stays as it was.
+
+What it does:
+- STROBE, PAINT, COLOUR, SLIT SCAN, SCAN, MOSH and BLOOM, CAMERA, INTERLACED and LFO A and B go off through their own buttons' code (not through ON THE BEAT, which would arm them), so each keeps its mode, rate, palette, target and depth.
+- REC MOTION stops as its own button would and keeps its take, in a new state the recorder calls kept: nothing plays, the button reads PLAY MOTION, unpressed, and a press loops the take again. Before, stopping a take that played cleared it.
+- BASS, MIDS and HATS go to OFF; their depth and response stay.
+- MOD's target and DEPTH go back to AMOUNT and 36 when either differs, whatever MOD's mode, since SIMPLE's MOD would use them and cannot show them. MOD's mode, which SIMPLE shows, is left.
+- Source B is taken off, with the fader at A. Left alone: ON THE BEAT, RENDER, FIELDS, MIDI, SOURCE, the track, BPM, the count, the face's sliders and the AUDIO panel's settings.
+- The status line says what was turned off and that the settings are kept in PRO, then what was taken off or put back, then what is left on. With nothing of PRO's on, RESET in SIMPLE does and says what RESET in PRO does.
+- The note on entering SIMPLE now ends with what RESET does about it: "RESET turns them off." or "RESET turns off all but ON THE BEAT."
+
+### Source B at the fader's A (measured, Chrome and headless WebKit, 1180x820, PLAY, 4 s a reading, load average 2.4 to 3.3)
+
+B as CLUB66, the fader at A, against no B. The picture was paused so frames could be compared, and the fields sent to the signal chain were counted.
+
+| Look | Engine | Chain fields in 4 s, no B / B at A | Main thread a draw (mean, p95), no B / B at A | Paused picture, B at A against no B |
+| --- | --- | --- | --- | --- |
+| TUNNEL (no faults) | Chrome | 0 / 120 | 0.25, 0.70 ms / 3.21, 9.40 ms | identical |
+| TUNNEL | WebKit | 0 / 118 | 3.99, 11.0 ms / 6.10, 15.0 ms | identical |
+| CIRCUIT (faults on) | Chrome | 120 / 119 | 2.78, 8.3 ms / 3.05, 9.0 ms | — |
+| CIRCUIT | WebKit | 121 / 117 | 5.24, 14.0 ms / 5.97, 15.0 ms | — |
+
+A loaded B at A leaves the picture as it is (the mixer returns A at a fader of 0), but it keeps the chain running every field, and on a look that would not run the chain it costs about 3 ms of main thread a draw in Chrome and 2 ms in WebKit, as well as the worker's time. So RESET takes B off rather than leaving it loaded. (A PRO-side change, not made: leave the chain idle while B is at A and no TAKE runs.)
+
+### Tests
+
+Two new tests:
+1. From PRO with every item on and each one's settings moved, RESET in SIMPLE leaves the picture as a fresh page's on that look: every knob but the settings of what is off, every switch, B, the motion, MOD and the bands, and the same passes a frame. Back in PRO every setting is kept, and each item comes back on as it was, the take too.
+2. RESET in PRO leaves every switch, B, the motion, MOD and the bands as they were. With nothing of PRO's on, RESET in SIMPLE leaves the same state and says the same as RESET in PRO.
+
+The view-switch test now checks the note's RESET sentence.
+
+Each of these fails a test when reverted:
+- RESET in SIMPLE doing no more than before;
+- RESET in PRO turning things off too;
+- B left loaded;
+- the take cleared;
+- the switches turned off through ON THE BEAT (armed, not off);
+- the bands left on;
+- MOD left as PRO set it;
+- PLAY MOTION not playing the take;
+- the entry note without its RESET sentence;
+- the entry note naming what RESET leaves as cleared.

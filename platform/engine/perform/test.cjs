@@ -2992,14 +2992,16 @@ test('SIMPLE and PRO: a switch of view changes nothing that plays, sounds or is 
   const before=everything(read),shown=values(),picked=el.library.value;
   el.perform.click();
   assert.deepEqual(everything(read),before,'the picture, the sound, the source, the count and every setting as they were');assert.deepEqual(values(),shown);
-  assert.equal(el.note.textContent,'Still on from PRO: STROBE, LFO A, SOURCE B, ON THE BEAT, SLIDERS.');
+  assert.equal(el.note.textContent,'Still on from PRO: STROBE, LFO A, SOURCE B, SLIDERS, ON THE BEAT. RESET turns off all but ON THE BEAT.');
   tick(5);assert(read('strobe.on')&&read('lfos.A.on')&&read('bus.fader')===60&&read('auto'),'and carry on in SIMPLE');
   const simple=everything(read);el.edit.click();assert.deepEqual(everything(read),simple);assert.equal(el.library.value,picked);
   // Sliders set again by a look are no longer PRO's; the face's, which looks carry, count by their value.
   const landed=()=>{for(let i=0;i<300&&read('armed.size');i++)tick(1)};
-  el.vhs.click();landed();el.perform.click();assert.equal(el.note.textContent,'Still on from PRO: STROBE, LFO A, SOURCE B, ON THE BEAT.');
+  el.vhs.click();landed();el.perform.click();assert.equal(el.note.textContent,'Still on from PRO: STROBE, LFO A, SOURCE B, ON THE BEAT. RESET turns off all but ON THE BEAT.');
   el.edit.click();el.halation.value='30';el.halation.oninput({target:el.halation});el.vhs.click();landed();el.perform.click();
-  assert.match(el.note.textContent,/ON THE BEAT, HALATION\.$/);
+  assert.match(el.note.textContent,/ON THE BEAT, HALATION\. RESET turns off all but ON THE BEAT, HALATION\.$/);
+  el.edit.click();el.onBeat.value='off';el.onBeat.onchange();el.halation.value='0';el.halation.oninput({target:el.halation});el.lfoA.click();el.perform.click();
+  assert.equal(el.note.textContent,'Still on from PRO: STROBE, SOURCE B. RESET turns them off.');
 });
 test('SIMPLE lands sources and looks on the beat by itself once a sound has given the tempo; with none, at once; ON THE BEAT stays PRO\'s, OFF',async()=>{
   const pending=[],wav=Buffer.from(data.beat.split(',')[1],'base64'),at=wav.indexOf('data')+8,ch=wav.readUInt16LE(22),rate=wav.readUInt32LE(24);
@@ -3060,4 +3062,67 @@ test('SIMPLE lists the READY presets only; PRO the saved ones first; each view k
   el.perform.click();assert.deepEqual(listed(),ready);assert.equal(el.library.value,'R:BEND LIGHT');
   el.library.value='R:RF BEAT';el.edit.click();assert.equal(el.library.value,'P:MINE');el.perform.click();assert.equal(el.library.value,'R:RF BEAT');
   el.loadLook.click();assert.equal(read('model.current().rfBeat'),85,'LOAD in SIMPLE');
+});
+
+// RESET in SIMPLE: every PRO-only control on, each with its settings moved off how the page opens.
+async function allOn(){
+  const m=mock();await settle();const {el,read,frame}=m;let t=0;m.tick=n=>{for(let i=0;i<n;i++)frame(t+=33)};
+  el.edit.click();el.tunnel.click();el.play.click();m.tick(3);
+  const set=(id,v)=>{el[id].value=v;(el[id].onchange||el[id].oninput)?.({target:el[id]})};   // the bands' response is read as it is
+  set('strobeMode','double');set('strobeRate','1');set('strobeDuty','.75');el.strobe.click();
+  set('keyInvert','1');el.paint.click();set('palette','2');el.colour.click();set('slitMode','wave');set('slitDepth','2');el.slit.click();
+  set('scanLines','96');el.scan.click();set('moshKey','4');el.mosh.click();el.bloom.click();el.camera.click();el.interlace.click();
+  set('lfoATarget','hue');set('lfoARate','4');el.lfoA.click();el.lfoB.click();set('bMode','2');set('bSource','card');set('fader','60');
+  set('bassTarget','feedback');set('bassResponse','hit');set('bassDepth','50');set('midsTarget','freq');set('hatsTarget','drive');
+  set('target','feedback');set('depth','70');set('mode','pulse');
+  el.motionBars.value='4';el.motionRec.click();el.wet.oninput({target:{value:40}});m.tick(20);el.wet.oninput({target:{value:95}});
+  for(let i=0;i<200&&read('motion.state')==='recording';i++)m.tick(1);
+  set('onBeat','bar');m.tick(3);
+  return m;
+}
+const OFF_SETTINGS=`[paintRanges,colourRanges,scanRanges,cameraRanges].flatMap(r=>Object.keys(r)).filter(k=>!['paint','colourMix','scan','camera','interlace'].includes(k))`;
+// What the picture is made from: every knob but the settings of what is off, every switch, B, the motion, MOD and the bands.
+const pictureFrom=read=>JSON.parse(read(`(()=>{const off=${OFF_SETTINGS};return JSON.stringify({v:Object.fromEntries(Object.entries(model.current()).filter(([k])=>!off.includes(k))),
+  strobe:strobe.on,slit:slit.on,mosh:[mosh.on,mosh.bloom],lfos:[lfos.A.on,lfos.B.on],bus:[bus.on,bus.choice,bus.fader,!!bus.take],moving:motion.state==='recording'||motion.state==='playing',
+  bands:['bass','mids','hats'].map(b=>$(b+'Target').value||'none'),mod:[$('mode').value||'off',$('target').value||'amount',$('depth').value||'36'],bypass:model.bypass,run})})()`));
+// What RESET keeps for PRO.
+const keptForPro=read=>JSON.parse(read(`(()=>{const off=${OFF_SETTINGS};return JSON.stringify({strobe:[strobe.mode,strobe.hits,strobe.duty],slit:[slit.mode,slit.beats],moshKey:mosh.key,
+  lfos:['A','B'].map(id=>[lfos[id].target,lfos[id].shape,lfos[id].rate,lfos[id].depth]),bMode:bus.mode,lanes:motion.lanes,length:motion.length,
+  bands:['bass','mids','hats'].map(b=>[$(b+'Depth').value,$(b+'Response').value]),settings:Object.fromEntries(off.map(k=>[k,model.current()[k]])),onBeat:$('onBeat').value})})()`));
+test('RESET in SIMPLE turns off what PRO left on and keeps its settings for PRO: the picture is a fresh page\'s on that look',async()=>{
+  const m=await allOn(),{el,read,gl}=m;
+  const kept=keptForPro(read);
+  assert.deepEqual(kept.lanes,['wet']);assert.equal(kept.strobe[0],'double');assert.equal(kept.settings.palette,2);
+  el.perform.click();
+  assert.equal(el.note.textContent,'Still on from PRO: STROBE, PAINT, COLOUR, SLIT SCAN, SCAN, MOSH, BLOOM, CAMERA, INTERLACED, LFO A, LFO B, SOURCE B, REC MOTION, '+
+    'BASS, MIDS, HATS, MOD FEEDBACK, SLIDERS, ON THE BEAT, AUDIO. RESET turns off all but ON THE BEAT, AUDIO.');
+  el.reset.click();
+  assert.equal(el.note.textContent,'RESET: TUNNEL back to its own settings. Off from PRO: STROBE, PAINT, COLOUR, SLIT SCAN, SCAN, MOSH, BLOOM, CAMERA, INTERLACED, '+
+    'LFO A, LFO B, REC MOTION, BASS, MIDS, HATS; their settings are kept in PRO. SOURCE B taken off; MOD back to AMOUNT, DEPTH 36. Left on: ON THE BEAT, AUDIO.');
+  m.tick(5);
+  const fresh=mock();await settle();fresh.el.mode.value='pulse';fresh.el.tunnel.click();fresh.el.play.click();
+  let t=0;for(let i=0;i<5;i++)fresh.frame(t+=33);
+  assert.deepEqual(pictureFrom(read),pictureFrom(fresh.read),'the picture as a fresh page\'s on TUNNEL');
+  let n=gl.count;m.tick(1);const passes=gl.count-n;n=fresh.gl.count;fresh.frame(t+=33);assert.equal(passes,fresh.gl.count-n,'the same passes a frame');
+  assert.equal(read('$("onBeat").value'),'bar','ON THE BEAT left as it was');assert(read('run'),'the set plays on');
+  // Back in PRO every setting is there, and each comes back on as it was; in SIMPLE again, only what RESET leaves is named.
+  el.edit.click();el.perform.click();assert.equal(el.note.textContent,'Still on from PRO: ON THE BEAT, AUDIO.');el.edit.click();
+  assert.deepEqual(keptForPro(read),kept,'every setting kept for PRO');assert.equal(el.motionRec.textContent,'PLAY MOTION');assert.equal(el.motionRec['aria-pressed'],'false');
+  el.onBeat.value='off';el.onBeat.onchange();
+  el.strobe.click();el.lfoA.click();el.paint.click();el.motionRec.click();m.tick(2);
+  assert(read('strobe.on')&&read('strobe.mode')==='double'&&read('lfos.A.on')&&read('lfos.A.target')==='hue'&&read('model.current().paint')===1&&read('model.current().keyInvert')===1);
+  assert.equal(read('motion.state'),'playing');assert.equal(read('motion.lanes.join()'),'wet');assert.equal(el.motionRec.textContent,'MOTION ON');
+});
+test('RESET in PRO is as it was: what PRO has on stays on; with nothing PRO-only on, RESET in SIMPLE does and says the same',async()=>{
+  const m=await allOn(),{el,read}=m;
+  const before=pictureFrom(read);el.reset.click();
+  assert.equal(el.note.textContent,'RESET: TUNNEL back to its own settings.');
+  const after=pictureFrom(read);
+  assert.deepEqual({...after,v:null},{...before,v:null},'every switch, B, the motion, MOD and the bands as they were');
+  assert.equal(read('motion.state'),'playing');assert.equal(read('bus.fader'),60);
+  const pro=mock(),simple=mock();await settle();let t=0;
+  for(const p of [pro,simple]){p.el.edit.click();p.el.vhs.click();p.el.play.click();p.el.drive.value='90';p.el.drive.oninput({target:p.el.drive});for(let i=0;i<3;i++)p.frame(t+=33)}
+  simple.el.perform.click();pro.el.reset.click();simple.el.reset.click();
+  assert.deepEqual(everything(simple.read),everything(pro.read));assert.equal(simple.el.note.textContent,pro.el.note.textContent);
+  assert.equal(pro.el.note.textContent,'RESET: VHS back to its own settings.');
 });
