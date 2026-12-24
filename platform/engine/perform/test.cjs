@@ -3126,3 +3126,26 @@ test('RESET in PRO is as it was: what PRO has on stays on; with nothing PRO-only
   assert.deepEqual(everything(simple.read),everything(pro.read));assert.equal(simple.el.note.textContent,pro.el.note.textContent);
   assert.equal(pro.el.note.textContent,'RESET: VHS back to its own settings.');
 });
+
+test('a clip late for the beat: once it lands, the note that it was late gives way to "Loaded …"; a newer note is left; ON THE BEAT the same',{skip:!data.clips.titleClip},async()=>{
+  const pending=[],wav=Buffer.from(data.beat.split(',')[1],'base64'),at=wav.indexOf('data')+8,ch=wav.readUInt16LE(22),rate=wav.readUInt32LE(24);
+  const pcm=new Float32Array((wav.length-at)/2/ch);for(let i=0;i<pcm.length;i++)pcm[i]=wav.readInt16LE(at+2*ch*i)/32768;
+  class OfflineAudioContext{decodeAudioData(){return new Promise(r=>pending.push(()=>r({length:pcm.length,sampleRate:rate,numberOfChannels:1,getChannelData:()=>pcm})))}}
+  class Audio{constructor(){Object.assign(this,{currentTime:0,paused:true,duration:15.238})}play(){this.paused=false;return Promise.resolve()}pause(){this.paused=true}load(){}removeAttribute(){}}
+  const {el,read,frame,videos}=mock(undefined,{OfflineAudioContext},{Audio});await settle();
+  let t=0;const draw=()=>{read('sound&&!sound.paused&&(sound.currentTime=(sound.currentTime+.033)%sound.duration)');frame(t+=33)};
+  const pos=()=>read('beatPosition()'),frac=()=>pos()-Math.floor(pos()),mid=()=>{for(let i=0;i<60&&(frac()<.3||frac()>.6);i++)draw()};
+  el.vhs.click();el.play.click();el.demoBeat.click();await drain();pending.shift()();await drain();for(let i=0;i<10;i++)draw();assert(read('grid.bpm')>125);
+  const late=async(clipId,between)=>{
+    mid();const n=videos.length;el[clipId].click();const clip=videos[n],line=read('armedLine');assert.equal(el[clipId]['data-armed'],read('armedStep')===4?'bar':'beat');
+    for(let i=0;i<300&&pos()<line+.1;i++)draw();assert.notEqual(read('media'),clip);assert.match(el.note.textContent,/was not ready for the (beat|bar): it lands on the next\./);
+    between?.();clip.onloadeddata();await settle();await settle();
+    for(let i=0;i<300&&read('media')!==clip;i++)draw();assert.equal(read('media'),clip,'it lands');
+  };
+  await late('titleClip');assert.equal(el.note.textContent,'Loaded '+el.titleClip.textContent+'. Playing. All processing stays in this browser.');
+  // A newer note, about something else, is left in place.
+  await late('gridClip',()=>el.bloom.click());assert.equal(el.note.textContent,'Press MOSH first.');
+  // PRO's ON THE BEAT: the same.
+  el.edit.click();el.onBeat.value='bar';el.onBeat.onchange();
+  await late('spinClip');assert.equal(el.note.textContent,'Loaded '+el.spinClip.textContent+'. Playing. All processing stays in this browser.');
+});

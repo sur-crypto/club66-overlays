@@ -373,7 +373,8 @@ function land(){
   if(armedLine-pos>step+1e-9||jumped&&pos-armedLine>LATE*bpmNow()/60)armedLine=next;
   if(pos+1e-9<armedLine)return;
   const waiting=armed.get('source');
-  if(waiting&&!waiting.ready){armedLine=next;return note(armedName(waiting)+' was not ready for the '+(step===4?'bar':'beat')+': it'+(armed.size>1?' and what was armed with it':'')+' lands on the next.')}
+  // The note that a source was late gives way to its own (Loaded …) when it lands, unless a newer one came (openMedia).
+  if(waiting&&!waiting.ready){armedLine=next;note(armedName(waiting)+' was not ready for the '+(step===4?'bar':'beat')+': it'+(armed.size>1?' and what was armed with it':'')+' lands on the next.');waiting.late=noted;return}
   const due=[...armed.values()].filter(e=>e.kind==='source'||now+1e-9>=armedLine);
   for(const e of due)armed.delete(e.kind);
   if(!armed.size)armedLine=null;
@@ -1615,7 +1616,8 @@ function openMedia(file,embedded,tune=false,cue=null){
   if(!openable(file)){note('Select a video, PNG, JPG or WebP.');return}
   const token=++generation;
   note((embedded?'Opening '+file.name+'…':'Opening local file…')+(cue?' It lands on the next '+(armedStep===4?'bar':'beat')+'.'+again(cue.id):''));
-  // Anything done while it opens says what it did; the cut then changes the name above the picture and no note.
+  // Anything done while it opens says what it did; the cut then changes the name above the picture and no note. Only
+  // the note that it was not ready for the line (land) is its own, and gives way.
   const opened=noted;
   const item=video?document.createElement('video'):new Image(),url=embedded?'':URL.createObjectURL(file);
   // Dropped or replaced before the line: let go, as a later choice lets go of one still opening. Cued, it is checked
@@ -1638,7 +1640,7 @@ function openMedia(file,embedded,tune=false,cue=null){
         letGo(item);if(url)URL.revokeObjectURL(url);
         note('Cannot read that file in this browser. Try H.264 MP4 or a still image.');return false;
       }
-      const say=noted===opened;
+      const say=noted===opened||!!cue&&cue.late===noted;
       swap(item,url,file.name,say&&!(tune&&run));
       // true: it is cut in (a clip the browser will not start then waits for a tap).
       if(!tune||!run)return true;

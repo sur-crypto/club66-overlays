@@ -1101,3 +1101,16 @@ Each of these fails a test when reverted:
 - PLAY MOTION not playing the take;
 - the entry note without its RESET sentence;
 - the entry note naming what RESET leaves as cleared.
+
+## Pass 37: a late clip's note gives way when it lands
+
+What the parent saw: in WebKit, with the 126 LOOP playing in SIMPLE, a bumper that missed its beat landed on the next one, but the note still read "SKYLINE was not ready for the beat: it lands on the next." after it had landed. The cut stays quiet when any note has come since the clip began opening, so that a newer note is not covered. The "not ready" note counted as one of those.
+
+The fix: the late note is marked as the clip's own (the entry keeps the note's count), and when the clip lands it gives way to "Loaded … Playing." A note that came after it, about anything else, is still left alone. PRO's ON THE BEAT goes through the same path, so the fix covers it too.
+
+Measured with the built-in clips pressed at 0.91 of a beat, so that each missed its line:
+- Chrome: the late note came 0.05 to 0.08 beats after the press, then "Loaded … Playing." 1.06 to 1.11 beats after it.
+- WebKit: the late note came 0.10 to 0.17 beats after the press, then "Loaded … Playing." 1.13 to 2.18 beats after it (the 2.18 missed two lines).
+- The bumpers themselves were not available here.
+
+Test: in SIMPLE with the 126 LOOP, a clip that misses its beat ends on "Loaded … Playing."; with a newer note in between, that note stays; and the same under ON THE BEAT at BAR in PRO. Reverting the fix fails the test, and so does letting every late cut speak over a newer note.
