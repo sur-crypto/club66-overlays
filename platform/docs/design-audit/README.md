@@ -337,3 +337,7 @@ After Programme's live states (24 Dec): one full run, published whole.
 
 Results: 84 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
 shift 0.010; phone LCP median 872 ms; browser checks 50 of 50 and 3 of 3.
+
+Re-run after the independent review's fixes (same day). November's visuals slot now has no recorded end, as the last
+slot of a lane can have, and the capture shows "end not seen". Results: 84 captures; axe 0; targets 0; focus 0;
+console errors 0; no sideways scroll; layout shift 0.010; phone LCP median 884 ms; browser checks 50/50 and 3/3.

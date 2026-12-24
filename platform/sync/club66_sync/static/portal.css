@@ -300,7 +300,7 @@
   header.top .signout { white-space:nowrap; }
   /* The menu may shrink below its text's full width, so the light's long words ("Safe slate and silence") are cut with
      an ellipsis instead of widening the page by a few pixels on a 390 px phone (audit, 24 Dec). */
-  header.top nav { min-width:0; } header.top nav a.airlight { flex:0 1 auto; }
+  header.top nav { min-width:0; }
   @media (max-width:640px) { header.top nav a.airlight .nm { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
                              header.top nav { gap:8px; } }
   .btn.sm { min-height:36px; font-size:12px; letter-spacing:.08em; }

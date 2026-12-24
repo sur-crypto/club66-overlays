@@ -1129,3 +1129,30 @@ Still open from the UX addendum, needing people or browsers this container may n
 - WebKit and Firefox runs (the environment's rule is not to install other Playwright browsers here);
 - field Core Web Vitals.
 
+Programme live states, independent review (24 Dec): 3 important and 4 minor findings, each checked in code, all fixed.
+- **Sets stayed open for good (important).** An end was written only when the next slot of the lane was confirmed.
+  The last set of each lane, and a set before a gap, read as "running 48300 min over", stretching the timeline over
+  a month. Now:
+  - the portal remembers when it last saw each set on air;
+  - it writes that time as the end once the set's planned time is over and the engine has moved on;
+  - a set this process never saw (it restarted) keeps no end, and the page says "end not seen" without claiming a
+    length.
+- **"ON AIR" next to "not on air yet" (important).** "ON AIR" came from the schedule's current slot. It is now said
+  only while the engine carries the slot and its source is on the bus (`programme.carrying`).
+- **Facts stated beyond what was seen (important).** The wording is now "not seen on air" and "seen on air". The
+  legend says times are as the portal saw them, every 2 seconds, and that nothing is recorded while the engine is
+  not reporting, or in Manual. This is the Show page's wording.
+- **Hold reasons lasted one tick (minor).** This is an engine fix and needs Sophia's review. A refused slot is not
+  retried, but its reason was cleared after about 0.5 s. The reason now stands while the refused slot is the one
+  applied (`Timeline.refused`), and goes when the slot changes or Auto resumes.
+- **Other minor fixes:**
+  - "ran 0 min into" no longer appears: a full minute is needed;
+  - untitled slots in notices use the source label;
+  - tests were added for the lane, the open last slot, Manual, stopped output and missing telemetry;
+  - the page test now drives the portal through engine telemetry;
+  - a no-op CSS rule was removed.
+- **Evidence:**
+  - portal tests 177;
+  - engine tests 282 (tests/test_timeline_holds.py fails on the old engine);
+  - full audit as in docs/design-audit/README.md.
+

@@ -13,6 +13,7 @@ import collections
 import hashlib
 import json
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -420,44 +421,74 @@ def confirmation_view(c, reg) -> dict:
     return {"lane": "music", "slots": slots, "source": source, "problem": problem, "mismatch": mismatch}
 
 
-def slot_states(slots, now: datetime, timeline: dict) -> dict:
-    """What happened to each slot against its plan, for the Programme timeline (UX addendum 03, Programming: actual
-    playhead, overlap and extension, planned vs actual). Keyed by slot id. Only facts the system holds: the actual
-    start and end recorded when the engine carried the slot (record_actuals), the engine's hold reason for a lane.
-      aired        it went out; actual_from / actual_to (now while it is on)
-      late_min     it started this many minutes after its planned start
-      over_min     it ran (or is running) this many minutes past its planned end
-      early_min    it ended this many minutes before its planned end
-      missed       its time has passed and it never went out
-      waiting      its time has come and it is not on air yet; held: the engine's reason, if it gave one
-      into         it is running into the next slot of its lane: that slot's name and planned start
+def on_bus_as(lane: str, source: str) -> str:
+    """What the programme bus reads while a slot's source is on air: collections and automatic visuals play through
+    the visual player."""
+    return "visual:player" if lane == "visual" and (source == "visual:auto" or source.startswith("visual:collection:")) else source
+
+
+def carrying(slot, timeline: dict | None, on_air: dict | None) -> bool:
+    """Seen on air now: fresh telemetry, output not stopped, the slot's source on its bus and the engine still carrying
+    out that slot (its applied key). Not the schedule's "current" slot, which is only the plan (review, 24 Dec)."""
+    if not isinstance(on_air, dict) or on_air.get("stopped") is not False:
+        return False
+    tl = (timeline or {}).get(slot["lane"])
+    bus = "audio" if slot["lane"] == "music" else "video"
+    return (isinstance(tl, dict) and tl.get("applied") == f"{slot['id']}:{slot.get('revision', 1)}"
+            and on_air.get(bus) == on_bus_as(slot["lane"], slot["source"]))
+
+
+def slot_states(slots, now: datetime, timeline: dict | None, on_air: dict | None = None) -> dict:
+    """What happened to each slot against its plan, as the portal saw it, for the Programme timeline (UX addendum 03,
+    Programming: actual playhead, overlap and extension, planned vs actual). Keyed by slot id. Built only from facts
+    the system holds: the start and end record_actuals wrote from the engine's reports, what is on air now (on_air,
+    fresh telemetry or None) and the engine's hold reason for a lane. Times are observations (every 2 s), not frame-exact.
+      aired        it was seen on air; actual_from / actual_to
+      on           it is on air now (carrying); actual_to is now
+      unseen       it started, has no recorded end and is not on air now: its end was not seen (actual_to is its
+                   planned end, or now while its time runs); reporting says whether the engine is reporting at all
+      late_min     seen starting this many minutes after its planned start
+      over_min     ran (or is running, when on) this many minutes past its planned end
+      early_min    ended this many minutes before its planned end
+      missed       its time has passed and it was never seen on air
+      waiting      its time has come and it is not on air yet; held: the engine's reason, if it gives one
+      into         it ran into the next slot of its lane by a minute or more: that slot's name, source and start
     A minute either way is not reported (handovers are rarely to the second)."""
     out: dict = {}
     by_lane: dict = {}
     for s_ in slots:
         by_lane.setdefault(s_["lane"], []).append(s_)
+    name = lambda r: r.get("title") or r.get("stage_name") or None
     for lane, rows in by_lane.items():
         rows = sorted(rows, key=lambda r: r["starts_at"])
         tl = (timeline or {}).get(lane)
         held = tl.get("held") if isinstance(tl, dict) else None
         for i, r in enumerate(rows):
-            st: dict = {"lane": lane, "name": r.get("title") or r.get("stage_name") or r.get("source")}
+            st: dict = {"lane": lane, "name": name(r), "source": r.get("source")}
             a0, a1 = r.get("actual_start"), r.get("actual_end")
             if a0 is not None:
                 st["aired"] = True
-                st["actual_from"], st["actual_to"] = a0, (a1 or now)
-                st["on"] = a1 is None
+                st["actual_from"] = a0
                 if (a0 - r["starts_at"]).total_seconds() > 60:
                     st["late_min"] = int((a0 - r["starts_at"]).total_seconds() // 60)
-                end = a1 or now
+                if a1 is None and carrying(r, timeline, on_air):
+                    st["on"], end = True, now
+                elif a1 is None:                                        # its end was not seen: claim no length
+                    st["unseen"], st["reporting"] = True, isinstance(on_air, dict)
+                    st["actual_to"] = min(r["ends_at"], now)
+                    out[r["id"]] = st
+                    continue
+                else:
+                    end = a1
+                st["actual_to"] = end
                 if (end - r["ends_at"]).total_seconds() > 60:
                     st["over_min"] = int((end - r["ends_at"]).total_seconds() // 60)
                 elif a1 is not None and (r["ends_at"] - a1).total_seconds() > 60:
                     st["early_min"] = int((r["ends_at"] - a1).total_seconds() // 60)
                 nxt = rows[i + 1] if i + 1 < len(rows) else None
-                if nxt is not None and st.get("over_min") and end > nxt["starts_at"]:
-                    st["into"] = {"name": nxt.get("title") or nxt.get("stage_name") or nxt.get("source"),
-                                  "starts_at": nxt["starts_at"], "by_min": int((end - nxt["starts_at"]).total_seconds() // 60)}
+                if nxt is not None and (end - nxt["starts_at"]).total_seconds() > 60:
+                    st["into"] = {"name": name(nxt), "source": nxt.get("source"), "starts_at": nxt["starts_at"],
+                                  "by_min": int((end - nxt["starts_at"]).total_seconds() // 60)}
             elif r["ends_at"] <= now:
                 st["missed"] = True
             elif r["starts_at"] <= now:
@@ -670,13 +701,31 @@ def add_programme_routes(app, h) -> None:
                  # The visuals credit names the contributor booked on a visual slot (addendum 06).
                  "credit": r["contributor"] if r["lane"] == "visual" else None} for r in rows]
 
+    seen: dict[str, float] = {}       # slot id -> when this portal process last saw the set on air (lost on restart)
+
     def record_actuals(c, timeline: dict | None, on_air: dict | None = None) -> None:
         """Record observed selection only, not attempted schedule keys or delivery proof.
 
         Older engines lack positive acknowledgement; leave history unverified rather
         than infer airtime. This records the observation time, not frame-exact airtime.
+
+        A set's end is the last time it was seen on air (`carrying`). It is written once its planned time is over and
+        it is no longer seen, or when the next slot of its lane is confirmed. Before, only the second happened, so the
+        last slot of a lane, and one before a gap, stayed open for good and read as running over (review, 24 Dec). A
+        set never seen by this process (it restarted) keeps no end: the page says its end was not seen.
         """
-        if not isinstance(timeline, dict) or not isinstance(on_air, dict) or on_air.get("stopped") is not False:
+        if not isinstance(timeline, dict) or not isinstance(on_air, dict):
+            return
+        now = time.time()
+        for r in c.execute("SELECT id, lane, source, revision, ends_at FROM programme_slot WHERE actual_start IS NOT NULL "
+                           "AND actual_end IS NULL AND status = 'planned'").fetchall():
+            sid = str(r["id"])
+            if carrying({**r, "id": sid}, timeline, on_air):
+                seen[sid] = now
+            elif sid in seen and r["ends_at"] <= datetime.now(timezone.utc):
+                c.execute("UPDATE programme_slot SET actual_end = to_timestamp(%s) WHERE id = %s AND actual_end IS NULL",
+                          (seen.pop(sid), r["id"]))
+        if on_air.get("stopped") is not False:
             return
         for lane, bus in (("music", "audio"), ("visual", "video")):
             state = timeline.get(lane)
@@ -696,15 +745,15 @@ def add_programme_routes(app, h) -> None:
                             (cur["id"], lane, revision)).fetchone()
             if not row or row["source"] != cur.get("source"):
                 continue
-            expected = row["source"]
-            if lane == "visual" and (expected == "visual:auto" or expected.startswith("visual:collection:")):
-                expected = "visual:player"
-            if on_air.get(bus) != expected:
+            if on_air.get(bus) != on_bus_as(lane, row["source"]):
                 continue
             c.execute("UPDATE programme_slot SET actual_start=coalesce(actual_start, now()) WHERE id=%s", (row["id"],))
-            c.execute("UPDATE programme_slot SET actual_end=coalesce(actual_end, now()) WHERE lane=%s AND id<>%s "
-                      "AND actual_start IS NOT NULL AND actual_end IS NULL AND event_id=%s",
-                      (lane, row["id"], row["event_id"]))
+            seen[str(row["id"])] = now
+            for prev in c.execute("SELECT id FROM programme_slot WHERE lane=%s AND id<>%s AND actual_start IS NOT NULL "
+                                  "AND actual_end IS NULL AND event_id=%s", (lane, row["id"], row["event_id"])).fetchall():
+                at = seen.pop(str(prev["id"]), None)             # its last sighting, else now (as before)
+                c.execute("UPDATE programme_slot SET actual_end = coalesce(actual_end, " + ("to_timestamp(%s)" if at else "now()") +
+                          ") WHERE id = %s", ((at, prev["id"]) if at else (prev["id"],)))
 
     app.state.programme_schedule = schedule
     app.state.programme_actuals = record_actuals
@@ -811,7 +860,7 @@ def add_programme_routes(app, h) -> None:
         start = min([s["starts_at"] for s in slots] + ([ev["starts_at"]] if ev else []), default=None)
         end = max([s["ends_at"] for s in slots] + ([ev["starts_at"] + timedelta(hours=3)] if ev else []), default=None)
         now = datetime.now(timezone.utc)
-        live = slot_states(slots, now, t.get("timeline") or {})
+        live = slot_states(slots, now, t.get("timeline") or {}, t.get("on_air") if t else None)
         # The span covers what actually aired too (a set that started early or ran over is drawn to its real times).
         ends = [x["actual_to"] for x in live.values() if x.get("actual_to")]
         starts = [x["actual_from"] for x in live.values() if x.get("actual_from")]

@@ -4365,30 +4365,52 @@ def test_mode_c_recorded_collaboration_private_listening_and_made_for(env, tmp_p
 
 
 def test_programme_shows_what_aired_against_the_plan(lenv):
-    """UX addendum 03, Programming: the timeline says what went out, late or over, what never aired, what has not
-    started yet, and when a set runs into the next slot; times are Pacific; a key explains the marks."""
+    """UX addendum 03, Programming: the timeline says what was seen on air against the plan. A set is on air only while
+    the engine carries it and its source is on the bus; its end is the last time it was seen, written once its time is
+    over, so the last set of a lane, or one before a gap, no longer reads as running over for good (review, 24 Dec)."""
+    import time as _t
     client, outbox, pg = lenv
     s = staff_of(client, outbox)
     ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
     rows(pg, "DELETE FROM programme_slot WHERE event_id=%s RETURNING 1", ev["id"])
-    ins = lambda title, a, b, a0=None, a1=None: rows(pg,
-        "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by, actual_start, actual_end) VALUES "
-        "(%s,'music', now() + %s * interval '1 minute', now() + %s * interval '1 minute', 'station:loop', %s, 't', "
-        "now() + %s * interval '1 minute', now() + %s * interval '1 minute') RETURNING 1", ev["id"], a, b, title, a0, a1)
-    ins("Opening", -120, -60, -115, -60)        # 5 min late
-    ins("Missed set", -60, -20)                  # never went out
-    ins("Long set", -20, -3, -20, None)          # on, 3 min over ...
-    ins("Next set", -3, 40)                      # ... into this one
+    def ins(title, a, b, a0=None, a1=None, lane="music", src="station:loop"):
+        return str(rows(pg,
+            "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by, actual_start, actual_end) VALUES "
+            "(%s,%s, now() + %s * interval '1 minute', now() + %s * interval '1 minute', %s, %s, 't', "
+            "now() + %s * interval '1 minute', now() + %s * interval '1 minute') RETURNING id", ev["id"], lane, a, b, src, title, a0, a1)[0]["id"])
+    ins("Opening", -120, -60, -115, -60)                     # seen 5 min late
+    ins("Missed set", -60, -20)                               # never seen
+    long_id = ins("Long set", -20, -3, -20, None)             # still on: Extend in Manual ...
+    next_id = ins("Next set", -3, 40, src="file:next")        # ... into this one
+    old_id = ins(None, -100, -80, -100, None, lane="visual", src="visual:auto")   # open, never seen by this process
+    on = lambda bus: {"stopped": False, "audio": bus, "video": "visual:player"}
+    held = {"music": {"applied": f"{long_id}:1", "held": "engine in Manual", "current": {"id": next_id}}}
+    telemetry(client, {"timeline": held, "on_air": on("station:loop")})
+    seen_at = _t.time()
     page = s.get("/staff/programme?event=2026-12-18").text
-    assert "started 5 min late" in page and "did not air" in page and "running 3 min over" in page
-    assert "Music: Long set is running 3 min into Next set" in page and 'role="status"' in page
-    assert "not on air yet" in page and 'class="act on"' in page and "What went out" in page
+    assert "started 5 min late" in page and "not seen on air" in page and "running 3 min over" in page
+    assert "Music: Long set is running 3 min into Next set" in page and "not on air yet: engine in Manual" in page
+    assert page.count(" · ON AIR") == 1 and 'class="act on"' in page
+    assert "end not seen" in page and 'class="act unseen"' in page and "Visuals: " not in page   # the old visual slot: no claim
     assert '<span class="axis-tz">Pacific</span>' in page
-    rows(pg, "UPDATE programme_slot SET actual_end = now() - interval '1 minute' WHERE title = 'Long set' RETURNING 1")
-    page = s.get("/staff/programme?event=2026-12-18").text                  # over: said in the past tense
-    assert "Music: Long set ran 2 min into Next set" in page and "ran 2 min over" in page
-    rows(pg, "UPDATE programme_slot SET actual_start = starts_at - interval '20 minutes' WHERE title = 'Opening' RETURNING 1")
-    page = s.get("/staff/programme?event=2026-12-18").text                  # started early: its bar is inside the timeline
-    import re as _re
-    lefts = [float(x) for x in _re.findall(r'class="act[^"]*" aria-hidden="true" style="left:(-?[0-9.e-]+)%', page)]
-    assert lefts and min(lefts) >= 0
+    # The Director puts the next set on: the long set is closed at its last sighting, not at "now".
+    _t.sleep(1.2)
+    nxt = {"id": next_id, "source": "file:next", "rev": 1}
+    telemetry(client, {"timeline": {"music": {"current": nxt, "applied": f"{next_id}:1", "confirmed": f"{next_id}:1"}},
+                       "on_air": on("file:next")})
+    got = rows(pg, "SELECT extract(epoch FROM actual_end) AS e FROM programme_slot WHERE id = %s", long_id)[0]["e"]
+    assert got is not None and abs(float(got) - seen_at) < 1.0
+    assert rows(pg, "SELECT actual_start FROM programme_slot WHERE id = %s", next_id)[0]["actual_start"] is not None
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert "Music: Long set ran 3 min into Next set" in page and "ran 3 min over" in page and "not on air yet" not in page
+    # A set before a gap: closed when the engine moves on, at its last sighting; nothing said about running over.
+    vis = ins("Lumen", -10, 5, -10, None, lane="visual", src="visual:collection:calm")
+    telemetry(client, {"timeline": {"visual": {"applied": f"{vis}:1"}}, "on_air": on("x")})
+    rows(pg, "UPDATE programme_slot SET ends_at = now() - interval '1 second' WHERE id = %s RETURNING 1", vis)
+    telemetry(client, {"timeline": {"visual": {"applied": "gap:none"}}, "on_air": on("x")})     # same bus, but a gap
+    gap = rows(pg, "SELECT extract(epoch FROM actual_end - ends_at) AS d FROM programme_slot WHERE id = %s", vis)[0]["d"]
+    assert gap is not None and abs(float(gap)) < 2                     # closed, at its last sighting
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert "Lumen" in page and "min over" not in page.split("Lumen", 1)[1].split("</a>", 1)[0]
+    # Never seen by this process (it restarted): left open, said as such, not "over".
+    assert rows(pg, "SELECT actual_end FROM programme_slot WHERE id = %s", old_id)[0]["actual_end"] is None

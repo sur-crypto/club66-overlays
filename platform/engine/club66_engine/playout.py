@@ -2052,6 +2052,7 @@ class Worker:
                 self._timeline_generation += 1
                 self.timeline.applied = {"music": None, "visual": None}
                 self.timeline.confirmed = {"music": None, "visual": None}
+                self.timeline.refused = {}
             if cmd.op in (Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE) and ack.accepted and not ack.duplicate and self.state_dir:
                 try:
                     tmp = self.state_dir / "killed.json.tmp"
@@ -2801,16 +2802,18 @@ class Worker:
         if s.mode is Mode.MANUAL:
             self.timeline.held = {"music": "engine in Manual", "visual": "engine in Manual"}
             return
-        self.timeline.held = {}
         tl = self.timeline
+        tl.held = {lane: why for lane, (key, why) in tl.refused.items() if tl.applied.get(lane) == key}
         music, visual = tl.current("music"), tl.current("visual")
         mkey = f"{music['id']}:{music['rev']}" if music else "none"
         if mkey != tl.applied["music"]:
             tl.confirmed["music"] = None
+            tl.refused.pop("music", None); tl.held.pop("music", None)
             if music:
                 src = music["source"]
                 if src not in self.achannels:
                     tl.held["music"] = f"unknown sound source {src}"
+                    tl.refused["music"] = (mkey, tl.held["music"])
                 else:
                     if music.get("name") and src in self.card_sources and s.artist(src) != music["name"]:
                         self.submit(self._sup(Op.SET_ARTIST, src, "programme timeline", value=music["name"]))
@@ -2819,6 +2822,7 @@ class Worker:
                         tl.confirmed["music"] = mkey
                     if not ack.accepted:
                         tl.held["music"] = ack.reason
+                        tl.refused["music"] = (mkey, ack.reason)
                     elif music.get("name") and f"card:{src}" in self.graphics and self.auto_card_s > 0:
                         gid = f"card:{src}"
                         self._card_muted = None
@@ -2836,6 +2840,7 @@ class Worker:
             tl.held["visual"] = "visuals held in Manual by the operator"
             return
         tl.confirmed["visual"] = None
+        tl.refused.pop("visual", None); tl.held.pop("visual", None)
         src = visual["source"] if visual else (msrc if msrc in self.vchannels else "visual:auto")
         if src == "visual:auto" or src.startswith("visual:collection:"):
             if src == "visual:auto":
@@ -2849,6 +2854,7 @@ class Worker:
         else:
             ack = None
             tl.held["visual"] = f"unknown picture source {src}"
+            tl.refused["visual"] = (vkey, tl.held["visual"])
         if visual and ack is not None and ack.accepted and not ack.duplicate:
             current = self.engine.state
             expected = VISUAL_PLAYER if src == "visual:auto" or src.startswith("visual:collection:") else src
@@ -2859,6 +2865,7 @@ class Worker:
                 tl.confirmed["visual"] = vkey
         if ack is not None and not ack.accepted:
             tl.held["visual"] = ack.reason            # e.g. a killed input: never restored automatically
+            tl.refused["visual"] = (vkey, ack.reason)
         tl.applied["visual"] = vkey
 
     # -- signal quality (spec 07): frozen picture, sustained silence, lost destination

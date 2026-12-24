@@ -20,10 +20,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 868,
+   "lcp_ms": 972,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 26,
+   "blocking_ms": 100,
    "requests": 6,
    "kb": 80
   },
@@ -62,12 +62,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 124,
+   "lcp_ms": 128,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 46
+   "kb": 71
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -101,10 +101,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 872,
+   "lcp_ms": 968,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 35,
+   "blocking_ms": 71,
    "requests": 6,
    "kb": 92
   },
@@ -205,7 +205,7 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 120,
+   "lcp_ms": 148,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -244,7 +244,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 776,
+   "lcp_ms": 780,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -283,10 +283,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 812,
+   "lcp_ms": 796,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 1,
+   "blocking_ms": 0,
    "requests": 6,
    "kb": 77
   },
@@ -322,7 +322,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 808,
+   "lcp_ms": 804,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -384,7 +384,7 @@
   "name": "Signup (VJ invitation)",
   "surface": "Artist Sync",
   "state": "open, VJ role",
-  "url": "/join/2026-12-18?as=vj&n=0e49fc35-0348-46af-880e-a967badd3a57",
+  "url": "/join/2026-12-18?as=vj&n=d7f7e44e-e346-42d6-8ff8-ae0b8bdb7116",
   "width": 390,
   "status": 200,
   "shot": "shots/join-vj-390.jpg",
@@ -400,10 +400,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 864,
+   "lcp_ms": 1012,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 26,
+   "blocking_ms": 82,
    "requests": 6,
    "kb": 91
   },
@@ -423,7 +423,7 @@
   "name": "Signup (VJ invitation)",
   "surface": "Artist Sync",
   "state": "open, VJ role",
-  "url": "/join/2026-12-18?as=vj&n=0e49fc35-0348-46af-880e-a967badd3a57",
+  "url": "/join/2026-12-18?as=vj&n=d7f7e44e-e346-42d6-8ff8-ae0b8bdb7116",
   "width": 1280,
   "status": 200,
   "shot": "shots/join-vj-1280.jpg",
@@ -442,12 +442,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 112,
+   "lcp_ms": 168,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 91
+   "kb": 79
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -481,10 +481,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 940,
+   "lcp_ms": 912,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 78,
+   "blocking_ms": 48,
    "requests": 6,
    "kb": 78
   },
@@ -520,10 +520,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 800,
+   "lcp_ms": 820,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 0,
+   "blocking_ms": 1,
    "requests": 6,
    "kb": 77
   },
@@ -559,7 +559,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 828,
+   "lcp_ms": 820,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -601,12 +601,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 132,
+   "lcp_ms": 76,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 56
+   "kb": 33
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -640,10 +640,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 988,
+   "lcp_ms": 924,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 72,
+   "blocking_ms": 56,
    "requests": 6,
    "kb": 85
   },
@@ -713,7 +713,7 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 116,
+   "lcp_ms": 180,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -752,10 +752,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 896,
+   "lcp_ms": 960,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 32,
+   "blocking_ms": 101,
    "requests": 6,
    "kb": 85
   },
@@ -791,10 +791,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 936,
+   "lcp_ms": 912,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 72,
+   "blocking_ms": 60,
    "requests": 6,
    "kb": 86
   },
@@ -814,7 +814,7 @@
   "name": "Files and tracklist",
   "surface": "Artist Sync",
   "state": "file approved, with a loudness suggestion",
-  "url": "/me/registrations/7a895d8e-2c2a-4014-8bc1-0eda31e856f8/submit",
+  "url": "/me/registrations/1f3693b9-bb71-4e77-beb8-f5498a50c0fd/submit",
   "width": 390,
   "status": 200,
   "shot": "shots/submit-390.jpg",
@@ -830,10 +830,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 864,
+   "lcp_ms": 920,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 33,
+   "blocking_ms": 44,
    "requests": 6,
    "kb": 94
   },
@@ -853,7 +853,7 @@
   "name": "Files and tracklist",
   "surface": "Artist Sync",
   "state": "file approved, with a loudness suggestion",
-  "url": "/me/registrations/7a895d8e-2c2a-4014-8bc1-0eda31e856f8/submit",
+  "url": "/me/registrations/1f3693b9-bb71-4e77-beb8-f5498a50c0fd/submit",
   "width": 1280,
   "status": 200,
   "shot": "shots/submit-1280.jpg",
@@ -872,7 +872,7 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 164,
+   "lcp_ms": 168,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -895,7 +895,7 @@
   "name": "Green room (musician)",
   "surface": "Artist Sync",
   "state": "on air (test signal), outside the slot",
-  "url": "/me/registrations/0e49fc35-0348-46af-880e-a967badd3a57/live",
+  "url": "/me/registrations/d7f7e44e-e346-42d6-8ff8-ae0b8bdb7116/live",
   "width": 390,
   "status": 200,
   "shot": "shots/green-room-390.jpg",
@@ -911,10 +911,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 880,
-   "cls": 0.009,
+   "lcp_ms": 940,
+   "cls": 0.002,
    "shifts": [],
-   "blocking_ms": 37,
+   "blocking_ms": 79,
    "requests": 7,
    "kb": 94
   },
@@ -934,7 +934,7 @@
   "name": "Green room (musician)",
   "surface": "Artist Sync",
   "state": "on air (test signal), outside the slot",
-  "url": "/me/registrations/0e49fc35-0348-46af-880e-a967badd3a57/live",
+  "url": "/me/registrations/d7f7e44e-e346-42d6-8ff8-ae0b8bdb7116/live",
   "width": 1280,
   "status": 200,
   "shot": "shots/green-room-1280.jpg",
@@ -953,12 +953,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 164,
+   "lcp_ms": 168,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 2,
+   "blocking_ms": 20,
    "requests": 7,
-   "kb": 75
+   "kb": 94
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -976,7 +976,7 @@
   "name": "Green room (VJ)",
   "surface": "Artist Sync",
   "state": "engine up, not connected",
-  "url": "/me/registrations/a7b5e891-1e1c-4c2c-9266-245b9e5b379f/live",
+  "url": "/me/registrations/233cfcf7-64be-4342-91ac-6b61e0ba474f/live",
   "width": 390,
   "status": 200,
   "shot": "shots/green-room-vj-390.jpg",
@@ -992,10 +992,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 908,
+   "lcp_ms": 932,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 43,
+   "blocking_ms": 52,
    "requests": 7,
    "kb": 104
   },
@@ -1031,7 +1031,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 984,
+   "lcp_ms": 960,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -1070,10 +1070,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 960,
+   "lcp_ms": 856,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 26,
+   "blocking_ms": 3,
    "requests": 6,
    "kb": 68
   },
@@ -1143,7 +1143,7 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 232,
+   "lcp_ms": 192,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -1250,10 +1250,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 848,
+   "lcp_ms": 904,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 28,
+   "blocking_ms": 33,
    "requests": 6,
    "kb": 104
   },
@@ -1292,12 +1292,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 192,
+   "lcp_ms": 220,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 83
+   "kb": 86
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1315,7 +1315,7 @@
   "name": "Signup detail",
   "surface": "Operations",
   "state": "one signup chosen",
-  "url": "/staff?sel=7a895d8e-2c2a-4014-8bc1-0eda31e856f8",
+  "url": "/staff?sel=1f3693b9-bb71-4e77-beb8-f5498a50c0fd",
   "width": 390,
   "status": 200,
   "shot": "shots/staff-detail-390.jpg",
@@ -1331,10 +1331,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 860,
+   "lcp_ms": 852,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 18,
+   "blocking_ms": 28,
    "requests": 6,
    "kb": 68
   },
@@ -1354,7 +1354,7 @@
   "name": "Signup detail",
   "surface": "Operations",
   "state": "one signup chosen",
-  "url": "/staff?sel=7a895d8e-2c2a-4014-8bc1-0eda31e856f8",
+  "url": "/staff?sel=1f3693b9-bb71-4e77-beb8-f5498a50c0fd",
   "width": 1280,
   "status": 200,
   "shot": "shots/staff-detail-1280.jpg",
@@ -1373,12 +1373,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 200,
+   "lcp_ms": 216,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 98
+   "kb": 110
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1415,12 +1415,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 184,
+   "lcp_ms": 204,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 73
+   "kb": 95
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1454,10 +1454,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 1016,
-   "cls": 0.003,
+   "lcp_ms": 948,
+   "cls": 0,
    "shifts": [],
-   "blocking_ms": 56,
+   "blocking_ms": 27,
    "requests": 6,
    "kb": 68
   },
@@ -1496,12 +1496,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 224,
+   "lcp_ms": 212,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 112
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1569,7 +1569,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 872,
+   "lcp_ms": 884,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -1611,12 +1611,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 156,
+   "lcp_ms": 212,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 87
+   "kb": 59
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1684,10 +1684,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 992,
+   "lcp_ms": 948,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 0,
+   "blocking_ms": 16,
    "requests": 6,
    "kb": 68
   },
@@ -1726,12 +1726,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 188,
+   "lcp_ms": 196,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 130
+   "kb": 113
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1765,7 +1765,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 856,
+   "lcp_ms": 796,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -1807,12 +1807,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 156,
+   "lcp_ms": 136,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 53
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1846,7 +1846,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 916,
+   "lcp_ms": 816,
    "cls": 0.007,
    "shifts": [],
    "blocking_ms": 0,
@@ -1888,12 +1888,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 148,
+   "lcp_ms": 160,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 65
+   "kb": 90
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -1927,8 +1927,8 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 860,
-   "cls": 0.003,
+   "lcp_ms": 828,
+   "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
@@ -1969,7 +1969,7 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 148,
+   "lcp_ms": 124,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -2008,10 +2008,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 1032,
+   "lcp_ms": 1008,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 19,
+   "blocking_ms": 37,
    "requests": 6,
    "kb": 68
   },
@@ -2050,12 +2050,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 196,
+   "lcp_ms": 188,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 134
+   "kb": 100
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -2126,7 +2126,7 @@
    "lcp_ms": 936,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 11,
+   "blocking_ms": 2,
    "requests": 6,
    "kb": 68
   },
@@ -2165,12 +2165,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 196,
+   "lcp_ms": 172,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 116
+   "kb": 71
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -2204,7 +2204,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 824,
+   "lcp_ms": 816,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -2246,12 +2246,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 148,
+   "lcp_ms": 128,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 87
+   "kb": 78
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -2285,7 +2285,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 832,
+   "lcp_ms": 900,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -2327,12 +2327,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 156,
+   "lcp_ms": 144,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 8,
-   "kb": 95
+   "kb": 92
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -2366,10 +2366,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 900,
+   "lcp_ms": 828,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 0,
+   "blocking_ms": 17,
    "requests": 6,
    "kb": 100
   },
@@ -2408,12 +2408,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 180,
+   "lcp_ms": 160,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 65
+   "kb": 100
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -2447,10 +2447,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 980,
+   "lcp_ms": 1000,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 0,
+   "blocking_ms": 14,
    "requests": 7,
    "kb": 183
   },
@@ -2489,12 +2489,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 292,
+   "lcp_ms": 308,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 7,
-   "kb": 235
+   "kb": 248
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -2528,12 +2528,12 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 1036,
+   "lcp_ms": 932,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 67,
+   "blocking_ms": 8,
    "requests": 6,
-   "kb": 104
+   "kb": 68
   },
   "small_text_sizes": [
    "7px",
@@ -2573,12 +2573,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 200,
+   "lcp_ms": 144,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 84
+   "kb": 92
   },
   "small_text_sizes": [
    "8px",
@@ -2615,10 +2615,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 1016,
+   "lcp_ms": 912,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 5,
+   "blocking_ms": 21,
    "requests": 6,
    "kb": 100
   },
@@ -2657,12 +2657,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 232,
-   "cls": 0.001,
+   "lcp_ms": 176,
+   "cls": 0,
    "shifts": [],
-   "blocking_ms": 0,
+   "blocking_ms": 3,
    "requests": 6,
-   "kb": 100
+   "kb": 87
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -2696,10 +2696,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 884,
+   "lcp_ms": 860,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 10,
+   "blocking_ms": 0,
    "requests": 6,
    "kb": 96
   },
@@ -2738,12 +2738,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 192,
+   "lcp_ms": 184,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 96
+   "kb": 61
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -2777,7 +2777,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 896,
+   "lcp_ms": 840,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -2819,8 +2819,8 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 164,
-   "cls": 0,
+   "lcp_ms": 152,
+   "cls": 0.001,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
@@ -2858,10 +2858,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 856,
+   "lcp_ms": 844,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 7,
+   "blocking_ms": 0,
    "requests": 6,
    "kb": 84
   },
@@ -2900,12 +2900,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 140,
+   "lcp_ms": 160,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 71
+   "kb": 84
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -2939,7 +2939,7 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 832,
+   "lcp_ms": 828,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
@@ -2981,12 +2981,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 152,
+   "lcp_ms": 156,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 89
+   "kb": 80
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -3020,10 +3020,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 856,
+   "lcp_ms": 888,
    "cls": 0,
    "shifts": [],
-   "blocking_ms": 5,
+   "blocking_ms": 0,
    "requests": 6,
    "kb": 84
   },
@@ -3062,12 +3062,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 116,
+   "lcp_ms": 132,
    "cls": 0,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 6,
-   "kb": 62
+   "kb": 59
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -3101,10 +3101,10 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 448,
+   "lcp_ms": 468,
    "cls": 0.01,
    "shifts": [],
-   "blocking_ms": 16,
+   "blocking_ms": 52,
    "requests": 5,
    "kb": 29
   },
@@ -3143,12 +3143,12 @@
   },
   "perf": {
    "profile": "desktop: unthrottled",
-   "lcp_ms": 76,
+   "lcp_ms": 104,
    "cls": 0.003,
    "shifts": [],
    "blocking_ms": 0,
    "requests": 5,
-   "kb": 6
+   "kb": 34
   },
   "small_text_sizes": [],
   "small_text_elements": 0,
@@ -3300,14 +3300,14 @@
   "zoom200": null,
   "perf": {
    "profile": "phone: 150 ms RTT, 1.6 Mb/s, CPU x4",
-   "lcp_ms": 1492,
+   "lcp_ms": 1580,
    "cls": 0.097,
    "shifts": [
     "0.095 SECTION.sources,DIV,DIV"
    ],
-   "blocking_ms": 54,
+   "blocking_ms": 145,
    "requests": 20,
-   "kb": 238
+   "kb": 247
   },
   "small_text_sizes": [
    "11px"

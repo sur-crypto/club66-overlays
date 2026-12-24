@@ -126,12 +126,13 @@ with psycopg.connect(DSN, autocommit=True) as c:
                   f"VALUES (%s,%s,{show} + %s * interval '1 minute',{show} + %s * interval '1 minute',%s,%s,%s,'audit')",
                   (ev, lane, a, b, src, ids.get(reg), title))
     # November's programme as it went: one set on time, one 4 min late and 7 min over into the next, which ended
-    # 5 min early; one that never aired; the visuals on plan (UX addendum 03: planned vs actual, extension).
+    # 5 min early; one never seen on air; the visuals with no recorded end, as the last slot of a lane can have
+    # (UX addendum 03: planned vs actual, extension; review, 24 Dec).
     for lane, a, b_, a0, a1, src, title in (("music", 0, 60, 0, 60, "live/artist-a", "Mira Okafor"),
                                            ("music", 60, 120, 64, 127, "live/artist-b", "Theo Brandt"),
                                            ("music", 120, 180, 127, 175, "file:c", "Closing mix"),
-                                           ("music", 180, 210, None, None, "file:d", "Encore (did not air)"),
-                                           ("visual", 0, 210, 0, 210, "visual:auto", "CLUB66 automatic visuals")):
+                                           ("music", 180, 210, None, None, "file:d", "Encore"),
+                                           ("visual", 0, 210, 0, None, "visual:auto", "CLUB66 automatic visuals")):
         c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, actual_start, actual_end, source, title, updated_by) "
                   "VALUES (%s,%s,'2026-11-21 03:00+00'::timestamptz + %s * interval '1 minute','2026-11-21 03:00+00'::timestamptz + %s * interval '1 minute',"
                   "'2026-11-21 03:00+00'::timestamptz + %s * interval '1 minute','2026-11-21 03:00+00'::timestamptz + %s * interval '1 minute',%s,%s,'audit')",

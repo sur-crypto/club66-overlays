@@ -242,11 +242,11 @@
  {
   "name": "Green room (VJ): Leave closes the session at MediaMTX",
   "ok": true,
-  "detail": "[\"200 /vjmon/live/whep/e7105822-566c-48c1-bd41-bf0bd4f50ee9\"]"
+  "detail": "[\"200 /vjmon/live/whep/a6b135ce-52f1-4a8a-9a68-9bd02294df00\"]"
  },
  {
   "name": "Green room (VJ): stopped by staff while listening, the page says so",
   "ok": true,
-  "detail": "Stopped by the producer. · 4.7 s after Stop · staff button found: 1"
+  "detail": "Stopped by the producer. · 3.6 s after Stop · staff button found: 1"
  }
 ]
