@@ -2999,7 +2999,7 @@ test('SIMPLE and PRO: a switch of view changes nothing that plays, sounds or is 
   const landed=()=>{for(let i=0;i<300&&read('armed.size');i++)tick(1)};
   el.vhs.click();landed();el.perform.click();assert.equal(el.note.textContent,'Still on from PRO: STROBE, LFO A, SOURCE B, ON THE BEAT. RESET turns off all but ON THE BEAT.');
   el.edit.click();el.halation.value='30';el.halation.oninput({target:el.halation});el.vhs.click();landed();el.perform.click();
-  assert.match(el.note.textContent,/ON THE BEAT, HALATION\. RESET turns off all but ON THE BEAT, HALATION\.$/);
+  assert.equal(el.note.textContent,'Still on from PRO: STROBE, LFO A, SOURCE B, FACE (HALATION), ON THE BEAT. RESET turns off all but ON THE BEAT.');
   el.edit.click();el.onBeat.value='off';el.onBeat.onchange();el.halation.value='0';el.halation.oninput({target:el.halation});el.lfoA.click();el.perform.click();
   assert.equal(el.note.textContent,'Still on from PRO: STROBE, SOURCE B. RESET turns them off.');
 });
@@ -3074,13 +3074,15 @@ async function allOn(){
   set('scanLines','96');el.scan.click();set('moshKey','4');el.mosh.click();el.bloom.click();el.camera.click();el.interlace.click();
   set('lfoATarget','hue');set('lfoARate','4');el.lfoA.click();el.lfoB.click();set('bMode','2');set('bSource','card');set('fader','60');
   set('bassTarget','feedback');set('bassResponse','hit');set('bassDepth','50');set('midsTarget','freq');set('hatsTarget','drive');
-  set('target','feedback');set('depth','70');set('mode','pulse');
+  set('target','feedback');set('depth','70');set('mode','pulse');set('halation','60');set('magnet','40');
   el.motionBars.value='4';el.motionRec.click();el.wet.oninput({target:{value:40}});m.tick(20);el.wet.oninput({target:{value:95}});
   for(let i=0;i<200&&read('motion.state')==='recording';i++)m.tick(1);
   set('onBeat','bar');m.tick(3);
   return m;
 }
-const OFF_SETTINGS=`[paintRanges,colourRanges,scanRanges,cameraRanges].flatMap(r=>Object.keys(r)).filter(k=>!['paint','colourMix','scan','camera','interlace'].includes(k))`;
+const OFF_SETTINGS=`[paintRanges,colourRanges,scanRanges,cameraRanges,faceRanges].flatMap(r=>Object.keys(r)).filter(k=>!['paint','colourMix','scan','camera'].includes(k))`;
+// The face as drawn: the glass's and the camera's uniforms for it, and the halo's pass.
+const faceDrawn=u=>JSON.stringify(['face','halo','halation','converge','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','maskKind','maskA','maskB'].map(k=>u[k]));
 // What the picture is made from: every knob but the settings of what is off, every switch, B, the motion, MOD and the bands.
 const pictureFrom=read=>JSON.parse(read(`(()=>{const off=${OFF_SETTINGS};return JSON.stringify({v:Object.fromEntries(Object.entries(model.current()).filter(([k])=>!off.includes(k))),
   strobe:strobe.on,slit:slit.on,mosh:[mosh.on,mosh.bloom],lfos:[lfos.A.on,lfos.B.on],bus:[bus.on,bus.choice,bus.fader,!!bus.take],moving:motion.state==='recording'||motion.state==='playing',
@@ -3095,23 +3097,26 @@ test('RESET in SIMPLE turns off what PRO left on and keeps its settings for PRO:
   assert.deepEqual(kept.lanes,['wet']);assert.equal(kept.strobe[0],'double');assert.equal(kept.settings.palette,2);
   el.perform.click();
   assert.equal(el.note.textContent,'Still on from PRO: STROBE, PAINT, COLOUR, SLIT SCAN, SCAN, MOSH, BLOOM, CAMERA, INTERLACED, LFO A, LFO B, SOURCE B, REC MOTION, '+
-    'BASS, MIDS, HATS, MOD FEEDBACK, SLIDERS, ON THE BEAT, AUDIO. RESET turns off all but ON THE BEAT, AUDIO.');
+    'BASS, MIDS, HATS, MOD FEEDBACK, FACE (HALATION, MAGNET), SLIDERS, ON THE BEAT. RESET turns off all but ON THE BEAT.');
   el.reset.click();
   assert.equal(el.note.textContent,'RESET: TUNNEL back to its own settings. Off from PRO: STROBE, PAINT, COLOUR, SLIT SCAN, SCAN, MOSH, BLOOM, CAMERA, INTERLACED, '+
-    'LFO A, LFO B, REC MOTION, BASS, MIDS, HATS; their settings are kept in PRO. SOURCE B taken off; MOD back to AMOUNT, DEPTH 36. Left on: ON THE BEAT, AUDIO.');
+    'LFO A, LFO B, REC MOTION, BASS, MIDS, HATS, FACE (HALATION, MAGNET); their settings are kept in PRO. SOURCE B taken off; MOD back to AMOUNT, DEPTH 36. Left on: ON THE BEAT.');
   m.tick(5);
   const fresh=mock();await settle();fresh.el.mode.value='pulse';fresh.el.tunnel.click();fresh.el.play.click();
   let t=0;for(let i=0;i<5;i++)fresh.frame(t+=33);
   assert.deepEqual(pictureFrom(read),pictureFrom(fresh.read),'the picture as a fresh page\'s on TUNNEL');
+  assert.equal(faceDrawn(m.uniform),faceDrawn(fresh.uniform),'the face drawn at rest, as a fresh page\'s');
   let n=gl.count;m.tick(1);const passes=gl.count-n;n=fresh.gl.count;fresh.frame(t+=33);assert.equal(passes,fresh.gl.count-n,'the same passes a frame');
   assert.equal(read('$("onBeat").value'),'bar','ON THE BEAT left as it was');assert(read('run'),'the set plays on');
   // Back in PRO every setting is there, and each comes back on as it was; in SIMPLE again, only what RESET leaves is named.
-  el.edit.click();el.perform.click();assert.equal(el.note.textContent,'Still on from PRO: ON THE BEAT, AUDIO.');el.edit.click();
-  assert.deepEqual(keptForPro(read),kept,'every setting kept for PRO');assert.equal(el.motionRec.textContent,'PLAY MOTION');assert.equal(el.motionRec['aria-pressed'],'false');
+  el.edit.click();el.perform.click();assert.equal(el.note.textContent,'Still on from PRO: ON THE BEAT.');el.edit.click();
+  assert.deepEqual(keptForPro(read),kept,'every setting kept for PRO');assert.equal(kept.settings.halation,60);assert.equal(el.face['aria-pressed'],'false');assert.equal(el.motionRec.textContent,'PLAY MOTION');assert.equal(el.motionRec['aria-pressed'],'false');
   el.onBeat.value='off';el.onBeat.onchange();
   el.strobe.click();el.lfoA.click();el.paint.click();el.motionRec.click();m.tick(2);
   assert(read('strobe.on')&&read('strobe.mode')==='double'&&read('lfos.A.on')&&read('lfos.A.target')==='hue'&&read('model.current().paint')===1&&read('model.current().keyInvert')===1);
   assert.equal(read('motion.state'),'playing');assert.equal(read('motion.lanes.join()'),'wet');assert.equal(el.motionRec.textContent,'MOTION ON');
+  el.face.click();m.tick(1);assert.equal(el.face['aria-pressed'],'true');assert.equal(el.note.textContent,'FACE on: HALATION, MAGNET.');
+  assert(m.uniform.halation[0]>0&&m.uniform.magnetLand[0]>0,'the face back as it was');
 });
 test('RESET in PRO is as it was: what PRO has on stays on; with nothing PRO-only on, RESET in SIMPLE does and says the same',async()=>{
   const m=await allOn(),{el,read}=m;
@@ -3119,7 +3124,7 @@ test('RESET in PRO is as it was: what PRO has on stays on; with nothing PRO-only
   assert.equal(el.note.textContent,'RESET: TUNNEL back to its own settings.');
   const after=pictureFrom(read);
   assert.deepEqual({...after,v:null},{...before,v:null},'every switch, B, the motion, MOD and the bands as they were');
-  assert.equal(read('motion.state'),'playing');assert.equal(read('bus.fader'),60);
+  assert.equal(read('motion.state'),'playing');assert.equal(read('bus.fader'),60);assert.equal(read('faceOff'),false);assert.equal(m.el.face['aria-pressed'],'true');
   const pro=mock(),simple=mock();await settle();let t=0;
   for(const p of [pro,simple]){p.el.edit.click();p.el.vhs.click();p.el.play.click();p.el.drive.value='90';p.el.drive.oninput({target:p.el.drive});for(let i=0;i<3;i++)p.frame(t+=33)}
   simple.el.perform.click();pro.el.reset.click();simple.el.reset.click();
@@ -3168,4 +3173,48 @@ test('SIMPLE in landscape: the picture takes the height its column leaves, the n
   assert.equal(around({head:64,bar:40,pic:810,screen:398,note:36}),(64+8+(810-398)+12+1)+'px');
   assert.equal(around({head:64,bar:40,pic:828,screen:398,note:54}),(64+8+(810-398)+12+1)+'px','a note of three lines leaves the picture as it is');
   assert.equal(around({head:80,bar:125,pic:810,screen:398,note:36}),(125+8+(810-398)+12+1)+'px','the PREVIEW line on its own row: under it');
+});
+
+test('FACE (PRO): off, the face is drawn at rest and its sliders keep their values; FACE, a face slider or its CC turns it on; looks leave it',async()=>{
+  const {el,read,frame,uniform}=mock();await settle();let t=0;const tick=n=>{for(let i=0;i<n;i++)frame(t+=33)};
+  el.edit.click();el.vhs.click();el.play.click();tick(2);
+  const rest=faceDrawn(uniform);
+  assert.equal(el.face['aria-pressed'],'false','off by default: nothing to show');
+  el.face.click();assert.equal(el.note.textContent,'FACE: its sliders are at rest.');assert.equal(read('faceOff'),false);
+  const set=(k,v)=>{el[k].value=String(v);el[k].oninput({target:el[k]})};
+  set('halation',70);set('mask',3);tick(2);const on=faceDrawn(uniform);assert.notEqual(on,rest);assert.equal(el.face['aria-pressed'],'true');
+  el.face.click();tick(2);assert.equal(el.note.textContent,'FACE off: HALATION, MASK TYPE kept.');assert.equal(el.face['aria-pressed'],'false');
+  assert.equal(faceDrawn(uniform),rest,'drawn at rest');assert.equal(read('model.current().halation'),70);assert.equal(read('model.current().mask'),3);
+  el.tape.click();tick(2);assert.equal(faceDrawn(uniform),rest,'a look leaves it off');el.vhs.click();tick(2);
+  el.face.click();tick(2);assert.equal(faceDrawn(uniform),on,'on again, as it was');assert.equal(el.note.textContent,'FACE on: HALATION, MASK TYPE.');
+  el.face.click();set('halation',72);tick(2);assert.equal(read('faceOff'),false,'a face slider turns it on');assert.equal(el.face['aria-pressed'],'true');
+  el.face.click();el.converge.value='20';el.converge.oninput({target:el.converge});assert.equal(read('faceOff'),false);
+  assert(read('actions.includes("face")'),'FACE learns as a note');
+  // What the mask keeps of a magnet is not drawn while FACE is off, and is there again when it is on.
+  for(const k of ['halation','converge','mask'])set(k,0);set('magnet',60);tick(3);assert(uniform.magnetLand[1]>0,'the mask keeps the field');
+  el.face.click();tick(2);assert.equal(faceDrawn(uniform),rest,'drawn at rest, the kept field too');
+  el.face.click();tick(1);assert(uniform.magnetLand[1]>0,'the kept field back');
+  el.face.click();el.degauss.click();tick(2);assert.equal(faceDrawn(uniform),rest,'nor DEGAUSS\'s ripple');
+  // A motion lane on a face slider counts as the face moved, though the slider is at rest.
+  set('magnet',0);el.degauss.click();el.motionBars.value='4';el.motionRec.click();set('halation',50);tick(20);set('halation',0);
+  for(let i=0;i<200&&read('motion.state')==='recording';i++)tick(1);assert.equal(read('motion.state'),'playing');
+  assert.equal(read('model.current().halation'),0);el.face.click();assert.equal(el.note.textContent,'FACE off: HALATION kept.');
+});
+test('RESET in SIMPLE names only what acts: AUDIO while MOD hears a band, INTERLACED with CAMERA (and kept on), MOD with MOD on, a B still loading',async()=>{
+  const go=async f=>{const m=mock();await settle();const {el}=m;el.edit.click();el.tunnel.click();el.play.click();let t=0;for(let i=0;i<3;i++)m.frame(t+=33);
+    const set=(id,v)=>{el[id].value=v;(el[id].onchange||el[id].oninput)?.({target:el[id]})};f(m,set);el.note.textContent='';el.perform.click();const entry=el.note.textContent;el.reset.click();return [m,entry,el.note.textContent]};
+  let [m,entry,said]=await go((m,set)=>{set('audioSens','150');set('mode','bass')});
+  assert.equal(entry,'Still on from PRO: AUDIO.');assert.equal(said,'RESET: TUNNEL back to its own settings.');
+  [m,entry,said]=await go((m,set)=>{set('audioSens','150');set('mode','pulse')});assert.equal(entry,'');
+  [m,entry,said]=await go((m,set)=>{set('audioSens','150');m.el.synth.click()});assert.equal(entry,'Still on from PRO: AUDIO.','SYNTH hears the sound');
+  [m,entry,said]=await go((m,set)=>m.el.interlace.click());
+  assert.equal(entry,'');assert.equal(said,'RESET: TUNNEL back to its own settings.');assert.equal(m.read('model.current().interlace'),1,'INTERLACED left: it acts only with CAMERA');
+  [m,entry,said]=await go((m,set)=>{m.el.camera.click();m.el.interlace.click()});
+  assert.equal(entry,'Still on from PRO: CAMERA, INTERLACED. RESET turns it off.');
+  assert.equal(said,'RESET: TUNNEL back to its own settings. Off from PRO: CAMERA, INTERLACED; their settings are kept in PRO.');
+  assert.equal(m.read('model.current().camera'),0);assert.equal(m.read('model.current().interlace'),1,'INTERLACED kept on, for CAMERA');
+  [m,entry,said]=await go((m,set)=>{set('target','feedback');set('depth','70')});
+  assert.equal(entry,'');assert.equal(said,'RESET: TUNNEL back to its own settings.');assert.equal(m.read('$("target").value+$("depth").value'),'amount36','MOD set back all the same');
+  [m,entry,said]=await go((m,set)=>m.read('bus.pending={}'));
+  assert.equal(entry,'Still on from PRO: SOURCE B. RESET turns it off.');assert.match(said,/ SOURCE B taken off\.$/);assert.equal(m.read('bus.pending'),null);
 });

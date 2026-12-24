@@ -1162,3 +1162,37 @@ The page's rules (SIMPLE only, landscape only, the 560 px floor, the fold from 1
 ### Not tested
 
 - A real iPad with Safari's bars, and the bumpers themselves.
+
+## Pass 39: RESET in SIMPLE turns the face off (FACE); AUDIO is left; the notes name only what acts
+
+The open question from pass 36: RESET in SIMPLE left the face's sliders and AUDIO's settings as they were, and named them as left on. A peer review, read-only, weighed the two against the brief ("one press in SIMPLE clears them") and the lead's rule ("turn things off, don't wipe them"); its findings were checked against the code before anything was built.
+
+- The face is acting, and SIMPLE cannot reach it. Most of it is not calibration: MAGNET is a hand held at the glass, wandering; MASK on MONO turns every look green; past 70 every face slider is a failing set. RESET was the one SIMPLE press that could not give a clean look on the look, and pass 36's "a fresh page's picture" held only with the face at rest. Setting the sliders to 0 would wipe a setup built in PRO, so the face gets a switch.
+  - FACE (PRO, beside MASK) is on while any face slider is moved or a motion lane plays one. Off, each frame draws the face at rest (faceRanges' defaults, one line where the frame's values are made, so the glass, the camera's mask, the halo and EHT all follow), with neither what the mask keeps of a magnet nor DEGAUSS's ripple (they are outside the frame's values, so they are left out where the face is made). The sliders keep their values and the mask its field, so FACE on brings back what was there. FACE again, or any face slider moved by hand or MIDI, turns it on as it was. It is the set's, like POWER, so looks, presets and RECALL leave it, and it is not stored: the bank is unchanged.
+  - RESET in SIMPLE turns it off and says so: "Off from PRO: …, FACE (HALATION, MAGNET); their settings are kept in PRO." Going to SIMPLE names it among what RESET clears. PRO's RESET leaves it, as it leaves the sliders.
+- AUDIO's settings (SENS, ATTACK, RELEASE, SHARP and the bands' RESPONSE) calibrate how a sound is heard; they have no off. Once RESET has taken the bands off they act through MOD on BASS, MIDS or HATS, whose menu SIMPLE has, and through SYNTH, a SIMPLE source, whose PUSH, BASS ZOOM, MIDS WARP and HATS NOISE hear the sound. They are left, and named only while one of those hears.
+- The notes now name only what acts:
+  - INTERLACED acts only while CAMERA films. It is named with CAMERA ("CAMERA, INTERLACED"), as BLOOM is with MOSH, and RESET keeps it on for CAMERA instead of turning it off. With CAMERA off it is not named or touched.
+  - MOD's target and DEPTH still go back to how the page opens, but RESET says so only with MOD on, as going to SIMPLE does.
+  - A SOURCE B still loading is named on the way to SIMPLE, as RESET takes it off.
+
+### Measured
+
+| Check | Chrome | WebKit |
+| --- | --- | --- |
+| FACE, 1180x820 | 61 × 44 px | 61 × 44 px |
+| HALATION 70, MAGNET 60 on TUNNEL, then SIMPLE | "Still on from PRO: FACE (HALATION, MAGNET). RESET turns it off." | the same |
+| RESET | "… Off from PRO: FACE (HALATION, MAGNET); their settings are kept in PRO."; the blotch and the glow gone | the same |
+| Back in PRO | FACE unpressed, sliders 70 and 60; FACE: "FACE on: HALATION, MAGNET." | the same |
+| FACE in SIMPLE | not focusable | not focusable |
+| Page errors | none | none |
+
+- SIMPLE's boxes are unchanged at 820x1180, 390x844 and 1366x1024, in both engines.
+- PRO gains the FACE cell after MASK, so the expert grid's later cells (HUE onwards) move one place along. The page's height is unchanged at 1180x820, 1180x750, 820x1180 and 1366x1024. On the phone (390x844) the grid gains a row, so PRO is 71 px taller.
+- In the unit tests, RESET in SIMPLE with every PRO-only control on, the face included, draws the face's uniforms as a fresh page does, with the same passes a frame (the halo's goes). PRO's RESET leaves FACE on.
+- A second review, of the code, found that FACE off still drew what the mask kept of a magnet (RESET clears that field itself, so RESET was not affected) and that SYNTH hears through AUDIO too. Both are fixed, and a motion lane on a face slider now counts as the face moved.
+- Each of these, reverted, fails a test: the face drawn at rest; the mask's kept field and DEGAUSS's ripple left out while FACE is off; a lane counting as moved; AUDIO named while SYNTH hears; RESET's FACE; the entry note's FACE; a slider turning FACE on; FACE's pressed state; FACE in MIDI's list; AUDIO named only with MOD on a band; a B still loading; MOD said only with MOD on; INTERLACED left for CAMERA.
+
+### Left for the Director
+
+- READY presets set the carried settings (the camera's, PAINT's, COLOUR's, SCAN's, the face's and SYNTH's knobs) to their defaults, in both views, as the README describes them ("over the look's own settings with the camera, PAINT, COLOUR, SCAN and face at their defaults"). In SIMPLE that wipes settings RESET's note has just said are kept in PRO. Changing it would change PRO's presets, so it is reported, not changed.

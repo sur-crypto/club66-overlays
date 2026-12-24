@@ -37,6 +37,13 @@ const set=model.adjust.bind(model);
 model.adjust=(k,value)=>{motion.release(k);return set(k,value)};
 // Sliders moved in PRO (stillOn, beside view): a look, scene or preset sets them all again.
 let knobsMoved=false;
+// FACE (PRO, beside MASK): off, the set's face is drawn at rest whatever its sliders (or a motion lane on them) say, and
+// what the mask keeps of a magnet is not drawn; the sliders keep their values, and the mask its field, until DEGAUSS or
+// RESET. RESET in SIMPLE turns it off; FACE, or any face slider moved (by hand or MIDI), turns it on. The set's, like
+// POWER: looks, presets and RECALL leave it as it is, and it is not stored.
+let faceOff=false;
+const faceAtRest=Object.fromEntries(Object.entries(faceRanges).map(([k,r])=>[k,r[2]]));
+const faceMoved=()=>Object.keys(faceRanges).filter(k=>model.current()[k]!==faceRanges[k][2]||motion.state==='playing'&&motion.lanes.includes(k)).map(k=>(labels[k]||k).toUpperCase());
 for(const k of ['select','recall']){const own=model[k].bind(model);model[k]=(...a)=>{knobsMoved=false;return own(...a)}}
 let motionShown='',lanesShown='';
 // The recorded lanes let go of their knobs (a scene or preset recalled sets them all); a loop being recorded is dropped,
@@ -224,7 +231,7 @@ function refresh(){
   if(v.wet)fresh=false;
   for(const name of looks) pressed(name.toLowerCase(),!fresh&&name===v.name);
   shapes.forEach((id,i)=>pressed(id,v.shape===i));
-  pressed('bypass',model.bypass);pressed('camera',v.camera>0);pressed('paint',v.paint>0);pressed('colour',v.colourMix>0);pressed('scan',v.scan>0);pressed('interlace',v.interlace>0);
+  pressed('bypass',model.bypass);pressed('camera',v.camera>0);pressed('paint',v.paint>0);pressed('colour',v.colourMix>0);pressed('scan',v.scan>0);pressed('interlace',v.interlace>0);pressed('face',!faceOff&&faceMoved().length>0);
   // A count of lines set in PRO that the menu does not list shows as itself.
   const lines=$('scanLines');
   if(lines.options&&![...lines.options].some(o=>!o.hidden&&o.value===String(v.scanLines))){
@@ -271,6 +278,7 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
   if(k==='magnet'){const d=document.createElement('div');d.className='mix';d.innerHTML='<button id="degauss">DEGAUSS</button>';$('expert').append(d)}
   // POWER, beside EHT: the set switched off (the raster collapses to a line, then a spot) and on (the cathodes warm).
   if(k==='eht'){const d=document.createElement('div');d.className='mix';d.innerHTML='<button id="power">POWER</button>';$('expert').append(d)}
+  if(k==='mask'){const d=document.createElement('div');d.className='mix';d.innerHTML='<button id="face" aria-pressed="false">FACE</button>';$('expert').append(d)}
   // BENT HIT and RF HIT, beside their sliders: held, the slider's bend is at the top; let go, it is where it was.
   for(const [h,to] of Object.entries({bentHit:'bentSignal',rfHit:'rfBeat'}))if(k===to){
     const d=document.createElement('div');d.className='mix';
@@ -281,6 +289,7 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
     motion.release(k);showMotion();
     if(!macroKeys.includes(k))rotate(false);   // a Pro parameter ends AUTO FX; SIMPLE's sliders do not
     if(k==='feedback'&&+ev.target.value===0)clearTrail();
+    if(Object.hasOwn(faceRanges,k))faceOff=false;
     model.adjust(k,+ev.target.value);
     if(k==='wet'&&model.current().wet===0)normal();
     refresh();
@@ -291,6 +300,11 @@ for(const k of [...macroKeys,...controls.filter(k=>!macroKeys.includes(k)&&!swit
   $('power').onclick=()=>{
     if(model.bypass||model.current().wet===0)return note('POWER acts on the set: it is not shown in BYPASS or at MIX 0.');
     heatAt=heatNow();powerOn=!powerOn;powerAt=clock;pressed('power',!powerOn);dirty=true;note(powerOn?'Power on.':'Power off.');
+  };
+  $('face').onclick=()=>{
+    const moved=faceMoved();
+    if(!moved.length)return note('FACE: its sliders are at rest.');
+    faceOff=!faceOff;dirty=true;refresh();note(faceOff?'FACE off: '+moved.join(', ')+' kept.':'FACE on: '+moved.join(', ')+'.');
   };
 }
 function choose(name){
@@ -389,19 +403,21 @@ shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);knobsMoved=true;model.ad
 // RESET in SIMPLE also turns off what PRO left on, which SIMPLE cannot show, each as its own button would, and keeps
 // its settings (modes, rates, palettes, targets, depths) for PRO. Source B is taken off, the fader at A: loaded at A it
 // leaves the picture as it is but runs the signal chain every field. REC MOTION stops and keeps its take, for PRO.
-// MOD's target and DEPTH go back to how the page opens, as SIMPLE cannot set them. The face, AUDIO's settings, ON THE
-// BEAT, RENDER, FIELDS, MIDI, the sound and the count are left as they are. PRO's RESET is as it was.
+// MOD's target and DEPTH go back to how the page opens, as SIMPLE cannot set them (said only with MOD on). FACE goes
+// off, its sliders kept. INTERLACED is CAMERA's, and acts only while it films: it is named with it and kept on.
+// AUDIO's settings (how MOD hears the sound), ON THE BEAT, RENDER, FIELDS, MIDI, the sound and the count are left as
+// they are. PRO's RESET is as it was.
 function proOff(){
   const v=model.current(),off=[],also=[];
   for(const [id,on,name] of [['strobe',strobe.on,'STROBE'],['paint',v.paint>0,'PAINT'],['colour',v.colourMix>0,'COLOUR'],['slit',slit.on,'SLIT SCAN'],
-    ['scan',v.scan>0,'SCAN'],['mosh',mosh.on,mosh.bloom?'MOSH, BLOOM':'MOSH'],['camera',v.camera>0,'CAMERA']])if(on){off.push(name);own[id]()}
-  if(model.current().interlace>0){off.push('INTERLACED');$('interlace').onclick()}
+    ['scan',v.scan>0,'SCAN'],['mosh',mosh.on,mosh.bloom?'MOSH, BLOOM':'MOSH'],['camera',v.camera>0,v.interlace>0?'CAMERA, INTERLACED':'CAMERA']])if(on){off.push(name);own[id]()}
   for(const id of ['A','B'])if(lfos[id].on){off.push('LFO '+id);$('lfo'+id).onclick()}
   if(motion.state==='recording'||motion.state==='playing'){off.push('REC MOTION');motion.keep(beatPosition());showMotion()}
   for(const b of ['bass','mids','hats'])if(($(b+'Target').value||'none')!=='none'){off.push(b.toUpperCase());$(b+'Target').value='none'}
+  {const moved=faceMoved();if(!faceOff&&moved.length){off.push('FACE ('+moved.join(', ')+')');faceOff=true}}
   if(bus.on||bus.pending){also.push('SOURCE B taken off');bus.take=null;bus.fader=0;$('bSource').value='none';dropB()}
   if(($('target').value||'amount')!=='amount'||($('depth').value||'36')!=='36'){
-    also.push('MOD back to AMOUNT, DEPTH 36');$('target').value='amount';$('depth').value='36';$('depth').oninput();
+    if(($('mode').value||'off')!=='off')also.push('MOD back to AMOUNT, DEPTH 36');$('target').value='amount';$('depth').value='36';$('depth').oninput();
   }
   if(!off.length&&!also.length)return '';
   dirty=true;
@@ -660,20 +676,22 @@ function view(master){
   if(all.length)note('Still on from PRO: '+all.join(', ')+'.'+(!clears.length?'':keeps.length?' RESET turns off all but '+keeps.join(', ')+'.':' RESET turns '+(all.length>1?'them':'it')+' off.'));
 }
 // What PRO has on that SIMPLE does not show (the device's settings, RENDER, FIELDS, INPUT and MIDI, aside): what RESET
-// in SIMPLE turns off (clears), and what it leaves (keeps): ON THE BEAT, the face and AUDIO's settings. Sliders count
-// once moved in PRO, until a look, scene or preset sets them again; the face's, which looks carry, by their value.
+// in SIMPLE turns off (clears), and what it leaves (keeps): ON THE BEAT, and AUDIO's settings while MOD hears a band or
+// SYNTH, on screen, hears the sound (they act on nothing else once RESET has taken the bands off). Sliders count once moved in PRO, until a look, scene
+// or preset sets them again; the face's, which looks carry, by their value while FACE is on.
 function stillOn(){
   const v=model.current(),clears=[],keeps=[],val=(id,d)=>$(id).value||d;
   if(strobe.on)clears.push('STROBE');if(v.paint>0)clears.push('PAINT');if(v.colourMix>0)clears.push('COLOUR');if(slit.on)clears.push('SLIT SCAN');
-  if(v.scan>0)clears.push('SCAN');if(mosh.on)clears.push(mosh.bloom?'MOSH, BLOOM':'MOSH');if(v.camera>0)clears.push('CAMERA');if(v.interlace>0)clears.push('INTERLACED');
+  if(v.scan>0)clears.push('SCAN');if(mosh.on)clears.push(mosh.bloom?'MOSH, BLOOM':'MOSH');if(v.camera>0)clears.push(v.interlace>0?'CAMERA, INTERLACED':'CAMERA');
   for(const id of ['A','B'])if(lfos[id].on)clears.push('LFO '+id);
-  if(bus.on)clears.push('SOURCE B');if(motion.state==='recording'||motion.state==='playing')clears.push('REC MOTION');
+  if(bus.on||bus.pending)clears.push('SOURCE B');if(motion.state==='recording'||motion.state==='playing')clears.push('REC MOTION');
   for(const b of ['bass','mids','hats'])if(val(b+'Target','none')!=='none')clears.push(b.toUpperCase());
   if(val('mode','off')!=='off'&&(val('target','amount')!=='amount'||val('depth','36')!=='36'))clears.push('MOD '+($('target').selectedOptions?.[0]?.textContent||val('target','amount').toUpperCase()));
+  {const moved=faceMoved();if(!faceOff&&moved.length)clears.push('FACE ('+moved.join(', ')+')')}
   if(knobsMoved)clears.push('SLIDERS');
   if(val('onBeat','off')!=='off')keeps.push('ON THE BEAT');
-  keeps.push(...Object.keys(faceRanges).filter(k=>v[k]!==faceRanges[k][2]).map(k=>(labels[k]||k).toUpperCase()));
-  if(audioMoved())keeps.push('AUDIO');
+  const synthHears=(media===synth||bus.on&&bus.item===synth)&&['synthPush','synthBass','synthMids','synthHats'].some(k=>v[k]>0);
+  if((['bass','mids','high'].includes(val('mode','off'))||synthHears)&&audioMoved())keeps.push('AUDIO');
   return {clears,keeps};
 }
 $('perform').onclick=()=>view(false);
@@ -1331,7 +1349,7 @@ function initGL(){
   function draw(dt){
     const scene=model.current(),current=animated(moved(scene),dt);
     const held=c=>hit?{...c,bend:Math.max(64,c.bend),syncAmt:100,chroma:100,noiseAmt:84,drive:85,amount:Math.max(64,c.amount),feedback:Math.max(78,c.feedback),timebase:Math.max(70,c.timebase)}:c;
-    const v=held(current),clean=model.bypass||scene.wet===0;
+    const v=faceOff?{...held(current),...faceAtRest}:held(current),clean=model.bypass||scene.wet===0;
     if(media===synth||bus.on&&bus.item===synth)synthDraw(current,dt,clean);
     g.activeTexture(g.TEXTURE0);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,base);
@@ -1461,7 +1479,7 @@ function initGL(){
     // The magnet is at the set's glass, so it acts where the set's face is shown (not in BYPASS, not on SCAN's display).
     const mg=magnetOf(v,clock);
     if(!clean&&!scanning&&MASK_KEEPS*mg.land>maskKept){maskKept=MASK_KEEPS*mg.land;keptHeight=mg.h}
-    const left=degaussLeft(),face=clean?null:faceOf(v,mg,maskKept+degaussFrom*left,left,powerOf());
+    const left=faceOff?0:degaussLeft(),face=clean?null:faceOf(v,mg,faceOff?0:maskKept+degaussFrom*left,left,powerOf());
     // AUTO IRIS starts again (where it stands at 0) whenever it has not been filming with the camera.
     if(!filmed||!(v.iris>0))irisLive=false;
     if(final&&due){
