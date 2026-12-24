@@ -645,3 +645,103 @@ So carrying them outside the script saves about 20 MB idle and 28 MB after, on t
 ## A clip refused for want of a tap (fix)
 
 In the path where the browser refuses to start a clip without a tap (iPadOS in Low Power Mode, or a cut from MIDI), `cut()` returned nothing for a clip from the rack or a local file, and `true` only for CH + while playing. The clip was cut in on its first frame with a note saying it was playing, and no later tap started it. It now returns `true` for every cut it makes; paused meanwhile, the note says to press PLAY, which starts it. The test, which covered CH + only, now covers a rack clip, a local file and a pause before the refusal, and fails against the old code.
+
+## Pass 31: sound sources (TRACK, LIVE INPUT, MASTER BUS) and what the bands hear
+
+The Director's brief: one SOURCE selector in both views (TRACK, LIVE INPUT, MASTER BUS) so the picture reacts to whatever is on air, live DJ sets included, without touching the broadcast audio; reactivity automatic in SIMPLE and adjustable in PRO, on one engine. With it: BASS was pinned (measured by the parent on fff6387: the near-full-scale loop 100 on the kick and 98 between, WebKit 100/99; a sustained bassline 100/100; real sets at or above 99 for 75 to 100% of the time; the loop at -30 dB 70/39), and findTempo took any reading (room noise loaded as a track set 118.4 BPM).
+
+### Why BASS was pinned
+
+`band()` took the RMS of the analyser's byte spectrum (dB mapped 0 to 255 over -100 to -30 dBFS) over 35 to 155 Hz, subtracted 0.2 and multiplied by 1.8. A mixed track's bass sits well inside the top of that range all the time, so the level was near 1 between kicks too, and the envelope's 110 ms decay never fell before the next kick. It measured loudness against a fixed scale, so a hot track pinned and a quiet one barely moved.
+
+### What the bands hear now (listen.js)
+
+Each frame, from the analyser's float dB spectrum (2048 points, unsmoothed), for BASS (30 to 180 Hz), MIDS (250 Hz to 2 kHz) and HATS (4.6 to 9.6 kHz):
+
+- HIT: the mean rise of the band's log spectrum from the frame before, falls ignored, against its own running peak (letting go over about 4 s, with a floor), 1.2 of the peak full. A sustained note does not rise, so it does not hold the knob up between kicks.
+- LEVEL: the band's level against its running peak (letting go at 2 dB a second, floor -90 dBFS), as an amplitude.
+- HYBRID: 0.65 HIT + 0.35 LEVEL, after the hybrid envelope of extract_frame_envelope in Kentskooking's ComfyUI-MiniMaxH3-Experiment (sampling/audio_lora.py, MIT), which normalises over a whole file; ours is causal, with the running references standing in.
+- Then an instant attack (ATTACK slows it), a release to a tenth in RELEASE (167 ms, as the reference's), and a power of SHARP (1.75). SENS scales the input to the curve.
+- A gate keeps silence and steady noise still: the sound's slow level (about 1 s) must be above -105 dBFS, and its onsets must stand out from their own average (the peak of the whole-spectrum rise over 3 s against its mean over 2 s: steady noise measured 1.0 to 1.2, music 1.6 and up, quiet passages of the real sets excepted, where it dips to 1.1); it opens over 0.15 s and closes over 0.6 s. The first frame after a reset only sets where the next frame rises from.
+
+Why 2048 points and not the reference's 4096 (85 ms): offline (the analyser modelled: Blackman window, 30 frames a second) 2048 gave the kick a larger lead over the moment before the next kick on every sound and its peak 20 ms sooner; the tables below are at 2048.
+
+### The tempo of a live source
+
+A track's tempo comes from analysing the whole decoded file once. A live source has no file, so the last 8 s of the sound (time-domain samples from a second, 8192-point analyser fed by the first, decimated to about 11 kHz) go to the same finder (tempo.js, on its worker) every 2 s. A single 8 s window is not enough to trust: offline, over the clips, one window in nine read the beat 0.45 of a beat out, and a hard passage of a real set read 102 BPM against 128. So:
+
+- a tempo is taken once two readings in a row agree within 0.5% (three, when it is more than 4% from the tempo the count runs at, which is what kept the set's 102 out);
+- under a confidence floor of 7 (silence, noise, a breakdown with no beat) nothing is taken and the tempo holds;
+- the beat is taken only when two readings agree on where it falls within 40 ms (modulo a beat), and the count is then drawn onto it a little at a time, at most 12% faster or slower than the tempo, so the bar count and AUTO FX never jump;
+- once the count is on the sound's beat, a move of more than a quarter beat needs a third reading to agree. Found in Chrome: some 8 s windows put the 126 loop's beat on its off-beat (it is a dub loop: the off-beats are strong), and in one run of four two did so in a row, which drew the count onto the off-beat for 5 s until two good readings drew it back. The windows the page gathers match the sound throughout (each 100 ms of a window found in the file at one constant offset, 18 to 22 ms); what differs from the offline runs, where no window erred, is the rate: Chrome's context ran at 44.1 kHz here, and offline at 44.1 kHz 5 windows in 205 read the off-beat, at 48 kHz none. A move to the off-beat that is real (a track dropped out of phase) now takes 6 s instead of 4;
+- a reading that comes back after the source changed, or after the window started afresh (a pause, a change of source, AUTO BPM), is dropped.
+
+The same floor now gates a track's tempo: before this pass findTempo set a grid from any reading (room noise loaded as a track set 118.4 BPM). Measured confidences: the loops 11.6 to 17.7, steady passages of real sets 7.6 and up, room noise 2.2 to 5.1.
+
+×2 and ÷2 (PRO) correct a reading at half or double time without changing the finder's prior (towards 120 BPM): fast_174 reads 87, as a track does. With a live source the factor is kept and every later reading scaled by it.
+
+### MASTER BUS: the helper, and what VLC allowed
+
+The speaker feed (F-13) is Opus in MPEG-TS over SRT, encrypted (pbkeylen 16), with speaker.py's srtsink as listener on port 9010. A page cannot speak SRT, so a helper on the Mac receives it. Constraints: receive-only, nothing installed (VLC.app was already there), the passphrase and address never on a command line, in a log, in the page or the repository.
+
+- VLC 3.0.21's SRT access module is a caller only (it cannot listen), which is what the feed needs. ffmpeg on this Mac was built without libsrt.
+- VLC takes the passphrase from an alternate settings file (`--config <file>`, section `[access_srt]`, `passphrase=`), not only from the command line. Verified: with a 5-character passphrase in the file VLC logs "Failed to set socket option passphrase", and with a valid one it goes on to schedule the SRT connect. The address goes in a one-line playlist file, so neither appears in the process's arguments (checked with ps).
+- VLC's verbose log prints the address, so the helper never runs it verbose and never passes its messages on: it reads them only for the kind of failure (a refused passphrase, a rejected connection).
+- The settings file must be a regular file, owned by the user, with no group or other permissions, outside any folder with a .git; the helper refuses it otherwise and says why. The files given to VLC are written 0600 in a 0700 temporary folder, removed whenever VLC exits, and the folder when the helper stops.
+- The page and the sound share one origin (the helper serves both, under a random path new each start: 18 random bytes), so the page's Content Security Policy needs only `connect-src 'self'`, and nothing else on the network can ask for the feed without the path. With --lan it serves the network too, over plain http.
+- Pages: at most four at once; a page that stops reading (its network gone, an iPad asleep) is let go within about 10 s without holding the others up (measured: the other page kept 96.1 kB/s, real time, while one connection read nothing). VLC silent for 5 s once playing is a dropped feed: stopped, said, and started again (1 s, then backing off to 10 s while there is no feed). The page says each state once and asks again quietly; an open connection with nothing for 3 s is a feed stopped, not a quiet one.
+
+Tested against a stand-in on this Mac: ffmpeg encoding the 126 loop as Opus (stereo, 320 kbps: libopus caps mono at 256) in MPEG-TS over UDP, and the helper with a test address in place of the SRT one. Not tested: the SRT hop itself (no SRT listener is available on this Mac to stand in: VLC is caller-only and ffmpeg has no SRT), so the passphrase, the latency and the wrong-passphrase and rejection messages are tested only as far as VLC accepting the settings file; the real feed (not connected, by instruction); the helper over the LAN to the iPad.
+
+### Measured
+
+Offline, the analyser modelled (2048 points, Blackman window, 30 frames a second, the same listen.js), BASS in HYBRID at the defaults; "kick" is the mean at the kick, "before next" the mean just before the next kick (the last twelfth of the beat), on fff6387 and now:
+
+| Sound | fff6387: kick / before next, pinned | now: kick / before next (ratio), pinned, peak after the kick |
+| --- | --- | --- |
+| 126 loop, -11.8 dBFS | 100 / 100, 98% | 57 / 2 (26), 0%, 30 ms |
+| 126 loop, -41.8 dBFS | 77 / 37, 0% | 58 / 2 (26), 0%, 30 ms |
+| sustained bassline, 124 | 100 / 100, 100% | 67 / 7 (9.5), 0%, 30 ms |
+| 174 | 100 / 100, 97% | 75 / 2 (48), 0%, 36 ms |
+| real sets (six 40 s clips) | 79-100 / 75-100, 65-100% | 28-52 / 5-13 (2.3 to 9.9), 0%, 10-51 ms |
+| room noise | 21 / 20 (mean 21) | 0 |
+| silence | 0 | 0 |
+
+The aim (the mean at the kick at least twice the mean just before the next, pinned under 10% of the time) is met on every sound; the closest is a real set with a busy low end (28 against 12). The loop 30 dB down moves as the hot one does. HATS on the loop: 72 against 1 (it hits on the off-beat, 268 ms after the kick).
+
+In the browsers, the built page at 768 × 432 (the 126 loop as a track, 20 s; WebKit's kicks taken from the track's time as the page corrects it):
+
+| Track | Chrome, fff6387 → now | WebKit, fff6387 → now |
+| --- | --- | --- |
+| loop -11.8 dBFS | 100 / 100, pinned 97% → 65 / 3, 0% | 100 / 100, 93% → 41 / 3, 0% |
+| loop -41.8 dBFS | 73 / 35 → 65 / 2 | 71 / 39 → 56 / 4 |
+| sustained bassline | 100 / 100, 100% → 59 / 7, 0% | 100 / 100, 95% → 50 / 7, 0% |
+| room noise | 21 / 20 → 0 | 21 / 19 → 0 |
+| silence | 0 → 0 | 0 → 0 |
+| frames a second | 30 → 30 | 29.8-29.9 → 29.7-29.9 |
+
+The live sources, with the 126 loop as the signal. Chrome's fake audio capture could not be used: in both Chrome and Playwright's Chromium on this Mac, getUserMedia waited on macOS's own microphone permission for the test browser, which was not given. So LIVE INPUT was fed, in both browsers, by a stand-in: getUserMedia replaced by a stream destination playing the sound from a second audio context, with a known start. That tests everything from the stream on (the analyser, the bands, the windows, the follower, the count); not a hardware input. MASTER BUS was fed by the bus helper from the stand-in feed over UDP. Beat error: where the count crosses each whole beat, against the nearest kick as the stand-in plays it, from 4 s after the first lock; sound to picture: from that kick to the first frame drawn with BASS at a quarter or more (the frame's start, before compositing). Nothing else running.
+
+| LIVE INPUT, the loop | Chrome (5 runs of 60 s) | WebKit (2 runs of 60 s) |
+| --- | --- | --- |
+| BPM (126) | 125.99 to 126.03 | 126.02 to 126.04 |
+| first lock, after choosing it | 11.6 s | 11.6 s |
+| beat error, mean / worst | 25.8-29.6 / 32.4-36.1 ms, all late | 58.4-58.6 / 63.9-64.8 ms, all late |
+| sound to picture, median / p90 | 60-64 / 75-79 ms | 93-94 / 108 ms |
+| BASS, kick / before next | 57-62 / 4 | 58-59 / 7 |
+| frames a second | 30 | 30 |
+
+Other sounds through LIVE INPUT (40 s; Chrome / WebKit): the loop at -41.8 dBFS 126.01 / 126.01 BPM, beat error 26.7 / 59.9 ms mean, 37.1 / 65.0 worst; the sustained bassline 124.35 / 124.00 (truth 124), 24.4 / 57.2 mean, 34.3 / 61.1 worst; 174 reads 87.01 / 86.99 (half; ×2 gives 174), 26.6 ms mean in Chrome against the 174 kicks; the 122-125-128 mix ends at 128.01 / 128.00; room noise and silence: nothing moves (the largest value of any band or MOD 0), no tempo is taken, the BPM stays where it was. Three real-set clips (36 s, within their length; their grid from their first 15 s, which they keep within 12 ms offline): 119.89 / 122.01 / 127.96 BPM in Chrome against 119.91 / 122.03 / 127.95 offline, first lock at 11.7 to 13.7 s; beat error 20.7-32.6 ms mean, 33.6-41.6 worst in Chrome; 52.3-65.3 mean, 59.6-82.4 worst in WebKit. MASTER BUS from the stand-in feed: 126.01 BPM at 11.6 s in Chrome, 125.98 at 11.6 s in WebKit, 30 and 29.9 frames a second.
+
+The beat is late by a constant, about 20-30 ms in Chrome and 50-65 ms in WebKit. Part of it is the stand-in's own hop (one audio context into another through a stream: each 100 ms of the window the page gathers sits 18 to 22 ms behind the stand-in's clock in Chrome). A real input has its own input latency instead, not measured here. A fixed lead set from the rig's measured latency would take it out; not done.
+
+Cost: the hearing (listen.js, a frame) takes 0.054 ms and the gathering for the tempo 0.011 ms (Node, the same V8 as Chrome), against a 33 ms frame; the tempo finder runs on its worker, about 30 ms for each 8 s window every 2 s. Every run above held the page's 30 frames a second at 432p, as fff6387 did. 720p and the iPad were not measured for this pass.
+
+SIMPLE's layout: the SOURCE menu (116 by 44 px) fits the transport's lines as they were. Measured in WebKit at 1180 × 820, 820 × 1180, 1366 × 1024, 1024 × 1366, 390 × 844 and 430 × 932: the page's height is the same as fff6387's at every size, and no visible control is under 44 px. Over 950 px wide the track name now takes 96 to 180 px of what its line leaves (103 px at 1366 × 1024: "126 / DUB LOOP" in full; longer names are cut with an ellipsis sooner than before).
+
+### Not tested
+
+- A hardware input (a mixer's record out, a line in): LIVE INPUT was fed by the stand-in; Chrome's fake capture needed a macOS permission not given.
+- The SRT hop: no SRT listener could stand in on this Mac, so the passphrase, the latency and the refused-passphrase and rejection messages are tested only as far as VLC accepting its settings file. The real feed was not connected (by instruction); opening its port to the helper is the Director's decision.
+- The helper over the network (--lan) to the iPad, and anything on the iPad itself: LIVE INPUT there needs an https page; iPadOS's audio session with an input open.
+- 720p with a live source.

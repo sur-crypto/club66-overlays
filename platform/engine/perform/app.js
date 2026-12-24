@@ -574,6 +574,8 @@ for(const slot of ['A','B']){
 }
 function view(master){
   $('master').hidden=!master;
+  // ×2, ÷2 and AUTO BPM beside BPM are PRO's.
+  $('bpmHalf').hidden=$('bpmDouble').hidden=!master;beatButtons();
   pressed('perform',!master);pressed('edit',master);
 }
 $('perform').onclick=()=>view(false);
@@ -1193,7 +1195,7 @@ function initGL(){
     // draw instead of one every other draw, each shown a tick later than ON TIME shows its field.
     const waits=chain.threaded&&dt>0&&chain.busy&&chain.trip>1000*dt&&$('fieldQueue').value==='1';
     const ahead=chain.threaded&&dt>0?bpmNow()/60*dt*(waits?2:1):0;
-    const sv=routed(ahead?held(modulate(moved(scene,ahead),$('target').value,+$('depth').value,envelope)):v);
+    const sv=routed(ahead?held(audioMod(moved(scene,ahead))):v);
     // COLOUR's sequencer: steps a beat for each setting of STEP, from the beat grid, TAP, BPM or clock.
     const perBeat=[0,.25,.5,1,2,4][v.colourRate]||0;
     sv.colourStep=perBeat?(beatPosition()+ahead)*perBeat:0;sv.colourRate=perBeat*bpmNow()/60;
@@ -1212,7 +1214,7 @@ function initGL(){
     if(unheld)signalUntil=clock+1.5;
     const live=!clean&&(momentary||clock<signalUntil||faults.some(k=>sv[k]>0)||sv.killer===3||unheld||bus.on||!!sv.audio||!!sv.shuttle||
       Object.values(lfos).some(l=>l.on&&l.depth>0&&faults.includes(l.target))||
-      motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)||Object.hasOwn(hitKeys,k)||(k==='hAudio'||k==='vAudio')&&trackOn()));
+      motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)||Object.hasOwn(hitKeys,k)||(k==='hAudio'||k==='vAudio')&&soundOn()));
     let screen=null,fresh=false;
     // A long draw (a stall) is not the next draw's distance: the lead is at most a draw at 20 a second.
     leadBeats=live?Math.min(ahead,bpmNow()/60*.05*(waits?2:1)):0;

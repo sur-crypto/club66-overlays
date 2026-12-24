@@ -58,7 +58,8 @@ function mock(navigator,extra={},globals={},page=html){
 }
 test('self-contained build with local sources only',()=>{
   assert(!html.includes('/*ASSETS*/'));
-  assert(html.includes("connect-src 'none'"));
+  // The page fetches nothing but the MASTER BUS feed, from the origin it was served from (the bus helper).
+  assert(html.includes("connect-src 'self';"));assert.deepEqual([...html.matchAll(/fetch\(([^)]*)\)/g)].map(m=>m[1]),["'bus',{cache:'no-store',signal:busAbort?.signal}"]);
   assert(!/<(script|img|link).*?(src|href)="http/.test(html));
   assert(data.front.startsWith('data:image/png;base64,'));
 });
@@ -2435,4 +2436,243 @@ test('bumpers: ANALOG_BUMPERS makes each MP4 in a local folder a source button, 
   assert(!Array.from(saved.read('channels')).includes('bumper2'));assert(!saved.el.bSource.options.some(o=>o.value==='bumper2'));
   assert(el.bSource.options.some(o=>o.value==='bumper7'));
   assert.deepEqual(Array.from(read('channels')).slice(-7),keys);
+});
+
+// The audio pass: what BASS, MIDS and HATS hear (listen.js), the live tempo, and SOURCE (TRACK, LIVE INPUT, MASTER BUS).
+const listenSpec=(rate=48000,N=2048)=>({bass=-150,mids=-150,hats=-150,floor=-150,jitter=0,seed={s:7}})=>{
+  const s=new Float32Array(N),hz=rate/(2*N),rnd=()=>(seed.s=(seed.s*16807)%2147483647)/2147483647-.5;
+  for(let i=0;i<N;i++){const f=i*hz;let v=floor;if(f>=30&&f<180)v=Math.max(v,bass);if(f>=250&&f<2000)v=Math.max(v,mids);if(f>=4600&&f<9600)v=Math.max(v,hats);s[i]=v+jitter*rnd()}
+  return s;
+};
+// A 126 BPM groove at 30 frames a second, as spectra: a kick (and, given, a sustained bassline under it), hats on the offbeat.
+function groove({level=0,sustained=false,seconds=20,fps=30}={}){
+  const out=[],spec=listenSpec(),seed={s:11};
+  for(let i=0;i<seconds*fps;i++){
+    const t=i/fps,ph=(t*126/60)%1,kick=Math.exp(-ph*126/60/.09);
+    const bass=10*Math.log10(10**((level-12+40*Math.log10(kick+1e-6)/2)/10)+(sustained?10**((level-16)/10):0));
+    const hat=Math.exp(-Math.abs(ph-.5)*126/60/.03);
+    out.push({t,ph,s:spec({bass,mids:level-30+20*Math.log10(kick+1e-3)/2,hats:level-40+20*Math.log10(hat+1e-4)/2,floor:level-90,jitter:2,seed})});
+  }
+  return out;
+}
+function listenRun(frames,o){const {listener,listenDefaults}=require('./listen.js');const L=listener();return frames.map(f=>({...f,...L.step(f.s,48000,1/30,{...listenDefaults,...o})}))}
+function kickRatio(run,key){
+  const at=[],before=[];for(const f of run.slice(120)){if(f.ph<.12)at.push(f[key]);else if(f.ph>.85)before.push(f[key])}
+  const m=a=>a.reduce((x,y)=>x+y,0)/a.length;return {at:m(at),before:m(before),pinned:run.slice(120).filter(f=>f[key]>=.99).length/(run.length-120)};
+}
+test('listen: the kick stands clear of the level between kicks, over a sustained bassline too; never pinned; hot and quiet alike',()=>{
+  for(const sustained of [false,true]){
+    const hot=kickRatio(listenRun(groove({level:0,sustained})),'bass'),low=kickRatio(listenRun(groove({level:-30,sustained})),'bass');
+    for(const r of [hot,low]){assert(r.at>=2*r.before,'kick '+r.at.toFixed(2)+' before the next '+r.before.toFixed(2)+(sustained?' (sustained)':''));assert(r.pinned<.1,'pinned '+r.pinned)}
+    assert(Math.abs(hot.at-low.at)<.25*hot.at,'-30 dB moves as the hot loop does: '+low.at.toFixed(2)+' vs '+hot.at.toFixed(2));
+  }
+  // HATS on the offbeat, not the kick.
+  const h=listenRun(groove({}));let on=0,off=0;for(const f of h.slice(120)){if(Math.abs(f.ph-.5)<.08)on+=f.hats;else if(f.ph<.2)off+=f.hats}assert(on>3*off,'hats '+on+' vs '+off);
+  // LEVEL on a sustained bassline stays up between kicks; HIT does not.
+  const lv=kickRatio(listenRun(groove({sustained:true}),{response:{bass:'level'}}),'bass'),hit=kickRatio(listenRun(groove({sustained:true}),{response:{bass:'hit'}}),'bass');
+  assert(lv.before>3*hit.before,'level between kicks '+lv.before.toFixed(2)+', hit '+hit.before.toFixed(2));
+});
+test('listen: silence and steady room noise move nothing; music opens the gate',()=>{
+  const spec=listenSpec(),seed={s:3};
+  const silent=listenRun(Array.from({length:300},()=>({s:spec({floor:-Infinity})})));assert(silent.every(f=>f.bass===0&&f.mids===0&&f.hats===0));
+  const room=listenRun(Array.from({length:600},()=>({s:spec({floor:-62,jitter:6,seed})})));
+  assert(room.slice(60).every(f=>f.bass<.02&&f.hats<.02),'room noise: '+Math.max(...room.map(f=>Math.max(f.bass,f.mids,f.hats))));
+  const music=listenRun(groove({level:-30}));assert(music.slice(120).some(f=>f.gate>.9),'the gate opens for a -30 dB loop');
+});
+test('listen: release to 10% in RELEASE; ATTACK slows the rise; SHARP and SENS',()=>{
+  const {listener}=require('./listen.js'),spec=listenSpec();
+  const hit=(o,n=40)=>{const L=listener(),out=[];
+    // Music first, so the gate is open; then one hit and quiet.
+    for(const f of groove({seconds:6}))L.step(f.s,48000,1/30,o);
+    for(let i=0;i<n;i++){const s=spec({bass:i===0?-6:-60,mids:-60,hats:-70,floor:-90});L.step(s,48000,1/30,o);out.push(L.band('bass').env)}return out};
+  const o={sens:1,attack:0,release:.167,sharp:1,response:{bass:'hit'}};
+  const e=hit(o),peak=e[0],at=e[5];assert(peak>.5,'peak '+peak);assert(Math.abs(at/peak-.1)<.04,'5 frames (167 ms) on: '+(at/peak).toFixed(3)+' of the peak');
+  const slow=hit({...o,attack:.1});assert(slow[0]<.5*peak,'attack 100 ms: '+slow[0].toFixed(2)+' vs '+peak.toFixed(2));
+  const L=listener();let a,b;for(const f of groove({seconds:8})){a=L.step(f.s,48000,1/30,{...o,sharp:1});}
+  const L2=listener();for(const f of groove({seconds:8}))b=L2.step(f.s,48000,1/30,{...o,sharp:3});assert(L.band('bass').env===L2.band('bass').env&&b.bass<=a.bass);
+});
+test('live tempo: 8 s windows every 2 s; two readings agree within 0.5% (three when far from the count); under the floor it holds; the beat must agree too',()=>{
+  const {tempoFollower}=require('./listen.js');const f=tempoFollower();
+  let t=0;const push=s=>{for(let i=0;i<s*30;i++){t+=1000/30;f.push(new Float32Array(1600),48000,t)}};
+  push(7.9);assert.equal(f.take(t),null,'not 8 s yet');push(.2);const w=f.take(t);assert(w&&w.data.length===Math.round(8*12000)&&w.rate===12000&&w.length===8&&w.end===t);
+  assert.equal(f.take(t+1000),null,'every 2 s');
+  const win=end=>({end,length:8}),r=(bpm,c=12,first=.2)=>({bpm,confidence:c,first});
+  assert.equal(f.read(r(126),126,win(10000)),null,'one reading is not enough');
+  const two=f.read(r(126.3),126,win(12000));assert(two&&Math.abs(two.bpm-126.15)<1e-9,'two within 0.5%: their mean');
+  assert.equal(f.read(r(5,3),126,win(14000)),null,'under the floor: held');
+  assert.equal(f.read(r(132),126,win(16000)),null);assert.equal(f.read(r(131.9),126,win(18000)),null,'over 4% from the count: a third');
+  assert(Math.abs(f.read(r(131.95),126,win(20000)).bpm-131.95)<.05);
+  // The beat: a window ending 2 s later on the same grid agrees; one 0.45 of a beat out does not.
+  const g=tempoFollower(),p=60/120;g.read(r(120,12,.1),120,win(10000));
+  const ok=g.read(r(120,12,.1),120,win(12000));assert(ok.beat!=null,'the same grid');
+  const out=g.read(r(120,12,.1+.45*p),120,win(14000));assert(out&&out.beat===null,'a beat out of step is not taken');
+});
+function liveMock({secure=true,protocol='file:',gum='ok',fetchSeq=[]}={}){
+  const wires=[],streams=[],gumCalls=[],timers=[],fetches=[];
+  class AC{constructor(){Object.assign(this,{state:'running',currentTime:0,sampleRate:48000,destination:{name:'destination'}})}
+    resume(){return Promise.resolve()}
+    node(name,more={}){const n={name,connect(t){wires.push([name,t.name]);return t},disconnect(t){wires.push([name,'x'])},...more};return n}
+    createAnalyser(){return this.node('analyser',{fftSize:4096,frequencyBinCount:2048,getFloatFrequencyData(a){a.fill(-150)},getFloatTimeDomainData(a){a.fill(0)}})}
+    createMediaElementSource(){return this.node('track')}
+    createMediaStreamSource(s){return this.node('live',{stream:s})}
+    createMediaStreamDestination(){return this.node('tap',{stream:{getAudioTracks:()=>[{}]}})}
+    createBuffer(c,n,r){const d=new Float32Array(n);return {length:n,sampleRate:r,getChannelData:()=>d}}
+    createBufferSource(){const n=this.node('bus',{start(at){n.at=at},stop(){}});return n}
+  }
+  const md={mode:gum,
+    getUserMedia:async c=>{gumCalls.push(c);if(md.mode!=='ok')throw Object.assign(new Error(md.mode),{name:md.mode});
+      const t={label:'Mixer record out',stop(){t.stopped=true}};const s={t,getAudioTracks:()=>[t],getTracks:()=>[t]};streams.push(s);return s},
+    enumerateDevices:async()=>[{kind:'audioinput',deviceId:'default',label:'Default'},{kind:'audioinput',deviceId:'d1',label:'Mixer record out'},{kind:'audioinput',deviceId:'d2',label:'Built-in Microphone'}],
+    addEventListener(k,f){md['on'+k]=f}};
+  const fetch=async url=>{fetches.push(url);const next=fetchSeq.shift();if(!next)return new Promise(()=>{});return next()};
+  class Audio{constructor(){Object.assign(this,{currentTime:0,paused:true,duration:15.238})}play(){this.paused=false;return Promise.resolve()}pause(){this.paused=true}load(){}removeAttribute(){}}
+  const m=mock({mediaDevices:md},{AudioContext:AC,isSecureContext:secure,location:{protocol}},{fetch,Audio,setTimeout:(f,ms)=>{timers.push([f,ms]);return timers.length}});
+  return {...m,wires,streams,gumCalls,md,timers,fetches};
+}
+const drain=async()=>{for(let i=0;i<30;i++)await settle()};
+test('SOURCE: LIVE INPUT opens on the press, is analysed only, and the picture, look and count carry on through every switch',async()=>{
+  const {el,read,frame,wires,streams,gumCalls,md}=liveMock();await settle();
+  el.tunnel.click();el.play.click();let t=0;for(;t<600;t+=33)frame(t);
+  assert.equal(gumCalls.length,0,'no input is asked for before LIVE INPUT is pressed');
+  el.demoBeat.click();await drain();assert.equal(el.trackName.textContent,'126 / DUB LOOP');
+  assert(wires.some(w=>w[0]==='track'&&w[1]==='destination'),'the track plays on its own path');assert(!wires.some(w=>w[0]==='analyser'&&w[1]==='destination'),'the analyser reaches no output');
+  const look=JSON.stringify(read('model.current()')),b0=read('beatPosition()');
+  el.source.value='live';el.source.onchange();await drain();
+  assert.equal(JSON.stringify(gumCalls[0]),JSON.stringify({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),'the signal as it is, the system default');
+  assert.match(el.note.textContent,/^LIVE INPUT: Mixer record out\. Analysed only, never played out/);
+  assert(wires.some(w=>w[0]==='live'&&w[1]==='analyser'));assert(!wires.some(w=>(w[0]==='live'||w[0]==='analyser')&&w[1]==='destination'),'never to the speakers');
+  assert.equal(read('sound'),null,'the track is let go');assert.equal(el.mode.value,'bass','SIMPLE: choosing the source is all it takes');
+  for(let i=0;i<30;i++)frame(t+=33);
+  const b1=read('beatPosition()');assert(b1>b0&&b1-b0<3,'the count runs on: '+b0.toFixed(2)+' to '+b1.toFixed(2));assert.equal(JSON.stringify(read('model.current()')),look,'the look is as it was');
+  el.edit.click();assert.equal(read('source'),'live','PRO: the same source');assert.equal(el.byEar.hidden,false);assert.equal(el.bpmDouble.hidden,false);
+  await drain();assert.equal(el.inputDevice.items.map(o=>o.value).join(),',d1,d2','PRO lists the inputs');
+  el.perform.click();assert.equal(read('source'),'live');assert.equal(el.bpmDouble.hidden,true);assert.equal(el.byEar.hidden,true);
+  // RECORD takes the live sound and says so.
+  el.capture.click();assert.match(el.note.textContent,/with the live input's sound/);assert(wires.some(w=>w[0]==='analyser'&&w[1]==='tap'));assert.equal(el.source.disabled,true,'the source is held during a take');el.capture.click();
+  // Unplugged: said, the beat runs on; plugged in again: back without asking.
+  streams[0].t.onended();assert.match(el.note.textContent,/^LIVE INPUT lost: unplugged, or taken by another app\..*The beat runs on at \d+(\.\d)? BPM\./);assert(streams[0].t.stopped);
+  const b2=read('beatPosition()');for(let i=0;i<30;i++)frame(t+=33);assert(read('beatPosition()')>b2+1.5,'the beat runs on');
+  md.ondevicechange();await drain();assert.equal(gumCalls.length,2);assert.match(el.note.textContent,/^LIVE INPUT back: Mixer record out/);
+  // PRO: another input; the one open is closed first.
+  el.edit.click();el.inputDevice.value='d2';el.inputDevice.onchange();await drain();assert(streams[1].t.stopped);assert.equal(gumCalls[2].audio.deviceId.exact,'d2');el.perform.click();
+  // Back to TRACK: the input is closed, the loop comes back with MOD as it is.
+  el.source.value='track';el.source.onchange();await drain();
+  assert(streams[2].t.stopped,'the input is stopped when the source changes');assert.equal(el.trackName.textContent,'126 / DUB LOOP');assert.equal(el.mode.value,'bass');
+  assert(read('beatPosition()')>b2+1.5);
+});
+test('SOURCE: LIVE INPUT refused, missing or on a plain http page says so and the beat runs on',async()=>{
+  for(const [gum,said] of [['NotAllowedError',/^LIVE INPUT refused: allow audio input/],['NotFoundError',/^No audio input found\. LIVE INPUT picks one up when it is plugged in\./]]){
+    const {el,read,frame,md,gumCalls}=liveMock({gum});await settle();el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+    el.source.value='live';el.source.onchange();await drain();assert.match(el.note.textContent,said);assert.match(el.note.textContent,/The beat runs on at 126 BPM\.$/);
+    assert.equal(read('source'),'live','no other source taken without saying so');
+    const b=read('beatPosition()');for(let i=0;i<30;i++)frame(t+=33);assert(read('beatPosition()')>b+1.5);
+    md.mode='ok';md.ondevicechange();await drain();
+    if(gum==='NotFoundError'){assert.equal(gumCalls.length,2);assert.match(el.note.textContent,/^LIVE INPUT back/)}
+    else assert.equal(gumCalls.length,1,'refused: not asked again until LIVE INPUT is chosen again');
+  }
+  const {el,gumCalls}=liveMock({secure:false});await settle();el.source.value='live';el.source.onchange();await drain();
+  assert.match(el.note.textContent,/^LIVE INPUT needs a secure page \(https, or the file opened on this device\): on a plain http link the browser offers no input\./);assert.equal(gumCalls.length,0);
+});
+test('SOURCE: MASTER BUS from the helper: missing, refused and dropped feeds said once and retried; it comes back; never played out',async()=>{
+  const pcm=n=>{const b=new Uint8Array(2*n+1);for(let i=0;i<n;i++){b[2*i]=0;b[2*i+1]=i%2?16:240}return b};
+  const reply=(status,body)=>()=>Promise.resolve({status,ok:status===200,json:async()=>body,body:status===200?{getReader:()=>{const chunks=[pcm(2048),new Uint8Array(4096)];return {read:async()=>chunks.length?{value:chunks.shift(),done:false}:{done:true},cancel:async()=>{}}}}:null});
+  const seq=[reply(503,{state:'no-feed'}),reply(503,{state:'bad-passphrase'}),reply(200),reply(200)];
+  const {el,read,frame,wires,timers,fetches}=liveMock({protocol:'http:',fetchSeq:seq});await settle();
+  el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+  el.source.value='bus';el.source.onchange();await drain();
+  assert.equal(fetches[0],'bus','the page\'s own origin');assert.match(el.note.textContent,/^MASTER BUS: no feed: the station is not sending, or cannot be reached\. Retrying\. The beat runs on at 126 BPM\./);
+  const wake=async()=>{const due=timers.filter(x=>x[1]>=1000);timers.length=0;for(const [f] of due)f();await drain()};
+  await wake();assert.match(el.note.textContent,/^MASTER BUS: the feed refused the passphrase\. Retrying\./);
+  await wake();assert.match(el.note.textContent,/^MASTER BUS: the feed dropped\. Retrying\./,'on, then dropped');
+  assert(wires.some(w=>w[0]==='bus'&&w[1]==='analyser'));assert(!wires.some(w=>w[1]==='destination'),'never to the speakers');
+  assert.equal(read('busCarry.length'),1,'an odd byte waits for the next chunk');
+  const b=read('beatPosition()');for(let i=0;i<30;i++)frame(t+=33);assert(read('beatPosition()')>b+1.5,'the beat runs on');
+  await wake();assert.equal(fetches.length,4,'it comes back');
+  el.source.value='track';el.source.onchange();await drain();assert.equal(read('busNodes.length'),0,'let go');
+  // Not served by the helper: said, and not asked again.
+  for(const m of [liveMock({protocol:'file:'}),liveMock({protocol:'http:',fetchSeq:[reply(404,{})]})]){await settle();
+    m.el.source.value='bus';m.el.source.onchange();await drain();assert.match(m.el.note.textContent,/^MASTER BUS needs the console opened from the bus helper on this Mac \(bus\.py prints the address\)\./);
+    const asked=m.fetches.length;assert(asked<=1);for(const [f] of m.timers.splice(0))f();await drain();assert.equal(m.fetches.length,asked,'not asked again')}
+});
+test('live tempo in the app: readings set the BPM and draw the count onto the beat; PRO TAP takes over until AUTO BPM; ×2 and ÷2',async()=>{
+  const {el,read,frame}=liveMock();await settle();el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+  el.source.value='live';el.source.onchange();await drain();
+  const heard=(bpm,first=.1)=>read(`tempoHeard({bpm:${bpm},confidence:12,first:${first}},{end:stamp,length:8})`);
+  heard(128);assert.equal(read('bpmNow()'),126,'one reading');heard(128);assert.equal(read('bpmNow()'),128);assert.match(el.note.textContent,/^Tempo from the sound: 128 BPM\./);
+  heard(128,.3);assert(Math.abs(read('phaseDebt'))<=.5,'a beat out of step with the last is not taken: '+read('phaseDebt'));heard(128,.3);
+  const debt=read('phaseDebt');assert(Math.abs(debt)>.01&&Math.abs(debt)<=.5);
+  for(let i=0;i<10;i++)frame(t+=33);assert(Math.abs(read('phaseDebt'))<Math.abs(debt),'drawn in a little at a time');
+  // SIMPLE: TAP sets the beat and the follower carries on. PRO: it takes over until AUTO BPM.
+  el.tap.click();assert.equal(read('byEar'),true);
+  el.edit.click();el.tap.click();assert.equal(read('byEar'),false);assert.equal(el.byEar['aria-pressed'],'false');
+  heard(120);heard(120);assert.notEqual(read('bpmNow()'),120,'held');
+  el.perform.click();assert.equal(el.byEar.hidden,false,'SIMPLE shows AUTO BPM while PRO has the tempo');el.byEar.click();assert.equal(read('byEar'),true);assert.equal(el.byEar.hidden,true);
+  // ×2 while following: readings are doubled from now on (174 read as 87).
+  el.edit.click();heard(87);heard(87);assert.equal(read('bpmNow()'),128,'far from the count: a third reading');heard(87);assert.equal(read('bpmNow()'),87);el.bpmDouble.click();assert.equal(read('bpmNow()'),174);heard(87);assert.equal(read('bpmNow()'),174);assert.equal(read('byEar'),true);
+  el.bpmHalf.click();assert.equal(read('bpmNow()'),87);
+});
+test('track tempo: no steady beat (noise) leaves the BPM and sets no grid; ×2 and ÷2 keep the grid\'s first beat and land on a bar',async()=>{
+  let s=5;const noise=new Float32Array(22050*20).map(()=>(s=(s*16807)%2147483647)/2147483647-.5),pending=[];let pcm=noise,rate=22050;
+  class OfflineAudioContext{decodeAudioData(){return new Promise(r=>pending.push(()=>r({length:pcm.length,sampleRate:rate,numberOfChannels:1,getChannelData:()=>pcm})))}}
+  class Audio{constructor(){Object.assign(this,{currentTime:0,paused:true,duration:15.238})}play(){this.paused=false;return Promise.resolve()}pause(){this.paused=true}load(){}removeAttribute(){}}
+  const {el,read}=mock(undefined,{OfflineAudioContext},{Audio});await settle();
+  el.demoBeat.click();await drain();pending.shift()();await drain();
+  assert.equal(read('grid'),null);assert.equal(+el.bpm.value,126);assert.match(el.note.textContent,/^No steady beat found in the track: the BPM stays at 126\./);
+  const wav=Buffer.from(data.beat.split(',')[1],'base64'),at=wav.indexOf('data')+8,ch=wav.readUInt16LE(22);rate=wav.readUInt32LE(24);pcm=new Float32Array((wav.length-at)/2/ch);for(let i=0;i<pcm.length;i++)pcm[i]=wav.readInt16LE(at+2*ch*i)/32768;
+  el.byEar.click();await drain();pending.shift()();await drain();assert(Math.abs(read('grid.bpm')-126)<.05,'AUTO BPM finds the track\'s tempo again');
+  el.edit.click();const b=read('beatPosition()'),first=read('grid.first');el.bpmHalf.click();
+  assert(Math.abs(read('grid.bpm')-63)<.03&&read('grid.first')===first&&read('gridBase')%4===0&&Math.abs(read('beatPosition()')-b)<=2);
+  el.bpmDouble.click();assert(Math.abs(read('grid.bpm')-126)<.05);el.bpmDouble.click();assert.match(el.note.textContent,/out of range/);
+});
+test('review, pass 31: a stalled bus is said and retried; a suspended context piles nothing up; a busy input is retried and said; the lost input, not the next default; a beat placed lets go of the drawing-in; ×2 on a stopped track',async()=>{
+  const pcm=n=>new Uint8Array(2*n);
+  // The connection stays open and nothing comes: after 3 s it is a stalled feed, said, and asked for again.
+  const hang=()=>Promise.resolve({status:200,ok:true,body:{getReader:()=>{let first=true;return {read:()=>first?(first=false,Promise.resolve({value:pcm(1024),done:false})):new Promise(()=>{}),cancel:async()=>{}}}}});
+  const {el,read,frame,timers,fetches}=liveMock({protocol:'http:',fetchSeq:[hang,hang]});await settle();
+  el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+  el.source.value='bus';el.source.onchange();await drain();
+  assert.match(el.note.textContent,/^MASTER BUS on/);
+  const stalls=timers.filter(x=>x[1]===3000);assert(stalls.length>=1);timers.length=0;for(const [f] of stalls)f();await drain();
+  assert.match(el.note.textContent,/^MASTER BUS: the feed stopped arriving\. Retrying\./);
+  for(const [f] of timers.splice(0).filter(x=>x[1]>=1000&&x[1]!==3000))f();await drain();assert.equal(fetches.length,2,'asked for again');
+  // Suspended (an interruption): the feed is let go, not scheduled to play all at once on resume.
+  const n=read('busNodes.length');read("(ac.state='suspended',busFeed(new Uint8Array(4096)),busNodes.length)");assert.equal(read('busNodes.length'),n);
+  read("ac.state='running'");
+  // LIVE INPUT: an input busy at the moment it comes back is said, and tried again at the next change.
+  {const {el,md,streams,gumCalls}=liveMock();await settle();el.tunnel.click();el.play.click();
+    el.source.value='live';el.source.onchange();await drain();
+    streams[0].t.onended();md.mode='NotReadableError';md.ondevicechange();await drain();
+    assert.match(el.note.textContent,/^LIVE INPUT could not reopen \(NotReadableError\)\. It tries again when an input is plugged in or out\./);
+    md.mode='ok';md.ondevicechange();await drain();assert.equal(gumCalls.length,3);assert.match(el.note.textContent,/^LIVE INPUT back/)}
+  // The input lost is the one waited for: while it is gone, no other (the built-in microphone) is taken in its place.
+  {const {el,md,streams,gumCalls}=liveMock();await settle();el.tunnel.click();el.play.click();
+    const gum=md.getUserMedia;md.getUserMedia=async c=>{const s=await gum(c);s.t.getSettings=()=>({deviceId:'d1'});return s};
+    el.source.value='live';el.source.onchange();await drain();
+    const list=md.enumerateDevices;md.enumerateDevices=async()=>(await list()).filter(d=>d.deviceId!=='d1');
+    streams[0].t.onended();md.ondevicechange();await drain();assert.equal(gumCalls.length,1,'not reopened on another input');
+    md.enumerateDevices=list;md.ondevicechange();await drain();assert.equal(gumCalls.length,2);assert.equal(gumCalls[1].audio.deviceId.exact,'d1','the same input back')}
+  // A TAP lets go of what the live tempo had left to draw in.
+  {const {el,read,frame}=liveMock();await settle();el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+    el.source.value='live';el.source.onchange();await drain();
+    read('phaseDebt=.4');el.tap.onpointerdown?.({isPrimary:true,button:0,timeStamp:t,preventDefault(){}});if(read('phaseDebt')!==0)el.tap.click?.();
+    assert.equal(read('phaseDebt'),0)}
+  // ×2 on a track stopped by the system (its count on the effect clock): the count goes on from where it was.
+  {const {el,read,frame}=liveMock();await settle();el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+    read("grid={bpm:63,first:0};sound=new Audio();sound.paused=false;stall={count:10,at:clock-40,from:null}");
+    const b=read('beatPosition()');read('scaleTempo(2)');const a=read('beatPosition()');assert(Math.abs(a-b)<.05,'from '+b.toFixed(2)+' to '+a.toFixed(2))}
+});
+test('live tempo: once on the beat, a move to the off-beat waits for a third agreeing reading; the first placement takes two',async()=>{
+  const {el,read,frame}=liveMock();await settle();el.tunnel.click();el.play.click();let t=0;for(;t<300;t+=33)frame(t);
+  el.source.value='live';el.source.onchange();await drain();read('tempoSet=126;rebeat(false)');
+  // Readings of one sound whose beats fall on a fixed grid (C, every p), the window ending at the frame drawn.
+  const p=60/126,C=read('stamp')/1000+.1;
+  const heard=(shift=0)=>{const end=read('stamp')/1000,first=(((C-end+8+shift)%p)+p)%p;return read(`tempoHeard({bpm:126,confidence:12,first:${first}},{end:stamp,length:8}),phaseDebt`)};
+  heard();heard();assert.equal(read('heardPhased'),true,'the first placement: two readings');
+  for(let i=0;i<120;i++)frame(t+=33);assert(Math.abs(read('phaseDebt'))<1e-9,'drawn in');
+  heard();assert(Math.abs(read('phaseDebt'))<.02,'on the beat: nothing to move');
+  read('phaseDebt=0');
+  heard(p/2);assert.equal(read('phaseDebt'),0);heard(p/2);assert.equal(read('phaseDebt'),0,'two in a row on the off-beat are held');
+  const d=heard(p/2);assert(Math.abs(Math.abs(d)-.5)<.05,'the third moves the count: '+d);
+  // A small move (a tenth of a beat) is taken on two, as before.
+  read('phaseDebt=0');heard(0);heard(.1*p);const s=heard(.1*p);assert(Math.abs(s)>.05,'a small move: '+s);
 });
