@@ -59,4 +59,11 @@ function cameraModel(v,time,width,height){
     lineGain:[1,2].map(k=>mtf(k*line,s,c)),maskA:mask.a,maskB:mask.b,
   };
 }
-if(typeof module==='object')module.exports={cameraModel,exposureFor,closesAfter,frameDone,FIELD_RATE,maskShape};
+// LAG (camera.frag's lag.xyz): the share of a small charge the beam leaves, the charge that halves it, and the most it
+// reads a frame. At 70 it leaves 60% of a small charge and about 30% at mid-grey, and reads up to one and a half times
+// peak white; past 70 it leaves up to 95% and reads only 0.42 of peak white by 100, so highlights stick and smear.
+function lagShape(v){
+  const x=(v.lag||0)/100,o=Math.max(0,(x-.7)/.3)**2;
+  return x>0?[Math.min(.95,.6*x/.7+.35*o),.25,1.05/x*(1-.6*o)]:[0,1,1];
+}
+if(typeof module==='object')module.exports={cameraModel,exposureFor,closesAfter,frameDone,FIELD_RATE,maskShape,lagShape};

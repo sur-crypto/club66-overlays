@@ -42,6 +42,19 @@ uniform float span;                 // the frame's length in seconds (the time s
 // RAW is in light where the GPU draws into half float (rawLinear 1), otherwise encoded into 8 bits.
 uniform float stage, rawLinear;
 uniform sampler2D raw;
+// LAG (README.md, "Camera"): a tube camera. Its photoconductive target holds each site's charge, and the beam that
+// reads it takes only part of the charge a frame; what it leaves is read in the frames after. lag.x is the share it
+// leaves of a small charge (the share falls as the charge grows: lag.y is the charge that halves it), and lag.z the
+// most the beam can take a frame, so a highlight brighter than that stays on the target and is read off over the
+// frames that follow. lag.w: frames since the last (1 to 4), or 0 to start from a steady picture of this light.
+// Off (lag.x 0), RAW holds the sensor's readings as before; on, RAW holds the target's charge, and lagPrior the last
+// frame's.
+uniform vec4 lag;
+uniform sampler2D lagPrior;
+// The light the target collects while the shutter is open, against what it collects at the camera's usual shutter:
+// the beam works on the charge in that light, and the camera's gain lifts what it reads by the inverse. RAW keeps the
+// charge in the reading's own units (the charge over lagCollect), so it keeps RAW's precision at any shutter.
+uniform float lagCollect;
 // The set's beam, from its receiver: it sweeps every sweepPeriod fields (1 when locked to sync), sweepShift fields from
 // a locked set's timing; with V BEND on (sweepBent), sweepTable holds each row's own delay in lines (128 is none).
 uniform float sweepPeriod, sweepShift, sweepBent;
@@ -142,13 +155,31 @@ float hash(vec3 p){
 }
 // Sensor site (column, row from the top) to screen coordinates (0..1, y from the top).
 vec2 encodeRaw(vec2 v){return rawLinear>.5?v:pow(clamp((v+.0625)/4.0625,0.,1.),vec2(1./2.2));}
+float decodeRaw(float x){return rawLinear>.5?x:4.0625*pow(x,2.2)-.0625;}
+// What the beam reads of a site holding charge q.
+float beamRead(float q){return min((1.-lag.x/(1.+max(q,0.)/lag.y))*q,lag.z);}
+// The target's charge after this frame's light (the reading L, as collected): the last frame's, less what the beam
+// read, and the light, once for each frame since; starting, the charge a steady picture of this light holds, where the
+// beam reads it each frame: q(1-s/(1+q/q0))=L, a quadratic in q (below 0, a small charge's share).
+vec2 target(vec2 L){
+    L*=lagCollect;
+    vec2 q;
+    if(lag.w<.5){
+        vec2 b=1.-lag.x-L/lag.y;
+        q=mix(L/(1.-lag.x),.5*lag.y*(-b+sqrt(max(b*b+4.*L/lag.y,0.))),step(0.,L));
+    }else{
+        vec4 t=texture2D(lagPrior,gl_FragCoord.xy/size);q=vec2(decodeRaw(t.r),decodeRaw(t.g))*lagCollect;
+        for(int i=0;i<4;i++){if(float(i)>=lag.w)break;q+=L-vec2(beamRead(q.x),beamRead(q.y));}
+    }
+    return clamp(q,-.0625,4.)/lagCollect;            // the target saturates at its own charge, not the reading's
+}
 float rawAt(vec2 o){
     // Past the sensor's edge, the site on the other side of this one: it sits under the same colour filter.
     vec2 p=gl_FragCoord.xy+vec2(o.x,-o.y);
     p=mix(p,2.*gl_FragCoord.xy-p,vec2(lessThan(p,vec2(0.)))+vec2(greaterThan(p,size)));
     vec4 t=texture2D(raw,p/size);
-    float x=interlace>.5&&abs(o.y)>.5?t.g:t.r;
-    return rawLinear>.5?x:4.0625*pow(x,2.2)-.0625;
+    float x=decodeRaw(interlace>.5&&abs(o.y)>.5?t.g:t.r);
+    return lag.x>0.?beamRead(x*lagCollect)/lagCollect:x;
 }
 vec2 toScreen(vec2 s){
     vec2 shape=vec2(size.x/size.y,1.);
@@ -317,7 +348,7 @@ void main(){
         vec4 e=exposed(s.y,f,t,late,f0);
         float v0=site(s,e,e,e,vec3(f0)),v1=v0;
         if(interlace>.5){vec4 e1=exposed(s.y,f,t,1.-late,f1);v1=site(s,e1,e1,e1,vec3(f1));}
-        gl_FragColor=vec4(encodeRaw(vec2(v0,v1)),0.,1.);
+        gl_FragColor=vec4(encodeRaw(lag.x>0.?target(vec2(v0,v1)):vec2(v0,v1)),0.,1.);
         return;
     }
     float c=rawAt(vec2(0.));

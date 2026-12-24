@@ -113,7 +113,7 @@ With the new controls at 0 and V HOLD in 0..100, the chain is bit-identical to p
 7. Mask types: slot and delta masks, and a maskless P31 tube for GREEN CRT. (Closed in pass 19.)
 8. Circuit bend inside the composite signal, so BENT TV can break sync and burst. (Closed in pass 20.)
 9. An interfering carrier. (Closed in pass 21.)
-10. A tube camera with lag.
+10. A tube camera with lag. (Closed in pass 22.)
 11. A camera auto-iris.
 12. A 480i set.
 
@@ -409,3 +409,33 @@ This closes gap 9.
 **Review:** a peer review found no bugs in the code (the envelope, the phasor's renormalisation, the phase across fields, gaps, compaction and resets; identity at 0, undefined or absent over 8 fault sets; nothing infinite at 100 or 150 with SNOW 100 and no carrier). It found: the sync cliff above, at 79.5 where the docs said 85 (the docs now say what happens); the interferer staying between stations (it now goes with the channel) and through SIGNAL LOSS (kept, and documented); that WEAK SYNC 50 and RF BEAT 20 from a fresh start lock the AGC out (the trap SNOW 30 and WEAK SYNC 50 already springs; documented); that any RF BEAT, like SNOW 1, runs the full detector, where over-modulated colour folds (documented); and that the bars' motion is the drift sampled at the frame rate, gliding near the drift's middle and jumping near its extremes, so "crawl" was the wrong word.
 
 **Still short:** the separator slices; it does not integrate over the pulse. A real separator would show the beat as jitter and tearing before it lost sync, where this one loses every line at once at about 80. Changing the separator would change every look's picture, so it stays as it is.
+
+## Pass 22: a tube camera (LAG)
+
+This closes gap 10.
+- **LAG** (CAMERA, off by default, kept across looks with the camera's settings) makes the camera a vidicon. It is learnable as a MIDI CC and kept in banks (version 21; older banks load it at 0).
+- **The target.** RAW, the sensor's reading in stage 1, holds instead the charge on the tube's photoconductive target: last frame's charge, less what the beam read, plus this frame's light. Stage 2 shows what the beam reads: beamRead(q) = min((1 - s/(1 + q/q0))·q, cap). The beam leaves a share s of a small charge, less of a large one (q0 = 0.25 halves it): lag is worst in the shadows, as on a real vidicon. It reads at most cap a frame; past that, charge stays on the target (beam starvation).
+- **The charge is collected light.** The target holds the light it collects while the shutter is open, against what it collects at the camera's usual shutter (SHUTTER 20): a shorter shutter collects less and starves the beam less, a longer one more. The camera's gain lifts what the beam reads afterwards, so a fast shutter's strobe bars (20 to 30 times white after the gain) do not clip at the beam. RAW keeps the charge in the reading's units (the charge over the share collected), so the 8-bit path keeps RAW's own precision at any shutter.
+- **Steady pictures keep their levels.** A charge that holds steady is one where the beam reads, each frame, the light that falls, so a still picture is unchanged in level. On a fresh start (LAG turned up, the camera on, a new size), and while paused, the target holds that steady charge, solved exactly (a quadratic), rather than starting at zero or stepping once per draw. After a gap of up to four camera frames it advances once for each frame missed; the same camera frame drawn again keeps its charge.
+- **Curve.** s rises to 0.6 at 70, and to 0.95 by 100; cap falls from 1.5 at 70 (above peak white, so whites are as before) to 0.42 by 100.
+- **Two RAW textures** in turn, the last on texture unit 14 while the next is drawn. They are RAW's format: half float where the GPU can draw into it, otherwise 8 bits encoded.
+
+**Measured** (the beam's model in JS, as the shader runs it; a step of light that then goes):
+- At 70: a mid-grey (0.18) edge leaves 22%, then 11%, of its level in the next frames; a dark grey (0.03) 42%, then 23%. White goes in three frames.
+- At 30: mid-grey leaves 11%, then 6%.
+- At 100: white reads 0.42 (held there), and when it goes the stored charge reads off at 0.42 a frame for 11 frames (0.37 s at 30 FPS): a comet tail. On the GPU the reviewer measured 8 frames.
+- Node: the pass-22 test (the shapes; a steady light read whole; a trail that dies; a comet tail at the cap; the app's uniforms, frames since, the fresh start; the share collected at the usual and a fast shutter; paused, the steady picture; off again; MIDI; banks; no lag without a fifteenth unit). The suite: 98 of 98.
+- At LAG 0, paused frames pixel-identical to pass 21 in WebKit and Chrome: 8 camera cases (BENT TV, GREEN CRT, MONITOR with HALATION, ACID, VHS at SHUTTER 60, interlaced; BENT TV and GREEN CRT unfilmed) and the 18-case set of pass 19's review, screen and take (36 of 36). The reviewer's further cases also identical: SHUTTER 100; FPS 24; interlace with SHUTTER 80 at FPS 60; SCAN; forced 8-bit RAW; 14 and 11 texture units; EHT with HALATION at 1080p.
+- On the GPU (Chrome, paused, settled against LAG 0): with half-float RAW, within 2 levels at LAG 30 to 70 and at SHUTTER 50 to 100; the first frame equal to the settled one at 85, 92 and 100. LAG 100 holds the peak at 177 of 255. With 8-bit RAW, LAG 70 is within 12 levels (1.6% of channels over 4); at SHUTTER 100 the strobe bar's highlights, over RAW's range in the reading's units, clip (up to 30 levels, 8.6% of channels over 4).
+- Feedback check: LAG 50 for one draw and for two, then LAG 0: no GL error, the picture the same as a fresh page's.
+- Cost (the reviewer, this Mac): within noise at 432p; about 0.5 to 1 ms a draw at 1080p.
+
+**Review:** a peer review found three bugs, all fixed: after an odd number of LAG frames, unit 14 kept RAW bound, so at LAG 0 stage 1 drew into a texture its own sampler held (a feedback loop: GL error 1282, the picture frozen until LAG went up again; now unbound after stage 1); paused, each draw stepped the charge once, leaving a ghost of the picture before a change that never cleared (paused now shows the steady charge); and an older test's shader regex. It also found the charge taken after the short-exposure gain, so fast-shutter strobe bars clipped at the beam and tailed below 70 (now the collected light), and the fixed-point start not converging at 92 to 100 (now solved exactly). Left as they are: the read noise in the charge (above), and the second RAW texture kept once made.
+
+**Judged by eye:** the trails behind the filmed picture under HANDHELD 80 (renders at 0, 30, 70, 100).
+
+**Still short:**
+- No image burn (a highlight held still for minutes leaves a lasting mark) and no target's spatial spread or beam bending (the comet tail is in place, not dragged along the scan).
+- Lag is per camera frame, not per field: with interlace on, both fields share the frame's step.
+- The read noise goes into the charge with the shot noise, so LAG smooths it as it smooths the light (roughly halving the shadows' noise); a vidicon's preamp noise comes after the read.
+- On the 8-bit RAW path a stored charge is quantized each frame (about 3% of a mid-grey charge a step), which may band a slow trail. Whether the iPad draws into half float decides which path it takes; that needs the iPad.

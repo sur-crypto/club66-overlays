@@ -6,7 +6,7 @@ function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first.
 let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',lag:'Lag',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
@@ -654,7 +654,7 @@ function initGL(){
   const shown=['shown0','shown1','shown2','shown3'];
   for(const k of [...shown,'size','phase','rate','exposure','readout','scale','rot','offset','triads','lines','grilleGain','lineGain','density','frame',
     'filming','beat','beatRate','fieldNow','strobeMode','hits','duty','span','interlace','fieldGap','vector','upAt','vectorTau','stage','raw','rawLinear',
-    'sweepPeriod','sweepShift','sweepBent','sweepTable','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState','maskKind','maskA','maskB'])
+    'sweepPeriod','sweepShift','sweepBent','sweepTable','halo','halation','converge','aspect','purity','magnet','magnetLand','keptAt','degauss','eht','ehtOn','ehtState','maskKind','maskA','maskB','lag','lagPrior','lagCollect'])
     cu[k]=g.getUniformLocation(cam,k);
   // The camera reads the set's pictures on units 8 to 11. Filming, it keeps the set's last four (ring), each with the
   // field it went up in, and films each camera frame once, when the last of its rows has closed, so every pass of the
@@ -719,6 +719,11 @@ function initGL(){
   // EHT's state lives on unit 13, where the GPU has it (16 units on the iPad and most desktops).
   const ehtUnit=g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS)>13&&g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>13?13:null;
   if(ehtUnit!==null){g.uniform1i(hu.prior,ehtUnit);g.useProgram(glass);g.uniform1i(gu.ehtState,ehtUnit);g.useProgram(cam);g.uniform1i(cu.ehtState,ehtUnit)}
+  // LAG: the tube camera's target, its charge in RAW and a second texture in turn (made the first time LAG films at a
+  // size, in RAW's own format); the last frame's on lagUnit while this one is made. Without a fifteenth unit, no lag.
+  const lagUnit=g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS)>14&&g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>14?14:null;
+  if(lagUnit!==null){g.useProgram(cam);g.uniform1i(cu.lagPrior,lagUnit)}
+  let rawFb2=null,rawTex2=null,lagSize='',lagNow=0,lagN=null,lagFresh=true;
   let haloFbs=null,haloTex=null,haloSize=null;
   // EHT's measure and state, on the GPU (nothing is read back): the picture the face shows averaged in light on a grid
   // 64 x 40 (the halo program's mode 0: at 432p it reads every pixel's neighbourhood, so fine detail does not alias),
@@ -753,6 +758,20 @@ function initGL(){
     g.bindTexture(g.TEXTURE_2D,null);
     g.activeTexture(g.TEXTURE0+ehtUnit);g.bindTexture(g.TEXTURE_2D,ehtTexs[next]);ehtNow=next;
     g.activeTexture(g.TEXTURE0);g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,W,H);g.useProgram(p);
+  }
+  // LAG's second target at this size (RAW's own format), and whether it can be drawn into.
+  function lagTargets(){
+    if(lagSize===W+'x'+H+rawLinear)return true;
+    if(!rawFb2){rawFb2=g.createFramebuffer();rawTex2=g.createTexture()}
+    g.activeTexture(g.TEXTURE0+lagUnit);g.bindTexture(g.TEXTURE_2D,rawTex2);
+    for(const key of [g.TEXTURE_MAG_FILTER,g.TEXTURE_MIN_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.NEAREST);
+    for(const key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,W,H,0,g.RGBA,rawLinear?rawHalf.HALF_FLOAT_OES:g.UNSIGNED_BYTE,null);
+    g.bindFramebuffer(g.FRAMEBUFFER,rawFb2);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,rawTex2,0);
+    const ok=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;
+    g.bindTexture(g.TEXTURE_2D,null);g.bindFramebuffer(g.FRAMEBUFFER,frameFb);
+    lagSize=ok?W+'x'+H+rawLinear:'';lagNow=0;lagFresh=true;
+    return ok;
   }
   function haloPass(src,face){
     const h=90,w=Math.max(1,Math.round(90*W/H));
@@ -1086,6 +1105,7 @@ function initGL(){
     if(!moving||(ring.length&&ring[ring.length-1].at>field)){spare.push(...ring);ring.length=0;filmedAt=-Infinity}
     if(!filmed&&ring.length+spare.length)forget();
     const n=moving&&ring.length?frameDone(v,field):null,due=n===null||n/v.fps>filmedAt+1e-9;
+    if(!filmed||!(v.lag>0)||lagUnit===null)lagFresh=true;
     // The face: HALATION, CONVERGE, PURITY and MAGNET, the set's own (kept across looks), and what its mask keeps;
     // seen by the camera or shown by the glass.
     // The magnet is at the set's glass, so it acts where the set's face is shown (not in BYPASS, not on SCAN's display).
@@ -1131,8 +1151,25 @@ function initGL(){
         // The sensor into RAW (RAW is unbound while it is drawn), then the demosaic onto the canvas.
         if(!many){g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,null)}
         g.uniform1f(cu.rawLinear,rawLinear?1:0);g.uniform1f(cu.stage,1);
-        g.bindFramebuffer(g.FRAMEBUFFER,rawFb);g.drawArrays(g.TRIANGLE_STRIP,0,4);g.bindFramebuffer(g.FRAMEBUFFER,frameFb);
-        g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,rawTex);g.uniform1f(cu.stage,2);
+        // LAG: this frame's charge from the last frame's, once for each camera frame since; the same camera frame drawn
+        // again keeps its charge; paused (or fresh) the target holds the steady charge of what it sees. The last frame's
+        // is on lagUnit only while the next is drawn.
+        let into=rawFb,made=rawTex,kept=false;
+        if(v.lag>0&&lagUnit!==null&&lagTargets()){
+          // The light collected, against the usual shutter's (SHUTTER at its default).
+          const opened=e=>woven?Math.min(e,1/(2*v.fps)):e;
+          g.uniform1f(cu.lagCollect,Math.min(4,Math.max(1e-3,opened(m.exposure)/opened(exposureFor({...v,shutter:cameraRanges.shutter[2]})))));
+          if(!lagFresh&&n!==null&&n===lagN){g.uniform4f(cu.lag,...lagShape(v),1);kept=true;made=lagNow?rawTex2:rawTex}
+          else{
+            const steps=lagFresh||n===null?0:lagN===null||n<lagN?1:Math.min(4,n-lagN),next=1-lagNow;
+            g.activeTexture(g.TEXTURE0+lagUnit);g.bindTexture(g.TEXTURE_2D,lagNow?rawTex2:rawTex);
+            g.uniform4f(cu.lag,...lagShape(v),steps);
+            into=next?rawFb2:rawFb;made=next?rawTex2:rawTex;lagNow=next;lagFresh=false;lagN=n;
+          }
+        }else g.uniform4f(cu.lag,0,1,1,0);
+        if(!kept){g.bindFramebuffer(g.FRAMEBUFFER,into);g.drawArrays(g.TRIANGLE_STRIP,0,4);g.bindFramebuffer(g.FRAMEBUFFER,frameFb)}
+        if(lagUnit!==null&&v.lag>0){g.activeTexture(g.TEXTURE0+lagUnit);g.bindTexture(g.TEXTURE_2D,null)}
+        g.activeTexture(g.TEXTURE0+rawUnit);g.bindTexture(g.TEXTURE_2D,made);g.uniform1f(cu.stage,2);
       }
       g.drawArrays(g.TRIANGLE_STRIP,0,4);
       g.activeTexture(g.TEXTURE0);g.bindFramebuffer(g.FRAMEBUFFER,null);
