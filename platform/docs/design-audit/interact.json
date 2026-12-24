@@ -197,7 +197,7 @@
  {
   "name": "Show night on a phone, show on: NEXT counts down on its row, and the other lane's next is on the first screen",
   "ok": true,
-  "detail": "{\"countdown\":\"(in 5 days)\",\"visual\":\"Visuals next: Lumen at 7 PM (in 5 days)\",\"visualTop\":454}"
+  "detail": "{\"countdown\":\"(in 4 days)\",\"visual\":\"Visuals next: Lumen at 7 PM (in 4 days)\",\"visualTop\":454}"
  },
  {
   "name": "Show night on a phone, long title: the clock stays on its line and the cue buttons on the first screen",
@@ -242,7 +242,7 @@
  {
   "name": "Green room (VJ): Leave closes the session at MediaMTX",
   "ok": true,
-  "detail": "[\"200 /vjmon/live/whep/94c91104-04cd-4f84-a436-5a5f0abab415\"]"
+  "detail": "[\"200 /vjmon/live/whep/e7105822-566c-48c1-bd41-bf0bd4f50ee9\"]"
  },
  {
   "name": "Green room (VJ): stopped by staff while listening, the page says so",

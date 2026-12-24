@@ -1112,3 +1112,20 @@ Camera feeds, the next round (24 Dec):
   camera's current approved capture.
 - **Evidence:** camera check 40 of 40; camera unit tests 18; engine tests 280; Master Control audit clean.
 
+UX addendum, Programming (24 Dec): Programme now shows what happened against the plan, closing the "no live states"
+item (outstanding item 2; the programme clock in Master Control was already built).
+- **Each slot says what happened:** aired (with a bar for what actually went out), started late, running or ran
+  over, ended early, did not air, or not on air yet (with the engine's hold reason).
+- **Running into the next slot:** said in a notice, in the present or the past tense.
+- **Legend:** says that order changes are previewed and change nothing until confirmed. The axis is labelled Pacific.
+- **Built from:** the actual start and end the portal already records when the engine carries a slot
+  (programme.slot_states), so it shows only facts the system holds.
+- **Phone fixes found by the audit:** the slot form and the staff header no longer widen the page.
+- **Evidence:** portal tests 173 (two new, plus a page test); full audit as in docs/design-audit/README.md.
+
+Still open from the UX addendum, needing people or browsers this container may not install:
+- human usability sessions;
+- screen-reader runs (VoiceOver, NVDA);
+- WebKit and Firefox runs (the environment's rule is not to install other Playwright browsers here);
+- field Core Web Vitals.
+

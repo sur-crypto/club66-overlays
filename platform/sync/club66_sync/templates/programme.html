@@ -20,6 +20,19 @@
   .blk.on { border-color:var(--red); } .blk.on span { color:#f2b8ba; }
   .blk:focus { outline:2px solid var(--ink); }
   .playhead { position:absolute; top:22px; bottom:0; width:0; border-left:2px solid var(--red); margin-left:84px; }
+  /* What actually went out, under each planned block (UX addendum 03: planned vs actual, extension). */
+  .act { position:absolute; bottom:1px; height:4px; background:var(--ink-2); pointer-events:none; }
+  .act.on { background:var(--red); }
+  .blk.missed { border-style:dashed; color:var(--ink-3); background:#0e0e0e; }
+  .blk.over, .blk.waiting { border-color:var(--amber); }
+  .blk em.st { font-style:normal; color:var(--amber); }
+  .tl-key { display:flex; flex-wrap:wrap; gap:6px 18px; margin:6px 0 0 84px; font-size:var(--t-xs); color:var(--ink-3); }
+  .tl-key span { display:inline-flex; align-items:center; gap:6px; }
+  .tl-key i { display:inline-block; width:18px; height:10px; border:1px solid var(--line-2); background:#151515; }
+  .tl-key i.k-act { height:4px; border:0; background:var(--ink-2); } .tl-key i.k-on { border-color:var(--red); }
+  .tl-key i.k-missed { border-style:dashed; background:#0e0e0e; } .tl-key i.k-over { border-color:var(--amber); }
+  .axis-tz { position:absolute; left:-84px; top:0; width:76px; font-size:var(--t-xs); color:var(--ink-3); letter-spacing:var(--track); text-transform:uppercase; }
+  @media (max-width:640px) { .tl-key { margin-left:0; } }
   .playhead span { position:absolute; top:-18px; left:-12px; font-size:var(--t-xs); color:#f2b8ba; letter-spacing:var(--track); text-transform:uppercase; }
   .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
   @media (max-width:800px) { .cols { grid-template-columns:1fr; } }
@@ -39,6 +52,9 @@
   .sf label { display:flex; flex-direction:column; font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); gap:4px; }
   .sf label input, .sf label select { font-size:14px; letter-spacing:0; text-transform:none; }
   .sf .row, .sf p { grid-column:1 / -1; } .sf .row { display:flex; gap:8px; }
+  /* Fields shrink to the column (a long source name, or "engine not reporting: …", widened the page on a phone). */
+  .sf label { min-width:0; } .sf label input, .sf label select { min-width:0; max-width:100%; }
+  @media (max-width:640px) { .sf { grid-template-columns:1fr; } }
   .gone { color:var(--amber); font-style:normal; }
 {% include "_running_order_css.html" %}
   details.setup { margin-top:28px; border-top:1px solid var(--line); padding-top:12px; } details.setup > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; }
@@ -89,10 +105,11 @@
   <a href="/staff?event={{ ev.slug }}">Signups</a> · <a href="/staff/add-artist?event={{ ev.slug }}">+ Add artist</a> · <a href="/staff/events/{{ ev.slug }}">Event Studio</a> · <a href="/staff/emergency">Emergency page</a></p>
 {% set oan = on_air_now() %}{% set here = 'programme' %}{% include "_on_air.html" %}
 {% if error %}<div class="notice bad" role="alert">{{ error }}</div>{% endif %}
+{% for c in clashes %}<div class="notice{{ ' bad' if c.on }}" role="status">{{ 'Music' if c.lane == 'music' else 'Visuals' }}: {{ c.name }} {{ 'is running' if c.on else 'ran' }} {{ c.into.by_min }} min into {{ c.into.name }}'s slot (planned {{ c.into.starts_at | pt_time }}).</div>{% endfor %}
 
 {% set t0 = span[0].timestamp() %}{% set t1 = span[1].timestamp() %}{% set w = (t1 - t0) or 1 %}
 <div class="tl" role="group" aria-label="Programme timeline">
-  <div class="axis">
+  <div class="axis"><span class="axis-tz">Pacific</span>
     {% set h0 = (t0 // 1800) * 1800 %}
     {% for k in range(0, ((t1 - h0) // 1800 + 1) | int) %}{% set tt = h0 + k * 1800 %}{% if tt >= t0 and tt <= t1 %}
       <span class="tick{{ ' half' if tt % 3600 else '' }}" style="left:{{ (tt - t0) / w * 100 }}%">{{ tt | ts_pt }}</span>{% endif %}{% endfor %}
@@ -102,14 +119,18 @@
     <span class="lane-name">{{ name }}</span>
     {% for s in slots if s.lane == lane %}
       {% set on = timeline and timeline[lane] and timeline[lane].current and timeline[lane].current.id == s.id | string %}
-      <a href="#slot-{{ s.id }}" class="blk{{ ' on' if on }}" style="left:{{ (s.starts_at.timestamp() - t0) / w * 100 }}%;width:{{ (s.ends_at.timestamp() - s.starts_at.timestamp()) / w * 100 }}%"
-         title="{{ s.title or s.stage_name or (s.source | source_label) }} · {{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}">
-        <b>{{ s.title or s.stage_name or (s.source | source_label) }}</b><span>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}{{ ' · ON AIR' if on }}{% if s.registration_id and s.registration_status != 'confirmed' %}<em class="gone"> · {{ s.registration_status | replace('_', ' ') }}</em>{% endif %}</span></a>
+      {% set ls = live.get(s.id, {}) %}
+      {% set mark %}{% if ls.missed %}did not air{% elif ls.waiting %}not on air yet{{ ': ' ~ ls.held if ls.held }}{% elif ls.over_min %}{{ 'running' if ls.on else 'ran' }} {{ ls.over_min }} min over{% elif ls.late_min %}started {{ ls.late_min }} min late{% elif ls.early_min %}ended {{ ls.early_min }} min early{% endif %}{% endset %}
+      <a href="#slot-{{ s.id }}" class="blk{{ ' on' if on }}{{ ' missed' if ls.missed }}{{ ' over' if ls.over_min }}{{ ' waiting' if ls.waiting }}" style="left:{{ (s.starts_at.timestamp() - t0) / w * 100 }}%;width:{{ (s.ends_at.timestamp() - s.starts_at.timestamp()) / w * 100 }}%"
+         title="{{ s.title or s.stage_name or (s.source | source_label) }} · planned {{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}{% if ls.aired %} · aired {{ ls.actual_from | pt_time }}–{{ 'now' if ls.on else (ls.actual_to | pt_time) }}{% endif %}{{ ' · ' ~ mark if mark }}">
+        <b>{{ s.title or s.stage_name or (s.source | source_label) }}</b><span>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}{{ ' · ON AIR' if on }}{% if mark %}<em class="st"> · {{ mark }}</em>{% endif %}{% if s.registration_id and s.registration_status != 'confirmed' %}<em class="gone"> · {{ s.registration_status | replace('_', ' ') }}</em>{% endif %}</span></a>
+      {% if ls.aired %}<i class="act{{ ' on' if ls.on }}" aria-hidden="true" style="left:{{ (ls.actual_from.timestamp() - t0) / w * 100 }}%;width:{{ [(ls.actual_to.timestamp() - ls.actual_from.timestamp()) / w * 100, 0.3] | max }}%"></i>{% endif %}
     {% endfor %}
   </div>
   {% endfor %}
   {% if t0 <= now.timestamp() <= t1 %}<div class="playhead" style="left:{{ (now.timestamp() - t0) / w * 100 }}%"><span>now</span></div>{% endif %}
 </div>
+<p class="tl-key"><span><i></i>Planned</span><span><i class="k-act"></i>What went out</span><span><i class="k-on"></i>On air</span><span><i class="k-over"></i>Running over, or not on yet</span><span><i class="k-missed"></i>Did not air</span><span>Changes to the order are previewed below and change nothing until confirmed.</span></p>
 
 <div class="cols">
 {% for lane, name in [('music', 'Music'), ('visual', 'Visuals')] %}
@@ -139,7 +160,7 @@
   {% endif %}
   {% for s in slots if s.lane == lane %}
   <details class="card slot" id="slot-{{ s.id }}">
-    <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }}{% if s.registration_id and s.registration_status != 'confirmed' %} <span class="gone">{{ s.registration_status | replace('_', ' ') }}: remove or replace this slot</span>{% endif %} <span class="small" title="{{ s.source }}">{{ s.source | source_label }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% if s.actual_start %} · started {{ s.actual_start | pt_time }}{% endif %}</span></summary>
+    <summary><b>{{ s.starts_at | pt_time }}–{{ s.ends_at | pt_time }}</b> {{ s.title or s.stage_name or '' }}{% if s.registration_id and s.registration_status != 'confirmed' %} <span class="gone">{{ s.registration_status | replace('_', ' ') }}: remove or replace this slot</span>{% endif %} <span class="small" title="{{ s.source }}">{{ s.source | source_label }}{% if s.lane == 'music' %} · {{ contributions[s.contribution] if s.contribution else ('Live (remote)' if s.source.startswith('live/') else 'Recorded for CLUB66') }}{% endif %} · rev {{ s.revision }}{% set ls = live.get(s.id, {}) %}{% if ls.aired %} · aired {{ ls.actual_from | pt_time }}–{{ 'now' if ls.on else (ls.actual_to | pt_time) }}{% if ls.late_min %} · {{ ls.late_min }} min late{% endif %}{% if ls.over_min %} · {{ ls.over_min }} min over{% endif %}{% if ls.early_min %} · {{ ls.early_min }} min early{% endif %}{% elif ls.missed %} · <span class="gone">did not air</span>{% elif ls.waiting %} · <span class="gone">not on air yet{{ ': ' ~ ls.held if ls.held }}</span>{% endif %}</span></summary>
     {% if s.actual_start or s.actual_end or s.starts_at <= now %}<p class="small">Started / completed slot: locked for routine editing.</p>{% else %}{{ slot_form(s, lane) }}{% endif %}
   </details>
   {% else %}<p class="small">No {{ 'music' if lane == 'music' else 'visual' }} slots yet.{% if lane == 'visual' %} Gaps use the music artist's camera, or CLUB66's automatic visuals.{% endif %}</p>{% endfor %}

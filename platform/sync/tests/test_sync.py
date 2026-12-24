@@ -4362,3 +4362,28 @@ def test_mode_c_recorded_collaboration_private_listening_and_made_for(env, tmp_p
     assert get(vj, vid, m2).status_code == 200
     rows(pg, "UPDATE event SET ends_at = now() - interval '1 minute', starts_at = now() - interval '2 hours' WHERE id = %s RETURNING 1", ev["id"])
     assert get(vj, vid, m2).status_code == 403
+
+
+def test_programme_shows_what_aired_against_the_plan(lenv):
+    """UX addendum 03, Programming: the timeline says what went out, late or over, what never aired, what has not
+    started yet, and when a set runs into the next slot; times are Pacific; a key explains the marks."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "DELETE FROM programme_slot WHERE event_id=%s RETURNING 1", ev["id"])
+    ins = lambda title, a, b, a0=None, a1=None: rows(pg,
+        "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by, actual_start, actual_end) VALUES "
+        "(%s,'music', now() + %s * interval '1 minute', now() + %s * interval '1 minute', 'station:loop', %s, 't', "
+        "now() + %s * interval '1 minute', now() + %s * interval '1 minute') RETURNING 1", ev["id"], a, b, title, a0, a1)
+    ins("Opening", -120, -60, -115, -60)        # 5 min late
+    ins("Missed set", -60, -20)                  # never went out
+    ins("Long set", -20, -3, -20, None)          # on, 3 min over ...
+    ins("Next set", -3, 40)                      # ... into this one
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert "started 5 min late" in page and "did not air" in page and "running 3 min over" in page
+    assert "Music: Long set is running 3 min into Next set" in page and 'role="status"' in page
+    assert "not on air yet" in page and 'class="act on"' in page and "What went out" in page
+    assert '<span class="axis-tz">Pacific</span>' in page
+    rows(pg, "UPDATE programme_slot SET actual_end = now() - interval '1 minute' WHERE title = 'Long set' RETURNING 1")
+    page = s.get("/staff/programme?event=2026-12-18").text                  # over: said in the past tense
+    assert "Music: Long set ran 2 min into Next set" in page and "ran 2 min over" in page

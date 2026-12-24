@@ -125,6 +125,17 @@ with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, title, updated_by) "
                   f"VALUES (%s,%s,{show} + %s * interval '1 minute',{show} + %s * interval '1 minute',%s,%s,%s,'audit')",
                   (ev, lane, a, b, src, ids.get(reg), title))
+    # November's programme as it went: one set on time, one 4 min late and 7 min over into the next, which ended
+    # 5 min early; one that never aired; the visuals on plan (UX addendum 03: planned vs actual, extension).
+    for lane, a, b_, a0, a1, src, title in (("music", 0, 60, 0, 60, "live/artist-a", "Mira Okafor"),
+                                           ("music", 60, 120, 64, 127, "live/artist-b", "Theo Brandt"),
+                                           ("music", 120, 180, 127, 175, "file:c", "Closing mix"),
+                                           ("music", 180, 210, None, None, "file:d", "Encore (did not air)"),
+                                           ("visual", 0, 210, 0, 210, "visual:auto", "CLUB66 automatic visuals")):
+        c.execute("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, actual_start, actual_end, source, title, updated_by) "
+                  "VALUES (%s,%s,'2026-11-21 03:00+00'::timestamptz + %s * interval '1 minute','2026-11-21 03:00+00'::timestamptz + %s * interval '1 minute',"
+                  "'2026-11-21 03:00+00'::timestamptz + %s * interval '1 minute','2026-11-21 03:00+00'::timestamptz + %s * interval '1 minute',%s,%s,'audit')",
+                  (nov, lane, a, b_, a0, a1, src, title))
     slot("music", 0, 60, "live/artist-a", "Kerri Chandler")
     slot("music", 60, 120, "live/artist-b", "Aïsha Devi")
     slot("music", 120, 215, "file:a", "Ensemble Nocturne für Elektronische Klangforschung und Raumklang")
@@ -263,6 +274,7 @@ paths:
         ("archive", "Operations", "Archive permissions", "confirmed artists", P + "/staff/archive", S["staff"], [PHONE, LAPTOP]),
         ("visuals", "Operations", "Visuals review", "engine reporting", P + "/staff/visuals", S["staff"], [PHONE, LAPTOP]),
         ("programme", "Operations", "Two-lane programme", "planning, brief fixture", P + "/staff/programme", S["staff"], [PHONE, LAPTOP, DESK]),
+        ("programme-past", "Operations", "Two-lane programme", "after a show: what aired against the plan", P + "/staff/programme?event=2026-11-20", S["staff"], [PHONE, LAPTOP]),
         ("publishing", "Operations", "Publishing", "cut sets from the archive", P + "/staff/publishing", S["staff"], [PHONE, LAPTOP]),
         ("emergency", "Emergency", "Independent emergency page", "engine reporting", P + "/staff/emergency", S["staff"], [PHONE, LAPTOP]),
         ("studio", "Operations", "Event Studio: Details", "published, default graphics", P + "/staff/events/2026-12-18", S["staff"], [PHONE, LAPTOP]),

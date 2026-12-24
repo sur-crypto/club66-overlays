@@ -420,6 +420,54 @@ def confirmation_view(c, reg) -> dict:
     return {"lane": "music", "slots": slots, "source": source, "problem": problem, "mismatch": mismatch}
 
 
+def slot_states(slots, now: datetime, timeline: dict) -> dict:
+    """What happened to each slot against its plan, for the Programme timeline (UX addendum 03, Programming: actual
+    playhead, overlap and extension, planned vs actual). Keyed by slot id. Only facts the system holds: the actual
+    start and end recorded when the engine carried the slot (record_actuals), the engine's hold reason for a lane.
+      aired        it went out; actual_from / actual_to (now while it is on)
+      late_min     it started this many minutes after its planned start
+      over_min     it ran (or is running) this many minutes past its planned end
+      early_min    it ended this many minutes before its planned end
+      missed       its time has passed and it never went out
+      waiting      its time has come and it is not on air yet; held: the engine's reason, if it gave one
+      into         it is running into the next slot of its lane: that slot's name and planned start
+    A minute either way is not reported (handovers are rarely to the second)."""
+    out: dict = {}
+    by_lane: dict = {}
+    for s_ in slots:
+        by_lane.setdefault(s_["lane"], []).append(s_)
+    for lane, rows in by_lane.items():
+        rows = sorted(rows, key=lambda r: r["starts_at"])
+        tl = (timeline or {}).get(lane)
+        held = tl.get("held") if isinstance(tl, dict) else None
+        for i, r in enumerate(rows):
+            st: dict = {"lane": lane, "name": r.get("title") or r.get("stage_name") or r.get("source")}
+            a0, a1 = r.get("actual_start"), r.get("actual_end")
+            if a0 is not None:
+                st["aired"] = True
+                st["actual_from"], st["actual_to"] = a0, (a1 or now)
+                st["on"] = a1 is None
+                if (a0 - r["starts_at"]).total_seconds() > 60:
+                    st["late_min"] = int((a0 - r["starts_at"]).total_seconds() // 60)
+                end = a1 or now
+                if (end - r["ends_at"]).total_seconds() > 60:
+                    st["over_min"] = int((end - r["ends_at"]).total_seconds() // 60)
+                elif a1 is not None and (r["ends_at"] - a1).total_seconds() > 60:
+                    st["early_min"] = int((r["ends_at"] - a1).total_seconds() // 60)
+                nxt = rows[i + 1] if i + 1 < len(rows) else None
+                if nxt is not None and st.get("over_min") and end > nxt["starts_at"]:
+                    st["into"] = {"name": nxt.get("title") or nxt.get("stage_name") or nxt.get("source"),
+                                  "starts_at": nxt["starts_at"], "by_min": int((end - nxt["starts_at"]).total_seconds() // 60)}
+            elif r["ends_at"] <= now:
+                st["missed"] = True
+            elif r["starts_at"] <= now:
+                st["waiting"] = True
+                if held:
+                    st["held"] = str(held)[:120]
+            out[r["id"]] = st
+    return out
+
+
 def _pt(d) -> str:
     return d.astimezone(PT).strftime("%a %-d %b, %-I:%M %p")
 
@@ -744,6 +792,9 @@ def add_programme_routes(app, h) -> None:
 
     @app.get("/staff/programme")
     def programme_page(request: Request, event: str | None = None, error: str = ""):
+        return _programme_page(request, event, error)
+
+    def _programme_page(request, event, error):
         if not h.staff_viewer(request):
             return _redirect("/login?staff_login=true")
         with h.db() as c:
@@ -759,10 +810,17 @@ def add_programme_routes(app, h) -> None:
         t = h.telemetry() or {}
         start = min([s["starts_at"] for s in slots] + ([ev["starts_at"]] if ev else []), default=None)
         end = max([s["ends_at"] for s in slots] + ([ev["starts_at"] + timedelta(hours=3)] if ev else []), default=None)
+        now = datetime.now(timezone.utc)
+        live = slot_states(slots, now, t.get("timeline") or {})
+        # The span covers what actually aired too (a set that ran over is drawn to its real end).
+        ends = [x["actual_to"] for x in live.values() if x.get("actual_to")]
+        if ends and end:
+            end = max([end, *ends])
         return h.render(request, "programme.html", ev=ev, evs=evs, slots=slots, people=people, error=error, ro=ro,
                         contributions=CONTRIBUTIONS,
                         sources=t.get("sources") or {}, collections=t.get("collections") or [], timeline=t.get("timeline"),
-                        span=(start, end), now=datetime.now(timezone.utc))
+                        span=(start, end), now=now, live=live,
+                        clashes=[x for x in live.values() if x.get("into")])
 
 
     @app.post("/staff/programme/running-order")

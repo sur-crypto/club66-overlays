@@ -327,3 +327,13 @@ After the independent review's fixes (b6442ba): one full run, published whole.
 
 Results: 82 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
 shift 0.010; phone LCP median 854 ms; browser checks 50 of 50 and 3 of 3.
+
+After Programme's live states (24 Dec): one full run, published whole.
+- **New capture:** `programme-past`, November's show, with what aired against the plan: on time; 4 min late and 7 min
+  over into the next set; ended 5 min early; did not air.
+- **Found by the spot runs with the engine off, and fixed:** the slot form and the staff header (its light reading
+  "Safe slate and silence") widened phone pages by 8 to 124 px. Fields now shrink to their column, the form is one
+  column on phones, and the header menu shrinks, cutting the light's words with an ellipsis.
+
+Results: 84 captures; axe 0; targets 0; focus not shown 0; console errors 0; no sideways scroll; worst portal layout
+shift 0.010; phone LCP median 872 ms; browser checks 50 of 50 and 3 of 3.
