@@ -8,7 +8,7 @@ uniform float glass;
 uniform vec2 size;
 uniform float clock, drive, chroma, bend, decay, wet, frameNo;
 uniform float hue, sat, bri, con, segments, curvature, density;
-uniform float amount, freq, feedback, resonance, clipLevel, zoom, spin, tint, flow, frameStep;
+uniform float amount, freq, feedback, resonance, clipLevel, zoom, spin, tint, flow, frameStep, fbGain;
 uniform sampler2D composite;
 uniform float signal;
 // The tube's aperture grille and raster lines are on its face, not in this picture: glass.frag draws them at the
@@ -92,6 +92,14 @@ vec2 loopCoord(vec2 uv,vec3 incoming,float z,float s,float f) {
     p+=f*frameStep*.023*sin(p.yx*13.+vec2(clock,-clock*.75)+incoming.gr*3.);
     return p/ratio+.5;
 }
+// FB GAIN: the loop camera's video gain, a pass at a time (a pass is a frame at 30 a second; frameStep scales it).
+// 1 at 0, 1.6 at 70, 4.8 by 100. Where it is more than the loop's mix lets back (FEEDBACK, TRAIL) the loop runs away,
+// brightening every pass to the camera's white clip, each colour to its own; turned down, it dies away as the loop's
+// own trail does. A still picture redraws with no gain (app.js), as no pass is made.
+float fbPass() {
+    float o=max(0.,(fbGain-.7)/.3);
+    return pow((1.+.6*min(fbGain/.7,1.))*(1.+2.*o*o),frameStep);
+}
 // PAINT. A keyer, after MIX, switches between the picture and the loop. Its comparator watches the input's luma along the line,
 // through the line's bandwidth, and KEY GAIN sets how hard it switches; past the rails it is fully one or the other.
 // Where the key is off, the loop shows the set's last frame through its own camera, losing a little bandwidth on
@@ -104,7 +112,9 @@ vec3 painted(vec2 uv,vec2 p,vec3 incoming) {
     vec2 q=loopCoord(uv,incoming,paintZoom,paintSpin,paintDrift);
     vec3 loop=vec3(0.);
     if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.)
-        loop=(.0625*texture2D(history,q-dx).rgb+.875*texture2D(history,q).rgb+.0625*texture2D(history,q+dx).rgb)*trail
+        // FB GAIN is the loop camera's: it amplifies what comes back, before the rounding, so the rounding is not.
+        loop=(fbGain>0.?min((.0625*texture2D(history,q-dx).rgb+.875*texture2D(history,q).rgb+.0625*texture2D(history,q+dx).rgb)*trail*fbPass(),1.)
+               :(.0625*texture2D(history,q-dx).rgb+.875*texture2D(history,q).rgb+.0625*texture2D(history,q+dx).rgb)*trail)
           // Rounded at random as it goes back to 8 bits, so faint paint fades to black instead of sticking.
           +step(trail,.99999)*(grain(gl_FragCoord.xy+fract(frameNo*.618034)*97.)-.5)/255.;
     return mix(loop,incoming,k);
@@ -118,7 +128,7 @@ vec3 returnPath(vec2 uv,vec3 incoming) {
     last=last*cos(t)+cross(n,last)*sin(t)+n*dot(n,last)*(1.-cos(t));
     // Luma key keeps bright moving details while dark areas accept trails.
     float keep=smoothstep(.18,.92,dot(incoming,Y));
-    vec3 echo=clamp(last,0.,1.);
+    vec3 echo=clamp(fbGain>0.?last*fbPass():last,0.,1.);
     return mix(incoming,echo,feedback*(1.-.64*keep));
 }
 // Camera-like optical integration of the decoded scan, in source-pixel units.

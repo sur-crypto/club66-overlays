@@ -6,7 +6,7 @@ function firstLook(what){return (model.bypass?'BYPASS is on: press BYPASS first.
 let noted=0;
 const note=s=>{noted++;const n=$('note');n.textContent=s;n.classList?.remove('quiet');clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.classList?.add('quiet'),6000)};
 const labels={keyClip:'Key clip',keyGain:'Key gain',trail:'Trail',paintZoom:'Loop zoom',paintSpin:'Loop spin',paintDrift:'Loop drift',
-  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',killer:'Killer',bentHit:'Bent hit',rfHit:'RF hit',lag:'Lag',iris:'Auto iris',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
+  colourMix:'Colour mix',colourSoft:'Colour soft',scanHeight:'Height',scanPersist:'Persist',scanBeam:'Beam',shutter:'Shutter',fps:'FPS',readout:'Readout',framing:'Framing',tilt:'Tilt',focus:'Focus',handheld:'Handheld',snow:'Snow',weakSync:'Weak sync',ghost:'Ghost',hum:'Hum',tracking:'Tracking',afc:'AFC',vhold:'V hold',vbend:'V bend',tapeSpeed:'Tape speed',deviation:'Deviation',purity:'Purity',eht:'EHT',magnet:'Magnet',hAudio:'H audio',vAudio:'V audio',shuttle:'Shuttle',sharpness:'Sharpness',mask:'Mask type',bentSignal:'Bent signal',rfBeat:'RF beat',killer:'Killer',fbGain:'FB gain',bentHit:'Bent hit',rfHit:'RF hit',lag:'Lag',iris:'Auto iris',halation:'Halation',converge:'Converge',tapeNoise:'Tape noise',hhold:'H hold',timebase:'Timebase',wow:'Wow',jitter:'Jitter',loopGain:'Loop gain',loopDelay:'Delay',syncAmt:'Sync',noiseAmt:'Noise',wet:'Mix',clipLevel:'Clip',freq:'Freq',spin:'Rotation',tint:'Hue step',sat:'Color',bri:'Light',con:'Contrast',density:'Mask',curvature:'Curve',segments:'Sides'};
 const looks=Object.keys(assets.presets), shapes=['flat','mirror','kaleido'];
 const controls=[...knobs,...Object.keys(ranges)];
 // Switches and steps set from the bank of buttons and menus (SIMPLE), not sliders.
@@ -1154,6 +1154,8 @@ function initGL(){
     if(dt>0)frameNo=(frameNo+1)%4096;g.uniform1f(u.frameNo,frameNo);
     g.uniform1f(u.frameStep,step);
     for(const k of controls)if(k!=='speed')g.uniform1f(u[k],v[k]/(['hue','segments'].includes(k)?1:100));
+    // FB GAIN acts once a pass: a still picture's redraws (and the first frame of a run) make none.
+    if(!(dt>0))g.uniform1f(u.fbGain,0);
     g.uniform1f(u.wet,clean?0:v.wet/100);
     g.uniform1f(u.feedback,valid?Math.pow(.986*v.feedback/100,step):0);
     // The loop holds nothing until the set has drawn a frame; paused, it keeps what it holds. TRAIL 100 holds; below,

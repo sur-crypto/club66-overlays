@@ -509,3 +509,21 @@ A bend is often something you hit rather than set: on a bent set, a momentary sw
 **Measured:** in WebKit and Chrome (real pointer down and up, VHS, BENT SIGNAL at 20): held, the chain is given 100 and the slider still reads 20; mean saturation 85 before, 142 held, 83 after; released, 20 at once. No console errors. Node: the pass-25 test (fingers, two fingers, keyboard, a hit running the chain and the set running on 1.5 s, BYPASS, window blur, MIDI notes and CC buttons, LEARN, UNMAP and DISCONNECT while held, REC MOTION playback, a hit held across a take's end).
 
 **Review:** a peer review found five defects, all fixed: a key's release while LEARN was on was swallowed, and UNMAP, rebinding, DISCONNECT or an unplugged input left a MIDI-held hit stuck; a playing lane overrode a hit still held; leaving the window dropped MIDI holds that were still physically held; and the focus guard counted MIDI holders, so a tapped button could not take focus while a pad held a hit. The suite then caught a name the fix gave twice in the page's one script (the MIDI helper replaced the clip loader's own `letGo`, so a cut no longer stopped the old clip); it is renamed, and a test now fails on any top-level function declared twice.
+
+## Pass 26: FB GAIN, the loop camera's gain past unity
+
+Video feedback (a camera looking at its own monitor) settles while the loop's gain is below 1 and runs away above it: every pass comes back brighter than it went, until the camera clips. The looks' FEEDBACK and PAINT's TRAIL only set the mix, which is always below 1. FB GAIN is the camera's own video gain on both loops: 1 a pass at 0, 1.6 by 70 and 4.8 by 100, raised to the frame's length in passes (a frame at 15 a second is two passes). Each colour clips on its own, so the flood comes out coloured. Turned down, the loop is below 1 again and the flood dies away at the rate the loop's own trail sets. A still picture makes no pass, so its redraws have no gain. At 0 every use is behind `fbGain>0.`, so the shader computes exactly what it did.
+
+**Measured** (Chrome and WebKit, the mean level, saturation and white share of the screen, read inside each draw every 150 ms):
+- TUNNEL: 67 at 0; 119 at 60, 151 at 85, 171 at 100, with 10% of the screen at white; back at 0, 68 within 300 ms. The two engines agree within 1.
+- SPIRAL: 77 → 189 at 100; back to 82 at 300 ms and 76 at 450 ms.
+- LIQUID (WebKit), whose own FEEDBACK is high: 86 → 224 at 100; back at 0, 156, 124, 107, 98 … 87 over 1.2 s.
+- CIRCUIT, with light feedback: 88 → 136 at 100, back at 89 at once.
+- PAINT with TRAIL on HOLD: the flood stays, as anything painted at HOLD does, and the key paints over it (white share 85% → 62% in 3 s).
+- At 0, byte for byte against pass 25: 10 cases (TUNNEL, CIRCUIT, SPIRAL, LIQUID, PAINT at HOLD and at 60 with the camera, RF BEAT with the camera, RECEIVER, MONITOR, GREEN) in both engines.
+
+**Judged by eye:** the TUNNEL's nested frames flood out to white and magenta from the bright parts inward, the way a gained-up camera loop does, and the return to 0 is clean.
+
+**Review** found two defects, both fixed. Paused redraws (dt 0) still applied the gain, so PAINT's loop grew with every slider moved while paused; the gain is now off when no pass is made. On PAINT the gain amplified the loop's random rounding, so black no longer stayed black; the gain now acts on what comes back, before the rounding. The README's decay wording was corrected: decay follows FEEDBACK or TRAIL.
+
+**Eron's call:** FB GAIN is the look's, as FEEDBACK is, so a change of look (AUTO FX included) sets it back to 0. It could instead be carried across looks with PAINT's settings.
