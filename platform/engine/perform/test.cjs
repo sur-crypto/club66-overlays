@@ -2866,3 +2866,17 @@ test('SYNTH that a browser cannot build says so and leaves the set: CLUB66, out 
   assert(el.synth.disabled);assert(!read('channels').includes('synth'));assert(!el.bSource.options?.some(o=>o.value==='synth'));
   frame(t+=33);assert.equal(read('media'),read('card'),'and stays there');
 });
+test('layout: SOURCE and the tempo row come straight after the sampler, in the picture\'s column, before the looks; the phone keeps its order',()=>{
+  // Wide: one column holds the picture (it stays in view, over the whole deck), the sampler, then the transport and the
+  // tempo row, so Tab reaches them in the order they are seen; the looks and the pad are the other column.
+  const at=s=>{const i=html.indexOf(s);assert(i>=0,s);return i};
+  const stage=at('<div class="stage">'),timebank=at('<section id="timebank"'),transport=at('<section class="transport"'),tune=at('<div class="tools" id="tune">'),aside=at('<aside>');
+  assert(stage<timebank&&timebank<transport&&transport<tune&&tune<aside,'stage, sampler, transport, tempo row, then the looks');
+  assert(html.slice(at('<div class="deck">'),stage).trim()==='<div class="deck">','the stage is the deck\'s first column');
+  assert(/<\/span>\s*<\/div>\s*<\/div>\s*$/.test(html.slice(tune,aside)),'the stage closes after the tempo row');
+  assert(!html.includes('.deck>.transport'),'no longer placed in the looks\' column');
+  // A phone: the stage and the picture let their parts into the page's one column, which keeps its order: the looks,
+  // the sampler, then the transport and the tempo row.
+  assert(html.includes('@media(max-width:740px){.stage,#picture{display:contents}aside{order:1}#timebank{order:2}.transport,#tune{order:3}}'));
+  assert(html.includes('#bpmHalf,#bpmDouble{min-width:44px}'),'44 px targets');
+});
