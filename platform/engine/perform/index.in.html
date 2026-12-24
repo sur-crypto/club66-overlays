@@ -21,6 +21,11 @@ button:disabled,button[aria-disabled=true],select:disabled,.upload:has(input:dis
 main{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}main input:not([type=range]),main textarea{-webkit-user-select:text;user-select:text}
 button[aria-pressed=true]{background:var(--ink);color:#080808;border-color:var(--ink)}
 #bypass[aria-pressed=true],.bank button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#090909}
+/* ON THE BEAT: an armed control blinks a dashed line, dark on a control lit in the accent. */
+[data-armed=beat],[data-armed=bar]{outline:2px dashed var(--armed,var(--accent));outline-offset:-4px;animation:armed .5s steps(2,jump-none) infinite alternate}
+.upload:has([data-armed=beat],[data-armed=bar]){outline:2px dashed var(--accent);outline-offset:-4px;animation:armed .5s steps(2,jump-none) infinite alternate}
+#bypass[aria-pressed=true],.bank button[aria-pressed=true],#receiver[aria-pressed=true]{--armed:#090909;--armed-off:#8c2a18}
+@keyframes armed{to{outline-color:var(--armed-off,#6b2a20)}}
 #bypass{color:var(--accent)}
 small,.label,output,footer,.bar,.status,.meta{font:11px/1.4 'SFMono-Regular',Consolas,monospace;color:var(--dim);letter-spacing:.055em;text-transform:uppercase}
 .bar{height:45px}
@@ -185,6 +190,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <label class="label">MOD <select id="mode"><option value="off">OFF</option><option value="pulse">PULSE</option><option value="bass">BASS</option><option value="high">HATS</option></select></label>
 <select id="target" aria-label="Effect target"><option value="amount">AMOUNT</option><option value="feedback">FEEDBACK</option><option value="freq">FREQ</option><option value="bend">BEND</option><option value="chroma">CHROMA</option><option value="syncAmt">SYNC</option><option value="drive">DRIVE</option></select>
 <button id="tap">TAP</button><label class="label">BPM <input type="number" id="bpm" value="126" min="50" max="200" step="any"></label>
+<label class="label">ON THE BEAT <select id="onBeat" aria-label="On the beat: sources, looks and switches land on the next beat or bar"><option value="off" selected>OFF</option><option value="beat">BEAT</option><option value="bar">BAR</option></select></label><span id="armedNote" hidden>Armed: lands on the next beat. Press again to cancel.</span>
 <label class="label">DEPTH <input type="range" id="depth" value="36" min="0" max="100"></label><span id="motionBar"><i id="motionLevel"></i></span>
 </div></div>
 <section id="master" hidden><section id="tube" hidden><p class="label">BENT TV / SIGNAL &amp; GLASS</p><div id="tubeParams"></div></section><section id="signalBox"><p class="label">SIGNAL &amp; TV</p><div id="signalParams"></div></section><section id="cameraBox"><p class="label">CAMERA</p><div id="cameraParams"></div></section><section id="paintBox"><p class="label">PAINT</p><div id="paintParams"></div></section><section id="colourBox"><p class="label">COLOUR</p><div id="colourParams"></div></section><section id="scanBox"><p class="label">SCAN</p><div id="scanParams"></div></section><section id="modBox"><p class="label">LFO DEPTH</p><div id="modParams"><div class="mix"><label for="lfoADepth">LFO A<output id="lfoADepthOut" aria-live="off">40</output></label><input id="lfoADepth" type="range" min="0" max="100" value="40"></div><div class="mix"><label for="lfoBDepth">LFO B<output id="lfoBDepthOut" aria-live="off">40</output></label><input id="lfoBDepth" type="range" min="0" max="100" value="40"></div></div></section><section id="circuitParams" aria-label="Circuit and feedback parameters"></section><section id="mixers"></section>

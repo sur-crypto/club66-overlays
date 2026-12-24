@@ -129,7 +129,9 @@ function controller(presets,patches={}) {
       if(!['A','B'].includes(slot)&&(!named(slot)||(!memory.has(slot)&&names().length>=32)))throw Error('Invalid slot');
       memory.set(slot,{...scene});
     },
-    recall(slot){if(memory.has(slot)){release();scene={...memory.get(slot)}}},
+    // A scene or preset as stored now (ON THE BEAT keeps it from the press to the line), and recalled from it.
+    stored(slot){return memory.has(slot)?{...memory.get(slot)}:null},
+    recall(slot,kept){const v=kept||memory.get(slot);if(v){release();scene={...v}}},
     current(){
       const v={...scene};
       v.bend+=(100-v.bend)*xy[0]; v.chroma+=(100-v.chroma)*xy[1];

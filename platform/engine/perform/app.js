@@ -275,10 +275,81 @@ function choose(name){
   rotate(false);keepHeld(()=>model.select(name));clearTrail();refresh();
   note((model.bypass?'Bypass remains on. Press BYPASS to see the selected look.':'Hold and drag to perform. Release to restore the selected look.'));
 }
-for(const name of looks) $(name.toLowerCase()).onclick=()=>choose(name);
+// ON THE BEAT (beside BPM). OFF acts at once. On BEAT or BAR, while the set plays and is not bypassed, a source, a look
+// (a scene or preset too) and the set's switches are armed for the next line of the beat count, and all that is armed
+// lands together, in the order it was pressed, on the first frame drawn at or after it. A press up to LATE seconds
+// after a line counts as on it. A clip cues the moment it is pressed; one not ready by the line takes what was armed
+// with it on to the next line (a source lands a draw ahead while the chain runs: see land). Pressing the armed button again cancels it; a newer choice of its kind (a source, a look,
+// each switch) replaces it. AUTO FX and REC MOTION pressed while a look is armed join it, so they come after it, as
+// they would pressed after it. Pausing, BYPASS, RESET and a change of the menu drop all that is armed, unplayed.
+const armed=new Map(),LATE=.04;
+// The chain's field is shown a tick after it is made (two for one that waited): while the chain runs on its thread, all
+// that is armed lands that much before the line, so the picture the chain makes changes on the first frame drawn at
+// or after it, and what is drawn here (the glass, the looks without the chain) up to a frame before.
+let armedLine=null,leadBeats=0,armedSeen=0;
+const beatStep=()=>({beat:1,bar:4})[$('onBeat').value]||0;
+const holding=()=>beatStep()>0&&run&&!model.bypass&&bpmNow()>0;
+const unset=(b,k)=>b.removeAttribute?b.removeAttribute(k):b.setAttribute(k,'');
+function mark(id,on){
+  const b=$(id);if(!b)return;
+  if(on){b.setAttribute('data-armed',beatStep()===4?'bar':'beat');b.setAttribute('aria-describedby','armedNote')}
+  else{unset(b,'data-armed');unset(b,'aria-describedby')}
+}
+const armedName=e=>e.name||($(e.id)?.textContent||e.id).trim();
+// Let go of one armed change without playing it: a cueing source is let go, and the count of CH + put back.
+function disarm(kind){const e=armed.get(kind);if(!e)return;armed.delete(kind);mark(e.id,false);e.drop?.();e.undo?.();if(!armed.size)armedLine=null}
+function dropArmed(say=false){
+  if(!armed.size)return false;
+  for(const k of [...armed.keys()])disarm(k);
+  if(say)note('Armed changes dropped.');
+  return true;
+}
+// An entry armed for the next line (null: act at once; 'cancelled': the same choice pressed again).
+// A file is not cancelled by choosing it again: another file replaces it.
+const again=id=>id==='file'?' Choose another to replace it.':' Press again to cancel.';
+function arm(kind,id,name='',tag=''){
+  const was=armed.get(kind);
+  if(was&&was.id===id&&was.tag===tag){disarm(kind);note(armedName(was)+': cancelled.');return 'cancelled'}
+  // At MIX 0 or bypassed a switch acts at once (and says it needs a look), unless it comes in with an armed look.
+  if(!holding()||kind!=='source'&&kind!=='look'&&!model.current().wet&&!armed.has('look'))return null;
+  if(was)disarm(kind);
+  const step=beatStep(),pos=beatPosition();
+  // A clip, a file or CH + cannot be cued on a line already passed: it takes the next. CLUB66 and DUSK are ready.
+  const cues=kind==='source'&&id!=='ident'&&id!=='demo';
+  if(armedLine===null){armedLine=step*Math.ceil((pos-(cues?0:LATE*bpmNow()/60))/step-1e-9);armedSeen=pos+leadBeats}
+  const e={kind,id,name,tag,ready:true,act:null};armed.set(kind,e);mark(id,true);
+  $('armedNote').textContent='Armed: lands on the next '+(step===4?'bar':'beat')+'.'+again(id);
+  note(armedName(e)+': armed for the next '+(step===4?'bar':'beat')+'.'+again(id));
+  return e;
+}
+function onBeat(kind,id,act,name='',tag=''){const e=arm(kind,id,name,tag);if(e===null)act();else if(e!=='cancelled')e.act=act}
+// At each draw while the set plays: what is armed lands once the count reaches the line. A source's picture goes
+// through the signal chain, which on its thread shows it a draw later, so a source lands that much before the line
+// (where the count will be when its picture is shown). A look, a scene or a switch is drawn at once, so it lands on the
+// first draw at or after the line. A source and a look armed together are seen on the same frame.
+function land(){
+  if(!holding())return dropArmed(true);
+  const step=beatStep(),now=beatPosition(),pos=now+leadBeats,next=step*Math.floor(pos/step+1e-9)+step;
+  // The count put back (a bar found, a TAP, a clock's song position): the line is the next one from here. Put forward
+  // past the line, or past it in a stall (over 100 ms since the last draw), it would land off the beat: the next line.
+  const jumped=pos-armedSeen>.1*bpmNow()/60;armedSeen=pos;
+  if(armedLine-pos>step+1e-9||jumped&&pos-armedLine>LATE*bpmNow()/60)armedLine=next;
+  if(pos+1e-9<armedLine)return;
+  const waiting=armed.get('source');
+  if(waiting&&!waiting.ready){armedLine=next;return note(armedName(waiting)+' was not ready for the '+(step===4?'bar':'beat')+': it'+(armed.size>1?' and what was armed with it':'')+' lands on the next.')}
+  const due=[...armed.values()].filter(e=>e.kind==='source'||now+1e-9>=armedLine);
+  for(const e of due)armed.delete(e.kind);
+  if(!armed.size)armedLine=null;
+  for(const e of due){mark(e.id,false);e.act?.()}
+}
+$('onBeat').onchange=()=>{
+  const dropped=dropArmed(),step=beatStep();
+  note((step?'ON THE BEAT: sources, looks, scenes, presets and the set\'s switches land on the next '+(step===4?'bar':'beat')+'.':'ON THE BEAT off: everything acts at once.')+(dropped?' Armed changes dropped.':''));
+};
+for(const name of looks) $(name.toLowerCase()).onclick=()=>onBeat('look',name.toLowerCase(),()=>choose(name),display[name]||name);
 shapes.forEach((id,i)=>$(id).onclick=()=>{rotate(false);model.adjust('shape',i);clearTrail();refresh()});
 $('reset').onclick=()=>{
-  maskKept=degaussFrom=0;keptHeight=1;degaussAt=-Infinity;powerOn=true;heatAt=1;powerAt=-Infinity;pressed('power',false);
+  dropArmed();maskKept=degaussFrom=0;keptHeight=1;degaussAt=-Infinity;powerOn=true;heatAt=1;powerAt=-Infinity;pressed('power',false);
   if(!fresh){cancelGesture();choose(model.current().name);return note('RESET: '+(display[model.current().name]||model.current().name)+' back to its own settings.'+(model.bypass?' Bypass remains on.':''))}
   rotate(false);cancelGesture();blank();clearTrail();refresh();   // still clean
   note('RESET: the clean picture, no effects.');
@@ -479,11 +550,17 @@ $('camera').onclick=()=>{
   model.adjust('camera',on?1:0);refresh();
   note(on?'Camera on. Shutter, frame rate, framing and focus are in PRO.':'Camera off.');
 };
-$('bypass').onclick=()=>{cancelGesture();model.toggle();normal();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':fresh?'Bypass off. Choose a look to bring effects in.':'Effects restored.')};
+// The set's switches change a section, so ON THE BEAT holds them too; each is armed on its own.
+for(const id of ['scan','mosh','paint','colour','slit','strobe','camera']){const act=$(id).onclick;$(id).onclick=e=>onBeat(id,id,()=>act(e))}
+// A look landing stops AUTO FX and lets go of a recording, as a look pressed by hand does: AUTO FX and REC MOTION
+// pressed after it, while it waits, wait with it and come after it.
+for(const id of ['auto','motionRec']){const act=$(id).onclick;$(id).onclick=e=>armed.has('look')||armed.has(id)?onBeat(id,id,()=>act(e)):act(e)}
+$('bypass').onclick=()=>{dropArmed();cancelGesture();model.toggle();normal();refresh();note(model.bypass?'Clean picture. Press BYPASS again to restore effects.':fresh?'Bypass off. Choose a look to bring effects in.':'Effects restored.')};
 for(const slot of ['A','B']){
   $('store'+slot).onclick=()=>{model.store(slot);$('recall'+slot).disabled=false;persist(slot)};
   // A recalled scene brings back every knob it stores, those a recording is playing too.
-  $('recall'+slot).onclick=()=>{rotate(false);handBack();keepHeld(()=>model.recall(slot));if(!model.current().wet)normal();clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))};
+  // ON THE BEAT recalls the scene as it was stored when RECALL was pressed.
+  $('recall'+slot).onclick=()=>{const kept=model.stored(slot);onBeat('look','recall'+slot,()=>{rotate(false);handBack();keepHeld(()=>model.recall(slot,kept));if(!model.current().wet)normal();clearTrail();refresh();note('Scene '+slot+' recalled.'+(model.bypass?' Bypass remains on.':''))})};
 }
 function view(master){
   $('master').hidden=!master;
@@ -601,7 +678,7 @@ document.addEventListener('keydown',e=>{
   const id=shortcuts[e.key.toLowerCase()];
   if(e.key===' '){if((/^(BUTTON|A)$/.test(t.tagName)||t.type==='file')&&keyed)return;spaced=true;$('play').click()}
   else if(id)$(id).click();
-  else if(/^[1-8]$/.test(e.key))choose(order[+e.key-1]);
+  else if(/^[1-8]$/.test(e.key)){const name=order[+e.key-1];onBeat('look',name.toLowerCase(),()=>choose(name),display[name]||name)}
   else return;
   e.preventDefault();e.stopPropagation();
 },true);
@@ -1127,6 +1204,8 @@ function initGL(){
       Object.values(lfos).some(l=>l.on&&l.depth>0&&faults.includes(l.target))||
       motion.state==='playing'&&motion.lanes.some(k=>faults.includes(k)||Object.hasOwn(hitKeys,k)||(k==='hAudio'||k==='vAudio')&&trackOn()));
     let screen=null,fresh=false;
+    // A long draw (a stall) is not the next draw's distance: the lead is at most a draw at 20 a second.
+    leadBeats=live?Math.min(ahead,bpmNow()/60*.05*(waits?2:1)):0;
     if(live){
       if(!chain.busy){
         rasterPixels.drawImage(base,0,0,752,240);
@@ -1314,6 +1393,7 @@ function frameInto(c,item,w,h,ow=w,oh=h){
 }
 function drawSource(){frameInto(ctx,media,base.width,base.height);sourceFX()}
 function setRun(next){
+  if(!next)dropArmed();
   transport(next);keepAwake(next);
   run=next;stamp=sampleTime=frameCount=0;dirty=true;
   $('play').textContent=next?'PAUSE':'PLAY';
@@ -1350,30 +1430,47 @@ function swap(next,url,name,say=true){
   note('Loaded '+name+'. '+(run?'Playing.':'Press Play.')+(held?' '+cache.mode.toUpperCase()+' plays the old picture until LIVE.':'')+' All processing stays in this browser.');
 }
 $('play').onclick=()=>{setRun(!run);note(run?'Playing.':'Paused.')};
-$('ident').onclick=()=>{generation++;swap(card,'','CLUB66 / 14')};
-$('demo').onclick=()=>{generation++;swap(null,'','Dusk / 01')};
+// Armed, CLUB66 and DUSK let go of a clip still opening at once, as they do acting at once.
+for(const [id,item,name] of [['ident',()=>card,'CLUB66 / 14'],['demo',()=>null,'Dusk / 01']])$(id).onclick=()=>{
+  const e=arm('source',id),go=()=>{generation++;swap(item(),'',name)};
+  if(e===null)go();else if(e!=='cancelled'){generation++;e.act=go}
+};
+let chosen=0;
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
   if(!file)return;
-  openMedia(file);
+  if(!openable(file))return note('Select a video, PNG, JPG or WebP.');
+  openMedia(file,'',false,arm('source','file','OPEN CLIP: '+file.name,++chosen));
 };
 for(const [id,src] of Object.entries(assets.clips)){
   const button=$(id);
   $('clipRack').hidden=button.hidden=false;
   button.onclick=()=>{
-    nextChannel=(channels.indexOf(id)+1)%channels.length;
-    openMedia({name:button.textContent,type:'video/mp4'},src);
+    const cue=arm('source',id);if(cue==='cancelled')return;
+    const was=nextChannel;nextChannel=(channels.indexOf(id)+1)%channels.length;
+    if(cue)cue.undo=()=>nextChannel=was;
+    openMedia({name:button.textContent,type:'video/mp4'},src,false,cue);
   };
 }
-function openMedia(file,embedded,tune=false){
+const openable=file=>file.type.startsWith('video/')||['image/png','image/jpeg','image/webp'].includes(file.type);
+// cue: the source's entry armed ON THE BEAT (or null): it cues now and is cut in at the line.
+function openMedia(file,embedded,tune=false,cue=null){
   const video=file.type.startsWith('video/');
   // A refused file leaves a clip still opening alone.
-  if(!video&&!['image/png','image/jpeg','image/webp'].includes(file.type)){note('Select a video, PNG, JPG or WebP.');return}
+  if(!openable(file)){note('Select a video, PNG, JPG or WebP.');return}
   const token=++generation;
-  note(embedded?'Opening '+file.name+'…':'Opening local file…');
+  note((embedded?'Opening '+file.name+'…':'Opening local file…')+(cue?' It lands on the next '+(beatStep()===4?'bar':'beat')+'.'+again(cue.id):''));
   // Anything done while it opens says what it did; the cut then changes the name above the picture and no note.
   const opened=noted;
   const item=video?document.createElement('video'):new Image(),url=embedded?'':URL.createObjectURL(file);
+  // Dropped or replaced before the line: let go, as a later choice lets go of one still opening. Cued, it is checked
+  // as it is ready (a pixel read, which in WebKit decodes a frame, about 30 ms), not on the draw it lands on.
+  const ready=act=>{
+    if(armed.get('source')!==cue)return false;
+    if(!readable(item)){disarm('source');note('Cannot read that file in this browser. Try H.264 MP4 or a still image.');return false}
+    cue.act=act;cue.ready=true;return true;
+  };
+  if(cue){cue.ready=false;cue.drop=()=>{if(token===generation)generation++;letGo(item);if(url)URL.revokeObjectURL(url)}}
   if(video){
     // A clip that loops carries on: the frame store, SLIT SCAN's depth and the time effects keep what they hold.
     item.muted=true;item.playsInline=true;item.loop=true;item.preload='auto';
@@ -1381,8 +1478,8 @@ function openMedia(file,embedded,tune=false){
   item[video?'onloadeddata':'onload']=()=>{
     item[video?'onloadeddata':'onload']=null;
     if(token!==generation){letGo(item);if(url)URL.revokeObjectURL(url);return}
-    const cut=()=>{
-      if(!readable(item)){
+    const cut=(checked=false)=>{
+      if(!checked&&!readable(item)){
         letGo(item);if(url)URL.revokeObjectURL(url);
         note('Cannot read that file in this browser. Try H.264 MP4 or a still image.');return false;
       }
@@ -1396,10 +1493,12 @@ function openMedia(file,embedded,tune=false){
     };
     // While the set plays, a clip is cued and cut in once it is moving, so the cut shows no stopped frame. Paused, it
     // waits on its first frame for PLAY (PLAY pressed while it was opening plays it).
-    if(!video||!run){if(video)item.pause();return cut()}
+    if(!video||!run){if(video)item.pause();if(cue)return ready(()=>cut(true));return cut()}
     item.play().then(()=>presentedFrame(item)).then(()=>{
       if(token!==generation){letGo(item);if(url)URL.revokeObjectURL(url);return}
       if(!run)item.pause();
+      // Cued and moving: it plays on until the line.
+      if(cue)return ready(()=>cut(true));
       cut();
     }).catch(e=>{
       if(token!==generation)return;
@@ -1407,17 +1506,21 @@ function openMedia(file,embedded,tune=false){
       // next tap starts it.
       if(e?.name==='NotAllowedError'){
         item.pause();
-        if(cut()){owe(item);note('Loaded '+file.name+'. The browser wants a tap to start it: tap any control.')}
-        return;
+        const go=checked=>{if(cut(checked)){owe(item);note('Loaded '+file.name+'. The browser wants a tap to start it: tap any control.')}};
+        if(cue)return ready(()=>go(true));
+        return go();
       }
+      if(armed.get('source')===cue)disarm('source');
       letGo(item);if(url)URL.revokeObjectURL(url);
       note(tune?'Channel unavailable. Current picture kept.':'Playback unavailable. Current picture kept.'+(embedded?'':' Try another local clip.'));
     });
   };
   item.onerror=()=>{
+    const current=token===generation;
+    if(cue&&armed.get('source')===cue)disarm('source');
     if(item===media)swap(null,'','Dusk / 01');
     if(url)URL.revokeObjectURL(url);
-    if(token===generation)note('Cannot decode that file. Try H.264 MP4 or a still image.');
+    if(current)note('Cannot decode that file. Try H.264 MP4 or a still image.');
   };
   item.src=embedded||url;
   // Started inside the tap that chose it: a browser that lets a muted clip play only after a gesture (iPadOS in Low
@@ -1446,6 +1549,7 @@ function tick(time){
     stamp=time;clock+=dt;
     if(run)advance(dt);
     try{
+      if(armed.size)land();
       drawSource();gpu.draw(dt);dirty=false;
       const info=gpu.size().join(' × ');
       if(!run)$('meter').textContent=info+' / PAUSED';

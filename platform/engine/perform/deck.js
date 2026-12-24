@@ -153,7 +153,9 @@ const channels=Object.keys(assets.clips);
 $('channel').disabled=!channels.length;
 $('channel').onclick=()=>{
   if(!channels.length)return;
-  const id=channels[nextChannel++%channels.length];
-  openMedia({name:$(id).textContent,type:'video/mp4'},assets.clips[id],true);
+  const cue=arm('source','channel');if(cue==='cancelled')return;
+  const was=nextChannel,id=channels[nextChannel++%channels.length];
+  if(cue){cue.undo=()=>nextChannel=was;cue.name='CH + ('+$(id).textContent+')'}
+  openMedia({name:$(id).textContent,type:'video/mp4'},assets.clips[id],true,cue);
 };
 showMode();

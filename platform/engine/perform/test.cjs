@@ -2241,3 +2241,144 @@ test('READY presets: built in after the saved ones, light to destroyed; never lo
   el.patchName.value='MINE';el.saveLook.click();assert.equal(el.library.value,'P:MINE');assert.equal(el.deleteLook.disabled,false);
   assert.deepEqual(read('$("library").items.map(o=>o.value||o.label).join()'),'P:MINE,READY');
 });
+
+test('pass 29: ON THE BEAT: on BEAT or BAR, a source, a look, a scene, a preset and the set\'s switches are armed and land together on the line; OFF, paused and bypassed act at once',{skip:!data.clips.titleClip},async()=>{
+  assert(/<select id="onBeat"[^>]*><option value="off" selected>OFF<\/option><option value="beat">BEAT<\/option><option value="bar">BAR<\/option><\/select>/.test(html),'ON THE BEAT opens OFF');
+  const {el,ev,frame,read,videos}=mock();await settle();
+  let t=0;const draw=()=>frame(t+=33),pos=()=>read('beatPosition()'),look=()=>read('model.current().name');
+  const key=k=>ev.keydown({key:k,target:{tagName:'CANVAS'},preventDefault(){},stopPropagation(){}});
+  const frac=()=>pos()-Math.floor(pos()),mid=()=>{while(frac()<.3||frac()>.6)draw()};
+  // Draws until the look is name; the counts before and at the draw it changed on.
+  const until=(test,most=200)=>{for(let i=0;i<most;i++){const b=pos();draw();if(test())return [b,pos()]}assert.fail('did not land')};
+  el.vhs.click();el.play.click();draw();draw();
+  // OFF: everything at once, as before.
+  el.tunnel.click();assert.equal(look(),'TUNNEL');el.strobe.click();assert(read('strobe.on'));el.strobe.click();assert.equal(read('armed.size'),0);
+  el.onBeat.value='beat';el.onBeat.onchange();assert.match(el.note.textContent,/land on the next beat/);
+  // Armed: shown as waiting (to assistive tech too); lands on the first draw at or after the next beat, not before.
+  mid();let line=Math.ceil(pos());el.vhs.click();
+  assert.equal(look(),'TUNNEL');assert.equal(el.vhs['data-armed'],'beat');assert.equal(el.vhs['aria-describedby'],'armedNote');
+  assert.match(el.armedNote.textContent,/next beat/);assert.match(el.note.textContent,/^VHS: armed for the next beat/);
+  let [b,a]=until(()=>look()==='VHS');assert(b<line&&a>=line,'on the line: '+b+' '+a+' '+line);
+  assert.equal(el.vhs['data-armed'],'');assert.equal(el.vhs['aria-describedby'],'');
+  // Pressed again: cancelled. A newer look replaces it.
+  mid();el.tunnel.click();el.tunnel.click();assert.equal(read('armed.size'),0);assert.match(el.note.textContent,/TUNNEL: cancelled/);
+  for(let i=0;i<40;i++)draw();assert.equal(look(),'VHS','a cancelled look never lands');
+  mid();el.tunnel.click();el.tape.click();assert.equal(el.tunnel['data-armed'],'');assert.equal(el.tape['data-armed'],'beat');
+  until(()=>look()!=='VHS');assert.equal(look(),'TAPE');
+  // A press just after a line counts as on it (LATE): it lands on the next draw.
+  until(()=>frac()<.069);el.vhs.click();draw();assert.equal(look(),'VHS','late press: at once');
+  // Keyboard shortcuts and number keys arm as the buttons do; switches are armed one by one and land with the look.
+  mid();line=Math.ceil(pos());key('s');key('p');key('2');
+  assert(!read('strobe.on'));assert.equal(read('model.current().paint'),0);assert.equal(el.green['data-armed'],'beat');assert.equal(read('armed.size'),3);
+  [b,a]=until(()=>look()==='GREEN');assert(b<line&&a>=line);assert(read('strobe.on'),'STROBE on the same draw');assert.equal(read('model.current().paint'),1,'PAINT on the same draw');
+  key('s');key('p');until(()=>!read('strobe.on'));assert.equal(read('model.current().paint'),0);
+  // BAR: the next bar line.
+  el.onBeat.value='bar';el.onBeat.onchange();mid();line=4*Math.ceil(pos()/4+1e-9);el.vhs.click();assert.equal(el.vhs['data-armed'],'bar');
+  [b,a]=until(()=>look()==='VHS');assert(b<line&&a>=line,'on the bar: '+b+' '+a+' '+line);assert.equal(line%4,0);
+  // A preset is the one chosen when LOAD was pressed; a scene as stored.
+  el.storeA.click();mid();el.library.value='R:BEND HARD';el.loadLook.click();el.library.value='R:BEND OUT';
+  until(()=>read('model.current().bentSignal')>0);assert.equal(read('model.current().bentSignal'),70,'BEND HARD, as chosen at LOAD');
+  mid();el.recallA.click();assert.equal(el.recallA['data-armed'],'bar');until(()=>read('model.current().bentSignal')===0);assert.equal(look(),'VHS');
+  // A source cues at once and is cut in at the line, with a look armed with it on the same draw. One not ready by the
+  // line takes them both on to the next line, and the note says so.
+  el.onBeat.value='beat';el.onBeat.onchange();
+  mid();const n=videos.length;el.titleClip.click();el.tunnel.click();const clip=videos[n];assert.equal(read('media')===clip,false);
+  line=Math.ceil(pos());until(()=>pos()>=line);assert.notEqual(read('media'),clip);assert.equal(look(),'VHS','waits with the source');
+  assert.match(el.note.textContent,/was not ready for the beat: it and what was armed with it lands on the next/);
+  clip.onloadeddata();await settle();await settle();assert.notEqual(read('media'),clip,'ready, held for the line');assert.equal(read('armed.get("source").ready'),true);
+  line=Math.ceil(pos()+1e-9);[b,a]=until(()=>read('media')===clip);assert(b<line&&a>=line);assert.equal(look(),'TUNNEL','the look on the same draw');
+  // CH + pressed again is cancelled, and the next CH + is the same channel.
+  mid();const ch=read('nextChannel');el.channel.click();el.channel.click();assert.equal(read('nextChannel'),ch);assert.equal(read('armed.size'),0);
+  // Pausing drops what is armed (a cueing clip is let go, and never cut in later); paused, a choice acts at once.
+  mid();const m=videos.length;el.gridClip.click();el.vhs.click();el.play.click();assert.equal(read('armed.size'),0);
+  assert.equal(el.vhs['data-armed'],'');assert.equal(el.gridClip['data-armed'],'');
+  videos[m].onloadeddata();await settle();await settle();assert.equal(read('media'),clip,'a dropped clip is never cut in');assert.equal(look(),'TUNNEL');
+  el.vhs.click();assert.equal(look(),'VHS','paused: at once');el.play.click();draw();
+  // BYPASS, RESET and the menu drop what is armed; bypassed, a choice acts at once.
+  for(const [what,act,after] of [['BYPASS',()=>el.bypass.click(),()=>el.bypass.click()],['RESET',()=>el.reset.click(),()=>{}],['the menu',()=>{el.onBeat.value='bar';el.onBeat.onchange()},()=>{el.onBeat.value='beat';el.onBeat.onchange()}]]){
+    mid();const was=look();el.liquid.click();act();assert.equal(read('armed.size'),0,what);after();
+    for(let i=0;i<40;i++)draw();assert.notEqual(look(),'LIQUID',what+': dropped, not played late');
+  }
+  assert.match(el.note.textContent,/ON THE BEAT: .*next beat/);
+  el.bypass.click();el.liquid.click();assert.equal(look(),'LIQUID','bypassed: at once');el.bypass.click();draw();
+  // A tempo change while armed: the line is a beat of the count, reached at the new tempo.
+  mid();line=Math.ceil(pos());el.vhs.click();el.bpm.value='63';el.bpm.onchange();const at=t;
+  [b,a]=until(()=>look()==='VHS');assert(b<line&&a>=line);
+  // The count put back past the line (a bar found, a TAP): it lands on the next line from there, not a bar later.
+  mid();el.tunnel.click();const from=pos();read(`rebeat(false,0,${from-2.5})`);line=Math.ceil(pos());
+  [b,a]=until(()=>look()==='TUNNEL');assert(b<line&&a>=line&&a<from-1,'retargeted: '+a+' '+from);
+  el.bpm.value='126';el.bpm.onchange();
+  // While the chain runs on its thread, a source lands a tick early, so its field is shown on the first draw at or after
+  // the line; a look is drawn at once, and lands on that draw.
+  {
+    let worker=null,inflight=null;class Worker{constructor(){worker=this}postMessage(m){if(m.rgba)inflight=m}}
+    const w=mock(undefined,{},{Worker});await settle();let T=0;
+    const back=()=>{if(inflight){const m=inflight;inflight=null;worker.onmessage({data:{gen:m.gen,screen:new Uint8ClampedArray(736*240*4),sweep:new Float32Array(3+240)}})}};
+    const d=(gap=33)=>{back();w.frame(T+=gap)},p=()=>w.read('beatPosition()');
+    w.el.vhs.click();w.el.play.click();for(let i=0;i<4;i++)d();
+    w.el.onBeat.value='beat';w.el.onBeat.onchange();while(p()%1<.3||p()%1>.6)d();
+    const lead=w.read('leadBeats'),L=Math.ceil(p());assert(Math.abs(lead-126/60*.033)<1e-9,'a tick: '+lead);
+    w.el.tape.click();let before;for(;;){before=p();d();if(w.read('model.current().name')==='TAPE')break}
+    assert(p()>=L-1e-9&&before<L,'the first draw at or after the line: '+p()+' '+L);
+    // A clip and a look together: the clip the draw before the line, the look on the first draw at or after it.
+    {while(p()%1<.3||p()%1>.6)d();const L1=Math.ceil(p()),n=w.videos.length;w.el.gridClip.click();w.el.vhs.click();const clip=w.videos[n];
+     clip.onloadeddata();await settle();await settle();
+     for(;;){d();if(w.read('media')===clip)break}const at=p();assert(at<L1&&at+w.read('leadBeats')>=L1-1e-9,'the clip the draw before: '+at);
+     assert.equal(w.read('model.current().name'),'TAPE','the look waits for the line');assert.equal(w.read('armed.size'),1);
+     d();assert(p()>=L1-1e-9);assert.equal(w.read('model.current().name'),'VHS','the look on the first draw at or after it');assert.equal(w.read('armedLine'),null)}
+    // A clip not ready by then waits for the next line, and stays armed for it until it is ready.
+    while(p()%1<.3||p()%1>.6)d();const L2=Math.ceil(p()),n=w.videos.length;w.el.gridClip.click();const clip=w.videos[n];
+    // A long draw just before the line (its lead is more than the next draw's distance), then short ones.
+    while(p()<L2-.4)d();d((L2-.19-p())*60000/126);assert.equal(w.read('armedLine'),L2);
+    d(50);assert.equal(w.read('armedLine'),L2+1,'pushed at the long draw');assert.match(w.el.note.textContent,/was not ready for the beat/);
+    for(let i=0;i<6;i++){d(31);assert.equal(w.read('armedLine'),L2+1,'kept for the next line')}
+    clip.onloadeddata();await settle();await settle();for(let i=0;i<3;i++)d();assert.notEqual(w.read('media'),clip,'held for its line');
+    for(;;){d();if(w.read('media')===clip)break}const at=p();assert(at+w.read('leadBeats')>=L2+1-1e-9&&at<L2+1,'on the next line: '+at);
+  }
+});
+
+test('pass 29 review: ON THE BEAT lands in the order pressed, as OFF would; switches come in with the first look; CLUB66 and DUSK take a late press; a jump past the line waits; AUTO FX and REC MOTION after a look come after it; a scene or preset as it was when pressed',{skip:!data.clips.titleClip},async()=>{
+  const {el,ev,frame,read,videos}=mock();await settle();
+  let t=0;const draw=(gap=33)=>frame(t+=gap),pos=()=>read('beatPosition()'),look=()=>read('model.current().name');
+  const key=k=>ev.keydown({key:k,target:{tagName:'CANVAS'},preventDefault(){},stopPropagation(){}});
+  const frac=(s=1)=>pos()%s,mid=(s=1)=>{while(frac(s)<.3*s||frac(s)>.6*s)draw()};
+  const until=(test,most=300)=>{for(let i=0;i<most;i++){draw();if(test())return pos()}assert.fail('did not land')};
+  // From the clean opening (MIX 0), a switch pressed after the first look comes in with it.
+  el.play.click();draw();el.onBeat.value='beat';el.onBeat.onchange();mid();el.vhs.click();key('s');
+  assert.equal(read('armed.size'),2,'STROBE armed with the first look');until(()=>look()==='VHS');assert(read('strobe.on'));key('s');until(()=>!read('strobe.on'));
+  // In the order pressed: PAINT then RECALL of a scene with PAINT on gives PAINT on, as with OFF.
+  el.onBeat.value='off';el.onBeat.onchange();el.paint.click();el.storeA.click();el.paint.click();assert.equal(read('model.current().paint'),0);
+  el.onBeat.value='beat';el.onBeat.onchange();mid();el.paint.click();el.recallA.click();until(()=>!read('armed.size'));
+  assert.equal(read('model.current().paint'),1,'PAINT, then the scene: on');
+  // A scene as stored when RECALL was pressed; a preset as saved when LOAD was pressed, even if saved over or deleted.
+  el.paint.click();until(()=>read('model.current().paint')===0);el.storeA.click();mid();el.recallA.click();
+  read("model.adjust('trail',77)");el.storeA.click();assert.equal(read('armed.size'),1);until(()=>!read('armed.size'));assert.notEqual(read('model.current().trail'),77,'the scene as it was');
+  read("model.adjust('bentSignal',40)");el.patchName.value='MINE';el.saveLook.click();el.tunnel.click();until(()=>look()==='TUNNEL');
+  mid();el.library.value='P:MINE';el.loadLook.click();read("model.forget('P:MINE')");until(()=>look()==='VHS');assert.equal(read('model.current().bentSignal'),40);
+  // CLUB66 and DUSK are ready at once: a press just after a line lands on the next draw, and what is armed after it too.
+  el.onBeat.value='bar';el.onBeat.onchange();until(()=>frac(4)<.069);el.demo.click();el.tape.click();draw();
+  assert.equal(read('media'),null,'DUSK, late: at once');assert.equal(look(),'TAPE');
+  // Armed, DUSK lets go of a clip still opening (opened with ON THE BEAT off), as it does at once.
+  el.onBeat.value='off';el.onBeat.onchange();const n=videos.length;el.gridClip.click();el.onBeat.value='beat';el.onBeat.onchange();mid();el.ident.click();
+  videos[n].onloadeddata();await settle();await settle();assert.notEqual(read('media'),videos[n],'the clip is let go');until(()=>read('media')===read('card'));
+  // An armed file that cannot be decoded says so.
+  mid();const f=videos.length;el.file.onchange({target:{files:[{name:'bad.mp4',type:'video/mp4'}]}});assert.match(el.note.textContent,/Choose another to replace it/);
+  videos[f].onerror();assert.equal(read('armed.size'),0);assert.match(el.note.textContent,/Cannot decode that file/);
+  // The count put forward past the line, or a stall over it: the next line, not off the beat.
+  mid();let line=Math.ceil(pos());el.vhs.click();read(`rebeat(false,0,${line+.3})`);draw();assert.equal(look(),'TAPE','not off the beat');assert.equal(read('armedLine'),line+1);
+  assert(until(()=>look()==='VHS')>=line+1);
+  mid();line=Math.ceil(pos());el.tape.click();draw(400);assert.equal(look(),'VHS','a stall over the line');assert.equal(read('armedLine'),line+1);until(()=>look()==='TAPE');
+  // AUTO FX and REC MOTION pressed after an armed look wait with it, and come after it: AUTO FX on, the recording kept.
+  el.onBeat.value='bar';el.onBeat.onchange();mid(4);el.vhs.click();el.auto.click();assert(!read('auto'),'waits');assert.equal(el.auto['data-armed'],'bar');
+  until(()=>look()==='VHS');assert(read('auto'),'AUTO FX on after the look');el.auto.click();assert(!read('auto'),'no look armed: at once');
+  mid(4);el.recallA.click();key('m');assert.equal(read('motion.state'),'idle');until(()=>!read('armed.size'));assert.equal(read('motion.state'),'recording','REC MOTION after the scene');
+  // A cued clip is checked as it is ready (a pixel read, about 30 ms of a WebKit draw), not on the draw it lands on.
+  mid();const c=videos.length;read('globalThis.__reads=0;readable=(f=>i=>{__reads++;return f(i)})(readable)');el.spinClip.click();
+  videos[c].onloadeddata();await settle();await settle();assert.equal(read('__reads'),1,'checked as it is ready');
+  until(()=>read('media')===videos[c]);assert.equal(read('__reads'),1,'not again on the draw it lands on');
+  // One that cannot be read is dropped as it is ready, and says so.
+  mid();const u=videos.length;read('readable=()=>false');el.titleClip.click();videos[u].onloadeddata();await settle();await settle();
+  assert.equal(read('armed.size'),0);assert.match(el.note.textContent,/Cannot read that file/);assert.equal(read('media'),videos[c]);
+  // The armed line is dark on a control lit in the accent.
+  assert.match(html,/#bypass\[aria-pressed=true\],\.bank button\[aria-pressed=true\],#receiver\[aria-pressed=true\]\{--armed:#090909/);
+});

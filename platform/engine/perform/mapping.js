@@ -232,15 +232,18 @@ $('saveLook').onclick=()=>{
   try{model.store(key)}catch{return note('Use up to 32 characters and 32 named looks.')}
   library(key);persist(name);$('patchName').value='';
 };
+// ON THE BEAT holds the preset chosen when LOAD was pressed; LOAD again with it chosen cancels.
 $('loadLook').onclick=()=>{
-  const r=readyLooks.find(([name])=>'R:'+name===$('library').value);
-  rotate(false);handBack();
-  keepHeld(()=>{
-    if(!r)return model.recall($('library').value);
-    model.select(r[1]);for(const k of carried)model.adjust(k,ranges[k][2]);for(const [k,v] of Object.entries(r[2]))model.adjust(k,v);
-  });
-  if(!model.current().wet)normal();
-  clearTrail();refresh();note('Preset loaded. Playback and bypass unchanged.');
+  const key=$('library').value,r=readyLooks.find(([name])=>'R:'+name===key),kept=r?null:model.stored(key);
+  onBeat('look','loadLook',()=>{
+    rotate(false);handBack();
+    keepHeld(()=>{
+      if(!r)return model.recall(key,kept);
+      model.select(r[1]);for(const k of carried)model.adjust(k,ranges[k][2]);for(const [k,v] of Object.entries(r[2]))model.adjust(k,v);
+    });
+    if(!model.current().wet)normal();
+    clearTrail();refresh();note('Preset loaded. Playback and bypass unchanged.');
+  },'PRESET '+key.slice(2),key);
 };
 $('deleteLook').onclick=()=>{
   const key=$('library').value;
