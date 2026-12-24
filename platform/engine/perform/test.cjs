@@ -4,10 +4,11 @@ const {test}=require('node:test');
 const vm=require('node:vm');
 const {execFileSync}=require('node:child_process');
 const {controller}=require('./controls.js');
-const html=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8',maxBuffer:12000000});
+// The page as committed: local bumpers (ANALOG_BUMPERS) are left out even when the shell has them set.
+const html=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8',maxBuffer:12000000,env:{...process.env,ANALOG_BUMPERS:''}});
 const js=html.split('<script>')[1].split('</script>')[0];
 const data=JSON.parse(js.split('const assets=')[1].split(';\n')[0]);
-function mock(navigator,extra={},globals={}){
+function mock(navigator,extra={},globals={},page=html){
   const elements={},events={},uniform={},raf=[],videos=[];
   const gl=new Proxy({
     TEXTURE0:1,TEXTURE1:2,RGB:'RGB',RGBA:'RGBA',allocs:[],FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,
@@ -26,7 +27,7 @@ function mock(navigator,extra={},globals={}){
       async decode(){},pause(){},async play(){},captureStream:()=>({getTracks:()=>tracks,addTrack:()=>added++}),toBlob(cb){cb(new Blob(['png']))},
     };
   }
-  for(const item of html.split('<script>')[0].matchAll(/<(\w+) [^>]*?\bid="(\w+)"/g)){
+  for(const item of page.split('<script>')[0].matchAll(/<(\w+) [^>]*?\bid="(\w+)"/g)){
     assert(!elements[item[2]],item[2]);elements[item[2]]=element(item[1]);
   }
   elements.resolution.value='768';
@@ -49,7 +50,7 @@ function mock(navigator,extra={},globals={}){
     setTimeout:()=>0,clearTimeout:()=>{},document:{getElementById:id=>elements[id],createElement:tag=>{const obj=element(tag);if(tag==='video')videos.push(obj);return obj},addEventListener:(k,v)=>events[k]=v},
     requestAnimationFrame:f=>raf.push(f),Image:function(){return element('img')},
     atob,performance,window:{navigator,AudioContext,MediaRecorder:Recorder,addEventListener:(k,v)=>events[k]=v,...extra},URL:{createObjectURL:f=>f.name,revokeObjectURL(){}},...globals};
-  vm.runInNewContext(js,ctx);
+  vm.runInNewContext(page===html?js:page.split('<script>')[1].split('</script>')[0],ctx);
   return {read:code=>vm.runInNewContext(code,ctx),added:()=>added,el:elements,ev:events,uniform,gl,videos,frame:t=>raf.shift()(t),state:()=>vm.runInNewContext('model.current()',ctx)};
 }
 test('self-contained build with local sources only',()=>{
@@ -2381,4 +2382,32 @@ test('pass 29 review: ON THE BEAT lands in the order pressed, as OFF would; swit
   assert.equal(read('armed.size'),0);assert.match(el.note.textContent,/Cannot read that file/);assert.equal(read('media'),videos[c]);
   // The armed line is dark on a control lit in the accent.
   assert.match(html,/#bypass\[aria-pressed=true\],\.bank button\[aria-pressed=true\],#receiver\[aria-pressed=true\]\{--armed:#090909/);
+});
+
+test('bumpers: ANALOG_BUMPERS makes each MP4 in a local folder a source button, in the order of its number and named without it, in B\'s menu and on CH +; without it the page has none; never written into the repository',async()=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bumpers-'));
+  for(const [name,bytes] of [['2 TWO.mp4','two'],['10 TEN.mp4','ten'],['1 ONE.MP4','one'],['notes.txt','no'],['3 A&B .mp4','ab'],['._1 ONE.mp4','mac'],
+    ['3D TITLE.mp4','3d'],['zeta.mp4','z'],['Alpha.mp4','a']])fs.writeFileSync(path.join(dir,name),bytes);
+  fs.mkdirSync(path.join(dir,'4 DIR.mp4'));
+  const env={...process.env,ANALOG_BUMPERS:dir},guard=path.join(__dirname,'bumper-guard-test.html');
+  let page,refused;
+  try{
+    page=execFileSync('python3',['-c','from build import build;print(build())'],{encoding:'utf8',maxBuffer:40000000,env});
+    // Built as a page into the repository, it is refused, and nothing is written.
+    try{execFileSync('python3',['build.py',guard],{env,stdio:'pipe'})}catch(e){refused=String(e.stderr)}
+  }finally{fs.rmSync(dir,{recursive:true});const made=fs.existsSync(guard);if(made)fs.rmSync(guard);assert(!made,'written into the repository')}
+  assert.match(refused,/outside the repository/);
+  assert(!/bumper|BUMPERS/.test(html),'none without it, and no trace of the slot');
+  const rack=page.match(/<div class="tools" id="clipRack" hidden>.*?<\/div>/)[0];
+  const labels=['ONE','TWO','A&amp;B','TEN','3D TITLE','Alpha','zeta'];
+  assert.match(rack,new RegExp('<button id="spinClip" hidden>SPIRAL</button>'+labels.map((l,i)=>`<button id="bumper${i+1}" hidden>${l}</button>`).join('')+'</div>$'));
+  const clips=JSON.parse(page.split('const assets=')[1].split(';\n')[0]).clips,keys=labels.map((_,i)=>'bumper'+(i+1));
+  assert.deepEqual(Object.keys(clips).slice(-7),keys);
+  assert.equal(clips.bumper2,'data:video/mp4;base64,'+Buffer.from('two').toString('base64'));
+  // The page plays them as it plays the built-in clips: their buttons, B's menu, CH +.
+  const {el,read,videos}=mock(undefined,{},{},page);await settle();
+  assert.equal(el.bumper1.hidden,false);el.bumper3.click();assert.equal(videos.at(-1).src,clips.bumper3);
+  assert(el.bSource.options.some(o=>o.value==='bumper7'));
+  assert.deepEqual(Array.from(read('channels')).slice(-7),keys);
 });
