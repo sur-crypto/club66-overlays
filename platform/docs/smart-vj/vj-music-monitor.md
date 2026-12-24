@@ -181,17 +181,78 @@ They are a floor, not a promise. A real VJ rehearsal with the same tool reading 
 - **Not covered:** a DJ camera's own delay, when one is on air with a VJ; the alignment only follows a VJ picture.
 - For manually performed visuals the addendum counts the human lag as artistic: no alignment.
 
+## Live DJ and capacity (VJA-01, VJA-04, VJA-07 budgets)
+
+`tools/vj_monitor_live_check.py`, 24 Dec.
+- **A live DJ:** the DJ sent sound and picture over SRT, as OBS does. The VJ's monitor heard the DJ, followed a take
+  to a recorded set within 0.25 s and back to the DJ within 0.25 s, on one connection throughout (no VJ reconnect).
+- **Capacity:** listeners at once over receive-only WebRTC, 30 s each.
+
+| Listeners | MediaMTX CPU (share of one core) | Engine CPU | Each listener | Loss | Jitter buffer | Programme |
+|---|---|---|---|---|---|---|
+| 0 | 4.1 % | unchanged | — | — | — | 29.9 fps |
+| 1 | 4.6 % | unchanged | 128 kb/s | 0 | 36 ms | 29.8 fps |
+| 4 | 5.6 % | unchanged | 128–129 kb/s | 0 | 35 ms | 29.8 fps |
+| 8 | 6.7 % | unchanged | 128–129 kb/s | 0 | 35 ms | 29.9 fps |
+
+- **Budget:**
+  - about 0.3 % of a core and 129 kb/s of upload per listening VJ;
+  - the engine publishes once, so its own cost does not change with listeners;
+  - 8 VJs is about 1 Mb/s.
+- Two of the eight listeners concealed about 12 ms of audio in the run, at their start; none lost a packet.
+- Measured on this staging machine (4 cores); the production engine server should be measured once deployed.
+
+## Measuring a VJ's lag (rehearsal)
+
+For a VJ who will drive beat-critical visuals, before alignment is used:
+1. **Staging engine:** run it with `CLUB66_VJ_PROBE=1`, and the click track as the programme music
+   (`tools/vj_align_check.py` makes it: a 10 ms click every 4 s).
+2. **The VJ's set-up:**
+   - they join the music monitor in their green room and route it into their software, as for the show;
+   - in their software, an audio onset lights a small square in the top-left corner of their output: a tenth of the
+     picture's height, mid-grey or brighter on a dark corner, briefly. Nothing flashes the whole picture.
+   - Resolume: a solid colour clip, cropped to the corner, with its opacity on the audio onset.
+   - TouchDesigner: a Constant TOP over a Crop, with its alpha from an Audio Device In CHOP through a Trigger CHOP.
+3. **Measure:** `python3.12 platform/engine/tools/vj_align_report.py <engine url> live/<their input> 120`.
+   - It prints answered clicks, p50, p95, max, spread and drift on the engine's clock, the alignment to use (the
+     p50), and whether the spread is within the proposed fallback threshold (p95 − p50 ≤ 150 ms).
+   - Against the simulated VJ: 10 of 10 answered, p50 821 ms, spread 15 ms.
+4. **Use:** set that value in Master Control's alignment row when their beat-critical slot starts, if the Director
+   has approved its use.
+
+## DJ camera and alignment
+
+The addendum asks for a DJ camera to be delayed with the music to keep lip sync. In this engine the programme picture
+is one source at a time:
+- either the VJ's picture with the artist's sound, or the artist's own camera picture and sound;
+- they are never on air together, since there is no picture-in-picture.
+
+The alignment follows only a VJ picture, and switching the picture to the DJ's camera releases it. So the camera is
+never shown with delayed music, and lip sync holds. If a composite of camera and VJ is ever added, the camera layer
+would need the same delay.
+
+## Recovery (VJA-07)
+
+| Symptom | The system does | You do |
+|---|---|---|
+| A VJ says they hear nothing | Their page says why: not allowed yet, stopped, window closed, or reconnecting | Show night: check their row says "allowed"; **Allow the music monitor** if not. Their connection test or slot must be open |
+| "Connection lost: reconnecting" on the VJ's page | Three reconnects, 2, 4 and 8 s apart | If it stays lost: Master Control's **VJ music monitor** line. "Not running" or a session-check problem means MediaMTX. Restart it (`sudo systemctl restart club66-mediamtx`); the engine republishes by itself. The programme is not affected |
+| Master Control: "VJ music monitor · Muted (output stopped)" | Stop mutes the monitor too | Nothing: it returns with Resume |
+| A VJ must stop hearing the music now | — | **Stop their music** (Show night or their signup). Their session closes within seconds |
+| Alignment on and the VJ's picture freezes or drops | The engine's fallback takes the picture; the alignment releases itself and discards what it held | Nothing for the alignment. Set it again only when that VJ is back on the picture |
+| Alignment sounds wrong (the beat is off) | — | **Off** in the alignment row, then measure again in rehearsal (above). Off is always safe |
+
 ## Acceptance (VJA-01 to VJA-07): what is shown, what is not
 
 | Test | Status | Evidence |
 |---|---|---|
-| VJA-01 End-to-end | **Shown for the transport** | `vj_monitor_check.py` (real engine, real MediaMTX, Chromium): follows a take in 0.25 s, ahead of the 15 s safety delay; Opus over WebRTC in the browser (jitter buffer 57 ms). The audit's browser check opens a VJ's green room, presses Join audio and Leave. Not yet: a live DJ input through SRT (recorded sets only so far) |
+| VJA-01 End-to-end | **Shown for the transport** | `vj_monitor_check.py` (real engine, real MediaMTX, Chromium): follows a take in 0.25 s, ahead of the 15 s safety delay; Opus over WebRTC in the browser (jitter buffer 57 ms). The audit's browser check opens a VJ's green room, presses Join audio and Leave. A live DJ over SRT: heard, and followed to a recorded set and back within 0.25 s with no VJ reconnect (`vj_monitor_live_check.py`) |
 | VJA-02 Pro tools | **Not done** | Needs a VJ with Resolume and TouchDesigner on a Mac and on Windows, reporting versions. Instructions are on the green-room page |
 | VJA-03 Alignment | **Measured; alignment built in staging** | The calibration fixture and report are built and run, on three emulated networks with an hour-long soak (see "Timing"). The alignment delay is built, off by default, and shown in the broadcast output: VJ marker and click from 855 ms apart to within 18 ms; purged on a sound change and on Kill. Use on air waits for the Director's approval of its limits |
-| VJA-04 Fault isolation | **Shown** | MediaMTX away and back: the programme keeps 30 fps, the monitor republishes by itself, the broadcast file still decodes |
+| VJA-04 Fault isolation | **Shown** | MediaMTX away and back: the programme keeps 30 fps, the monitor republishes by itself, the broadcast file still decodes; 1, 4 and 8 listeners at once: all receive, no loss, programme 29.8+ fps, about 0.3 % of a core and 129 kb/s per listener |
 | VJA-05 Safety | **Shown for Stop** | Silence and Stop reach the monitor in 0.5 s; the safety delay is untouched (the monitor is taken before it, as specified); no VJ audio reaches programme (VJ inputs are picture only, unchanged) |
 | VJA-06 Authorisation | **Shown** | Portal test: no right recorded (even in a window), stopped, no window, expired, declined, tampered, wrong protocol and wrong path are refused; explicit allow and stop work; only the engine may use MediaMTX's API. Engine check: wrong grant and wrong publisher refused; a session already open is closed 1.5–2.5 s after the VJ is withdrawn. Audit: a listening VJ stopped from the staff page sees "Stopped by the producer." |
-| VJA-07 UX and operations | **Partly** | Green-room card with status text, keyboard controls and the reason when sound stops; staff see listening state on the signup and Show night; Master Control's monitor line. Not yet: an unassisted VJ setup test, and the recovery runbook entry |
+| VJA-07 UX and operations | **Partly** | Green-room card with status text, keyboard controls and the reason when sound stops; staff see listening state on the signup and Show night; Master Control's monitor line. Recovery runbook and CPU / network budgets (above); a rehearsal procedure for a real VJ's lag. Not yet: an unassisted VJ setup test with a real VJ |
 
 ## Gaps and next actions
 

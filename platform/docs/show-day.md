@@ -105,6 +105,8 @@ First action within 10 seconds. The engine already does the automatic part (show
 | "Not connected to Twitch" | Reconnects up to 10 times | After that, press **Reconnect**. The programme keeps running. |
 | "Uplink behind" (destination pill shows Mb/s and backlog) | Nothing: the server's upload is not keeping up, frames queue | If it lasts over a minute: check the server's network; lower the video rate (`CLUB66_VIDEO_KBPS`) at the next break |
 | Mixcloud (or another added destination) drops | Reconnects on its own; Twitch is untouched | Nothing, or **Reconnect** on its row under Destinations. To stop only that one: **Switch off** (two presses); Twitch keeps going |
+| A guest VJ hears no music in their green room | Their page says why (not allowed, stopped, window closed, reconnecting) | Show night: their row must say "music monitor allowed"; if Master Control's **VJ music monitor** line says "Not running", restart MediaMTX (`sudo systemctl restart club66-mediamtx`). The programme is not affected. More: `smart-vj/vj-music-monitor.md`, Recovery |
+| Music aligned to a VJ (staging only) sounds off the beat | Releases itself on Kill, Stop, a sound change or the picture leaving the VJ | **Off** in its row in Master Control: always safe |
 | Master Control stops responding | — | Second operator: Emergency page. Then `c66-log` in Cloud Shell. |
 | The engine crashed | systemd restarts it on the slate; a Stop stays stopped and a killed source stays killed | Check Master Control; take the next source again |
 | Portal (sync.club66.tv) down | Nothing changes on air | Carry on; artists already connected keep their codes |
