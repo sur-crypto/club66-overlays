@@ -1218,3 +1218,66 @@ fixed.
   - camera check 40 of 40;
   - audit of the Graphics and Artwork tabs: axe 0, targets 0, no sideways scroll, layout shift 0.
 
+Booth line, 25 Dec (42fcce2, cc407ff): the development branch merged into the booth line (246 commits since 15 Dec).
+- **Conflicts resolved:**
+  - playout.py: both sides kept; the booth's beat tap after the alignment stage;
+  - visuals.py and decisions.md: the development side;
+  - Master Control: the development file with the booth's link, its status and the Director's one-screen layout
+    (16 Dec).
+- **Layout fixes found by the audit:**
+  - the layout block now comes last in the stylesheet (Safety had landed in the middle column);
+  - the Loop library moved to the wide left column;
+  - a narrow Visuals section stacks its preview and buttons. "Cut to slate" was clipped at 1280 and 1440, also
+    before the merge.
+- **Phones:** Safety stays right after Sources.
+- **Evidence:**
+  - engine tests 301, portal tests 178;
+  - booth unit tests 22/22; browser, MIDI 14/14 and OSC 9/9;
+  - Master Control audit at four widths: axe 0, targets 0, one screen.
+
+Guests' live pictures in the Visual Booth, 25 Dec (Smart VJ review PB-3). Development only; production BLOCK unchanged.
+- **Portal (b8257f5):**
+  - the guest's own permission to mix their picture, asked on their Live page for live A/V sets and live VJs (db/031,
+    with rollback);
+  - off unless given, and changeable during the set;
+  - logged both ways and shown to staff;
+  - sent to the engine on every grant.
+- **Engine, booth line (75d1ec2):**
+  - a live layer is drawn only while all of these hold: the output runs, the input is not killed, the guest is
+    connected and allowed now, their permission is confirmed within 30 s, and the picture is live. It is black
+    otherwise, checked on every frame;
+  - the permission is never restored from the saved grants;
+  - a take that would mix a picture it may not is refused with the reason;
+  - Smart VJ never picks a live picture;
+  - the visuals credit names the guests in the mix;
+  - each change of who is in the mix is logged and archived.
+- **Evidence:**
+  - portal tests 179;
+  - engine tests 307 on the booth line;
+  - booth checks pass;
+  - `tools/vj_live_layer_check.py` ALL PASS twice, with a real engine, SRT guest and stand-in portal: refused,
+    allowed, in the output, credited, withdrawn in 0.8 s, killed black.
+- **Needs:**
+  - Sophia's review of the engine change;
+  - the Director's word on the permission text;
+  - db/031 with the deployment.
+
+Live guest pictures, independent review (25 Dec): 3 important and 4 minor findings, each confirmed and fixed.
+- **The booth's reader cut the programme short (important).** The booth read each live input's channel a second
+  time. Intervideo readers share one timeout count, so the programme held a live input's last frame for ~0.7 s
+  instead of ~1.0 s (measured both ways). Frames now come from a probe on the input's own pipeline, copied only while
+  the guest may be mixed. 23 picture formats are read from GStreamer's own description, each verified against a known
+  colour; any other is refused by name.
+- **The permission followed the newest connection (important).** There is now one guest per input while the
+  connected one is still sending, and each frame is tied to its sender's code.
+- **Smart VJ took saved scenes with a guest's picture (important).** It no longer does.
+- **Minor fixes:**
+  - credits: no visuals credit back to the musician, and never by port;
+  - every change of who is in the mix is logged, Kill and faults included;
+  - the portal permission is cleared by a database rule when the format changes or the signup is withdrawn or
+    declined, so it never silently comes back;
+  - the portal test now uses a second signed-in artist.
+- **Evidence:**
+  - booth line (a403393): engine tests 335, booth checks pass, end-to-end ALL PASS twice;
+  - portal tests 179.
+
