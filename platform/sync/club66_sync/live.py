@@ -32,6 +32,7 @@ from fastapi import Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 LIVE_FORMATS = {"live_av_set", "live_audio_set", "vj_live"}
+PICTURE_FORMATS = {"live_av_set", "vj_live"}        # live sets that send a picture: the ones the booth could mix
 INPUTS = {"live/artist-a": 9001, "live/artist-b": 9002, "live/vj-a": 9003, "live/vj-b": 9004}
 INPUT_LABEL = {"live/artist-a": "Input A", "live/artist-b": "Input B", "live/vj-a": "VJ A", "live/vj-b": "VJ B"}
 VJ_INPUTS = {"live/vj-a", "live/vj-b"}
@@ -122,7 +123,9 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                     continue
                 out.setdefault(reg["ingest_input"], []).append(
                     {"sha256": hashlib.sha256(code_for(reg).encode()).hexdigest(),
-                     "from": start.timestamp(), "until": end.timestamp(), "name": reg["stage_name"]})
+                     "from": start.timestamp(), "until": end.timestamp(), "name": reg["stage_name"],
+                     # The guest's own permission to mix their picture in the Visual Booth (db/031); absent: never.
+                     "mix": bool(reg.get("picture_mix_ok_at")) and reg["format"] in PICTURE_FORMATS})
         return out
 
     def profiles(c) -> dict:
@@ -449,7 +452,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         return Response(status_code=200 if ok else 401)
 
     @app.get("/me/registrations/{rid}/live")
-    def green_room(request: Request, rid: str, saved: str = "", test: str = "", until: str = ""):
+    def green_room(request: Request, rid: str, saved: str = "", test: str = "", until: str = "", mix_saved: str = ""):
         with h.db() as c:
             reg = own_live(c, request, rid)
             slots = c.execute("SELECT lane, starts_at, ends_at FROM programme_slot WHERE registration_id = %s "
@@ -470,7 +473,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                         input_label=INPUT_LABEL.get(reg["ingest_input"]), request_saved=saved == "permissions",
                         now=datetime.now(timezone.utc), monitor=bool(h.vjmon_url and h.vjmon_secret),
                         monitor_open=_monitor_window(reg, now_) is not None, monitor_right=reg.get("monitor_right"),
-                        ref=ref, clock=clock)
+                        ref=ref, clock=clock, picture=reg["format"] in PICTURE_FORMATS, mix_saved=mix_saved)
 
     @app.get("/me/registrations/{rid}/live/status")
     def green_room_status(request: Request, rid: str):
@@ -479,6 +482,23 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
         if not reg:
             return JSONResponse({"error": "sign in again"}, 403)
         return JSONResponse(live_status(reg))
+
+    @app.post("/me/registrations/{rid}/live/mix")
+    def picture_mix(request: Request, rid: str, csrf: str = Form(""), mix: str = Form("")):
+        """The artist's or VJ's own permission to mix their live picture in the Visual Booth: given, or withdrawn.
+        Only for live sets that send a picture. Logged, like every permission the guest gives."""
+        with h.db() as c:
+            reg = own_live(c, request, rid)
+            if not reg or not h.csrf_ok(request, csrf):
+                return RedirectResponse("/login", status_code=303)
+            if reg["format"] not in PICTURE_FORMATS:
+                return RedirectResponse(f"/me/registrations/{rid}/live", status_code=303)
+            on = mix == "on"
+            c.execute("UPDATE event_registration SET picture_mix_ok_at = CASE WHEN %s THEN COALESCE(picture_mix_ok_at, now()) END "
+                      "WHERE id = %s", (on, rid))
+            c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)", (reg["email"], f"registration:{rid}",
+                      "let CLUB66 mix their live picture in the Visual Booth" if on else "stopped CLUB66 mixing their live picture"))
+        return RedirectResponse(f"/me/registrations/{rid}/live?mix_saved={'on' if on else 'off'}#mix", status_code=303)
 
     @app.post("/me/registrations/{rid}/live/ack")
     def ack_cue(request: Request, rid: str, csrf: str = Form("")):
