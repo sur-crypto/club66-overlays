@@ -135,6 +135,14 @@
       </div>
     </form>
     <p class="hint">Starts from the confirmed artists in running order. Title, date and time come from the event; the poster is 1080 × 1350.</p>
+    {# Design Direction 07: square and vertical social formats, from the same lineup (24 Dec). #}
+    <p class="label" id="social-h" style="margin-top:14px">Download for social media</p>
+    <div class="row" role="group" aria-labelledby="social-h">
+      <a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/poster.jpg?format=post&amp;v={{ poster_v }}" download="{{ ev.slug }}-post-1080x1350.jpg">Post, 4:5</a>
+      <a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/poster.jpg?format=square&amp;v={{ poster_v }}" download="{{ ev.slug }}-square-1080x1080.jpg">Square</a>
+      <a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/poster.jpg?format=story&amp;v={{ poster_v }}" download="{{ ev.slug }}-story-1080x1920.jpg">Story, 9:16</a>
+    </div>
+    <p class="hint">From the saved lineup. The story keeps its text clear of the app's bars at the top and bottom.</p>
   </div>
 </section>
 </div>
@@ -183,9 +191,12 @@
   }
   document.querySelectorAll('.frame').forEach(function (f) {
     var n = f.querySelector('.ac-n'); if (!n) return;
-    fitName(n);
-    if (window.ResizeObserver) new ResizeObserver(function () { fitName(n); }).observe(f);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitName(n); });   // measured again in the real font
+    // Until the web font is in, a fit in the fallback face can break the name elsewhere and then move the card when
+    // the font arrives (audit, 24 Dec: 0.012 on a phone). So the card waits, hidden, and is fitted once, in its font.
+    var card = n.parentNode, waiting = document.fonts && document.fonts.status !== 'loaded';
+    if (waiting) card.style.visibility = 'hidden'; else fitName(n);
+    if (window.ResizeObserver) new ResizeObserver(function () { if (card.style.visibility !== 'hidden') fitName(n); }).observe(f);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitName(n); card.style.visibility = ''; });
   });
 </script>
   {# The card above is drawn at the frame's scale; here is what it says, at a size that can be read (round-14 review). #}

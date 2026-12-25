@@ -1177,3 +1177,18 @@ two, as entered.
   - portal tests 177;
   - design audit of the Event Studio Graphics tab: axe 0, targets 0, no sideways scroll, layout shift 0.
 
+Design Direction 07, social formats (24 Dec, on-air checklist item 16): the lineup poster comes in three formats
+from the same saved lineup.
+- **Post, 4:5:** 1080 × 1350, unchanged byte for byte.
+- **Square:** 1080 × 1080.
+- **Story, 9:16:** 1080 × 1920, with its text clear of the app's top and bottom bars.
+- **Where:** Event Studio's Artwork tab has a download for each. They are staff-only, and an unknown format gives
+  404.
+- **Found by the audit, and fixed:**
+  - the download links were too small to tap; they are buttons now;
+  - the Graphics preview moved 0.012 on a phone when its web font arrived. It now waits for the font and is fitted
+    once.
+- **Evidence:**
+  - portal tests (test_lineup_poster_comes_square_and_as_a_story);
+  - audit of the Artwork and Graphics tabs: axe 0, targets 0, no sideways scroll, layout shift 0.
+

@@ -1,6 +1,8 @@
 """Lineup poster template (Director, 12 Dec), modelled on the TWO YEARS poster.
 
-1080x1350, black, white bold capitals, flush left:
+1080x1350 (the feed post, 4:5), black, white bold capitals, flush left. The same layout comes square (1080x1080) and
+as a story (1080x1920, 9:16: kicker and footer kept clear of the app's controls at the top and bottom), Design
+Direction 07's social formats (24 Dec):
   kicker      CLUB66 — <TITLE>.
   tier 1      the biggest names, as large as the width allows
   tier 2      a step down
@@ -30,6 +32,12 @@ LEFT = 66                     # 6.1 % margin, as the reference
 RIGHT = W - 66
 KICK_Y, FOOT_Y = 186, 1206    # top of the kicker caps, top of the footer caps
 TOP, BOTTOM = 300, 1110       # the lineup block lives between these
+# Per format: (height, kicker caps top, footer caps top, lineup block top, block bottom). Width is 1080 in all three,
+# so names wrap the same everywhere. The story keeps ~14% clear at the top and ~18% at the bottom (profile bar, reply
+# field); the square keeps the post's margins and proportions in less height.
+FORMATS = {"post": (H, KICK_Y, FOOT_Y, TOP, BOTTOM),
+           "square": (1080, 120, 920, 226, 836),
+           "story": (1920, 270, 1540, 400, 1440)}
 TIER = [1.0, 0.92, 0.55]      # size of each tier against tier 1; tier 3 and later share the last
 LEAD = [1.0, 1.0, 1.15]       # line pitch in ems, per tier: accented capitals (Ï, Ü, Á) clear the line above
 FALLBACKS = ["/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -134,10 +142,10 @@ def _layout(tiers, t1):
     return out, y
 
 
-def _fits(tiers, t1):
+def _fits(tiers, t1, room: float = BOTTOM - TOP):
     lines, height = _layout(tiers, t1)
     widest = max((_width(line, s) for line, s, _ in lines), default=0)
-    return widest <= RIGHT - LEFT and height <= BOTTOM - TOP
+    return widest <= RIGHT - LEFT and height <= room
 
 
 def footer_text(starts_at: datetime, tz: str = "America/Los_Angeles") -> str:
@@ -150,18 +158,19 @@ def kicker_text(title: str) -> str:
     return f"CLUB66 — {t}" + ("" if t.endswith((".", "!", "?")) else ".")
 
 
-def lineup_poster(kicker: str, tiers: list[list[str]], footer: str) -> bytes:
-    """The poster as a JPEG."""
-    im = Image.new("RGB", (W, H), BG)
+def lineup_poster(kicker: str, tiers: list[list[str]], footer: str, fmt: str = "post") -> bytes:
+    """The poster as a JPEG, in one of FORMATS (post 4:5, square, story 9:16)."""
+    h, kick_y, foot_y, top, bottom = FORMATS.get(fmt, FORMATS["post"])
+    im = Image.new("RGB", (W, h), BG)
     d = ImageDraw.Draw(im)
     small = _font("Bold", 40)
-    d.text((LEFT, KICK_Y - _cap_offset(small)), kicker.upper(), font=small, fill=INK)
-    d.text((LEFT, FOOT_Y - _cap_offset(small)), footer.upper(), font=small, fill=INK)
+    d.text((LEFT, kick_y - _cap_offset(small)), kicker.upper(), font=small, fill=INK)
+    d.text((LEFT, foot_y - _cap_offset(small)), footer.upper(), font=small, fill=INK)
     t1 = MAX_T1
-    while t1 > 24 and tiers and not _fits(tiers, t1):
+    while t1 > 24 and tiers and not _fits(tiers, t1, bottom - top):
         t1 -= 2
     for line, size, y in _layout(tiers, t1)[0]:
-        _draw(d, LEFT, TOP + y, line, size)
+        _draw(d, LEFT, top + y, line, size)
     out = io.BytesIO()
     im.save(out, "JPEG", quality=92, optimize=True)
     return out.getvalue()

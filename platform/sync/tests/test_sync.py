@@ -4414,3 +4414,21 @@ def test_programme_shows_what_aired_against_the_plan(lenv):
     assert "Lumen" in page and "min over" not in page.split("Lumen", 1)[1].split("</a>", 1)[0]
     # Never seen by this process (it restarted): left open, said as such, not "over".
     assert rows(pg, "SELECT actual_end FROM programme_slot WHERE id = %s", old_id)[0]["actual_end"] is None
+
+
+def test_lineup_poster_comes_square_and_as_a_story(lenv):
+    """Design Direction 07: square and vertical social formats, from the same saved lineup; the post (4:5) unchanged."""
+    import io as _io
+    from PIL import Image as _Image
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    url = "/staff/events/2026-12-18/poster.jpg"
+    sizes = {f: _Image.open(_io.BytesIO(s.get(url + f"?format={f}").content)).size for f in ("post", "square", "story")}
+    assert sizes == {"post": (1080, 1350), "square": (1080, 1080), "story": (1080, 1920)}
+    assert s.get(url).content == s.get(url + "?format=post").content           # the poster as before
+    assert s.get(url + "?format=banner").status_code == 404
+    art = s.get("/staff/events/2026-12-18/artwork").text
+    for f, name in (("square", "square-1080x1080"), ("story", "story-1080x1920")):
+        assert f'poster.jpg?format={f}&amp;v=' in art and f'download="2026-12-18-{name}.jpg"' in art
+    assert art.count('class="btn sm ghost" href="/staff/events/2026-12-18/poster.jpg?format=') == 3   # tappable
+    assert client.get(url + "?format=story").status_code == 403                 # staff only

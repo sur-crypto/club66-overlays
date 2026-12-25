@@ -28,7 +28,7 @@ e66ae4c is unchanged and still carries the original graphics.
 | 13 | No flashing or unsafe luminance changes in station motion (DD §08) | PASS | photosafe on every clip: bumpers 1.0 / 0.12, station loops 0.0, package 1.15 (limit < 3). |
 | 14 | Event data, never baked-in wording (Director) | PASS (branch) | Station screens read the portal's event record; card line from the approved Event Studio package; neutral defaults. |
 | 15 | Editable source assets, engine-ready exports, documented timing and safe zones (DD §07) | PARTIAL | HTML sources and builders in the repo; timing in README. No Figma source; safe-zone sheet still to be written. |
-| 16 | Square and vertical social formats, Mixcloud cover templates (DD §07) | NOT DONE | After the show. |
+| 16 | Square and vertical social formats, Mixcloud cover templates (DD §07) | PASS / DRAFT (24 Dec) | The lineup poster comes in three formats from the same saved lineup: post 4:5 (1080 × 1350, unchanged byte for byte), square (1080 × 1080) and story 9:16 (1080 × 1920). The story keeps its text clear of the app's top and bottom bars. Event Studio's Artwork tab has a download for each. The Mixcloud cover (package/mixcloud-cover.html, 1400 × 1400) is a draft for the Director. |
 | 17 | Font, imagery and motion licensing (DD §05) | PASS / PENDING | Inter (OFL), JetBrains Mono (OFL); Helvetica Neue licence is the Director's decision; open-source tools cleared by Sophia (§22). |
 | 18 | Director approves one direction across all surfaces (D-01); signs off the deployed design (D-09) | PARTIAL | Looks chosen: Red for the anniversary, Line otherwise (Director, 18–19 Dec). Master Control, Multiview and the portal now follow the site's type (20 Dec): caps tracked .06em, as club66.tv's 0.5–1px, instead of .14–.5em; no light weights. Event Studio's on-air card preview is unchanged. Design audit: accessibility results identical before and after. D-09 sign-off pending. |
 | 19 | Design changes must not change routing, rights, safety or healthy output (DD §08, UX §06) | PASS | Default-off behaviours; exclusions for stop, kill, slate and emergency; tests: 48 engine + 3 portal. A new candidate must pass sizing before air. |
@@ -40,7 +40,8 @@ e66ae4c is unchanged and still carries the original graphics.
 3. ~~Measured contrast~~: done; Type is limited to dark footage.
 4. ~~b2b and multi-artist card layout~~: done 24 Dec (item 6).
 5. Safe-zone and timing sheet (engineering).
-6. Social and Mixcloud templates; Master Control and portal restyle to the chosen direction (after the show).
+6. ~~Social templates~~: done 24 Dec (item 16). Still open: the Director's call on the Mixcloud cover draft, and
+   the Master Control and portal restyle to the chosen direction (D-01).
 
 ## Two-line names (24 Dec)
 

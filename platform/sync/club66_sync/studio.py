@@ -548,13 +548,13 @@ def add_studio_routes(app, h) -> None:
                 seen.append(r["stage_name"])
         return "\n".join(seen)
 
-    def poster_bytes(ev, text) -> bytes:
+    def poster_bytes(ev, text, fmt: str = "post") -> bytes:
         from .lineup_poster import footer_text, kicker_text, lineup_poster, tiers_from_text
         return lineup_poster(kicker_text(ev["title"]), tiers_from_text(text),
-                             footer_text(ev["starts_at"], ev.get("display_tz") or "America/Los_Angeles"))
+                             footer_text(ev["starts_at"], ev.get("display_tz") or "America/Los_Angeles"), fmt)
 
     @app.get("/staff/events/{slug}/poster.jpg")
-    def poster_preview(request: Request, slug: str):
+    def poster_preview(request: Request, slug: str, format: str = "post"):
         if not h.staff_viewer(request):
             return Response(status_code=403)
         with h.db() as c:
@@ -562,7 +562,10 @@ def add_studio_routes(app, h) -> None:
             if not ev:
                 return Response(status_code=404)
             text = ev["poster_lineup"] if ev["poster_lineup"] is not None else poster_default(c, ev)
-        return Response(poster_bytes(ev, text), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+        from .lineup_poster import FORMATS
+        if format not in FORMATS:
+            return Response(status_code=404)
+        return Response(poster_bytes(ev, text, format), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
     @app.post("/staff/events/{slug}/poster")
     def poster_save(request: Request, slug: str, csrf: str = Form(""), lineup: str = Form(""), action: str = Form("save")):
