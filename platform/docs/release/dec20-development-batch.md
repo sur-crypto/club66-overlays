@@ -1192,3 +1192,29 @@ from the same saved lineup.
   - portal tests (test_lineup_poster_comes_square_and_as_a_story);
   - audit of the Artwork and Graphics tabs: axe 0, targets 0, no sideways scroll, layout shift 0.
 
+Multi-contributor cards, independent review (24 Dec): 5 important and 3 minor findings, each checked in code, all
+fixed.
+- **Joiners inside names (important).** "&", "x", "and" and "with" counted as joiners, so "PLANET X B2B AÏSHA DEVI"
+  aired as "PLANET / X B2B AÏSHA DEVI". Only b2b, b3b, b4b, vs and versus are joiners now.
+- **A person's name split to save size (important).** A name with a joiner now always breaks there, whatever the
+  size, so each act stays whole. Only a name without a joiner gets an even wrap.
+- **Some one-line red names now wrap (important, kept).** Red and white names between 860 and 1150 px now go on two
+  lines. As one line they failed contrast: "Hurricane Richard" measured 2.9:1 and 4.2:1, against 3:1 and 4.5:1
+  needed. This is recorded as the Director's call.
+- **The Event Studio preview followed another rule (important).** It now uses the same rule. The original looks
+  (Classic, Dark, Light, Grid) wrap too; Dark is the engine's default. The note no longer claims the preview's
+  sizes are on-air sizes.
+- **The camera check hard-coded 420 px (important).** It now uses the caption layer's own size. The partner credit
+  and camera caption keep 420 px layers (`TOP_LAYER_H`), identical to before.
+- **Minor fixes:**
+  - after rounding, no line is wider than its limit (measured again in the real font);
+  - the tests now use the real fonts and the review's cases;
+  - one-line cards are drawn on the old canvas, so they cost what they did (191 ms) and are identical;
+  - a wrong-sized card image is dropped with an error.
+- **Engine change:** needs Sophia's review before any deploy.
+- **Evidence:**
+  - engine tests 299;
+  - portal tests 178;
+  - camera check 40 of 40;
+  - audit of the Graphics and Artwork tabs: axe 0, targets 0, no sideways scroll, layout shift 0.
+

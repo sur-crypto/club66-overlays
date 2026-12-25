@@ -3686,7 +3686,7 @@ def test_graphics_preview_fits_without_moving_the_page(lenv):
     client, outbox, pg = lenv
     s = staff_of(client, outbox)
     page = s.get("/staff/events/2026-12-18/graphics").text
-    frame, card, after = page.index('<div class="frame"'), page.index('<div class="ac"'), page.index('<p class="small">A name too long for one line')
+    frame, card, after = page.index('<div class="frame"'), page.index('<div class="ac"'), page.index('<p class="small">On air a name too long for one line')
     assert frame < page.index('id="pv-cut"') < card                  # inside the frame, over the picture
     assert card < page.index("fitName(n);") < after                  # fitted before the text under it is read
     assert "position:absolute; top:8px" in page and "line-height:max(21px, 3.6cqw)" in page

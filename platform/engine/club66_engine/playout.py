@@ -716,8 +716,9 @@ class Graphic:
     """A compositor layer: a fixed PNG (logo bug) or an artist card the engine redraws ("card")."""
 
     def __init__(self, gid: str, path: str | None, x: int = 0, y: int = 0, label: str | None = None,
-                 always_on: bool = False, kind: str = "static", source: str | None = None):
+                 always_on: bool = False, kind: str = "static", source: str | None = None, h: int | None = None):
         self.gid, self.path, self.x, self.y = gid, path, x, y
+        self.h = h            # a redrawn card layer's height (None: the card canvas, cards.CANVAS_H)
         self.label = label or gid
         self.always_on = always_on
         self.kind = kind
@@ -761,7 +762,7 @@ class Programme:
                 from .cards import CANVAS_W, CANVAS_H
                 # Redrawable: each new card image replaces the frozen frame without touching the pipeline.
                 head = (f"appsrc name=gfx{k} format=time is-live=false "
-                        f"caps=video/x-raw,format=RGBA,width={CANVAS_W},height={CANVAS_H},framerate=0/1,"
+                        f"caps=video/x-raw,format=RGBA,width={CANVAS_W},height={g.h or CANVAS_H},framerate=0/1,"
                         # Fully specified, as pngdec's caps are: without interlace-mode the compositor can
                         # refuse them at start-up (not-negotiated), which stalls the whole programme.
                         f"pixel-aspect-ratio=1/1,interlace-mode=progressive ! ")
@@ -869,7 +870,7 @@ class Programme:
                 # Queue a blank frame before the pipeline starts, so the layer negotiates with the
                 # rest of the pipeline at start-up rather than racing it.
                 from .cards import CANVAS_W, CANVAS_H
-                self.set_card(g, bytes(CANVAS_W * CANVAS_H * 4))
+                self.set_card(g, bytes(CANVAS_W * (g.h or CANVAS_H) * 4))
         peer = lambda q: self.pipeline.get_by_name(q).get_static_pad("src").get_peer()
         self.vpads = {c: peer(f"vq{i}") for i, c in enumerate(vchannels)}
         self._vchannels = list(vchannels)
@@ -885,6 +886,12 @@ class Programme:
         bus.connect("message", self._on_message)
 
     def set_card(self, g: Graphic, rgba: bytes) -> None:
+        # Layers differ in height now (cards 540, the credit and camera caption 420): an image of the wrong size is
+        # dropped, never pushed as a malformed frame into the programme's compositor.
+        from .cards import CANVAS_W, CANVAS_H
+        if len(rgba) != CANVAS_W * (g.h or CANVAS_H) * 4:
+            log.error("card %s: %d bytes for a %dx%d layer; not shown", g.gid, len(rgba), CANVAS_W, g.h or CANVAS_H)
+            return
         buf = Gst.Buffer.new_wrapped(rgba)
         buf.pts = 0
         g.appsrc.emit("push-buffer", buf)
@@ -1460,14 +1467,14 @@ class Worker:
         self.card_sources = [s.sid for s in sources if s.kind in ("live", "file")]
         self.cards_ok = _cards_available(assets)
         if self.cards_ok:
-            from .cards import CANVAS_X, CANVAS_Y
+            from .cards import CANVAS_X, CANVAS_Y, TOP_LAYER_H
             graphics = graphics + [Graphic(f"card:{sid}", None, CANVAS_X, CANVAS_Y, kind="card", source=sid)
                                    for sid in self.card_sources]
             # Partner credit (sponsor layer): top right, shown only while an authorised placement is on.
-            graphics = graphics + [Graphic("sponsor", None, 1920 - 80 - 1400, 48, label="Partner credit", kind="card")]
+            graphics = graphics + [Graphic("sponsor", None, 1920 - 80 - 1400, 48, label="Partner credit", kind="card", h=TOP_LAYER_H)]
             # Camera credit: top left, over a camera feed picture only, with the operator's credit and when it was
             # filmed (geographic spec V0.2, D4). A camera clip whose grant needs the credit cannot play without it.
-            graphics = graphics + [Graphic("camcap", None, 0, 0, label="Camera credit", kind="card")]
+            graphics = graphics + [Graphic("camcap", None, 0, 0, label="Camera credit", kind="card", h=TOP_LAYER_H)]
             # "Next set": who is up next, over the intermission and starting-soon screens only (drawn by the engine).
             graphics = graphics + [Graphic("next", None, CANVAS_X, CANVAS_Y, label="Next set", kind="card")]
             # "Up next" bug over the programme, bottom-right (the artist card is bottom-left), now and then near the

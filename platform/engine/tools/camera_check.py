@@ -594,16 +594,16 @@ finally:
 # ---------------------------------------------------------------- the composited picture: the credit is on the camera picture
 # The caption's own letter shapes (as drawn for those lines) looked for in the programme's top left: on the camera
 # picture nearly all of them are bright; over a CLUB66 loop only as many as the loop's own picture happens to light.
-from club66_engine.cards import render_camera_caption  # noqa: E402
+from club66_engine.cards import CANVAS_W as CAP_W, TOP_LAYER_H as CAP_H, render_camera_caption  # noqa: E402
 import numpy as np  # noqa: E402
 
 
 def glyph_share(t, lines):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", str(WORK / "out.flv"), "-frames:v", "1", "-vf",
-                          "scale=1920:1080,crop=1400:420:0:0,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
-    if len(raw) != 1400 * 420:
+                          f"scale=1920:1080,crop={CAP_W}:{CAP_H}:0:0,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
+    if len(raw) != CAP_W * CAP_H:              # the caption layer's own size (cards.TOP_LAYER_H), not a literal
         return -1.0
-    frame = np.frombuffer(raw, np.uint8).reshape(420, 1400)
+    frame = np.frombuffer(raw, np.uint8).reshape(CAP_H, CAP_W)
     cap = np.asarray(render_camera_caption(lines[0], lines[1], "dark"))
     glyph = (cap[..., 3] > 240) & (cap[..., :3].min(axis=2) > 230)
     return round(float((frame[glyph] > 160).mean()), 2)
@@ -640,9 +640,9 @@ def lum(rgb):
 
 
 dil = lambda m_, k: np.asarray(Image.fromarray((m_ * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(k))) > 0
-bgs = {"white": Image.new("RGBA", (1400, 420), (255, 255, 255, 255))}
+bgs = {"white": Image.new("RGBA", (CAP_W, CAP_H), (255, 255, 255, 255))}
 for name in ("day.jpg", "seq05.jpg"):
-    bgs[name] = Image.open(FX / name).convert("RGBA").resize((1400, 420))
+    bgs[name] = Image.open(FX / name).convert("RGBA").resize((CAP_W, CAP_H))
 worst = {}
 for style in ("dark", "red", "white", "line"):
     cap = render_camera_caption("I-10 at I-110, Los Angeles", "Caltrans · Recorded 24 Dec, 14:05 PST", style)

@@ -18,7 +18,7 @@ e66ae4c is unchanged and still carries the original graphics.
 | 3 | Restrained neutral foundation; semantic colour for meaningful states only (DD §05) | PASS | White on picture; red only for the live dot (on-air state, as the standard reserves). No red lines. |
 | 4 | No generic gradient cards, gratuitous glass effects or ornamental motion (DD §05, UX §04) | PASS, with one question | No gradients on station surfaces. **Glass card: the Director wants it kept; whether a translucent panel counts as a "gratuitous glass effect" goes to Sophia.** |
 | 5 | Music AND visual contributor credits (DD §07) | FIXED (was FAIL) | The refined cards had dropped "Visuals <VJ>". Restored as a "VISUALS <VJ>" line, with a test (5225b8a). |
-| 6 | One- and multi-contributor layouts without implying incorrect collaborations (DD §07) | PASS (24 Dec) | Music and visuals stay separate, labelled lines ("VISUALS <VJ>"). A name too long for one line goes on two, word for word as the running order has it (`cards.name_lines`): before a joiner it already has (b2b, &, vs, x, with, feat.), so each act stays whole on its line, down to 80% size, else at the most even break. No word added, dropped or moved, and no line ending on a joiner; shrunk only past that. Red and white looks keep lines within 860 px. Up next and the Event Studio preview use the same rule. Measured: see "Two-line names" below. |
+| 6 | One- and multi-contributor layouts without implying incorrect collaborations (DD §07) | PASS (24 Dec, after review) | Music and visuals stay separate, labelled lines ("VISUALS <VJ>"). A name too long for one line goes on two, word for word (`cards.name_lines`). It breaks before an unambiguous joiner (b2b, b3b, vs), whatever the size that needs, so each act stays whole; with none, it is a plain even wrap. "&", "x", "and" and "with" are not joiners, because they are often part of one act's name ("Planet X", "Above & Beyond"). No word is added, dropped or moved; no line ends on a joiner; it shrinks only past that. Every look uses it (Line, Glass, Type, Red, White and the original four), as do Up next and the Event Studio preview. Measured: "Two-line names" below. |
 | 7 | Current and next credits (DD §07) | PASS | Now playing (bottom left); up next (bottom right, near the end of a set); "Next set" over station screens. |
 | 8 | Starting soon, intermission, safe slate, closing (DD §07) | PASS (branch) | Refined station screens built from the event record (TWO YEARS · 18.12); the slate stays still. |
 | 9 | Required disclosures; optional partner credit; sponsor-off and emergency versions (DD §07) | PASS | Disclosure always shown with the credit. The engine removes the credit in any emergency state, and the credit follows the operator's suppress latch. |
@@ -43,34 +43,47 @@ e66ae4c is unchanged and still carries the original graphics.
 6. ~~Social templates~~: done 24 Dec (item 16). Still open: the Director's call on the Mixcloud cover draft, and
    the Master Control and portal restyle to the chosen direction (D-01).
 
-## Two-line names (24 Dec)
+## Two-line names (24 Dec, revised after the independent review)
 
-**Canvas:** the card canvas is 540 px tall instead of 420. Every layer is anchored to the bottom, and the partner
-credit to the top. Comparing the cards before and after for three names in eight looks:
-- the added 120 px are fully transparent;
-- the bottom 420 px differ by at most 4/255, in the Line look's scrim only (blur at the old edge).
+**Canvas:**
+- Now playing, Next set and Up next have a 540 px layer instead of 420.
+- A one-line card is still drawn on the old 420 px canvas and then placed at the bottom of that layer. Over three
+  names in eight looks it is identical to before (at most 1/255 in 2 pixels of the red look), at the same cost:
+  red 191 ms before and after, Line 192 and 191, Type 186 and 182.
+- A two-line card is drawn on the taller canvas: 240 to 260 ms.
+- The partner credit and the camera caption keep their own 420 px layers, identical to before, so they cost no
+  more to draw or blend.
+- An image of the wrong size for its layer is dropped with an error, never pushed into the compositor.
 
 **Scrim:** for a taller block, the scrim is the one-line ellipse drawn twice, in place and lifted by the extra
-height. Its fade toward the top starts as much higher. Before this, one taller ellipse was narrower near its top:
-the label measured 4.2:1 instead of 4.7:1.
+height. Its fade toward the top starts as much higher, so no line is drawn without its backing.
+
+**Red and white lines within 860 px.** This changes the look of red and white names between 860 and 1150 px:
+"Hurricane Richard" (955 px) now airs on two lines. With the previous code, as one line, it measured 2.9:1 for the
+name (3:1 needed) and 4.2:1 for the small lines (4.5:1 needed). A 1100 px name measured 1.5:1. The Line look keeps
+1150 px and one line. The Director can choose to keep long red names on one line.
 
 **Measured contrast:** 90th-percentile luminance in a ring 1–5 px around the glyphs, composited over CLUB66's own
 loops (isf-mirror, textmode, chromatic-candy) at 1, 4, 7 and 10 s. Names are large text and need 3:1; the small
-lines (label, visuals, sub-line) need 4.5:1. Worst case in every row is chromatic-candy at 10 s.
+lines (label, visuals, sub-line) need 4.5:1. Worst case in every cell is chromatic-candy at 10 s.
 
-| Look | One line (name / small) | Long name, two lines | b2b, two lines | 64-character name |
-|---|---|---|---|---|
-| Red | 3.4 / 4.7 | 3.9 / 4.6 | 4.0 / 4.7 | 3.7 / 5.3 |
-| White | 13.4 / 4.7 | 15.2 / 4.6 | 15.7 / 4.8 | all text ≥ 10.3 |
-| Line | 15.6 / 6.9 | 13.4 / 5.2 | 13.4 / 5.5 | all text ≥ 6.6 |
+| Name | Red (name / small) | White | Line |
+|---|---|---|---|
+| Kerri Chandler (one line) | 3.4 / 4.7 | 13.4 / 4.7 | 15.6 / 6.9 |
+| Kerri Chandler b2b Aïsha Devi | 4.0 / 4.7 | 15.7 / 4.8 | 13.4 / 5.5 |
+| Three acts with b2b | 3.4 / 4.8 | all text ≥ 10.1 | 8.1 / 5.1 |
+| Planet X b2b Aïsha Devi | 4.6 / 5.0 | 17.7 / 5.1 | 9.8 / 6.6 |
+| Hurricane Richard (955 px) | 4.1 / 5.8 | 15.9 / 5.8 | 15.3 / 6.7 |
+| A 64-character name | 3.7 / 5.2 | all text ≥ 10.2 | all text ≥ 6.6 |
 
-Before the 860 px limit in the red look, a 1150 px name measured 2.1:1 and its label 4.1:1: the scrim thins toward
-the canvas edge.
+**Known limits:**
+- Four acts in one slot in the Grid look's 432 px cell come out at about 10 px, because acts are never split to
+  save size.
+- Now playing (bottom left) and Up next (bottom right) can meet only with two very long names. Up next is not shown
+  while an artist card is up.
 
-**Known limit (unchanged):** Now playing (bottom left) and Up next (bottom right) can meet only if both names are
-very long and the operator shows the card again in Up next's last minutes. Wrapping makes this rarer.
-
-**Tests:** `tests/test_card_names.py` (12 tests).
+**Tests:** `tests/test_card_names.py` (17 tests, real fonts). The camera check passed 40 of 40, with the caption
+composited by the real engine.
 
 ## Design error log (Director feedback, 10–11 December)
 

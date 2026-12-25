@@ -51,9 +51,9 @@ def test_refined_long_names_stay_inside_the_canvas():
 
 
 def test_refined_partner_credit_keeps_the_brand_lettering_and_canvas():
-    from club66_engine.cards import render_credit_refined
+    from club66_engine.cards import TOP_LAYER_H, render_credit_refined
     img = render_credit_refined("In partnership with", "+s", "surdam.us")
-    assert img.size == (CANVAS_W, CANVAS_H)
+    assert img.size == (CANVAS_W, TOP_LAYER_H)              # its own 420 px layer (top-anchored; 24 Dec)
     bbox = img.getchannel("A").point(lambda v: 255 if v > 200 else 0).getbbox()
     assert bbox and bbox[0] > CANVAS_W // 2                 # right-aligned in the top-right layer
 
