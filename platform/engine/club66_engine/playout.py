@@ -1622,8 +1622,17 @@ class Worker:
         if smart_vj:
             from .vj_bridge import Bridge
             self._vj_grids = {}
+            # Guests' live pictures as booth layers (Smart VJ review PB-3): each live picture input, mixable only with the
+            # guest's own permission (portal db/031), connected, fresh and not killed; checked on every frame (vj_live).
+            from .vj_live import LiveLayers, live_problem_for
+            live_pictures = {s.sid: s.label for s in sources if s.kind == "live" and s.has_video}
+            vj_live = LiveLayers(live_pictures,
+                                 lambda sid: live_problem_for(self.engine.state, self.sources.get(sid), getattr(self, "gate", None),
+                                                              stale_s=self.STALE_VIDEO_S),
+                                 lambda sid: self.gate.name_for(sid) if getattr(self, "gate", None) else None) if live_pictures else None
             self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid, gl=vj_gl,
-                             scenes_path=(state_dir / "vj-scenes.json") if state_dir else None)
+                             scenes_path=(state_dir / "vj-scenes.json") if state_dir else None, live=vj_live)
+            self.vj.on_live_change = lambda now_, before: GLib.idle_add(self._vj_live_changed, now_, before)
             self.programme.on_audio_transition = self.vj.reset_audio
             threading.Thread(target=self._load_vj_grids, name="vj-grids", daemon=True).start()
             from .vj_flash import FlashGate
@@ -2985,10 +2994,23 @@ class Worker:
         return True
 
     # -- visuals credit (Visual Programming addendum 06): the artist card names the VJ whose picture is on air
+    def _vj_live_changed(self, now_: list, before: list) -> bool:
+        """Who is in the booth's mix changed: logged, archived (playout logging, PB-3) and credited."""
+        log.info("booth mix: %s (was %s)", ", ".join(now_) or "no guest", ", ".join(before) or "no guest")
+        if self.archive is not None:
+            self.archive.event({"event": "smart_vj:live", "source": SMART_VJ, "in_mix": now_, "before": before})
+        self._update_credit()
+        return False
+
     def _visual_credit_now(self) -> str | None:
         s = self.engine.state
         if s.output is Output.STOPPED_LATCHED:
             return None
+        if self.vj is not None and s.video_bus == SMART_VJ:
+            # The booth on air: the guests whose live pictures are in its mix (clips are credited in metadata).
+            with self.vj.booth.lock:
+                names = self.vj.booth.live_on_air()
+            return " & ".join(names) if names else None
         visual = self.timeline.current("visual")
         name = None
         carried = visual and (s.video_bus == visual["source"] or

@@ -30,6 +30,9 @@ def digest(stream_id: str) -> str:
     return hashlib.sha256(stream_id.encode()).hexdigest()
 
 
+MIX_FRESH_S = 30.0          # the portal reports every 2 s: 30 s without it and mixing permissions lapse
+
+
 class IngestGate:
     """Which stream IDs (by hash) may connect to which input, until when."""
 
@@ -37,6 +40,12 @@ class IngestGate:
         self.grants: dict[str, list[tuple[str, float, float]]] = {}      # input -> [(sha256, from, until)]
         self.connected: dict[str, str] = {}          # input -> hash of the caller it accepted
         self.names: dict[str, str] = {}              # hash -> artist's stage name (from the portal)
+        # The guest's own permission to mix their picture in the Visual Booth (portal db/031), per (input, hash).
+        # Held in memory only and only while the portal keeps confirming it: never from the saved grants, so after a
+        # restart, or with the portal silent for MIX_FRESH_S, nobody's picture is mixed (fail closed; a withdrawal
+        # can never be missed).
+        self.mix: set[tuple[str, str]] = set()
+        self.mix_at = 0.0                             # monotonic time of the portal's last grants
         self.rejections: dict[str, int] = {}
         self._last_log: dict[str, float] = {}
         self.path = state_dir / "ingest-grants.json" if state_dir else None
@@ -75,6 +84,8 @@ class IngestGate:
         self.grants = {sid: [(g["sha256"], float(g.get("from", 0)), float(g["until"])) for g in v]
                        for sid, v in grants.items()}
         self.names = {g["sha256"]: g["name"] for v in grants.values() for g in v if g.get("name")}
+        self.mix = {(sid, g["sha256"]) for sid, v in grants.items() for g in v if g.get("mix") is True}
+        self.mix_at = time.monotonic()
         if self.path:
             try:
                 tmp = self.path.with_suffix(".tmp")
@@ -82,6 +93,22 @@ class IngestGate:
                 tmp.replace(self.path)
             except OSError as e:
                 log.warning("could not save ingest grants: %s", e)
+
+    def mix_problem(self, sid: str) -> str | None:
+        """Why the picture on `sid` may not be mixed now, or None: connected with a code allowed now, the guest's
+        permission on that grant, and confirmed by the portal within MIX_FRESH_S."""
+        h = self.connected.get(sid)
+        if not h or not self.hash_allowed(sid, h):
+            return "no guest connected"
+        if time.monotonic() - self.mix_at > MIX_FRESH_S:
+            return "the portal has not confirmed the guest's permission lately"
+        if (sid, h) not in self.mix:
+            return f"{self.names.get(h) or 'the guest'} has not allowed mixing"
+        return None
+
+    def name_for(self, sid: str) -> str | None:
+        h = self.connected.get(sid)
+        return self.names.get(h) if h else None
 
     def to_drop(self) -> list[str]:
         """Inputs whose connected caller is no longer allowed (withdrawn or expired)."""

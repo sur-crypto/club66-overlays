@@ -145,3 +145,48 @@ The Visual Booth takes a MIDI controller through Web MIDI, in Chrome or Edge. Sa
   - `vj_live_check.py` SceneLibraryTests: kept across a restart; recall and delete; unavailable kept and not offered;
     unreadable file set aside; no state directory;
   - the page steps in `vj_midi_check.cjs`.
+
+## Live layers: guests' pictures in the mix (25 December 2026)
+
+The Smart VJ review's PB-3 gate: remote VJ inputs with a fail-closed composite permission, multi-layer credits and
+playout logging. Built in development; production BLOCK unchanged.
+
+- **The guest's own permission:**
+  - asked on the guest's Live page in the portal ("Your picture in the mix", db/031), for live A/V sets and live VJs;
+  - off unless they say yes, and they can change it during their set;
+  - sent to the engine on every grant window (`mix`).
+- **The engine's rule, checked on every frame the booth draws, not only at a take** (`vj_live.py`). A live layer is
+  drawn only while all of these hold, and is black otherwise:
+  - the output runs and the input is not killed;
+  - a guest is connected with a code allowed now;
+  - that guest's permission is on the grant, and the portal has confirmed it within the last 30 s;
+  - the input's picture is live by the engine's own rule.
+- **Fail-closed:**
+  - the permission is held in memory only, never in the saved grants, so after a restart, or with the portal
+    silent, nobody is mixed;
+  - a take that would mix a picture it may not is refused with the reason ("Live: Lumen: Lumen has not allowed
+    mixing");
+  - Smart VJ's automatic looks never pick a live picture.
+- **Credits and logging:**
+  - while the booth is on programme, the visuals credit names the guests whose pictures are in the mix;
+  - the booth lists them with the clip credits;
+  - every change of who is in the mix is logged and written to the archive (`smart_vj:live`).
+- **Frames:** each input's own channel, read by a separate small pipeline at the booth's size. A fault there leaves
+  the live layers black with the reason, and never touches the programme.
+- **GL booth:** live inputs are mixed by the standard booth only. The GL booth's three slots are its clips, and its
+  status says so.
+- **Checks:**
+  - `tests/test_vj_live.py`, 6 tests: the gate's rules, including withdrawal, the 30 s lapse, the restart and the
+    expired window; the engine's checks; the booth; the real tap pipeline;
+  - `tools/vj_live_layer_check.py`, end to end, ALL PASS twice. It runs a real engine, a real SRT guest and a
+    stand-in portal. Without permission, the take is refused with the reason. Once allowed, the guest's picture is in
+    the booth output, the guest is credited on air, and the guest is named in the mix. A withdrawal takes the picture
+    out of the mix and the credit in 0.8 s. Kill blacks it at once. Exactly four logged changes; the layer never
+    flaps.
+- **Found while building:** a 1 s freshness limit made a still picture flap in and out of the mix, because SRT
+  delivers small frames in bunches. The booth now uses the engine's own rule (2 s plus the input's allowance).
+- **Not yet:**
+  - live layers in the GL booth;
+  - the guest's picture at full resolution (the standard booth is 320 × 180);
+  - a real guest and network;
+  - Sophia's review.

@@ -50,8 +50,8 @@ def smart_phrase(energy):
     return 128,4
 
 class EngineBooth(Booth):
-    def __init__(self, now=time.monotonic, clips=None):
-        super().__init__(now,clips=clips)
+    def __init__(self, now=time.monotonic, clips=None, live=None):
+        super().__init__(now,clips=clips,live=live)
         self.tracker=LiveBeat()
         self.auto=False
         self.pending_auto=False
@@ -87,7 +87,8 @@ class EngineBooth(Booth):
         if len(self.scenes)>=2:
             return [(n,copy.deepcopy(sc)) for n,sc in sorted(self.scenes.items())]
         rng=random.Random(66+self.smart_count)
-        src=list(self.sources)
+        # Automatic looks never pick a guest's live picture: mixing one is the operator's choice, made in a take.
+        src=[x for x in self.sources if not x.startswith("live:")]
         out=[]
         for k in range(6):
             base=copy.deepcopy(self.programme)
@@ -158,6 +159,11 @@ class EngineBooth(Booth):
                 if not math.isfinite(duration) or not 0<=duration<=8:
                     raise ValueError("fade must be 0–8 seconds")
                 if self.black: raise ValueError("reset black first")
+                # A guest's live picture only with their permission, connected, fresh, not killed (vj_live, PB-3).
+                for l in self.preview:
+                    if l["enabled"] and l["opacity"]>0 and l["source"].startswith("live:"):
+                        why=self.live.problem(l["source"]) if self.live is not None else "no live inputs on this booth"
+                        if why: raise ValueError(f"{self.live.label(l['source']) if self.live else l['source']}: {why}")
                 now=self.now()
                 if self.fade and now<self.fade[0]+self.fade[1]:
                     raise ValueError("transition in progress")
@@ -183,6 +189,14 @@ class EngineBooth(Booth):
                 return self.status()
             return super().command(d)
 
+    def live_on_air(self):
+        """Names of the guests whose live pictures are in the committed composite now (drawn, so mixable)."""
+        if self.live is None or self.black: return []
+        scenes=[self.programme]+([self.fade[2]] if self.fade else [])
+        keys=dict.fromkeys(l["source"] for sc in scenes for l in sc
+                           if l["enabled"] and l["opacity"]>0 and l["source"].startswith("live:"))
+        return [self.live.credit(k) or self.live.label(k) for k in keys if self.live.problem(k) is None]
+
     def status(self):
         with self.lock:
             st=super().status()
@@ -199,6 +213,13 @@ class EngineBooth(Booth):
                 st["clip_credits"]=dict(self.clips.credits)
             else:
                 st["preview_credits"]=[];st["programme_credits"]=[];st["clip_credits"]={}
+            # Live layers (PB-3): who each one is, and why it cannot be mixed now (None: it can). The guests whose
+            # pictures are in the composite are credited, as the clips are.
+            if self.live is not None:
+                st["live_layers"]={k:{"label":self.live.label(k),"problem":self.live.problem(k)} for k in self.live.names()}
+                st["live_programme"]=self.live_on_air()
+            else:
+                st["live_layers"]={};st["live_programme"]=[]
             st["grid"]=self.grid is not None
             st["smart"]={"on":self.smart,**(self.smart_info or {})}
             if self.grid is not None:
@@ -218,13 +239,17 @@ class EngineBooth(Booth):
                 self.fade=None;self.black=True
 
 class Bridge:
-    def __init__(self,source,programme,clips=None,grid_for=None,gl=None,scenes_path=None):
+    def __init__(self,source,programme,clips=None,grid_for=None,gl=None,scenes_path=None,live=None):
         self.source=source;self.programme=programme
         self.gl=gl                  # vj_glbooth.GLRenderer: the programme picture is rendered in GL (staging, opt-in)
         self.grid_for=grid_for      # bus -> GridClock or None (analysed grid of a prerecorded set)
         self.flash=FlashGate(fps=FPS,policy=flash_policy())   # every composite frame is measured before it is sent; "block" withholds, "warn" counts
         self.on_reset=None              # set by the engine: an operator's explicit Reset black also clears its alert
-        self.booth=EngineBooth(clips=clips)
+        self.live=live              # vj_live.LiveLayers: guests' live pictures as layers (PB-3), or None
+        self.booth=EngineBooth(clips=clips,live=live)
+        self.on_live_change=None    # set by the engine: (names now in the composite, names before) for its log and archive
+        self._live_on_air=[]
+        self.live_note=None
         self.pcm=queue.Queue(maxsize=8)
         self.stop_event=threading.Event()
         self.threads=[]
@@ -249,6 +274,12 @@ class Bridge:
         if gl is not None:
             from .vj_glbooth import GL_EFFECTS
             self.booth.effects=GL_EFFECTS;self.booth.fixed_clip_speed=True
+            # Live layers are drawn by the standard booth only: the GL booth's three slots are its clips (stated in
+            # the booth's status, never silently black).
+            self.booth.sources=tuple(x for x in self.booth.sources if not x.startswith("live:"))
+            if self.live is not None:
+                self.live_note="Live inputs are mixed by the standard booth only, not the GL booth"
+            self.live=self.booth.live=None
             for layers in (self.booth.preview,self.booth.programme):
                 for l in layers:
                     if l["effect"] not in GL_EFFECTS:l["effect"]="none"
@@ -427,6 +458,10 @@ class Bridge:
                 pipe=self.source.pipeline
                 if pipe is None or self.source.stopped: return
             frame=self.booth.frame("programme")
+            with self.booth.lock: on_air=self.booth.live_on_air()
+            if on_air!=self._live_on_air:               # who is in the mix: logged and archived as it changes
+                before,self._live_on_air=self._live_on_air,on_air
+                if self.on_live_change: self.on_live_change(on_air,before)
             with self._flash_lock: unsafe=self.flash.check(frame)
             if unsafe:
                 raise RuntimeError("Flash gate: "+unsafe+"; frame withheld")
@@ -521,6 +556,9 @@ class Bridge:
     def start(self):
         if self.threads:return
         for h in (self.gl.helpers if self.gl else ()): h.start()
+        if self.live is not None:
+            from gi.repository import Gst
+            self.live.start(Gst)
         for target in (self.analyse,self.render):
             th=threading.Thread(target=target,daemon=True,name="c66-vj-"+target.__name__)
             self.threads.append(th);th.start()
@@ -530,6 +568,9 @@ class Bridge:
         self.invalidate("Engine stopped")
         for th in self.threads:th.join(timeout=1)
         for h in (self.gl.helpers if self.gl else ()): h.stop()
+        if self.live is not None:
+            from gi.repository import Gst
+            self.live.stop(Gst)
 
     def execute(self,d,allowed=lambda op:None):
         """Authenticated handler holds Worker.lock. Compare-and-swap + bounded replay
@@ -585,6 +626,7 @@ class Bridge:
             st["session"]=self._session;st["revision"]=self._revision
             st["scenes_unavailable"]=[{"name":n,"reason":v["reason"]} for n,v in sorted(self.scenes_unavailable.items())]
             st["scenes_kept"]=self.scenes_path is not None;st["scenes_error"]=self.scenes_error
+            st["live_note"]=self.live_note
             st["ready"]=self.ready(time.monotonic()) if hasattr(self.source,"last_video") else False
             return st
 

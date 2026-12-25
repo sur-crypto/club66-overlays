@@ -81,11 +81,12 @@ def effect(frame,fx):
     return np.asarray(im)
 
 class Booth:
-    def __init__(self, now=time.monotonic, clips=None):
+    def __init__(self, now=time.monotonic, clips=None, live=None):
         self.now=now; self.lock=threading.RLock(); self.clock=BeatClock(now=now())
         self.started=now(); self.preview=defaults(); self.programme=copy.deepcopy(self.preview)
         self.pending=None; self.fade=None; self.scenes={}; self.field=Field("pacific_dusk")
-        self.black=False; self.clips=clips; self.sources=SOURCES+(() if clips is None else clips.names())
+        self.black=False; self.clips=clips; self.live=live      # live: vj_live.LiveLayers (engine only), or None
+        self.sources=SOURCES+(() if clips is None else clips.names())+(() if live is None else live.names())
         self.effects=EFFECTS; self.fixed_clip_speed=False      # the GL booth narrows these (vj_glbooth)
     def tick(self):
         now=self.now()
@@ -139,6 +140,9 @@ class Booth:
                     "black":self.black,"scenes":list(self.scenes),"modes":MODES,"sources":self.sources,"effects":self.effects}
     def source_frame(self,name,t):
         if name.startswith("clip:"): return self.clips.frame(name,t)
+        if name.startswith("live:"):            # black whenever it may not be mixed (checked on every frame)
+            f=self.live.frame(name) if self.live is not None else None
+            return f if f is not None else np.zeros((H,W,3),np.uint8)
         return pattern(name,t,self.field)
     def frame(self,which):
         # Snapshot only: the pure render may be expensive, and safety commands must
