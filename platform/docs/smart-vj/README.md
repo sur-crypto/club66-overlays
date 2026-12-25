@@ -171,13 +171,20 @@ playout logging. Built in development; production BLOCK unchanged.
   - while the booth is on programme, the visuals credit names the guests whose pictures are in the mix;
   - the booth lists them with the clip credits;
   - every change of who is in the mix is logged and written to the archive (`smart_vj:live`).
-- **Frames:** each input's own channel, read by a separate small pipeline at the booth's size. A fault there leaves
-  the live layers black with the reason, and never touches the programme.
+- **Frames:** a probe on the pad where each input's pipeline already stamps its last frame copies a small,
+  downscaled RGB picture, at most 15 times a second, and only while that guest may be mixed. A picture nobody
+  allowed is never copied. The input's pipeline is otherwise unchanged.
+  - Each frame is tied to the code of the guest who sent it, and is never used under another code.
+  - Formats are read from GStreamer's own description of them: planes, subsampling, bit depth and stride, in the
+    stream's own colour range and matrix. Each of the 23 accepted formats is verified against a known colour. Any
+    other format leaves the layer black, with the format named.
 - **GL booth:** live inputs are mixed by the standard booth only. The GL booth's three slots are its clips, and its
   status says so.
 - **Checks:**
-  - `tests/test_vj_live.py`, 6 tests: the gate's rules, including withdrawal, the 30 s lapse, the restart and the
-    expired window; the engine's checks; the booth; the real tap pipeline;
+  - `tests/test_vj_live.py`, 34 tests: the gate's rules (withdrawal, the 30 s lapse, the restart, the expired
+    window, one guest per input); the engine's checks; the booth (refusal, credit, Smart VJ with saved scenes,
+    frames tied to their sender); the probe on a real pipeline in every accepted format; logging when the booth is
+    killed or faulted;
   - `tools/vj_live_layer_check.py`, end to end, ALL PASS twice. It runs a real engine, a real SRT guest and a
     stand-in portal. Without permission, the take is refused with the reason. Once allowed, the guest's picture is in
     the booth output, the guest is credited on air, and the guest is named in the mix. A withdrawal takes the picture
@@ -185,6 +192,21 @@ playout logging. Built in development; production BLOCK unchanged.
     flaps.
 - **Found while building:** a 1 s freshness limit made a still picture flap in and out of the mix, because SRT
   delivers small frames in bunches. The booth now uses the engine's own rule (2 s plus the input's allowance).
+- **Independent review, 25 Dec:** 3 important and 4 minor findings on the engine side, each confirmed and fixed.
+  - **A second channel reader cut the programme short.** The first design read each input's channel a second time.
+    Intervideo readers share one timeout count, so the programme held a live input's last frame for ~0.7 s instead
+    of ~1.0 s (measured both ways). That was probably also behind the flapping blamed on SRT. Frames now come from
+    the probe.
+  - **The permission followed the newest connection.** A second allowed code on an input took over its identity:
+    credit, permission and card. There is now one guest per input: a different code is refused while the connected
+    one is still sending (sent anything within 5 s), and frames are tied to their sender's code.
+  - **Smart VJ took saved scenes as they were.** With two or more saved scenes, it could take one with a live layer
+    without the take's check. Those scenes are now never in its looks, and its plan refuses them as well.
+  - **Smaller fixes:**
+    - a musician's own camera in the mix is not credited back to them as visuals;
+    - an unnamed input is never credited by its port;
+    - who is in the mix is checked on every pass of the loop, so a Kill or a fault is logged too;
+    - the tests now cover all of the above.
 - **Not yet:**
   - live layers in the GL booth;
   - the guest's picture at full resolution (the standard booth is 320 × 180);

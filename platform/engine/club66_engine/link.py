@@ -46,6 +46,7 @@ class IngestGate:
         # can never be missed).
         self.mix: set[tuple[str, str]] = set()
         self.mix_at = 0.0                             # monotonic time of the portal's last grants
+        self.busy = lambda sid: False                 # set by the engine: the connected caller is still sending
         self.rejections: dict[str, int] = {}
         self._last_log: dict[str, float] = {}
         self.path = state_dir / "ingest-grants.json" if state_dir else None
@@ -68,6 +69,14 @@ class IngestGate:
     # Called on SRT's own thread for every connection attempt.
     def on_connecting(self, sid: str, stream_id: str | None) -> bool:
         ok = self.allowed(sid, stream_id)
+        held = self.connected.get(sid)
+        if ok and held and held != digest(stream_id) and self.busy(sid):
+            # Another guest is still sending on this input: never take over its identity (credit, permission, card).
+            now = time.time()
+            if now - self._last_log.get(sid, 0) > 30:
+                self._last_log[sid] = now
+                log.warning("%s: refused a second guest's code while the connected one is still sending", sid)
+            return False
         if ok:
             self.connected[sid] = digest(stream_id)
             log.info("%s: artist connected (code %s…)", sid, self.connected[sid][:6])

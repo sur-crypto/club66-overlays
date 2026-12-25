@@ -69,6 +69,7 @@ STATION_LOOP = "station:loop"
 SIGNAL = "visual:signal"
 SPEAKER_CHANNEL = "c66-speaker-feed"
 SMART_VJ = "visual:booth"
+BUSY_S = 5.0                    # a caller that sent nothing for this long no longer holds its input
 VJMON_CHANNEL = "c66-vj-monitor"       # guest VJs' private music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1)
 DEFAULT_ASSETS = Path(__file__).resolve().parent.parent / "assets"
 CONSOLE_HTML = Path(__file__).resolve().parent / "console.html"
@@ -156,6 +157,7 @@ class Source:
         self.pv: bytes | None = None          # latest preview-bus frame (only while on preview)
         self.on_preview = False
         self.after_start = None          # callable(pipeline): e.g. connect SRT access control
+        self.vprobes: list = []          # extra buffer probes on vtap (the Visual Booth's live layers), kept on restart
         self.level_db: list[float] | None = None
         self.stale_grace = 0.0           # extra seconds before "stale" (live inputs: their SRT receive latency)
         self.picture_changed = 0.0       # last time the picture visibly changed (live inputs)
@@ -172,6 +174,8 @@ class Source:
             el = self.pipeline.get_by_name(name)
             if el is not None:
                 el.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._mark(attr))
+                for extra in (self.vprobes if name == "vtap" else ()):
+                    el.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, extra)
         if self.kind == "live":                                        # staging calibration only (VJA-03)
             from . import calibration
             mk, vt = calibration.marker_for("decoded:" + self.sid), self.pipeline.get_by_name("vtap")
@@ -1629,7 +1633,10 @@ class Worker:
             vj_live = LiveLayers(live_pictures,
                                  lambda sid: live_problem_for(self.engine.state, self.sources.get(sid), getattr(self, "gate", None),
                                                               stale_s=self.STALE_VIDEO_S),
-                                 lambda sid: self.gate.name_for(sid) if getattr(self, "gate", None) else None) if live_pictures else None
+                                 lambda sid: self.gate.name_for(sid) if getattr(self, "gate", None) else None,
+                                 lambda sid: self.gate.connected.get(sid) if getattr(self, "gate", None) else None) if live_pictures else None
+            for sid in (live_pictures if vj_live else ()):      # frames from the inputs' own pipelines (no second reader)
+                self.sources[sid].vprobes.append(vj_live.probe_for(sid))
             self.vj = Bridge(self.sources[SMART_VJ], self.programme,clips=vj_clips, grid_for=self._vj_grid, gl=vj_gl,
                              scenes_path=(state_dir / "vj-scenes.json") if state_dir else None, live=vj_live)
             self.vj.on_live_change = lambda now_, before: GLib.idle_add(self._vj_live_changed, now_, before)
@@ -1748,6 +1755,14 @@ class Worker:
         # Per-artist ingest access (spec 04): with a portal link, each live input only accepts
         # stream IDs the portal currently allows; without one, the shared passphrase alone applies.
         self.gate = IngestGate(state_dir) if portal_url and link_token else None
+        if self.gate is not None:
+            # One guest per input: a different code is refused while the connected caller is still sending (review,
+            # 25 Dec: a second allowed handshake took over the input's identity, and with it credit and permission).
+            def busy(sid, src_of=self.sources.get):
+                src = src_of(sid)
+                now = time.monotonic()
+                return src is not None and any(t and now - t < BUSY_S for t in (src.last_video, src.last_audio))
+            self.gate.busy = busy
         self.link = PortalLink(portal_url, link_token, self.telemetry, self._apply_link) if self.gate else None
         if self.gate:
             for src in self.sources.values():
@@ -3007,9 +3022,10 @@ class Worker:
         if s.output is Output.STOPPED_LATCHED:
             return None
         if self.vj is not None and s.video_bus == SMART_VJ:
-            # The booth on air: the guests whose live pictures are in its mix (clips are credited in metadata).
+            # The booth on air: the named guests whose live pictures are in its mix (clips are credited in metadata),
+            # except the artist the audience hears, already on their card (a musician's own camera in the mix).
             with self.vj.booth.lock:
-                names = self.vj.booth.live_on_air()
+                names = [n for n in self.vj.booth.live_credits() if n != s.artist(s.audio_bus)]
             return " & ".join(names) if names else None
         visual = self.timeline.current("visual")
         name = None

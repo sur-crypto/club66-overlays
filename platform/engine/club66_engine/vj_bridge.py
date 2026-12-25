@@ -38,6 +38,9 @@ def tap_description():
             "appsink name=vj_pcm max-buffers=2 drop=true emit-signals=true sync=true async=false "
             "vj_audio. ! queue max-size-buffers=32 max-size-bytes=0 max-size-time=0 ! ")
 
+def _has_live(scene):
+    return any(l.get("enabled") and l.get("source","").startswith("live:") for l in scene)
+
 # Smart VJ: automatic looks use a restrained palette (no automatic invert/pixelate, no harsh blends).
 SMART_MODES=("normal","screen","add","lighten","overlay","multiply")
 SMART_EFFECTS=("none","none","none","mirror","monochrome")
@@ -84,8 +87,10 @@ class EngineBooth(Booth):
 
     def _looks(self):
         """Saved scenes when there are at least two; otherwise variations generated from the programme."""
-        if len(self.scenes)>=2:
-            return [(n,copy.deepcopy(sc)) for n,sc in sorted(self.scenes.items())]
+        # Saved scenes that mix a guest's live picture are never Smart VJ's to take: only the operator's, by hand.
+        saved=[(n,sc) for n,sc in sorted(self.scenes.items()) if not _has_live(sc)]
+        if len(saved)>=2:
+            return [(n,copy.deepcopy(sc)) for n,sc in saved]
         rng=random.Random(66+self.smart_count)
         # Automatic looks never pick a guest's live picture: mixing one is the operator's choice, made in a take.
         src=[x for x in self.sources if not x.startswith("live:")]
@@ -118,6 +123,7 @@ class EngineBooth(Booth):
         fresh=[x for x in looks if x[0] not in self.smart_recent] or looks
         if not fresh: return
         name,scene=fresh[self.smart_count%len(fresh)]
+        if _has_live(scene): return                         # never an automatic take of a guest's picture
         self.smart_count+=1
         self.smart_recent=(self.smart_recent+[name])[-3:]
         self.pending=(at,scene,fade);self.pending_grid=self.grid;self.pending_auto=False
@@ -189,13 +195,21 @@ class EngineBooth(Booth):
                 return self.status()
             return super().command(d)
 
-    def live_on_air(self):
-        """Names of the guests whose live pictures are in the committed composite now (drawn, so mixable)."""
+    def _live_keys(self):
+        """Live layers in the committed composite now that are drawn (mixable)."""
         if self.live is None or self.black: return []
         scenes=[self.programme]+([self.fade[2]] if self.fade else [])
         keys=dict.fromkeys(l["source"] for sc in scenes for l in sc
                            if l["enabled"] and l["opacity"]>0 and l["source"].startswith("live:"))
-        return [self.live.credit(k) or self.live.label(k) for k in keys if self.live.problem(k) is None]
+        return [k for k in keys if self.live.problem(k) is None]
+
+    def live_on_air(self):
+        """Who is in the composite now, by name or input (for the booth's status and the log)."""
+        return [self.live.credit(k) or self.live.label(k) for k in self._live_keys()]
+
+    def live_credits(self):
+        """Named guests in the composite now, for the on-air credit (an unnamed input is never credited by its port)."""
+        return [n for n in (self.live.credit(k) for k in self._live_keys()) if n]
 
     def status(self):
         with self.lock:
@@ -458,10 +472,6 @@ class Bridge:
                 pipe=self.source.pipeline
                 if pipe is None or self.source.stopped: return
             frame=self.booth.frame("programme")
-            with self.booth.lock: on_air=self.booth.live_on_air()
-            if on_air!=self._live_on_air:               # who is in the mix: logged and archived as it changes
-                before,self._live_on_air=self._live_on_air,on_air
-                if self.on_live_change: self.on_live_change(on_air,before)
             with self._flash_lock: unsafe=self.flash.check(frame)
             if unsafe:
                 raise RuntimeError("Flash gate: "+unsafe+"; frame withheld")
@@ -544,10 +554,21 @@ class Bridge:
             return bool(not self.error and self._last_render is not None and now-self._last_render<=1.0
                         and self.source.last_video and now-self.source.last_video<=1.0)
 
+    def _note_live(self):
+        """Who is in the booth's mix, on every pass of the loop (also while the booth is killed or a fault is latched,
+        when nobody is): each change is handed to the engine to log and archive."""
+        with self._fault_lock: faulted=bool(self.error)
+        with self.booth.lock:
+            on_air=[] if (faulted or self.source.stopped) else self.booth.live_on_air()
+        if on_air!=self._live_on_air:
+            before,self._live_on_air=self._live_on_air,on_air
+            if self.on_live_change: self.on_live_change(on_air,before)
+
     def render(self):
         from gi.repository import Gst
         while not self.stop_event.is_set():
             t=time.monotonic()
+            self._note_live()
             if self.gl is None: self.render_once(Gst)
             else: self.gl_sync()
             self.render_ms=.95*self.render_ms+.05*(time.monotonic()-t)*1000
