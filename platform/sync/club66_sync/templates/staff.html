@@ -350,6 +350,7 @@
             <form method="post" action="/staff/registrations/{{ r.id }}/invite-vj" class="inl"><input type="hidden" name="csrf" value="{{ csrf }}">
               <button class="btn sm ghost" type="submit">{{ 'Invite again' if r.vj_invited_at else 'Invite nominated VJ' }}</button></form>{% endif %}</dd>{% endif %}
         {% endif %}
+        {% if r.format in ('live_av_set', 'vj_live') %}<dt>Mixing</dt><dd>{{ ('Allowed by the artist, ' ~ (r.picture_mix_ok_at | day_pt)) if r.picture_mix_ok_at else 'Not allowed: shown only as they send it' }}</dd>{% endif %}
         {% if r.status not in ('registered', 'waitlist') %}<dt>Availability</dt><dd>{{ r.availability or '—' }}</dd>{% endif %}{# shown beside the decision while under review #}
         {% if r.notes %}<dt>Notes</dt><dd>{{ r.notes }}</dd>{% endif %}
         {% if r.staff_note %}<dt>Staff note (private)</dt><dd>{{ r.staff_note }}</dd>{% endif %}

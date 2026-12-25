@@ -176,6 +176,20 @@
 {% endif %}
 </details>
 {% endif %}
+{% if picture %}
+{# The guest's own permission to mix their picture (db/031; Smart VJ review PB-3): off unless they say yes. #}
+<details class="setup after" id="mix"{{ ' open' if mix_saved }}>
+<summary><h2>Your picture in the mix</h2><span class="small">optional · {{ 'allowed' if reg.picture_mix_ok_at else 'not mixed unless you allow it' }}</span></summary>
+<form method="post" action="/me/registrations/{{ reg.id }}/live/mix" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if mix_saved %}<div class="notice" role="status">Saved: {{ 'CLUB66 may mix your picture.' if mix_saved == 'on' else 'CLUB66 will not mix your picture.' }}</div>{% endif %}
+  <p class="small">CLUB66's Visual Booth can combine your live {{ 'visuals' if vj else 'picture' }} with other visuals: blend {{ 'them' if vj else 'it' }} with clips or another VJ, key out a colour, and add effects. Without your yes, your picture is only ever shown as you send it.</p>
+  <label class="choice"><input type="checkbox" name="mix" value="on"{{ ' checked' if reg.picture_mix_ok_at }}><span>Yes, CLUB66 may mix my picture during my set. Everything in it is mine or cleared to be combined and changed.</span></label>
+  <p class="small" style="margin-top:8px">You stay credited whenever any of your picture is on screen. You can change this any time, during your set too: if you stop it, your picture leaves the mix within seconds.</p>
+  <button class="btn" type="submit" style="margin-top:10px">Save</button>
+</form>
+</details>
+{% endif %}
 {% set rec_answer = ('keep and publish' if reg.live_publish_ok else ("keep, don't publish" if reg.live_archive_ok else "don't keep")) if reg.live_permissions_at else 'not kept unless you choose' %}
 <details class="setup after" id="after"{{ ' open' if request_saved }}>
 <summary><h2>After the show</h2><span class="small">optional · recording: {{ rec_answer }}</span></summary>

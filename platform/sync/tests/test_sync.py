@@ -52,7 +52,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql", "028_soundcheck_by.sql", "029_vj_monitor_right.sql", "030_vj_reference.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql", "028_soundcheck_by.sql", "029_vj_monitor_right.sql", "030_vj_reference.sql", "031_picture_mix.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -4432,3 +4432,44 @@ def test_lineup_poster_comes_square_and_as_a_story(lenv):
         assert f'poster.jpg?format={f}&amp;v=' in art and f'download="2026-12-18-{name}.jpg"' in art
     assert art.count('class="btn sm ghost" href="/staff/events/2026-12-18/poster.jpg?format=') == 3   # tappable
     assert client.get(url + "?format=story").status_code == 403                 # staff only
+
+
+def test_a_guest_allows_their_picture_to_be_mixed_and_the_engine_is_told(lenv):
+    """Smart VJ review PB-3: mixing a live picture in the Visual Booth needs the guest's own, explicit permission to
+    combine and change it, not playback rights alone. Off unless given; withdrawn at once; logged; staff see it; the
+    engine gets it on the grant. Audio-only sets have no picture and are never asked."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": slot})
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "Your picture in the mix" in page and "not mixed unless you allow it" in page and 'name="mix" value="on">' in page
+    g = telemetry(client, {"inputs": {}}).json()["grants"]["live/artist-a"]
+    assert g[0]["mix"] is False                                                 # nothing given: never mixed
+    mix = lambda on, who=client: who.post(f"/me/registrations/{rid}/live/mix", follow_redirects=False,
+                                          data={"csrf": csrf(client, f"/me/registrations/{rid}/live"), **({"mix": "on"} if on else {})})
+    r = mix(True)
+    assert r.status_code == 303 and r.headers["location"].endswith("/live?mix_saved=on#mix")
+    page = client.get(f"/me/registrations/{rid}/live?mix_saved=on").text
+    assert "Saved: CLUB66 may mix your picture." in page and 'name="mix" value="on" checked' in page
+    assert telemetry(client, {"inputs": {}}).json()["grants"]["live/artist-a"][0]["mix"] is True
+    detail = s.get(f"/staff?sel={rid}").text
+    assert "<dt>Mixing</dt><dd>Allowed by the artist, " in detail
+    first = rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"]
+    mix(True)                                                                   # saving again keeps the first time
+    assert rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"] == first
+    mix(False)                                                                  # withdrawn: the next report says so
+    assert telemetry(client, {"inputs": {}}).json()["grants"]["live/artist-a"][0]["mix"] is False
+    assert "Not allowed: shown only as they send it" in s.get(f"/staff?sel={rid}").text
+    logged = [r_["what"] for r_ in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s ORDER BY at", f"registration:{rid}")]
+    assert "let CLUB66 mix their live picture in the Visual Booth" in logged and "stopped CLUB66 mixing their live picture" in logged
+    # Someone else cannot set it, and an audio-only set is never asked.
+    other = TestClient(client.app)
+    assert other.post(f"/me/registrations/{rid}/live/mix", data={"csrf": "x", "mix": "on"}, follow_redirects=False).headers["location"] == "/login"
+    rows(pg, "UPDATE event_registration SET format = 'live_audio_set' WHERE id = %s RETURNING 1", rid)
+    assert "Your picture in the mix" not in client.get(f"/me/registrations/{rid}/live").text
+    mix(True)
+    assert rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"] is None
+    assert telemetry(client, {"inputs": {}}).json()["grants"]["live/artist-a"][0]["mix"] is False
