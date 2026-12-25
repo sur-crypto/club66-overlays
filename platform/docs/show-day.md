@@ -63,6 +63,34 @@ Go only if all are true:
 
 No-go means: start on the station loop, fix, and re-check; or postpone, and tell artists through Programming.
 
+## Changing the loop programme during a show
+
+Master Control → **Loop library**. One row per clip, in name order. Each press shows "confirmed by the engine" in the
+Last command line, and the row changes only when the engine has made the change. Nothing here can change a clip's
+rights, approval or flash check, or make a blocked clip play. No shell edits during a show (Transmission Runbook §04).
+
+| You want | Press | What happens |
+|---|---|---|
+| Longer or shorter turns | **Each clip −30 s / +30 s** (30 s to 5 min) | Applies now. If the clip on screen has already run longer than the new time, the next clip comes up within a second. |
+| Take a clip out | **Out** on its row | Automation stops choosing it. If it is on screen, it finishes its turn (**Skip** moves on now); if it was next, a new next is chosen at the change. It stays cleared: **Cue** still plays it. The last cleared clip in rotation cannot be taken out. |
+| Put it back | **In** | Back in rotation from the next change. |
+| See a clip more | **2×** or **3×** | Comes up about twice (three times) as often as a clip like it. Six other clips always play before it repeats, so with fewer than about 10 clips in rotation the effect is small. |
+| Reverse the last change | **Undo · …** (names the change) | Reverses the most recent change from any console, through the same checks. Press again for the one before. |
+| Play one now | **Cue** on its row | On the visuals player at once; visuals switch to Manual (press **Auto** to hand back). |
+
+Filled buttons are the exceptions (Out, 2×, 3×), so a glance down the list shows what was changed. Every change is in
+**Changes** (time, who, before → after), in the operator log, and in the archive's segment log.
+
+If an amber line says **rotation settings unreadable**: every cleared clip is in at 1× with the library's dwell, and
+changes are refused until engineering repairs `rotation.json` on the server. The programme keeps running.
+
+New loops go through the admission checks (format, duplicates, flash measurement, rights, approval), never straight
+onto the server: **Add loops** in the library.
+
+Flashing (decision D-016): a clip measured at 3 flashes a second or more can be approved and plays; its rate shows in
+amber. The club66.tv event page carries the viewers' warning. If the programme itself flashes (booth or an artist's
+camera), Master Control shows a warning and nothing is cut. For anything clearly harmful, **Kill** that source.
+
 ## When something goes wrong
 
 First action within 10 seconds. The engine already does the automatic part (shown in the middle column).
@@ -77,6 +105,8 @@ First action within 10 seconds. The engine already does the automatic part (show
 | "Not connected to Twitch" | Reconnects up to 10 times | After that, press **Reconnect**. The programme keeps running. |
 | "Uplink behind" (destination pill shows Mb/s and backlog) | Nothing: the server's upload is not keeping up, frames queue | If it lasts over a minute: check the server's network; lower the video rate (`CLUB66_VIDEO_KBPS`) at the next break |
 | Mixcloud (or another added destination) drops | Reconnects on its own; Twitch is untouched | Nothing, or **Reconnect** on its row under Destinations. To stop only that one: **Switch off** (two presses); Twitch keeps going |
+| A guest VJ hears no music in their green room | Their page says why (not allowed, stopped, window closed, reconnecting) | Show night: their row must say "music monitor allowed"; if Master Control's **VJ music monitor** line says "Not running", restart MediaMTX (`sudo systemctl restart club66-mediamtx`). The programme is not affected. More: `smart-vj/vj-music-monitor.md`, Recovery |
+| Music aligned to a VJ (staging only) sounds off the beat | Releases itself on Kill, Stop, a sound change or the picture leaving the VJ | **Off** in its row in Master Control: always safe |
 | Master Control stops responding | — | Second operator: Emergency page. Then `c66-log` in Cloud Shell. |
 | The engine crashed | systemd restarts it on the slate; a Stop stays stopped and a killed source stays killed | Check Master Control; take the next source again |
 | Portal (sync.club66.tv) down | Nothing changes on air | Carry on; artists already connected keep their codes |

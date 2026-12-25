@@ -1,5 +1,7 @@
 # CLUB66 — TWO YEARS (Fri 18 Dec, 19:00–03:00 PT): everything still open (11 December, 21:30 PST)
 
+> **Superseded for show night by `show-night-run-sheet.md` and audit 50 (17 Dec).** The dated items below are kept as the record.
+
 Owner: Eron Surdam (Director) · Drafted by: Adrian Laurent (Engineering) · For: Eron, Sophia Weiss (review),
 Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and history: `dec18-audit.md` (§33–§37).
 
@@ -73,7 +75,8 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 - **Smart VJ (challenger):**
   - Status: development merge on HOLD; production BLOCKED.
   - Done 13 Dec (audit 43): capacity and stall capture, offset calibration (-88 ms), clip manifest.
-  - Still to do: real-music timing on the mixes, Sophia's review.
+  - Real-music timing: done 20 Dec, all seven TWO YEARS sets pass (`smart-vj-real-music-timing.md`).
+  - Still to do: Sophia's review.
   - Known limits in GL mode: no blur; clips at 1x.
 - **Card left margin 4.2%:** a design note, not a fault. The Director decides whether to move it.
 - **California batches 009–011** (CC BY 2.0, credit required): admission review against Sophia's §22
@@ -82,8 +85,8 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   - #1 Smart VJ: active.
   - #3 audience signups and reminders: needs a rebase. Only if the Director wants signups before the 18th.
   - #9 upstream visual evaluation: undecided.
-- **CI speaker test:** intermittent (2.25 s against a 2.0 s room-start limit, twice; one restart hang). Diagnostics
-  in 23f282a. No check relaxed.
+- **CI speaker test:** room-start limit set to 3 s (d0e9731). The restart hang was a real engine bug, fixed 19 Dec
+  (0d8b9cc): output sinks behind the Stop valve waited forever for a first buffer. Awaiting Sophia's review.
 
 ## Design open (on-air checklist, `docs/design/onair-checklist.md`)
 - **D-01 / D-09:** the Director approves one direction across all surfaces, then signs off the deployed design.
@@ -94,9 +97,9 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   the red look is chosen.
 - **b2b / multi-artist card layout:** not built. Names come from the running order as entered. Needed on the 18th
   only if a slot has two artists.
-- **Safe-zone and timing sheet** for the graphics package: to write (engineering).
+- **Safe-zone and timing sheet** for the graphics package: done 19 Dec, `docs/design/package/safe-zones-and-timing.md`.
 - **Editable sources:** HTML sources and builders are in the repository; no Figma source.
-- **After the show:** square and vertical social formats, Mixcloud cover templates.
+- **After the show:** square and vertical social formats; Mixcloud cover template drafted 19 Dec (`docs/design/package/mixcloud-cover.html`, white and red, awaiting the Director).
 
 ## After the show (deferred or future)
 - **Distribution:**
@@ -107,9 +110,13 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
 - **Visuals per artist:** several pre-chosen looks per artist, clips tagged for automatic matching, manual
   override kept.
 - **Smart VJ after the 18th:**
-  - guest VJs with private audio monitoring;
-  - MIDI/OSC;
-  - a persistent scene library;
+  - guest VJs with private audio monitoring: built in staging 23 Dec, not deployed (`docs/smart-vj/vj-music-monitor.md`:
+    what is shown against VJA-01 to -07, and what is still to do);
+  - MIDI/OSC: MIDI built on the booth line 23 Dec (`rc/challenger-vj` 127170f), not tried with a physical controller
+    yet; OSC not built;
+  - a persistent scene library: built on the booth line 23 Dec (e97a49e);
+  - guest VJs' own software (Resolume, TouchDesigner, VDMX, Synesthesia, Hydra) into OBS: a guide in the VJ green
+    room, 23 Dec;
   - Safari operator rehearsal.
 - **Graphics and data:**
   - animated graphics layer (pre-rendered stingers, the Director's own After Effects idents);
@@ -119,7 +126,7 @@ Marcus Adler (records). Replaces the 11 Dec 01:05 UTC version. Evidence and hist
   - F-06 picture fades;
   - A-10 Continuity page cosmetics.
 - **Ops hygiene:**
-  - `install.sh` deploys detached (no branch named after a commit);
+  - `install.sh` deploys detached (no branch named after a commit): done 19 Dec (0752699);
   - keyless least-privilege engineering access;
   - staff intake: an expiring link for connection settings, and a required note of how rights and consent were
     obtained off-portal.

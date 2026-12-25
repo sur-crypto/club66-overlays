@@ -1,20 +1,27 @@
 {% extends "base.html" %}
 {% block wrapclass %}wide{% endblock %}
-{% block title %}Partners · CLUB66{% endblock %}
+{% block title %}Partners · CLUB66 staff{% endblock %}
 {% block head %}
 <style>
   .pt { width:100%; border-collapse:collapse; font-size:var(--t-s); } .pt th, .pt td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
   .pt th { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; }
+  /* Phones: one block per placement, each value under its column's name (the table pushed the page sideways). */
+  @media (max-width:640px) {
+    .pt thead { display:none; } .pt, .pt tbody, .pt tr, .pt td { display:block; width:auto; }
+    .pt tr { border-bottom:1px solid var(--line); padding:8px 0; } .pt td { border:0; padding:4px 0; }
+    .pt td[data-label]::before { content:attr(data-label); display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps);
+                                 text-transform:uppercase; color:var(--ink-3); margin-bottom:2px; }
+  }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; } @media (max-width:860px) { .cols { grid-template-columns:1fr; } }
   .mk { display:flex; gap:12px; align-items:center; margin-top:10px; } .mk img { height:40px; background:#fff; padding:4px; }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · partners</span>
-<h1>Partner marks</h1>
+<span class="label">CLUB66 staff</span>
+<h1>Partners</h1>
 <p>Everything here is off until a director approves the campaign (and the mark), production verifies the placement, and it is switched on, inside its window. Transmissions run with no partner at all.</p>
-{% if not directors_configured %}<div class="notice" style="border-color:var(--amber)">No director is configured (SYNC_DIRECTOR_EMAILS), so nothing can be approved.</div>{% endif %}
+{% if not directors_configured %}<div class="notice" style="border-color:var(--amber)">Approvals need a director named in the portal's settings, and none is yet. Until then everyone can see and prepare everything here, but nothing can be approved.</div>{% endif %}
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 <p class="links"><a href="/staff/partners/report.csv">Delivery report (CSV)</a></p>
 
@@ -24,15 +31,15 @@
   <tbody>
   {% for p in places %}
   <tr>
-    <td>{{ p.sponsor_name }}<div class="small">{{ p.accessible_name or '' }}</div></td>
-    <td>{{ 'Website: mark beside the player' if p.surface == 'website' else 'Broadcast: credit (not clickable)' }}
+    <td data-label="Partner">{{ p.sponsor_name }}<div class="small">{{ p.accessible_name or '' }}</div></td>
+    <td data-label="Surface">{{ 'Website: mark beside the player' if p.surface == 'website' else 'Broadcast: credit (not clickable)' }}
       <div class="small">{{ p.url or ('destinations: ' ~ (p.destinations | join(', '))) }}</div></td>
-    <td>{{ p.disclosure_text or '—' }}</td>
-    <td class="small">{{ p.starts_at | pt if p.starts_at else 'campaign dates' }}{% if p.ends_at %} → {{ p.ends_at | pt }}{% endif %}</td>
-    <td>{% set on = p.id | string in live %}
+    <td data-label="Disclosure">{{ p.disclosure_text or '—' }}</td>
+    <td data-label="Window" class="small">{{ p.starts_at | pt if p.starts_at else 'campaign dates' }}{% if p.ends_at %} → {{ p.ends_at | pt }}{% endif %}</td>
+    <td data-label="State">{% set on = p.id | string in live %}
       <span class="status {{ 's-confirmed' if on else 's-pending_verification' }}"><span class="dot"></span>{{ 'Eligible now' if on else 'Not showing' }}</span>
       <div class="small">campaign {{ p.lifecycle }} · {{ 'verified' if p.verified_at else 'not verified' }} · {{ 'on' if p.enabled else 'off' }}{% if p.suppressed_at %} · <b style="color:var(--amber)">suppressed</b>{% endif %}</div></td>
-    <td><form method="post" action="/staff/partners/placement" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="placement_id" value="{{ p.id }}">
+    <td data-label="Actions"><form method="post" action="/staff/partners/placement" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="placement_id" value="{{ p.id }}">
       {% if not p.verified_at %}<button class="btn sm ghost" name="action" value="verify">Verify</button>{% endif %}
       <button class="btn sm ghost" name="action" value="{{ 'disable' if p.enabled else 'enable' }}">{{ 'Switch off' if p.enabled else 'Switch on' }}</button>
       {% if p.suppressed_at %}<button class="btn sm" name="action" value="resume">Resume</button>{% else %}<button class="btn sm danger" name="action" value="suppress">Suppress</button>{% endif %}
@@ -41,6 +48,20 @@
   {% else %}<tr><td colspan="6" class="small">No placements.</td></tr>{% endfor %}
   </tbody>
 </table>
+{# Under the placements it adds to, not under Partners (round-14 review). #}
+  <details class="card"><summary>New placement</summary>
+  <form method="post" action="/staff/partners/placement" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label class="l" for="p-c">Campaign</label><select id="p-c" name="campaign_id">{% for c in camps %}<option value="{{ c.id }}">{{ c.sponsor_name }} · {{ c.starts_on }} ({{ c.lifecycle }})</option>{% endfor %}</select></div>
+    <div class="field"><label class="l" for="p-s">Surface</label><select id="p-s" name="surface"><option value="website">Website: mark beside the player (link)</option><option value="broadcast">Broadcast: credit in the sponsor layer (not clickable)</option></select></div>
+    <div class="field"><label class="l" for="p-u">Approved address (website)</label><input id="p-u" name="url" type="url" placeholder="https://"></div>
+    <div class="field"><label class="l" for="p-a">Accessible name</label><input id="p-a" name="accessible_name" type="text" maxlength="120"></div>
+    <div class="field"><label class="l" for="p-d">Disclosure shown with it</label><input id="p-d" name="disclosure_text" type="text" maxlength="80"></div>
+    <div class="field"><label class="l" for="p-st">Website states</label><input id="p-st" name="states" type="text" value="upcoming,live"></div>
+    <div class="field"><label class="l" for="p-de">Broadcast destinations expressly permitted</label><input id="p-de" name="destinations" type="text" placeholder="twitch"></div>
+    <div class="field"><label class="l" for="p-from">From (Pacific)</label><input id="p-from" name="starts" type="datetime-local"></div>
+    <div class="field"><label class="l" for="p-to">Until (Pacific)</label><input id="p-to" name="ends" type="datetime-local"></div>
+    <button class="btn" type="submit">Create (off)</button>
+  </form></details>
 
 <div class="cols">
 <section>
@@ -86,7 +107,7 @@
       {% if s.mark_revision and s.mark_approved_revision != s.mark_revision and director %}<button class="btn sm" name="action" value="approve_mark">Approve mark</button>{% endif %}
     </form>
   </div>
-  {% endfor %}
+  {% else %}<p class="small">No partners yet. Add one below; campaigns and placements need a partner first.</p>{% endfor %}
   <details class="card"><summary>New partner</summary>
   <form method="post" action="/staff/partners/sponsor" enctype="multipart/form-data" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="field"><label class="l" for="s-n">Name</label><input id="s-n" name="name" type="text" maxlength="80"></div>
@@ -95,20 +116,6 @@
     <div class="field"><label class="l" for="s-r">Relationship to disclose</label><input id="s-r" name="relationship" type="text" maxlength="200" placeholder="e.g. shared ownership; in-kind support"></div>
     <div class="field"><label class="l" for="s-m">Mark (SVG)</label><input id="s-m" name="mark" type="file" accept=".svg,image/svg+xml"></div>
     <button class="btn" type="submit">Add partner</button>
-  </form></details>
-
-  <details class="card"><summary>New placement</summary>
-  <form method="post" action="/staff/partners/placement" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}">
-    <div class="field"><label class="l" for="p-c">Campaign</label><select id="p-c" name="campaign_id">{% for c in camps %}<option value="{{ c.id }}">{{ c.sponsor_name }} · {{ c.starts_on }} ({{ c.lifecycle }})</option>{% endfor %}</select></div>
-    <div class="field"><label class="l" for="p-s">Surface</label><select id="p-s" name="surface"><option value="website">Website: mark beside the player (link)</option><option value="broadcast">Broadcast: credit in the sponsor layer (not clickable)</option></select></div>
-    <div class="field"><label class="l" for="p-u">Approved address (website)</label><input id="p-u" name="url" type="url" placeholder="https://"></div>
-    <div class="field"><label class="l" for="p-a">Accessible name</label><input id="p-a" name="accessible_name" type="text" maxlength="120"></div>
-    <div class="field"><label class="l" for="p-d">Disclosure shown with it</label><input id="p-d" name="disclosure_text" type="text" maxlength="80"></div>
-    <div class="field"><label class="l" for="p-st">Website states</label><input id="p-st" name="states" type="text" value="upcoming,live"></div>
-    <div class="field"><label class="l" for="p-de">Broadcast destinations expressly permitted</label><input id="p-de" name="destinations" type="text" placeholder="twitch"></div>
-    <div class="field"><label class="l" for="p-from">From (Pacific)</label><input id="p-from" name="starts" type="datetime-local"></div>
-    <div class="field"><label class="l" for="p-to">Until (Pacific)</label><input id="p-to" name="ends" type="datetime-local"></div>
-    <button class="btn" type="submit">Create (off)</button>
   </form></details>
 </section>
 </div>

@@ -1,13 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Crew resources · CLUB66{% endblock %}
+{% block title %}Resources · CLUB66 staff{% endblock %}
 {% block body %}
-<span class="label">Staff · crew resources</span>
-<h1>Crew resources</h1>
-<p>The tools behind the old crew page, now behind staff sign-in. Each service still uses its own login and sharing settings.</p>
+<div class="measure">{# a reading width inside the full-width staff page (round 20) #}
+<span class="label">CLUB66 staff</span>
+<h1>Resources</h1>
+<p>The station's working tools and documents in one place. Each opens in its own service with its own sign-in and sharing.</p>
 <div class="choices" style="margin-top:20px">
 {% for label, url in resources %}<a class="choice" href="{{ url }}" target="_blank" rel="noopener noreferrer"><span>{{ label }}</span><span class="small" style="margin-left:auto">{{ url.split('/')[2] }}</span></a>
-{% else %}<p class="small">No resources configured. Add them to the portal's settings (SYNC_STAFF_RESOURCES).</p>{% endfor %}
+{% else %}<p class="small">No crew links yet. Engineering adds them in the portal's settings.</p>{% endfor %}
 </div>
+<h2 id="master-control">Master Control</h2>
+<p>The engine's own console: preview and take, cues, graphics, destinations, the safety delay and recording. It is not on
+  the public internet, so it opens through Cloud Shell, never from this page.</p>
+<ol class="steps" style="padding-left:1.4em; margin:10px 0 14px; font-size:inherit">
+  <li>Open Google Cloud Shell in the CLUB66 project.</li>
+  <li>Run <code>source ~/.bashrc &amp;&amp; c66-console</code>.</li>
+  <li>Open the link it prints. Multiview, for a second screen, is at the top right of Master Control.</li>
+</ol>
+<p class="small">If Master Control or the tunnel fails during a show, use the <a href="/staff/emergency">Emergency page</a> on a phone: Stop and Safe work without it.</p>
 <h2>Station tools</h2>
-<p class="links"><a href="/staff">Signups</a><a href="/staff/programme">Programme</a><a href="/staff/visuals">Visuals review</a><a href="/staff/audience">Audience notifications</a><a href="/staff/publishing">Publishing</a><a href="/staff/emergency" style="color:var(--red)">Emergency</a></p>
+<p class="links"><a href="/staff">Signups</a><a href="/staff/programme">Programme</a><a href="/staff/visuals">Visuals review</a><a href="/staff/audience">Audience</a><a href="/staff/publishing">Publishing</a><a href="/staff/emergency" class="em-link">Emergency</a></p>
+</div>
 {% endblock %}

@@ -6,20 +6,44 @@
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .filters { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:8px 0 14px; }
   .filters select { width:auto; min-width:220px; }
-  .seg { display:inline-flex; border:1px solid var(--line-2); }
-  .seg a { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; text-decoration:none; color:var(--ink-2); font-size:14px; }
-  .seg a + a { border-left:1px solid var(--line-2); }
-  .seg a[aria-current] { background:var(--ink); color:#000; }
+  .seg { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; border:0; border-bottom:1px solid var(--line-2); position:relative; max-width:100%; }
+  .seg::-webkit-scrollbar { display:none; }
+  .seg a { flex:none; display:inline-flex; gap:8px; align-items:center; min-height:44px; padding:0 14px; text-decoration:none; color:var(--ink-2); font-size:14px;
+           border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
+  .seg a + a { border-left:0; }
+  .seg a[aria-current] { background:transparent; color:var(--ink); border-bottom-color:var(--ink); }
   form.inline { margin:0 0 16px; }
   .tt { width:100%; border-collapse:collapse; font-size:14px; }
-  .tt th { text-align:left; font-size:var(--t-xs); letter-spacing:.24em; text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 8px; border-bottom:1px solid var(--line-2); }
+  .tt th { text-align:left; font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 8px; border-bottom:1px solid var(--line-2); }
   .tt td { padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  .tt td.task { display:grid; gap:2px; }
+  /* Every size: a row reads as text; Edit opens its owner, date and status (Director, 20 Dec, after the round-3 review:
+     on a desktop the Tracker was a grid of open controls). The task cell stays a table cell; the grid is inside it. */
+  .tt .tcell { display:grid; gap:2px; position:relative; }   /* Edit sits under the title now: no room kept on the right (round-13 review) */
+  .tt .thd { display:contents; }
+  .tt .ts-st { white-space:nowrap; }   /* "To do" whole */
+  .tt .ro { display:block; color:var(--ink-2); padding-top:2px; } .tt .ro.warn { color:var(--amber); }
+  .tt tr:not(.open) form.auto { display:none; } .tt tr.open .ro { display:none; }
   .tt .tm { font-size:var(--t-xs); letter-spacing:var(--track-caps); color:var(--ink-3); }
   .tt .ttl { color:var(--ink); font-size:15px; }
   .tt tr.s-done .ttl { color:var(--ink-3); text-decoration:line-through; }
-  .tt tr.late .ttl::after { content:' · late'; color:var(--amber); font-size:13px; }
   .tt select, .tt input[type=date] { min-height:44px; font-size:14px; padding:8px 10px; width:auto; min-width:150px; }
+  .tt .tsum { display:none; font-size:13px; color:var(--ink-2); margin:2px 0 0; }
+  .tt .tacts { display:flex; gap:16px; align-items:center; } .tt .take { margin:0; } .tt .take .linkbtn { min-height:24px; }
+  .tt tr.open .take { display:none; }   /* open, the owner field is right there */
+  .tt .tedit { position:static; display:inline-flex; align-items:center; min-height:24px; min-width:24px; margin:2px 0 0; }   /* under the title (round-11 fourth review) */
+  .tt .tna { font-size:13px; color:var(--ink-3); margin:2px 0 0; } .tt tr.open .tna { display:none; }
+  /* Desktop: a row in two lines, title then show · area · next action · Edit, Take it, with Owner, Due and Status
+     beside it (round-18 review: 135 px rows with the data far to the right). */
+  @media (min-width:761px) {
+    .tt th:first-child { width:52%; }
+    .tt .tcell { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:12px; row-gap:2px; }
+    /* Every row two lines: the next action gives way ("…", whole in Edit) rather than pushing Edit down (round 19). */
+    .tt .tcell > .tna { flex:1 1 0; min-width:6em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .tt .tcell > .small { flex:none; }
+    .tt .tcell > :not(.small):not(.tna):not(.tacts) { flex-basis:100%; }
+    .tt .thd { display:block; } .tt .tm { display:inline; margin-right:8px; } .tt .ttl { display:inline; }
+    .tt .tna { margin:0; } .tt .tacts { gap:12px; } }
+  .tt tr:not(.open) .edit { display:none; }
+  .linkbtn { background:none; border:0; padding:0; font:inherit; font-size:14px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:inherit; }
   .tt .edit summary { cursor:pointer; color:var(--ink-2); font-size:13px; padding:4px 0; min-height:24px; }
   .tt .edit form { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; margin-top:6px; }
   .tt .edit input { min-width:260px; }
@@ -29,16 +53,27 @@
   .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
   @media (max-width:760px) { .grid3 { grid-template-columns:1fr; }
     .tt, .tt tbody, .tt tr, .tt td { display:block; } .tt thead { display:none; }
-    .tt tr { border:1px solid var(--line); margin-bottom:12px; padding:6px 0; } .tt td { border:0; padding:6px 12px; } }
+    /* Phones: one summary line per task; owner, date and status behind Edit (Director, 20 Dec: the Tracker was
+       3,740 px, every row three open controls). */
+    .tt tr:not(.open) td:not(.task) { display:none; }
+    .tt tr.open td:not(.task) { display:inline-block; padding-top:0; }
+    .tt .tsum { display:block; }
+    /* about 90 px a task: a plain row, the T-minus beside the title, one meta line, the next action as text */
+    .tt tr { border:0; border-bottom:1px solid var(--line); margin:0; padding:8px 0; position:relative; }
+    .tt td.task { display:block; padding:0; }
+    .tt .thd { display:block; } .tt .tm { display:inline; margin-right:8px; } .tt .ttl { display:inline; }   /* one line (round-13 review) */
+    .tt .tcell > .small { display:none; }   /* the role is in the summary line (round-8 review: it printed twice) */
+    .tt td { border:0; padding:6px 12px; } }
+  .auto-note { display:block; margin-top:4px; }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · tracker</span>
+<span class="label">CLUB66 staff</span>
 <h1>Tracker</h1>
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 
 <form class="filters" method="get" action="/staff/tasks" aria-label="Filter tasks">
-  <div class="seg" role="group" aria-label="Show">
+  <div class="seg" role="group" aria-label="Status">
     {% for k, label in [('open', 'Open'), ('overdue', 'Late'), ('blocked', 'Blocked'), ('all', 'All')] %}
     <a href="?show={{ k }}&amp;who={{ who }}{% if ev %}&amp;event={{ ev.slug }}{% endif %}"{% if show == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
   </div>
@@ -46,28 +81,31 @@
     {% for k, label in [('all', 'Everyone'), ('me', 'Mine'), ('unowned', 'No owner')] %}
     <a href="?show={{ show }}&amp;who={{ k }}{% if ev %}&amp;event={{ ev.slug }}{% endif %}"{% if who == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
   </div>
-  <label class="sr" for="f-ev">Show</label>
-  <select id="f-ev" name="event" onchange="this.form.submit()">
-    <option value="">All shows</option>
-    {% for e in evs %}<option value="{{ e.slug }}"{{ ' selected' if ev and ev.slug == e.slug }}>{{ e.title }} · {{ e.starts_at | day_pt }}</option>{% endfor %}
-  </select>
-  <input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="who" value="{{ who }}">
-  <noscript><button class="btn sm ghost" type="submit">Apply</button></noscript>
+
 </form>
+{% set pick_path = "/staff/tasks" %}{% set pick_keep = {"show": show, "who": who} %}{% set pick_all = True %}{% include "_show_picker.html" %}
 {% if ev %}
 <form method="post" action="/staff/events/{{ ev.slug }}/milestones" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
   <button class="btn sm ghost" type="submit">Add any missing show milestones</button></form>
 {% endif %}
 
+{% set many_shows = rows | map(attribute='event_title') | reject('none') | unique | list | length > 1 %}
 <table class="tt">
   <thead><tr><th scope="col">Task</th><th scope="col">Owner</th><th scope="col">Due</th><th scope="col">Status</th></tr></thead>
   <tbody>
   {% for t in rows %}{% set late = t.status != 'done' and t.due_at and t.due_at < now %}
   <tr id="t-{{ t.id }}" class="s-{{ t.status }}{{ ' late' if late }}">
-    <td class="task">
-      {% if t.t_minus is not none %}<span class="tm">{{ 'T−' ~ t.t_minus if t.t_minus > 0 else ('Show' if t.t_minus == 0 else 'T+' ~ (-t.t_minus)) }}</span>{% endif %}
-      <span class="ttl">{{ t.title }}</span>
-      {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}{% if t.milestone in auto %} · checked automatically{% endif %}</span>{% endif %}
+    <td class="task"><div class="tcell">
+      <span class="thd">{% if t.t_minus is not none %}<span class="tm">{{ 'T−' ~ t.t_minus if t.t_minus > 0 else ('Show' if t.t_minus == 0 else 'T+' ~ (-t.t_minus)) }}</span>{% endif %}<span class="ttl">{{ t.title }}</span></span>
+      {% if t.event_title %}<span class="small">{{ t.event_title }}{% if t.role %} · {{ role_names[t.role] }}{% endif %}</span>{% endif %}
+      {% set owner = (people | selectattr('email', 'equalto', t.owner_email) | map(attribute='name') | first) if t.owner_email else '' %}
+      <p class="tsum">{% if t.role %}{{ role_names[t.role] }} · {% endif %}{{ owner or ('Automatic' if t.milestone == 'final' else 'No owner') }} · {{ ('due ' ~ (t.due_at | day_short)) if t.due_at else 'no date' }} · <span class="ts-st{{ ' warn' if late }}"{{ ' data-late=1' if late }}>{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span>{% if many_shows and t.event_title %} · {{ t.event_title }}{% endif %}</p>
+      {% if t.next_action %}<p class="tna" title="{{ t.next_action }}">{{ t.next_action }}</p>{% endif %}
+      <div class="tacts"><button class="tedit linkbtn" type="button" aria-expanded="false" aria-label="Edit {{ t.title }}">Edit</button>
+      {# One press to own a task nobody owns (round-16 review: Today's "take one" led here, where owning it needed Edit). #}
+      {% if not t.owner_email and viewer and t.milestone != 'final' %}<form method="post" action="/staff/tasks/{{ t.id }}" class="take"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="back" value="{{ request_path }}"><input type="hidden" name="owner" value="{{ viewer.email }}">
+        <button class="linkbtn" type="submit" aria-label="Take it: {{ t.title }}">Take it</button></form>{% endif %}</div>
       <details class="edit"><summary>{{ t.next_action or 'Add the next action' }}</summary>
         <form method="post" action="/staff/tasks/{{ t.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request_path }}">
@@ -75,27 +113,29 @@
           <input type="text" id="na-{{ t.id }}" name="next_action" value="{{ t.next_action or '' }}" maxlength="300">
           <button class="btn sm" type="submit">Save</button>
         </form></details>
-    </td>
-    <td><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
+    </div></td>
+    <td><span class="ro">{{ owner or ('Automatic' if t.milestone == 'final' else 'No owner') }}</span><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="back" value="{{ request_path }}">
         <label class="sr" for="o-{{ t.id }}">Owner of {{ t.title }}</label>
         <select id="o-{{ t.id }}" name="owner">
           <option value="">No owner</option>
           {% for p in people if p.active %}<option value="{{ p.email }}"{{ ' selected' if t.owner_email == p.email }}>{{ p.name }}</option>{% endfor %}
         </select><noscript><button class="btn sm ghost">Set</button></noscript></form></td>
-    <td><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <td><span class="ro">{{ t.due_at | day_short if t.due_at else 'No date' }}</span><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="back" value="{{ request_path }}">
         <label class="sr" for="d-{{ t.id }}">Due date for {{ t.title }}</label>
         <input type="date" id="d-{{ t.id }}" name="due" value="{{ t.due_at | pt_date if t.due_at else '' }}">
-        {% if late %}<span class="small warn">Late</span>{% endif %}<noscript><button class="btn sm ghost">Set</button></noscript></form></td>
-    <td><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
+<noscript><button class="btn sm ghost">Set</button></noscript></form></td>
+    <td><span class="ro{{ ' warn' if late }}"{{ ' data-late=1' if late }}>{{ 'Late · ' if late }}{{ dict(statuses)[t.status] }}</span><form method="post" action="/staff/tasks/{{ t.id }}" class="auto"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="back" value="{{ request_path }}">
-        <label class="sr" for="s-{{ t.id }}">Status of {{ t.title }}</label>
-        <select id="s-{{ t.id }}" name="status">{% for k, label in statuses %}<option value="{{ k }}"{{ ' selected' if t.status == k }}>{{ label }}</option>{% endfor %}</select>
-        <noscript><button class="btn sm ghost">Set</button></noscript></form></td>
+        <label class="sr" for="s-{{ t.id }}">Status of {{ t.title }}</label><select id="s-{{ t.id }}" name="status">{% for k, label in statuses %}<option value="{{ k }}"{{ ' selected' if t.status == k }}>{{ label }}</option>{% endfor %}</select>
+        <noscript><button class="btn sm ghost">Set</button></noscript>
+        {# Say how the automatic part works, beside the status it drives (re-score 4: "checked automatically" sat
+           under the title, apart from a status that looked hand-set). #}
+        {% if t.milestone in auto %}<span class="small auto-note">{{ 'Done by its check' if t.status == 'done' and t.updated_by == 'system' else ('Done by hand' if t.status == 'done' else 'Turns Done by itself when its check passes') }}</span>{% endif %}</form></td>
   </tr>
   {% else %}
-  <tr><td colspan="4">Nothing here.{% if ev %} Use “Add any missing show milestones” to start this show's checklist.{% endif %}</td></tr>
+  <tr><td colspan="4" class="task">Nothing here.{% if ev %} Use “Add any missing show milestones” to start this show's checklist.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -114,9 +154,36 @@
 </form></details>
 
 <script>
-  // Owner, due date and status save as soon as they change (each is its own small form; works without JS via Set).
-  document.querySelectorAll('form.auto select, form.auto input[type=date]').forEach(function (el) {
-    el.addEventListener('change', function () { el.form.submit(); });
+  // Owner and status save as soon as they change (each is its own small form; works without JS via Set). A date saves
+  // when you leave the field or press Enter: Chromium fires "change" on a half-typed year ("0002"), which used to save it
+  // (re-score 3, 20 Dec). The page comes back where it was.
+  (function () {
+    var KEY = 'c66-tasks-y';
+    try { var y = sessionStorage.getItem(KEY); if (y !== null) { sessionStorage.removeItem(KEY); window.scrollTo(0, +y); } } catch (e) {}
+    // Saved in place beside the field (round-3 review: a reload lost focus, WCAG 3.2.2).
+    // Late stays while the task is still not done (round-11 re-score: any change cleared it until a reload); the phone
+    // summary line follows the same rule.
+    var ro = function (el, text) {
+      var row = el.closest('tr'), late = function (r) { return r && r.hasAttribute('data-late') && el.name === 'status' && el.value !== 'done'; };
+      var r = el.closest('td').querySelector('.ro');
+      if (r) { var keep = r.hasAttribute('data-late') && (el.name !== 'status' || el.value !== 'done');
+               r.textContent = (keep && el.name === 'status' ? 'Late · ' : '') + text; if (el.name === 'status') r.classList.toggle('warn', keep); }
+      var ts = el.name === 'status' && row && row.querySelector('.ts-st');
+      if (ts) { var k2 = ts.hasAttribute('data-late') && el.value !== 'done'; ts.textContent = (k2 ? 'Late · ' : '') + text; ts.classList.toggle('warn', k2); }
+    };
+    document.querySelectorAll('form.auto select').forEach(function (el) { el.addEventListener('change', function () {
+      c66Save(el.form, el); ro(el, el.selectedOptions[0].text); }); });
+    document.querySelectorAll('form.auto input[type=date]').forEach(function (el) {
+      var was = el.value;
+      var ok = function () { return el.value === '' || (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && +el.value.slice(0, 4) >= 2000); };
+      var go = function () { if (el.value !== was && ok()) { was = el.value; ro(el, el.value ? new Date(el.value + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : 'No date'); c66Save(el.form, el.nextElementSibling && el.nextElementSibling.classList.contains('date-echo') ? el.nextElementSibling : el, 0); } };
+      el.addEventListener('blur', go);
+      el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    });
+  })();
+  document.querySelectorAll('.tedit').forEach(function (b) {
+    b.addEventListener('click', function () { var tr = b.closest('tr'), open = tr.classList.toggle('open');
+      b.setAttribute('aria-expanded', open ? 'true' : 'false'); b.textContent = open ? 'Close' : 'Edit'; });   // not "Done", a status here (round-13 review)
   });
 </script>
 {% endblock %}

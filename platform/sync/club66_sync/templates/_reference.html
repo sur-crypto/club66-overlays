@@ -1,0 +1,24 @@
+{# Mode C, recorded collaboration (CLUB66-ADD-VJ-AUDIO-2026-V1 §04): the recorded mixes paired with this VJ's slot,
+   and whether they can listen to prepare. Only the approved revision that would air, only with the musician's
+   permission, only to this VJ and until the show ends; never a download link. #}
+<section class="ref" id="prepare" aria-labelledby="ref-h">
+  <h2 id="ref-h">The music you're paired with</h2>
+  {% if not ref %}
+  <p class="small">No recorded mix is paired with your slot yet. When one is, and its artist shares it, you can listen to it here to prepare.</p>
+  {% endif %}
+  {% for x in ref %}
+  <div class="card ref-item">
+    <p class="ref-who"><b>{{ x.name }}</b> <span class="small">· {{ pt_times(x.starts_at, x.ends_at) }}</span></p>
+    {% if x.state == 'ready' %}
+      <audio controls preload="none" controlslist="nodownload" src="/me/registrations/{{ reg.id }}/reference/{{ x.mix.id }}" aria-label="{{ x.name }}'s mix, revision {{ x.mix.version }}"></audio>
+      <p class="small">Revision {{ x.mix.version }}{% if x.mix.check_facts and x.mix.check_facts.duration_s %} · {{ clock(x.mix.check_facts.duration_s) }}{% endif %} · private to you, until the show ends{% if x.newer %} · a new version is being reviewed: it plays here once it's approved{% endif %}.</p>
+    {% elif x.state == 'not_shared' %}
+      <p class="small">{{ x.name }} hasn't shared their mix for preparation.{% if reg.format == 'vj_live' %} You can rehearse with the music monitor during your connection test{% else %} Make visuals that don't depend on following the mix exactly{% endif %}, or ask us to check with them.</p>
+    {% elif x.state == 'not_approved' %}
+      <p class="small">Shared, but their mix isn't approved yet: it plays here once it is.</p>
+    {% else %}
+      <p class="small">The show is over.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>

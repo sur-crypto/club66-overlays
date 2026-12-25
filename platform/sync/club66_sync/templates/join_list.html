@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Play on CLUB66 · sessions open for registration{% endblock %}
+{% block title %}Play on CLUB66 · sessions open for signup{% endblock %}
 {% block head %}
 <style>
   .sess { list-style:none; margin:24px 0 0; padding:0; border-top:1px solid var(--line-2); }
   .sess > li { border-bottom:1px solid var(--line-2); padding:22px 0; }
   .sess .date { display:flex; gap:14px; align-items:baseline; }
-  .sess .day { font-size:34px; font-weight:300; letter-spacing:.02em; font-variant-numeric:tabular-nums; color:var(--ink); line-height:1; }
+  .sess .day { font-size:34px; font-weight:400; letter-spacing:.02em; font-variant-numeric:tabular-nums; color:var(--ink); line-height:1; }
   .sess .mon { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); }
-  .sess h2 { font-size:22px; font-weight:300; letter-spacing:.08em; text-transform:uppercase; color:var(--ink); margin:12px 0 4px; }
+  .sess h2 { font-size:22px; font-weight:400; letter-spacing:.08em; text-transform:uppercase; color:var(--ink); margin:12px 0 4px; }
   .sess .sub { color:var(--ink-2); margin:0 0 10px; }
   .sess dl { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:12px 0 16px; font-size:15px; }
   .sess dt { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); padding-top:3px; }
@@ -20,55 +20,56 @@
 </style>
 {% endblock %}
 {% block body %}
+{% if signed_in and viewer and viewer.kind == 'artist' %}<div class="notice" role="status">You're signed in as {{ viewer.email }}, with no signup yet. Choose a session: your email is filled in and already confirmed.</div>{% endif %}
 <span class="label">CLUB66 · music and moving image</span>
 <h1>Play on CLUB66</h1>
-<p>CLUB66 is an online station for music and moving image. These are the sessions open for registration now.
-Registering is not a booking: we confirm slots by email, and you can change or withdraw your registration any time.</p>
+<p>CLUB66 is an online station for music and moving image. These are the sessions open for signup now.
+Signing up is not a booking: we confirm slots by email, and you can change or withdraw your signup any time.</p>
 {% if viewer and viewer.kind == 'artist' %}<p class="small">Signed in as {{ viewer.email }}: your details are filled in from your profile when you apply. <a href="/me">Your page</a></p>
 {% elif not viewer %}<p class="small">Played with us before? <a href="/login">Sign in</a> and your details fill themselves in.</p>{% endif %}
 
 {% if evs %}
-<ul class="sess" aria-label="Sessions open for registration">
+<ul class="sess" aria-label="Sessions open for signup">
   {% for e in evs %}
   <li>
-    <div class="date"><span class="day">{{ e.starts_at | pt_dom }}</span><span class="mon">{{ e.starts_at | pt_mon }}</span></div>
+    <div class="date"><span class="day">{{ e.starts_at | pt_dom }}</span><span class="mon">{{ e.starts_at | pt_mon }} · Pacific</span></div>{# the big date is Pacific; the artist's own is under When (round-2 review) #}
     <h2>{{ e.title }}</h2>
     {% if e.subtitle %}<p class="sub">{{ e.subtitle }}</p>{% endif %}
     <dl>
-      <dt>When</dt><dd>{{ e.starts_at | pt }}<span class="local" data-utc="{{ e.starts_at | iso }}"></span></dd>
-      <dt>Register by</dt><dd>{{ e.reply_by | day_pt }} <span class="small">(Pacific)</span></dd>
-      {% if e.recordings_due %}<dt>Files due</dt><dd>{{ e.recordings_due | day_pt }} <span class="small">(for recorded sets)</span></dd>{% endif %}
+      <dt>When</dt><dd class="lead-local"><span class="pt">{{ e.starts_at | pt }}</span><span class="local" data-utc="{{ e.starts_at | iso }}"></span></dd>
+      <dt>Sign up by</dt><dd class="lead-local"><span class="pt">{{ e.reply_by | day_pt }}, end of day Pacific</span><span class="local deadline-local" data-utc="{{ e.reply_by | iso }}"></span></dd>
+      {% if e.recordings_due %}<dt>Files due</dt><dd class="lead-local"><span class="pt">{{ e.recordings_due | day_pt }}, end of day Pacific <span class="small">(for recorded sets)</span></span><span class="local deadline-local" data-utc="{{ e.recordings_due | iso }}"></span></dd>{% endif %}
       <dt>Sets</dt><dd>{{ e.default_set_minutes }} minutes, longer if there's room</dd>
       {% for group, items in offered[e.id].items() if items %}<dt>{{ group }}</dt>{% set t = items | join(', ') %}<dd class="fm">{{ t[:1] | upper }}{{ t[1:] }}</dd>{% endfor %}
     </dl>
     {% if mine.get(e.id) %}
-      <p class="status s-{{ mine[e.id] }} mine"><span class="dot"></span>You've registered{{ ' (waiting for you to confirm your email)' if mine[e.id] == 'pending_verification' }}</p>
+      <p class="status s-{{ mine[e.id] }} mine"><span class="dot"></span>You've signed up{{ ' (waiting for you to confirm your email)' if mine[e.id] == 'pending_verification' }}</p>
       <a class="btn ghost" href="/me">See or change it</a>
     {% else %}
-      <a class="btn" href="/join/{{ e.slug }}">Register for {{ e.title }}</a>
+      <a class="btn primary" href="/join/{{ e.slug }}">Sign up for this session</a>
     {% endif %}
   </li>
   {% endfor %}
 </ul>
 {% else %}
 <div class="empty" role="status">
-  <p><b>No sessions are open for registration right now.</b></p>
-  <p class="small">CLUB66 usually broadcasts on the second-to-last Friday of the month, 7 PM Pacific. Registration opens a few weeks before each session.</p>
+  <p>No sessions are open for signup right now.</p>
+  <p class="small">CLUB66 usually broadcasts on the second-to-last Friday of the month, 7 PM Pacific. Signup opens a few weeks before each session.</p>
 </div>
 {% endif %}
 
 <section class="future" id="future" aria-labelledby="fut-h">
-  <h2 id="fut-h">Hear when registration opens</h2>
+  <h2 id="fut-h">Hear when signup opens</h2>
   {% if sent == '1' %}<div class="notice" role="status">Thanks. Check your email and confirm; until you do, we won't send anything else.</div>
   {% else %}
-  {% if sent == 'invalid' %}<div class="notice bad" role="alert" style="border-color:var(--red)">Enter a valid email and tick the box to say yes.</div>{% endif %}
-  <p class="small">Optional, and separate from registering: we'll email you when a future session opens. Nothing else, and every email has a one-click way out.</p>
+  {% if sent == 'invalid' %}<div class="notice bad" role="alert">Enter a valid email and tick the box to say yes.</div>{% endif %}
+  <p class="small">Optional, and separate from signing up: we'll email you when a future session opens. Nothing else, and every email has a one-click way out.</p>
   <form method="post" action="/join/interest">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
     <div class="field"><label class="l" for="int-email">Email</label>
       <input id="int-email" name="email" type="email" autocomplete="email" inputmode="email" required></div>
-    <label class="choice"><input type="checkbox" name="consent" value="1" required><span>Email me when CLUB66 opens registration for a future session.</span></label>
+    <label class="choice"><input type="checkbox" name="consent" value="1" required><span>Email me when CLUB66 opens signup for a future session.</span></label>
     <button class="btn ghost" type="submit" style="margin-top:14px">Keep me posted</button>
   </form>
   {% endif %}

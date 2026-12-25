@@ -17,22 +17,38 @@
   .queues .q span { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; }
   .queues .q.on { border-bottom-color:var(--ink); color:var(--ink); } .queues .q.hot b { color:var(--amber); }
   .tool { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 16px; }
-  .tool input[type=search] { flex:1 1 280px; min-height:44px; padding:10px 12px; font-size:15px; width:auto; display:block;
-                             background:#121212; border:1px solid var(--line-2); color:var(--ink); }
+  .tool input[type=search] { flex:1 1 280px; min-height:44px; padding:10px 0; font-size:15px; width:auto; display:block;
+                             background:transparent; border:0; border-bottom:1px solid var(--line-2); color:var(--ink); }   /* hairline, like the selects beside it */
   .tool select { width:auto; min-height:44px; padding:8px 36px 8px 12px; font-size:15px; }
   .tool .btn { min-height:44px; height:44px; }
+  /* Signups' secondary links under More, so nothing hides off-screen on a phone (round-11 fourth review). */
+  .evmore { display:inline-flex; align-items:center; } .evmore > summary { display:inline-flex; align-items:center; min-height:44px; cursor:pointer; }
+  .evmore[open] { flex-basis:100%; } .evmore .evm { display:flex; flex-wrap:wrap; gap:0 18px; }
+  .evmore .evm a { display:inline-flex; align-items:center; min-height:44px; }
   @media (max-width:640px) {
-    .evacts { display:grid; grid-template-columns:1fr 1fr; gap:0 16px; font-size:14px; margin:10px 0 4px; }
-    .evacts a { min-height:44px; }
-    .queues { flex-wrap:wrap; gap:8px; overflow:visible; border-bottom:0; margin:14px 0 16px; }
+    /* Phones: the first signup within the first screen and a half (staff UX review, 20 Dec: it started ~950px down).
+       Links and queues are one row each that scrolls sideways; filters and Search share a row. */
+    .evacts { display:flex; flex-wrap:nowrap; gap:0 18px; overflow-x:auto; font-size:14px; margin:6px 0 2px; scrollbar-width:none; }
+    .evacts::-webkit-scrollbar { display:none; }
+    .evacts a { min-height:44px; flex:none; white-space:nowrap; }
+    /* Phones: every queue in view, wrapped, counts first (round-2 review: the strip hid To review off-screen). */
+    .queues { flex-wrap:wrap; overflow:visible; gap:6px; border-bottom:0; margin:10px 0 12px; }
+    /* Fade only an edge that has more beyond it (final review: a fixed fade dimmed the chosen tab at the end). */
+    .queues.more-r, .evacts.more-r { -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent); mask-image:linear-gradient(90deg, #000 88%, transparent); }
+    .queues.more-l:not(.more-r), .evacts.more-l:not(.more-r) { -webkit-mask-image:linear-gradient(270deg, #000 88%, transparent); mask-image:linear-gradient(270deg, #000 88%, transparent); }
+    .queues.more-l.more-r, .evacts.more-l.more-r { -webkit-mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+    .queues::-webkit-scrollbar { display:none; }
+    .queues .q { flex:none; white-space:nowrap; }
     .queues .q { flex-direction:row; align-items:baseline; gap:8px; padding:0 12px; min-height:40px; align-items:center;
                  border:1px solid var(--line-2); margin:0; }
-    .queues .q b { font-size:16px; font-weight:400; } .queues .q span { font-size:11px; }
+    .queues .q b { font-size:16px; font-weight:400; } .queues .q span { font-size:12px; }
     .queues .q.on { background:var(--ink); border-color:var(--ink); color:#000; } .queues .q.on b, .queues .q.on span { color:#000; }
-    .tool { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .tool { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto; gap:8px; }   /* minmax(0): a long option never widens the page */
     .tool input[type=search] { grid-column:1 / -1; min-height:48px; }
-    .tool select, .tool .btn { width:100%; min-height:48px; height:48px; }
-    .tool .btn { grid-column:1 / -1; }
+    .tool select, .tool .btn { width:100%; min-width:0; min-height:48px; height:48px; }
+    .tool select { padding:8px 26px 8px 10px; font-size:14px; }   /* "Any owner" whole (round-11 fourth review) */
+    .evacts, .queues { max-width:100%; min-width:0; position:relative; }   /* clips the hidden labels inside them (see base) */
+    .tool .btn { padding:0 14px; }
     .tool .clear { grid-column:1 / -1; }
     .count { padding-left:0; }
     .pre.picked { display:none; }      /* one signup on a phone: just that person, with the way back at the top */
@@ -49,14 +65,20 @@
   .list a { display:flex; justify-content:space-between; gap:12px; padding:12px; min-height:56px; text-decoration:none; color:var(--ink-2); }
   .list a:hover { background:#121212; }
   .list a[aria-current] { background:#171717; box-shadow:inset 3px 0 0 var(--ink); }
+  /* Opened by default beside the list on a wide screen; on a phone or tablet nothing is open, so nothing is marked
+     (round-13 review: the first row looked and announced as current). */
+  @media (max-width:900px) { .list a[data-auto] { background:none; box-shadow:none; } }
   .list .who { display:grid; gap:2px; min-width:0; } .list .nm { color:var(--ink); font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .list .st { display:grid; justify-items:end; gap:3px; flex:none; text-align:right; }
   .list .status { font-size:12px; }
-  .flags { display:flex; gap:6px; } .f { font-size:11px; letter-spacing:.06em; }
+  .flags { display:flex; gap:6px; } .f { font-size:12px; letter-spacing:.06em; }
   .ro-slot { margin-top:14px; padding-top:10px; border-top:1px solid var(--line-2); }
   .ro-slot p { margin:4px 0; } .small.warn { color:var(--amber); }
   label.check { display:flex; gap:8px; align-items:center; margin:8px 0 4px; }
-  .f.warn { color:var(--amber); } .f.bad { color:#f2b8ba; } .f.ok { color:var(--green); }
+  .f.warn { color:var(--amber); } .f.bad { color:var(--amber); } .f.bad::before { content:"\2715\00a0" / ""; } .f.ok { color:var(--green); }
+  p.warn { color:var(--amber); }   /* problems in amber; red is on air and emergency */
+  .f.air { color:var(--red); font-weight:500; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; }
+  .f.air::before { content:""; display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:var(--red); vertical-align:1px; }
   .f.own { border:1px solid var(--line-2); padding:0 4px; color:var(--ink-2); }
   .list .empty { padding:16px 12px; }
   .detail { padding:4px 0 24px 28px; min-width:0; }
@@ -68,53 +90,39 @@
   .next { border:1px solid var(--line-2); background:var(--panel); padding:16px 18px; margin-bottom:24px; }
   .next > .label { display:block; margin-bottom:8px; } .next p { color:var(--ink); }
   .next .book { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; } .next .book .field { margin:0; min-width:240px; }
+  .next .book > label.check, .next .book > .decide, .next .book > p { flex-basis:100%; }   /* each on its own line, decisions last */
   .next .more { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; }
-  .next .more summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:var(--ink-2); font-size:14px; }
+  .next .more summary { cursor:pointer; min-height:44px; display:flex; align-items:center; gap:12px; color:var(--ink-2); font-size:14px; list-style:none; }
+  .decide { display:flex; flex-wrap:wrap; gap:10px; align-items:center; } .decide .btn:not(.sm) { width:auto; flex:1 1 220px; }
+  .decide .btn.sm { min-height:50px; }   /* the decisions in one row, the same height (UX re-capture, 20 Dec) */
+  /* Same open/close marker as the running order panel, so it reads as a control, not a caption (design pass, 20 Dec). */
+  .next .more summary::-webkit-details-marker { display:none; }
+  .next .more summary::before { content:"+"; font-family:var(--font-mono); width:1em; }
+  .next .more[open] summary::before { content:"\2013"; }
+  .next .more summary:hover { color:var(--ink); }
   .next .more .row { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; } .next .more .field { margin:0; }
-  .detail h3 { font-size:var(--t-xs); font-weight:400; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-2); margin:26px 0 10px; }
+  .detail h3 { font-size:var(--t-xs); font-weight:400; letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-2); margin:26px 0 10px; }
   .detail .kv dd .inl { display:inline; margin-left:6px; }
   .detail .bad { color:#f2b8ba; }
   .act { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px; }
+  .btn.cue-air { margin:0 8px; }   /* set apart by space only: red stays for things that change the output (re-score 3) */
   .act input[type=text] { font-size:14px; min-height:44px; padding:8px 10px; flex:1 1 240px; }
   .sub { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
   .sub a.file { display:inline-flex; align-items:center; min-height:44px; }
-  .rv { font-size:var(--t-xs); letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3); margin-left:4px; }
-  .rv-approved { color:var(--green); } .rv-rejected { color:var(--red); }
+  .rv { font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); margin-left:4px; }
+  .rv-approved { color:var(--green); } .rv-rejected { color:var(--amber); }
   .chk { margin:4px 0; } .chk ul { margin:4px 0 0 16px; padding:0; }
-  .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--red); }
+  .chk-ok { color:var(--green); } .chk-warn { color:var(--amber); } .chk-fail, .chk-error { color:var(--amber); }   /* problems in amber; red is on air and emergency */
+  .chk-fail::before, .chk-error::before, .rv-rejected::before { content:"\2715\00a0" / ""; } .chk-warn::before { content:"!\00a0" / ""; }   /* told apart without colour */
   .act-log { list-style:none; margin:0; padding:0; } .act-log li { padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; color:var(--ink-2); }
-  .notice.bad { border-color:var(--red); }
-  /* Running order: drag the show's artists into order (rows left, settings right); Move up/down for keys and touch. */
-  .ro { border:1px solid var(--line-2); background:var(--panel); margin:6px 0 18px; }
-  .ro > summary { cursor:pointer; min-height:48px; display:flex; align-items:center; gap:12px; padding:0 16px; list-style:none; }
-  .ro > summary::-webkit-details-marker { display:none; }
-  .ro > summary::before { content:"+"; font-family:var(--font-mono); color:var(--ink-2); width:1em; }
-  .ro[open] > summary::before { content:"\2013"; }
-  .ro > summary .label { font-size:var(--t-xs); color:var(--ink); }
-  .ro-body { display:grid; grid-template-columns:minmax(0, 1fr) minmax(240px, 320px); gap:28px; padding:2px 16px 18px; }
-  .ro-body .notice { grid-column:1 / -1; margin:6px 0 0; }
-  .ro-list { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
-  .ro-row { display:grid; grid-template-columns:12px 2em minmax(0, 1fr) auto auto; gap:10px; align-items:center; padding:6px 0;
-            border-bottom:1px solid var(--line); background:var(--panel); cursor:grab; -webkit-user-select:none; user-select:none;
-            -webkit-user-drag:element; -webkit-touch-callout:none; }
-  .ro-row.dragging { opacity:.4; } .ro-row.off .nm { color:var(--ink-3); }
-  .ro-row .grip { width:10px; height:20px; background-image:radial-gradient(var(--ink-3) 1px, transparent 1.6px); background-size:5px 5px; }
-  .ro-row .pos { font-family:var(--font-mono); letter-spacing:1px; color:var(--ink-3); text-align:right; }
-  .ro-row .who { display:flex; gap:10px; align-items:flex-start; min-width:0; cursor:pointer; }
-  .ro-row .who > span { min-width:0; }
-  .ro-row .nm { display:block; color:var(--ink); font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ro-row .tm { font-family:var(--font-mono); letter-spacing:1px; font-size:12px; color:var(--ink-2); white-space:nowrap; text-align:right; }
-  .ro-row .mv { display:flex; gap:4px; } .ro-row .mv .btn { min-width:44px; min-height:44px; padding:0 8px; }
-  .ro-set .field { margin-bottom:14px; } .ro-set fieldset { border:0; padding:0; margin:0 0 14px; }
-  .ro-set legend { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); margin-bottom:6px; }
-  .ro-set .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  .ro-set .choice { margin-bottom:14px; padding:10px 12px; min-height:48px; font-size:14px; }
-  .ro-set .btn { margin-top:4px; }
-  @media (max-width:900px) { .ro-body { grid-template-columns:1fr; } }
-  @media (max-width:640px) {
-    .ro-row { grid-template-columns:2em minmax(0, 1fr) auto; } .ro-row .grip { display:none; }
-    .ro-row .tm { grid-column:2; text-align:left; } .ro-row .mv { grid-column:3; grid-row:1 / span 2; }
-  }
+  .onair-line b { color:var(--red); font-weight:500; letter-spacing:.06em; text-transform:uppercase; }
+  .cues { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:6px 0; }
+  .ro-sum { margin:6px 0 18px; color:var(--ink-2); line-height:1.7; overflow-wrap:anywhere; } .ro-sum .label { margin-right:10px; }
+  .ro-sum .t { font-family:var(--font-mono); font-size:12px; } .ro-sum a { display:inline-block; min-height:24px; }   /* 24 px target */
+  /* On a phone, where the list below gives each confirmed artist's time in running order (all, confirmed, live sets)
+     and Programme is linked above, the summary only pushed the first signup off the first screen (round-12 review: a
+     shorter Signups header). The queues without confirmed times keep it. */
+  @media (max-width:600px) { .ro-sum.in-list { display:none; } }
   /* Phones and narrow windows: the list, or one signup (with a way back), never both squeezed. */
   @media (max-width:900px) {
     .split { grid-template-columns:1fr; border-top:0; } .listcol { border-right:0; }
@@ -124,78 +132,34 @@
     .split.picked .detail { display:block; } .detail .back { display:inline-flex; align-items:center; min-height:44px; }
     .split.picked ~ script + style { display:none; }
   }
+  .linkbtn { background:none; border:0; padding:0 4px; min-height:44px; font:inherit; font-size:14px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:var(--ink-2); }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · signups</span>
+<span class="label">CLUB66 staff</span>
 {% if ev %}
 <div class="pre{{ ' picked' if explicit }}">
-<div class="evhead">
-  <div><h1>{{ ev.title }}</h1>
-    <p class="small">{{ ev.starts_at | pt }} · signup closes {{ ev.reply_by | day_pt }}</p></div>
-  {% if evs | length > 1 %}
-  <form method="get" action="/staff" class="evpick"><label class="l" for="ev-pick">Show</label>
-    <select id="ev-pick" name="event" onchange="this.form.submit()">{% for e in evs %}<option value="{{ e.slug }}"{{ ' selected' if e.slug == ev.slug }}>{{ e.title }} · {{ e.starts_at | day_pt }}</option>{% endfor %}</select>
-    <noscript><button class="btn sm ghost">Open</button></noscript></form>{% endif %}
-</div>
-<p class="evacts links"><a href="/staff/add-artist?event={{ ev.slug }}"><strong>+ Add artist</strong></a><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">Public signup page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a><a href="/staff/export.csv?event={{ ev.slug }}" download>Signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></p>
+<h1>Signups</h1>
+{% set pick_path = "/staff" %}{% set show_extra = "signup closes " ~ (ev.reply_by | day_pt) %}{% include "_show_line.html" %}
+<div class="evacts links"><a href="/staff/add-artist?event={{ ev.slug }}"><strong>+ Add artist</strong></a><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a>
+  <details class="small evmore"><summary>More</summary><span class="evm"><a href="/join/{{ ev.public_slug or ev.slug }}" target="_blank" rel="noopener">Public signup page<span class="ext"><span class="sr">(opens in a new tab)</span></span></a><a href="/staff/export.csv?event={{ ev.slug }}" download>Signups (CSV)</a><a href="/staff/archive?event={{ ev.slug }}">Archive permissions</a></span></details></div>
 
-{% if ro %}
-<details class="ro" id="running-order"{{ ' open' if ro.open }}>
-  <summary><span class="label">Running order</span><span class="small">{{ ro.rows | length }} {{ 'artist' if ro.rows | length == 1 else 'artists' }} · music lane · drag into order, then preview</span></summary>
-  <form class="ro-body" method="post" action="/staff/programme/order/preview" id="ro-form">
-    {% if ro.error %}<div class="notice bad" role="alert">{{ ro.error }}</div>{% endif %}
-    {% if ro.done %}<div class="notice" role="status">{{ ro.done }}</div>{% endif %}
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}">
-    <div class="ro-rows">
-      <p class="small" id="ro-help">Drag the rows into order, or use Up and Down. Untick anyone who should not have a set. Times are estimates until you preview.</p>
-      {% if ro.rows %}
-      <ol class="ro-list" id="ro-list" aria-describedby="ro-help">
-        {% for r in ro.rows %}
-        <li class="ro-row{{ ' off' if not r.included }}" draggable="true" data-min="{{ r.minutes }}" data-name="{{ r.stage_name }}">
-          <input type="hidden" name="reg" value="{{ r.id }}">
-          <span class="grip" aria-hidden="true"></span><span class="pos" aria-hidden="true">{{ loop.index }}</span>
-          <label class="who"><input class="r" type="checkbox" name="include" value="{{ r.id }}"{{ ' checked' if r.included }}>
-            <span><span class="nm">{{ r.stage_name }}</span>
-              <span class="small">{{ r.minutes }} min{% if r.status == 'registered' %} · to review{% endif %}{% if r.slot_id %} · now {{ r.starts_at | pt_time }}{% endif %}{% if r.locked %} · locked{% endif %}</span></span></label>
-          <span class="tm"></span>
-          <span class="mv"><button class="btn sm ghost" type="button" data-move="-1" aria-label="Move {{ r.stage_name }} up">Up</button><button class="btn sm ghost" type="button" data-move="1" aria-label="Move {{ r.stage_name }} down">Down</button></span>
-        </li>
-        {% endfor %}
-      </ol>
-      {% else %}<p class="small">No registered or confirmed artists yet.</p>{% endif %}
-      {% if ro.others %}<p class="small" style="margin-top:10px">Also planned on the music lane: {% for o in ro.others %}{{ o.name }} ({{ o.starts_at | pt_time }}){{ ', ' if not loop.last }}{% endfor %}. They are not in this list, so saving needs “Cancel slots not in the order”, or move them on the <a href="/staff/programme?event={{ ev.slug }}">Programme</a> page.</p>{% endif %}
-      <p class="sr" id="ro-say" aria-live="polite"></p>
-    </div>
-    <div class="ro-set">
-      <div class="field"><label class="l" for="ro-start">Start (Pacific)</label>
-        <input type="datetime-local" id="ro-start" name="start" step="60" value="{{ ro.start }}" required></div>
-      <div class="field"><label class="l" for="ro-gap">Gap between sets (minutes)</label>
-        <input type="number" id="ro-gap" name="gap" min="0" max="30" step="1" inputmode="numeric" value="{{ ro.gap }}"></div>
-      <fieldset><legend class="l">Intermission (optional)</legend>
-        <div class="pair"><div><label class="small" for="ro-after">After set number</label>
-          <input type="number" id="ro-after" name="break_after" min="1" step="1" inputmode="numeric" value="{{ ro.break_after }}"></div>
-          <div><label class="small" for="ro-break">Length (minutes)</label>
-          <input type="number" id="ro-break" name="break_minutes" min="1" max="180" step="1" inputmode="numeric" value="{{ ro.break_minutes }}"></div></div>
-      </fieldset>
-      <label class="choice"><input type="checkbox" name="cancel_missing" value="1"{{ ' checked' if ro.cancel_missing }}><span>Cancel slots not in the order</span></label>
-      <div class="field"><label class="l" for="ro-why">Reason (kept in each slot’s history)</label>
-        <input type="text" id="ro-why" name="why" maxlength="200" value="{{ ro.why }}" required></div>
-      <p class="small" id="ro-end" aria-live="off"></p>
-      {% if ro.can %}<button class="btn" type="submit"{{ ' disabled' if not ro.rows }}>Preview times</button>
-      <p class="small" style="margin-top:8px">Nothing is saved until you confirm the preview. The visual lane is not changed.</p>
-      {% else %}<p class="small">Only the Director, Programming and Broadcast roles can change the running order.</p>{% endif %}
-    </div>
-  </form>
-</details>
+{# One running-order editor, on Programme (Director, 20 Dec, after the round-3 review: Signups and Programme edited it
+   with two different models). Here: the order as it stands, and the way there. #}
+{% if ro %}{% set placed = ro.rows | selectattr('slot_id') | list %}
+<p class="ro-sum small{{ ' in-list' if view in ('all', 'confirmed', 'live') }}"><span class="label">Running order</span>
+  {% if placed %}{% for r in placed %}<span class="t">{{ r.starts_at | pt_time | replace(' ', ' ') }}</span>&nbsp;{{ r.stage_name }}{{ ' · ' if not loop.last }}{% endfor %}{% else %}nobody placed yet{% endif %}
+  · <a href="/staff/programme?event={{ ev.slug }}#running-order">{{ 'Change it on Programme' if ro.can else 'See it on Programme' }}</a></p>
 {% endif %}
 
 <nav class="queues" aria-label="Task queues">
-  {% for key, label in queues %}<a href="{{ qs(keep, view=key) }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ label }}</span></a>{% endfor %}
+  {% for key, label in queues %}<a href="{{ qs(keep, view=key) }}" class="q{{ ' on' if view == key }}{{ ' hot' if key in ('review', 'files') and qcount[key] }}"{% if view == key %} aria-current="page"{% endif %}><b>{{ qcount[key] }}</b><span>{{ 'File to check' if key == 'files' and qcount[key] == 1 else label }}</span></a>{% endfor %}
 </nav>
 
 <form class="tool" role="search" method="get" action="/staff" aria-label="Search and filter signups">
-  <input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="view" value="{{ view }}">
+  {# A search looks through every signup of the show, not only the queue that is open (round-14 review: on To review,
+     "house" found nothing though a confirmed artist plays house); a queue narrows it afterwards. #}
+  <input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="view" value="all">
   <label class="sr" for="f-q">Search signups</label>
   <input type="search" id="f-q" name="q" value="{{ q }}" placeholder="Search name, email, city, genre" autocomplete="off">
   <label class="sr" for="f-k">Who</label>
@@ -213,18 +177,19 @@
     <ul class="list" aria-label="Signups">
     {% for r in regs %}
       {% set files = subs.get(r.id, []) %}
-      {% set tocheck = files | selectattr('technical_status', 'equalto', 'pending') | list | length + files | selectattr('rights_status', 'equalto', 'pending') | list | length %}
+      {# Files, not checks: a file with both checks waiting is one; a failed file waits for its new version (round-17 review). #}
+      {% set tocheck = files | selectattr('technical_status', 'equalto', 'pending') | list | length + files | rejectattr('technical_status', 'in', ['pending', 'rejected']) | selectattr('rights_status', 'equalto', 'pending') | list | length %}
       {% set ls = live.get(r.id) %}
-      <li id="r-{{ r.id }}"><a href="{{ qs(keep, sel=r.id) }}"{% if detail and detail.id == r.id %} aria-current="true"{% endif %}>
-        <span class="who"><span class="nm">{{ r.stage_name }}</span>
+      <li id="r-{{ r.id }}"><a href="{{ qs(keep, sel=r.id) }}"{% if detail and detail.id == r.id %} aria-current="true"{% if not explicit %} data-auto{% endif %}{% endif %}>
+        <span class="who"><span class="nm" title="{{ r.stage_name }}">{{ r.stage_name }}</span>
           <span class="small">{{ 'VJ · ' if r.format in vj_formats }}{{ r.requested_minutes }} min{% if r.genres %} · {{ r.genres[:2] | join(', ') }}{% endif %}{% if r.city %} · {{ r.city }}{% endif %}</span></span>
         <span class="st">
           <span class="status s-{{ r.status }}"><span class="dot"></span>{{ STATUS[r.status] }}</span>
-          {% if r.slot_starts_at %}<span class="small">{{ r.slot_starts_at | pt_time }}</span>{% endif %}
-          <span class="flags small">{% if r.staff_coordinated %}<span class="f own">Staff coordinated</span>{% endif %}{% if tocheck %}<span class="f warn">{{ tocheck }} to check</span>{% endif %}{% if r.failed_mail %}<span class="f bad">email failed</span>{% endif %}{% if ls and ls.on_air %}<span class="f bad">on air</span>{% elif ls and ls.receiving %}<span class="f ok">receiving</span>{% endif %}{% if r.owner_email %}<span class="f own" title="Owner: {{ r.owner_email }}">{{ r.owner_email[:2] | upper }}</span>{% endif %}</span>
+          {% if r.slot_starts_at %}<span class="small">{{ r.slot_starts_at | pt_time }} PT</span>{% endif %}
+          <span class="flags small">{% if r.staff_coordinated %}<span class="f own">Staff coordinated</span>{% endif %}{% if tocheck %}<span class="f warn">{{ tocheck }} to check</span>{% endif %}{% if r.failed_mail %}<span class="f bad">email failed</span>{% endif %}{% if ls and ls.on_air %}<span class="f air">On air</span>{% elif ls and ls.receiving %}<span class="f ok">receiving</span>{% endif %}{% if r.owner_email %}<span class="f own" title="Owner: {{ r.owner_email }}">{{ r.owner_email[:2] | upper }}</span>{% endif %}</span>
         </span></a></li>
     {% else %}
-      <li class="empty small">{% if filtered %}Nothing matches. <a href="{{ qs({'event': ev.slug, 'view': view}) }}">Clear filters</a>{% elif view != 'all' %}Nothing in this queue.{% else %}No signups yet.{% endif %}</li>
+      <li class="empty small">{% if filtered and matched and view != 'all' %}Nothing in this queue matches; {{ matched }} in <a href="{{ qs(keep, view='all') }}">All</a>.{% elif filtered %}Nothing matches. <a href="{{ qs({'event': ev.slug, 'view': view}) }}">Clear filters</a>{% elif view != 'all' %}Nothing in this queue.{% else %}No signups yet.{% endif %}</li>
     {% endfor %}
     </ul>
   </div>
@@ -241,6 +206,7 @@
           {% if r.social_link %} · <a href="{{ r.social_link }}" rel="noopener noreferrer" target="_blank">profile<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>{% endif %}</p></div>
       <span class="status s-{{ r.status }}"><span class="dot"></span>{{ STATUS[r.status] }}</span>
     </header>
+    <div class="dtabs" role="tablist" aria-label="Signup sections"></div>{# filled by the page script; its place is kept from the first frame #}
 
     <form class="own" method="post" action="/staff/registrations/{{ r.id }}/owner">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/staff{{ back }}">
@@ -270,12 +236,17 @@
 
     {% macro placing(r, id) %}{% if placement and placement.lane == 'music' %}
       <div class="field"><label class="l" for="len-{{ id }}">Set length</label>
-        <select id="len-{{ id }}" name="minutes">{% set cur = ((placement.slots[0].ends_at - placement.slots[0].starts_at).total_seconds() // 60) | int if placement.slots else r.requested_minutes %}{% for n in durations %}<option value="{{ n }}"{{ ' selected' if n == cur }}>{{ n }} min</option>{% endfor %}</select></div>
-      <label class="check"><input type="checkbox" name="place" value="1"{{ ' checked' if not placement.problem }}> Place in the running order</label>
-      <p class="small">{% if placement.problem %}{{ placement.problem }}{% else %}Music lane · plays <code>{{ placement.source }}</code>{% if placement.source.startswith('file:') %} (the recorded set is loaded on the engine under this name){% endif %}. Refused, with nothing saved, if it overlaps another set.{% endif %}</p>
+        <select id="len-{{ id }}" name="minutes">{% set cur = ((placement.slots[0].ends_at - placement.slots[0].starts_at).total_seconds() // 60) | int if placement.slots else r.requested_minutes %}{% for n in (durations + [r.requested_minutes]) | unique | sort %}<option value="{{ n }}"{{ ' selected' if n == cur }}>{{ n }} min{{ ' (asked)' if n == r.requested_minutes }}</option>{% endfor %}</select></div>
+      <label class="check"><input class="r" type="checkbox" name="place" value="1"{{ ' checked' if not placement.problem }}> Place in the running order</label>
+      <p class="small">{% if placement.problem %}{{ placement.problem }}{% else %}Music lane · plays <span title="{{ placement.source }}">{{ placement.source | source_label }}</span>. Refused, with nothing saved, if it overlaps another set.{% endif %}</p>
     {% endif %}{% endmacro %}
+    {# A first confirmation is emailed. A move is emailed once the schedule is final; before then it shows on their page
+       and their final schedule email has it (Director, 22 Dec): the one rule, as on every page (round-20 review: Signups
+       alone offered to email before the final date). #}
     {% macro emailing(r) %}{% if not (r.staff_coordinated and not r.verified_at) %}<input type="hidden" name="email_choice" value="1">
-      <label class="check"><input type="checkbox" name="email" value="1" checked> Email {{ r.stage_name }} their time</label>{% endif %}{% endmacro %}
+      {% if r.status == 'confirmed' and not schedule_final(ev) %}
+      <p class="hint">{% include "_email_rule.html" %}</p>
+      {% else %}<label class="check"><input class="r" type="checkbox" name="email" value="1" checked> Email {{ r.stage_name }} {{ 'the new time' if r.status == 'confirmed' else 'their time' }}</label>{% endif %}{% endif %}{% endmacro %}
     {# One next step, chosen by state. Everything else is under More actions. #}
     <div class="next">
       <span class="label">Next step</span>
@@ -286,54 +257,65 @@
           <button class="btn sm ghost" type="submit">Send verification invitation</button>
         </form>
       {% elif r.status in ('registered', 'waitlist') %}
-        <form method="post" action="/staff/registrations/{{ r.id }}" class="book">
+        <p class="small">Availability: {{ r.availability or 'not given' }}</p>   {# read before choosing a time (round 18) #}
+        <form method="post" action="/staff/registrations/{{ r.id }}" class="book"><input type="hidden" name="view" value="{{ view }}">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <div class="field"><label class="l" for="slot">Slot start (Pacific)</label>
-            <input type="datetime-local" id="slot" name="slot" step="900" value="{{ (r.slot_starts_at or ev.starts_at) | pt_input }}"></div>
+            <input type="datetime-local" id="slot" name="slot" step="300" value="{{ (r.slot_starts_at or suggest or ev.starts_at) | pt_input }}">
+            {% if suggest and not r.slot_starts_at %}<p class="hint">The first free {{ r.requested_minutes }} minutes in the running order and among confirmed artists.</p>{% endif %}</div>
           {{ placing(r, 'book') }}
           {{ emailing(r) }}
-          <button class="btn" name="action" value="confirm" type="submit">{{ 'Confirm slot' if r.staff_coordinated and not r.verified_at else 'Confirm ' ~ r.stage_name }}</button>
+          <div class="decide" style="margin-top:14px">
+            <button class="btn primary" name="action" value="confirm" type="submit">{{ 'Confirm slot' if r.staff_coordinated and not r.verified_at else 'Confirm ' ~ r.stage_name }}</button>
+            {% if r.status != 'waitlist' %}<button class="btn sm ghost" name="action" value="waitlist" type="submit" formnovalidate>Waitlist</button>{% endif %}
+            <button class="btn sm danger" name="action" value="decline" type="submit" formnovalidate>Decline</button>
+          </div>
         </form>
-        <p class="small" style="margin-top:12px">Availability: {{ r.availability or 'not given' }}</p>
       {% elif r.status == 'confirmed' %}
         {% set files = subs.get(r.id, []) %}
-        {% if files | selectattr('technical_status', 'equalto', 'pending') | list or files | selectattr('rights_status', 'equalto', 'pending') | list %}
+        {% set oan = on_air_now() if r.ingest_input else none %}{% set mine = (oan.who | selectattr('id', 'equalto', r.id) | first) if oan else none %}
+        {% if mine %}
+          {# The same fact as every staff page (round-7 review: "Ready for the show" while the artist was on air). #}
+          <p class="onair-line"><b>On air now</b>{% if mine and not mine.in_slot %}, outside their slot in the running order{% endif %}. <a href="/staff/show?event={{ ev.slug }}">Show night</a></p>
+        {% elif files | selectattr('technical_status', 'equalto', 'pending') | list or files | selectattr('rights_status', 'equalto', 'pending') | list %}
           <p>Check the {{ 'file' if files | length == 1 else 'files' }} below: sound and rights each need an OK.</p><a class="btn sm" href="#files">Go to files</a>
         {% elif r.format in recorded and not files %}
           <p>Recording not received yet{% if ev.recordings_due %}; due {{ ev.recordings_due | day_pt }}{% endif %}.</p>
         {% elif r.format in live_formats and not r.ingest_input %}
-          <p>Give {{ r.stage_name }} a live input below so they can connect.</p><a class="btn sm" href="#live">Live connection</a>
+          <p>{{ r.stage_name }} gets a live input when you confirm them.{% if r.status == 'confirmed' %} None was free: choose one below.{% endif %}</p>{% if r.status == 'confirmed' %}<a class="btn sm" href="#live">Choose their input</a>{% endif %}
         {% elif r.format in live_formats and r.soundcheck != 'passed' %}
-          <p>Run a connection test and mark the soundcheck.</p><a class="btn sm" href="#live">Live connection</a>
+          {% set chk = 'picture check' if r.format == 'vj_live' else 'soundcheck' %}
+          <p>Waiting for {{ r.stage_name }}'s connection test: they run it from their green room and the {{ chk }} passes by itself.{% if r.test_requested_at %} They asked us for help on {{ r.test_requested_at | day_pt }}.{% endif %}</p>
+          <form method="post" action="/staff/registrations/{{ r.id }}/live" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" name="action" value="remind" type="submit">Remind them</button></form>
         {% else %}
           <p>Ready for the show: {{ r.slot_starts_at | pt }}.</p>
         {% endif %}
         {% if placement %}<div class="ro-slot" id="slot-in-order">
           <span class="label">Running order</span>
           {% for sl in placement.slots %}
-            <p>{{ sl.starts_at | pt }} · {{ ((sl.ends_at - sl.starts_at).total_seconds() // 60) | int }} min · {{ sl.lane }} lane · plays <code>{{ sl.source }}</code> · revision {{ sl.revision }}</p>
+            <p>{{ sl.starts_at | pt }} · {{ ((sl.ends_at - sl.starts_at).total_seconds() // 60) | int }} min · {{ sl.lane }} lane · plays <span title="{{ sl.source }}">{{ sl.source | source_label }}</span></p>
           {% else %}
             {% if placement.lane == 'music' %}
             <p>Not in the running order yet.</p>
             {% if not placement.problem %}
-            <form method="post" action="/staff/registrations/{{ r.id }}" class="row">
+            <form method="post" action="/staff/registrations/{{ r.id }}" class="row"><input type="hidden" name="view" value="{{ view }}">
               <input type="hidden" name="csrf" value="{{ csrf }}">
               <div class="field"><label class="l" for="len-place">Set length</label>
-                <select id="len-place" name="minutes">{% for n in durations %}<option value="{{ n }}"{{ ' selected' if n == r.requested_minutes }}>{{ n }} min</option>{% endfor %}</select></div>
+                <select id="len-place" name="minutes">{% for n in (durations + [r.requested_minutes]) | unique | sort %}<option value="{{ n }}"{{ ' selected' if n == r.requested_minutes }}>{{ n }} min{{ ' (asked)' if n == r.requested_minutes }}</option>{% endfor %}</select></div>
               <button class="btn sm" name="action" value="place" type="submit">Place at {{ r.slot_starts_at | pt }}</button>
             </form>
-            <p class="small">Plays <code>{{ placement.source }}</code>. No email: the artist already has this time.</p>
+            <p class="small">Plays <span title="{{ placement.source }}">{{ placement.source | source_label }}</span>. No email: the artist already has this time.</p>
             {% else %}<p class="small">{{ placement.problem }}</p>{% endif %}
             {% else %}<p class="small">{{ placement.problem }}</p>{% endif %}
           {% endfor %}
-          {% if placement.mismatch %}<p class="small warn">The confirmed time ({{ r.slot_starts_at | pt }}) and the running order differ. Use Move slot to set both; that emails the artist the new time.</p>{% endif %}
+          {% if placement.mismatch %}<p class="small warn">The confirmed time ({{ r.slot_starts_at | pt }}) and the running order differ. Use Move slot to set both{{ ': that emails the artist the new time' if schedule_final(ev) else '' }}.</p>{% endif %}
         </div>{% endif %}
       {% else %}
         <p>{{ STATUS[r.status] }}. Nothing to do unless that changes.</p>
       {% endif %}
       {% if r.status != 'pending_verification' %}
       <details class="more"><summary>More actions</summary>
-        <form method="post" action="/staff/registrations/{{ r.id }}" class="row">
+        <form method="post" action="/staff/registrations/{{ r.id }}" class="row"><input type="hidden" name="view" value="{{ view }}">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           {% if r.status == 'confirmed' %}
           <div class="field"><label class="l" for="slot2">Move slot (Pacific)</label>
@@ -344,10 +326,10 @@
           {% elif r.status in ('declined', 'withdrawn') %}
           <button class="btn sm ghost" name="action" value="registered" type="submit">Back to review</button>
           {% endif %}
-          {% if r.status not in ('waitlist', 'withdrawn') %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
-          {% if r.status not in ('declined', 'withdrawn') %}<button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>{% endif %}
+          {% if r.status not in ('waitlist', 'withdrawn', 'registered') %}<button class="btn sm ghost" name="action" value="waitlist" type="submit">Waitlist</button>{% endif %}
+          {% if r.status not in ('declined', 'withdrawn', 'registered', 'waitlist') %}<button class="btn sm danger" name="action" value="decline" type="submit">Decline</button>{% endif %}
         </form>
-        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming or moving a slot emails the artist unless you untick “Email”; their page shows the time either way. Waitlist and decline do not email.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
+        <p class="small">{{ 'Staff must communicate booking changes directly; no unverified email receives them.' if r.staff_coordinated and not r.verified_at else 'Confirming emails the artist their time unless you untick “Email”; their page shows it either way. ' ~ (('The schedule is final: moving emails the new time unless you untick it.') if schedule_final(ev) else ('Moving emails nobody until ' ~ (final_schedule_at(ev) | day_pt) ~ ', when their final schedule goes out.')) ~ ' Waitlist, decline and back to review email a confirmed artist that their slot is released; nobody else is emailed.' }} Waitlist, decline and back to review also take the artist out of the running order.</p>
       </details>{% endif %}
     </div>
 
@@ -368,7 +350,7 @@
             <form method="post" action="/staff/registrations/{{ r.id }}/invite-vj" class="inl"><input type="hidden" name="csrf" value="{{ csrf }}">
               <button class="btn sm ghost" type="submit">{{ 'Invite again' if r.vj_invited_at else 'Invite nominated VJ' }}</button></form>{% endif %}</dd>{% endif %}
         {% endif %}
-        <dt>Availability</dt><dd>{{ r.availability or '—' }}</dd>
+        {% if r.status not in ('registered', 'waitlist') %}<dt>Availability</dt><dd>{{ r.availability or '—' }}</dd>{% endif %}{# shown beside the decision while under review #}
         {% if r.notes %}<dt>Notes</dt><dd>{{ r.notes }}</dd>{% endif %}
         {% if r.staff_note %}<dt>Staff note (private)</dt><dd>{{ r.staff_note }}</dd>{% endif %}
         {% if r.tracklist %}<dt>Tracklist</dt><dd>{{ r.tracklist | length }} tracks</dd>{% endif %}
@@ -378,11 +360,16 @@
 
     <p class="row"><a class="btn sm ghost" href="/staff/registrations/{{ r.id }}/edit">Edit artist details</a>
     {% if r.status in ('registered','confirmed','waitlist') %}
-    <a class="btn sm" href="/staff/registrations/{{ r.id }}/submit">Upload files / edit tracklist</a>
+    <a class="btn sm ghost" href="/staff/registrations/{{ r.id }}/submit">Upload files / edit tracklist</a>
     {% endif %}</p>
     {% set files = subs.get(r.id, []) %}
     {% if files %}
-    <section id="files" aria-labelledby="f-h"><h3 id="f-h">Files</h3>
+    <section id="files" data-tab="Files" aria-labelledby="f-h"><h3 id="f-h">Files</h3>
+      {% if collab and collab.made_for %}{% set mf = collab.made_for %}
+      <p class="small">Made for {{ mf.name }}'s mix, revision {{ mf.version }}, from {{ '%d:%02d' | format((mf.offset // 60) | int, (mf.offset % 60) | int) }}{% if mf.stale %} · <b>their mix is now revision {{ mf.current_version }}: timing not checked against it</b>{% elif mf.length %} · length {{ 'matches' if mf.length.ok else (mf.length.diff | abs ~ ' s ' ~ ('longer' if mf.length.diff > 0 else 'shorter')) }}{% endif %}</p>
+      {% elif collab and 'shared_at' in collab %}
+      <p class="small">Mix shared with the VJ on their set: {{ ('yes, since ' ~ (collab.shared_at | day_short)) if collab.shared_at else 'no' }}{% if collab.vjs %} · paired: {{ collab.vjs | join(', ') }}{% endif %}</p>
+      {% endif %}
       {% for f in files %}
       <div class="sub">
         <a class="file" href="{{ staff_url(f.object_name) }}" target="_blank" rel="noopener noreferrer">{{ f.kind | capitalize }} v{{ f.version }}<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>
@@ -392,14 +379,18 @@
           {% if f.check_problems %}<ul>{% for p in f.check_problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div>
         <form class="act" method="post" action="/staff/submissions/{{ f.id }}">
           <input type="hidden" name="csrf" value="{{ csrf }}">
+          {# The note comes first, and each verdict is a group that keeps its buttons together. With two "Reject"s on one
+             line, the second read as "reject with this note" but rejected the rights. Design pass, 20 Dec. #}
+          <label class="sr" for="note-{{ f.id }}">Note to the artist with a rejection</label>
+          <input type="text" id="note-{{ f.id }}" name="note" placeholder="Note to the artist (with a rejection)" maxlength="500" style="flex-basis:100%">
           {% for field, name in [('technical', 'Sound'), ('rights', 'Rights')] %}
             {% set st = f[field ~ '_status'] %}
+            <span class="vgrp" style="display:inline-flex; gap:6px; align-items:center; white-space:nowrap; margin-right:14px">
             <span class="rv rv-{{ st }}">{{ name }}: {{ st }}</span>
-            {% if st != 'approved' %}<button class="btn sm" name="action" value="{{ field }}:approved" type="submit">OK</button>{% endif %}
-            {% if st != 'rejected' %}<button class="btn sm danger" name="action" value="{{ field }}:rejected" type="submit">Reject</button>{% endif %}
+            {% if st != 'approved' %}<button class="btn sm" name="action" value="{{ field }}:approved" type="submit">{{ name }} OK</button>{% endif %}
+            {% if st != 'rejected' %}<button class="btn sm danger" name="action" value="{{ field }}:rejected" type="submit">Reject {{ name | lower }}</button>{% endif %}
+            </span>
           {% endfor %}
-          <label class="sr" for="note-{{ f.id }}">Note to the artist with a rejection</label>
-          <input type="text" id="note-{{ f.id }}" name="note" placeholder="Note to the artist (with a rejection)" maxlength="500">
         </form>
       </div>
       {% endfor %}
@@ -407,36 +398,55 @@
     {% endif %}
 
     {% if r.format in live_formats and r.status in ('confirmed', 'registered') %}
-    <section id="live" aria-labelledby="l-h"><h3 id="l-h">Live connection{% if ls %} · {{ 'on air' if ls.on_air else ('receiving' if ls.receiving else ('connected' if ls.connected else 'not connected')) }}{% endif %}</h3>
+    <section id="live" data-tab="Live" aria-labelledby="l-h"><h3 id="l-h">Live connection{% if ls %} · {{ 'on air' if ls.on_air else ('receiving' if ls.receiving else ('connected' if ls.connected else 'not connected')) }}{% endif %}</h3>
       <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <span class="rv">Input</span>
         {% for sid in inputs_for(r.format) %}{% set name = inputs[sid] %}<button class="btn sm {{ '' if r.ingest_input == sid else 'ghost' }}" name="action" value="input:{{ sid }}" type="submit"{% if r.ingest_input == sid %} aria-pressed="true"{% endif %}>{{ name }}</button>{% endfor %}
         {% if r.ingest_input %}
           {% if r.test_until and ls and ls.window == 'test' %}<button class="btn sm ghost" name="action" value="test_end" type="submit">End test</button>
-          {% else %}<button class="btn sm ghost" name="action" value="test" type="submit">Open test (2 h){% if r.test_requested_at %} · requested{% endif %}</button>{% endif %}
-          <button class="btn sm {{ '' if r.soundcheck == 'passed' else 'ghost' }}" name="action" value="soundcheck:{{ 'reset' if r.soundcheck == 'passed' else 'passed' }}" type="submit">Soundcheck {{ 'passed' if r.soundcheck == 'passed' else 'OK?' }}</button>
+          {% else %}<button class="linkbtn" name="action" value="test" type="submit">Open a test for them{% if r.test_requested_at %} (they asked for help){% endif %}</button>{% endif %}
+          {% set chk = 'picture check' if r.format == 'vj_live' else 'soundcheck' %}<button class="linkbtn" name="action" value="soundcheck:{{ 'reset' if r.soundcheck == 'passed' else 'passed' }}" type="submit">{{ ('Undo ' ~ chk) if r.soundcheck == 'passed' else ('Pass ' ~ chk ~ ' by hand') }}</button>
           <button class="btn sm danger" name="action" value="newcode" type="submit" onclick="return confirm('Give this artist a new code? The old one stops working at once.')">New code</button>
         {% endif %}
       </form>
       {% if r.staff_coordinated and r.ingest_input %}<p><a class="btn sm ghost" href="/staff/registrations/{{ r.id }}/connection-settings">Private connection settings</a></p>{% endif %}
+      {% if r.format == 'vj_live' and monitor_on %}
+      {# The music monitor right (CLUB66-ADD-VJ-AUDIO-2026-V1 §06): not allowed until staff allow it; Stop ends their
+         listening within seconds (§03). What the engine reports: listening now or not. #}
+      {% set mon = ls.monitor if ls and ls.monitor else none %}
+      <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live" id="monitor">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <span class="rv">Music monitor</span>
+        <span class="small">{% if r.monitor_right == 'allowed' %}Allowed{% if mon and mon.listening %} · <b>listening now</b>{% elif mon and mon.engine %} · not listening{% endif %}{% elif r.monitor_right == 'stopped' %}Stopped{% else %}Not allowed yet{% endif %}{% if r.monitor_right_by %} · {{ r.monitor_right_by.split('@')[0] }}, {{ r.monitor_right_at | day_short }} {{ r.monitor_right_at | pt_time }}{% endif %}</span>
+        {% if r.monitor_right == 'allowed' %}<button class="btn sm danger" name="action" value="monitor:stop" type="submit">Stop their music</button>
+        {% else %}<button class="btn sm" name="action" value="monitor:allow" type="submit">Allow the music monitor</button>{% endif %}
+      </form>
+      <p class="small">With it allowed, they hear the programme music in their green room during their test and their slot, ahead of the broadcast delay. It is private to them, and nothing they do there changes the show.</p>
+      {% endif %}
       {% if ls %}
-      <div class="small chk {{ 'chk-ok' if ls.receiving else ('chk-warn' if ls.connected else '') }}">
-        {% if not ls.engine %}Engine not reporting{% elif ls.on_air %}ON AIR · receiving{% elif ls.receiving %}Connected · receiving{% elif ls.connected %}Connected · no signal{% elif ls.window %}Not connected · open ({{ ls.window }}){% else %}Not connected · closed{% endif %}
+      {# The words and symbols Show night uses; never "receiving" without a signal (round-21 review). #}
+      <div class="small chk {{ 'chk-ok' if ls.receiving else ('chk-warn' if ls.connected or ls.on_air else '') }}">
+        {% if not ls.engine %}<span aria-hidden="true">? </span>Engine not reporting{% elif ls.on_air %}<span aria-hidden="true">● </span>On air · {{ 'picture and sound coming in' if ls.receiving else 'no picture or sound' }}{% elif ls.receiving %}<span aria-hidden="true">◉ </span>Connected · receiving{% elif ls.connected %}<span aria-hidden="true">◐ </span>Connected · no picture or sound{% elif ls.window %}<span aria-hidden="true">○ </span>Not connected · their window is open ({{ ls.window }}){% else %}<span aria-hidden="true">○ </span>Not connected · window closed{% endif %}
         {% if ls.video %} · {{ ls.video.width }}×{{ ls.video.height }}{% endif %}{% if ls.level_db %} · {{ ls.level_db | max | round | int }} dB{% endif %}
       </div>
       <form class="act" method="post" action="/staff/registrations/{{ r.id }}/live">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <span class="rv">Cue</span>
-        {% for name in ['connect', 'standby', '60s', 'on_air', '5min', 'extend', 'wrap', 'complete'] %}<button class="btn sm {{ '' if r.cue == name else 'ghost' }}" name="action" value="cue:{{ name }}" type="submit">{{ name | replace('_', ' ') }}</button>{% endfor %}
-        {% if r.cue %}<button class="btn sm ghost" name="action" value="cue_clear" type="submit">Clear</button>
-        <span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
+        <span class="rv">Cue the artist</span>
+        {# Plain labels, and On air set apart in on-air red (design pass, 20 Dec: "60S" and "5MIN" were cryptic, and
+           On air looked like any other cue). The values sent are unchanged. #}
+        {% set cue_label = {'connect': 'Connect', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
+        {% if ls.window %}
+        <div class="cues">{% set cur, want, off_slot = r.cue, none, false %}{% include "_cue_row.html" %}</div>
+        {% if r.cue %}<span class="small">{{ 'acknowledged' if r.cue_ack_at else ('waiting for the artist' if cues[r.cue][1] else '') }}</span>{% endif %}
+        {% else %}<span class="small">Cues open with a connection test or two hours before their set. On the night, use <a href="/staff/show?event={{ ev.slug if ev else '' }}#r-{{ r.id }}">Show night</a>.</span>{% endif %}
       </form>
+      <p class="small">A cue is a message in their green room; it changes nothing on air. Taking them to air is in <a href="/staff/resources#master-control">Master Control</a>.</p>
       {% endif %}
     </section>
     {% endif %}
 
-    <section aria-labelledby="a-h"><h3 id="a-h">Activity</h3>
+    <section id="activity" data-tab="Activity" aria-labelledby="a-h"><h3 id="a-h">Activity</h3>
       {% if activity %}<ol class="act-log">{% for a in activity %}<li><span class="small">{{ a.at | day_pt }} {{ a.at | pt_time }}</span> {{ a.what }}{% if a.actor != 'email' %} <span class="small">· {{ a.actor.split('@')[0] }}</span>{% endif %}</li>{% endfor %}</ol>
       {% else %}<p class="small">Nothing yet. Signed up {{ r.created_at | day_pt }}.</p>{% endif %}
     </section>
@@ -451,74 +461,17 @@
 {% endif %}
 
 <script>
-  // Running order: HTML5 drag and drop (Safari and Chrome), Up/Down buttons for keyboard and touch. The hidden
-  // "reg" inputs move with their rows, so the form posts the order as shown. Times here are an estimate in
-  // Pacific wall-clock time; the server's preview is the real plan.
-  (function () {
-    var form = document.getElementById('ro-form'), list = document.getElementById('ro-list');
-    if (!form || !list) return;
-    if (location.hash === '#running-order') form.parentNode.open = true;
-    var say = document.getElementById('ro-say'), end = document.getElementById('ro-end'), dragged = null;
-    function rows() { return [].slice.call(list.querySelectorAll('.ro-row')); }
-    function num(id) { var v = parseInt(document.getElementById(id).value, 10); return isNaN(v) ? null : v; }
-    function clock(m) { m = ((m % 1440) + 1440) % 1440; var h = Math.floor(m / 60), mm = m % 60;
-      return ((h + 11) % 12 + 1) + ':' + (mm < 10 ? '0' : '') + mm + ' ' + (h < 12 ? 'AM' : 'PM'); }
-    function update() {
-      var m = /T(\d{2}):(\d{2})/.exec(document.getElementById('ro-start').value);
-      var t = m ? +m[1] * 60 + +m[2] : null, gap = Math.max(0, Math.min(30, num('ro-gap') || 0));
-      var after = num('ro-after'), pause = num('ro-break'), n = 0, last = null;
-      rows().forEach(function (li) {
-        var on = li.querySelector('input[name=include]').checked, tm = li.querySelector('.tm');
-        li.classList.toggle('off', !on);
-        li.querySelector('.pos').textContent = on ? String(++n) : '\u2013';
-        if (!on) { tm.textContent = 'not in the order'; return; }
-        if (t === null) { tm.textContent = ''; return; }
-        var len = +li.dataset.min, brk = after === n && pause > 0;
-        tm.textContent = clock(t) + ' \u2013 ' + clock(t + len) + (brk ? ' \u00b7 then ' + pause + ' min break' : '');
-        last = t + len; t = last + (brk ? pause : gap);
-      });
-      end.textContent = last === null ? '' : n + (n === 1 ? ' set' : ' sets') + ', ending about ' + clock(last) + ' PT.';
-    }
-    function announce(li) {
-      var all = rows(); say.textContent = li.dataset.name + ', position ' + (all.indexOf(li) + 1) + ' of ' + all.length + '.';
-    }
-    list.addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-move]'); if (!b) return;
-      var li = b.closest('.ro-row'), up = b.dataset.move === '-1';
-      var other = up ? li.previousElementSibling : li.nextElementSibling;
-      if (!other) { say.textContent = li.dataset.name + ' is already ' + (up ? 'first.' : 'last.'); return; }
-      list.insertBefore(up ? li : other, up ? other : li);
-      b.focus(); update(); announce(li);
-    });
-    list.addEventListener('dragstart', function (e) {
-      dragged = e.target.closest && e.target.closest('.ro-row'); if (!dragged) return;
-      e.dataTransfer.effectAllowed = 'move';
-      try { e.dataTransfer.setData('text/plain', dragged.dataset.name); } catch (err) {}
-      setTimeout(function () { if (dragged) dragged.classList.add('dragging'); }, 0);
-    });
-    function over(e) {
-      if (!dragged) return;
-      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
-      var li = e.target.closest && e.target.closest('.ro-row');
-      if (!li || li === dragged) return;
-      var r = li.getBoundingClientRect(), below = e.clientY > r.top + r.height / 2;
-      list.insertBefore(dragged, below ? li.nextElementSibling : li);
-    }
-    list.addEventListener('dragenter', over);
-    list.addEventListener('dragover', over);
-    list.addEventListener('drop', function (e) { if (dragged) e.preventDefault(); });
-    list.addEventListener('dragend', function () {
-      if (!dragged) return; var li = dragged; dragged = null;
-      li.classList.remove('dragging'); update(); announce(li);
-    });
-    form.addEventListener('input', update); form.addEventListener('change', update);
-    update();
+  (function () {                                    // see .list a[data-auto]: said only where it is shown
+    var a = document.querySelector('.list a[data-auto]'); if (!a || !window.matchMedia) return;
+    var mq = matchMedia('(max-width:900px)'), set = function () { if (mq.matches) a.removeAttribute('aria-current'); else a.setAttribute('aria-current', 'true'); };
+    set(); if (mq.addEventListener) mq.addEventListener('change', set);
   })();
-  document.querySelectorAll('select.autosub').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
-  // j / k move through the list, Enter opens (never while typing).
+  document.querySelectorAll('select.autosub').forEach(function (s) { s.addEventListener('change', function () { c66Save(s.form, s); }); });
+  // j / k move through the list, Enter opens: only while focus is in the list (WCAG 2.1.4, round-5 review).
   document.addEventListener('keydown', function (e) {
     var t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key !== 'j' && e.key !== 'k') return;
+    if (!(t && t.closest && t.closest('.list'))) return;
     var links = [].slice.call(document.querySelectorAll('.list a')); if (!links.length) return;
     var i = links.indexOf(document.activeElement); if (i < 0) i = links.findIndex(function (a) { return a.getAttribute('aria-current'); });
     i = Math.max(0, Math.min(links.length - 1, i + (e.key === 'j' ? 1 : -1))); links[i].focus(); e.preventDefault();

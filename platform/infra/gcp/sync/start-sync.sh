@@ -15,6 +15,11 @@ export SYNC_LINK_TOKEN SYNC_SRT_PASSPHRASE
 # Mixcloud: automatic uploads when the account is connected (mixcloud-connect.sh); operator path otherwise.
 SYNC_MIXCLOUD_TOKEN="$(club66_secret mixcloud-access-token 2>/dev/null || true)"
 export SYNC_MIXCLOUD_TOKEN
+# Sign in with Google: on only when both are in Secret Manager (an OAuth client in the station's Google Cloud project,
+# redirect URI https://sync.club66.tv/auth/google/callback). Without them the portal offers email links only.
+SYNC_GOOGLE_CLIENT_ID="$(club66_secret google-signin-client-id 2>/dev/null || true)"
+SYNC_GOOGLE_CLIENT_SECRET="$(club66_secret google-signin-client-secret 2>/dev/null || true)"
+export SYNC_GOOGLE_CLIENT_ID SYNC_GOOGLE_CLIENT_SECRET
 cd /opt/club66/platform/sync
 exec /usr/bin/python3 -m uvicorn --factory club66_sync.app:app_from_env \
   --host 127.0.0.1 --port 8080 --proxy-headers --forwarded-allow-ips 127.0.0.1 --no-server-header

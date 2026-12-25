@@ -1,16 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Sign in · CLUB66{% endblock %}
+{% block head %}<style>
+  .or { margin-top:18px; color:var(--ink-3); }
+</style>{% endblock %}
 {% block body %}
 <span class="label">{{ 'Staff' if staff_login else 'Artists' }}</span>
 <h1>Sign in</h1>
-<p>{% if staff_login %}Enter your staff email and we'll send a sign-in link.{% else %}Enter the email you signed up with and we'll send you a sign-in link. No password needed.{% endif %}</p>
-<form method="post" action="/login" style="margin-top:26px">
+{% if to_me %}<p>Sign in to see your page: your signups, files and green room.</p>{% endif %}
+<p>{% if staff_login %}{{ 'With your staff Google account, or a' if google_signin else 'A' }} sign-in link to your staff email.{% else %}{{ 'With Google, or a' if google_signin else 'A' }} sign-in link to the email you signed up with. No password needed.{% endif %}</p>
+{% if google_signin %}
+{# Google's own mark and words, as its sign-in branding asks; the rest is the portal's outlined button. #}
+<p style="margin-top:26px"><a class="btn gbtn" href="/auth/google{{ '?staff=1' if staff_login }}">{% include "_google_mark.svg" %}<span>Continue with Google</span></a></p>
+<p class="small or">or</p>
+{% endif %}
+<form method="post" action="/login" style="margin-top:{{ '12px' if google_signin else '26px' }}">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="staff_login" value="{{ '1' if staff_login else '' }}">
   <div class="field">
     <label class="l" for="email">Email</label>
     <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required>
   </div>
-  <button class="btn" type="submit">Email me a link</button>
+  <button class="btn primary" type="submit">Email me a link</button>
 </form>
+{% if not staff_login %}<p class="small" style="margin-top:22px">New to CLUB66? <a href="/join">See the sessions open for signup</a>.</p>{% endif %}
 {% endblock %}

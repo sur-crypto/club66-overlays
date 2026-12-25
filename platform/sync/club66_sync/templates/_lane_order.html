@@ -1,0 +1,60 @@
+{# The running-order editor for a lane of slots (the visual lane), in the same form as the music lane's: drag or
+   Up / Down, then preview (Director, 21 Dec: one editor for both lanes). Slots keep their length; started and imminent
+   ones stay where they are. Needs ev, lane, lane_slots (planned slots of this lane), now. #}
+{% set movable = lane_slots | rejectattr('actual_start') | rejectattr('actual_end') | selectattr('starts_at', 'gt', now) | list %}
+{% set fixed = lane_slots | reject('in', movable) | list %}
+<details class="ro" id="running-order-{{ lane }}">
+  <summary><span class="label">Running order</span><span class="small">{{ movable | length }} {{ 'slot' if movable | length == 1 else 'slots' }} · {{ lane }} lane · drag into order, then preview</span></summary>
+  <form class="ro-body lane-order" method="post" action="/staff/programme/running-order" data-lane="{{ lane }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event_id" value="{{ ev.id }}">
+    <input type="hidden" name="lane" value="{{ lane }}"><input type="hidden" name="operation" value="order">
+    <input type="hidden" name="selected" value="{{ movable | map(attribute='id') | map('string') | join(',') }}">
+    <input type="hidden" name="action" value="preview">
+    <div class="ro-rows">
+      <p class="small">Drag the slots into order, or use Up and Down. Each keeps its length; times are worked out in the preview.</p>
+      <ol class="ro-list">
+        {% for s in movable %}
+        <li class="ro-row" draggable="true" data-id="{{ s.id }}" data-name="{{ s.title or s.stage_name or (s.source | source_label) }}">
+          <span class="grip" aria-hidden="true"></span><span class="pos" aria-hidden="true">{{ loop.index }}</span>
+          <span class="who"><span><span class="nm">{{ s.title or s.stage_name or (s.source | source_label) }}</span>
+            <span class="small">{{ ((s.ends_at - s.starts_at).total_seconds() // 60) | int }} min · now {{ s.starts_at | pt_time }} · {{ s.source | source_label }}</span></span></span>
+          <span class="tm"></span>
+          <span class="mv"><button class="btn sm ghost" type="button" data-move="-1" aria-label="Move {{ s.title or s.stage_name or (s.source | source_label) }} up">Up</button><button class="btn sm ghost" type="button" data-move="1" aria-label="Move {{ s.title or s.stage_name or (s.source | source_label) }} down">Down</button></span>
+        </li>
+        {% else %}<li class="small">No slot can move: they have started or start within a minute.</li>{% endfor %}
+      </ol>
+      {% if fixed %}<p class="small" style="margin-top:10px">Fixed in place (started or about to): {% for s in fixed %}{{ s.title or s.stage_name or (s.source | source_label) }} ({{ s.starts_at | pt_time }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+      <p class="sr lo-say" aria-live="polite"></p>
+    </div>
+    <div class="ro-set">
+      <div class="field"><label class="l" for="lo-why-{{ lane }}">Reason (kept in each slot's history)</label>
+        <input type="text" id="lo-why-{{ lane }}" name="why" maxlength="200" required></div>
+      <button class="btn" type="submit"{{ ' disabled' if movable | length < 2 }}>Preview times</button>
+      <p class="small" style="margin-top:8px">Nothing is saved until you confirm the preview. The music lane is not changed.</p>
+    </div>
+  </form>
+</details>
+<script>
+  // Same handling as the music lane's editor: HTML5 drag, Up / Down for keys and touch; the order posts as one list.
+  (function () {
+    var form = document.querySelector('form.lane-order[data-lane="{{ lane }}"]'); if (!form) return;
+    var list = form.querySelector('.ro-list'), say = form.querySelector('.lo-say'), sel = form.querySelector('[name=selected]'), dragged = null;
+    function rows() { return [].slice.call(list.querySelectorAll('.ro-row')); }
+    function update() { rows().forEach(function (li, i) { li.querySelector('.pos').textContent = i + 1; }); sel.value = rows().map(function (li) { return li.dataset.id; }).join(','); }
+    function announce(li) { say.textContent = li.dataset.name + ', position ' + (rows().indexOf(li) + 1) + ' of ' + rows().length; }
+    list.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-move]'); if (!b) return;
+      var li = b.closest('.ro-row'), up = b.dataset.move === '-1';
+      if (up && li.previousElementSibling) list.insertBefore(li, li.previousElementSibling);
+      else if (!up && li.nextElementSibling) list.insertBefore(li.nextElementSibling, li);
+      update(); announce(li); b.focus();
+    });
+    list.addEventListener('dragstart', function (e) { dragged = e.target.closest && e.target.closest('.ro-row'); if (!dragged) return; dragged.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragged.dataset.id); } catch (x) {} });
+    function over(e) { if (!dragged) return; e.preventDefault(); var li = e.target.closest && e.target.closest('.ro-row'); if (!li || li === dragged) return;
+      var r = li.getBoundingClientRect(); list.insertBefore(dragged, e.clientY > r.top + r.height / 2 ? li.nextElementSibling : li); }
+    list.addEventListener('dragenter', over); list.addEventListener('dragover', over);
+    list.addEventListener('drop', function (e) { if (dragged) e.preventDefault(); });
+    list.addEventListener('dragend', function () { if (!dragged) return; var li = dragged; dragged = null; li.classList.remove('dragging'); update(); announce(li); });
+    update();
+  })();
+</script>

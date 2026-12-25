@@ -1,0 +1,39 @@
+From 426bd09e6049809089197cb8f5d52d2b35ae8fd7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 23:54:22 +0000
+Subject: [PATCH] Shop: the buy button's arrow is the site's line arrow, not an
+ emoji
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+"BUY ON BIG CARTEL ↗" printed a bare U+2197, which iPhone draws as the
+blue arrow emoji. It now uses externalArrow(), the same SVG as Share,
+Listen and every other external link, in the button's text colour.
+
+Development only; not pushed.
+
+Engineering: Adrian Laurent
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Jp7RiXS15k7pGdfbSjqBdY
+---
+ script.js | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/script.js b/script.js
+index c9fad6c..416cad6 100644
+--- a/script.js
++++ b/script.js
+@@ -2314,7 +2314,7 @@ function productDetail(item) {
+       (count ? p.images.map(photo).join('') : '<div class="product-empty">SHOP</div>')+'</div>'+thumbs+'</div>'+
+     '<div class="product-info">'+(status ? '<p class="product-status">'+status+'</p>' : '')+
+       (p.description ? '<div class="product-description">'+p.description.split(/\n\s*\n/).map(t => '<p>'+esc(t)+'</p>').join('')+'</div>' : '')+sizes+
+-      '<div class="product-actions"><a class="product-buy" href="'+esc(p.url)+'" target="_blank" rel="noopener" aria-describedby="product-checkout">'+(status ? 'VIEW' : 'BUY')+' ON BIG CARTEL <span aria-hidden="true">↗</span></a>'+
++      '<div class="product-actions"><a class="product-buy" href="'+esc(p.url)+'" target="_blank" rel="noopener" aria-describedby="product-checkout">'+(status ? 'VIEW' : 'BUY')+' ON BIG CARTEL '+externalArrow()+'</a>'+
+       '<button type="button" class="publication-link" data-copy="'+esc(C66Shop.path(p))+'" data-title="'+esc(p.name)+'">SHARE</button>'+
+       '<p class="product-checkout" id="product-checkout">'+(status ? 'OPENS '+esc(store)+' IN A NEW TAB' : 'CHECKOUT ON '+esc(store)+', IN A NEW TAB')+'</p></div>'+
+     '</div></article>';
+-- 
+2.43.0
+

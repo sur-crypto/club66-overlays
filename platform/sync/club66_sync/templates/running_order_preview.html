@@ -10,7 +10,7 @@
 <form method="post" action="/staff/programme/running-order">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="expected" value="{{ expected }}">
   {% for k,v in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-  <p>Reason: {{ fields.why }}</p><p class="small">The engine's actual on-air state is separate; this revision does not take a source or resume output.</p>
+  <p>Reason: {{ fields.why }}</p><p class="small">{% include "_email_rule.html" %} The engine's actual on-air state is separate; this revision does not take a source or resume output.</p>
   <button class="btn" name="action" value="apply" type="submit">Confirm revision</button>
   <a class="btn ghost" href="{{ back }}">Cancel</a>
 </form>

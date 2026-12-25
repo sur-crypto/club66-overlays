@@ -7,6 +7,7 @@ app through FastAPI's test client with email going to an outbox folder.
 from __future__ import annotations
 
 import base64
+import html
 import json
 import os
 import re
@@ -32,6 +33,18 @@ PG = "/usr/lib/postgresql/16/bin"
 STAFF = "producer@club66.test"
 
 
+# The suite was written before the 18 Dec 2026 show, with that date in the future. After it, the show date and the
+# times around it are shifted forward in whole weeks (same weekday), so the suite sees the calendar it was written for.
+import math as _math  # noqa: E402
+from datetime import date as _date, datetime as _dt, timedelta as _td  # noqa: E402
+SHIFT_DAYS = 7 * _math.ceil(max(0, (_date.today() - _date(2026, 12, 17)).days + 1) / 7)   # the show 3-9 days ahead, never 2 or fewer
+
+
+def sd(s: str) -> str:
+    """Every YYYY-MM-DD in s, moved forward SHIFT_DAYS (the event's slug '2026-12-18' is an identifier: never passed here)."""
+    return re.sub(r"\d{4}-\d{2}-\d{2}", lambda m: (_dt.strptime(m.group(0), "%Y-%m-%d") + _td(days=SHIFT_DAYS)).strftime("%Y-%m-%d"), s)
+
+
 @pytest.fixture(scope="session")
 def pg():
     d = Path(tempfile.mkdtemp(prefix="c66pg"))
@@ -39,7 +52,7 @@ def pg():
     su = lambda cmd: subprocess.run(["su", "postgres", "-c", cmd], check=True, capture_output=True, text=True)
     su(f"{PG}/initdb -D {d}/data -A trust")
     su(f"{PG}/pg_ctl -D {d}/data -o '-k {d} -p 5488 -c listen_addresses=' -l {d}/log -w start")
-    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql"):
+    for f in ("schema.sql", "002_artist_sync.sql", "003_contributions_visuals.sql", "004_submissions.sql", "005_upload_checks.sql", "006_live_connections.sql", "007_publishing.sql", "008_emergency.sql", "009_programme_slots.sql", "010_guest_vjs.sql", "011_event_studio.sql", "012_subscribers.sql", "013_partner_marks.sql", "014_visual_review.sql", "015_staff_ops.sql", "016_registration_calendar.sql", "017_visual_discovery.sql", "018_event_flyer.sql", "019_contribution_format.sql", "021_staff_submission_provenance.sql", "022_event_continuity.sql", "023_staff_coordinated_intake.sql", "024_event_poster.sql", "025_auto_cues.sql", "026_milestone_dates.sql", "027_event_pending.sql", "028_soundcheck_by.sql", "029_vj_monitor_right.sql", "030_vj_reference.sql"):
         shutil.copy(ROOT / "db" / f, d / f)
         shutil.chown(d / f, "postgres")
         su(f"psql -h {d} -p 5488 -v ON_ERROR_STOP=1 -q -f {d}/{f} postgres")
@@ -54,10 +67,14 @@ def env(pg, tmp_path):
         c.execute("TRUNCATE notification, email_token, web_session, event_registration RESTART IDENTITY CASCADE")
         c.execute("DELETE FROM artist")
         c.execute("DELETE FROM event WHERE slug <> '2026-12-18'")
-        c.execute("UPDATE event SET reply_by = now() + interval '3 days', registration_open = true, registration_state = 'open', registration_formats = NULL, "
-                  "starts_at = '2026-12-19 03:00:00+00', ends_at = NULL, title = 'TWO YEARS', subtitle = NULL, series = NULL, "
+        # Signups close in three days, or an hour before the show if that is sooner (the shifted show can be 2–8 days
+        # away, by the weekday the suite runs on; a deadline after the show is refused by the portal).
+        c.execute("UPDATE event SET reply_by = LEAST(now() + interval '3 days', timestamptz '" + sd('2026-12-19 03:00:00+00') + "' - interval '1 hour'), "
+                  "registration_open = true, registration_state = 'open', registration_formats = NULL, "
+                  "starts_at = '" + sd('2026-12-19 03:00:00+00') + "', ends_at = NULL, title = 'TWO YEARS', subtitle = NULL, series = NULL, "
                   "edition = NULL, description = NULL, public_slug = slug, publish_state = 'draft', approved_at = NULL, "
-                  "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL")
+                  "published_at = NULL, history = '[]', graphics_package_id = NULL, graphics_revision = NULL, flyer = NULL, flyer_share = NULL, "
+                  "flyer_version = 0, poster_lineup = NULL, pending = NULL, pending_flyer = NULL, pending_flyer_share = NULL")
         c.execute("DELETE FROM graphics_revision"); c.execute("DELETE FROM graphics_package")
         c.execute("TRUNCATE subscriber_delivery, subscriber, subscriber_import")
         c.execute("TRUNCATE event_continuity, event_standby, staff_task, staff_activity, staff_member")
@@ -78,6 +95,11 @@ def mails(outbox: Path, to: str | None = None, kind_subject: str | None = None):
 
 def link(m, path):
     return re.search(rf"https://sync\.test(/{path}/[A-Za-z0-9_\-]+(\?staff=1)?)", m["text"]).group(1)
+
+
+def follow_signin(client, url):
+    """A sign-in link shows Continue; pressing it signs in (scanners that only open links no longer use them up)."""
+    return client.post(url, data={"csrf": csrf(client, url)})
 
 
 def csrf(client, url):
@@ -104,8 +126,8 @@ def test_signup_page_shows_event_in_pacific_time(env):
     client, _, _ = env
     r = client.get("/join/2026-12-18")
     assert r.status_code == 200
-    assert "TWO YEARS" in r.text and "Friday 18 December 2026, 7:00 PM PST" in r.text
-    assert 'data-utc="2026-12-19T03:00:00+00:00"' in r.text           # local time computed in the browser
+    assert "TWO YEARS" in r.text and (_date(2026, 12, 18) + _td(days=SHIFT_DAYS)).strftime('%A %-d %B %Y') + ', 7:00 PM PST' in r.text
+    assert 'data-utc="' + sd("2026-12-19T03:00:00+00:00") + '"' in r.text           # local time computed in the browser
 
 
 def test_unknown_address_gets_a_designed_page_but_apis_keep_json(env):
@@ -139,9 +161,17 @@ def test_links_are_single_use_and_expire(env):
     signup(client)
     url = link(mails(outbox, "kerri@example.com")[0], "verify")
     assert "signed up" in client.get(url).text
-    assert "Link expired" in client.get(url).text                     # second use refused
-    rows(pg, "UPDATE email_token SET used_at = NULL, expires_at = now() - interval '1 minute' RETURNING 1")
-    assert "Link expired" in client.get(url).text                     # expired refused
+    again = client.get(url).text                                      # second use: refused, and says it's done already
+    assert "Already confirmed" in again and "signed up" in again
+    other = TestClient(client.app)                                    # never confirmed, link expired: a new one is needed
+    signup(other, email="late@example.com", name="Late")
+    url2 = link(mails(outbox, "late@example.com")[0], "verify")
+    rows(pg, "UPDATE email_token SET expires_at = now() - interval '1 minute' WHERE email = 'late@example.com' RETURNING 1")
+    page = other.get(url2).text
+    assert "Link expired" in page and "Email me a new link" in page                  # round-3 review: not "sign up again"
+    other.post(url2 + "/again", data={"csrf": csrf(other, url2)})
+    fresh = mails(outbox, "late@example.com")
+    assert len(fresh) == 2 and "signed up" in other.get(link(fresh[-1], "verify")).text
 
 
 def test_duplicate_signup_is_one_registration_and_no_duplicate_mail(env):
@@ -216,15 +246,15 @@ def test_staff_only_by_allowlist_then_confirm_sends_one_email(env):
     assert client.get("/staff", follow_redirects=False).status_code == 303
     # Staff sign in by link.
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
     page = s.get("/staff").text
     assert "Kerri Chandler" in page and "kerri@example.com" in page
     rid = rows(pg, "SELECT id FROM event_registration")[0]["id"]
     tok = csrf(s, "/staff")
     for _ in range(2):                                   # double submit: still one confirmation email
-        s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T20:00"})
+        s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T20:00")})
     reg = rows(pg, "SELECT status, slot_starts_at FROM event_registration")[0]
-    assert reg["status"] == "confirmed" and reg["slot_starts_at"].isoformat() == "2026-12-19T04:00:00+00:00"
+    assert reg["status"] == "confirmed" and reg["slot_starts_at"].isoformat() == sd("2026-12-19T04:00:00+00:00")
     conf = mails(outbox, "kerri@example.com", "Confirmed")
     assert len(conf) == 1 and "8:00 PM PST" in conf[0]["subject"]
     assert "Your set" in client.get("/me").text
@@ -249,56 +279,59 @@ def test_confirmation_places_moves_and_withdraws_the_running_order_slot(lenv):
     def act(reg, **kw):
         return s.post(f"/staff/registrations/{reg}", data={"csrf": tok, **kw}, follow_redirects=False)
     # confirm + place: one music slot, 20:00-21:00 PT, plays the recorded set's engine name; one email
-    r = act(rid, action="confirm", slot="2026-12-18T20:00", minutes="60", place="1")
+    r = act(rid, action="confirm", slot=sd("2026-12-18T20:00"), minutes="60", place="1")
     assert "Running+order" in r.headers["location"] or "Running%20order" in r.headers["location"] or "Running order" in r.headers["location"]
     slot, = rows(pg, "SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned'", rid)
     assert slot["lane"] == "music" and slot["source"] == "file:kerri-chandler" and slot["contribution"] == "exclusive_recorded"
-    assert slot["starts_at"].isoformat() == "2026-12-19T04:00:00+00:00" and slot["ends_at"].isoformat() == "2026-12-19T05:00:00+00:00"
+    assert slot["starts_at"].isoformat() == sd("2026-12-19T04:00:00+00:00") and slot["ends_at"].isoformat() == sd("2026-12-19T05:00:00+00:00")
     assert slot["history"][0]["via"] == "staff_confirmation" and slot["history"][0]["what"] == "created"
     assert len(mails(outbox, "kerri@example.com", "Confirmed")) == 1
     assert "running order: created" in rows(pg, "SELECT what FROM staff_activity ORDER BY id DESC LIMIT 1")[0]["what"]
     page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
-    assert "Running order" in page and "plays <code>file:kerri-chandler</code>" in page and "revision 1" in page
+    assert "Running order" in page and 'plays <span title="file:kerri-chandler">Recorded set</span>' in page                 # words first, engine name on hover
     # an overlapping confirmation is refused whole: not confirmed, no slot, no email
-    r = act(other, action="confirm", slot="2026-12-18T20:30", minutes="60", place="1")
+    r = act(other, action="confirm", slot=sd("2026-12-18T20:30"), minutes="60", place="1")
     assert "refused" in r.headers["location"]
     assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", other)[0]["status"] == "registered"
     assert not rows(pg, "SELECT id FROM programme_slot WHERE registration_id=%s", other)
     assert not mails(outbox, "other@example.com", "Confirmed")
     assert "overlaps Kerri Chandler" in s.get(r.headers["location"]).text
     # the next hour is free: confirmed and placed back to back
-    act(other, action="confirm", slot="2026-12-18T21:00", minutes="90", place="1")
+    act(other, action="confirm", slot=sd("2026-12-18T21:00"), minutes="90", place="1")
     o, = rows(pg, "SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned'", other)
     assert (o["ends_at"] - o["starts_at"]).seconds == 90 * 60
     # moving the confirmed artist moves the same slot (revision 2), source kept
-    act(rid, action="confirm", slot="2026-12-18T19:00", minutes="60", place="1")
+    act(rid, action="confirm", slot=sd("2026-12-18T19:00"), minutes="60", place="1")
     moved, = rows(pg, "SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned'", rid)
-    assert moved["id"] == slot["id"] and moved["revision"] == 2 and moved["starts_at"].isoformat() == "2026-12-19T03:00:00+00:00"
+    assert moved["id"] == slot["id"] and moved["revision"] == 2 and moved["starts_at"].isoformat() == sd("2026-12-19T03:00:00+00:00")
     assert moved["history"][-1]["what"] == "moved"
     # confirming without the box changes only the confirmation (the old behaviour)
-    act(rid, action="confirm", slot="2026-12-18T23:00")
-    assert rows(pg, "SELECT starts_at FROM programme_slot WHERE id=%s", slot["id"])[0]["starts_at"].isoformat() == "2026-12-19T03:00:00+00:00"
+    act(rid, action="confirm", slot=sd("2026-12-18T23:00"))
+    assert rows(pg, "SELECT starts_at FROM programme_slot WHERE id=%s", slot["id"])[0]["starts_at"].isoformat() == sd("2026-12-19T03:00:00+00:00")
     assert "differ" in s.get(f"/staff?event=2026-12-18&sel={rid}").text
     # a second artist whose name gives the same engine file name is refused (two sets, one file)
-    r = act(twin, action="confirm", slot="2026-12-19T02:00", minutes="60", place="1")
+    r = act(twin, action="confirm", slot=sd("2026-12-19T02:00"), minutes="60", place="1")
     assert "refused" in r.headers["location"] and "already plays file:kerri-chandler" in s.get(r.headers["location"]).text
     assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", twin)[0]["status"] == "registered"
-    # decline takes the artist out of the running order
-    act(other, action="decline")
+    # decline takes the artist out of the running order, after one confirmation naming the slot (round-7 review)
+    r = act(other, action="decline")
+    assert r.status_code == 200 and "comes out of the running order" in r.text and 'name="sure" value="1"' in r.text
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id=%s", o["id"])[0]["status"] == "planned"
+    act(other, action="decline", sure="1")
     assert rows(pg, "SELECT status FROM programme_slot WHERE id=%s", o["id"])[0]["status"] == "cancelled"
     # "place" for a confirmed artist not in the order: uses their confirmed time, sends no email
     rows(pg, "UPDATE programme_slot SET status='cancelled' WHERE id=%s RETURNING id", slot["id"])
     before = len(mails(outbox, "kerri@example.com"))
     act(rid, action="place", minutes="60")
     placed, = rows(pg, "SELECT * FROM programme_slot WHERE registration_id=%s AND status='planned'", rid)
-    assert placed["starts_at"].isoformat() == "2026-12-19T07:00:00+00:00" and len(mails(outbox, "kerri@example.com")) == before
+    assert placed["starts_at"].isoformat() == sd("2026-12-19T07:00:00+00:00") and len(mails(outbox, "kerri@example.com")) == before
     # a live artist without a live input cannot be placed; nothing changes
     live = verified(client, outbox, fmt="live_audio_set", email="live@example.com")
-    r = act(live, action="confirm", slot="2026-12-19T01:00", minutes="60", place="1")
+    r = act(live, action="confirm", slot=sd("2026-12-19T01:00"), minutes="60", place="1")
     assert "refused" in r.headers["location"]
     assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", live)[0]["status"] == "registered"
     rows(pg, "UPDATE event_registration SET ingest_input='live/artist-a' WHERE id=%s RETURNING id", live)
-    act(live, action="confirm", slot="2026-12-19T01:00", minutes="60", place="1")
+    act(live, action="confirm", slot=sd("2026-12-19T01:00"), minutes="60", place="1")
     assert rows(pg, "SELECT source FROM programme_slot WHERE registration_id=%s AND status='planned'", live)[0]["source"] == "live/artist-a"
 
 
@@ -308,18 +341,96 @@ def test_confirm_and_move_email_is_optional(lenv):
     rid = verified(client, outbox, email="quiet@example.com")
     s = staff_of(client, outbox)
     tok = csrf(s, "/staff")
-    r = s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T20:00",
+    r = s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T20:00"),
                                                      "email_choice": "1"}, follow_redirects=False)  # box unticked
     assert "no email sent" in urllib.parse.unquote_plus(r.headers["location"])
     reg, = rows(pg, "SELECT status, slot_starts_at FROM event_registration WHERE id=%s", rid)
-    assert reg["status"] == "confirmed" and reg["slot_starts_at"].isoformat() == "2026-12-19T04:00:00+00:00"
+    assert reg["status"] == "confirmed" and reg["slot_starts_at"].isoformat() == sd("2026-12-19T04:00:00+00:00")
     assert not mails(outbox, "quiet@example.com", "Confirmed")
     assert "staff chose no email" in rows(pg, "SELECT what FROM staff_activity ORDER BY id DESC LIMIT 1")[0]["what"]
     # moving with the box ticked emails the new time
-    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T21:00",
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T21:00"),
                                                 "email_choice": "1", "email": "1"})
-    sent = mails(outbox, "quiet@example.com", "Confirmed")
+    sent = mails(outbox, "quiet@example.com", "New time")                  # a move says so (22 Dec), not "Confirmed" again
     assert len(sent) == 1 and "9:00 PM" in sent[0]["subject"]
+
+
+def test_confirming_never_double_books_and_suggests_the_first_free_time(lenv):
+    """Staff UX review, 20 Dec: the confirm form defaulted to the show start and only checked overlaps when the artist was
+    placed in the running order, so an artist could be emailed a time someone else already had."""
+    client, outbox, pg = lenv
+    a = verified(client, outbox, email="first@example.com")
+    b = verified(client, outbox, email="second@example.com")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{a}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T19:00"),
+                                              "email_choice": "1"})          # confirmed, not in the running order
+    r = s.post(f"/staff/registrations/{b}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T19:30"),
+                                                  "email_choice": "1", "email": "1"}, follow_redirects=False)
+    why = urllib.parse.unquote_plus(r.headers["location"])
+    assert "overlaps" in why and "nobody was emailed" in why
+    assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", b)[0]["status"] == "registered"
+    assert not mails(outbox, "second@example.com", "Confirmed")
+    page = s.get(f"/staff?sel={b}").text           # the form now offers the first free hour, not the show start
+    assert sd("2026-12-18T20:00")[:16] in page and "The first free 60 minutes" in page
+    # Without an email (a placeholder time, to be ordered in the running order panel) it goes through, and the
+    # result names the overlap so staff set the order before anyone is told a time.
+    r = s.post(f"/staff/registrations/{b}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T19:30"),
+                                                  "email_choice": "1"}, follow_redirects=False)
+    done = urllib.parse.unquote_plus(r.headers["location"])
+    assert "Note:" in done and "overlaps" in done and "set the order before emailing" in done
+    assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", b)[0]["status"] == "confirmed"
+    assert not mails(outbox, "second@example.com", "Confirmed")
+
+
+def test_artist_page_says_the_one_next_step():
+    """Artist UX review, 20 Dec: the page listed nine equal rows and never said what to do next."""
+    from club66_sync.app import next_step
+    base = {"id": "r1", "slug": "s", "format": "prerecorded_mix", "status": "confirmed", "recordings_due": None,
+            "tracklist": None, "ingest_input": None, "soundcheck": None}
+    assert next_step({**base, "status": "registered"}, {})["text"].startswith("Nothing to do now")
+    n = next_step(base, {})
+    assert n["label"] == "Send your recording" and n["href"] == "/me/registrations/r1/submit"
+    up = {"technical_status": "pending", "rights_status": "pending", "check_status": None, "check_problems": None}
+    assert next_step(base, {"recording": up})["text"].startswith("We have your recording")
+    ok = {**up, "technical_status": "approved", "rights_status": "approved", "check_status": "warn"}
+    assert next_step(base, {"recording": ok})["label"] == "Add your tracklist"
+    assert next_step({**base, "tracklist": [1]}, {"recording": ok})["text"].startswith("Nothing else needed")
+    bad = {**up, "technical_status": "rejected", "check_status": "fail", "check_problems": ["No sound found in this file."]}
+    assert "No sound found" in next_step(base, {"recording": bad})["text"]
+    live = {**base, "format": "live_av_set"}
+    assert "connection details" in next_step(live, {})["text"] and "href" not in next_step(live, {})
+    assert next_step({**live, "ingest_input": "live/artist-a"}, {})["label"] == "Open the green room"
+
+
+def test_artists_can_change_their_details_after_the_signup_deadline_until_the_show(lenv):
+    """Artist UX review, 20 Dec: "Change details" said signups were closed exactly when artists are being confirmed."""
+    client, outbox, pg = lenv
+    rows(pg, "UPDATE event SET starts_at = now() + interval '5 days' RETURNING 1")
+    verified(client, outbox, email="kerri@example.com")                  # the client is now signed in as Kerri
+    rows(pg, "UPDATE event SET reply_by = now() - interval '1 hour' RETURNING 1")
+    page = client.get("/join/2026-12-18").text
+    assert "is closed" not in page and 'value="Kerri Chandler"' in page
+    r = client.post("/join/2026-12-18", data=dict(csrf=csrf(client, "/join/2026-12-18"), stage_name="Kerri Chandler (DJ set)",
+                    email="kerri@example.com", city="Berlin", tz="Europe/Berlin", format="live_audio_set", requested_minutes="60",
+                    availability="any time", notes=""), follow_redirects=False)
+    assert r.headers["location"] == "/me?updated=1"
+    assert rows(pg, "SELECT stage_name FROM event_registration")[0]["stage_name"] == "Kerri Chandler (DJ set)"
+    other = TestClient(client.app)                                     # someone new cannot sign up after the deadline
+    assert "closed" in other.get("/join/2026-12-18").text
+    r = other.post("/join/2026-12-18", data=dict(csrf=csrf(other, "/login"), stage_name="Late", email="late@example.com",
+                   city="", tz="", format="live_audio_set", requested_minutes="60", availability="", notes=""))
+    assert "closed" in r.text
+    assert not rows(pg, "SELECT 1 FROM event_registration WHERE email = 'late@example.com'")
+
+
+def test_a_used_confirmation_link_says_already_confirmed(env):
+    client, outbox, pg = env
+    signup(client)
+    url = link(mails(outbox, "kerri@example.com")[0], "verify")
+    TestClient(client.app).get(url)                                    # a mail scanner opens it first
+    page = client.get(url).text
+    assert "Already confirmed" in page and "Sign up again" not in page and 'href="/login"' in page
 
 
 def test_unverified_signup_cannot_be_confirmed(env):
@@ -327,9 +438,9 @@ def test_unverified_signup_cannot_be_confirmed(env):
     signup(client)
     s = TestClient(client.app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
     rid = rows(pg, "SELECT id FROM event_registration")[0]["id"]
-    s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": "2026-12-18T19:00"})
+    s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": sd("2026-12-18T19:00")})
     assert rows(pg, "SELECT status FROM event_registration")[0]["status"] == "pending_verification"
 
 
@@ -346,16 +457,16 @@ def test_signed_in_artist_edits_directly(env):
 def staff_client(client, outbox):
     s = TestClient(client.app)
     s.post("/login", data=dict(csrf=csrf(s, "/login?staff_login=true"), email=STAFF, staff_login="1"))
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
     return s
 
 
 def test_contribution_types_are_destination_agnostic(env):
     client, _, _ = env
     page = client.get("/join/2026-12-18").text
-    for label in ("Live DJ set, on camera", "Live DJ set, audio only", "Prerecorded mix",
-                  "Original productions", "Recorded audiovisual performance"):
-        assert label in page
+    for value, label in (("live_av_set", "On camera"), ("live_audio_set", "Audio only"), ("prerecorded_mix", "DJ mix"),
+                         ("original_productions", "Your own music"), ("cleared_av_performance", "Audiovisual set")):
+        assert f'value="{value}"' in page and label in page                        # tiles: short titles (Director, 20 Dec)
     choices = page[page.index("What you'll contribute"):page.index('id="genres"')]
     for platform in ("Twitch", "Mixcloud"):     # artists choose a contribution, never a platform
         assert platform not in choices
@@ -377,7 +488,7 @@ def test_genres_visuals_and_vj_nomination_grant_nothing(env):
     staff_note, = mails(outbox, STAFF, "New signup")
     assert "nomination only, not approved" in staff_note["text"]
     me = client.get("/me").text
-    assert "I&#39;m bringing a VJ: Lumen" in me and "File due" in me      # original productions arrive as files
+    assert "I&#39;m bringing a VJ: Lumen" in me and "Files due" in me      # original productions arrive as files
     s = staff_client(client, outbox)
     assert "<dt>Nominated VJ</dt><dd>Lumen" in s.get("/staff").text
 
@@ -418,6 +529,7 @@ def test_migration_003_is_idempotent(env):
 # ------------------------------------------------------------------ submissions (brief 05)
 from club66_sync.app import parse_tracklist  # noqa: E402
 from club66_sync.storage import LocalStorage  # noqa: E402
+from club66_sync.publishing import recording_began  # noqa: E402
 
 
 @pytest.fixture()
@@ -482,6 +594,7 @@ def test_recording_upload_resumes_and_is_received_once(senv):
     assert len(mails(outbox, "kerri@example.com", "We've got your recording")) == 1
     assert len(mails(outbox, STAFF, "New recording")) == 1
     assert "My Set (final).WAV" in client.get("/me").text
+    assert [r["what"] for r in rows(pg, "SELECT what FROM staff_activity")] == ["artist sent recording v1"]   # once, though completed twice
 
 
 def test_new_version_supersedes_and_staff_review_is_separate(senv):
@@ -498,7 +611,7 @@ def test_new_version_supersedes_and_staff_review_is_separate(senv):
     assert st == {ids[0]: "superseded", ids[1]: "received"}
     s = TestClient(client.app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[0], "session"))
     page = s.get("/staff").text
     assert "Recording v2" in page and "Recording v1" not in page
     tok = csrf(s, "/staff")
@@ -571,6 +684,10 @@ def test_tracklist_parsing_and_saving(senv):
     reg = rows(pg, "SELECT tracklist, tracklist_text FROM event_registration")[0]
     assert reg["tracklist"] == [{"at": "00:00", "artist": "A", "title": "B", "label": None}]
     assert "1 tracks" in client.get("/me").text
+    # What the artist does shows in staff's Activity, not only what staff do for them (re-score 3, 20 Dec).
+    client.post(f"/me/registrations/{rid}/withdraw", data={"csrf": csrf(client, "/me")})
+    acts = [r["what"] for r in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s ORDER BY at", f"registration:{rid}")]
+    assert acts == ["artist updated tracklist", "artist withdrew"]
 
 
 def test_submit_page_csp_allows_only_storage(senv):
@@ -600,7 +717,7 @@ def test_uploads_are_checked_automatically(senv):
     assert "mono" in m["text"] and "intentional" in m["text"]
     assert len(mails(outbox, STAFF, "Check warn")) == 1
     page = client.get(f"/me/registrations/{rid}/submit").text
-    assert "Our automatic check found" in page and "mono" in page
+    assert "Our check noticed:" in page and "mono" in page
 
 
 # ------------------------------------------------------------------ live connections (spec 04)
@@ -623,10 +740,15 @@ def lenv(env, tmp_path):
     return c, outbox, pg
 
 
+def shared(c):
+    """The shared styles and scripts every page links (moved out of the pages, round-16 review)."""
+    return "".join(c.get(f"/assets/{n}").text for n in ("portal.css", "portal-head.js", "portal.js"))
+
+
 def staff_of(client, outbox):
     s = TestClient(client.app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
-    s.get(link(mails(outbox, STAFF, "staff sign-in")[-1], "session"))
+    follow_signin(s, link(mails(outbox, STAFF, "staff sign-in")[-1], "session"))
     return s
 
 
@@ -645,13 +767,13 @@ def test_live_artist_gets_own_code_windows_and_green_room(lenv):
     tok = csrf(s, "/staff")
     slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": slot})
-    # No input yet: no code, nothing for the engine.
-    assert "streamid=" not in client.get(f"/me/registrations/{rid}/live").text
-    assert telemetry(client, {"inputs": {}}).json()["grants"] == {}
+    # Confirming gives them an input by itself (Director, 20 Dec); staff can still change it.
+    assert rows(pg, "SELECT ingest_input FROM event_registration WHERE id=%s", rid)[0]["ingest_input"] == "live/artist-a"
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})
     page = client.get(f"/me/registrations/{rid}/live").text
     code = code_in(page)
     assert "srt://34.1.2.3:9001?streamid=" in page and "passphrase=passphrase-123" in page
+    assert "From your VJ software into OBS" not in page and "Music monitor" not in page        # a musician's page
     g = telemetry(client, {"inputs": {}}).json()["grants"]
     assert list(g) == ["live/artist-a"] and g["live/artist-a"][0]["sha256"] == hashlib.sha256(code.encode()).hexdigest()
     now = datetime.now(timezone.utc).timestamp()
@@ -712,10 +834,18 @@ def test_connection_test_window_cues_and_acknowledgement(lenv):
     tok = csrf(s, "/staff")
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
     assert telemetry(client, {}).json()["grants"] == {}                 # registered, no slot, no test: closed
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "Start a connection test" in page and "Ask us for help" in page
+    # Window closed: one line says so first, and the all-"waiting" status panel is held back until it opens.
+    assert 'id="gr-closed">' in page and 'id="grcard" hidden' in page
     client.post(f"/me/registrations/{rid}/live/test-request", data={"csrf": csrf(client, "/me")})
     assert len(mails(outbox, STAFF, "Connection test requested")) == 1
+    page = client.get(f"/me/registrations/{rid}/live").text           # the page says the request went through, after a reload too
+    assert "You asked us for help on" in page and "Ask again" in page
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
     assert len(mails(outbox, "kerri@example.com", "connection test is open")) == 1
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "Your test is open until" in page and 'id="grcard" hidden' not in page and 'id="gr-closed" hidden' in page
     g = telemetry(client, {}).json()["grants"]["live/artist-b"]
     assert len(g) == 1 and g[0]["until"] - datetime.now(timezone.utc).timestamp() > 7000
     assert "9002" in client.get(f"/me/registrations/{rid}/live").text
@@ -836,6 +966,7 @@ def test_automated_upload_once_with_sections_tags_and_retries(penv):
     client = make()
     rid, uid = approved_recording(client, outbox, pg)
     rows(pg, "UPDATE event_registration SET genres = '{house,disco}' RETURNING 1")
+    rows(pg, "UPDATE event SET starts_at = now() - interval '1 day' WHERE slug = '2026-12-18' RETURNING 1")   # it has aired
     s = staff_of(client, outbox)
     did = prepare(s, uid)
     tok = csrf(s, f"/staff/deliveries/{did}")
@@ -859,6 +990,7 @@ def test_refusals_go_to_the_operator(penv):
     make, outbox, pg, fake = penv
     client = make()
     rid, uid = approved_recording(client, outbox, pg)
+    rows(pg, "UPDATE event SET starts_at = now() - interval '1 day' WHERE slug = '2026-12-18' RETURNING 1")   # it has aired
     s = staff_of(client, outbox)
     did = prepare(s, uid)
     fake.fail_next = [400]
@@ -896,6 +1028,8 @@ def test_live_set_permissions_feed_the_archive_cutter(penv):
     client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": csrf(client, "/me"), "publish": "1"})
     r = rows(pg, "SELECT live_archive_ok, live_publish_ok FROM event_registration")[0]
     assert r == {"live_archive_ok": False, "live_publish_ok": False}   # publishing needs keeping
+    assert [a["what"] for a in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s ORDER BY at", f"registration:{rid}")] == \
+        ["artist set recording: keep and publish", "artist set recording: don't keep"]
 
 
 
@@ -921,28 +1055,29 @@ def test_all_recorded_evening_is_ordinary_programming(lenv):
     ev = str(rows(pg, "SELECT id FROM event WHERE slug = '2026-12-18'")[0]["id"])
     post = lambda **d: s.post("/staff/programme/slots", data={"csrf": csrf(s, "/staff/programme"), "event_id": ev, "lane": "music",
                                                               "registration_id": "", "action": "save", **d}, follow_redirects=False)
-    r = post(start="2026-12-18T19:00", end="2026-12-18T20:00", source="live/artist-a", contribution="exclusive_recorded")
+    r = post(start=sd("2026-12-18T19:00"), end=sd("2026-12-18T20:00"), source="live/artist-a", contribution="exclusive_recorded")
     assert "plays from a file" in urllib.parse.unquote(r.headers["location"])           # recorded needs a file source
-    post(start="2026-12-18T19:00", end="2026-12-18T20:00", source="file:set1", contribution="exclusive_recorded", title="Guest A")
-    post(start="2026-12-18T20:00", end="2026-12-18T21:00", source="file:set2", contribution="archive_recorded", title="Guest B")
-    post(start="2026-12-18T21:00", end="2026-12-18T22:00", source="file:set3", title="Guest C")                  # inferred
-    post(start="2026-12-18T18:30", end="2026-12-18T19:00", source="station:starting", title="Starting soon")      # a station screen
+    post(start=sd("2026-12-18T19:00"), end=sd("2026-12-18T20:00"), source="file:set1", contribution="exclusive_recorded", title="Guest A")
+    post(start=sd("2026-12-18T20:00"), end=sd("2026-12-18T21:00"), source="file:set2", contribution="archive_recorded", title="Guest B")
+    post(start=sd("2026-12-18T21:00"), end=sd("2026-12-18T22:00"), source="file:set3", title="Guest C")                  # inferred
+    post(start=sd("2026-12-18T18:30"), end=sd("2026-12-18T19:00"), source="station:starting", title="Starting soon")      # a station screen
     got = rows(pg, "SELECT source, contribution FROM programme_slot WHERE event_id = %s AND source LIKE 'file:%%' ORDER BY starts_at", ev)
     assert [g["contribution"] for g in got] == ["exclusive_recorded", "archive_recorded", "exclusive_recorded"]
     rows(pg, "UPDATE event SET publish_state = 'published', approved_at = now(), public_slug = 'rec' RETURNING 1")
     prog = TestClient(client.app).get("/public/v1/events/rec").json()["programme"]["music"]
-    assert [(p_["name"], p_["format"]) for p_ in prog] == [("Starting soon", None), ("Guest A", "Recorded"),
-                                                           ("Guest B", "Archive"), ("Guest C", "Recorded")]   # no "Live" on a station screen
+    assert [(p_["name"], p_["format"]) for p_ in prog] == [("Guest A", "Recorded"), ("Guest B", "Archive"),
+                                                           ("Guest C", "Recorded")]   # station screens are not sets (18 Dec)
     assert "file:" not in str(prog)                                                    # never the input
 
 
 def test_two_independent_lanes(lenv):
     client, outbox, pg = lenv
+    client.app.state.final_schedule_days = 400      # the schedule is final: changes are emailed at once (22 Dec rule)
     rid = verified(client, outbox, fmt="live_av_set")
     vj = verified(TestClient(client.app), outbox, email="vj@example.com")
     s = staff_of(client, outbox)
     ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
-    D = "2026-12-18T"
+    D = sd("2026-12-18T")
     # VJ-01: a featured VJ across three music slots, with no music parent.
     for a, b, src in (("19:00", "20:00", "live/artist-a"), ("20:00", "21:00", "live/artist-b"), ("21:00", "22:00", "file:set1")):
         assert slot(s, ev, "music", D + a, D + b, src, reg=rid).status_code == 303
@@ -954,8 +1089,10 @@ def test_two_independent_lanes(lenv):
     assert "error" in slot(s, ev, "visual", D + "18:00", D + "19:30", "visual:auto").headers["location"]
     assert "error" in slot(s, ev, "visual", D + "18:00", D + "18:30", "visual:../../etc").headers["location"]
     # VJ-03: change the visual lane; music revisions stay as they were.
+    rows(pg, "UPDATE event SET reply_by = now() - interval '3 days' RETURNING 1")   # ...and the line-up was due (rounds 19-20)
     vslot = rows(pg, "SELECT id FROM programme_slot WHERE lane = 'visual'")[0]["id"]
     before = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
+    rows(pg, "UPDATE event_registration SET status = 'confirmed', slot_starts_at = %s WHERE id = %s RETURNING 1", sd("2026-12-19T03:00:00+00:00"), vj)
     slot(s, ev, "visual", D + "19:00", D + "20:30", "visual:collection:calm", reg=vj, slot_id=str(vslot), expected_revision="1")
     after = rows(pg, "SELECT id, revision, starts_at FROM programme_slot WHERE lane = 'music' ORDER BY starts_at")
     assert before == after
@@ -963,8 +1100,8 @@ def test_two_independent_lanes(lenv):
     assert slot(s, ev, "visual", D + "20:30", D + "22:00", "visual:auto").status_code == 303     # second VJ's lane slot fits now
     # The engine gets both lanes in its schedule.
     rows(pg, "UPDATE event SET starts_at = now() RETURNING 1")
-    rows(pg, "UPDATE programme_slot SET starts_at = starts_at - (timestamptz '2026-12-19 03:00+00' - now()), "
-             "ends_at = ends_at - (timestamptz '2026-12-19 03:00+00' - now()) RETURNING 1")
+    rows(pg, "UPDATE programme_slot SET starts_at = starts_at - (timestamptz '" + sd('2026-12-19') + " 03:00+00' - now()), "
+             "ends_at = ends_at - (timestamptz '" + sd('2026-12-19') + " 03:00+00' - now()) RETURNING 1")
     sched = telemetry(client, {}).json()["schedule"]
     assert sorted(x["lane"] for x in sched) == ["music", "music", "music", "visual", "visual"]
     m = [x for x in sched if x["lane"] == "music"]
@@ -1033,7 +1170,7 @@ def vj_signup(client, email="lumen@example.com", name="Lumen", fmt="vj_live", **
 def test_vj_signup_is_picture_only_and_needs_clearance(env):
     client, outbox, pg = env
     page = client.get("/join/2026-12-18?as=vj").text
-    assert 'value="visual" checked' in page and "Live VJ feed" in page and "Reel or portfolio" in page
+    assert 'value="visual" checked' in page and 'value="vj_live"' in page and "Picture only; we carry the music" in page and "Reel or portfolio" in page
     assert vj_signup(client, fmt="live_av_set").status_code == 422             # a VJ cannot pick a music type
     assert signup(client, fmt="vj_live").status_code == 422                    # nor a musician a VJ type
     r = vj_signup(client, rights_ok="")
@@ -1063,11 +1200,16 @@ def test_staff_invites_nominated_vj_and_the_link_is_made_only_for_that_email(len
     assert "Kerri Chandler" in inv["subject"] and "picture only" in inv["text"]
     url = re.search(r"https://sync\.test(/join/2026-12-18\?as=vj&n=[0-9a-f-]{36})", inv["text"]).group(1)
     assert f"n={rid}" in url
-    # Someone else using the invitation link is not linked to Kerri.
+    # Someone else using the invitation link is not linked to Kerri, and is told so instead of being signed up unlinked
+    # without a word (round-13 review); signing up on their own is the way on.
     other = TestClient(client.app)
-    assert vj_signup(other, email="else@example.com", name="Else", nominated=rid).status_code == 200
+    r = vj_signup(other, email="else@example.com", name="Else", nominated=rid)
+    assert r.status_code == 422 and "This invitation was sent to another address (l\u2022\u2022\u2022@example.com)" in r.text
+    assert "lumen@example.com" not in r.text.lower()                          # said masked, never in full
+    assert 'href="/join/2026-12-18?as=vj">Sign up as a VJ on your own instead</a>' in r.text and "Please fix 1 thing " in r.text
+    assert vj_signup(other, email="else@example.com", name="Else").status_code == 200
     vjc = TestClient(client.app)
-    assert "asked for you as their VJ" in vjc.get(url).text
+    assert "asked for you as their VJ" in vjc.get(url).text and "sent to (l\u2022\u2022\u2022@example.com)" in vjc.get(url).text
     assert vj_signup(vjc, email="lumen@example.com", nominated=rid).status_code == 200
     vjc.get(link(mails(outbox, "lumen@example.com")[0], "verify"))
     by = {r["stage_name"]: r["nominated_by"] for r in rows(pg, "SELECT stage_name, nominated_by FROM event_registration")}
@@ -1076,6 +1218,10 @@ def test_staff_invites_nominated_vj_and_the_link_is_made_only_for_that_email(len
     assert "signed up as Lumen" in s.get(f"/staff?sel={rid}").text
     assert "<dt>Nominated by</dt><dd>Kerri Chandler" in s.get(f"/staff?sel={lumen}").text
     assert "vj_nominated_by" in s.get("/staff/export.csv?event=2026-12-18").text
+    # An invitation the musician has since dropped is a plain VJ signup, with its own set length.
+    rows(pg, "UPDATE event_registration SET visuals = 'club66', vj_email = NULL WHERE id = %s RETURNING 1", rid)
+    page = TestClient(client.app).get(url).text
+    assert "asked for you as their VJ" not in page and 'name="requested_minutes"' in page
 
 
 def test_vj_gets_only_vj_inputs_and_a_window_from_the_programme(lenv):
@@ -1086,10 +1232,12 @@ def test_vj_gets_only_vj_inputs_and_a_window_from_the_programme(lenv):
     s = staff_of(client, outbox)
     tok = csrf(s, "/staff")
     later = (datetime.now(timezone.utc) + timedelta(hours=5)).astimezone(PT_ZONE)
+    rows(pg, "UPDATE event SET starts_at = now() + interval '3 hours', ends_at = NULL RETURNING 1")   # slots belong to their show (round 22)
     s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": later.strftime("%Y-%m-%dT%H:%M")})
-    assert "visuals start" in mails(outbox, "lumen@example.com", "Confirmed")[0]["text"]
-    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})   # a musician's input
-    assert rows(pg, "SELECT ingest_input FROM event_registration")[0]["ingest_input"] is None
+    assert "Your visuals: " in mails(outbox, "lumen@example.com", "Confirmed")[0]["text"]
+    assert rows(pg, "SELECT ingest_input FROM event_registration")[0]["ingest_input"] == "live/vj-a"   # given on confirming
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-a"})   # a musician's input: refused
+    assert rows(pg, "SELECT ingest_input FROM event_registration")[0]["ingest_input"] == "live/vj-a"
     staff_page = s.get("/staff").text
     assert "VJ A" in staff_page and f'value="input:live/artist-a"' not in staff_page.split(f'id="r-{rid}"')[1].split("</tr>")[0]
     s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/vj-a"})
@@ -1117,13 +1265,13 @@ def test_event_studio_publishes_only_public_fields(lenv):
     rid = verified(client, outbox, fmt="live_av_set")
     s = staff_of(client, outbox)
     ev = str(rows(pg, "SELECT id FROM event WHERE slug = '2026-12-18'")[0]["id"])
-    slot(s, ev, "music", "2026-12-18T19:00", "2026-12-18T20:00", "live/artist-a", reg=rid)
+    slot(s, ev, "music", sd("2026-12-18T19:00"), sd("2026-12-18T20:00"), "live/artist-a", reg=rid)
     anon = TestClient(client.app)
     assert anon.get("/public/v1/events").json()["events"] == []                        # drafts never leave
     assert anon.get("/public/v1/events/2026-12-18").status_code == 404
     assert anon.get("/live/2026-12-18").status_code == 404
     r = studio_post(s, "2026-12-18", action="save", title="TWO YEARS <b>", series="Friday Sessions", edition="1",
-                    description="Two years of CLUB66.", public_slug="two-years", starts="2026-12-18T19:00", ends="2026-12-18T23:00")
+                    description="Two years of CLUB66.", public_slug="two-years", starts=sd("2026-12-18T19:00"), ends=sd("2026-12-18T23:00"))
     assert "Saved" in urllib.parse.unquote(r.headers["location"])
     assert anon.get("/public/v1/events/two-years").status_code == 404                  # saved, still draft
     studio_post(s, "2026-12-18", action="approve")
@@ -1139,17 +1287,42 @@ def test_event_studio_publishes_only_public_fields(lenv):
     assert "access-control-allow-origin" not in anon.get("/public/v1/events", headers={"Origin": "https://evil.example"}).headers
     page = anon.get("/live/two-years")
     assert page.status_code == 200 and 'og:title" content="CLUB66 — Friday Sessions · TWO YEARS &lt;b&gt;"' in page.text
+    # Photosensitivity warning on the event page and in the API (Director, 20 Dec: warn, not block).
+    assert '<p class="notice">Contains flashing lights and strobe effects.</p>' in page.text
+    assert anon.get("/public/v1/events/two-years").json()["photosensitivity"] == "Contains flashing lights and strobe effects."
     assert "<b>" not in page.text and "default-src 'none'" in page.headers["content-security-policy"]
     ics = anon.get("/public/v1/events/two-years.ics").text
-    assert "DTSTART:20261219T030000Z" in ics and "DTEND:20261219T070000Z" in ics
+    day = sd("2026-12-19").replace("-", "")
+    assert f"DTSTART:{day}T030000Z" in ics and f"DTEND:{day}T070000Z" in ics
     # Consent: the link appears only when the contributor allows a public profile.
     rows(pg, "UPDATE event_registration SET public_profile_ok = true, public_link = 'https://soundcloud.com/kerri' RETURNING 1")
     assert anon.get("/public/v1/events/two-years").json()["programme"]["music"][0]["link"] == "https://soundcloud.com/kerri"
-    # Moving the time takes it back to draft (off the site) until approved again.
-    studio_post(s, "2026-12-18", action="save", title="TWO YEARS", public_slug="two-years", starts="2026-12-18T20:00",
+    # Edits to a published event are held, not public, until "Publish changes" (round-11 reviews; db/027). The site keeps
+    # the published version meanwhile; it is not taken off.
+    before = anon.get("/public/v1/events/two-years").json()
+    r = studio_post(s, "2026-12-18", action="save", title="TWO YEARS (NEW)", public_slug="two-years", starts=sd("2026-12-18T20:00"),
+                    series="Friday Sessions", edition="1")
+    assert "not public yet" in urllib.parse.unquote(r.headers["location"])
+    held = anon.get("/public/v1/events/two-years").json()
+    assert held["title"] == before["title"] and held["starts_at"] == before["starts_at"]          # still the published version
+    page = s.get("/staff/events/2026-12-18").text
+    assert "Unpublished changes" in page and 'value="TWO YEARS (NEW)"' in page and "Publish changes" in page
+    assert rows(pg, "SELECT publish_state FROM event WHERE slug='2026-12-18'")[0]["publish_state"] == "published"
+    studio_post(s, "2026-12-18", action="publish_changes")
+    now_ = anon.get("/public/v1/events/two-years").json()
+    assert now_["title"] == "TWO YEARS (NEW)" and now_["starts_at"] != before["starts_at"]
+    assert rows(pg, "SELECT pending FROM event WHERE slug='2026-12-18'")[0]["pending"] is None
+    studio_post(s, "2026-12-18", action="save", title="TWO YEARS (DISCARD ME)", public_slug="two-years", starts=sd("2026-12-18T20:00"),
                 series="Friday Sessions", edition="1")
-    assert anon.get("/public/v1/events/two-years").status_code == 404
-    studio_post(s, "2026-12-18", action="approve"); studio_post(s, "2026-12-18", action="publish")
+    studio_post(s, "2026-12-18", action="discard_changes")                                     # discard: back to published
+    assert anon.get("/public/v1/events/two-years").json()["title"] == "TWO YEARS (NEW)"
+    studio_post(s, "2026-12-18", action="save", title="TWO YEARS", public_slug="two-years", starts=sd("2026-12-18T20:00"),
+                series="Friday Sessions", edition="1")
+    studio_post(s, "2026-12-18", action="publish_changes")                                     # and back, published
+    assert anon.get("/public/v1/events/two-years").json()["title"] == "TWO YEARS"
+    assert rows(pg, "SELECT pending FROM event WHERE slug='2026-12-18'")[0]["pending"] is None
+    whats = [h["what"] for h in rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"]]
+    assert "edited (held until published)" in whats and "published changes" in whats and "discarded unpublished changes" in whats
     studio_post(s, "2026-12-18", action="withdraw")
     assert anon.get("/public/v1/events/two-years").status_code == 404
     # Duplicate: details and graphics, never people, approval or publication.
@@ -1184,8 +1357,16 @@ def test_flyer_upload_replace_and_public_use(lenv):
     assert s.get("/staff/events/2026-12-18/flyer.jpg").headers["content-type"] == "image/jpeg"
     # Not public until the event is.
     assert anon.get("/public/v1/events/2026-12-18/flyer.jpg").status_code == 404
-    studio_post(s, "2026-12-18", action="save", title="TWO YEARS", public_slug="two-years", starts="2026-12-18T19:00")
+    # The signup link's preview shows the flyer only while signup is open (or once published): a lineup poster
+    # used as the flyer must not leak from the date-like address of a closed, unpublished event.
+    flyer = bytes(rows(pg, "SELECT flyer_share FROM event WHERE slug = '2026-12-18'")[0]["flyer_share"])
+    assert anon.get("/join/2026-12-18/share.jpg").content == flyer                     # signup open: the flyer
+    rows(pg, "UPDATE event SET registration_state = 'closed' WHERE slug = '2026-12-18' RETURNING id")
+    closed = anon.get("/join/2026-12-18/share.jpg")
+    assert closed.status_code == 200 and closed.content != flyer                       # the plain CLUB66 card
+    studio_post(s, "2026-12-18", action="save", title="TWO YEARS", public_slug="two-years", starts=sd("2026-12-18T19:00"))
     studio_post(s, "2026-12-18", action="approve"); studio_post(s, "2026-12-18", action="publish")
+    assert anon.get("/join/2026-12-18/share.jpg").content == flyer                     # published: the flyer again
     ev = anon.get("/public/v1/events").json()
     e = ev["events"][0]
     assert e["image"].endswith("/public/v1/events/two-years/flyer.jpg?v=1") and e["share_image"].endswith("share.jpg?v=1")
@@ -1197,11 +1378,18 @@ def test_flyer_upload_replace_and_public_use(lenv):
     assert Image.open(io.BytesIO(anon.get("/public/v1/events/two-years/share.jpg?v=1").content)).size == (1200, 630)
     page = anon.get("/live/two-years").text
     assert 'og:image" content="' in page and "share.jpg?v=1" in page and 'class="flyer"' in page and 'id="count"' in page
-    # Replace: a new version and a new address; remove: back to the CLUB66 image.
-    up(_png(1200, 1200, (10, 10, 10)))
+    # Replace on a published event: held until "Publish changes" (round-11 fourth review), then a new version and a new
+    # address; remove: held the same way, then back to the CLUB66 image.
+    assert "not public yet" in urllib.parse.unquote(up(_png(1200, 1200, (10, 10, 10))).headers["location"])
+    assert anon.get("/public/v1/events/two-years").json()["image"].endswith("flyer.jpg?v=1")         # still the published one
+    assert "New flyer, not public yet" in s.get("/staff/events/2026-12-18/artwork").text
+    assert s.get("/staff/events/2026-12-18/flyer.jpg?kind=pending").status_code == 200
+    studio_post(s, "2026-12-18", action="publish_changes")
     assert anon.get("/public/v1/events/two-years").json()["image"].endswith("flyer.jpg?v=2")
     assert "server_time" in anon.get("/public/v1/events/two-years").json()
     s.post("/staff/events/2026-12-18/flyer", data={"csrf": csrf(s, "/staff/events/2026-12-18"), "action": "remove"})
+    assert anon.get("/public/v1/events/two-years").json()["image"].endswith("flyer.jpg?v=2")         # held
+    studio_post(s, "2026-12-18", action="publish_changes")
     assert anon.get("/public/v1/events/two-years").json()["image"] is None
     assert "/public/v1/events/two-years/share.jpg" in anon.get("/live/two-years").text      # the CLUB66 card instead
     from PIL import Image as _I
@@ -1266,7 +1454,7 @@ def test_graphics_packages_are_text_only_versioned_and_need_approval(lenv):
     assert pkg["card_sub"].startswith("Club66 · Friday Sessions · ") and "· ·" not in pkg["card_sub"]   # empty {edition} leaves no gap
     gp(package_id=pid, sub_line="Changed", card_label="X", intermission="Y")         # revision 2: the event stays on 1
     assert telemetry(client, {}).json()["package"]["card_label"] == "On air"
-    assert "On air" in s.get("/staff/events/2026-12-18").text
+    assert "On air" in s.get("/staff/events/2026-12-18/graphics").text
 
 
 # ------------------------------------------------------------------ audience notifications (experience addendum 07, EX-08)
@@ -1352,7 +1540,7 @@ def penv2(env, tmp_path):
 def signed_in(client, outbox, email):
     s = TestClient(client.app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": email, "staff_login": "1"})
-    s.get(link(mails(outbox, email, "staff sign-in")[-1], "session"))
+    follow_signin(s, link(mails(outbox, email, "staff sign-in")[-1], "session"))
     return s
 
 
@@ -1472,7 +1660,7 @@ def test_visual_review_from_portal_relays_decisions_to_engine(lenv):
     assert reply["need_previews"] == ["nebmotion-birdwave", "fixture-strobe"] and reply["visual_decisions"] == []
     telemetry(client, {"visual_review": rev, "visual_previews": {"nebmotion-birdwave": jpg, "bad": "not-base64!"}})
     page = s.get("/staff/visuals").text
-    assert "Birdwave" in page and "Strobe" not in page.split('class="vg"')[1] and "Approve all 1 that passed" in page
+    assert "Birdwave" in page and "Strobe" not in page.split('class="vg"')[1] and "Approve all 1 that can play" in page
     assert "Failed flash check <b>1</b>" in page and "Flash check FAILED" in s.get("/staff/visuals?show=failed").text
     assert "Birdwave" not in s.get("/staff/visuals?show=all&q=strobe").text.split('class="vg"')[1]
     assert s.get("/staff/visuals/preview/nebmotion-birdwave.jpg").content.startswith(b"\xff\xd8\xff")
@@ -1490,6 +1678,35 @@ def test_visual_review_from_portal_relays_decisions_to_engine(lenv):
     # The engine confirms: nothing more is sent.
     telemetry(client, {"visual_review": rev, "visual_review_acks": [dec[0]["id"]]})
     assert telemetry(client, {"visual_review": rev}).json()["visual_decisions"] == []
+    # Flash policy "warn" on the engine (Director, 20 Dec): it reports the measured strobe as approvable; the portal
+    # shows it as flashing, lets it be approved and relays the decision.
+    rev[1]["approvable"] = True
+    telemetry(client, {"visual_review": rev})
+    page = s.get("/staff/visuals").text
+    assert "Flashing: may play" in page and "Failed flash check <b>0</b>" in page
+    s.post("/staff/visuals", data={"csrf": csrf(s, "/staff/visuals"), "asset": "fixture-strobe", "decision": "approve"})
+    dec = telemetry(client, {"visual_review": rev}).json()["visual_decisions"]
+    assert [(d["asset"], d["decision"]) for d in dec] == [("fixture-strobe", "approve")]
+
+
+def test_a_recorded_sets_permissions_come_from_its_upload(lenv):
+    """Staff UX review, 20 Dec: the archive page and the cutter's file read only the green-room answers, so a recorded
+    set whose upload allowed keeping and publishing showed "No" and would have been withheld."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="prerecorded_mix", email="mix@example.com")
+    s = staff_of(client, outbox)
+    s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": sd("2026-12-18T21:00"),
+                                                "email_choice": "1"})
+    page = s.get("/staff/archive").text
+    assert "Recording not received yet: counts as No" in page
+    assert s.get("/staff/archive-permissions.json?event=2026-12-18").json() == {"Kerri Chandler": False}
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, "
+             "technical_status, rights_status, rights_live, rights_archive, rights_publish, rights_declared_at, completed_at) "
+             "VALUES (%s,'recording',1,'o/1','mix.wav','audio/wav',1000,'received','approved','approved',true,true,true,now(),now()) "
+             "RETURNING 1", rid)
+    page = s.get("/staff/archive").text
+    assert "with their upload" in page and page.count("s-confirmed") >= 2
+    assert s.get("/staff/archive-permissions.json?event=2026-12-18").json() == {"Kerri Chandler": True}
 
 
 def test_archive_permissions_page_is_readable(lenv):
@@ -1501,7 +1718,7 @@ def test_archive_permissions_page_is_readable(lenv):
     slot = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
     s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": slot})
     page = s.get("/staff/archive").text
-    assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not yet: counts as No" in page
+    assert "Kerri Chandler" in page and "Live DJ set, on camera" in page and "Not answered, so not kept" in page and "Artists can change their answer any time" in page
     assert "/staff/archive?event=2026-12-18" in s.get("/staff").text
 
 
@@ -1509,7 +1726,7 @@ def test_archive_permissions_page_is_readable(lenv):
 def _staff_client(app, outbox, email):
     s = TestClient(app)
     s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": email, "staff_login": "1"})
-    s.get(link(mails(outbox, email, "staff sign-in")[-1], "session"))
+    follow_signin(s, link(mails(outbox, email, "staff sign-in")[-1], "session"))
     return s
 
 
@@ -1533,7 +1750,8 @@ def test_roles_shape_navigation_without_locking_anyone_out(pg, tmp_path):
     assert 'href="/staff/partners"' in main and 'href="/staff"' not in main      # signups moved to More, not removed
     assert 'href="/staff"' in page.split('class="menu"')[1] and "Emergency" in page
     assert p.get("/staff").status_code == 200                                     # still reachable
-    assert "placements not verified" in page and "signups to review" not in page
+    att = page.split('id="att-h"')[1].split("</section>")[0]                          # zero counts fold into one line
+    assert "Nothing waiting: placements." in att and "signup" not in att
 
 
 def test_tracker_milestones_owner_and_activity(env):
@@ -1541,19 +1759,30 @@ def test_tracker_milestones_owner_and_activity(env):
     s = _staff_client(client.app, outbox, STAFF)
     s.get("/staff/today")                                                          # the next show gets its milestones
     ms = rows(pg, "SELECT milestone, t_minus, due_at, status FROM staff_task ORDER BY t_minus DESC")
-    assert [m["milestone"] for m in ms][:3] == ["publish", "lineup", "graphics"] and len(ms) == 11
-    ev = rows(pg, "SELECT starts_at FROM event WHERE slug = '2026-12-18'")[0]
-    assert next(m for m in ms if m["milestone"] == "show")["due_at"] == ev["starts_at"]
+    assert ms[0]["milestone"] == "publish" and len(ms) == 12          # with "Final schedules emailed" (round 19)
+    ev = rows(pg, "SELECT id, starts_at, reply_by, recordings_due FROM event WHERE slug = '2026-12-18'")[0]
+    due = {m["milestone"]: m["due_at"] for m in ms}
+    assert due["show"] == ev["starts_at"]
+    # Re-score after round 2: line-up and files follow the show's own deadlines, not T-14 and T-7.
+    # Two days after signups close, never after T-1, never before signups close (round-17 review), never after the show.
+    assert due["lineup"] == min(max(min(ev["reply_by"] + timedelta(days=2), ev["starts_at"] - timedelta(days=1)), ev["reply_by"]), ev["starts_at"])
+    assert due["files"] == min(ev["recordings_due"] + timedelta(days=1), ev["starts_at"] - timedelta(days=1))
+    rows(pg, "UPDATE event SET recordings_due = recordings_due - interval '1 day' WHERE id = %s RETURNING 1", ev["id"])
     s.get("/staff/today")
-    assert len(rows(pg, "SELECT id FROM staff_task")) == 11                         # never duplicated
+    assert len(rows(pg, "SELECT id FROM staff_task")) == 12                         # never duplicated
+    assert rows(pg, "SELECT due_at FROM staff_task WHERE milestone = 'files'")[0]["due_at"] == due["files"] - timedelta(days=1)
     tid = rows(pg, "SELECT id FROM staff_task WHERE milestone = 'lineup'")[0]["id"]
+    s.post(f"/staff/tasks/{tid}", data={"csrf": csrf(s, "/staff/tasks"), "due": "2026-12-10", "back": "/staff/tasks"})
+    rows(pg, "UPDATE event SET reply_by = reply_by - interval '1 day' WHERE id = %s RETURNING 1", ev["id"])
+    s.get("/staff/today")
+    assert rows(pg, "SELECT due_at FROM staff_task WHERE id = %s", tid)[0]["due_at"].astimezone(timezone.utc).date().isoformat() == "2026-12-11"   # a hand date stays
     tok = csrf(s, "/staff/tasks")
     s.post(f"/staff/tasks/{tid}", data={"csrf": tok, "owner": STAFF, "back": "/staff/tasks"})
     s.post(f"/staff/tasks/{tid}", data={"csrf": tok, "status": "blocked", "next_action": "Waiting on two replies", "back": "/staff/tasks"})
     t = rows(pg, "SELECT owner_email, status, next_action, updated_by FROM staff_task WHERE id = %s", tid)[0]
     assert (t["owner_email"], t["status"], t["next_action"], t["updated_by"]) == (STAFF, "blocked", "Waiting on two replies", STAFF)
     acts = [a["what"] for a in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s ORDER BY id", f"task:{tid}")]
-    assert acts == [f"owner {STAFF}", "status Blocked, next action"]
+    assert acts == ["due date", f"owner {STAFF}", "status Blocked, next action"]
     assert "Line-up confirmed" in s.get("/staff/tasks?who=me").text
     assert "Line-up confirmed" in s.get("/staff/today").text                       # Your work
     assert "Line-up confirmed" in s.get("/staff/tasks?show=blocked").text
@@ -1579,6 +1808,12 @@ def test_signup_owner_and_palette_search(env):
     assert hit["label"] == "Kerri Chandler" and f"sel={rid}" in hit["href"]
     assert any(r["label"] == "Tracker" for r in s.get("/staff/search.json?q=track").json()["results"])
     assert client.get("/staff/search.json?q=kerri").status_code == 403              # artists cannot search staff data
+    # Event dates in Pacific: the show starts 03:00 UTC, which is the evening before on the West Coast.
+    from zoneinfo import ZoneInfo
+    ev = rows(pg, "SELECT title, starts_at FROM event")[0]
+    hit = next(r for r in s.get("/staff/search.json?q=" + ev["title"].split()[0]).json()["results"] if r["kind"] == "Event")
+    local = ev["starts_at"].astimezone(ZoneInfo("America/Los_Angeles"))
+    assert local.date() != ev["starts_at"].astimezone(timezone.utc).date() and hit["detail"] == local.strftime("%a %-d %b %Y")
 
 
 def test_signups_list_search_filters_next_step_and_activity(env):
@@ -1599,10 +1834,10 @@ def test_signups_list_search_filters_next_step_and_activity(env):
     nxt = d.split('class="next"')[1]
     assert "Confirm Kerri Chandler" in nxt and "Email Kerri Chandler their time" in nxt and "More actions" in nxt
     r = s.post(f"/staff/registrations/{ids['Kerri Chandler']}", data={"csrf": csrf(s, "/staff"), "action": "confirm",
-               "slot": "2026-12-18T19:00"}, follow_redirects=False)
+               "slot": sd("2026-12-18T19:00")}, follow_redirects=False)
     assert f"sel={ids['Kerri Chandler']}" in r.headers["location"] and "done=Confirmed" in r.headers["location"]
     d = s.get(r.headers["location"]).text
-    assert "Confirmed: email sent" in d and "confirmed for Friday 18 December 2026, 7:00 PM PST" in d
+    assert "Confirmed: email sent" in d and "confirmed for " + (_date(2026, 12, 18) + _td(days=SHIFT_DAYS)).strftime('%A %-d %B %Y') + ", 7:00 PM PST" in d
     assert "Ready for the show" in d.split('class="next"')[1] or "connect" in d.split('class="next"')[1]
     # Owner filter.
     s.post(f"/staff/registrations/{ids['Aisha Devi']}/owner", data={"csrf": csrf(s, "/staff"), "owner": "me"})
@@ -1648,10 +1883,10 @@ def test_permanent_registration_calendar(env):
                       "VALUES (%s, %s, now() + %s * interval '1 day', now() + %s * interval '1 day', %s, %s, %s)",
                       (slug, title, days, deadline_days, state, state == "open", fmts))
     page = client.get("/join").text
-    lst = page.split('aria-label="Sessions open for registration"')[1].split("</ul>")[0]
+    lst = page.split('aria-label="Sessions open for signup"')[1].split("</ul>")[0]
     assert all(t in lst for t in ("TWO YEARS", "JANUARY", "FEBRUARY")) and lst.index("TWO YEARS") < lst.index("JANUARY") < lst.index("FEBRUARY")
     assert not any(t in page for t in ("MARCH", "APRIL", "MAY", "DEADLINE PASSED"))       # unpublished, closed, withdrawn, past deadline
-    assert 'data-utc=' in lst and "(Pacific)" in lst and 'href="/join/2027-01-22"' in lst
+    assert 'data-utc=' in lst and "end of day Pacific" in lst and '<dd class="lead-local"><span class="pt">' in lst and 'class="local deadline-local" data-utc=' in lst and 'href="/join/2027-01-22"' in lst
     assert "Kerri" not in page                                                             # never the line-up
     assert client.get("/", follow_redirects=False).headers["location"] == "/join"
     # December 18's own link is unchanged; unpublished and closed events take no registrations.
@@ -1674,7 +1909,7 @@ def test_permanent_registration_calendar(env):
     assert r.headers["location"].startswith("/me")
     regs = rows(pg, "SELECT e.slug, r.status FROM event_registration r JOIN event e ON e.id = r.event_id ORDER BY e.starts_at")
     assert [(x["slug"], x["status"]) for x in regs] == [("2026-12-18", "registered"), ("2027-01-22", "registered")]
-    assert "You've registered" in client.get("/join").text
+    assert "You've signed up" in client.get("/join").text
     # No duplicate: applying again updates the same registration.
     client.post("/join/2027-01-22", data=dict(csrf=csrf(client, "/join/2027-01-22"), stage_name="Kerri C", email="kerri@example.com",
                 format="live_audio_set", requested_minutes="60"))
@@ -1685,7 +1920,7 @@ def test_future_invitation_list_is_its_own_consent(env):
     client, outbox, pg = env
     rows(pg, "UPDATE event SET registration_state = 'closed', registration_open = false RETURNING 1")
     page = client.get("/join").text
-    assert "No sessions are open for registration right now" in page
+    assert "No sessions are open for signup right now" in page
     tok = csrf(client, "/join")
     client.post("/join/interest", data={"csrf": tok, "email": "new@example.com"})                 # no consent tick: nothing
     assert not rows(pg, "SELECT id FROM invite_interest")
@@ -1703,14 +1938,14 @@ def test_future_invitation_list_is_its_own_consent(env):
     s = _staff_client(client.app, outbox, STAFF)
     for _ in range(2):
         s.post("/staff/events/2027-01-22/invite-interested", data={"csrf": csrf(s, "/staff/events/2027-01-22")})
-    inv = mails(outbox, "new@example.com", "Registration open: JANUARY")
+    inv = mails(outbox, "new@example.com", "Signup open: JANUARY")
     assert len(inv) == 1 and "Stop these emails" in inv[0]["text"]
 
 
 def test_portal_ships_its_own_typeface(env):
     client, _, _ = env
     page = client.get("/join/2026-12-18").text
-    assert '/fonts/inter.css' in page and "--font:'Helvetica Neue','Inter'" in page
+    assert '/fonts/inter.css' in page and "--font:'Helvetica Neue','Inter'" in page + shared(client)
     css = client.get("/fonts/inter.css")
     assert css.status_code == 200 and "unicode-range" in css.text and "inter-cyrillic-400-normal.woff2" in css.text
     f = client.get("/fonts/inter-latin-400-normal.woff2")
@@ -1732,7 +1967,7 @@ def test_event_studio_graphics_take_and_rollback(env):
         s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": str(rev), "action": "approve"})
     s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": "2", "action": "take"})
     assert rows(pg, "SELECT graphics_revision FROM event WHERE slug = '2026-12-18'")[0]["graphics_revision"] == 2
-    page = s.get("/staff/events/2026-12-18").text
+    page = s.get("/staff/events/2026-12-18/graphics").text                      # the Graphics tab (amendment 01)
     assert "Roll back to r1" in page and "Chosen" in page
     r = s.post("/staff/graphics", data={"csrf": tok, "event": "2026-12-18", "package_id": pid, "revision": "1", "action": "take"},
                follow_redirects=False)
@@ -1799,7 +2034,7 @@ def test_staff_add_artist_is_private_duplicate_safe_and_requires_verification(en
     duplicate = s.post(path, data={**data, "email": "MANUAL@example.com", "stage_name": "Overwrite"}, follow_redirects=False)
     assert duplicate.status_code == 303
     assert rows(pg, "SELECT stage_name FROM event_registration") == [{"stage_name": "Manual Artist"}]
-    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T19:00"})
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T19:00")})
     assert rows(pg, "SELECT status FROM event_registration")[0]["status"] == "pending_verification"
     for _ in range(2):
         s.post(f"/staff/registrations/{rid}/send-verification", data={"csrf": tok})
@@ -1809,7 +2044,7 @@ def test_staff_add_artist_is_private_duplicate_safe_and_requires_verification(en
     assert rows(pg, "SELECT status FROM event_registration")[0]["status"] == "registered"
     assert "Private outreach note" not in client.get("/me").text
     assert "Manual Artist" in s.get("/staff/programme").text
-    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": "2026-12-18T19:00"})
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T19:00")})
     assert rows(pg, "SELECT status, staff_note FROM event_registration")[0] == {"status": "confirmed", "staff_note": "Private outreach note"}
 
 
@@ -1840,7 +2075,7 @@ def test_running_order_preview_atomic_swap_and_stale_rejection(lenv):
     client,outbox,pg=lenv
     s=staff_of(client,outbox)
     ev=str(rows(pg,"SELECT id FROM event")[0]["id"])
-    D="2026-12-18T"
+    D=sd("2026-12-18T")
     slot(s,ev,"music",D+"19:00",D+"19:45","file:a")
     slot(s,ev,"music",D+"20:00",D+"21:00","file:b")
     slot(s,ev,"visual",D+"19:00",D+"21:00","visual:auto")
@@ -2027,7 +2262,10 @@ def test_today_readiness_does_not_treat_artwork_as_recording_or_missing_live_inp
     rows(pg,"UPDATE event_registration SET status='confirmed',slot_starts_at=now()+interval '2 days' WHERE id=%s RETURNING id",rid)
     page=s.get("/staff/today")
     assert page.status_code==200
-    assert "Transmission readiness" in page.text and "Not configured" in page.text
+    # One readiness view (Director, 20 Dec): the timeline with the checks' evidence, and one go / no-go line.
+    assert "Transmission readiness" not in page.text and "planning checks" not in page.text
+    assert "Before go / no-go" in page.text and 'continuity plan <span class="open">not set</span>' in page.text
+    assert "live inputs not all set" in page.text                                   # a live artist with no input
     assert rows(pg,"SELECT status FROM staff_task WHERE milestone='tests'")[0]["status"]!="done"
 
 
@@ -2053,7 +2291,7 @@ def test_staff_coordinated_intake_without_email_booking_and_later_verification(e
     s.post("/staff/add-artist",data={**form,"stage_name":"no email artist"},follow_redirects=False)
     assert len(rows(pg,"SELECT id FROM event_registration"))==1
     s.post(f"/staff/registrations/{rid}/send-verification",data={"csrf":tok})
-    s.post(f"/staff/registrations/{rid}",data={"csrf":tok,"action":"confirm","slot":"2026-12-18T19:00"})
+    s.post(f"/staff/registrations/{rid}",data={"csrf":tok,"action":"confirm","slot":sd("2026-12-18T19:00")})
     reg,=rows(pg,"SELECT * FROM event_registration")
     assert reg["status"]=="confirmed" and reg["verified_at"] is None
     assert len(mails(outbox))==before
@@ -2133,6 +2371,8 @@ def test_staff_coordinated_full_upload_programme_and_rollback_guard(senv):
     from datetime import datetime,timedelta
     start=(datetime.now(PT_ZONE)+timedelta(days=2)).replace(minute=0,second=0,microsecond=0)
     end=start+timedelta(hours=1)
+    with psycopg.connect(pg, autocommit=True) as _c:                    # the show around its slot (round 22)
+        _c.execute("UPDATE event SET starts_at=%s, ends_at=NULL WHERE id=%s", (start - timedelta(hours=1), reg["event_id"]))
     s.post(f"/staff/registrations/{rid}",data={"csrf":tok,"action":"confirm","slot":start.strftime("%Y-%m-%dT%H:%M")})
     response=s.post("/staff/programme/slots",data={"csrf":tok,"event_id":str(reg["event_id"]),
                     "lane":"music","start":start.strftime("%Y-%m-%dT%H:%M"),"end":end.strftime("%Y-%m-%dT%H:%M"),
@@ -2198,17 +2438,19 @@ def _artist(client, outbox, email, name, minutes="60"):
 
 def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(lenv):
     client, outbox, pg = lenv
+    client.app.state.final_schedule_days = 400      # the schedule is final: the save offers to email (22 Dec rule)
     show = (datetime.now(PT_ZONE) + timedelta(days=5)).replace(hour=19, minute=0, second=0, microsecond=0)
     rows(pg, "UPDATE event SET starts_at = %s RETURNING 1", show)
     ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
     a = _artist(client, outbox, "a@example.com", "Kerri Chandler", "60")
     b = _artist(client, outbox, "b@example.com", "Honey Dijon", "45")
     c3 = _artist(client, outbox, "c@example.com", "Ben UFO", "30")                     # stays "to review"
+    rows(pg, "UPDATE event SET reply_by = now() - interval '3 days' RETURNING 1")   # line-up due: final (rounds 19-20)
     s = staff_of(client, outbox)
     tok = csrf(s, "/staff")
     pt = lambda d: d.strftime("%Y-%m-%dT%H:%M")
-    for rid in (a, b):
-        s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": pt(show)})
+    for rid in (a, b):   # a placeholder time for both, no email: the order is set in the panel below
+        s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": pt(show), "email_choice": "1"})
     slot(s, ev, "music", pt(show + timedelta(hours=2)), pt(show + timedelta(hours=3)), "live/artist-a", reg=a)
     slot(s, ev, "music", pt(show + timedelta(hours=3)), pt(show + timedelta(hours=4)), "file:guest")
     slot(s, ev, "visual", pt(show), pt(show + timedelta(hours=4)), "visual:auto")
@@ -2217,9 +2459,13 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     before, visual = snap(), rows(pg, "SELECT * FROM programme_slot WHERE lane = 'visual'")
     a_slot = next(x for x in before if x["registration_id"] and str(x["registration_id"]) == a)
 
+    # One editor, on Programme (Director, 20 Dec); Signups shows the order and the way there.
+    signups = s.get("/staff?event=2026-12-18").text
+    assert 'draggable="true"' not in signups and "Change it on Programme" in signups
     # The panel lists the show's artists as draggable rows with Up/Down; an unscheduled signup to review starts unticked.
-    page = s.get("/staff?event=2026-12-18").text
-    assert 'id="running-order"' in page and page.count('draggable="true"') == 3 and "Move Honey Dijon up" in page
+    page = s.get("/staff/programme?event=2026-12-18").text
+    music = page.split('id="running-order"')[1].split('id="running-order-visual"')[0]    # the music lane's editor
+    assert page.count('id="running-order"') == 1 and music.count('draggable="true"') == 3 and "Move Honey Dijon up" in page
     assert f'name="include" value="{a}" checked' in page and f'name="include" value="{c3}">' in page
     assert f'value="{pt(show)}"' in page and "file:guest" in page
 
@@ -2235,7 +2481,7 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     assert r.status_code == 200 and "Save running order" in r.text, r.text
     assert "file:honey-dijon" in r.text and "live/artist-a" in r.text and "Cancelled" in r.text
     assert "7 PM – 7:45 PM" in r.text and "8 PM – 9 PM" in r.text                   # back to back with a 15 min gap
-    assert 'name="notify" value="1">' in r.text                                     # notify box present, unticked
+    assert 'name="notify" value="1" checked>' in r.text                             # the schedule is final: ticked (round 18)
     expected = re.search(r'name="expected" value="([a-f0-9]{64})"', r.text).group(1)
     assert snap() == before                                                         # preview writes nothing
 
@@ -2277,12 +2523,34 @@ def test_staff_running_order_drag_preview_apply_stale_and_email_only_when_asked(
     assert "ro_error" not in r.headers["location"]
     for who in ("a@example.com", "b@example.com"):
         m, = mails(outbox, who, "Your set for TWO YEARS: moved")
-        assert " PT." in m["text"]
+        assert "your time (Europe/Berlin); " in m["text"] and " Pacific." in m["text"]   # own time first (round 21)
     assert not mails(outbox, "c@example.com", "Your set")
 
     # Roles: a staff member without a programme role cannot preview or save.
     rows(pg, "INSERT INTO staff_member (email, roles) VALUES (%s, ARRAY['partnerships']) RETURNING email", STAFF)
     assert s.post(url + "/preview", data=form).status_code == 403
+
+
+def test_lineup_poster_wraps_long_names_keeps_them_whole_and_draws_every_script():
+    """Staff UX review, 20 Dec: one long name shrank the whole lineup and was still cut ("...UND RAUMK"), a Japanese name
+    drew as empty boxes, and accented capitals touched the line above."""
+    from pathlib import Path as P
+    from club66_sync import lineup_poster as lp
+    long = "Ensemble Nocturne für Elektronische Klangforschung und Raumklang"
+    tiers = lp.tiers_from_text(f"Kerri Chandler\nAïsha Devi\n\n{long}\n黒田卓也\n\nLumen")
+    assert tiers[1][0] == long                                         # whole: a stage name may be 80 characters
+    t1 = lp.MAX_T1
+    while t1 > 24 and not lp._fits(tiers, t1):
+        t1 -= 2
+    lines, _ = lp._layout(tiers, t1)
+    assert all(lp._width(line, size) <= lp.RIGHT - lp.LEFT for line, size, _ in lines)
+    assert " ".join(l for l, _, _ in lines if l in long.upper() or long.upper().find(l) >= 0).endswith("RAUMKLANG")
+    assert t1 >= 80                                                   # wrapping, not shrinking everything (was 24)
+    if any(P(f).exists() for f in lp.FALLBACKS[:1] + lp.FALLBACKS[2:]):     # a font with Japanese is installed
+        runs = lp._runs("黒田卓也", 60)
+        assert all(lp._covers(f, ch) for t, f in runs for ch in t)
+    assert lp.LEAD[0] >= 1.0
+    assert lp.lineup_poster("CLUB66 — TWO YEARS.", tiers, "25.12.2026").startswith(b"\xff\xd8")
 
 
 def test_lineup_poster_fills_from_programme_tiers_and_becomes_the_flyer(lenv):
@@ -2298,7 +2566,7 @@ def test_lineup_poster_fills_from_programme_tiers_and_becomes_the_flyer(lenv):
         rows(pg, "UPDATE event_registration SET status='confirmed', verified_at=now(), slot_starts_at=now()+%s*interval '1 hour' "
                  "WHERE stage_name=%s RETURNING 1", 30 - n, name)
     s = staff_of(client, outbox)
-    page = s.get("/staff/events/2026-12-18").text
+    page = s.get("/staff/events/2026-12-18/artwork").text                        # the Artwork tab (amendment 01)
     assert "Lineup poster" in page and "First Act\nSecond Act</textarea>" in page             # running order, one tier
     im = Image.open(io.BytesIO(s.get("/staff/events/2026-12-18/poster.jpg").content))
     assert im.size == (1080, 1350)
@@ -2313,12 +2581,13 @@ def test_lineup_poster_fills_from_programme_tiers_and_becomes_the_flyer(lenv):
     r = rows(pg, "SELECT flyer_version, flyer_w, flyer_h FROM event WHERE slug='2026-12-18'")[0]
     assert (r["flyer_version"], r["flyer_w"], r["flyer_h"]) == (1, 1080, 1350)
     assert "reset" in go(action="reset") and rows(pg, "SELECT poster_lineup FROM event WHERE slug='2026-12-18'")[0]["poster_lineup"] is None
-    # Long names shrink together until they fit the title-safe width.
+    # A long name wraps at a space within the title-safe width; the size holds while the block fits (UX review, 20 Dec).
     long = [["A VERY LONG HEADLINER NAME INDEED"], ["SUPPORT"]]
     t1 = MAX_T1
     while not _fits(long, t1):
         t1 -= 2
-    assert t1 < MAX_T1 and _layout(long, t1)[0][0][1] == t1
+    lines = _layout(long, t1)[0]
+    assert t1 == MAX_T1 and len([l for l in lines if l[1] == t1]) >= 2 and " ".join(l[0] for l in lines if l[1] == t1) == long[0][0]
 
 
 def test_programme_template_copies_layout_into_new_and_existing_shows(lenv):
@@ -2350,3 +2619,1816 @@ def test_programme_template_copies_layout_into_new_and_existing_shows(lenv):
     assert "overlap" in go()
     assert rows(pg, "SELECT count(*) AS n FROM programme_slot WHERE event_id=%s AND status='planned'", nx["id"])[0]["n"] == 1
     assert "Programme template" in s.get(f"/staff/programme?event={nx['slug']}").text
+
+
+def test_access_log_never_keeps_one_time_link_secrets():
+    """uvicorn writes every request path to the journal; sign-in, confirmation and unsubscribe secrets must not be."""
+    import logging
+    from club66_sync.app import RedactSecrets, install_log_redaction
+    f = RedactSecrets()
+    def path(p):
+        r = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', ("1.2.3.4:5", "GET", p, "1.1", 200), None)
+        assert f.filter(r)
+        return r.args[2]
+    assert path("/verify/abcDEF_123-x") == "/verify/[token]"
+    assert path("/session/abcDEF?next=/me") == "/session/[token]?next=/me"
+    assert path("/join/interest/confirm/1b2c/tokTOK") == "/join/interest/confirm/1b2c/[token]"
+    assert path("/s/unsubscribe/5/tok") == "/s/unsubscribe/5/[token]" and path("/s/confirm/5/tok") == "/s/confirm/5/[token]"
+    assert path("/staff/search.json?q=kerri@example.com") == "/staff/search.json?[search]"
+    assert path("/join/2026-12-18") == "/join/2026-12-18" and path("/me") == "/me"          # everything else as it was
+    install_log_redaction(); install_log_redaction()
+    assert sum(isinstance(x, RedactSecrets) for x in logging.getLogger("uvicorn.access").filters) == 1
+
+
+def test_days_to_the_show_are_calendar_days_in_pacific():
+    from zoneinfo import ZoneInfo
+    from club66_sync.app import days_between
+    pt = ZoneInfo("America/Los_Angeles")
+    show = datetime(2026, 12, 24, 19, 0, tzinfo=pt)
+    assert days_between(datetime(2026, 12, 20, 10, 0, tzinfo=pt), show) == 4        # Sunday morning: Thursday is in 4 days
+    assert days_between(datetime(2026, 12, 20, 23, 59, tzinfo=pt), show) == 4
+    assert days_between(datetime(2026, 12, 24, 1, 0, tzinfo=pt), show) == 0          # the day itself: today
+    assert days_between(datetime(2026, 12, 21, 7, 0, tzinfo=timezone.utc), show) == 4 # 11 PM Sunday Pacific, in UTC
+
+
+def test_signed_out_artist_page_says_why_and_offers_signup(env):
+    client, outbox, pg = env
+    r = client.get("/me", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login?to=me"
+    page = client.get("/login?to=me").text
+    assert "Sign in to see your page" in page and 'href="/join"' in page
+    assert "Sign in to see your page" not in client.get("/login").text
+    assert 'href="/join"' not in client.get("/login?staff_login=true").text.split("<form")[1]   # staff: no artist signup
+
+
+def test_artist_home_shows_where_they_are(lenv):
+    """Confirmed artists see a short checklist from their record under the next step (re-score 3, 20 Dec)."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now()+interval '2 days' WHERE id=%s RETURNING id", rid)
+    check = lambda: client.get("/me").text.split('class="me-check"')[1].split("</ul>")[0]
+    page = check()
+    assert "start a test in your green room" in page and "Connection details" not in page and ">Slot<" not in page   # only real steps
+    assert 'class="optional"' in page and "recording: not kept unless you choose" in page and "live#after" in page                                    # optional, not a to-do
+    assert f'href="/me/registrations/{rid}/live"' in page                                                    # each row goes where it is done
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test"})
+    assert "test open until" in check() and "open now" in client.get("/me").text
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": csrf(client, "/me"), "archive": "1"})
+    assert "keep, don&#39;t publish" in check() or "keep, don't publish" in check()
+    # Not confirmed: no checklist, just the next step.
+    rows(pg, "UPDATE event_registration SET status='registered' WHERE id=%s RETURNING id", rid)
+    assert 'class="me-check"' not in client.get("/me").text
+
+
+def test_vj_home_names_the_music_they_play_with(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event_registration SET format='vj_live', status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", ev["starts_at"], rid)
+    t0 = ev["starts_at"]
+    for title, a, b in (("Guest A", 0, 60), ("Guest B", 60, 120), ("Later", 150, 180)):
+        rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+                 "(%s,'music',%s + make_interval(mins => %s),%s + make_interval(mins => %s),'station:x',%s,'t') RETURNING 1",
+             ev["id"], t0, a, t0, b, title)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'visual',%s,%s + interval '90 minutes','live/vj-a',%s,'t') RETURNING 1", ev["id"], t0, t0, rid)
+    page = client.get("/me").text
+    from club66_sync.app import pt_times
+    from datetime import timedelta as td
+    line = page.split('class="small me-with">')[1].split("</p>")[0]
+    # Only the part of each set inside the VJ's 90 minutes, and a set that goes on afterwards says so (re-score 4).
+    assert line.startswith("Music in your slot (Pacific): Guest A " + pt_times(t0, t0 + td(minutes=60)))
+    assert "Guest B " + pt_times(t0 + td(minutes=60), t0 + td(minutes=90)) + " (their set runs to " in line
+    assert "Later" not in line and "whole slot" not in page
+
+
+def test_show_night_screen_and_cues_only_in_the_window(lenv):
+    """One screen for the evening; cue buttons, and the cues themselves, only while the artist's window is open."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    start = rows(pg, "SELECT now() + interval '3 days' AS t")[0]["t"]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", start, rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',%s,%s + interval '1 hour','live/artist-b',%s,'t') RETURNING 1", ev["id"], start, start, rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+             "(%s,'visual',%s,%s + interval '1 hour','visual:collection:calm','Calm loops','t') RETURNING 1", ev["id"], start, start)
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert "Show night" in page and "Kerri Chandler" in page and "Live · Input B" in page and "Calm loops" in page
+    assert "Cues from" in page and 'value="cue:standby"' not in page                    # days before: no cue buttons
+    assert "visual:collection" not in page and "live/artist-b" not in page               # no engine names
+    # A cue sent outside the window is refused, and says why.
+    r = s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:standby", "back": "show"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/staff/show?event=2026-12-18") and "Not%20sent" in r.headers["location"]
+    assert rows(pg, "SELECT cue FROM event_registration WHERE id=%s", rid)[0]["cue"] is None
+    # With a test open, the buttons are there and a cue goes through; the state feed reports it.
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "test", "back": "show"})
+    assert 'value="cue:standby"' in s.get("/staff/show?event=2026-12-18").text
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:standby", "back": "show"})
+    st = s.get("/staff/show/state.json?event=2026-12-18").json()
+    assert st["artists"][rid]["cue"] == {"name": "standby", "acked": False, "needs_ack": True, "auto": False, "paused": False}
+    assert client.get("/staff/show", follow_redirects=False).status_code == 303          # artists: no
+    assert 'href="/staff/show"' in s.get("/staff/today").text                            # in the staff menu
+
+
+def test_forget_removes_one_persons_data_and_nothing_else(senv):
+    """Deletion on request (privacy notice 05): all of it in one transaction, their files after; others untouched."""
+    import psycopg
+    from psycopg.rows import dict_row
+    from club66_sync import forget
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    data = b"\x89PNG" + bytes(2000)
+    r, tok = start(client, rid, kind="artwork", filename="cover.png", size=len(data))
+    up = r.json(); upload_chunks(client, up["url"], data, 1024)
+    assert client.post(f"/me/uploads/{up['id']}/complete", headers={"x-csrf": tok}).json() == {"ok": True}
+    obj = rows(pg, "SELECT object_name FROM upload")[0]["object_name"]
+    assert (store.root / obj).exists()
+    signup(client, email="other@example.com", name="Other Artist")                    # someone else, who named them as VJ
+    rows(pg, "UPDATE event_registration SET vj_name = 'Kerri', vj_email = 'KERRI@example.com' WHERE email = 'other@example.com' RETURNING 1")
+    ev = rows(pg, "SELECT id, starts_at FROM event WHERE slug = '2026-12-18'")[0]
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',%s,%s + interval '1 hour','file:kerri-chandler',%s,'t') RETURNING 1", ev["id"], ev["starts_at"], ev["starts_at"], rid)
+    rows(pg, "INSERT INTO invite_interest (email, consent_evidence) VALUES ('kerri@example.com', 'test') RETURNING 1")
+    rows(pg, "INSERT INTO subscriber (email, source, consent_evidence) VALUES ('Kerri@Example.com', 'test', 'test') RETURNING 1")
+    with psycopg.connect(pg, row_factory=dict_row) as c:
+        p = forget.plan(c, "Kerri@example.com")
+    assert [s["name"] for s in p["signups"]] == ["Kerri Chandler"] and p["files"] == [obj]
+    assert (p["interest_list"], p["audience_list"], p["named_as_vj_by_others"], p["programme_slots_unlinked"]) == (1, 1, 1, 1)
+    assert rows(pg, "SELECT count(*) AS n FROM event_registration WHERE email = 'kerri@example.com'")[0]["n"] == 1   # plan changes nothing
+    with psycopg.connect(pg, row_factory=dict_row) as c:
+        with c.transaction():
+            done = forget.apply(c, "kerri@example.com")
+    assert forget.remove_files(store, done["files"]) == [] and not (store.root / obj).exists()
+    n = lambda sql: rows(pg, sql)[0]["n"]
+    for sql in ("SELECT count(*) AS n FROM event_registration WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM upload",
+                "SELECT count(*) AS n FROM artist WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM email_token WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM web_session WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM notification WHERE lower(to_email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM invite_interest WHERE lower(email) = 'kerri@example.com'",
+                "SELECT count(*) AS n FROM subscriber WHERE lower(email) = 'kerri@example.com'",
+                f"SELECT count(*) AS n FROM staff_activity WHERE subject = 'registration:{rid}'"):
+        assert n(sql) == 0, sql
+    other = rows(pg, "SELECT vj_name, vj_email, status FROM event_registration WHERE email = 'other@example.com'")[0]
+    assert other["vj_name"] is None and other["vj_email"] is None                       # the other signup stays
+    slot = rows(pg, "SELECT registration_id, title FROM programme_slot")[0]
+    assert slot == {"registration_id": None, "title": "Removed on request"}             # the past running order stays
+    assert client.get("/me", follow_redirects=False).status_code == 303                 # their session is gone too
+
+
+def test_housekeeping_drops_old_links_and_sessions(env):
+    client, outbox, pg = env
+    signup(client)
+    rows(pg, "INSERT INTO email_token (token_hash, purpose, email, expires_at, used_at) VALUES "
+             "('\\x01', 'artist_login', 'a@x.test', now() - interval '40 days', now() - interval '40 days'), "
+             "('\\x02', 'artist_login', 'b@x.test', now() - interval '41 days', NULL) RETURNING 1")
+    rows(pg, "INSERT INTO web_session (token_hash, kind, email, expires_at) VALUES ('\\x03', 'artist', 'a@x.test', now() - interval '31 days') RETURNING 1")
+    before = rows(pg, "SELECT count(*) AS n FROM email_token")[0]["n"]
+    r = client.app.state.housekeeping()
+    assert r["links"] == 2 and r["sessions"] == 1
+    assert rows(pg, "SELECT count(*) AS n FROM email_token")[0]["n"] == before - 2      # the fresh signup link stays
+
+
+def test_recording_sentence_follows_the_archive_setting(lenv):
+    """The green room never says "not kept" while the whole-show recording is kept (privacy inventory, 20 Dec)."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "The private recording of the whole show is kept" in page and "Privacy inventory" not in page
+    client.app.state.templates.globals["archive_programme_days"] = 30                   # the Director's rule switched on
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert "The private recording of the whole show is deleted within 30 days" in page and "show is kept" not in page
+
+
+
+def test_recording_choice_is_one_of_three_and_a_withdrawal_reaches_staff(lenv):
+    """Re-score after round 2: "publish" ticked without "keep" was saved as "don't keep" without a word."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    page = client.get(f"/me/registrations/{rid}/live").text
+    assert page.count('name="rec"') == 3 and 'name="publish"' not in page
+    tok = csrf(client, f"/me/registrations/{rid}/live")
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": tok, "rec": "publish"})
+    assert rows(pg, "SELECT live_archive_ok, live_publish_ok FROM event_registration WHERE id=%s", rid)[0] == {"live_archive_ok": True, "live_publish_ok": True}
+    assert 'value="publish" checked' in client.get(f"/me/registrations/{rid}/live").text
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": tok, "archive": "1"})       # a page from before
+    assert rows(pg, "SELECT live_publish_ok FROM event_registration WHERE id=%s", rid)[0]["live_publish_ok"] is False
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": tok, "rec": "publish"})
+    rows(pg, "INSERT INTO delivery (registration_id, destination, source_kind, archive_object, title, status, url, created_by) VALUES "
+             "(%s,'mixcloud','archive','gs://b/sets/x.m4a','Set','published','https://www.mixcloud.com/club66/set/','t') RETURNING id", rid)
+    client.post(f"/me/registrations/{rid}/live/permissions", data={"csrf": tok, "rec": "keep"})
+    assert mails(outbox, STAFF, "Take down: Kerri Chandler")
+    s = staff_of(client, outbox)
+    assert "The artist withdrew permission: take it down" in s.get("/staff/publishing").text
+
+
+def test_publishing_lists_only_files_that_can_be_published(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day' WHERE id=%s RETURNING 1", rid)
+    up = ("INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+          "rights_status, rights_live, rights_archive, rights_publish, rights_declared_at, completed_at) VALUES "
+          "(%s,'recording',%s,%s,%s,'audio/wav',1000,'received',%s,%s,true,true,%s,now(),now()) RETURNING id")
+    rows(pg, up, rid, 1, "o/1", "good.wav", "approved", "approved", True)
+    rows(pg, up, rid, 2, "o/2", "pending.wav", "approved", "pending", True)
+    rows(pg, up, rid, 3, "o/3", "rejected.wav", "rejected", "pending", True)
+    page = s.get("/staff/publishing").text
+    ready, rest = page.split("Not ready yet")
+    assert "good.wav" in ready and "pending.wav" not in ready and "pending.wav" in rest and "rights pending" in rest
+    assert "rejected.wav" not in page and "Approved recordings" not in page
+    assert '<option value="" selected disabled>Choose a live set</option>' in page
+
+
+def test_artists_run_their_own_test_and_inputs_are_not_shared(lenv):
+    """Self-serve audio check (Director, 20 Dec): no staff needed, never on an input someone else is using."""
+    client, outbox, pg = lenv
+    other = TestClient(client.app); other.app.state.pg = pg                         # a second artist, signed in separately
+    b = verified(other, outbox, fmt="live_audio_set", email="other@example.com")
+    a = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    for rid in (a, b):
+        s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})   # both on B
+    r = client.post(f"/me/registrations/{a}/live/test-start", data={"csrf": csrf(client, "/me")}, follow_redirects=False)
+    assert r.headers["location"].endswith("test=started")
+    assert len(telemetry(client, {}).json()["grants"]["live/artist-b"]) == 1
+    assert "artist started a connection test" in [x["what"] for x in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s", f"registration:{a}")]
+    r = other.post(f"/me/registrations/{b}/live/test-start", data={"csrf": csrf(other, "/me")}, follow_redirects=False)
+    assert "test=busy&until=" in r.headers["location"]                              # B is in use: refused, says until when
+    assert "in use by another artist until" in other.get(r.headers["location"]).text
+    for _ in range(2):
+        client.post(f"/me/registrations/{a}/live/test-start", data={"csrf": csrf(client, "/me")})
+    r = client.post(f"/me/registrations/{a}/live/test-start", data={"csrf": csrf(client, "/me")}, follow_redirects=False)
+    assert r.headers["location"].endswith("test=limit")                             # three a day
+
+
+def test_confirmed_live_artists_get_an_input_by_themselves(lenv):
+    client, outbox, pg = lenv
+    a = verified(client, outbox, fmt="live_av_set")
+    start = rows(pg, "SELECT now() + interval '3 days' AS t")[0]["t"]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", start, a)
+    r = client.post(f"/me/registrations/{a}/live/test-start", data={"csrf": csrf(client, "/me")}, follow_redirects=False)
+    assert r.headers["location"].endswith("test=started")
+    assert rows(pg, "SELECT ingest_input FROM event_registration WHERE id=%s", a)[0]["ingest_input"] == "live/artist-a"
+    assert "input Input A given automatically" in [x["what"] for x in rows(pg, "SELECT what FROM staff_activity")]
+
+
+def test_soundcheck_passes_by_itself_on_steady_signal(lenv, monkeypatch):
+    from club66_sync import live
+    monkeypatch.setattr(live, "SOUNDCHECK_HOLD_S", 0)
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    client.post(f"/me/registrations/{rid}/live/test-start", data={"csrf": csrf(client, "/me")})
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    report = lambda lv: telemetry(client, {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "x", "stopped": False},
+                                           "inputs": {"live/artist-b": {"audio_live": True, "video_live": False, "level_db": [lv, lv - 3]}}})
+    report(-0.2); report(-0.2)                                                       # clipping: not passed
+    assert rows(pg, "SELECT soundcheck FROM event_registration WHERE id=%s", rid)[0]["soundcheck"] != "passed"
+    report(-14.0); report(-14.0)                                                     # healthy and steady
+    assert rows(pg, "SELECT soundcheck FROM event_registration WHERE id=%s", rid)[0]["soundcheck"] == "passed"
+    acts = [x["what"] for x in rows(pg, "SELECT what FROM staff_activity WHERE subject=%s", f"registration:{rid}")]
+    assert any(a.startswith("soundcheck passed by the system: sound peaking -14 dB") for a in acts)
+    assert "Soundcheck passed" in client.get(f"/me/registrations/{rid}/live").text
+
+
+
+def test_cues_follow_the_running_order(lenv):
+    """Automatic cues (Director, 20 Dec): by the slot's times and the engine's on-air report; forward only; a person's
+    cue stands for two minutes; switched off per show. Re-score after round 2: nothing past Connect while we are not
+    receiving them, Extend pauses the automation, and nobody on air is told their set is complete."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event SET starts_at = now() + interval '1 hour' WHERE id=%s RETURNING 1", ev["id"])
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at = now() + interval '5 minutes' WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '5 minutes',now() + interval '65 minutes','live/artist-b',%s,'t') RETURNING id", ev["id"], rid)
+    cue = lambda: rows(pg, "SELECT cue, cue_by FROM event_registration WHERE id=%s", rid)[0]
+    part = lambda: s.get("/staff/show?event=2026-12-18&part=live").text              # what Show night refetches
+    telemetry(client, {"on_air": {"video": "safe:slate", "audio": "safe:silence", "stopped": False}})
+    assert cue() == {"cue": "connect", "cue_by": "system"}                          # 5 min out, not connected: no Standby
+    p = part()
+    assert "cue: Connect (automatic)" in p and "<!DOCTYPE" not in p and "On now" not in p
+    assert 'class="st warn late"' in p and "cues wait at Connect" in p              # loud: their set is about to start
+    assert "<b>Safe slate and silence</b>" in p                                      # the output, from the engine
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    inputs = {"live/artist-b": {"audio_live": True, "level_db": [-12]}}
+    connected = {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "safe:silence", "stopped": False}, "inputs": inputs}
+    on_air = {"connected": {"live/artist-b": h}, "on_air": {"video": "x", "audio": "live/artist-b", "stopped": False}, "inputs": inputs}
+    telemetry(client, connected)
+    assert cue()["cue"] == "standby"                                                 # connected: now Standby
+    telemetry(client, on_air)
+    assert cue()["cue"] == "on_air"                                                  # the engine has them on air
+    assert "sound: Kerri Chandler (Live input B)" in part()
+    rows(pg, "UPDATE programme_slot SET starts_at = now() - interval '30 minutes', ends_at = now() + interval '3 minutes' "
+             "WHERE registration_id=%s RETURNING 1", rid)
+    telemetry(client, on_air)
+    assert cue() == {"cue": "5min", "cue_by": "system"}
+    rows(pg, "UPDATE programme_slot SET ends_at = now() + interval '30 minutes' WHERE registration_id=%s RETURNING 1", rid)
+    telemetry(client, on_air)
+    assert cue()["cue"] == "5min"                                                    # never backwards
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:extend"})
+    rows(pg, "UPDATE event_registration SET cue_at = now() - interval '10 minutes' WHERE id=%s RETURNING 1", rid)
+    rows(pg, "UPDATE programme_slot SET ends_at = now() - interval '1 minute' WHERE registration_id=%s RETURNING 1", rid)
+    telemetry(client, on_air)
+    assert cue() == {"cue": "extend", "cue_by": STAFF}                               # Extend pauses the automation...
+    assert "automatic cues paused after Extend" in part()
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "cue:wrap"})
+    rows(pg, "UPDATE event_registration SET cue_at = now() - interval '3 minutes' WHERE id=%s RETURNING 1", rid)
+    telemetry(client, on_air)
+    assert cue()["cue"] == "wrap"                                                    # ...until a person cues; still on air:
+    s.post("/staff/show/auto-cues", data={"csrf": tok, "event": "2026-12-18", "on": "0"})   # never "complete" on air
+    telemetry(client, connected)
+    assert cue()["cue"] == "wrap"                                                    # switched off: nothing sent
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert "Automatic cues off" in page
+    assert "Next by the running order: <b>Complete</b>" in page and 'cue past"' in page     # next named, earlier dimmed
+    s.post("/staff/show/auto-cues", data={"csrf": tok, "event": "2026-12-18", "on": "1"})
+    telemetry(client, connected)
+    assert cue() == {"cue": "complete", "cue_by": "system"}                          # off air after the end: complete
+
+
+def test_an_artist_who_never_connected_is_not_thanked(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": csrf(s, "/staff"), "action": "input:live/artist-a"})
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event SET starts_at = now() - interval '1 hour' WHERE id=%s RETURNING 1", ev["id"])
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() - interval '40 minutes', cue='connect', cue_by='system', cue_at=now() WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() - interval '40 minutes',now() - interval '1 minute','live/artist-a',%s,'t') RETURNING id", ev["id"], rid)
+    telemetry(client, {"on_air": {"video": "safe:slate", "audio": "safe:silence", "stopped": False}})
+    assert rows(pg, "SELECT cue FROM event_registration WHERE id=%s", rid)[0]["cue"] == "connect"
+
+
+def test_show_night_names_loops_and_flags_a_slot_longer_than_asked(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox)                                   # a non-live booking on a loops slot
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day', requested_minutes=90 WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'visual',now() + interval '1 day',now() + interval '1 day 125 minutes','visual:collection:calm',%s,'t') RETURNING id", ev["id"], rid)
+    p = s.get("/staff/show?event=2026-12-18").text
+    assert "Loops: calm" in p and "min slot, asked for 90" in p and "Recorded set" not in p
+    assert "<b>Unknown</b>" in p                                                    # no engine report: output unknown
+
+
+def test_confirming_a_live_artist_gives_them_an_input(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    slot = (datetime.now(timezone.utc) + timedelta(days=2)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": slot})
+    assert rows(pg, "SELECT ingest_input FROM event_registration WHERE id=%s", rid)[0]["ingest_input"] == "live/artist-a"
+    m = mails(outbox, "kerri@example.com", "Confirmed")
+    assert m and "run your connection test there" in json.dumps(m[-1])
+
+
+
+def test_a_sign_in_link_survives_a_mail_scanner(lenv):
+    """Round-3 review: opening the link used it up, so a scanner made the artist's first click say "Link expired"."""
+    client, outbox, pg = lenv
+    verified(client, outbox)
+    person = TestClient(client.app)
+    person.post("/login", data={"csrf": csrf(person, "/login"), "email": "kerri@example.com"})
+    url = link(mails(outbox, "kerri@example.com")[-1], "session")
+    scanner = TestClient(client.app)
+    assert "Continue" in scanner.get(url).text and "Continue" in scanner.get(url).text   # opened twice: still good
+    r = follow_signin(person, url)
+    assert r.status_code == 200 and "/me" in str(r.url)
+    assert "Link expired" in scanner.get(url).text                                       # used once, by the person
+    s = TestClient(client.app)
+    s.post("/login", data={"csrf": csrf(s, "/login?staff_login=true"), "email": STAFF, "staff_login": "1"})
+    surl = link(mails(outbox, STAFF, "staff sign-in")[-1], "session")
+    rows(pg, "UPDATE email_token SET expires_at = now() - interval '1 minute' WHERE email = %s RETURNING 1", STAFF)
+    assert 'href="/login?staff_login=true"' in s.get(surl).text                          # staff go back to staff sign-in
+
+
+def test_a_confirmed_artists_change_of_set_is_a_request(lenv):
+    """Round-3 review: a confirmed artist could change format and length until showtime, unreviewed."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", rid)
+    assert "a change goes to the team as a request" in client.get("/join/2026-12-18").text
+    r = signup(client, fmt="live_audio_set", minutes="90")
+    assert r.headers["location"] == "/me?updated=2"
+    assert rows(pg, "SELECT requested_minutes, status FROM event_registration WHERE id=%s", rid)[0] == {"requested_minutes": 60, "status": "confirmed"}
+    assert mails(outbox, STAFF, "Change asked: Kerri Chandler")
+    assert any("asked to change after confirmation: length 60 → 90 min" in a["what"] for a in rows(pg, "SELECT what FROM staff_activity"))
+    assert "they'll be in touch" in client.get("/me?updated=2").text
+
+
+def test_event_studio_has_its_own_menu_entry_and_says_not_saved(env):
+    client, outbox, pg = env
+    s = _staff_client(client.app, outbox, STAFF)
+    r = s.get("/staff/events", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/staff/events/")
+    page = s.get(r.headers["location"]).text
+    nav = page.split('class="staffnav"')[1].split("</nav>")[0]
+    assert 'href="/staff/events" aria-current="page"' in nav and 'href="/staff" aria-current' not in nav
+    assert 'id="savebar"' in page and page.count('data-save=') == 1          # one save bar per tab, for that tab's form
+    for tab in ("graphics", "signup"):
+        assert s.get(r.headers["location"] + "/" + tab).text.count('data-save=') == 1
+    slug = r.headers["location"].rsplit("/", 1)[1]
+    bad = s.post(f"/staff/events/{slug}", data={"csrf": csrf(s, f"/staff/events/{slug}"), "action": "save", "title": ""}, follow_redirects=False)
+    assert "Not saved" in urllib.parse.unquote_plus(bad.headers["location"])
+
+
+def test_a_withdrawn_artists_slot_is_flagged(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event SET starts_at = now() + interval '1 day' WHERE id=%s RETURNING 1", ev["id"])
+    rows(pg, "UPDATE event_registration SET status='withdrawn' WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '1 day',now() + interval '1 day 1 hour','live/artist-a',%s,'t') RETURNING id", ev["id"], rid)
+    assert "Withdrawn: their slot is still planned" in s.get("/staff/show?event=2026-12-18").text
+    assert "withdrawn: remove or replace this slot" in s.get("/staff/programme?event=2026-12-18").text
+    assert "planned slot belongs to an artist no longer confirmed" in s.get("/staff/today").text
+
+
+def test_staff_remind_an_artist_and_vjs_get_a_picture_check(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "input:live/artist-b"})
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now()+interval '3 days' WHERE id=%s RETURNING 1", rid)
+    page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Waiting for Kerri Chandler" in page and 'value="remind"' in page and "Mark soundcheck passed" not in page
+    r = s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "remind"}, follow_redirects=False)
+    assert "Reminder%20sent" in r.headers["location"]
+    assert len(mails(outbox, "kerri@example.com", "Run your CLUB66 connection test")) == 1
+    assert "reminded them to run their connection test" in [x["what"] for x in rows(pg, "SELECT what FROM staff_activity WHERE subject=%s", f"registration:{rid}")]
+    again = s.post(f"/staff/registrations/{rid}/live", data={"csrf": tok, "action": "remind"}, follow_redirects=False)
+    assert "Already%20reminded%20today" in again.headers["location"]
+    assert len(mails(outbox, "kerri@example.com", "Run your CLUB66 connection test")) == 1
+    rows(pg, "UPDATE event_registration SET format='vj_live', ingest_input='live/vj-a' WHERE id=%s RETURNING 1", rid)
+    room = client.get(f"/me/registrations/{rid}/live").text
+    assert "picture check passes by itself" in room and "soundcheck passes by itself" not in room
+
+
+def test_file_chooser_is_a_real_button(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    page = client.get(f"/me/registrations/{rid}/submit").text
+    assert '<button type="button" class="btn ghost pick"' in page and 'tabindex="-1"' in page and "Tick the box above first." in page
+
+
+def _google_app(pg, outbox, claims_for):
+    """An app with Google sign-in on: Google's token endpoint and key set replaced by a local key, so the real
+    verification (PyJWT: signature, audience, issuer, expiry) runs on tokens signed here."""
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    seen = {}
+
+    def exchange(cid, secret, code, verifier, redirect_uri):
+        seen.update(code=code, verifier=verifier, redirect_uri=redirect_uri)
+        claims = {"iss": "https://accounts.google.com", "aud": cid, "sub": "1", "iat": int(time.time()),
+                  "exp": int(time.time()) + 300, "nonce": seen["nonce"], **claims_for()}
+        return {"id_token": jwt.encode(claims, key, algorithm="RS256")}
+
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, google_client_id="cid.apps", google_client_secret="s3cret",
+                     google_hooks={"exchange": exchange, "key_for": lambda tok: key.public_key()})
+    return TestClient(app), seen
+
+
+def _google_round(client, seen, staff=False, next=""):
+    r = client.get("/auth/google" + ("?staff=1" if staff else "") + (("?next=" + next) if next else ""), follow_redirects=False)
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)
+    assert q["code_challenge_method"] == ["S256"] and q["scope"] == ["openid email"]
+    seen["nonce"] = q["nonce"][0]
+    return client.get(f"/auth/google/callback?state={q['state'][0]}&code=abc", follow_redirects=False)
+
+
+def test_google_sign_in_for_artists_and_staff(env):
+    """Director, 21 Dec: "there should be a google sign in option too"."""
+    client, outbox, pg = env
+    client.app.state.pg = pg
+    assert "Continue with Google" not in client.get("/login").text                  # off until configured
+    verified(client, outbox)
+    who = {"email": "Kerri@Example.com", "email_verified": True}
+    g, seen = _google_app(pg, outbox, lambda: who)
+    assert "Continue with Google" in g.get("/login").text
+    r = _google_round(g, seen)
+    assert r.status_code == 303 and r.headers["location"] == "/me"
+    assert hashlib.sha256(seen["verifier"].encode()).digest()                       # PKCE verifier went to Google
+    assert "TWO YEARS" in g.get("/me").text                                           # her signup, by verified email
+    # An address with no signup is signed in and sent to the sessions; from a signup form, back to it, filled in.
+    who.update(email="stranger@example.com")
+    new = TestClient(g.app)
+    assert _google_round(new, seen).headers["location"] == "/join?signed_in=1"
+    assert "with no signup yet" in new.get("/join?signed_in=1").text
+    assert _google_round(new, seen, next="/join/2026-12-18").headers["location"] == "/join/2026-12-18"
+    assert 'value="stranger@example.com"' in new.get("/join/2026-12-18").text
+    assert "that address is confirmed, so no link is needed" in new.get("/join/2026-12-18").text
+    r = signup(new, email="stranger@example.com", name="Stranger")                      # no email link needed
+    assert r.headers["location"] == "/me?updated=3" and "You're signed up" in new.get("/me?updated=3").text
+    assert rows(pg, "SELECT status FROM event_registration WHERE email = 'stranger@example.com'")[0]["status"] == "registered"
+    assert not mails(outbox, "stranger@example.com", "Confirm")
+    assert mails(outbox, "stranger@example.com", "You're signed up") and mails(outbox, STAFF, "New signup: Stranger")   # round 6
+    assert rows(pg, "SELECT artist_id FROM event_registration WHERE email = 'stranger@example.com'")[0]["artist_id"]
+    nom = "/join/2026-12-18?as=vj&n=" + str(rows(pg, "SELECT id FROM event_registration WHERE email = 'kerri@example.com'")[0]["id"])
+    assert _google_round(new, seen, next=urllib.parse.quote(nom, safe="")).headers["location"] == nom   # a VJ's nomination kept
+    assert _google_round(TestClient(g.app), seen, next="https://evil.test/").headers["location"] == "/me"   # never elsewhere
+    # A signup still waiting for its email link is confirmed by Google, as the link would: staff are told.
+    signup(TestClient(g.app), email="late@example.com", name="Late")
+    who.update(email="late@example.com")
+    _google_round(TestClient(g.app), seen)
+    assert rows(pg, "SELECT status FROM event_registration WHERE email = 'late@example.com'")[0]["status"] == "registered"
+    assert mails(outbox, STAFF, "New signup: Late")
+    who.update(email="kerri@example.com", email_verified=False)
+    assert "could not confirm an email" in _google_round(TestClient(g.app), seen).text
+    who.update(email=STAFF, email_verified=True)
+    s = TestClient(g.app)
+    assert _google_round(s, seen, staff=True).headers["location"] == "/staff/today"
+    assert s.get("/staff/today").status_code == 200
+    who.update(email="kerri@example.com")                                             # an artist is not staff
+    assert "not on the CLUB66 staff list" in _google_round(TestClient(g.app), seen, staff=True).text
+    # A callback whose state is not this browser's attempt is refused.
+    t = TestClient(g.app); t.get("/auth/google", follow_redirects=False)
+    assert "expired" in t.get("/auth/google/callback?state=forged&code=abc").text
+
+
+def test_google_token_checks_are_strict():
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from club66_sync.google_signin import verified_email
+    k, other = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in range(2))
+    base = {"iss": "https://accounts.google.com", "aud": "cid", "sub": "1", "iat": int(time.time()), "exp": int(time.time()) + 60,
+            "nonce": "n", "email": "a@b.test", "email_verified": True}
+    tok = lambda key=k, **kw: jwt.encode({**base, **kw}, key, algorithm="RS256")
+    pub = lambda t: k.public_key()
+    assert verified_email(tok(), "cid", "n", pub) == "a@b.test"
+    assert verified_email(tok(other), "cid", "n", pub) is None                       # someone else's signature
+    assert verified_email(tok(aud="x"), "cid", "n", pub) is None                     # for another app
+    assert verified_email(tok(iss="https://evil.test"), "cid", "n", pub) is None      # not Google
+    assert verified_email(tok(exp=int(time.time()) - 10), "cid", "n", pub) is None    # expired
+    assert verified_email(tok(nonce="m"), "cid", "n", pub) is None                    # another attempt's token
+
+
+def test_a_set_is_not_published_before_it_airs(penv):
+    """Round-5 review: a recorded set could be released days before the show; the artist agreed to "after the show"."""
+    make, outbox, pg, fake = penv
+    client = make()
+    rid, uid = approved_recording(client, outbox, pg)
+    rows(pg, "UPDATE event SET starts_at = now() + interval '2 days' WHERE slug = '2026-12-18' RETURNING 1")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", rid)
+    s = staff_of(client, outbox)
+    assert "publishable after the show" in s.get("/staff/publishing").text
+    did = prepare(s, uid)
+    d = rows(pg, "SELECT publish_at, (SELECT starts_at FROM event WHERE slug='2026-12-18') AS show FROM delivery WHERE id = %s", did)[0]
+    assert d["publish_at"] and d["publish_at"] > d["show"]                       # the draft waits for the show
+    rows(pg, "UPDATE delivery SET publish_at = NULL WHERE id = %s RETURNING 1", did)
+    s.post(f"/staff/deliveries/{did}", data={"csrf": csrf(s, f"/staff/deliveries/{did}"), "action": "release"})
+    assert rows(pg, "SELECT status FROM delivery WHERE id = %s", did)[0]["status"] == "draft"   # refused before it airs
+    assert "has not aired yet" in s.get(f"/staff/deliveries/{did}").text
+
+
+def test_today_names_who_is_on_air_and_flags_it_outside_the_running_order(lenv):
+    """Round-6 review: Today said "output on air" in green, with no name, while Show night said "not their slot"."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    # Round-8 review: inputs are reused between shows. An older signup on the same input must not be named.
+    old = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="old@example.com")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() - interval '30 days', ingest_input='live/artist-a', "
+             "stage_name='Last Month' WHERE id=%s RETURNING 1", old)
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    telemetry(client, {"connected": {"live/artist-a": h}, "on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
+    page = s.get("/staff/today").text
+    assert "Last Month" not in page.split("On air now")[1].split("</div>")[0]
+    assert "On air now" in page and "sound: Kerri Chandler (Live input A)" in page and "Outside the running order" in page
+    assert "Outside the running order" in s.get("/staff/programme?event=2026-12-18").text                  # the same element
+    assert "outside their slot" in s.get(f"/staff?event=2026-12-18&sel={rid}").text                     # and the signup detail
+    st = s.get("/staff/emergency/state").json()
+    assert st["words"]["sound"] == "Kerri Chandler (Live input A)" and st["words"]["off"] == ["Kerri Chandler"]
+
+
+
+def test_decisions_keep_the_queue_and_on_air_artists_are_guarded(lenv):
+    """Round-7 review: deciding dropped staff out of their queue; Decline pulled an on-air artist's slot in one press."""
+    client, outbox, pg = lenv
+    a = verified(client, outbox, email="a@example.com")
+    b = verified(TestClient(client.app), outbox, email="b@example.com")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    r = s.post(f"/staff/registrations/{a}", data={"csrf": tok, "action": "waitlist", "view": "review"}, follow_redirects=False)
+    loc = r.headers["location"]
+    assert "view=review" in loc and f"after={a}" in loc and "sel=" not in loc
+    page = s.get(loc).text
+    assert f'action="/staff/registrations/{b}"' in page                            # the next one in the queue is open
+    # A confirmed artist on air cannot be declined from here.
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", b)
+    telemetry(client, {"on_air": {"video": "live/artist-a", "audio": "live/artist-a", "stopped": False}})
+    r = s.post(f"/staff/registrations/{b}", data={"csrf": tok, "action": "decline", "sure": "1"}, follow_redirects=False)
+    assert "on+air+now" in r.headers["location"] or "on%20air%20now" in r.headers["location"]
+    assert rows(pg, "SELECT status FROM event_registration WHERE id=%s", b)[0]["status"] == "confirmed"
+
+
+def test_replacing_a_file_keeps_the_optional_answers_and_artists_can_cancel(senv):
+    client, outbox, pg, store = senv
+    client.app.state.pg = pg
+    rid = verified(client, outbox)
+    data = b"ID3" + bytes(5000)
+    r, tok = start(client, rid, kind="recording", filename="mix.mp3", size=len(data), rights_live=True, rights_publish=True)
+    upload_chunks(client, r.json()["url"], data, 1 << 20)
+    client.post(f"/me/uploads/{r.json()['id']}/complete", headers={"x-csrf": tok})
+    rows(pg, "UPDATE upload SET rights_archive = true WHERE id = %s RETURNING 1", r.json()["id"])
+    page = client.get(f"/me/registrations/{rid}/submit").text
+    assert 'name="rights_archive" checked' in page and 'name="rights_publish" checked' in page   # carried over
+    assert 'name="rights_live" checked' not in page and "carry over from your current file" in page
+    r2, tok2 = start(client, rid, kind="recording", filename="mix2.mp3", size=len(data), rights_live=True)
+    c = client.post(f"/me/uploads/{r2.json()['id']}/cancel", headers={"x-csrf": tok2})
+    assert c.status_code == 200 and rows(pg, "SELECT status FROM upload WHERE id = %s", r2.json()["id"])[0]["status"] == "failed"
+    assert "Cancel upload" in page
+
+
+def test_one_show_picker_remembered_across_staff_pages(env):
+    """Director, 21 Dec (round-7 review): four ways to switch show, none remembered."""
+    client, outbox, pg = env
+    rows(pg, "INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES ('2026-11-20', 'CLUB66 Sessions', "
+             "now() - interval '30 days', now() - interval '40 days', now() - interval '35 days') RETURNING id")
+    s = _staff_client(client.app, outbox, STAFF)
+    for page in ("/staff", "/staff/tasks", "/staff/show", "/staff/programme", "/staff/archive"):
+        assert 'class="showpick"' in s.get(page + "?event=2026-12-18").text, page
+    s.get("/staff/programme?event=2026-11-20")                                       # chosen once
+    r = s.get("/staff/show", follow_redirects=False)
+    assert r.status_code == 303 and "event=2026-11-20" in r.headers["location"]       # kept on the next page
+    named = s.get("/staff/show?event=2026-12-18", follow_redirects=False)              # a link that names a show wins
+    assert named.status_code == 200 and "TWO YEARS" in named.text
+    assert s.get("/staff/tasks?event=", follow_redirects=False).status_code == 200      # "All shows" is a choice too
+
+
+def test_the_visual_lane_reorders_with_the_same_editor(lenv):
+    """Director, 21 Dec: one running-order editor for both lanes. Lengths and gaps keep; preview, then apply."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
+    D = sd("2026-12-18T")
+    slot(s, ev, "visual", D + "19:00", D + "19:30", "visual:auto")            # 30 min
+    slot(s, ev, "visual", D + "19:40", D + "21:00", "visual:collection:calm")  # 10 min gap, 80 min
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert 'id="running-order-visual"' in page and 'name="operation" value="order"' in page
+    a, b = [str(x["id"]) for x in rows(pg, "SELECT id FROM programme_slot WHERE lane='visual' ORDER BY starts_at")]
+    form = {"csrf": csrf(s, "/staff/programme"), "event_id": ev, "lane": "visual", "selected": f"{b},{a}",
+            "operation": "order", "minutes": "60", "timing": "keep", "why": "Loops first"}
+    url = "/staff/programme/running-order"
+    preview = s.post(url, data={**form, "action": "preview"})
+    assert preview.status_code == 200 and "Confirm revision" in preview.text, preview.text[:300]
+    expected = re.search(r'name="expected" value="([a-f0-9]{64})"', preview.text).group(1)
+    r = s.post(url, data={**form, "action": "apply", "expected": expected}, follow_redirects=False)
+    assert "error" not in r.headers["location"], r.headers["location"]
+    after = rows(pg, "SELECT source, starts_at, ends_at FROM programme_slot WHERE lane='visual' ORDER BY starts_at")
+    assert [x["source"] for x in after] == ["visual:collection:calm", "visual:auto"]
+    assert (after[0]["ends_at"] - after[0]["starts_at"]).seconds == 80 * 60                 # lengths kept
+    assert (after[1]["starts_at"] - after[0]["ends_at"]).seconds == 10 * 60                 # the gap kept
+    bad = s.post(url, data={**form, "selected": a, "action": "preview"}, follow_redirects=False)   # not the lane's slots
+    assert "does not match" in urllib.parse.unquote_plus(bad.headers.get("location", "")) or "does not match" in bad.text
+
+
+def test_publishing_lists_cut_sets_from_the_archive(env, tmp_path):
+    """Director, 21 Dec (round-7 review): archived live sets were picked by typing a storage path."""
+    _, outbox, pg = env
+    store = LocalStorage(tmp_path / "store", "https://sync.test")
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, storage=store, archive_sets="gs://c66-archive/sets/")
+    client = TestClient(app); client.app.state.pg = pg
+    rid = verified(client, outbox, fmt="live_audio_set")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() - interval '1 day', live_archive_ok=true, "
+             "live_publish_ok=true WHERE id=%s RETURNING 1", rid)
+    for name in ("programme-20261218-01-kerri-chandler.m4a", "programme-20261218-02-someone-else.m4a", "programme-20261218-01-kerri-chandler.mp4"):
+        f = store.path("gs://c66-archive/sets/" + name); f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b"x" * 10)
+    s = staff_of(client, outbox)
+    page = s.get("/staff/publishing").text
+    assert "programme-20261218-01-kerri-chandler.m4a" in page and 'value="gs://c66-archive/sets/programme-20261218-01-kerri-chandler.m4a"' in page
+    assert "Not matched to an artist: programme-20261218-02-someone-else.m4a" in page
+    assert ".mp4" not in page.split("Archived live sets")[1].split("Other file")[0]          # sound files only
+    assert "Other file (enter its storage path)" in page
+
+
+
+def test_show_night_says_whether_a_recorded_set_is_ready(lenv):
+    """Round-8 review: a recorded set's row said only "Recorded set"."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox)
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day' WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '1 day',now() + interval '1 day 1 hour','file:kerri-chandler',%s,'t') RETURNING id", ev["id"], rid)
+    assert "No file yet" in s.get("/staff/show?event=2026-12-18").text
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+             "rights_status, rights_live, rights_declared_at, completed_at) VALUES (%s,'recording',1,'o/x','mix.wav','audio/wav',10,'received',"
+             "'approved','approved',true,now(),now()) RETURNING id", rid)
+    assert "File approved · v1" in s.get("/staff/show?event=2026-12-18").text
+
+
+def test_visuals_and_partners_milestones_check_themselves(lenv):
+    """Round-9 review: Today called "Visuals cleared" late with no clip waiting and nothing to do."""
+    client, outbox, pg = lenv
+    rows(pg, "UPDATE visual_decision SET delivered_at = now() WHERE delivered_at IS NULL RETURNING 1")   # earlier tests' leftovers
+    rows(pg, "UPDATE placement SET enabled = false WHERE enabled RETURNING 1")
+    s = staff_of(client, outbox)
+    telemetry(client, {"visual_review": [], "on_air": {"video": "visual:auto", "audio": "station:loop", "stopped": False}})
+    s.get("/staff/today")
+    st = {r["milestone"]: r for r in rows(pg, "SELECT milestone, status, updated_by FROM staff_task WHERE milestone IN ('visuals','partners')")}
+    assert st["visuals"]["status"] == "done" and st["visuals"]["updated_by"] == "system"
+    assert st["partners"]["status"] == "done"                                       # no placements: none this show
+    telemetry(client, {"visual_review": [{"id": "clip-1"}], "on_air": {"video": "visual:auto", "audio": "station:loop", "stopped": False}})
+    s.get("/staff/today")
+    assert rows(pg, "SELECT status FROM staff_task WHERE milestone = 'visuals'")[0]["status"] == "todo"   # a clip waits: reopened
+
+
+def test_one_next_show_action_from_studio_and_programme(env):
+    """Round-9 review: Studio's duplicate (+35 days) and Programme's next show (second-to-last Friday) disagreed."""
+    client, outbox, pg = env
+    s = _staff_client(client.app, outbox, STAFF)
+    rows(pg, "UPDATE event SET description='Two years of CLUB66', series='Friday Sessions', edition=4 WHERE slug='2026-12-18' RETURNING 1")
+    r = s.post("/staff/events/2026-12-18", data={"csrf": csrf(s, "/staff/events/2026-12-18"), "action": "duplicate"}, follow_redirects=False)
+    new_slug = r.headers["location"].split("/staff/events/")[1].split("?")[0]
+    made = rows(pg, "SELECT * FROM event WHERE slug=%s", new_slug)[0]
+    assert made["description"] == "Two years of CLUB66" and made["edition"] == 5 and made["registration_open"] is False
+    assert made["starts_at"].astimezone(PT_ZONE).weekday() == 4                        # a Friday, as Programme's rule
+    r2 = s.post("/staff/events/next", data={"csrf": csrf(s, "/staff/programme"), "source": "2026-12-18"}, follow_redirects=False)
+    assert "event=" in r2.headers["location"]
+    assert rows(pg, "SELECT count(*) AS n FROM event WHERE slug=%s", new_slug)[0]["n"] == 1
+
+
+# ------------------------------------------------------------------ Event Studio in tabs (amendment CLUB66-ENG-AMD-2026-01)
+def test_event_studio_tabs_each_part_its_own_page_and_actions_return_to_their_tab(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    base = "/staff/events/2026-12-18"
+    want = {"": "Event details", "/artwork": "Lineup poster", "/graphics": "Graphics package", "/signup": "Formats offered",
+            "/history": "Every change to this event", "/continuity": "Station continuity"}
+    for sub, text in want.items():
+        page = s.get(base + sub).text
+        tabs = page.split('<nav class="atabs" aria-label="Event Studio">')[1].split("</nav>")[0]
+        assert text in page and tabs.count("<a ") == 6, sub
+        assert f'href="{base}{sub}" aria-current="page"' in tabs and tabs.count("aria-current") == 1, sub
+        assert "Make the next show" in page, sub                                # the state and its actions on every tab
+    go = lambda path, **d: urllib.parse.unquote(s.post(path, data={"csrf": csrf(s, base), **d}, follow_redirects=False).headers["location"])
+    # Each action returns to the tab it was pressed on, with what happened.
+    assert go(base, action="approve", tab="graphics").startswith(base + "/graphics?msg=Approved")
+    assert go(base, action="publish", tab="signup").startswith(base + "/signup?msg=Published on club66.tv")
+    assert go(base, action="withdraw", tab="continuity").startswith(base + "/continuity?msg=Taken off club66.tv")
+    assert go(base, action="approve", tab="../../login").startswith(base + "?msg=Approved")      # an unknown tab: Details
+    assert go(base + "/poster", lineup="A", action="save").startswith(base + "/artwork?msg=")
+    assert go(base + "/flyer", action="remove").startswith(base + "/artwork?msg=")
+    assert go("/staff/graphics", event="2026-12-18", name="", card_label="x", sub_line="y", intermission="z").startswith(base + "/graphics?msg=Graphics not saved")
+    assert go(base + "/registration", state="closed", reply_by="2026-12-10", default_set_minutes="60").startswith(base + "/signup?msg=")
+    bad = go(base, action="save", title="")
+    assert bad.startswith(base + "?msg=Not saved")
+    page = s.get(base + "?msg=" + urllib.parse.quote("Not saved: x & y")).text
+    assert 'class="notice bad"' in page and "Not saved: x &amp; y" in page     # a failed save carries the warning edge
+    # Old links to a section of the one long page are sent to the tab that holds it.
+    assert "'graphics-h': 'graphics'" in s.get(base).text and "registration: 'signup'" in s.get(base).text
+
+
+def test_event_studio_live_preview_uses_the_engines_fill_ins(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event SET series = NULL, edition = 7, starts_at = '2026-12-19 03:00+00' WHERE slug = '2026-12-18' RETURNING 1")
+    page = s.get("/staff/events/2026-12-18/graphics").text
+    raw = page.split("data-fill='")[1].split("'")[0]
+    vals = json.loads(html.unescape(raw))
+    assert vals == {"title": "TWO YEARS", "series": "Sessions", "edition": "No. 7", "date": "18.12.2026"}   # Pacific date
+    assert json.loads(html.unescape(page.split("data-accents='")[1].split("'")[0]))["red"] == "#e5484d"
+    assert "textContent" in page and "innerHTML" not in page.split('id="gform"')[1].split("</script>")[0]   # text only
+
+
+# ------------------------------------------------------------------ live content first (amendment CLUB66-ENG-AMD-2026-01)
+def test_show_night_leads_with_what_is_live_while_the_show_is_on(lenv):
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    # Days before: the page as it was. No folds, the picker shown, Master Control's help at the top.
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+             "(%s,'music',now() + interval '3 days',now() + interval '3 days 1 hour','file:a','Later','t') RETURNING 1", ev["id"])
+    rows(pg, "INSERT INTO event (slug, title, starts_at, public_slug, reply_by) VALUES ('2027-01-22','JANUARY',now() + interval '30 days','2027-01-22',now() + interval '20 days') RETURNING 1")
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert 'class="sn" id="sn"' in page and 'data-showing="0"' in page and '<details class="small pickfold">' not in page
+    assert '<details class="small sn-done"' not in page and 'id="showpick"' in page
+    assert page.index("How to open Master Control") < page.index('id="live-part"')
+    # During the show: two sets finished, one on now, one next.
+    rows(pg, "DELETE FROM programme_slot RETURNING 1")
+    for a, b, t in (("-3 hours", "-2 hours", "First"), ("-2 hours", "-1 hour", "Second"), ("-1 hour", "+1 hour", "Third"), ("+1 hour", "+2 hours", "Fourth")):
+        rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+                 f"(%s,'music',now() + interval '{a}',now() + interval '{b}','file:x',%s,'t') RETURNING 1", ev["id"], t)
+    played = "UPDATE programme_slot SET actual_start = starts_at, actual_end = ends_at WHERE ends_at <= now() RETURNING 1"
+    rows(pg, played)                                   # the engine saw the finished sets go out
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert 'class="sn showing" id="sn"' in page and 'data-showing="1"' in page
+    fold = page.split('data-fold="music"')[1].split("</details>")[0]
+    assert "2 sets done" in fold and "First" in fold and "Second" in fold and "Third" not in fold
+    lane = page.split('id="lane-music"')[1].split("</section>")[0]
+    assert lane.index("</details>") < lane.index("Third") < lane.index("Fourth")
+    assert '<details class="small pickfold"><summary>Change show</summary>' in page                 # picker folded
+    assert page.index("How to open Master Control") > page.index('id="live-part"')                  # help at the end
+    part = s.get("/staff/show?event=2026-12-18&part=live").text                                     # the refresh carries it
+    assert 'data-showing="1"' in part and 'data-fold="music"' in part
+    # Every set finished, half an hour on: the whole lane folds, and the show is still "on" until then.
+    for sl in rows(pg, "SELECT id FROM programme_slot ORDER BY starts_at"):     # earliest first: slots may not overlap
+        rows(pg, "UPDATE programme_slot SET starts_at = starts_at - interval '2 hours 10 minutes', ends_at = ends_at - interval '2 hours 10 minutes' "
+                 "WHERE id = %s RETURNING 1", sl["id"])
+    rows(pg, played)
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert "4 sets done" in page and page.count("<details") == page.count("</details>")
+    # Round-13 review: a set the engine never started read "Done" and folded away. It is said, and stays in view.
+    rows(pg, "UPDATE programme_slot SET actual_start = NULL, actual_end = NULL WHERE title = 'Second' RETURNING 1")
+    page = s.get("/staff/show?event=2026-12-18").text
+    fold = page.split('data-fold="music"')[1].split("</details>")[0]
+    assert "1 set done" in fold and "First" in fold and "Second" not in fold
+    second = page.split('data-name="Second"')[1].split("</li>")[0]
+    assert '<span class="tag missed">Not seen on air</span>' in second and "Done" not in second
+
+
+def test_today_puts_on_air_first_while_something_is_on_air(lenv):
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    page = s.get("/staff/today").text
+    assert 'aria-label="On air now"' not in page
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    telemetry(client, {"connected": {"live/artist-a": h}, "on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
+    page = s.get("/staff/today").text
+    assert page.index('aria-label="On air now"') < page.index('<span class="label">Next show</span>') and page.count('aria-label="On air now"') == 1
+
+
+def test_amendment_01_review_conditions_settle_countdown_and_guards(lenv):
+    """Independent review of amendment 01 (Sophia Weiss): a set that has just finished does not fold at once; NEXT
+    counts down on its own row; the other lane's next stays; every Studio tab guards unsaved changes and the state
+    buttons."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    for a, b, t in (("-2 hours", "-1 minute", "Just ended"), ("-1 minute", "+1 hour", "On now"), ("+1 hour", "+2 hours", "After")):
+        rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+                 f"(%s,'music',now() + interval '{a}',now() + interval '{b}','file:x',%s,'t') RETURNING 1", ev["id"], t)
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert 'class="sn showing"' in page and '<details class="small sn-done"' not in page            # one minute: not yet
+    rows(pg, "UPDATE programme_slot SET starts_at = starts_at - interval '3 minutes', ends_at = ends_at - interval '3 minutes', "
+             "actual_start = starts_at - interval '3 minutes', actual_end = ends_at - interval '3 minutes' "   # seen on air: it folds
+             "WHERE title = 'Just ended' RETURNING 1")
+    page = s.get("/staff/show?event=2026-12-18").text
+    assert "1 set done" in page.split('id="lane-music"')[1].split("</section>")[0]                      # three minutes: folded
+    nxt = page.split('class="next"')[1].split("</li>")[0] if 'class="next"' in page else page.split(' next"')[1].split("</li>")[0]
+    assert "After" in nxt and 'class="in" data-at="' in nxt                                            # NEXT counts down on its row
+    assert 'data-lane="visual"' in page and '<a href="#lane-visual">Visuals</a> next' in page
+    for sub in ("", "/artwork", "/graphics", "/signup", "/continuity", "/history"):
+        tab = s.get("/staff/events/2026-12-18" + sub).text
+        assert 'id="savebar"' in tab and "closest('.st-acts button')" in tab, sub
+
+
+def test_round_11_review_signup_all_or_nothing_and_a_history_that_says_what_changed(lenv):
+    """Round-11 independent review: a signup save with an error saved the valid fields and said "Not saved"; History
+    printed "edited" for every save, recorded few fields, and missed signup changes and graphics approvals."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    base = "/staff/events/2026-12-18"
+    go = lambda path, **d: urllib.parse.unquote_plus(s.post(path, data={"csrf": csrf(s, base), **d}, follow_redirects=False).headers["location"])
+    before = rows(pg, "SELECT registration_state, reply_by FROM event WHERE slug='2026-12-18'")[0]
+    bad = go(base + "/registration", state="closed", reply_by="2027-06-01", default_set_minutes="60")
+    assert "Not saved" in bad
+    after = rows(pg, "SELECT registration_state, reply_by FROM event WHERE slug='2026-12-18'")[0]
+    assert after == before                                                    # nothing saved, as it says
+    assert "Registration closed" in go(base + "/registration", state="closed", default_set_minutes="75")
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    save = lambda **d: go(base, **{"action": "save", "title": ev["title"], "public_slug": ev["public_slug"], "series": ev["series"] or "",
+                                   "subtitle": ev["subtitle"] or "", "description": ev["description"] or "",
+                                   "starts": ev["starts_at"].astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M"), **d})
+    assert "nothing had changed" in save()                                    # no change: no history line
+    assert "Saved." in save(subtitle="Two years of CLUB66", description="A longer evening.")
+    hist = rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"]
+    assert [h["what"] for h in hist][-2:] == ["signup settings", "edited"]
+    assert hist[-2]["changed"]["state"][1] == "Closed" and hist[-2]["changed"]["set length"] == ["60 min", "75 min"]
+    assert hist[-1]["changed"]["subtitle"] == ["", "Two years of CLUB66"] and hist[-1]["changed"]["description"] == "changed"
+    page = s.get(base + "/history").text
+    assert "subtitle — → Two years of CLUB66" in page and "description changed" in page and "set length 60 min → 75 min" in page
+    # A graphics revision saved and approved goes in the event's history.
+    gp = lambda **d: s.post("/staff/graphics", data={"csrf": csrf(s, base), "event": "2026-12-18", **d}, follow_redirects=False)
+    gp(name="Two Years", card_label="On air", sub_line="{title}", intermission="Back soon", accent="ink")
+    pid = str(rows(pg, "SELECT id FROM graphics_package")[0]["id"])
+    gp(action="approve", package_id=pid, revision="1")
+    whats = [h["what"] for h in rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"]]
+    assert "graphics revision 1 saved (not approved yet)" in whats and "graphics revision 1 approved for air" in whats
+    rows(pg, "UPDATE event SET graphics_package_id = %s, graphics_revision = 1 WHERE slug='2026-12-18' RETURNING 1", pid)
+    assert "approved by " + STAFF.split("@")[0] in s.get(base + "/graphics").text           # who approved it (was blank)
+    # The preview starts as the form: the chosen revision's sub-line ("{title}"), filled.
+    g = s.get(base + "/graphics").text
+    assert 'id="pv-s">' + ev["title"] + "<" in g and 'value="{title}"' in g
+
+
+def test_round_11_rescore_states_said_as_they_are(lenv):
+    """Round-11 re-score: "On now" from the schedule with nothing started; planned times only; "Received" as green as
+    approved; Late lost on a phone; no test date for live artists; "Cues from 6 PM" with no day; engine names."""
+    from club66_sync.app import source_label
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT id, starts_at FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "UPDATE event_registration SET status='confirmed', ingest_input='live/artist-a', slot_starts_at=now() + interval '3 days' "
+             "WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+             "(%s,'music',now() - interval '10 minutes',now() + interval '50 minutes','file:x','Opening set','t') RETURNING 1", ev["id"])
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '3 days',now() + interval '3 days 1 hour','live/artist-a',%s,'t') RETURNING 1", ev["id"], rid)
+    page = s.get("/staff/show?event=2026-12-18").text
+    row = page.split('data-name="Opening set"')[1].split("</li>")[0]
+    assert "Due now" in row and "On now" not in row and "started" not in row                      # nothing confirmed it
+    rows(pg, "UPDATE programme_slot SET actual_start = now() - interval '9 minutes' WHERE title = 'Opening set' RETURNING 1")
+    row = s.get("/staff/show?event=2026-12-18").text.split('data-name="Opening set"')[1].split("</li>")[0]
+    assert "On now" in row and "started " in row                                                   # and when it did
+    assert re.search(r"Cues from \w{3} \d{1,2} \w{3}, \d", page)                                     # a day when not today
+    # The artist is told by when to test (two days before the show, as staff track it).
+    me = client.get("/me").text
+    assert re.search(r"By \w+ \d{1,2} \w+, \d{1,2}(:\d\d)? [AP]M Pacific</span><span class=\"local deadline-local\"", me)   # own time first (round 18)
+    # Files: received and not checked is amber and says so; a new version needed has its own mark.
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, "
+             "technical_status, rights_status, rights_live, completed_at) VALUES (%s,'recording',1,'o/x','set.wav','audio/wav',100,"
+             "'received','pending','pending',true,now()) RETURNING 1", rid)
+    sub = client.get(f"/me/registrations/{rid}/submit").text
+    assert 'status s-registered"><span class="dot"></span><span class="have-state">Received: being checked' in sub
+    rows(pg, "UPDATE upload SET technical_status = 'rejected' RETURNING 1")
+    assert 'status s-blocked"><span class="dot"></span><span class="have-state">New version needed' in client.get(f"/me/registrations/{rid}/submit").text
+    # Tracker: Late on the phone line too.
+    s.get("/staff/today")
+    rows(pg, "UPDATE staff_task SET due_at = now() - interval '1 day', status = 'todo' WHERE id = (SELECT id FROM staff_task LIMIT 1) RETURNING 1")
+    assert '<span class="ts-st warn" data-late=1>Late · ' in s.get("/staff/tasks").text
+    assert source_label("visual:player") == "Visual loops"
+
+
+def test_round_11_third_review_live_truth_and_records(lenv):
+    """Round-11 third review: stale on-air on most staff pages; a dead input on air read "On air"; a name guessed from the
+    open window shown as confirmed; History's bare "edited" on taking back a held edit; continuity changes not in the
+    event's history; /join by a date key; Today's graphics item on the wrong tab."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    evid = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]["id"]
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '2 days',now() + interval '2 days 1 hour','live/artist-a',%s,'t') RETURNING 1", evid, rid)
+    assert TestClient(client.app).get("/staff/on-air").status_code == 403                       # staff only
+    h = hashlib.sha256(code_in(client.get(f"/me/registrations/{rid}/live").text).encode()).hexdigest()
+    telemetry(client, {"connected": {"live/artist-a": h}, "inputs": {"live/artist-a": {}},
+                       "on_air": {"video": "visual:auto", "audio": "live/artist-a", "stopped": False}})
+    part = s.get("/staff/on-air?here=today").text
+    assert 'id="part-light"' in part and "airlight" in part and 'data-here="today"' in part
+    assert "No picture or sound from Kerri Chandler" in part                                     # a dead input says so
+    assert "named by their open window" not in part                                              # confirmed by stream code
+    st = s.get("/staff/show/state.json?event=2026-12-18").json()["artists"][rid]
+    assert st["text"] == "On air · no picture or sound"
+    row = s.get("/staff/show?event=2026-12-18").text.split(f'id="r-{rid}"')[1].split("</li>")[0]
+    assert '<span class="tag"><span aria-hidden="true">● </span>On air' in row and 'class="st air warn"' in row   # on air, with a symbol
+    li = s.get("/staff/show?event=2026-12-18").text.split(f'<li id="r-{rid}"')[1].split(">")[0]
+    assert " air" in li
+    rows(pg, "UPDATE event SET recordings_due = now() + interval '1 day' WHERE slug='2026-12-18' RETURNING 1")
+    join = client.get("/join/2026-12-18").text                                                       # deadlines in their own time, first
+    assert '<span class="v lead-local"><span class="pt">' in join and 'class="local deadline-local" data-utc=' in join and "(dl ? 'before ' : '')" in join + shared(client)
+    assert 'id="airlight-slot"' in s.get("/staff/today").text and "/staff/on-air?here=" in shared(s)
+    # /join by the public link as well as the key; Studio shows the public one.
+    pub = rows(pg, "SELECT public_slug FROM event WHERE slug='2026-12-18'")[0]["public_slug"]
+    assert client.get(f"/join/{pub}").status_code == 200 and f"/join/{pub}" in s.get("/staff/events/2026-12-18/signup").text
+    # History: taking back a held edit is named; continuity changes are in the event's history.
+    rows(pg, "UPDATE event SET publish_state='published', approved_at=now() WHERE slug='2026-12-18' RETURNING 1")
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    base = dict(csrf=csrf(s, "/staff/events/2026-12-18"), action="save", public_slug=ev["public_slug"], series=ev["series"] or "",
+                starts=ev["starts_at"].astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M"))
+    s.post("/staff/events/2026-12-18", data={**base, "title": "HELD"}, follow_redirects=False)
+    s.post("/staff/events/2026-12-18", data={**base, "title": ev["title"]}, follow_redirects=False)
+    hist = rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"]
+    assert hist[-1]["what"] == "edited: back to the published version, nothing held" and hist[-1]["changed"]["title"] == ["HELD", ev["title"]]
+    s.post("/staff/events/2026-12-18/continuity", data={"csrf": csrf(s, "/staff/events/2026-12-18/continuity"), "action": "notes",
+                                                        "expected_revision": "0", "station_notes": "Loop B at the break"})
+    assert rows(pg, "SELECT history FROM event WHERE slug='2026-12-18'")[0]["history"][-1]["what"] == "continuity plan revision 1: notes saved"
+    rows(pg, "INSERT INTO graphics_package (name) VALUES ('P') RETURNING 1")
+    pid = rows(pg, "SELECT id FROM graphics_package")[0]["id"]
+    rows(pg, "INSERT INTO graphics_revision (package_id, revision, spec, created_by) VALUES (%s,1,'{}','x') RETURNING 1", pid)
+    assert 'href="/staff/events/2026-12-18/graphics"' in s.get("/staff/today").text
+
+
+
+def test_round_12_review_said_as_it_is(lenv):
+    """Round-12 review: the artist's On air chip refreshes; Continuity names staged files by their set and asks before
+    removing; Programme does not say "nothing scheduled" as if nothing were on; an invited VJ is not asked a set length;
+    staff page titles are consistent."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set")
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    me = client.get("/me").text
+    assert f'data-rid="{rid}"' in me and "/live/status" in me                                     # the chip refreshes
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by) VALUES "
+             "(%s,'music',now() + interval '2 days',now() + interval '2 days 1 hour','file:a','Night Mix','t') RETURNING 1", ev["id"])
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+             "rights_status, rights_live, completed_at) VALUES (%s,'recording',1,'o/r','backup.wav','audio/wav',100,'received','approved','approved',true,now()) RETURNING 1", rid)
+    telemetry(client, {"sources": {"file:a": {"label": "Recorded · a", "audio": True}}, "on_air": {"video": "visual:auto", "audio": "safe", "stopped": False}})
+    cont = s.get("/staff/events/2026-12-18/continuity").text
+    assert "Night Mix&#39;s set in the running order" in cont or "Night Mix's set in the running order" in cont
+    assert 'data-save="continuity notes"' in cont and "REVOKED" not in cont
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert "nothing scheduled now" not in prog
+    rows(pg, "UPDATE event_registration SET visuals='own_vj', vj_name='Lumen', vj_email='lumen@example.com' WHERE id=%s RETURNING 1", rid)
+    vj = client.get(f"/join/2026-12-18?as=vj&n={rid}").text
+    assert "Set length, in minutes" not in vj                                                        # follows the musician
+    for path in ("/staff/partners", "/staff/audience", "/staff/resources", "/staff/emergency", "/staff/events/2026-12-18"):
+        assert "CLUB66 staff</title>" in s.get(path).text, path
+
+
+def test_show_pages_name_themselves_and_switch_shows(lenv):
+    """Round-12 review: Signups, Programme and Event Studio used the show's title as their heading; Event Studio had no
+    show switcher."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    rows(pg, "INSERT INTO event (slug, title, starts_at, public_slug, reply_by) VALUES ('2027-01-22','JANUARY',now() + interval '30 days','2027-01-22',now() + interval '20 days') RETURNING 1")
+    for path, name in (("/staff?event=2026-12-18", "Signups"), ("/staff/programme?event=2026-12-18", "Programme"), ("/staff/events/2026-12-18", "Event Studio")):
+        page = s.get(path).text
+        assert f"<h1>{name}</h1>" in page and '<div class="showline"><strong>TWO YEARS</strong>' in page and "Change show" in page, path
+    r = s.get("/staff/events?event=2027-01-22", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/staff/events/2027-01-22"
+    # Its links under the show line stand alone now (no date around them): 24 px targets (round-12 audit).
+    page = s.get("/staff/events/2026-12-18").text
+    assert '<p class="st-meta"><a href="/staff/programme?event=2026-12-18">Programme</a>' in page and ".st-meta a { display:inline-flex; align-items:center; min-height:24px; }" in page + shared(s)
+
+
+def test_graphics_preview_fits_without_moving_the_page(lenv):
+    """Round-12 audit: on a phone the Graphics tab moved 0.033 as the preview's name shrank to fit and the "cut short"
+    note appeared in the paragraph below. The note is said inside the frame, the name's line keeps its height, and the
+    name is fitted as soon as the frame is read."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    page = s.get("/staff/events/2026-12-18/graphics").text
+    frame, card, after = page.index('<div class="frame"'), page.index('<div class="ac"'), page.index('<p class="small">On air a name too long for one line')
+    assert frame < page.index('id="pv-cut"') < card                  # inside the frame, over the picture
+    assert card < page.index("fitName(n);") < after                  # fitted before the text under it is read
+    assert "position:absolute; top:8px" in page and "line-height:max(21px, 3.6cqw)" in page
+    assert "document.fonts.ready" in page                            # and again in the real font
+
+
+def test_cut_sets_are_matched_to_the_show_they_were_cut_from(env, tmp_path):
+    """Publishing matched a cut set to an artist by name alone: an artist booked again got last month's set under the
+    coming show. A set belongs to the artist's first show that ended after its recording began, never one to come."""
+    _, outbox, pg = env
+    store = LocalStorage(tmp_path / "store", "https://sync.test")
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, storage=store, archive_sets="gs://c66-archive/sets/")
+    client = TestClient(app); client.app.state.pg = pg
+    recent = verified(client, outbox, fmt="live_audio_set")                 # Kerri Chandler, played yesterday
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() - interval '1 day', live_archive_ok=true, "
+             "live_publish_ok=true WHERE id=%s RETURNING 1", recent)
+    ids = {}
+    for slug, title, at in (("2026-11-20", "NOVEMBER", "now() - interval '30 days'"), ("2027-01-22", "JANUARY", "now() + interval '30 days'")):
+        ev = rows(pg, f"INSERT INTO event (slug, title, starts_at, public_slug, reply_by) VALUES (%s,%s,{at},%s,{at}) RETURNING id", slug, title, slug)[0]["id"]
+        ids[title] = rows(pg, "INSERT INTO event_registration (event_id, email, stage_name, format, requested_minutes, status, slot_starts_at, "
+                              f"live_archive_ok, live_publish_ok, verified_at) VALUES (%s,'kerri@example.com','Kerri Chandler','live_audio_set',60,"
+                              f"'confirmed',{at},true,true,now()) RETURNING id", ev)[0]["id"]
+    stamp = lambda days: (datetime.now(timezone.utc) - timedelta(days=days, hours=1)).strftime("%Y%m%d-%H%M%S")
+    old, new = f"programme-{stamp(30)}-01-kerri-chandler.m4a", f"programme-{stamp(1)}-01-kerri-chandler.m4a"
+    for name in (old, new):
+        f = store.path("gs://c66-archive/sets/" + name); f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b"x" * 10)
+    page = staff_of(client, outbox).get("/staff/publishing").text
+    row = lambda rid, name: f'value="{rid}"><input type="hidden" name="archive_object" value="gs://c66-archive/sets/{name}"'
+    assert row(ids["NOVEMBER"], old) in page and row(recent, new) in page   # each under the show it was cut from
+    assert "NOVEMBER · " in page                                              # with its date: recurring shows share a title
+    assert f'value="{ids["JANUARY"]}"><input type="hidden" name="archive_object"' not in page   # never a show to come
+    assert recording_began("gs://b/sets/" + old) is not None and recording_began("programme-20261218-01-x.m4a") is None
+
+
+def test_signups_header_on_a_phone_does_not_repeat_the_list(lenv):
+    """Round-12 review: on a phone the Signups header pushed the first signup off the first screen. Where the list gives
+    the confirmed artists' times in running order, the running-order summary is left to wider screens."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]["id"]
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", rid)
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+             "(%s,'music',now() + interval '2 days',now() + interval '2 days 1 hour','file:kerri-chandler',%s,'t') RETURNING id", ev, rid)
+    s = staff_of(client, outbox)
+    assert ".ro-sum.in-list { display:none; }" in s.get("/staff?event=2026-12-18&view=all").text
+    for view, hidden in (("all", True), ("confirmed", True), ("live", True), ("review", False), ("waiting", False)):
+        page = s.get(f"/staff?event=2026-12-18&view={view}").text
+        assert ('<p class="ro-sum small in-list">' in page) == hidden and '<span class="label">Running order</span>' in page, view
+
+
+def test_round_13_review_said_and_shown_as_it_is(lenv):
+    """Round-13 review: Tracker's open editor said "Done"; a phone marked the first signup current with nothing open; a
+    search counted the queues again ("0 to review" with one waiting); fields under 16 px on phones; Emergency's output
+    had no symbol; the green room compared slot times with the phone's clock; eyebrows repeated the heading."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    tasks = s.get("/staff/tasks").text
+    assert "b.textContent = open ? 'Close' : 'Edit'" in tasks and "'Done' : 'Edit'" not in tasks
+    assert "padding-right:60px" not in tasks and '<span class="thd">' in tasks
+    page = s.get("/staff?event=2026-12-18&view=all").text                        # nothing chosen: the first is shown beside
+    assert 'aria-current="true" data-auto>' in page and ".list a[data-auto] { background:none; box-shadow:none; }" in page
+    assert ' data-auto>' not in s.get(f"/staff?event=2026-12-18&view=all&sel={rid}").text   # chosen: marked everywhere
+    found = s.get("/staff?event=2026-12-18&q=nobody-matches-this").text            # a search narrows the list, not the counts
+    assert '<b>1</b><span>To review</span>' in found and "0 signups matching" in found
+    base = s.get("/staff/today").text
+    base += shared(s)
+    assert "font-size:max(16px, 1em) !important" in base and "padding:12px 0; min-height:44px; font-size:16px; }" in base
+    assert '.att a::after { content:"\\2192"' in base and '<span class="label">CLUB66 staff</span>' in base
+    assert "Staff · today" not in base and "code { font-family:var(--font-mono); font-size:max(12px, .92em);" in base   # never under 12 px
+    emer = s.get("/staff/emergency").text
+    assert "'\\u25cf'" in emer and "'\\u25a0'" in emer and "m.setAttribute('aria-hidden', 'true')" in emer
+    assert "<h1>Resources</h1>" in s.get("/staff/resources").text
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    green = client.get(f"/me/registrations/{rid}/live").text
+    assert 'data-now="' in green and "Date.now() + skew < Date.parse" in green and "r.headers.get('date')" in green
+    me = client.get("/me").text
+    assert f'id="show-{rid}"' in me
+
+
+def test_round_14_review_found_where_it_is_looked_for(lenv):
+    """Round-14 review: a search on To review found nothing though a confirmed artist matched; the Archive command's
+    date-shaped id read as the wrong week; the Graphics preview could not be read; Approve sat under the form that makes
+    the next revision; menus did not close on Escape; cue groups had no names; the green room did not say off air."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days', genres='{deep house}' WHERE id=%s RETURNING 1", rid)
+    other = TestClient(client.app)
+    signup(other, email="waiting@example.com", name="Waiting One")
+    other.get(link(mails(outbox, "waiting@example.com")[0], "verify"))
+    s = staff_of(client, outbox)
+    assert 'aria-current="page"><b>1</b><span>To review</span>' in s.get("/staff?event=2026-12-18").text   # opens on To review
+    found = s.get("/staff?event=2026-12-18&view=all&q=house").text                                       # the form searches All
+    assert 'id="r-' + str(rid) + '"' in found and '<input type="hidden" name="view" value="all">' in found
+    narrowed = s.get("/staff?event=2026-12-18&view=review&q=house").text
+    assert "Nothing in this queue matches; 1 in <a" in narrowed
+    rows(pg, "UPDATE event SET starts_at = starts_at + interval '7 days' WHERE slug='2026-12-18' RETURNING 1")
+    arch = s.get("/staff/archive?event=2026-12-18").text
+    assert "<summary>For the archive cutter on the engine server</summary>" in arch and "c66 archive-cut 2026-12-18" in arch   # folded (round 18)
+    g = s.get("/staff/events/2026-12-18/graphics").text
+    assert '<p class="pv-reads"><span class="label">The card reads</span>' in g and "getElementById('pv-rs')" in g
+    s.post("/staff/graphics", data={"csrf": csrf(s, "/staff/events/2026-12-18/graphics"), "event": "2026-12-18", "name": "TWO YEARS",
+                                    "card_label": "Now playing", "sub_line": "{title}", "intermission": "Next", "accent": "ink"})
+    g = s.get("/staff/events/2026-12-18/graphics").text
+    revs = g.split('class="revlist"')[1].split("</ol>")[0]
+    assert 'value="approve">Approve r1 for air</button>' in revs and 'value="approve"' not in g.split('id="gform"')[1].split("</section>")[0]
+    # A show with no package takes the new one as its choice (nothing changes on air: it is not approved). Once r1 is
+    # approved, saving r2 leaves r1 chosen; the form shows r2, which can be approved, then taken.
+    pid = str(rows(pg, "SELECT id FROM graphics_package")[0]["id"])
+    gp = lambda **d: s.post("/staff/graphics", data={"csrf": csrf(s, "/staff/events/2026-12-18/graphics"), "event": "2026-12-18", **d}, follow_redirects=False)
+    gp(action="approve", package_id=pid, revision="1")
+    r = gp(package_id=pid, card_label="Up now", sub_line="{title}", intermission="Next", accent="ink")
+    assert "approved revision stays on air until you approve and take 2" in urllib.parse.unquote(r.headers["location"])
+    assert rows(pg, "SELECT graphics_revision FROM event WHERE slug='2026-12-18'")[0]["graphics_revision"] == 1
+    g = s.get("/staff/events/2026-12-18/graphics").text
+    assert "Saving makes revision 3" in g and 'value="Up now"' in g
+    revs = g.split('class="revlist"')[1].split("</ol>")[0]
+    assert 'Approve r2 for air' in revs and 'Approve r1' not in revs
+    gp(action="approve", package_id=pid, revision="2")
+    assert ">Take r2</button>" in s.get("/staff/events/2026-12-18/graphics").text
+    assert "details.pmenu[open], details.mored[open]" in g + shared(s) and "e.key !== 'Escape'" in shared(s)
+    rows(pg, "UPDATE event_registration SET test_until = now() + interval '2 hours', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    det = s.get(f"/staff?event=2026-12-18&sel={rid}").text                                          # its window open: cues
+    assert 'role="group" aria-label="Before the set"' in det and 'aria-pressed="false"' in det
+    green = client.get(f"/me/registrations/{rid}/live").text
+    assert "\"You're off air.\"" in green
+
+
+def test_round_15_review_live_state_kept_true_everywhere(lenv):
+    """Round-15 review: the header light stayed as loaded on Show night and Emergency, and said nothing for stopped;
+    Emergency read a signed-out operator as "engine not reporting"; Today put stopped below the milestones; an expired
+    upload session was reused at every try; the revision row broke on a phone."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    s = staff_of(client, outbox)
+    telemetry(client, {"on_air": {"video": "safe:slate", "audio": "safe:silence", "stopped": True}})
+    today = s.get("/staff/today").text
+    assert '<a class="airlight warn" href="/staff/emergency"><span class="dot" aria-hidden="true"></span><span class="t">Output stopped</span></a>' in today
+    assert today.index('aria-label="On air now"') < today.index('id="att-h"')                     # stopped first
+    assert '<span class="sym" aria-hidden="true">■</span><b>Stopped</b>' in today
+    assert "setInterval(upd, own ? 5000 : 15000)" in shared(s) and "stale('signed out')" in shared(s)  # every staff page
+    emer = s.get("/staff/emergency").text
+    assert "Unknown: you are signed out. Sign in again to use this page" in emer and "r.status === 403" in emer
+    sub = s.get("/staff/events/2026-12-18/graphics").text
+    assert ".revlist li { grid-template-columns:32px minmax(0, 1fr);" in sub
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", rid)
+    up = client.get(f"/me/registrations/{rid}/submit").text
+    assert "if (e.status !== 404 && e.status !== 410) throw e;" in up and "start the upload afresh" in up and "%) · keep this page open" in up
+    assert "can be added (" in s.get("/staff/audience").text
+    rows(pg, "INSERT INTO event (slug, title, starts_at, public_slug, reply_by, registration_open) VALUES "
+             "('2026-11-20','NOVEMBER',now() - interval '30 days','2026-11-20',now() - interval '40 days',false) RETURNING 1")
+    closed = client.get("/join/2026-11-20").text                                   # a past show: no invitation to take part
+    assert "An online CLUB66 transmission" in closed and "We'd love you to take part" not in closed and "We&#39;d love you" not in closed
+
+
+def test_round_16_review_by_hand_said_as_by_hand(lenv):
+    """Round-16 review: a soundcheck passed by hand read exactly as one the engine measured and recorded no one; the
+    Programme slot form nested two labels; the Files tab counted each file twice; a disabled tile looked selectable; the
+    artist's next step gave a date without a time or zone."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_av_set")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '5 days', ingest_input='live/artist-a' WHERE id=%s RETURNING 1", rid)
+    me = client.get("/me").text
+    assert "Pacific:" in me.split('class="me-next"')[1].split("</div>")[0] or " Pacific" in me.split('class="me-next"')[1].split("</div>")[0]
+    assert 'class="local deadline-local" data-utc="' in me.split('class="me-next"')[1].split("</div>")[0]
+    s = staff_of(client, outbox)
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": csrf(s, "/staff"), "action": "soundcheck:passed"})
+    reg = rows(pg, "SELECT soundcheck, soundcheck_by FROM event_registration WHERE id=%s", rid)[0]
+    assert reg["soundcheck"] == "passed" and reg["soundcheck_by"] == STAFF.lower()
+    assert rows(pg, "SELECT 1 FROM staff_activity WHERE subject=%s AND what LIKE 'passed their soundcheck by hand%%'", f"registration:{rid}")
+    green = client.get(f"/me/registrations/{rid}/live").text
+    assert "Marked done by the show team" in green and "You're set for the night" not in green
+    assert client.get(f"/me/registrations/{rid}/live/status").json()["by_hand"] is True
+    assert "marked done by the show team" in client.get("/me").text
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": csrf(s, "/staff"), "action": "soundcheck:reset"})
+    assert rows(pg, "SELECT soundcheck_by FROM event_registration WHERE id=%s", rid)[0]["soundcheck_by"] is None
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert "<label>Contributor\n    <select name=\"registration_id\">" in prog and "<label>Contributor\n    {% if" not in prog
+    assert "querySelectorAll('.sub').length" in shared(s)
+    ev = rows(pg, "SELECT id FROM event WHERE slug='2026-12-18'")[0]["id"]
+    vj = client.get(f"/join/2026-12-18?as=vj&n={rid}").text                         # not a nomination: a plain VJ form
+    assert ".tile:has(> input:disabled) { opacity:.45;" in shared(client)
+
+
+def test_shared_styles_and_scripts_are_cached_files(lenv):
+    """Round-16 review: about 60 KB of the same styles and scripts went inline in every page and was never cached. Pages
+    link them by a version of their content; the files are kept a year, and a change gets a new address."""
+    client, outbox, pg = lenv
+    page = client.get("/join").text
+    assert "function c66Local(el)" in page                                            # what runs before first paint stays in the page
+    for n in ("portal.css", "portal.js"):
+        m = re.search(r'/assets/' + re.escape(n) + r'\?v=([0-9a-f]{12})"', page)
+        assert m, n
+        r = client.get(f"/assets/{n}?v={m.group(1)}")
+        assert r.status_code == 200 and "max-age=31536000, immutable" in r.headers["cache-control"]
+        assert hashlib.sha256(r.content).hexdigest()[:12] == m.group(1)                 # the version is the content
+    assert "<style>\n  :root" not in page and len(page) < 40000                        # no longer inline
+    assert client.get("/assets/../app.py").status_code == 404 and client.get("/assets/other.js").status_code == 404
+
+
+def test_programme_keeps_to_the_programme_and_own_time_reads_as_text(lenv):
+    """Round-16 review: Programme held the timeline, running order, slots, a template copy and a second "make the next
+    show"; the artist's own time was set as whole mono sentences."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    rows(pg, "INSERT INTO event (slug, title, starts_at, public_slug, reply_by) VALUES ('2027-01-22','JANUARY',now() + interval '30 days','2027-01-22',now() + interval '20 days') RETURNING 1")
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert '<details class="setup"><summary>Programme template: copy the layout of another show</summary>' in prog
+    assert 'action="/staff/events/next"' not in prog and 'made in <a href="/staff/events/2026-12-18">Event Studio</a>' in prog
+    rows(pg, "DELETE FROM event WHERE slug <> '2026-12-18' RETURNING 1")
+    import psycopg
+    with psycopg.connect(pg, autocommit=True) as c:                                # the per-test reset keeps this show: put it back
+        c.execute("CREATE TABLE ev_keep AS SELECT * FROM event WHERE slug = '2026-12-18'")
+        c.execute("DELETE FROM event")
+        try:
+            empty = s.get("/staff/programme").text                                 # no show at all: the first is made here
+            assert "<h2>First show</h2>" in empty and "Create the first show" in empty
+        finally:
+            c.execute("INSERT INTO event SELECT * FROM ev_keep")
+            c.execute("DROP TABLE ev_keep")
+    assert rows(pg, "SELECT 1 FROM event WHERE slug = '2026-12-18'")
+    css = shared(s)
+    assert ".local { font-family:var(--font); font-size:14px;" in css and ".tnum, time, .status" in css and ".local, .tnum" not in css
+
+
+def test_round_17_review_what_airs_and_what_waits_said_true(lenv):
+    """Round-17 review: Event Studio said an unapproved choice meant the station default while an older approved revision
+    would air; a failed file stayed "to check" for good; the files milestone fell due before the artists' deadline; form
+    errors used the on-air red."""
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    gp = lambda **d: s.post("/staff/graphics", data={"csrf": csrf(s, "/staff/events/2026-12-18/graphics"), "event": "2026-12-18", **d}, follow_redirects=False)
+    gp(name="TWO YEARS", card_label="Now playing", sub_line="{title}", intermission="Next", accent="ink")
+    pid = str(rows(pg, "SELECT id FROM graphics_package")[0]["id"])
+    det = s.get("/staff/events/2026-12-18").text
+    assert "No revision approved yet: the engine draws the CLUB66 default card." in det
+    gp(action="approve", package_id=pid, revision="1")
+    gp(package_id=pid, card_label="Up now", sub_line="{title}", intermission="Next", accent="ink")
+    rows(pg, "UPDATE event SET graphics_revision = 2 WHERE slug='2026-12-18' RETURNING 1")   # r2 chosen, not approved
+    det = s.get("/staff/events/2026-12-18").text
+    assert "the engine draws r1 of “TWO YEARS”, the newest approved revision; r2, chosen, takes over once it is approved" in det
+    assert "otherwise the engine keeps the CLUB66 default" not in det
+    # A file that failed its check, rights not yet reviewed: waiting for a new version, not "to check".
+    rid = verified(client, outbox)
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+             "rights_status, rights_live, rights_declared_at, completed_at) VALUES (%s,'recording',1,'o/x','x.mp4','video/mp4',10,'received',"
+             "'rejected','pending',true,now(),now()) RETURNING id", rid)
+    page = s.get("/staff?event=2026-12-18&view=all").text
+    assert "<b>0</b><span>Files to check</span>" in page and " to check</span>" not in page.split('class="list"')[1]
+    # The files milestone never falls before the artists' own deadline.
+    from club66_sync.staff_ops import milestone_due
+    start = datetime(2026, 12, 27, 3, tzinfo=timezone.utc)
+    late_files = {"starts_at": start, "recordings_due": datetime(2026, 12, 26, 7, 59, 59, tzinfo=timezone.utc)}
+    assert milestone_due(late_files, "files", 1) == late_files["recordings_due"]
+    css = shared(s)
+    assert ".errsum { border:2px solid var(--amber);" in css and '[aria-invalid="true"] { border-bottom-color:var(--amber)' in css
+    assert 'class="em-link"' in s.get("/staff/resources").text
+    live = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="aisha@example.com")   # a live set, no answer yet
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '2 days' WHERE id=%s RETURNING 1", live)
+    assert "No answer</span>" in s.get("/staff/archive?event=2026-12-18").text                # not their answer: none given
+    assert '<details class="small next-show"><summary>Make the next show</summary>' in det
+
+
+def test_one_final_schedule_email_not_one_per_change(lenv):
+    """Director, 22 Dec: "don't alert the artist on every slot change; maybe a final update x days before the show".
+    A first confirmation is emailed; moves before the final point are not; each confirmed artist gets one final
+    schedule email; after it, a change is emailed at once. Also: Check your email can send a new link."""
+    client, outbox, pg = lenv
+    show = (datetime.now(PT_ZONE) + timedelta(days=10)).replace(hour=19, minute=0, second=0, microsecond=0)
+    rows(pg, "UPDATE event SET starts_at = %s, recordings_due = %s RETURNING 1", show, show - timedelta(days=4))
+    at = lambda h: (show + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
+    rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
+    late = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="late@example.com")   # booked after the final date
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=13))           # signup closed two days ago
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(1), "email_choice": "1", "email": "1"})
+    first = mails(outbox, "kerri@example.com", "Confirmed")
+    assert len(first) == 1 and "Times can still change until" in first[0]["text"]
+    # Before the final point: the move form leaves the email unticked, and saving it emails nobody.
+    page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Artists are not emailed changes until" in page and "the new time now" not in page      # the one rule (round 20)
+    r = s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(2), "email_choice": "1"}, follow_redirects=False)
+    assert "final schedule email on" in urllib.parse.unquote_plus(r.headers["location"])
+    assert not mails(outbox, "kerri@example.com", "New time") and len(mails(outbox, "kerri@example.com")) == 3   # verify, signed up, confirmed
+    me = TestClient(client.app)
+    me.post("/login", data={"csrf": csrf(me, "/login"), "email": "kerri@example.com"})
+    follow_signin(me, link(mails(outbox, "kerri@example.com", "sign-in link")[-1], "session"))
+    assert "Can change until" in me.get("/me").text
+    assert client.app.state.send_final_schedules() == 0                           # not yet
+    # The final point: one email with the current time, once.
+    rows(pg, "UPDATE notification SET created_at = created_at - interval '2 days' RETURNING 1")   # all sent before it
+    client.app.state.final_schedule_days = 11                                      # the final point: yesterday
+    assert client.app.state.send_final_schedules() == 1 and client.app.state.send_final_schedules() == 0
+    fin, = mails(outbox, "kerri@example.com", "Final schedule")
+    assert f"{(show + timedelta(hours=2)).strftime('%-I')}–{(show + timedelta(hours=3)).strftime('%-I %p')} Pacific" in fin["text"] and "connection test is still to do" in fin["text"]
+    assert "Your final time: if it changes, we email you." in me.get("/me").text
+    # After it, a move is emailed at once (ticked by default), and a late booking is not sent a second, final email.
+    assert "Email Kerri Chandler the new time</label>" in s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": at(3), "email_choice": "1", "email": "1"})
+    assert len(mails(outbox, "kerri@example.com", "New time")) == 1
+    s.post(f"/staff/registrations/{late}", data={"csrf": tok, "action": "confirm", "slot": at(0), "email_choice": "1", "email": "1"})
+    assert len(mails(outbox, "late@example.com", "Confirmed")) == 1 and "Times can still change" not in mails(outbox, "late@example.com", "Confirmed")[0]["text"]
+    assert client.app.state.send_final_schedules() == 0 and not mails(outbox, "late@example.com", "Final schedule")
+    # Check your email: a new link without filling in the form again; the same answer for an unknown address.
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(hours=2))          # signup open again for this part
+    a = TestClient(client.app)
+    page = signup(a, email="new@example.com", name="New Artist").text
+    assert "Email me a new link" in page
+    act = re.search(r'action="(/join/[^"]+/resend)"', page).group(1)
+    tok2 = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+    r = a.post(act, data={"csrf": tok2, "email": "new@example.com"})
+    assert "a new link is on its way" in r.text and len(mails(outbox, "new@example.com", "Confirm")) == 2
+    r = a.post(act, data={"csrf": tok2, "email": "nobody@example.com"})
+    assert "a new link is on its way" in r.text and not mails(outbox, "nobody@example.com")
+
+
+def test_round_18_review_one_email_rule_said_and_kept(lenv):
+    """Round-18 review: after the final date the defaults differed by page; a slot change could email an artist who was
+    only signed up; Signups' copy said the opposite of the defaults; Signups showed problems in red."""
+    client, outbox, pg = lenv
+    show = (datetime.now(PT_ZONE) + timedelta(days=10)).replace(hour=19, minute=0, second=0, microsecond=0)
+    rows(pg, "UPDATE event SET starts_at = %s RETURNING 1", show)
+    at = lambda h: (show + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
+    s = staff_of(client, outbox)
+    ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
+    signed = verified(client, outbox, fmt="live_audio_set", email="signed@example.com")      # signed up, not confirmed
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=13))           # signup closed
+    # Before the final date: every form says changes are not emailed until then.
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert "Artists are not emailed changes until" in prog and "The contributor is told" not in prog
+    page = s.get(f"/staff?event=2026-12-18&sel={signed}&view=all").text
+    assert ".notice.bad { border-color:var(--red); }" not in page and ".rv-rejected { color:var(--amber); }" in page
+    # After it: a slot of an artist who is only signed up is never emailed, moved or cancelled.
+    client.app.state.final_schedule_days = 11
+    assert slot(s, ev, "music", at(0), at(1), "live/artist-a", reg=signed).status_code == 303
+    sid = str(rows(pg, "SELECT id FROM programme_slot WHERE registration_id = %s", signed)[0]["id"])
+    slot(s, ev, "music", at(1), at(2), "live/artist-a", reg=signed, slot_id=sid, expected_revision="1")
+    slot(s, ev, "music", at(1), at(2), "live/artist-a", reg=signed, slot_id=sid, action="cancel", expected_revision="2")
+    assert not mails(outbox, "signed@example.com", "Your set")
+    prog = s.get("/staff/programme?event=2026-12-18").text
+    assert "The schedule is final: a confirmed artist whose time changes or is cancelled is emailed straight away." in prog
+    # A confirmed artist after it: Signups says moving emails, with the box ticked.
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", show, signed)
+    page = s.get(f"/staff?event=2026-12-18&sel={signed}").text
+    assert "The schedule is final: moving emails the new time unless you untick it." in page
+    assert 'name="email" value="1" checked> Email' in page
+    # An unknown confirmation link is not called expired; recovery pages use the main button.
+    r = client.get("/verify/not-a-real-token")
+    assert "Link not valid" in r.text and "valid or has expired" in r.text and 'class="btn primary" href="/join"' in r.text
+
+
+def test_round_19_review_a_confirmed_slot_is_not_cancelled_and_the_final_date_waits_for_signup(lenv):
+    """Round-19 review: a cancelled slot kept the artist "booked" at the old time and the final schedule confirmed it;
+    the final date could fall while signup was open, and no screen showed it."""
+    client, outbox, pg = lenv
+    show = (datetime.now(PT_ZONE) + timedelta(days=10)).replace(hour=19, minute=0, second=0, microsecond=0)
+    rows(pg, "UPDATE event SET starts_at = %s RETURNING 1", show)
+    at = lambda h: (show + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
+    rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
+    s = staff_of(client, outbox)
+    ev = str(rows(pg, "SELECT id FROM event")[0]["id"])
+    # The final date never falls before the line-up is due (two days after signup closes, by the day before the show).
+    late_close = show - timedelta(days=1, hours=2)
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", late_close)
+    assert client.app.state.final_schedule_at(rows(pg, "SELECT * FROM event")[0]) == show - timedelta(days=1)
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=4))
+    assert client.app.state.final_schedule_at(rows(pg, "SELECT * FROM event")[0]) == show - timedelta(days=2)
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=13))
+    assert client.app.state.final_schedule_at(rows(pg, "SELECT * FROM event")[0]) == show - timedelta(days=3)
+    # ...and it is a milestone on Today and the Tracker.
+    s.get("/staff/today?event=2026-12-18")
+    fin = rows(pg, "SELECT due_at, t_minus FROM staff_task WHERE milestone = 'final'")
+    assert len(fin) == 1 and fin[0]["due_at"] == show - timedelta(days=3) and fin[0]["t_minus"] == 3
+    # A confirmed artist's only slot is not cancelled from Programme: they would stay "booked" at the old time. The
+    # booking ends on Signups (waitlist or decline), which takes the slot out with it.
+    s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "confirm", "slot": at(1), "email_choice": "1", "email": "1"})
+    assert slot(s, ev, "music", at(1), at(2), "live/artist-a", reg=rid).status_code == 303
+    sid = str(rows(pg, "SELECT id FROM programme_slot WHERE registration_id = %s", rid)[0]["id"])
+    r = slot(s, ev, "music", at(1), at(2), "live/artist-a", reg=rid, slot_id=sid, action="cancel", expected_revision="1")
+    assert "is confirmed for this slot: move it instead" in urllib.parse.unquote_plus(r.headers["location"])
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id = %s", sid)[0]["status"] == "planned"
+    from club66_sync.programme import order_plan
+    planned = [{**rows(pg, "SELECT * FROM programme_slot WHERE id = %s", sid)[0], "registration_status": "confirmed", "stage_name": "Kerri Chandler"}]
+    ev_row = rows(pg, "SELECT * FROM event")[0]
+    other = {"id": "00000000-0000-0000-0000-000000000001", "stage_name": "Other", "requested_minutes": 30, "status": "confirmed", "format": "live_audio_set"}
+    plan = order_plan(ev_row, [other], planned, show + timedelta(hours=3), 0, None, datetime.now(timezone.utc), cancel_missing=True)
+    assert any("is confirmed: keep them in the order, or waitlist or decline them" in x for x in plan["refusals"])
+    r = s.post(f"/staff/registrations/{rid}", data={"csrf": csrf(s, "/staff"), "action": "waitlist", "sure": "1"}, follow_redirects=False)
+    assert rows(pg, "SELECT status FROM programme_slot WHERE id = %s", sid)[0]["status"] == "cancelled", (r.status_code, r.text[:300])
+    me = TestClient(client.app)
+    me.post("/login", data={"csrf": csrf(me, "/login"), "email": "kerri@example.com"})
+    follow_signin(me, link(mails(outbox, "kerri@example.com", "sign-in link")[-1], "session"))
+    assert "Your set:" not in me.get("/me").text                                  # waitlisted: no time shown
+    client.app.state.final_schedule_days = 11
+    rows(pg, "UPDATE notification SET created_at = created_at - interval '2 days' RETURNING 1")
+    assert client.app.state.send_final_schedules() == 0 and not mails(outbox, "kerri@example.com", "Final schedule")
+    # Email buttons open the artist's page (sign-in only when needed), not the sign-in form.
+    assert "https://sync.test/me" in mails(outbox, "kerri@example.com", "Confirmed")[0]["text"]
+
+
+def test_round_20_review_final_email_in_own_time_and_true_to_the_files(lenv):
+    """Round-20 review: the final schedule gave Pacific only and counted artwork (or a rejected file) as the recording;
+    the VJ invitation said a musician still in review "is playing"; a long page name under More pushed the menu off."""
+    client, outbox, pg = lenv
+    from club66_sync.programme import say_times
+    a, b = datetime(2026, 12, 27, 3, tzinfo=timezone.utc), datetime(2026, 12, 27, 4, tzinfo=timezone.utc)
+    assert say_times(a, b, "Europe/Berlin") == "Sunday 27 December, 4–5 AM your time (Europe/Berlin); Saturday 26 December, 7–8 PM Pacific"
+    assert say_times(a, b, "America/Los_Angeles") == "Saturday 26 December, 7–8 PM Pacific"
+    show = (datetime.now(PT_ZONE) + timedelta(days=10)).replace(hour=19, minute=0, second=0, microsecond=0)
+    rows(pg, "UPDATE event SET starts_at = %s, recordings_due = %s RETURNING 1", show, show - timedelta(days=4))
+    rid = verified(client, outbox, fmt="prerecorded_mix", email="kerri@example.com")
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(days=13))
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", show, rid)
+    # Artwork only: the recording has not arrived.
+    rows(pg, "INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+             "rights_status, completed_at) VALUES (%s,'artwork',1,'o/a','a.jpg','image/jpeg',10,'received','approved','approved',now()) RETURNING 1", rid)
+    client.app.state.final_schedule_days = 11
+    assert client.app.state.send_final_schedules() == 1
+    fin, = mails(outbox, "kerri@example.com", "Final schedule")
+    assert "your time (Europe/Berlin); " in fin["text"] and "Pacific" in fin["text"] and "has not arrived yet" in fin["text"]
+    # The VJ invitation implies no booking for a musician still in review.
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event SET reply_by = %s RETURNING 1", show - timedelta(hours=3))
+    mus = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="mus@example.com",)
+    rows(pg, "UPDATE event_registration SET visuals='own_vj', vj_name='Lumen', vj_email='vj@example.com' WHERE id=%s RETURNING 1", mus)
+    s.post(f"/staff/registrations/{mus}/invite-vj", data={"csrf": csrf(s, "/staff")})
+    inv = mails(outbox, "vj@example.com")
+    assert inv and "Their set isn't confirmed yet." in inv[-1]["text"] and "Signing up isn't a booking" in inv[-1]["text"]
+    # Menu: short page names, and the one email rule on Signups before the final date.
+    nav = s.get("/staff/archive").text
+    assert '<span aria-current="page" title="Archive">Archive</span>' in nav and "<h1>Archive</h1>" in nav
+    client.app.state.final_schedule_days = 3
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=%s WHERE id=%s RETURNING 1", show + timedelta(hours=1), mus)
+    page = s.get(f"/staff?event=2026-12-18&sel={mus}").text
+    assert "the new time now" not in page and "Artists are not emailed changes until" in page
+
+
+def test_round_21_review_a_released_booking_is_told_and_live_state_is_not_invented(lenv):
+    """Round-21 review: waitlisting or declining a confirmed artist sent nothing; the signup Live tab said "receiving"
+    for an artist on air with no signal; an invited VJ was offered library loops."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T20:00"), "email_choice": "1", "email": "1"})
+    page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Waitlist, decline and back to review email a confirmed artist that their slot is released" in page
+    r = s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "decline"})
+    assert "is emailed that their slot is released" in r.text                  # said on the confirming step
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "decline", "sure": "1"})
+    gone, = mails(outbox, "kerri@example.com", "is released")
+    assert "won't be part of this show after all" in gone["text"] and "your time (Europe/Berlin)" in gone["text"]
+    # Someone never confirmed is not emailed on decline.
+    other = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="other@example.com")
+    s.post(f"/staff/registrations/{other}", data={"csrf": tok, "action": "decline"})
+    assert not mails(outbox, "other@example.com", "is released")
+    # The Live tab: on air with no signal is said as such, with the same words and symbols as Show night.
+    rid2 = verified(TestClient(client.app), outbox, fmt="live_audio_set", email="aisha@example.com")
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '1 day', ingest_input='live/artist-b' WHERE id=%s RETURNING 1", rid2)
+    telemetry(client, {"on_air": {"video": "live/artist-b", "audio": "live/artist-b", "stopped": False}})
+    live = s.get(f"/staff?event=2026-12-18&sel={rid2}&tab=live").text
+    assert "ON AIR · receiving" not in live
+    # An invited VJ is not offered loops for the library.
+    rows(pg, "UPDATE event_registration SET visuals='own_vj', vj_name='Lumen', vj_email='vj@example.com', vj_invited_at=now() WHERE id=%s RETURNING 1", rid2)
+    url = f"/join/2026-12-18?as=vj&n={rid2}"
+    assert "asked for you as their VJ" in TestClient(client.app).get(url).text
+    assert 'value="vj_collection"' not in TestClient(client.app).get(url).text and 'value="vj_collection"' in client.get("/join/2026-12-18").text
+
+
+def test_round_22_review_the_email_end_is_the_given_length_and_slots_belong_to_their_show(lenv):
+    """Round-22 review: the confirmation email ended the set at the length asked, not the length given; the test
+    deadline read "any time before the show"; a slot days before its show counted as a set done."""
+    client, outbox, pg = lenv
+    rid = verified(client, outbox, fmt="live_audio_set", email="kerri@example.com")
+    rows(pg, "UPDATE event_registration SET requested_minutes = 30 WHERE id = %s RETURNING 1", rid)
+    s = staff_of(client, outbox)
+    tok = csrf(s, "/staff")
+    s.post(f"/staff/registrations/{rid}", data={"csrf": tok, "action": "confirm", "slot": sd("2026-12-18T20:00"), "minutes": "60",
+                                                "email_choice": "1", "email": "1"})
+    conf, = mails(outbox, "kerri@example.com", "Confirmed")
+    assert "8–9 PM Pacific" in conf["text"], conf["text"]                      # 60 minutes given, not the 30 asked
+    assert "run your connection test there by " in conf["text"] and "(two days before the show)" in conf["text"]
+    # A slot belongs to its show: seven hours before it (the window opens six hours before) is refused, on any day.
+    ev = rows(pg, "SELECT * FROM event")[0]
+    early = (ev["starts_at"] - timedelta(hours=7)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    early_end = (ev["starts_at"] - timedelta(hours=6, minutes=30)).astimezone(PT_ZONE).strftime("%Y-%m-%dT%H:%M")
+    r = slot(s, str(ev["id"]), "music", early, early_end, "file:warmup")
+    assert "A slot belongs to its show" in urllib.parse.unquote_plus(r.headers["location"])
+
+
+def test_vj_music_monitor_grant_and_mediamtx_check(env):
+    """CLUB66-ADD-VJ-AUDIO-2026-V1: only a confirmed live VJ, in their open window, gets a listening grant; MediaMTX asks
+    the portal before every publish and read; nothing but WebRTC listening with a valid grant is admitted (VJA-06)."""
+    _, outbox, pg = env
+    secret = "vjmon-test-publish-secret-01"
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, signup_limit=(50, 3600), link_token=LINK, engine_host="34.1.2.3",
+                     srt_passphrase="passphrase-123", vjmon_url="https://monitor.test", vjmon_secret=secret)
+    client = TestClient(app); client.app.state.pg = pg
+    vj_signup(client)
+    client.get(link(mails(outbox, "lumen@example.com")[0], "verify"))
+    rid = str(rows(pg, "SELECT id FROM event_registration WHERE email = 'lumen@example.com'")[0]["id"])
+    rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=now() + interval '3 days', ingest_input='live/vj-a' "
+             "WHERE id=%s RETURNING 1", rid)
+    me = TestClient(app)
+    me.post("/login", data={"csrf": csrf(me, "/login"), "email": "lumen@example.com"})
+    follow_signin(me, link(mails(outbox, "lumen@example.com", "sign-in link")[-1], "session"))
+    room = me.get(f"/me/registrations/{rid}/live")
+    assert "Music monitor" in room.text and 'id="vjm-join" disabled' in room.text            # no window open yet
+    assert all(t in room.text for t in ("From your VJ software into OBS", "Window Capture", "Syphon Client", "Spout2 Capture"))
+    assert "https://monitor.test" in room.headers["content-security-policy"]
+    tok = re.search(r'data-csrf="([^"]+)"', room.text).group(1)
+    # §06: no right recorded, no music, even inside a window; the page says the producer allows it.
+    rows(pg, "UPDATE event_registration SET test_until = now() + interval '30 minutes' WHERE id=%s RETURNING 1", rid)
+    assert "Not switched on for you yet" in me.get(f"/me/registrations/{rid}/live").text
+    r = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok})
+    assert r.status_code == 403 and "Not switched on for you yet" in r.json()["error"]
+    assert me.get(f"/me/registrations/{rid}/live/monitor").json() == {"open": False, "reason": r.json()["error"]}
+    # Staff allow it, on the signup's Live tab; who and when are kept.
+    s = staff_of(client, outbox)
+    staff_page = s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "Allow the music monitor" in staff_page and "Not allowed yet" in staff_page
+    stok = csrf(s, f"/staff?event=2026-12-18&sel={rid}")
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": stok, "action": "monitor:allow"})
+    assert rows(pg, "SELECT monitor_right, monitor_right_by FROM event_registration WHERE id=%s", rid)[0] == {"monitor_right": "allowed", "monitor_right_by": STAFF}
+    assert any(a["what"] == "allowed them the music monitor" for a in rows(pg, "SELECT what FROM staff_activity"))
+    # Outside a window it stays shut.
+    rows(pg, "UPDATE event_registration SET test_until = NULL WHERE id=%s RETURNING 1", rid)
+    r = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok})
+    assert r.status_code == 403 and "Not open now" in r.json()["error"]
+    # The connection test window opens: a grant, bound to this VJ, until the window closes.
+    rows(pg, "UPDATE event_registration SET test_until = now() + interval '30 minutes' WHERE id=%s RETURNING 1", rid)
+    assert me.get(f"/me/registrations/{rid}/live/monitor").json()["open"] is True
+    assert 'id="vjm-join" disabled' not in me.get(f"/me/registrations/{rid}/live").text
+    g = me.post(f"/me/registrations/{rid}/live/monitor", data={"csrf": tok}).json()
+    assert g["url"] == f"https://monitor.test/vjmon/live/whep?vj={rid}" and g["token"].startswith(rid + ".")
+    auth = lambda **b: client.post("/internal/vjmon/auth", json={"path": "vjmon/live", "query": f"vj={rid}", **b}).status_code
+    assert auth(action="read", protocol="webrtc", token=g["token"]) == 200
+    assert auth(action="read", protocol="rtsp", token=g["token"]) == 401                     # listening is WebRTC only
+    assert auth(action="read", protocol="webrtc", token=g["token"][:-2] + "00") == 401       # tampered
+    assert auth(action="read", protocol="webrtc", token="") == 401
+    # The session's label must be the grant's own signup, or the engine could not close it on Stop (review, 24 Dec).
+    assert auth(action="read", protocol="webrtc", token=g["token"], query="vj=11111111-2222-3333-4444-555555555555") == 401
+    assert auth(action="read", protocol="webrtc", token=g["token"], query="") == 401
+    assert auth(action="publish", protocol="srt", user="engine", password=secret) == 200
+    assert auth(action="publish", protocol="srt", user="engine", password="wrong") == 401
+    assert client.post("/internal/vjmon/auth", json={"path": "other", "action": "read", "protocol": "webrtc", "token": g["token"]}).status_code == 401
+    # The engine is told who may be listening, to close anyone else's open session; only it may use MediaMTX's API.
+    vl = telemetry(client, {"inputs": {}}).json()["vjmon"]
+    assert g["url"].endswith("?vj=" + rid) and [x["id"] for x in vl] == [rid]
+    assert 0 < vl[0]["until"] - time.time() <= 31 * 60          # the window's end, for the engine's own clock
+    # What the engine reports reaches staff: listening now, on the signup and on Show night (VJA-07).
+    ev = rows(pg, "SELECT id, starts_at FROM event WHERE slug = '2026-12-18'")[0]
+    rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) "
+             "VALUES (%s, 'visual', %s, %s + interval '1 hour', 'live/vj-a', %s, 'test') RETURNING id", ev["id"], ev["starts_at"], ev["starts_at"], rid)
+    telemetry(client, {"inputs": {}, "vj_monitor": {"running": True, "muted": False, "listening": [rid], "kbps": 128}})
+    assert "listening now" in s.get(f"/staff?event=2026-12-18&sel={rid}").text
+    assert "music monitor listening" in s.get("/staff/show?event=2026-12-18").text
+    # The operator's Stop (§03): the engine is told at once; the grant no longer admits; the page says why.
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": stok, "action": "monitor:stop", "back": "show"})
+    assert telemetry(client, {"inputs": {}}).json()["vjmon"] == []
+    assert auth(action="read", protocol="webrtc", token=g["token"]) == 401
+    assert me.get(f"/me/registrations/{rid}/live/monitor").json() == {"open": False, "reason": "Stopped by the producer."}
+    assert "Allow the music monitor" in s.get("/staff/show?event=2026-12-18").text
+    s.post(f"/staff/registrations/{rid}/live", data={"csrf": stok, "action": "monitor:allow"})
+    assert auth(action="api", user="engine", password=secret) == 200 and auth(action="api", user="engine", password="x") == 401
+    assert auth(action="api", user="", password="") == 401
+    # Revoked by the record: declined, or the window closed, the same grant no longer admits.
+    rows(pg, "UPDATE event_registration SET test_until = now() - interval '1 minute' WHERE id=%s RETURNING 1", rid)
+    assert auth(action="read", protocol="webrtc", token=g["token"]) == 401
+    assert telemetry(client, {"inputs": {}}).json()["vjmon"] == []          # so the engine closes her open session
+    rows(pg, "UPDATE event_registration SET test_until = now() + interval '30 minutes', status = 'declined' WHERE id=%s RETURNING 1", rid)
+    assert auth(action="read", protocol="webrtc", token=g["token"]) == 401
+    # A musician is not given the monitor (picture contributors only), and a portal without it says so.
+    assert any(r_["what"] == "music monitor joined" for r_ in rows(pg, "SELECT what FROM staff_activity"))
+    plain = TestClient(create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF], secure_cookies=False))
+    assert plain.post("/internal/vjmon/auth", json={"path": "vjmon/live", "action": "publish", "user": "engine", "password": secret}).status_code == 401
+
+
+def test_mode_c_recorded_collaboration_private_listening_and_made_for(env, tmp_path):
+    """CLUB66-ADD-VJ-AUDIO-2026-V1 §04 Mode C, §06, VJA-06: only with the musician's permission, only the approved
+    revision that would air, only to the VJ paired with their set, until the show ends, with seeking, logged, never a
+    download; the VJ's video names the mix revision and start it was made for, and a new mix asks for a timing check."""
+    from club66_sync.storage import LocalStorage
+    _, outbox, pg = env
+    store = LocalStorage(tmp_path / "store", "https://sync.test")
+    app = create_app(pg, Mailer("CLUB66 <sync@club66.tv>", outbox=outbox), "https://sync.test", [STAFF],
+                     secure_cookies=False, signup_limit=(50, 3600), link_token=LINK, storage=store)
+    client = TestClient(app); client.app.state.pg = pg
+
+    def person(email, name, fmt):
+        r = vj_signup(client, email=email, name=name, fmt=fmt) if fmt.startswith("vj_") else signup(client, email=email, name=name, fmt=fmt)
+        assert mails(outbox, email), (r.status_code, re.findall(r'<li[^>]*>([^<]{3,120})</li>|class="err"[^>]*>([^<]+)<', r.text)[:6])
+        client.get(link(mails(outbox, email)[0], "verify"))
+        rid = str(rows(pg, "SELECT id FROM event_registration WHERE email = %s", email)[0]["id"])
+        rows(pg, "UPDATE event_registration SET status='confirmed', slot_starts_at=(SELECT starts_at FROM event WHERE slug='2026-12-18') "
+                 "WHERE id=%s RETURNING 1", rid)
+        me = TestClient(app)
+        me.post("/login", data={"csrf": csrf(me, "/login"), "email": email})
+        follow_signin(me, link(mails(outbox, email, "sign-in link")[-1], "session"))
+        return rid, me
+    mid, musician = person("mix@example.com", "Mix Artist", "prerecorded_mix")
+    vid, vj = person("lumen@example.com", "Lumen", "vj_recorded")
+    oid, other = person("other@example.com", "Other VJ", "vj_recorded")       # a VJ on another slot
+    ev = rows(pg, "SELECT id, starts_at FROM event WHERE slug = '2026-12-18'")[0]
+    slot = ("INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) "
+            "VALUES (%s, %s, %s + %s * interval '1 minute', %s + %s * interval '1 minute', %s, %s, 'test') RETURNING id")
+    rows(pg, slot, ev["id"], "music", ev["starts_at"], 0, ev["starts_at"], 60, "file:set1", mid)
+    rows(pg, slot, ev["id"], "visual", ev["starts_at"], 0, ev["starts_at"], 60, "visual:auto", vid)
+    rows(pg, slot, ev["id"], "visual", ev["starts_at"], 120, ev["starts_at"], 180, "visual:auto", oid)
+    up = ("INSERT INTO upload (registration_id, kind, version, object_name, filename, content_type, size_bytes, status, technical_status, "
+          "rights_status, rights_live, rights_declared_at, completed_at, check_status, check_facts) VALUES "
+          "(%s,'recording',%s,%s,%s,%s,%s,'received',%s,%s,true,now(),now(),'ok',%s::jsonb) RETURNING id")
+    audio = b"RIFF" + bytes(range(256)) * 400
+    store.path("mix/1.wav").parent.mkdir(parents=True, exist_ok=True); store.path("mix/1.wav").write_bytes(audio)
+    store.path("mix/2.wav").write_bytes(audio[::-1])
+    m1 = str(rows(pg, up, mid, 1, "mix/1.wav", "mix-v1.wav", "audio/wav", len(audio), "approved", "approved", '{"duration_s": 600}')[0]["id"])
+
+    page = lambda c, rid: c.get(f"/me/registrations/{rid}/submit").text
+    get = lambda c, rid, uid, **h: c.get(f"/me/registrations/{rid}/reference/{uid}", headers=h)
+    # Not shared: the VJ is told, with the alternative; the file is refused.
+    assert "hasn't shared their mix" in page(vj, vid) and "Mix Artist" in page(vj, vid)
+    assert get(vj, vid, m1).status_code == 403
+    # The musician shares it, on their files page; who is paired is named; it's off until then.
+    mp = page(musician, mid)
+    assert "Share with the VJ on your set" in mp and "Paired with your set: Lumen" in mp and 'name="share" value="on" checked' not in mp
+    musician.post(f"/me/registrations/{mid}/reference", data={"csrf": csrf(musician, f"/me/registrations/{mid}/submit"), "share": "on"})
+    assert rows(pg, "SELECT reference_ok_at IS NOT NULL AS on FROM event_registration WHERE id=%s", mid)[0]["on"]
+    # The paired VJ listens, with seeking; private, not cached, logged once an hour.
+    assert f'/me/registrations/{vid}/reference/{m1}' in page(vj, vid) and 'controlslist="nodownload"' in page(vj, vid)
+    r = get(vj, vid, m1, range="bytes=4-103")
+    assert r.status_code == 206 and r.content == audio[4:104] and r.headers["content-range"] == f"bytes 4-103/{len(audio)}"
+    assert r.headers["cache-control"] == "private, no-store" and r.headers["content-disposition"] == "inline"
+    full = get(vj, vid, m1)                                   # no Range: the whole file, 200 (RFC 9110; review, 24 Dec)
+    assert full.status_code == 200 and full.content == audio and "content-range" not in full.headers
+    odd = get(vj, vid, m1, range="bytes=500-100")             # a range it does not understand: ignored, the whole file
+    assert odd.status_code == 200 and odd.content == audio
+    tail = get(vj, vid, m1, range="bytes=-10")
+    assert tail.status_code == 206 and tail.content == audio[-10:]
+    assert get(vj, vid, m1, range=f"bytes={len(audio) + 5}-").status_code == 416
+    logged = rows(pg, "SELECT what FROM staff_activity WHERE subject = %s AND what LIKE 'listened%%'", f"registration:{vid}")
+    assert [l["what"] for l in logged] == ["listened to Mix Artist's mix (revision 1) to prepare"]
+    # Nobody else: not the VJ on another slot, not the musician through the VJ's address, not signed out.
+    assert get(other, oid, m1).status_code == 403 and get(musician, vid, m1).status_code == 403
+    assert TestClient(app).get(f"/me/registrations/{vid}/reference/{m1}").status_code == 403
+    # The VJ's video names the revision and start; the lengths are checked (590 s from 0:10 of a 600 s mix: matches).
+    rows(pg, up, vid, 1, "vj/1.mp4", "visuals.mp4", "video/mp4", 1000, "pending", "pending", '{"duration_s": 590}')
+    vjtok = csrf(vj, f"/me/registrations/{vid}/submit")
+    bad = vj.post(f"/me/registrations/{vid}/made-for", data={"csrf": vjtok, "mix": m1, "start": "ten"}, follow_redirects=False)
+    assert "minutes:seconds" in urllib.parse.unquote_plus(bad.headers["location"])
+    vj.post(f"/me/registrations/{vid}/made-for", data={"csrf": vjtok, "mix": m1, "start": "0:10"})
+    vp = page(vj, vid)
+    assert "Made for <b>Mix Artist</b>'s mix, revision 1, starting at 0:10" in vp and "Length matches the mix" in vp
+    s = staff_of(client, outbox)
+    assert "Made for Mix Artist's mix, revision 1, from 0:10 · length matches" in s.get(f"/staff?event=2026-12-18&sel={vid}").text
+    assert "Mix shared with the VJ on their set: yes" in s.get(f"/staff?event=2026-12-18&sel={mid}").text
+    # A new mix in review: the approved one still plays, and the VJ is told a new one is coming.
+    m2 = str(rows(pg, up, mid, 2, "mix/2.wav", "mix-v2.wav", "audio/wav", len(audio), "approved", "pending", '{"duration_s": 605}')[0]["id"])
+    assert "a new version is being reviewed" in page(vj, vid) and get(vj, vid, m2).status_code == 403
+    # Approved: the new revision replaces it at once; the old one is refused; the video asks for a timing check.
+    rows(pg, "UPDATE upload SET rights_status = 'approved' WHERE id = %s RETURNING 1", m2)
+    assert get(vj, vid, m1).status_code == 403 and get(vj, vid, m2, range="bytes=0-9").content == audio[::-1][:10]
+    vp = page(vj, vid)
+    assert "Their mix is now revision 2" in vp and "It fits revision 2: save" in vp
+    assert "their mix is now revision 2: timing not checked against it" in s.get(f"/staff?event=2026-12-18&sel={vid}").text
+    # The musician withdraws: refused at once.
+    musician.post(f"/me/registrations/{mid}/reference", data={"csrf": csrf(musician, f"/me/registrations/{mid}/submit")})
+    assert get(vj, vid, m2).status_code == 403 and "hasn't shared their mix" in page(vj, vid)
+    # Shared again, but the show is over: refused.
+    musician.post(f"/me/registrations/{mid}/reference", data={"csrf": csrf(musician, f"/me/registrations/{mid}/submit"), "share": "on"})
+    assert get(vj, vid, m2).status_code == 200
+    rows(pg, "UPDATE event SET ends_at = now() - interval '1 minute', starts_at = now() - interval '2 hours' WHERE id = %s RETURNING 1", ev["id"])
+    assert get(vj, vid, m2).status_code == 403
+
+
+def test_programme_shows_what_aired_against_the_plan(lenv):
+    """UX addendum 03, Programming: the timeline says what was seen on air against the plan. A set is on air only while
+    the engine carries it and its source is on the bus; its end is the last time it was seen, written once its time is
+    over, so the last set of a lane, or one before a gap, no longer reads as running over for good (review, 24 Dec)."""
+    import time as _t
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    ev = rows(pg, "SELECT * FROM event WHERE slug='2026-12-18'")[0]
+    rows(pg, "DELETE FROM programme_slot WHERE event_id=%s RETURNING 1", ev["id"])
+    def ins(title, a, b, a0=None, a1=None, lane="music", src="station:loop"):
+        return str(rows(pg,
+            "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, title, updated_by, actual_start, actual_end) VALUES "
+            "(%s,%s, now() + %s * interval '1 minute', now() + %s * interval '1 minute', %s, %s, 't', "
+            "now() + %s * interval '1 minute', now() + %s * interval '1 minute') RETURNING id", ev["id"], lane, a, b, src, title, a0, a1)[0]["id"])
+    ins("Opening", -120, -60, -115, -60)                     # seen 5 min late
+    ins("Missed set", -60, -20)                               # never seen
+    long_id = ins("Long set", -20, -3, -20, None)             # still on: Extend in Manual ...
+    next_id = ins("Next set", -3, 40, src="file:next")        # ... into this one
+    old_id = ins(None, -100, -80, -100, None, lane="visual", src="visual:auto")   # open, never seen by this process
+    on = lambda bus: {"stopped": False, "audio": bus, "video": "visual:player"}
+    held = {"music": {"applied": f"{long_id}:1", "held": "engine in Manual", "current": {"id": next_id}}}
+    telemetry(client, {"timeline": held, "on_air": on("station:loop")})
+    seen_at = _t.time()
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert "started 5 min late" in page and "not seen on air" in page and "running 3 min over" in page
+    assert "Music: Long set is running 3 min into Next set" in page and "not on air yet: engine in Manual" in page
+    assert page.count(" · ON AIR") == 1 and 'class="act on"' in page
+    assert "end not seen" in page and 'class="act unseen"' in page and "Visuals: " not in page   # the old visual slot: no claim
+    assert '<span class="axis-tz">Pacific</span>' in page
+    # The Director puts the next set on: the long set is closed at its last sighting, not at "now".
+    _t.sleep(1.2)
+    nxt = {"id": next_id, "source": "file:next", "rev": 1}
+    telemetry(client, {"timeline": {"music": {"current": nxt, "applied": f"{next_id}:1", "confirmed": f"{next_id}:1"}},
+                       "on_air": on("file:next")})
+    got = rows(pg, "SELECT extract(epoch FROM actual_end) AS e FROM programme_slot WHERE id = %s", long_id)[0]["e"]
+    assert got is not None and abs(float(got) - seen_at) < 1.0
+    assert rows(pg, "SELECT actual_start FROM programme_slot WHERE id = %s", next_id)[0]["actual_start"] is not None
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert "Music: Long set ran 3 min into Next set" in page and "ran 3 min over" in page and "not on air yet" not in page
+    # A set before a gap: closed when the engine moves on, at its last sighting; nothing said about running over.
+    vis = ins("Lumen", -10, 5, -10, None, lane="visual", src="visual:collection:calm")
+    telemetry(client, {"timeline": {"visual": {"applied": f"{vis}:1"}}, "on_air": on("x")})
+    rows(pg, "UPDATE programme_slot SET ends_at = now() - interval '1 second' WHERE id = %s RETURNING 1", vis)
+    telemetry(client, {"timeline": {"visual": {"applied": "gap:none"}}, "on_air": on("x")})     # same bus, but a gap
+    gap = rows(pg, "SELECT extract(epoch FROM actual_end - ends_at) AS d FROM programme_slot WHERE id = %s", vis)[0]["d"]
+    assert gap is not None and abs(float(gap)) < 2                     # closed, at its last sighting
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert "Lumen" in page and "min over" not in page.split("Lumen", 1)[1].split("</a>", 1)[0]
+    # Never seen by this process (it restarted): left open, said as such, not "over".
+    assert rows(pg, "SELECT actual_end FROM programme_slot WHERE id = %s", old_id)[0]["actual_end"] is None
+
+
+def test_lineup_poster_comes_square_and_as_a_story(lenv):
+    """Design Direction 07: square and vertical social formats, from the same saved lineup; the post (4:5) unchanged."""
+    import io as _io
+    from PIL import Image as _Image
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    url = "/staff/events/2026-12-18/poster.jpg"
+    sizes = {f: _Image.open(_io.BytesIO(s.get(url + f"?format={f}").content)).size for f in ("post", "square", "story")}
+    assert sizes == {"post": (1080, 1350), "square": (1080, 1080), "story": (1080, 1920)}
+    assert s.get(url).content == s.get(url + "?format=post").content           # the poster as before
+    assert s.get(url + "?format=banner").status_code == 404
+    art = s.get("/staff/events/2026-12-18/artwork").text
+    for f, name in (("square", "square-1080x1080"), ("story", "story-1080x1920")):
+        assert f'poster.jpg?format={f}&amp;v=' in art and f'download="2026-12-18-{name}.jpg"' in art
+    assert art.count('class="btn sm ghost" href="/staff/events/2026-12-18/poster.jpg?format=') == 3   # tappable
+    assert client.get(url + "?format=story").status_code == 403                 # staff only

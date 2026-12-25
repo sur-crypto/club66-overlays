@@ -11,6 +11,7 @@ used for nothing else.
 from __future__ import annotations
 
 import hashlib
+import json
 import hmac
 import re
 from datetime import datetime, time as dtime, timezone
@@ -48,7 +49,8 @@ def add_registration_routes(app, h) -> None:
             allowed = [f for f in (e["registration_formats"] or list(h.formats)) if f in h.formats]
             offered[e["id"]] = {"Music": [SHORT[f] for f in allowed if not f.startswith("vj_")],
                                 "Visuals": [SHORT[f] for f in allowed if f.startswith("vj_")]}
-        return h.render(request, "join_list.html", evs=evs, offered=offered, mine=mine, sent=request.query_params.get("sent"))
+        return h.render(request, "join_list.html", evs=evs, offered=offered, mine=mine, sent=request.query_params.get("sent"),
+                        signed_in=request.query_params.get("signed_in") == "1")
 
     # ------------------------------------------------------------------ future invitations (own consent, own list)
     def token(iid, purpose):
@@ -75,12 +77,12 @@ def add_registration_routes(app, h) -> None:
             row = c.execute("INSERT INTO invite_interest (email, consent_evidence) VALUES (%s, %s) ON CONFLICT ((lower(email))) "
                             "DO UPDATE SET status = CASE WHEN invite_interest.status = 'unsubscribed' THEN 'pending' ELSE invite_interest.status END "
                             "RETURNING id, status",
-                            (email, f"ticked 'Email me when CLUB66 opens registration for a future session' on /join, "
+                            (email, f"ticked 'Email me when CLUB66 opens signup for a future session' on /join, "
                                     f"{datetime.now(timezone.utc).isoformat()}")).fetchone()
             if row["status"] == "pending":
                 h.notify(c, f"interest-confirm:{row['id']}:{int(datetime.now().timestamp() // 3600)}", "interest_confirm", email,
                          "Confirm: tell me about future CLUB66 sessions", "Confirm your email",
-                         ["You asked CLUB66 to email you when registration opens for a future session.",
+                         ["You asked CLUB66 to email you when signup opens for a future session.",
                           "Confirm with the button below. We'll use this address for that and nothing else, and every email has a one-click way out.",
                           "If this wasn't you, ignore this email: nothing will be sent."],
                          ("Confirm", link(row["id"], "confirm")))
@@ -96,7 +98,7 @@ h1{{font-weight:300;letter-spacing:.1em;text-transform:uppercase;font-size:24px}
 button{{min-height:48px;padding:0 20px;background:#e9e4da;color:#0a0a0a;border:0;font:inherit;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}}
 a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}</style></head>
 <body><p style="letter-spacing:.3em;font-size:12px">CLUB66</p><h1>{title}</h1>{body}{form}
-<p><a href="/join">Sessions open for registration</a></p></body></html>""", status)
+<p><a href="/join">Sessions open for signup</a></p></body></html>""", status)
 
     @app.get("/join/interest/{purpose}/{iid}/{tok}")
     def interest_link(purpose: str, iid: str, tok: str):
@@ -106,7 +108,7 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
             with h.db() as c:
                 c.execute("UPDATE invite_interest SET status = 'confirmed', confirmed_at = coalesce(confirmed_at, now()) "
                           "WHERE id = %s AND status = 'pending'", (iid,))
-            return page("Confirmed", ["We'll email you when registration opens for a future CLUB66 session. Nothing else."])
+            return page("Confirmed", ["We'll email you when signup opens for a future CLUB66 session. Nothing else."])
         return page("Stop these emails?", ["You'll get no more emails about future sessions."], "Unsubscribe")
 
     @app.post("/join/interest/unsubscribe/{iid}/{tok}")
@@ -141,17 +143,37 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
                 minutes = ev["default_set_minutes"]; errors.append("set length must be 15 to 240 minutes")
             if reply_by > ev["starts_at"]:
                 errors.append("the signup deadline must be before the show"); reply_by = ev["reply_by"]
+            if due and due > ev["starts_at"]:
+                errors.append("recorded files must be due before the show"); due = ev["recordings_due"]
+            elif due and due < reply_by:
+                errors.append("recorded files are due after signups close (artists are confirmed first)"); due = ev["recordings_due"]
             if state not in dict(STATES):
                 state = ev["registration_state"]
             if not fmts:
                 fmts = ev["registration_formats"] or list(h.formats)
+            # All or nothing (round-11 review: the valid fields were saved and the page said "Not saved").
+            if errors:
+                msg = "Not saved: " + "; ".join(errors)
+                return RedirectResponse(f"/staff/events/{slug}/signup?msg={msg.replace(' ', '+')}", status_code=303)
+            new_fmts = None if set(fmts) == set(h.formats) else fmts
+            day = lambda d: d.astimezone(h.pt).strftime("%a %-d %b") if d else "none"
+            label = dict(STATES)
+            diff = {k: [a, b] for k, a, b in (
+                ("state", label.get(ev["registration_state"], ev["registration_state"]), label[state]),
+                ("sign up by", day(ev["reply_by"]), day(reply_by)), ("files due", day(ev["recordings_due"]), day(due)),
+                ("set length", f"{ev['default_set_minutes']} min", f"{minutes} min"),
+                ("formats", "all" if not ev["registration_formats"] else ", ".join(ev["registration_formats"]),
+                 "all" if not new_fmts else ", ".join(new_fmts))) if a != b}
             c.execute("UPDATE event SET registration_state = %s, registration_open = %s, reply_by = %s, recordings_due = %s, "
                       "default_set_minutes = %s, registration_formats = %s WHERE id = %s",
-                      (state, state == "open", reply_by, due, minutes, None if set(fmts) == set(h.formats) else fmts, ev["id"]))
+                      (state, state == "open", reply_by, due, minutes, new_fmts, ev["id"]))
             c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)",
                       (v["email"], f"event:{ev['id']}", f"registration {dict(STATES)[state].lower()}"))
-        msg = ("Not saved: " + "; ".join(errors)) if errors else f"Registration {dict(STATES)[state].lower()}"
-        return RedirectResponse(f"/staff/events/{slug}?msg={msg.replace(' ', '+')}#registration", status_code=303)
+            if diff:          # the event's own history, as Event Studio shows it (no revision bump: nothing public moved)
+                c.execute("UPDATE event SET history = history || %s::jsonb WHERE id = %s",
+                          (json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": v["email"], "what": "signup settings", "changed": diff}]), ev["id"]))
+        msg = f"Registration {dict(STATES)[state].lower()}"
+        return RedirectResponse(f"/staff/events/{slug}/signup?msg={msg.replace(' ', '+')}", status_code=303)
 
     @app.post("/staff/events/{slug}/invite-interested")
     def invite_interested(request: Request, slug: str, csrf: str = Form("")):
@@ -168,15 +190,15 @@ a{{color:#e9e4da}}:focus-visible{{outline:2px solid #e9e4da;outline-offset:2px}}
                     c.execute("INSERT INTO invite_interest_sent (interest_id, event_id, sent_by) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
                               (p["id"], ev["id"], v["email"]))
                     if h.notify(c, f"interest-invite:{p['id']}:{ev['id']}", "interest_invite", p["email"],
-                                f"Registration open: {ev['title']}", f"{ev['title']} is open for registration",
-                                [f"{ev['title']}: {h.fmt_pt(ev['starts_at'])}. Register by {h.fmt_day_pt(ev['reply_by'])} (Pacific).",
+                                f"Signup open: {ev['title']}", f"{ev['title']} is open for signup",
+                                [f"{ev['title']}: {h.fmt_pt(ev['starts_at'])}. Sign up by {h.fmt_day_pt(ev['reply_by'])} (Pacific).",
                                  "Registering is not a booking: we confirm slots by email.",
                                  f"You're getting this because you asked to hear about future CLUB66 sessions. Stop these emails: {link(p['id'], 'unsubscribe')}"],
                                 ("See the session and register", f"{h.base_url}/join"),
                                 headers={"List-Unsubscribe": f"<{link(p['id'], 'unsubscribe')}>",
                                          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}):
                         n += 1
-        return RedirectResponse(f"/staff/events/{slug}?msg=Invitation+sent+to+{n}+{'person' if n == 1 else 'people'}#registration", status_code=303)
+        return RedirectResponse(f"/staff/events/{slug}/signup?msg=Invitation+sent+to+{n}+{'person' if n == 1 else 'people'}", status_code=303)
 
     def interest_counts(c, ev_id=None):
         r = c.execute("SELECT count(*) FILTER (WHERE status = 'confirmed') AS confirmed, "

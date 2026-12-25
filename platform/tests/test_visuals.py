@@ -249,3 +249,44 @@ def test_portal_genre_tags_join_the_curated_profile(lib, tmp_path):
     assert L.profile_for("kerri chandler").genres == {"techno"}
     assert Selector(L, "twitch", seed=1).choose("Kerri Chandler", NOW).asset == "geo"
     assert Selector(L, "twitch", seed=1).choose("Honey Dijon", NOW).asset == "warm"
+
+
+def test_flash_policy_warn_lets_a_measured_flashing_clip_play_and_says_so(lib, tmp_path):
+    """Director, 20 Dec (D-016): blocking strobes is excessive for music-led programming; a warning suffices. Only the
+    flash limit is relaxed: never measured, or refused for anything else, still never plays. "block" (and a Library
+    built without a policy) keeps the earlier rule."""
+    lib({"ok": asset("ok", tmp_path),
+         "strobe": asset("strobe", tmp_path, photosensitive_safe=False, photosensitive_check="max 4.88 flashes/s in any grid cell"),
+         "numeric": asset("numeric", tmp_path, photosensitive_safe=False, flashes_per_s=3.0),
+         "bright": asset("bright", tmp_path, photosensitive_safe=False,
+                         photosensitive_check="max 0.40 flashes/s in any grid cell; peak brightness 0.70"),
+         "freetext": asset("freetext", tmp_path, photosensitive_safe=False, photosensitive_check="pending formal test"),
+         "unmeasured": asset("unmeasured", tmp_path, photosensitive_safe=False)})
+    L = Library(tmp_path / "library.json", "warn")
+    assert set(L.eligible("twitch", NOW)) == {"ok", "strobe", "numeric"}
+    assert L.assets["strobe"].flashing and L.assets["numeric"].flashing and not L.assets["ok"].flashing
+    assert not L.assets["bright"].flashing                       # refused for brightness, not flashing
+    assert L.assets["bright"].eligibility("twitch", NOW) == "not cleared as photosensitive-safe"
+    for i in ("freetext", "unmeasured"):
+        assert L.assets[i].eligibility("twitch", NOW) == "no flash measurement recorded"
+    B = Library(tmp_path / "library.json", "block")
+    assert set(B.eligible("twitch", NOW)) == {"ok"} and set(Library(tmp_path / "library.json").eligible("twitch", NOW)) == {"ok"}
+    assert B.assets["strobe"].eligibility("twitch", NOW) == "not cleared as photosensitive-safe"
+    with pytest.raises(ValueError):
+        Library(tmp_path / "library.json", "off")
+    # The same rule decides what Master Control and the portal offer for approval.
+    from club66_engine.visuals import approvable
+    doc = json.loads((tmp_path / "library.json").read_text())["assets"]
+    assert {i for i, a in doc.items() if approvable(a, "warn")} == {"ok", "strobe", "numeric"}
+    assert {i for i, a in doc.items() if approvable(a, "block")} == {"ok"}
+
+
+def test_flash_policy_is_read_once_and_checked(monkeypatch):
+    from club66_engine.visuals import flash_policy
+    monkeypatch.delenv("CLUB66_FLASH_POLICY", raising=False)
+    assert flash_policy() == "warn"
+    monkeypatch.setenv("CLUB66_FLASH_POLICY", " Block ")
+    assert flash_policy() == "block"
+    monkeypatch.setenv("CLUB66_FLASH_POLICY", "off")
+    with pytest.raises(ValueError, match="use warn or block"):
+        flash_policy()

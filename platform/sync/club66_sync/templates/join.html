@@ -11,26 +11,26 @@
 {% endblock %}
 {% block title %}{{ "Error: " if errors }}{{ ev.title }} · CLUB66 signup{% endblock %}
 {% block body %}
-<p class="links small"><a href="/join">← All sessions open for registration</a></p>
-{% if ev.slug == '2026-12-18' and not ev.description %}
-<span class="label">Online anniversary session</span>
-<h1>{{ ev.title }}</h1>
-<p>CLUB66 turned two in September. We're kicking off our own broadcast platform with an online session, and we'd love you to play.</p>
-{% else %}
+<style>
+  .js-only { display:none; } html.js-tiles .js-only { display:grid; } html.js-tiles .no-js { display:none; }
+  .fmt-group { margin-top:8px; } .fmt-group .no-js { margin:10px 0 6px; }
+</style>
+<p class="links small"><a href="/join">← All sessions open for signup</a></p>
+{# One wording for every show, from its own record (round-22 review: copy hard-coded for one show's id). #}
 <span class="label">{{ ev.subtitle or ev.series or 'CLUB66 session' }}</span>
 <h1>{{ ev.title }}</h1>
-<p>{{ ev.description or "An online CLUB66 transmission: music and moving image, live. We'd love you to take part." }}</p>
-{% endif %}
+<p>{{ ev.description or "An online CLUB66 transmission: music and moving image, live." ~ (" We'd love you to take part." if open else "") }}</p>
 
 <div class="when">
-  <div><span class="label">When</span><span class="v">{{ ev.starts_at | pt }}<span class="local" data-utc="{{ ev.starts_at | iso }}"></span></span></div>
-  <div><span class="label">Sign up by</span><span class="v">{{ ev.reply_by | day_pt }}</span></div>
-  {% if ev.recordings_due %}<div><span class="label">Recordings due</span><span class="v">{{ ev.recordings_due | day_pt }}</span></div>{% endif %}
-  <div><span class="label">Set length</span><span class="v">{{ ev.default_set_minutes }} minutes, longer if there's room</span></div>
+  <div><span class="label">When</span><span class="v lead-local"><span class="pt">{{ ev.starts_at | pt }}</span><span class="local" data-utc="{{ ev.starts_at | iso }}"></span></span></div>
+  <div><span class="label">Sign up by</span><span class="v lead-local"><span class="pt">{{ ev.reply_by | due_pt }}</span><span class="local deadline-local" data-utc="{{ ev.reply_by | iso }}"></span></span></div>
+  {% if ev.recordings_due %}<div><span class="label">Files due (recorded sets)</span><span class="v lead-local"><span class="pt">{{ ev.recordings_due | due_pt }}</span><span class="local deadline-local" data-utc="{{ ev.recordings_due | iso }}"></span></span></div>{% endif %}
+  {% if not (form and form.nominated) %}<div><span class="label">Set length</span><span class="v">{{ ev.default_set_minutes }} minutes, longer if there's room</span></div>{% endif %}{# an invited VJ's slot follows the musician's (round-16 review) #}
 </div>
 
 {% if not open %}
-  <div class="notice">Signup for {{ ev.title }} is closed. If you still want to play, get in touch with us directly.</div>
+  <div class="notice">Signup for {{ ev.title }} is closed.</div>
+  <p style="margin-top:18px"><a class="btn" href="/join">See sessions open for signup</a></p>
 {% else %}
 {% set f = form if form else {} %}
 {% set p = prefill %}
@@ -40,7 +40,14 @@
   <a href="/me">Back to your page</a></div>
 {% elif p %}
 <div class="notice" role="status">Filled in from your last signup ({{ p.stage_name }}). Check it still fits this session, then send.</div>
+{% elif viewer and viewer.kind == 'artist' %}
+<div class="notice" role="status">Signed in as {{ viewer.email }}: that address is confirmed, so no link is needed. Change it below only if you want us to use another one (that one gets a link).</div>
 {% elif not viewer %}
+{% if google_signin %}{# Google fills in and confirms the email: no link to wait for (round-5 review). #}
+{% set back = '/join/' ~ ev.slug ~ (('?as=vj&n=' ~ f.nominated) if f.nominated else ('?as=vj' if f.role == 'visual' else '')) %}
+<p class="gstart"><a class="btn gbtn" href="/auth/google?next={{ back | urlencode }}">{% include "_google_mark.svg" %}<span>Continue with Google</span></a>
+  <span class="small">Google fills in and confirms your email, so there is no link to wait for. Or type it below.</span></p>
+{% endif %}
 <p class="small">Already signed up? <a href="/login">Sign in</a> to see or change your details instead of filling this in again.</p>
 {% endif %}
 <form method="post" action="/join/{{ ev.slug }}#problems" novalidate data-validate>
@@ -49,14 +56,14 @@
   <input type="hidden" name="tz" value="{{ f.tz or (p.timezone if p else '') }}">
   <input type="hidden" name="nominated" value="{{ f.nominated or '' }}">
   {% set role = f.role or ('visual' if p and p.format in vj_formats else 'music') %}
-  <div class="field">
-    <label class="l">You're signing up as</label>
-    <div class="choices">
-      <label class="choice"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}><span>A DJ or musician</span></label>
-      <label class="choice"><input type="radio" name="role" value="visual" {% if role == 'visual' %}checked{% endif %}><span>A visual artist (VJ)</span></label>
+  <fieldset class="field">
+    <legend class="l">You're signing up as</legend>
+    <div class="tiles">
+      <label class="tile"><input type="radio" name="role" value="music" {% if role == 'music' %}checked{% endif %}{% if f.nominated %} disabled{% endif %}><span class="tt">DJ or musician</span>{% if f.nominated %}<span class="ts">Not with this invitation</span>{% endif %}</label>
+      <label class="tile"><input type="radio" name="role" value="visual" {% if role == 'visual' %}checked{% endif %}><span class="tt">Visual artist (VJ)</span></label>
     </div>
-    {% if f.nominated %}<div class="hint">A musician on this show asked for you as their VJ. Sign up with the email they gave us and we'll link you up.</div>{% endif %}
-  </div>
+    {% if f.nominated %}<div class="hint">A musician who signed up for this show asked for you as their VJ; signing up here is not a booking for either of you. Sign up with the email address this invitation was sent to{% if f.invited %} ({{ f.invited }}){% endif %}, and we'll link you to their set.</div>{% endif %}
+  </fieldset>
   <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
   <div class="field">
@@ -70,30 +77,48 @@
     <label class="l" for="email">Email</label>
     <input id="email" name="email" type="email" autocomplete="email" required inputmode="email" data-msg="Enter a valid email address."
            value="{{ f.email or (p.email if p else '') }}" {% if p %}readonly{% endif %}>
-    <div class="hint">We'll send a link to confirm it's you. No password needed.</div>
+    <div class="hint">{% if viewer and viewer.kind == 'artist' %}Confirmed: you're signed in with this address.{% else %}We'll send a link to confirm it's you. No password needed.{% endif %}</div>
     {% if errors.email %}<div class="err" id="err-email">{{ errors.email }}</div>{% endif %}
+    {% if f.invite_elsewhere and errors.email %}<div class="hint"><a href="/join/{{ ev.slug }}?as=vj">Sign up as a VJ on your own instead</a> (not linked to a musician's set).</div>{% endif %}
   </div>
 
-  <div class="field">
-    <label class="l" for="city">City</label>
-    <input id="city" name="city" type="text" maxlength="80" autocomplete="address-level2"
-           value="{{ f.city or (p.city if p else '') }}">
-    <div class="hint">So we can show times in your time zone.</div>
-    {% if errors.city %}<div class="err" id="err-city">{{ errors.city }}</div>{% endif %}
-  </div>
 
-  <div class="field">
-    <label class="l">What you'll contribute</label>
-    {% set cur = f.format or (p.format if p else '') %}
-    <div class="choices">
-      {% for key, text in formats.items() %}
-      <label class="choice" data-role="{{ 'visual' if key in vj_formats else 'music' }}"><input type="radio" name="format" value="{{ key }}" {% if cur == key %}checked{% endif %} data-group-required data-err="format" data-msg="Choose what you'll contribute."><span>{{ text }}</span></label>
-      {% endfor %}
+  {# Five long options for musicians were five stacked boxes: now "live or recorded" first, then only the two or three
+     that fit, each a short title with one line (Director, 20 Dec). The values sent are unchanged. #}
+  {% set short = {'live_av_set': ('On camera', 'Your DJ set, live, with your camera'), 'live_audio_set': ('Audio only', 'Your DJ set, live; we add the visuals'),
+                  'prerecorded_mix': ('DJ mix', 'An audio file you send'), 'original_productions': ('Your own music', 'Original productions'),
+                  'cleared_av_performance': ('Audiovisual set', 'Recorded, with picture you can share'),
+                  'vj_live': ('Live feed', 'Picture only; we carry the music'), 'vj_recorded': ('Recorded set', 'A video file, no sound needed'),
+                  'vj_collection': ('Loops', 'For the CLUB66 library')} %}
+  {% set live_keys = ['live_av_set', 'live_audio_set'] %}
+  {% set cur = f.format or (p.format if p else '') %}
+  {% set music_live = formats.keys() | select('in', live_keys) | list %}
+  {% set music_rec = formats.keys() | reject('in', live_keys) | reject('in', vj_formats) | list %}
+  <fieldset class="field" id="fmt">
+    <legend class="l">What you'll contribute</legend>
+    {% if music_live and music_rec %}
+    <div class="tiles js-only" data-role="music" role="radiogroup" aria-label="Live or recorded">
+      <label class="tile"><input type="radio" name="mode" value="live" {% if cur in live_keys %}checked{% endif %} data-group-required data-err="format" data-msg="Choose live or recorded, then what you'll play."><span class="tt">Live</span><span class="ts">You stream on the night</span></label>
+      <label class="tile"><input type="radio" name="mode" value="recorded" {% if cur in music_rec %}checked{% endif %}><span class="tt">Recorded</span><span class="ts">You send a file</span></label>
     </div>
-    <div class="hint">Submit once; we take care of where it's shown. Recorded material should be your own or cleared for you to share.</div>
-    <div class="hint" data-role="visual">VJ feeds are picture only: any sound you send is dropped, and the music comes from the artist on air.</div>
+    {% endif %}
+    {# An invited VJ plays with the musician's set: loops for the library are not a set (round-21 review). #}
+    {% set vj_keys = formats.keys() | select('in', vj_formats) | reject('equalto', 'vj_collection' if (form and form.nominated) else '') | list %}
+    {% for group, keys in [('live', music_live), ('recorded', music_rec), ('visual', vj_keys)] if keys %}
+    <div class="fmt-group" data-role="{{ 'visual' if group == 'visual' else 'music' }}" data-mode="{{ group }}">
+      {% if group != 'visual' %}<p class="small no-js">{{ 'Live' if group == 'live' else 'Recorded' }}</p>{% endif %}
+      <div class="tiles{{ ' t3' if keys | length == 3 }}">
+      {% for key in keys %}
+      <label class="tile"><input type="radio" name="format" value="{{ key }}" {% if cur == key %}checked{% endif %} data-group-required data-err="format" data-msg="Choose what you'll contribute."><span class="tt">{{ short[key][0] }}</span><span class="ts">{{ short[key][1] }}</span></label>
+      {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    <div class="hint" data-role="music">Recorded material should be your own or cleared for you to share.</div>
+    <div class="hint" data-role="visual">Picture only: any sound you send is dropped, and the music comes from the artist on air.</div>
     {% if errors.format %}<div class="err" id="err-format">{{ errors.format }}</div>{% endif %}
-  </div>
+    {% if p and p.event_id == ev.id and p.status == 'confirmed' %}<div class="hint">You're confirmed for this. A change here goes to the team as a request; your confirmed set stands until they change it.</div>{% endif %}
+  </fieldset>
 
   <div data-role="visual">
   <div class="field">
@@ -116,21 +141,15 @@
   </div>
   </div>
 
-  <div class="field">
-    <label class="l" for="genres">Genre or style <span class="small">(optional)</span></label>
-    {% set curg = f.genres if f.genres is defined and f.genres else ((p.genres | join(', ')) if p else '') %}
-    <input id="genres" name="genres" type="text" maxlength="400" placeholder="e.g. deep house, ambient"
-           value="{{ curg }}">
-    <div class="hint">Anything goes. It helps us match music and visuals; it never limits who plays.</div>
-    {% if errors.genres %}<div class="err" id="err-genres">{{ errors.genres }}</div>{% endif %}
-  </div>
 
-  <div class="field" data-role="music">
-    <label class="l">Visuals</label>
+  {# Only formats without their own picture are asked about visuals; "I'll send my own visuals" had nowhere to send
+     them, so it is offered only to a signup that already chose it (artist UX review, 20 Dec). #}
+  <div class="field" data-role="music" data-formats="live_av_set live_audio_set prerecorded_mix original_productions">
+    <p class="l" id="vis-l">Visuals</p>
     {% set curv = f.visuals or (p.visuals if p else 'club66') %}
-    <div class="choices">
-      {% for key, text in visuals.items() %}
-      <label class="choice"><input type="radio" name="visuals" value="{{ key }}" {% if curv == key %}checked{% endif %}><span>{{ text }}</span></label>
+    <div class="tiles" role="radiogroup" aria-labelledby="vis-l">
+      {% for key, text in visuals.items() if key != 'own_visuals' or curv == key %}
+      <label class="tile"><input type="radio" name="visuals" value="{{ key }}" {% if curv == key %}checked{% endif %}><span class="tt">{{ text }}</span></label>
       {% endfor %}
     </div>
     <div class="vj" id="vj">
@@ -150,38 +169,72 @@
     {% if errors.visuals %}<div class="err" id="err-visuals">{{ errors.visuals }}</div>{% endif %}
   </div>
 
-  <div class="field">
-    <label class="l" for="requested_minutes">Set length <span class="small" data-role="visual">(how long you'd like to perform)</span></label>
+  {% if not f.nominated %}{# an invited VJ's slot follows the musician who named them (round-12 review) #}
+  <fieldset class="field" data-formats="live_av_set live_audio_set prerecorded_mix original_productions cleared_av_performance vj_live vj_recorded">
+    <legend class="l">Set length, in minutes</legend>
     {% set curm = (f.requested_minutes or (p.requested_minutes if p else ev.default_set_minutes)) | string %}
-    <select id="requested_minutes" name="requested_minutes">
-      {% for m in durations %}<option value="{{ m }}" {% if curm == m|string %}selected{% endif %}>{{ m }} minutes</option>{% endfor %}
-    </select>
+    {% set mins = durations if curm | int in durations else (durations + [curm | int]) | sort %}
+    <div class="tiles" style="--cols:{{ mins | length }}">
+      {% for m in mins %}<label class="tile sm"><input type="radio" name="requested_minutes" value="{{ m }}" {% if curm == m|string %}checked{% endif %}><span class="tt">{{ m }}</span></label>{% endfor %}
+    </div>
     {% if errors.requested_minutes %}<div class="err" id="err-requested_minutes">{{ errors.requested_minutes }}</div>{% endif %}
-  </div>
+    {% if p and p.event_id == ev.id and p.status == 'confirmed' %}<div class="hint">Confirmed at {{ p.requested_minutes }} minutes: a change goes to the team as a request.</div>{% endif %}
+  </fieldset>
+  {% endif %}
 
+
+
+
+  {# The optional fields in one place, closed unless something is in them, so the form is the questions that matter
+     (re-score 4, 20 Dec: about 2,500 px and 13 fields on a phone). #}
+  {% set has_more = f.city or f.genres or f.social_link or f.availability or f.notes or errors.city or errors.genres or errors.social_link or errors.notes
+                    or (p and (p.city or p.genres or p.social_link or p.availability or p.notes)) %}
+  <details class="opt"{{ ' open' if has_more }}>
+    <summary>More about you <span class="small">(optional: city, style, <span data-role="music"{{ ' hidden' if role == 'visual' }}>link, </span>availability, a note)</span></summary>
   <div class="field">
+    <label class="l" for="city">City <span class="small">(optional)</span></label>
+    <input id="city" name="city" type="text" maxlength="80" autocomplete="address-level2"
+           value="{{ f.city or (p.city if p else '') }}">
+    <div class="hint">Where you're based. Times are shown in your own time zone either way.</div>
+    {% if errors.city %}<div class="err" id="err-city">{{ errors.city }}</div>{% endif %}
+  </div>
+  <div class="field">
+    <label class="l" for="genres">Genre or style <span class="small">(optional)</span></label>
+    {% set curg = f.genres if f.genres is defined and f.genres else ((p.genres | join(', ')) if p else '') %}
+    <input id="genres" name="genres" type="text" maxlength="400" placeholder="e.g. deep house, ambient" data-vj-placeholder="e.g. generative, film grain, monochrome"
+           value="{{ curg }}">
+    <div class="hint">Anything goes. It helps us match music and visuals; it never limits who plays.</div>
+    {% if errors.genres %}<div class="err" id="err-genres">{{ errors.genres }}</div>{% endif %}
+  </div>
+  <div class="field" data-role="music">
     <label class="l" for="social_link">Link <span class="small">(optional)</span></label>
     <input id="social_link" name="social_link" type="url" maxlength="200" placeholder="https://"
            value="{{ f.social_link or (p.social_link if p else '') }}">
     <div class="hint">Instagram, SoundCloud, Mixcloud or your site.</div>
     {% if errors.social_link %}<div class="err" id="err-social_link">{{ errors.social_link }}</div>{% endif %}
   </div>
-
   <div class="field">
     <label class="l" for="availability">Availability <span class="small">(optional)</span></label>
     <input id="availability" name="availability" type="text" maxlength="300" placeholder="e.g. anytime, or after 8 PM"
            value="{{ f.availability or (p.availability if p else '') }}">
   </div>
-
   <div class="field">
     <label class="l" for="notes">Anything else <span class="small">(optional)</span></label>
     <textarea id="notes" name="notes" maxlength="1000">{{ f.notes or (p.notes if p else '') }}</textarea>
     {% if errors.notes %}<div class="err" id="err-notes">{{ errors.notes }}</div>{% endif %}
   </div>
+  </details>
 
-  <button class="btn" type="submit">{{ 'Save changes' if p and p.event_id == ev.id else 'Sign up' }}</button>
+  <button class="btn primary" type="submit">{{ 'Save changes' if p and p.event_id == ev.id else 'Sign up' }}</button>
   <p class="small" style="margin-top:14px">Signing up isn't a booking yet. We'll confirm your slot by email.</p>
+  {# Where the rules live, next to the button that commits to them (re-score, 20 Dec: no terms or privacy link anywhere). #}
+  <p class="small">By signing up you accept the <a href="https://club66.tv/terms" target="_blank" rel="noopener">CLUB66 terms<span class="ext"><span class="sr">(opens in a new tab)</span></span></a>.
+    <a href="https://club66.tv/privacy" target="_blank" rel="noopener">Privacy<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> says what we keep and why.</p>
 </form>
+<script>
+// An optional field the browser rejects opens its section, so the message is never hidden.
+document.addEventListener('invalid', function (e) { var d = e.target.closest && e.target.closest('details'); if (d) d.open = true; }, true);
+</script>
 <script>
 (function () {
   var box = document.getElementById('vj');
@@ -193,7 +246,31 @@
     document.querySelectorAll('[data-role]').forEach(function (el) { el.hidden = el.getAttribute('data-role') !== r; });
     var f = document.querySelector('input[name=format]:checked');
     if (f && f.closest('[data-role]').getAttribute('data-role') !== r) f.checked = false;
+    if (document.querySelector('input[name=mode]')) { setTimeout(mode, 0); }
+    var g = document.getElementById('genres');
+    if (g) { g.dataset.musicPlaceholder = g.dataset.musicPlaceholder || g.placeholder; g.placeholder = r === 'visual' ? g.dataset.vjPlaceholder : g.dataset.musicPlaceholder; }
+    formats();
   }
+  // Fields that apply to some formats only (data-formats): shown once one of those formats is chosen.
+  function formats() {
+    var f = document.querySelector('input[name=format]:checked');
+    document.querySelectorAll('[data-formats]').forEach(function (el) {
+      if (el.hidden && el.getAttribute('data-role') && el.getAttribute('data-role') !== ((document.querySelector('input[name=role]:checked') || {}).value || 'music')) return;
+      el.hidden = !!(f && el.getAttribute('data-formats').split(' ').indexOf(f.value) < 0);
+    });
+  }
+  function mode() {
+    var m = document.querySelector('input[name=mode]:checked'), r = (document.querySelector('input[name=role]:checked') || {}).value || 'music';
+    document.querySelectorAll('.fmt-group[data-role=music]').forEach(function (g) {
+      g.hidden = r !== 'music' || !m || g.getAttribute('data-mode') !== m.value;
+    });
+    var f = document.querySelector('input[name=format]:checked');
+    if (f && f.closest('.fmt-group').hidden) f.checked = false;
+    formats();
+  }
+  document.documentElement.classList.add('js-tiles');
+  document.querySelectorAll('input[name=mode]').forEach(function (r) { r.addEventListener('change', mode); });
+  document.querySelectorAll('input[name=format]').forEach(function (r) { r.addEventListener('change', formats); });
   document.querySelectorAll('input[name=role]').forEach(function (r) { r.addEventListener('change', role); });
   role();
 })();

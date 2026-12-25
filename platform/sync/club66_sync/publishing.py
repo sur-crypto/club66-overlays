@@ -34,6 +34,19 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from psycopg.types.json import Jsonb
 from zoneinfo import ZoneInfo
 
+
+def recording_began(name: str) -> datetime | None:
+    """When the archive recording a cut set came from began, from the cut tool's file name
+    (programme-YYYYMMDD-HHMMSS-<nn>-<artist>.m4a, UTC: engine/club66_engine/archive.py, engine/tools/archive_cut.py)."""
+    m = re.search(r"programme-(\d{8})-(\d{6})-\d+-", name.rsplit("/", 1)[-1])
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m[1] + m[2], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
 PT = ZoneInfo("America/Los_Angeles")
 
 MAX_TAGS = 5
@@ -51,6 +64,29 @@ class Permanent(Exception):
 
 class Transient(Exception):
     pass
+
+
+# Who agreed to keep and publish a set: a live artist answers in the green room; a recorded set's rights were declared
+# with its upload. One reading for the archive page and the cutter's file (staff UX review, 20 Dec: the archive page
+# showed recorded artists as "No" though their upload allowed it, and the cutter would have withheld their sets).
+RECORDED = {"prerecorded_mix", "original_productions", "cleared_av_performance", "vj_recorded", "vj_collection"}   # as app.RECORDED
+PERMISSION_SQL = ("SELECT r.id, r.stage_name, r.format, r.live_archive_ok, r.live_publish_ok, r.live_permissions_at, "
+                  "u.rights_archive AS up_archive, u.rights_publish AS up_publish, u.rights_declared_at AS up_at "
+                  "FROM event_registration r JOIN event e ON e.id = r.event_id "
+                  "LEFT JOIN LATERAL (SELECT rights_archive, rights_publish, rights_declared_at FROM upload "
+                  "WHERE registration_id = r.id AND kind = 'recording' AND status = 'received' AND rights_status <> 'rejected' "
+                  "ORDER BY version DESC LIMIT 1) u ON true "
+                  "WHERE e.slug = %s AND r.status = 'confirmed' ORDER BY r.slot_starts_at NULLS LAST, r.stage_name")
+
+
+def permission(r) -> dict:
+    if r["format"] in RECORDED:
+        if r["up_at"] is None:
+            return {"keep": False, "publish": False, "answered": None, "how": "recording not received yet: counts as No"}
+        return {"keep": bool(r["up_archive"]), "publish": bool(r["up_publish"] and r["up_archive"]), "answered": r["up_at"],
+                "how": "with their upload"}
+    return {"keep": bool(r["live_archive_ok"]), "publish": bool(r["live_publish_ok"] and r["live_archive_ok"]),
+            "answered": r["live_permissions_at"], "how": "in their green room" if r["live_permissions_at"] else "not answered, so not kept"}
 
 
 def secs(at: str | None) -> int | None:
@@ -197,7 +233,7 @@ def add_publishing_routes(app, h) -> None:
             return None
         return c.execute(
             "SELECT d.*, r.stage_name, r.email, r.genres, r.tracklist, r.live_archive_ok, r.live_publish_ok, "
-            "e.title AS event_title, e.slug, e.starts_at, "
+            "e.title AS event_title, e.slug, e.starts_at, (SELECT coalesce(max(s.ends_at), e.ends_at, e.starts_at + interval '4 hours') FROM programme_slot s WHERE s.registration_id = r.id AND s.status = 'planned') AS aired_at, "
             "u.object_name, u.filename, u.size_bytes, u.content_type, u.status AS upload_status, u.technical_status, "
             "u.rights_status, u.rights_publish, u.check_status, "
             "a.object_name AS art_object, a.filename AS art_filename, a.size_bytes AS art_size, a.content_type AS art_type "
@@ -207,6 +243,12 @@ def add_publishing_routes(app, h) -> None:
 
     def blockers(d) -> list[str]:
         out = []
+        # Round-5 review: a recorded set could be released days before the show; the artist agreed to publishing
+        # "after the show". Not before their set has aired, unless it is scheduled for after it.
+        aired = d.get("aired_at")
+        if aired and datetime.now(timezone.utc) < aired and not (d.get("publish_at") and d["publish_at"] >= aired):
+            out.append("The set has not aired yet: the artist agreed to publishing after the show. Schedule it for after "
+                       + aired.astimezone(PT).strftime("%a %-d %b, %-I:%M %p").replace(":00 ", " ") + " Pacific, or wait.")
         if d["source_kind"] == "upload":
             if d["upload_status"] != "received":
                 out.append("The recording has been replaced or is not complete: start from the current version.")
@@ -311,18 +353,53 @@ def add_publishing_routes(app, h) -> None:
         if not staff_only(request):
             return _redirect("/login?staff_login=true")
         with h.db() as c:
-            ready = c.execute(
+            recs = c.execute(
                 "SELECT u.id, u.filename, u.version, u.technical_status, u.rights_status, u.rights_publish, r.stage_name, "
-                "e.title AS event_title, (SELECT d.id FROM delivery d WHERE d.upload_id = u.id AND d.status <> 'withdrawn' LIMIT 1) AS delivery_id "
+                "e.title AS event_title, (SELECT d.id FROM delivery d WHERE d.upload_id = u.id AND d.status <> 'withdrawn' LIMIT 1) AS delivery_id, "
+                "(SELECT coalesce(max(s.ends_at), e.ends_at, e.starts_at + interval '4 hours') FROM programme_slot s WHERE s.registration_id = r.id AND s.status = 'planned') AS aired_at "
                 "FROM upload u JOIN event_registration r ON r.id = u.registration_id JOIN event e ON e.id = r.event_id "
-                "WHERE u.kind = 'recording' AND u.status = 'received' ORDER BY e.starts_at DESC, r.stage_name").fetchall()
-            live = c.execute("SELECT r.id, r.stage_name, r.live_archive_ok, r.live_publish_ok, e.title AS event_title FROM event_registration r "
+                "WHERE u.kind = 'recording' AND u.status = 'received' AND r.status = 'confirmed' "
+                "AND u.technical_status <> 'rejected' AND u.rights_status <> 'rejected' "
+                "ORDER BY e.starts_at DESC, r.stage_name").fetchall()
+            live = c.execute("SELECT r.id, r.stage_name, r.live_archive_ok, r.live_publish_ok, e.title AS event_title, "
+                             "e.starts_at AS show_at, coalesce(r.slot_starts_at, e.starts_at) AS set_at, coalesce(e.ends_at, e.starts_at + interval '6 hours') AS show_end "
+                             "FROM event_registration r "
                              "JOIN event e ON e.id = r.event_id WHERE r.format IN ('live_av_set', 'live_audio_set') "
                              "AND r.status = 'confirmed' ORDER BY e.starts_at DESC, r.stage_name").fetchall()
-            deliveries = c.execute("SELECT d.*, r.stage_name FROM delivery d JOIN event_registration r ON r.id = d.registration_id "
+            deliveries = c.execute("SELECT d.*, r.stage_name, CASE WHEN d.source_kind = 'archive' THEN r.live_archive_ok AND r.live_publish_ok "
+                                   "ELSE coalesce(u.rights_publish, false) END AS allowed FROM delivery d "
+                                   "JOIN event_registration r ON r.id = d.registration_id LEFT JOIN upload u ON u.id = d.upload_id "
                                    "ORDER BY d.created_at DESC LIMIT 200").fetchall()
-        return h.render(request, "publishing.html", ready=ready, live=live, deliveries=deliveries, automated=mc.automated,
-                        account=mc.account)
+        # Re-score after round 2: "Approved recordings" listed a waitlisted artist's rejected file with a "Prepare
+        # draft" button. Ready means both checks approved and the artist's permission; the rest say what is missing;
+        # rejected files and artists not confirmed are not listed.
+        # Cut sets in the archive, matched to artists by the cut tool's own naming (<recording>-<nn>-<set slug>.m4a):
+        # picked from a list instead of a typed storage path (Director, 21 Dec, round-7 review). Off unless the
+        # archive bucket is configured and the portal may list it.
+        cut, unmatched, listing = {}, [], None
+        if getattr(h, "archive_sets", None) and hasattr(h.storage, "list_objects"):
+            from .programme import set_slug
+            try:
+                listing = [o for o in h.storage.list_objects(h.archive_sets) if o["name"].endswith(".m4a")]
+            except Exception:
+                listing = None                             # said on the page; the typed path still works
+            now = datetime.now(timezone.utc)
+            for o in listing or []:
+                # A set is cut from a show that has happened, so never matched to a booking still to come (an artist
+                # who plays again would otherwise get last month's set under the coming show). The file name carries
+                # when the recording began (UTC): the set is from the artist's first show that ended after that.
+                mine = [r for r in live if set_slug(r["stage_name"]) and r["set_at"] <= now
+                        and o["name"].endswith("-" + set_slug(r["stage_name"]) + ".m4a")]
+                began = recording_began(o["name"])
+                if began:
+                    mine = sorted((r for r in mine if r["show_end"] >= began), key=lambda r: r["set_at"])
+                who = mine[0] if mine else None              # without a time in the name: the latest aired booking
+                (cut.setdefault(str(who["id"]), []) if who else unmatched).append({**o, "file": o["name"].rsplit("/", 1)[-1]})
+        ok = lambda u: u["technical_status"] == "approved" and u["rights_status"] == "approved" and u["rights_publish"]
+        return h.render(request, "publishing.html", ready=[u for u in recs if ok(u)], waiting=[u for u in recs if not ok(u)],
+                        now=datetime.now(timezone.utc), cut=cut, unmatched=unmatched, listing=listing,
+                        archive_sets=getattr(h, "archive_sets", None),
+                        live=live, deliveries=deliveries, automated=mc.automated, account=mc.account)
 
     @app.post("/staff/publishing/new")
     def new_delivery(request: Request, csrf: str = Form(""), upload_id: str = Form(""), registration_id: str = Form(""),
@@ -349,14 +426,18 @@ def add_publishing_routes(app, h) -> None:
                 return _redirect(f"/staff/deliveries/{existing['id']}")
             art = c.execute("SELECT id FROM upload WHERE registration_id = %s AND kind = 'artwork' AND status = 'received' "
                             "ORDER BY version DESC LIMIT 1", (rid,)).fetchone()
-            when = reg["starts_at"].astimezone(timezone(timedelta(hours=-8))).strftime("%B %Y")
+            when = reg["starts_at"].astimezone(PT).strftime("%B %Y")          # Pacific with daylight time, not a fixed -8
             did = c.execute(
                 "INSERT INTO delivery (registration_id, destination, source_kind, upload_id, archive_object, artwork_upload_id, "
-                "title, description, tags, sections, created_by) VALUES (%s,'mixcloud',%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+                "title, description, tags, sections, created_by, publish_at) VALUES (%s,'mixcloud',%s,%s,%s,%s,%s,%s,%s,%s,%s, "
+                # a draft made before the set airs is scheduled for just after it
+                "(SELECT CASE WHEN x.t > now() THEN x.t END FROM (SELECT coalesce(max(s.ends_at), e.ends_at, e.starts_at + interval '4 hours') AS t "
+                " FROM event_registration r JOIN event e ON e.id = r.event_id LEFT JOIN programme_slot s ON s.registration_id = r.id "
+                " AND s.status = 'planned' WHERE r.id = %s GROUP BY e.ends_at, e.starts_at) x)) RETURNING id",
                 (rid, "upload" if upload_id else "archive", upload_id or None, archive_object or None, art["id"] if art else None,
                  f"{reg['stage_name']} · CLUB66 {reg['event_title']}"[:100],
                  f"{reg['stage_name']} for CLUB66 {reg['event_title']}, {when}. club66.tv",
-                 Jsonb([g for g in (reg["genres"] or [])][:MAX_TAGS]), Jsonb(reg["tracklist"] or []), v["email"])).fetchone()["id"]
+                 Jsonb([g for g in (reg["genres"] or [])][:MAX_TAGS]), Jsonb(reg["tracklist"] or []), v["email"], rid)).fetchone()["id"]
             log_entry(c, did, "draft created", v["email"])
         return _redirect(f"/staff/deliveries/{did}")
 
@@ -437,9 +518,8 @@ def add_publishing_routes(app, h) -> None:
         if not staff_only(request):
             return _redirect("/login?staff_login=true")
         with h.db() as c:
-            rows = c.execute("SELECT r.stage_name, r.live_archive_ok FROM event_registration r JOIN event e ON e.id = r.event_id "
-                             "WHERE e.slug = %s AND r.status = 'confirmed'", (event,)).fetchall()
-        return JSONResponse({r["stage_name"]: bool(r["live_archive_ok"]) for r in rows})
+            rows = c.execute(PERMISSION_SQL, (event,)).fetchall()
+        return JSONResponse({r["stage_name"]: permission(r)["keep"] for r in rows})
 
     @app.get("/staff/archive")
     def archive_page(request: Request, event: str = ""):
@@ -449,20 +529,41 @@ def add_publishing_routes(app, h) -> None:
         with h.db() as c:
             evs = c.execute("SELECT slug, title, starts_at FROM event ORDER BY starts_at DESC").fetchall()
             ev = next((e for e in evs if e["slug"] == event), evs[0] if evs else None)
-            rows = c.execute("SELECT r.stage_name, r.format, r.live_archive_ok, r.live_publish_ok, r.live_permissions_at "
-                             "FROM event_registration r JOIN event e ON e.id = r.event_id WHERE e.slug = %s AND r.status = 'confirmed' "
-                             "ORDER BY r.slot_starts_at NULLS LAST, r.stage_name", (ev["slug"],)).fetchall() if ev else []
-        return h.render(request, "archive.html", ev=ev, evs=evs, rows=rows)
+            rows = [{**r, **permission(r)} for r in c.execute(PERMISSION_SQL, (ev["slug"],)).fetchall()] if ev else []
+        ended = bool(ev and ev["starts_at"] < datetime.now(timezone.utc))
+        return h.render(request, "archive.html", ev=ev, evs=evs, rows=rows, ended=ended)
 
     # ---------------------------------------------------------------- artist
     @app.post("/me/registrations/{rid}/live/permissions")
-    def live_permissions(request: Request, rid: str, csrf: str = Form(""), archive: str = Form(""), publish: str = Form("")):
+    def live_permissions(request: Request, rid: str, csrf: str = Form(""), rec: str = Form(""), archive: str = Form(""),
+                         publish: str = Form("")):
         v = h.viewer(request)
         if not v or v["kind"] != "artist" or not h.csrf_ok(request, csrf) or not re.fullmatch(r"[0-9a-f-]{36}", rid):
             return _redirect("/login")
-        keep, pub = archive == "1", publish == "1" and archive == "1"
+        # One choice of three (re-score after round 2: ticking "publish" without "keep" was saved as "don't keep",
+        # silently). Pages opened before the change still send the two boxes.
+        if rec not in ("none", "keep", "publish"):
+            rec = "publish" if archive == "1" and publish == "1" else "keep" if archive == "1" else "none"
+        keep, pub = rec != "none", rec == "publish"
         with h.db() as c:
-            c.execute("UPDATE event_registration SET live_archive_ok = %s, live_publish_ok = %s, live_permissions_at = now() "
-                      "WHERE id = %s AND lower(email) = lower(%s) AND (NOT staff_coordinated OR verified_at IS NOT NULL)",
-                      (keep, pub, rid, v["email"]))
+            done = c.execute("UPDATE event_registration SET live_archive_ok = %s, live_publish_ok = %s, live_permissions_at = now() "
+                             "WHERE id = %s AND lower(email) = lower(%s) AND (NOT staff_coordinated OR verified_at IS NOT NULL) "
+                             "RETURNING id, stage_name", (keep, pub, rid, v["email"])).fetchone()
+            if done:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (v["email"], f"registration:{rid}", "artist set recording: " + ("keep and publish" if pub else
+                                                                                         "keep, don't publish" if keep else "don't keep")))
+                # The answer can change any time. A set not yet out is blocked at upload; one already published has
+                # to be taken down by a person: tell staff, and Publishing marks it.
+                if not pub:
+                    for d in c.execute("SELECT id, url FROM delivery WHERE registration_id = %s AND source_kind = 'archive' "
+                                       "AND status = 'published'", (rid,)).fetchall():
+                        c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES ('system',%s,%s)",
+                                  (f"registration:{rid}", "published live set needs taking down: the artist withdrew permission"))
+                        for s_ in sorted(h.staff):
+                            h.notify(c, f"takedown:{d['id']}:{s_}", "staff_takedown", s_, f"Take down: {done['stage_name']}",
+                                     "Permission withdrawn",
+                                     [f"{done['stage_name']} no longer allows their live set to be published. It is on Mixcloud now:",
+                                      d["url"] or "(no link recorded)", "Take it down there, then mark it withdrawn in Publishing."],
+                                     ("Open in Publishing", f"{h.base_url}/staff/deliveries/{d['id']}"), rid)
         return _redirect(f"/me/registrations/{rid}/live?saved=permissions")

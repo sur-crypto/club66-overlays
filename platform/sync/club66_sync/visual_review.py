@@ -18,6 +18,12 @@ ASSET = re.compile(r"^[a-z0-9-]{1,90}$")
 DISC_KEY = re.compile(r"^[a-z]+:[A-Za-z0-9_-]{4,40}$")
 
 
+def may_approve(r: dict) -> bool:
+    """Whether a clip may be approved: the engine says so under its flash policy ("warn": a measured flashing clip
+    may play, Director 20 Dec). An engine that does not say falls back to the flash check alone."""
+    return bool(r.get("approvable", r.get("photosensitive_safe")))
+
+
 def add_visual_review_routes(app, h) -> None:
     """h: db, render, csrf_ok, staff_viewer, telemetry() -> body or None."""
 
@@ -56,7 +62,9 @@ def add_visual_review_routes(app, h) -> None:
             have = {r["asset_id"] for r in c.execute("SELECT asset_id FROM visual_preview").fetchall()}
         def state(r):
             return "approved" if r.get("approved") else "rejected" if r.get("rejected") else \
-                "failed" if not r.get("photosensitive_safe") else "review"
+                "failed" if not may_approve(r) else "review"
+        for r in rows:
+            r["may"] = may_approve(r)
         counts = {k: sum(1 for r in rows if state(r) == k) for k in ("review", "approved", "rejected", "failed")}
         counts["all"] = len(rows)
         # Discovered: metadata only from creators' public channels. Never playable; shortlisting asks the creator.
@@ -125,14 +133,14 @@ def add_visual_review_routes(app, h) -> None:
         t = h.telemetry() or {}
         rows = {r["id"]: r for r in t.get("visual_review") or [] if ASSET.match(str(r.get("id", "")))}
         if all_safe:
-            targets = [aid for aid, r in rows.items() if not r.get("approved") and not r.get("rejected") and r.get("photosensitive_safe")]
+            targets = [aid for aid, r in rows.items() if not r.get("approved") and not r.get("rejected") and may_approve(r)]
             decision = "approve"
         elif picked and decision in ("approve", "reject"):
             targets = [a for a in picked if a in rows]
         else:
             targets = [asset] if asset in rows and decision in ("approve", "reject") else []
         if decision == "approve":
-            targets = [a for a in targets if rows[a].get("photosensitive_safe")]       # never approve a failed flash check
+            targets = [a for a in targets if may_approve(rows[a])]       # never approve what the flash policy refuses
         with h.db() as c:
             for a in targets:
                 c.execute("INSERT INTO visual_decision (asset_id, decision, actor) VALUES (%s, %s, %s)", (a, decision, v["email"]))

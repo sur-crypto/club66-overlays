@@ -24,13 +24,19 @@ PAGES = [
     ("/staff/today", "Today", set(ROLE_NAMES)),
     ("/staff", "Signups", {"director", "programming"}),
     ("/staff/programme", "Programme", {"director", "programming", "broadcast", "visuals"}),
+    ("/staff/events", "Event Studio", {"director", "programming"}),
+    ("/staff/show", "Show night", {"director", "programming", "broadcast"}),
     ("/staff/tasks", "Tracker", set(ROLE_NAMES)),
-    ("/staff/visuals", "Visuals", {"visuals", "director"}),
+    ("/staff/visuals", "Visuals review", {"visuals", "director"}),   # not the Programme lane (round 18)
     ("/staff/partners", "Partners", {"partnerships", "director"}),
     ("/staff/publishing", "Publishing", {"programming", "director"}),
+    ("/staff/archive", "Archive", {"programming", "director"}),   # as its heading; short, so More never pushes the menu off (round 20)
     ("/staff/audience", "Audience", {"partnerships", "director"}),
-    ("/staff/resources", "Crew", {"broadcast", "programming"}),
+    ("/staff/resources", "Resources", {"broadcast", "programming"}),   # not "Crew" (a list of people); short beside More (round 21)
     ("/staff/team", "Team", {"director"}),
+    # Master Control is the engine's own console, opened through a Cloud Shell tunnel and never public; the entry
+    # says how to open it (re-score 3, 20 Dec: pages pointed to it and nothing led there).
+    ("/staff/resources#master-control", "Master Control", {"broadcast", "director"}),
 ]
 
 # T-minus milestones for a show (team brief). Days before the show; negative = after. Owner by role.
@@ -41,12 +47,30 @@ MILESTONES = [
     ("files", 7, "programming", "Recorded sets received and checked", "Clear Files to check; chase anything missing"),
     ("visuals", 5, "visuals", "Visuals cleared for the show", "Review acquired clips; check VJ imagery clearance"),
     ("partners", 3, "partnerships", "Partner placements verified, or none this show", "Verify placements or mark none"),
-    ("tests", 2, "broadcast", "Connection tests and soundchecks", "Open a test for every live artist; mark soundchecks"),
+    # The day artists get their one final schedule email (round-19 review: no screen showed it). Dated by
+    # final_schedule_at; done by itself once every confirmed artist with a time has been sent theirs.
+    ("final", 3, "programming", "Final schedules emailed to artists", "Give every confirmed artist a time before this date; the emails go by themselves"),
+    ("tests", 2, "broadcast", "Connection tests, soundchecks and picture checks", "Artists test themselves; remind anyone not passed by now"),
     ("gonogo", 1, "director", "Rehearsal and go / no-go", "Run the rehearsal; record the go / no-go decision"),
-    ("show", 0, "broadcast", "Show", "Master Control open; Emergency page open on a phone"),
+    ("show", 0, "broadcast", "Master Control and Emergency page open", "Master Control open; Emergency page open on a phone"),
     ("archive", -1, "programming", "Archive and publishing", "Check permissions; publish the sets cleared for it"),
     ("report", -2, "director", "Edition report", "What aired, incidents, audience, what to change next time"),
 ]
+# Milestones dated from the show's own deadlines rather than a fixed count of days (re-score after round 2: the line-up
+# was due at T-14 and files at T-7 while new shows close signups at T-9 and want files at T-4, so both were always late).
+FROM_DEADLINE = {"lineup": ("reply_by", timedelta(days=2)), "files": ("recordings_due", timedelta(days=1))}
+
+
+def milestone_due(ev, key: str, days: int) -> datetime:
+    col = FROM_DEADLINE.get(key)
+    if col and ev.get(col[0]):           # never after go / no-go (T-1): round-3 review saw them land on show day
+        due = min(ev[col[0]] + col[1], ev["starts_at"] - timedelta(days=1))
+        # ...and never before the artists' own deadline (round-17 review: files due the day before the show made
+        # "received and checked" late five hours before they were due), nor after the show starts.
+        return min(max(due, ev[col[0]]), ev["starts_at"])
+    return ev["starts_at"] - timedelta(days=days)
+
+
 STATUSES = [("todo", "To do"), ("doing", "Doing"), ("blocked", "Blocked"), ("done", "Done")]
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}$")
 
@@ -107,17 +131,24 @@ def add_staff_ops_routes(app, h) -> None:
     def ensure_milestones(c, ev, actor) -> int:
         made = 0
         for key, days, role, title, nxt in MILESTONES:
-            due = ev["starts_at"] - timedelta(days=days)
+            due = h.final_schedule_at(ev) if key == "final" and hasattr(h, "final_schedule_at") else milestone_due(ev, key, days)
+            owner = None if key == "final" else default_owner(c, role)       # automatic: nobody's task
+            dated = key in FROM_DEADLINE or key == "final"
+            t_minus = round((ev["starts_at"] - due).total_seconds() / 86400) if dated else days
             cur = c.execute("INSERT INTO staff_task (event_id, title, next_action, owner_email, role, due_at, milestone, t_minus, created_by) "
                             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (event_id, milestone) DO NOTHING RETURNING id",
-                            (ev["id"], title, nxt, default_owner(c, role), role, due, key, days, actor))
+                            (ev["id"], title, nxt, owner, role, due, key, t_minus, actor))
             made += cur.rowcount
+            if dated:                                      # follow the show's deadlines when they change, not a hand date
+                c.execute("UPDATE staff_task SET due_at = %s, t_minus = %s WHERE event_id = %s AND milestone = %s "
+                          "AND NOT due_by_hand AND status <> 'done' AND due_at IS DISTINCT FROM %s",
+                          (due, t_minus, ev["id"], key, due))
         if made:
             log(c, actor, f"event:{ev['id']}", f"added {made} show milestones")
         return made
 
     # ------------------------------------------------------------------ milestones that check themselves
-    AUTO = {"publish", "lineup", "graphics", "files", "tests"}
+    AUTO = {"publish", "lineup", "graphics", "files", "tests", "visuals", "partners", "final"}
 
     def auto_state(c, ev) -> dict[str, str | None]:
         """For milestones the system can check: a reason string when met, None when not."""
@@ -141,8 +172,35 @@ def add_staff_ops_routes(app, h) -> None:
         out["files"] = (f"{len(rec)} recorded {'set' if len(rec) == 1 else 'sets'} approved" if rec else "no recorded sets") \
             if all(r["id"] in good for r in rec) else None
         live = [r for r in confirmed if r["format"] in LIVE_FORMATS]
-        out["tests"] = (f"{len(live)} soundcheck{'s' if len(live) != 1 else ''} passed" if live else "no live inputs booked") \
+        out["tests"] = (f"{len(live)} live {'check' if len(live) == 1 else 'checks'} passed (soundchecks and picture checks)" if live else "no live inputs booked") \
             if all(r["ingest_input"] and r["soundcheck"] == "passed" for r in live) else None
+        # Visuals and partners check themselves too (round-9 review: Today called them late with nothing to do).
+        # Visuals: every confirmed VJ has confirmed their imagery rights, no review decision waits to reach the engine,
+        # and the engine reports no clip waiting for review (unknown while it is off: then not met).
+        vjs = c.execute("SELECT count(*) FILTER (WHERE visual_rights_ok_at IS NULL) AS missing FROM event_registration "
+                        "WHERE event_id = %s AND status = 'confirmed' AND format::text LIKE 'vj%%'", (ev["id"],)).fetchone()["missing"]
+        undelivered = c.execute("SELECT count(*) AS n FROM visual_decision WHERE delivered_at IS NULL").fetchone()["n"]
+        tel = h.telemetry()
+        waiting = None if tel is None else sum(1 for r in tel.get("visual_review") or [] if not r.get("approved") and not r.get("rejected"))
+        out["visuals"] = "no clips waiting; VJ imagery confirmed" if waiting == 0 and not vjs and not undelivered else None
+        # Partners: no switched-on placement for this show still needs verifying (none at all is "none this show").
+        show_end = ev.get("ends_at") or ev["starts_at"] + timedelta(hours=6)
+        pl = c.execute("SELECT count(*) AS n, count(*) FILTER (WHERE verified_at IS NULL) AS unverified FROM placement "
+                       "WHERE enabled AND (starts_at IS NULL OR starts_at <= %s) AND (ends_at IS NULL OR ends_at >= %s)",
+                       (show_end, ev["starts_at"])).fetchone()
+        out["partners"] = (f"{pl['n']} {'placement' if pl['n'] == 1 else 'placements'} verified" if pl["n"] else "no partner placements this show") \
+            if not pl["unverified"] else None
+        # Final schedules: due date passed and every confirmed artist who can be emailed has a time and was sent it
+        # (theirs, or a confirmation or change sent after that date). Not met while someone has no time.
+        out["final"] = None
+        if hasattr(h, "final_schedule_at") and datetime.now(timezone.utc) >= h.final_schedule_at(ev) and confirmed:
+            left = c.execute(
+                "SELECT count(*) AS n FROM event_registration r WHERE r.event_id = %s AND r.status = 'confirmed' "
+                "AND NOT (r.staff_coordinated AND r.verified_at IS NULL) AND NOT EXISTS (SELECT 1 FROM notification n "
+                "WHERE n.registration_id = r.id AND n.status = 'sent' AND (n.dedupe_key = 'final-schedule:' || r.id::text "
+                "OR (n.kind IN ('confirmed', 'slot_changed') AND n.created_at >= %s)))",
+                (ev["id"], h.final_schedule_at(ev))).fetchone()["n"]
+            out["final"] = None if left else f"{len(confirmed)} final {'schedule' if len(confirmed) == 1 else 'schedules'} sent"
         if not out["lineup"]:            # "nothing to check" only counts once the line-up is settled
             out["files"] = out["tests"] = None
         return out
@@ -169,7 +227,13 @@ def add_staff_ops_routes(app, h) -> None:
         now = datetime.now(timezone.utc)
         with h.db() as c:
             roles = roles_of(c, me)
-            ev = c.execute("SELECT * FROM event WHERE starts_at > now() - interval '12 hours' ORDER BY starts_at LIMIT 1").fetchone()
+            # The show staff are working on: a show stays here after it airs until its post-show milestones (archive and
+            # publishing, the edition report) are done, up to 14 days; otherwise the next show (staff UX review, 20 Dec:
+            # it dropped 12 h after the start, so the T+1 and T+2 milestones never appeared).
+            ev = c.execute("SELECT e.* FROM event e WHERE e.starts_at > now() - interval '12 hours' "
+                           "OR (e.starts_at > now() - interval '14 days' AND (e.starts_at > now() - interval '3 days' "
+                           "OR EXISTS (SELECT 1 FROM staff_task t WHERE t.event_id = e.id AND t.milestone IN ('archive', 'report') "
+                           "AND t.status <> 'done'))) ORDER BY e.starts_at LIMIT 1").fetchone()
             if ev:
                 ensure_milestones(c, ev, "system")
                 sync_milestones(c, ev)
@@ -177,7 +241,12 @@ def add_staff_ops_routes(app, h) -> None:
                              "WHERE t.owner_email = %s AND t.status <> 'done' ORDER BY t.due_at NULLS LAST LIMIT 30", (me,)).fetchall()
             milestones = c.execute("SELECT * FROM staff_task WHERE event_id = %s AND milestone IS NOT NULL ORDER BY t_minus DESC",
                                    (ev["id"],)).fetchall() if ev else []
+            # By date, and on the same date in the milestones' own order (line-up and files before go / no-go).
+            rank = {k: i for i, (k, *_) in enumerate(MILESTONES)}
+            milestones.sort(key=lambda m: (m["due_at"], rank.get(m["milestone"], 99)))
+            # The final schedules go by themselves: never "a task with no owner" (round-20 review).
             unowned = c.execute("SELECT count(*) AS n FROM staff_task WHERE owner_email IS NULL AND status <> 'done' "
+                                "AND milestone IS DISTINCT FROM 'final' "
                                 "AND role = ANY(%s)", (list(roles),)).fetchone()["n"]
             q = {}
             readiness = None
@@ -189,9 +258,11 @@ def add_staff_ops_routes(app, h) -> None:
                 q["unowned_review"] = sum(1 for r in regs if r["status"] == "registered" and not r["owner_email"])
                 q["live"] = sum(1 for r in regs if r["status"] == "confirmed" and r["ingest_input"])
                 q["no_soundcheck"] = sum(1 for r in regs if r["status"] == "confirmed" and r["ingest_input"] and r["soundcheck"] != "passed")
+                q["gone_slots"] = c.execute("SELECT count(*) AS n FROM programme_slot s JOIN event_registration r ON r.id = s.registration_id "
+                                            "WHERE s.event_id = %s AND s.status = 'planned' AND r.status <> 'confirmed'", (ev["id"],)).fetchone()["n"]
                 q["files"] = c.execute("SELECT count(*) AS n FROM upload u JOIN event_registration r ON r.id = u.registration_id "
                                        "WHERE r.event_id = %s AND u.status = 'received' AND (u.technical_status = 'pending' "
-                                       "OR u.rights_status = 'pending')", (ev["id"],)).fetchone()["n"]
+                                       "OR (u.rights_status = 'pending' AND u.technical_status <> 'rejected'))", (ev["id"],)).fetchone()["n"]   # as Signups' queue
                 q["event_state"] = ev["publish_state"]
                 checks=auto_state(c,ev)
                 policy=c.execute("SELECT revision FROM event_continuity WHERE event_id=%s",(ev["id"],)).fetchone()
@@ -212,6 +283,10 @@ def add_staff_ops_routes(app, h) -> None:
         review_items = [r for r in (t or {}).get("visual_review") or [] if not r.get("approved") and not r.get("rejected")]
         q["clips_to_review"] = len(review_items)
         q["engine"] = bool(t)
+        oa = (t or {}).get("on_air") or {}       # the output in the Emergency page's words (round-3 review: Today said
+        q["output"] = None if not t else "stopped" if oa.get("stopped") else (   # "Engine reporting" in green while the
+            "on air: safe slate and silence" if str(oa.get("video") or "").startswith("safe")  # output was the safe slate)
+            and str(oa.get("audio") or "safe").startswith("safe") else "on air")
         return h.render(request, "today.html", roles=roles, role_names=ROLE_NAMES,
                         role_labels=[label for k, label in ROLES if k in roles], ev=ev, mine=mine, milestones=milestones,
                         q=q, unowned=unowned, now=now, statuses=dict(STATUSES), readiness=readiness)
@@ -239,7 +314,7 @@ def add_staff_ops_routes(app, h) -> None:
             if who == "me":
                 where.append("t.owner_email = %s"); args.append(me)
             elif who == "unowned":
-                where.append("t.owner_email IS NULL")
+                where.append("t.owner_email IS NULL AND t.milestone IS DISTINCT FROM 'final'")
             if ev:
                 where.append("t.event_id = %s"); args.append(ev["id"])
             rows = c.execute("SELECT t.*, e.title AS event_title, e.slug, (SELECT a.at FROM staff_activity a WHERE a.subject = 'task:' || t.id "
@@ -291,7 +366,7 @@ def add_staff_ops_routes(app, h) -> None:
             if due != "-":
                 d = _pt_date(due)
                 if d != t["due_at"]:
-                    c.execute("UPDATE staff_task SET due_at = %s WHERE id = %s", (d, tid)); changes.append("due date")
+                    c.execute("UPDATE staff_task SET due_at = %s, due_by_hand = true WHERE id = %s", (d, tid)); changes.append("due date")
             if next_action != "-" and next_action.strip() != (t["next_action"] or ""):
                 c.execute("UPDATE staff_task SET next_action = %s WHERE id = %s", (next_action.strip()[:300] or None, tid)); changes.append("next action")
             if changes:
@@ -374,7 +449,7 @@ def add_staff_ops_routes(app, h) -> None:
                                 "href": f"/staff?event={r['slug']}&sel={r['id']}"})
                 for e in c.execute("SELECT slug, title, starts_at FROM event WHERE title ILIKE %s OR slug ILIKE %s ORDER BY starts_at DESC LIMIT 5",
                                    (like, like)).fetchall():
-                    out.append({"kind": "Event", "label": e["title"], "detail": e["starts_at"].strftime("%-d %b %Y"),
+                    out.append({"kind": "Event", "label": e["title"], "detail": _pt_short(e["starts_at"]),
                                 "href": f"/staff/events/{e['slug']}"})
                 for t in c.execute("SELECT id, title FROM staff_task WHERE title ILIKE %s AND status <> 'done' ORDER BY due_at NULLS LAST LIMIT 5",
                                    (like,)).fetchall():
@@ -383,6 +458,13 @@ def add_staff_ops_routes(app, h) -> None:
 
     app.state.ensure_milestones = ensure_milestones
     app.state.staff_roles_of = roles_of
+
+
+def _pt_short(d) -> str:
+    """Staff's short date, in Pacific like every other date on the portal: "Fri 18 Dec 2026". Search used the
+    stored UTC date, so a 7 PM show read as the next day (re-score follow-up, 20 Dec)."""
+    from zoneinfo import ZoneInfo
+    return d.astimezone(ZoneInfo("America/Los_Angeles")).strftime("%a %-d %b %Y")
 
 
 def _pt_date(s: str):

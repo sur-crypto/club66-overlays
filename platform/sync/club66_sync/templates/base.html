@@ -8,327 +8,40 @@
 <link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
 {% block share %}<meta property="og:site_name" content="CLUB66"><meta property="og:image" content="{{ base_url }}/icon.png">{% endblock %}
 <link rel="stylesheet" href="/fonts/inter.css">
-<style>
-  /* Foundation tokens (design audit 2026-12): --ink-3 is the faintest text allowed and still meets 4.5:1 on
-     --panel; type never goes below --t-xs (12px); figures that change (times, levels) are tabular. */
-  :root { --bg:#060606; --panel:#0d0d0d; --ink:#e9e4da; --ink-2:rgba(233,228,218,.72); --ink-3:rgba(233,228,218,.58);
-          --t-xs:12px; --t-s:13.5px; --t-m:16px; --track-caps:.16em; --focus:#e9e4da;
-          --line:rgba(233,228,218,.10); --line-2:rgba(233,228,218,.22); --red:#e5484d; --green:#4cc38a; --amber:#e6a23c;
-          --font:'Helvetica Neue','Inter',Helvetica,Arial,sans-serif; }   /* the CLUB66 typeface first; Inter (self-hosted, OFL) only where it is missing */
-  * { box-sizing:border-box; margin:0; padding:0; }
-  html,body { background:var(--bg); color:var(--ink); font-family:var(--font); -webkit-font-smoothing:antialiased; }
-  body { min-height:100vh; font-size:16px; line-height:1.5; }
-  a { color:var(--ink); }
-  :focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-  .tnum, time, .when .v, dl.kv dd, .local { font-variant-numeric:tabular-nums; }
-  .wrap { max-width:560px; margin:0 auto; padding:28px 22px 64px; }
-  .wrap.wide { max-width:1180px; }
-  header.top { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:40px; }
-  header.top img { height:38px; opacity:.92; }
-  header.top nav { display:flex; gap:14px; align-items:center; }
-  header.top > a, header.top nav a { display:inline-flex; align-items:center; min-height:44px; min-width:44px; padding:0 4px; }
-  header.top nav a { justify-content:center; }
-  .label { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
-  h1 { font-size:30px; font-weight:300; letter-spacing:.14em; text-transform:uppercase; line-height:1.15; margin:10px 0 14px; }
-  h2 { font-size:var(--t-xs); font-weight:400; letter-spacing:.24em; text-transform:uppercase; color:var(--ink-2); margin:36px 0 14px; }
-  p { color:var(--ink-2); margin:0 0 12px; }
-  .when { border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:16px 0; margin:22px 0 30px; display:grid; gap:10px; }
-  .when div { display:flex; justify-content:space-between; gap:16px; }
-  .when .v { text-align:right; color:var(--ink); }
-  .local { display:block; font-size:13px; color:var(--ink-3); margin-top:2px; }
-  form .field { margin-bottom:22px; }
-  label.l { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; }
-  .hint { font-size:13px; color:var(--ink-3); margin-top:6px; }
-  /* Form controls (design foundations): visible, tappable fields; custom radios and checkboxes that match
-     the station's ink on black instead of the phone's default white controls. */
-  input[type=text], input[type=email], input[type=url], input[type=password], select, textarea, input[type=datetime-local],
-  input[type=date], input[type=time], input[type=number], input[type=tel], input[type=search] {
-    display:block; width:100%; min-height:50px; background:#121212; border:1px solid var(--line-2); border-radius:2px;
-    color:var(--ink); font:inherit; font-size:17px; line-height:1.3; padding:12px 14px; outline:none;
-    -webkit-appearance:none; appearance:none; transition:border-color .12s; }
-  input::placeholder, textarea::placeholder { color:rgba(233,228,218,.38); }
-  select { padding-right:40px; background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);
-           background-position:calc(100% - 20px) 52%,calc(100% - 14px) 52%; background-size:6px 6px; background-repeat:no-repeat; }
-  select option { background:#111; color:var(--ink); }
-  textarea { min-height:110px; resize:vertical; }
-  input:hover, select:hover, textarea:hover { border-color:rgba(233,228,218,.38); }
-  input:focus, select:focus, textarea:focus { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink); }
-  input[type=file] { display:block; width:100%; min-height:50px; padding:8px; border:1px dashed var(--line-2); border-radius:2px;
-                    background:#121212; color:var(--ink-2); font:inherit; font-size:15px; cursor:pointer; }
-  input[type=file]::file-selector-button { min-height:34px; margin-right:12px; padding:0 14px; border:1px solid var(--ink-2); background:transparent;
-                    color:var(--ink); font:inherit; font-size:13px; letter-spacing:.12em; text-transform:uppercase; cursor:pointer; }
-  input[type=file]:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-  /* Standalone links (not inside a sentence) get a full-height row to tap: WCAG 2.5.8, 44px house minimum. */
-  .links, ul.next { display:flex; flex-wrap:wrap; gap:0 22px; list-style:none; margin:0 0 12px; padding:0; }
-  .links a, ul.next a { display:inline-flex; align-items:center; min-height:44px; }
-  input[readonly] { color:var(--ink-2); background:#0d0d0d; }
-  .choices { display:grid; gap:10px; }
-  .choice { display:flex; gap:14px; align-items:center; border:1px solid var(--line-2); padding:14px 16px; cursor:pointer;
-            min-height:56px; border-radius:2px; background:#0f0f0f; transition:border-color .12s, background .12s; }
-  .choice:hover { border-color:rgba(233,228,218,.4); }
-  .choice input[type=radio], .choice input[type=checkbox], input.r[type=checkbox] {
-    -webkit-appearance:none; appearance:none; flex:none; width:22px; height:22px; margin:0; border:1.5px solid var(--ink-2);
-    background:transparent; display:inline-grid; place-content:center; cursor:pointer; }
-  .choice input[type=radio] { border-radius:50%; }
-  .choice input[type=checkbox], input.r[type=checkbox] { border-radius:3px; align-self:flex-start; margin-top:2px; }
-  .choice input[type=radio]::before { content:""; width:10px; height:10px; border-radius:50%; background:var(--ink); transform:scale(0); transition:transform .1s; }
-  .choice input[type=checkbox]::before, input.r[type=checkbox]::before { content:""; width:11px; height:6px; border-left:2px solid #0a0a0a;
-    border-bottom:2px solid #0a0a0a; transform:rotate(-45deg) scale(0); margin-top:-3px; }
-  .choice input:checked { border-color:var(--ink); }
-  .choice input[type=checkbox]:checked, input.r[type=checkbox]:checked { background:var(--ink); }
-  .choice input[type=radio]:checked::before { transform:scale(1); }
-  .choice input[type=checkbox]:checked::before, input.r[type=checkbox]:checked::before { transform:rotate(-45deg) scale(1); }
-  .choice:has(input:checked) { border-color:var(--ink); background:rgba(233,228,218,.07); color:var(--ink); }
-  .choice:has(input:focus-visible) { outline:2px solid var(--focus); outline-offset:2px; }
-  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
-  .err { color:#f2b8ba; font-size:13px; margin-top:6px; }
-  .btn { display:inline-flex; align-items:center; justify-content:center; min-height:50px; padding:0 22px; border:1px solid var(--ink);
-         background:var(--ink); color:#0a0a0a; font:inherit; font-size:var(--t-xs); letter-spacing:.2em; text-transform:uppercase;
-         cursor:pointer; text-decoration:none; width:100%; }
-  .btn.ghost { background:transparent; color:var(--ink); border-color:var(--line-2); }
-  .btn.sm { min-height:36px; font-size:var(--t-xs); padding:0 12px; width:auto; letter-spacing:.12em; }
-  .btn.danger { background:transparent; border-color:rgba(229,72,77,.6); color:#f2b8ba; }
-  .card { border:1px solid var(--line); background:var(--panel); padding:20px; margin-bottom:16px; }
-  .status { display:inline-flex; align-items:center; gap:8px; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); }
-  .dot { width:8px; height:8px; border-radius:50%; background:var(--ink-3); display:inline-block; }
-  .s-confirmed .dot { background:var(--green); } .s-registered .dot, .s-waitlist .dot { background:var(--amber); }
-  .s-declined .dot, .s-withdrawn .dot { background:#6b6660; } .s-pending_verification .dot { background:var(--ink-3); }
-  dl.kv { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; margin:14px 0; font-size:15px; }
-  dl.kv dt { color:var(--ink-3); font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; padding-top:3px; }
-  dl.kv dd { color:var(--ink); }
-  .notice { border-left:2px solid var(--ink); padding:4px 0 4px 14px; margin:18px 0; color:var(--ink); }
-  .small { font-size:13px; color:var(--ink-3); }
-  footer { margin-top:48px; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
-  .vj { margin-top:16px; padding-left:16px; border-left:1px solid var(--line-2); }
-  .vj[hidden], [hidden] { display:none !important; }
-  .vj .field:last-child { margin-bottom:0; }
-  .hp { position:absolute; left:-10000px; width:1px; height:1px; overflow:hidden; }
-</style>
-<style>
-  /* CLUB66 site system: the tokens and components of club66.tv (club66tv/style.css, dark theme), carried into the
-     portal under the same names. Deviations from the site, for the UX addendum's accessibility floor, are marked [a11y]. */
-  :root {
-    --bg-color:#050505; --text-main:#ffffff; --text-dim:rgba(255,255,255,0.55); --text-date:rgba(255,255,255,0.48); /* [a11y] site 0.35 */
-    --line-color:rgba(255,255,255,0.15); --card-bg:rgba(0,0,0,0.4); --card-hover:#111111; --thumb-bg:#0a0a0a;
-    --font-main:'Helvetica Neue','Inter',Helvetica,Arial,sans-serif; --font-mono:'JetBrains Mono',ui-monospace,monospace;
-    /* the portal's working names, mapped onto the site's */
-    --bg:var(--bg-color); --panel:var(--thumb-bg); --ink:var(--text-main); --ink-2:var(--text-dim); --ink-3:var(--text-date);
-    --line:var(--line-color); --line-2:rgba(255,255,255,0.22); --font:var(--font-main); --focus:#ffffff;
-    --t-xs:11px; --t-s:13px; --track-caps:0.5px;
-  }
-  html, body { background:var(--bg-color); color:var(--text-main); }
-  body { font-size:15px; line-height:1.5; }                               /* [a11y] site body copy 11px caps; forms read at 15px */
-  a { color:inherit; text-underline-offset:4px; }
-  header.top { margin-bottom:44px; }
-  header.top img { height:25px; width:25px; filter:brightness(0) invert(1); opacity:1; }
-  header.top nav a.label { font-size:11px; letter-spacing:.5px; color:var(--text-dim); text-decoration:none; }
-  header.top nav a.label:hover { color:var(--text-main); text-decoration:underline; }
-  .label { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); }     /* nav-header */
-  h1 { font-size:13px; font-weight:400; letter-spacing:.5px; text-transform:uppercase; line-height:1.4; margin:8px 0 10px; color:var(--text-main); }   /* h3 */
-  h2 { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); margin:40px 0 12px; }
-  p { font-size:13px; color:var(--text-dim); }
-  .small, .hint { font-size:11px; letter-spacing:.5px; color:var(--text-date); }
-  .local, .tnum, time, .status, .rv, .f, .tm, .count, .date, .tc { font-family:var(--font-mono); letter-spacing:1px; }
-  .local { font-size:10px; text-transform:uppercase; color:var(--text-date); }
-  .when { border-color:var(--line-color); }
-  .when .label { font-size:9px; } .when .v { font-size:13px; }
-  label.l, dl.kv dt { font-size:9px; font-weight:500; letter-spacing:.5px; text-transform:uppercase; color:var(--text-date); }
-  dl.kv { font-size:13px; } dl.kv dd { color:var(--text-main); }
-  /* Inputs: the site's borderless field with a rule under it. */
-  input[type=text], input[type=email], input[type=url], input[type=password], select, textarea, input[type=datetime-local],
-  input[type=date], input[type=time], input[type=number], input[type=tel], input[type=search] {
-    background:transparent; border:0; border-bottom:1px solid var(--line-2); border-radius:0; padding:12px 0; min-height:44px; font-size:15px; }
-  select { padding-right:28px; background-position:calc(100% - 10px) 52%,calc(100% - 4px) 52%; }
-  select option { background:#0a0a0a; }
-  input:hover, select:hover, textarea:hover { border-color:var(--text-dim); }
-  input:focus, select:focus, textarea:focus { border-color:var(--text-main); box-shadow:none; }
-  textarea { border:1px solid var(--line-2); padding:12px; }
-  input::placeholder, textarea::placeholder { color:var(--text-date); }
-  input[readonly] { background:transparent; color:var(--text-dim); }
-  input[type=file] { background:transparent; border:1px solid var(--line-2); font-size:13px; }
-  input[type=file]::file-selector-button { border-color:var(--line-2); font-size:11px; letter-spacing:.5px; }
-  /* Choices: lines, no fill. */
-  .choice { background:transparent; border:1px solid var(--line-color); border-radius:0; min-height:48px; padding:12px 14px; font-size:13px; }
-  .choice:hover { background:var(--card-hover); border-color:var(--line-2); }
-  .choice:has(input:checked) { background:var(--card-hover); border-color:var(--text-main); }
-  .choice input[type=radio], .choice input[type=checkbox], input.r[type=checkbox] { width:16px; height:16px; border-width:1px; }
-  .choice input[type=radio]::before { width:8px; height:8px; }
-  .choice input[type=checkbox], input.r[type=checkbox] { border-radius:0; }
-  /* Buttons: the site has no filled buttons; an outlined line with small caps, the primary one in full white. */
-  .btn { background:transparent; color:var(--text-main); border:1px solid var(--text-main); border-radius:0; min-height:44px;
-         font-size:11px; letter-spacing:1px; font-weight:400; }
-  .btn:hover { background:var(--card-hover); text-decoration:none; }
-  .btn.ghost { border-color:var(--line-2); color:var(--text-dim); } .btn.ghost:hover { color:var(--text-main); }
-  .btn.sm { min-height:36px; font-size:11px; letter-spacing:1px; }
-  .btn.danger { border-color:rgba(229,72,77,.6); color:#f2b8ba; }
-  .card { background:var(--card-bg); border:1px solid var(--line-color); }
-  .status { font-size:10px; letter-spacing:1px; color:var(--text-dim); }
-  .dot { width:6px; height:6px; }
-  .notice { border-left:1px solid var(--text-main); font-size:13px; }
-  footer { font-family:var(--font-mono); font-size:10px; letter-spacing:1px; color:var(--text-date); }
-  .errsum { border:1px solid var(--red); background:transparent; }
-  .err { font-size:12px; }
-</style>
-<style>
-  /* Staff navigation: the viewer's role set, then More, Search (Ctrl/⌘ K) and Emergency, which is always there. */
-  .staffnav { display:flex; align-items:stretch; margin:-18px 0 30px; border-bottom:1px solid var(--line-2); position:relative; }
-  .staffnav .main { display:flex; gap:4px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; flex:1; min-width:0; }
-  .staffnav .main::-webkit-scrollbar { display:none; }
-  /* External-link mark: drawn, in the text colour (a ↗ character turns into an emoji on iPhones). */
-  .ext::after { content:""; display:inline-block; width:.62em; height:.62em; margin-left:.32em; vertical-align:.06em; background:currentColor;
-    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3 1h6v6M9 1L1 9' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat;
-            mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3 1h6v6M9 1L1 9' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat; }
-  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-  .staffnav .main.scrolls { -webkit-mask-image:linear-gradient(90deg, #000 85%, transparent); mask-image:linear-gradient(90deg, #000 85%, transparent); }
-  .staffnav a, .staffnav summary, .staffnav .find { flex:none; display:inline-flex; align-items:center; min-height:44px; padding:0 12px;
-                font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2);
-                text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
-  .staffnav a[aria-current] { color:var(--ink); border-bottom-color:transparent; text-decoration:underline; text-underline-offset:4px; }
-  .staffnav a.em { color:#f2b8ba; }
-  .staffnav details { position:relative; flex:none; }
-  .staffnav summary { cursor:pointer; list-style:none; } .staffnav summary::-webkit-details-marker { display:none; }
-  .staffnav details[open] summary { color:var(--ink); }
-  .staffnav .menu { position:absolute; right:0; top:100%; z-index:40; min-width:200px; background:#121212; border:1px solid var(--line-2); padding:6px 0; }
-  .staffnav .menu a { display:flex; width:100%; border:0; margin:0; }
-  .staffnav .menu a:hover { background:#1a1a1a; color:var(--ink); }
-  .staffnav .find { background:none; border:0; border-bottom:2px solid transparent; font:inherit; font-size:var(--t-xs); cursor:pointer; gap:8px; }
-  .staffnav .find kbd { font:11px/1 monospace; letter-spacing:0; border:1px solid var(--line-2); padding:3px 5px; color:var(--ink-3); }
-  .staffnav .pmenu { display:none; }
-  .staffnav .chev { display:inline-block; width:7px; height:7px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
-                    transform:rotate(45deg) translateY(-3px); margin-left:10px; }
-  .staffnav details[open] .chev { transform:rotate(225deg) translate(-2px, -1px); }
-  /* Phones: one menu named after the page you're on, instead of a strip that hides most pages off the edge. */
-  @media (max-width:640px) {
-    .staffnav .find kbd { display:none; }
-    .staffnav .main, .staffnav .mored { display:none; }
-    .staffnav .pmenu { display:block; flex:1; }
-    .staffnav .pmenu summary { color:var(--ink); border-bottom-color:var(--ink); }
-    .staffnav .pmenu .menu { left:0; right:auto; min-width:240px; }
-    .staffnav .pmenu .menu a { min-height:48px; padding:0 18px; font-size:13px; }
-    .staffnav .pmenu .menu a[aria-current] { box-shadow:inset 3px 0 0 var(--ink); }
-  }
-  dialog.pal { width:min(640px, calc(100vw - 24px)); margin:12vh auto 0; padding:0; background:#101010; color:var(--ink); border:1px solid var(--line-2); }
-  dialog.pal::backdrop { background:rgba(0,0,0,.6); }
-  dialog.pal input { border:0; border-bottom:1px solid var(--line-2); min-height:56px; font-size:18px; }
-  dialog.pal input:focus { box-shadow:none; border-bottom-color:var(--ink); }
-  dialog.pal ul { list-style:none; margin:0; padding:6px 0; max-height:56vh; overflow:auto; }
-  dialog.pal li { display:flex; gap:12px; align-items:baseline; padding:10px 16px; min-height:44px; cursor:pointer; }
-  dialog.pal li[aria-selected="true"] { background:#1d1d1d; box-shadow:inset 2px 0 0 var(--ink); }
-  dialog.pal li .k { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-3); width:64px; flex:none; }
-  dialog.pal li .d { color:var(--ink-3); font-size:13px; margin-left:auto; }
-  dialog.pal .hint { padding:8px 16px 12px; margin:0; border-top:1px solid var(--line); }
-  .errsum { border:2px solid var(--red); background:rgba(229,72,77,.08); padding:16px 18px; margin:0 0 26px; outline:none; }
-  .errsum:focus { box-shadow:0 0 0 3px rgba(229,72,77,.35); }
-  .errsum h2 { margin:0 0 8px; color:var(--ink); letter-spacing:.08em; font-size:var(--t-s); }
-  .errsum ul { margin:0 0 0 18px; padding:0; } .errsum li { margin:4px 0; } .errsum a { color:#f2b8ba; }
-  .err::before { content:"\26A0\FE0E  "; }
-  [aria-invalid="true"] { border-bottom-color:var(--red) !important; }
-  .field.has-err .choice { border-color:rgba(229,72,77,.5); }
-</style>
-<script>
-// Shared form feedback: an error summary that is always seen, errors tied to their fields, and the same checks
-// in the browser before sending (the server still checks everything).
-document.addEventListener('DOMContentLoaded', function () {
-  function visible(el) { return !el.closest('[hidden]') && !el.disabled; }
-  function mark(form) {
-    form.querySelectorAll('.err[id^="err-"]').forEach(function (e) {
-      var field = e.closest('.field') || e.parentElement; field.classList.add('has-err');
-      field.querySelectorAll('input:not([type=hidden]), select, textarea').forEach(function (i) {
-        i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', e.id);
-      });
-    });
-  }
-  function errorAt(el, key, msg) {
-    var id = 'err-' + key, e = document.getElementById(id);
-    if (!e) { e = document.createElement('div'); e.className = 'err'; e.id = id;
-              var field = el.closest('.field') || el.parentElement; field.appendChild(e); }
-    e.textContent = msg; return e;
-  }
-  document.querySelectorAll('form[data-validate]').forEach(function (form) {
-    mark(form);
-    var sum = form.querySelector('#problems');
-    if (sum && !sum.hidden) {                                   // server found problems: take the person to them
-      if (!document.title.startsWith('Error: ')) document.title = 'Error: ' + document.title;
-      sum.scrollIntoView({ block: 'start' }); sum.focus({ preventScroll: true });
-    }
-    form.addEventListener('submit', function (ev) {
-      var problems = [], seen = {};
-      form.querySelectorAll('[required], [data-group-required]').forEach(function (el) {
-        if (!visible(el)) return;
-        var key = el.getAttribute('data-err') || el.name, bad;
-        if (seen[key]) return;
-        if (el.hasAttribute('data-group-required')) {
-          bad = !Array.prototype.some.call(form.querySelectorAll('[name="' + el.name + '"]'), function (r) { return r.checked && visible(r); });
-        } else if (el.type === 'checkbox') { bad = !el.checked; }
-        else if (el.type === 'email') { bad = !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(el.value.trim()); }
-        else { bad = !el.value.trim(); }
-        if (bad) { seen[key] = 1; problems.push([key, el.getAttribute('data-msg') || 'Please fill this in.', el]); }
-      });
-      if (!problems.length || !sum) return;
-      ev.preventDefault();
-      form.querySelectorAll('.err[id^="err-"]').forEach(function (e) { e.remove(); });
-      form.querySelectorAll('[aria-invalid]').forEach(function (e) { e.removeAttribute('aria-invalid'); });
-      form.querySelectorAll('.has-err').forEach(function (e) { e.classList.remove('has-err'); });
-      var ul = sum.querySelector('ul'); ul.textContent = '';
-      problems.forEach(function (p) {
-        errorAt(p[2], p[0], p[1]);
-        var li = document.createElement('li'), a = document.createElement('a');
-        a.href = '#err-' + p[0]; a.textContent = p[1]; li.appendChild(a); ul.appendChild(li);
-      });
-      sum.querySelector('h2').textContent = 'Please fix ' + problems.length + ' thing' + (problems.length > 1 ? 's' : '') + ' before sending';
-      sum.hidden = false; mark(form);
-      sum.scrollIntoView({ block: 'start' }); sum.focus({ preventScroll: true });
-    });
-    form.addEventListener('input', function (ev) {          // a fixed answer clears its own message
-      var key = ev.target.getAttribute('data-err') || ev.target.name, e = document.getElementById('err-' + key);
-      if (e && (ev.target.value || ev.target.checked)) { e.remove(); ev.target.removeAttribute('aria-invalid');
-        var f = ev.target.closest('.has-err'); if (f) f.classList.remove('has-err'); }
-    });
-  });
-});
-</script>
-<script>
-  // Show every [data-utc] time in the visitor's own time zone as well, filled in as the page is read so the
-  // extra line is there at first paint (a slow phone paints the page in pieces; filling it at the end made content jump).
-  function c66Local(el) {
-    if (el.textContent) return;
-    var d = new Date(el.getAttribute('data-utc'));
-    if (isNaN(d)) return;
-    el.textContent = 'Your time: ' + d.toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-  }
-  if (window.MutationObserver) {
-    window.c66Watch = new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) {
-      if (n.nodeType !== 1) return;
-      if (n.hasAttribute('data-utc')) c66Local(n);
-      n.querySelectorAll && n.querySelectorAll('[data-utc]').forEach(c66Local); }); }); });
-    c66Watch.observe(document.documentElement, { childList: true, subtree: true });
-  }
-</script>
+<link rel="stylesheet" href="/assets/portal.css?v={{ asset_v["portal.css"] }}">
+<script>{{ portal_head_js | safe }}</script>
 {% block head %}{% endblock %}
+<script>document.documentElement.classList.add('js');if(window.matchMedia&&matchMedia('(max-width:640px)').matches)document.documentElement.classList.add('fold-phone')</script>
 </head>
 <body>
-<div class="wrap {% block wrapclass %}{% endblock %}">
+<a class="skip" href="#main">Skip to content</a>{# round-5 review: 10 to 12 menu stops before the content #}
+{# Every staff page is full width, so the staff menu never squeezes (round-20 audit: Crew resources cut it to 500 px). #}
+<div class="wrap {% block wrapclass %}{% endblock %}{{ ' wide' if viewer and viewer.kind == 'staff' and path.startswith('/staff') }}">
   <header class="top">
     <a href="/" aria-label="CLUB66"><img src="/logo.png" alt="Club66"></a>
     <nav>
       {% if viewer %}
-        <a class="label" href="{{ '/staff' if viewer.kind == 'staff' else '/me' }}">{{ 'Staff' if viewer.kind == 'staff' else 'Your page' }}</a>
-        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm ghost" type="submit">Sign out</button></form>
-      {% else %}
+        {% set home = '/staff/today' if viewer.kind == 'staff' else '/me' %}
+        {% if viewer.kind == 'staff' and path and path.startswith('/staff') %}<span id="airlight-slot">{% include "_airlight.html" %}</span>{% endif %}
+        <a class="label" href="{{ home }}"{% if path == home and viewer.kind != 'staff' %} aria-current="page"{% endif %}>{{ 'Staff' if viewer.kind == 'staff' else 'Your page' }}</a>
+        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="label signout" type="submit">Sign out</button></form>
+      {% elif path != '/login' %}
         <a class="label" href="/login">Sign in</a>
       {% endif %}
     </nav>
   </header>
   {% if viewer and viewer.kind == 'staff' and path and path.startswith('/staff') %}
   {% set nav = snav or {'main': [('/staff/today', 'Today'), ('/staff', 'Signups'), ('/staff/programme', 'Programme'), ('/staff/tasks', 'Tracker')], 'more': []} %}
-  {% macro cur(href) %}{% if path == href or (href not in ('/staff', '/staff/today') and path.startswith(href)) or (href == '/staff' and (path.startswith('/staff/events') or path.startswith('/staff/archive'))) %} aria-current="page"{% endif %}{% endmacro %}
+  {% macro cur(href) %}{% if path == href or (href not in ('/staff', '/staff/today') and path.startswith(href)) %} aria-current="page"{% endif %}{% endmacro %}
   <nav class="staffnav" aria-label="Staff">
     <div class="main">{% for href, label in nav.main %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div>
-    {% set ns = namespace(cur='Menu') %}{% for href, label in nav.main + nav.more %}{% if cur(href) | trim %}{% set ns.cur = label %}{% endif %}{% endfor %}
+    {% set ns = namespace(cur='Emergency' if path == '/staff/emergency' else ('Find' if path.startswith('/staff/find') else 'Staff pages')) %}{% for href, label in nav.main + nav.more %}{% if cur(href) | trim %}{% set ns.cur = label %}{% endif %}{% endfor %}
     <details class="pmenu"><summary aria-label="Staff pages, now on {{ ns.cur }}"><span>{{ ns.cur }}</span><i class="chev" aria-hidden="true"></i></summary>
       <div class="menu">{% for href, label in nav.main + nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>
-    {% if nav.more %}<details class="mored"><summary>More</summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
-    <button class="find" type="button" id="pal-open" aria-haspopup="dialog">Find <kbd>Ctrl K</kbd></button>
+    {# More names the page you are on when it is one of its own (round-8 review: no "you are here" for them). #}
+    {% set mns = namespace(cur='') %}{% for href, label in nav.more %}{% if cur(href) | trim %}{% set mns.cur = label %}{% endif %}{% endfor %}
+    {% if nav.more %}<details class="mored{{ ' on' if mns.cur }}"><summary>More{% if mns.cur %} · <span aria-current="page" title="{{ mns.cur }}">{{ mns.cur }}</span>{% endif %}<i class="chev" aria-hidden="true"></i></summary><div class="menu">{% for href, label in nav.more %}<a href="{{ href }}"{{ cur(href) }}>{{ label }}</a>{% endfor %}</div></details>{% endif %}
+    <button class="find" type="button" id="pal-open" aria-haspopup="dialog">Find <kbd class="kmod">Ctrl K</kbd></button>
     <a href="/staff/emergency" class="em"{% if path == '/staff/emergency' %} aria-current="page"{% endif %}>Emergency</a>
   </nav>
   <dialog class="pal" id="pal" aria-label="Find a page, person, show or task">
@@ -366,7 +79,6 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('keydown', function (e) {
       var t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
       if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); d.open ? d.close() : open(); }
-      else if (e.key === '/' && !typing && !d.open) { e.preventDefault(); open(); }
     });
     q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(fetchNow, 120); });
     q.addEventListener('keydown', function (e) {
@@ -380,14 +92,9 @@ document.addEventListener('DOMContentLoaded', function () {
   })();
   </script>
   {% endif %}
-  {% block body %}{% endblock %}
-  <footer>CLUB66 &middot; club66.tv</footer>
+  <main id="main" tabindex="-1">{% block body %}{% endblock %}</main>
+  <footer>CLUB66 &middot; <a href="https://club66.tv">club66.tv</a> &middot; <a href="https://club66.tv/terms">Terms</a> &middot; <a href="https://club66.tv/privacy">Privacy</a></footer>
 </div>
-<script>
-  document.querySelectorAll('[data-utc]').forEach(c66Local);
-  if (window.c66Watch) c66Watch.disconnect();
-  var tz = document.querySelector('input[name=tz]');
-  if (tz && !tz.value) { try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} }
-</script>
+<script src="/assets/portal.js?v={{ asset_v["portal.js"] }}" defer></script>
 </body>
 </html>

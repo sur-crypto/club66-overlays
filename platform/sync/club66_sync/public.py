@@ -29,6 +29,9 @@ WINDOW = timedelta(hours=4)
 PUBLIC_EVENT_COLS = ("id, slug, public_slug, title, subtitle, series, edition, description, starts_at, ends_at, display_tz, "
                      "published_at, flyer_version, flyer_w, flyer_h")
 BASE = ["https://sync.club66.tv"]          # set from the portal's own address when the routes are added
+# Director, 20 Dec: CLUB66 is music-led and its pictures can include strobes (loops, artists' own cameras and stage
+# lights); the engine warns rather than blocks, and the event page says so before anyone presses Watch.
+PHOTOSENSITIVITY = "Contains flashing lights and strobe effects."
 
 
 def _iso(d):
@@ -44,7 +47,7 @@ def event_public(ev) -> dict:
             "edition": ev["edition"], "description": ev["description"], "starts_at": _iso(ev["starts_at"]),
             "ends_at": _iso(_end(ev)), "timezone": ev["display_tz"],
             "url": f"https://club66.tv/live/{ev['public_slug']}", "calendar": f"/public/v1/events/{ev['public_slug']}.ics",
-            **flyer_urls(ev)}
+            "photosensitivity": PHOTOSENSITIVITY, **flyer_urls(ev)}
 
 
 def flyer_urls(ev) -> dict:
@@ -128,12 +131,13 @@ def add_public_routes(app, h) -> None:
                          "WHERE s.event_id = %s AND s.status = 'planned' ORDER BY s.starts_at", (ev["id"],)).fetchall()
         lanes = {"music": [], "visual": []}
         for r in rows:
+            if r["source"].startswith("station:"):
+                continue   # station screens (Starting soon, intermissions, the end screen) are not sets (18 Dec)
             lanes[r["lane"]].append({"name": r["name"] or "CLUB66", "starts_at": _iso(r["starts_at"]), "ends_at": _iso(r["ends_at"]),
                                      "started_at": _iso(r["actual_start"]), "link": r["link"],
                                      # How it is delivered, never which input: Live / Recorded / Archive (Venue addendum 06).
-                                     # A station screen (Starting soon, loops) is not a set: no delivery label.
                                      "format": PUBLIC_LABEL[r["contribution"] or infer_contribution(r["source"])]
-                                               if r["lane"] == "music" and not r["source"].startswith("station:") else None})
+                                               if r["lane"] == "music" else None})
         return lanes
 
     def current_state() -> str:
@@ -249,12 +253,13 @@ def add_public_routes(app, h) -> None:
 <meta name="twitter:description" content="{e(desc)}"><meta name="twitter:image" content="{e(og)}">
 <link rel="stylesheet" href="{e(h.base_url)}/public/live.css">
 </head><body data-slug="{e(ev['public_slug'])}" data-api="{e(h.base_url)}">
-<main class="lv"><a class="home" href="https://club66.tv/">CLUB66.TV</a>
+<main class="lv"><a class="home" href="https://club66.tv/" aria-label="CLUB66.TV"><img src="{e(h.base_url)}/logo.png" alt="CLUB66" width="25" height="25"></a>
 <p class="state" id="state" role="status" aria-live="polite">{e(when)}</p>
 <h1>{e(ev['title'])}</h1>{f'<p class="sub">{e(ev["subtitle"])}</p>' if ev['subtitle'] else ''}
 <p class="when" data-utc="{e(_iso(ev['starts_at']))}">{e(when)}</p>
 <p class="count" id="count" aria-live="off"></p>{flyer}
 <div id="now" class="now" hidden></div>
+<p class="notice">{e(PHOTOSENSITIVITY)}</p>
 <div class="acts"><a class="watch" id="watch" href="https://www.twitch.tv/club66tv" rel="noopener">Watch on Twitch</a>
 <a href="https://www.mixcloud.com/live/club66tv/" rel="noopener">Listen on Mixcloud</a>
 <a href="{e(h.base_url)}/public/v1/events/{e(ev['public_slug'])}.ics">Add to calendar</a>
@@ -264,7 +269,7 @@ def add_public_routes(app, h) -> None:
         resp = headers(HTMLResponse(page), 60, request)
         # Shown at club66.tv (proxied): only this portal's own script, style and API, nothing inline.
         resp.headers["Content-Security-Policy"] = (f"default-src 'none'; script-src {h.base_url}; style-src {h.base_url}; "
-                                                   f"connect-src {h.base_url}; img-src https:; base-uri 'none'; form-action 'none'")
+                                                   f"connect-src {h.base_url}; img-src https: {h.base_url}; base-uri 'none'; form-action 'none'")
         resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         return resp
 
@@ -326,20 +331,23 @@ LIVE_JS = r"""(function () {
 """
 
 LIVE_CSS = """*{box-sizing:border-box;margin:0;padding:0}
-body{background:#050505;color:#e9e4da;font:16px/1.5 'Helvetica Neue',Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body{background:#050505;color:#fff;font:16px/1.5 'Helvetica Neue','Inter',Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 .lv{max-width:720px;margin:0 auto;padding:32px 22px 64px}
-.home{font:12px/1 monospace;letter-spacing:.2em;color:rgba(233,228,218,.72);text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
-.state{margin:40px 0 10px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:rgba(233,228,218,.72)}
+.home{display:inline-flex;align-items:center;min-height:44px}.home img{height:25px;width:25px;filter:brightness(0) invert(1);display:block}
+.state{margin:40px 0 10px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.55)}
 .state.s-live{color:#fff}.state.s-live::before{content:'\\25CF  ';color:#e5484d}
 .state.s-interrupted{color:#e6a23c}
-h1{font-weight:300;font-size:clamp(30px,7vw,56px);letter-spacing:.1em;text-transform:uppercase;line-height:1.05}
-.sub,.when{color:rgba(233,228,218,.72);margin-top:8px;font-variant-numeric:tabular-nums}
-.count{margin-top:18px;font:15px/1.2 'JetBrains Mono',ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:tabular-nums}
-.flyer{display:block;width:100%;height:auto;max-width:540px;margin:28px 0 0;border:1px solid rgba(233,228,218,.15)}
-.now{margin:22px 0;border-left:2px solid #e9e4da;padding-left:14px}
-.acts{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0}
-.acts a,.acts button{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border:1px solid rgba(233,228,218,.3);color:#e9e4da;background:none;font:inherit;font-size:13px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;cursor:pointer}
-.acts .watch{background:#e9e4da;color:#0a0a0a}
-:focus-visible{outline:2px solid #e9e4da;outline-offset:2px}
+h1{font-weight:400;font-size:clamp(30px,7vw,56px);letter-spacing:.04em;text-transform:uppercase;line-height:1.05}
+.sub,.when{color:rgba(255,255,255,.55);margin-top:8px;font-variant-numeric:tabular-nums}
+.count{margin-top:18px;font:15px/1.2 'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:tabular-nums}
+.flyer{display:block;width:100%;height:auto;max-width:540px;margin:28px 0 0;border:1px solid rgba(255,255,255,.15)}
+.now{margin:22px 0;border-left:1px solid #fff;padding-left:14px}
+.notice{margin-top:22px;font-size:13px;color:rgba(255,255,255,.55)}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:26px 0}
+.acts a,.acts button{min-height:44px;display:flex;align-items:center;justify-content:center;padding:0 12px;border:1px solid rgba(255,255,255,.22);color:#fff;background:none;font:inherit;font-size:12px;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;cursor:pointer;text-align:center}
+.acts .watch{grid-column:1/-1;border-color:#fff;min-height:50px}
+.acts a:hover,.acts button:hover{background:#111}
+@media (max-width:480px){.acts{grid-template-columns:1fr 1fr}.acts a:nth-child(2){grid-column:1/-1}}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 """

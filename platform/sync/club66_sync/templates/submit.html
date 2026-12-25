@@ -1,7 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Your files · CLUB66{% endblock %}
+{% block title %}Files · CLUB66{% endblock %}
 {% block head %}
 <style>
+  .have-text { color:var(--text-main); font-size:14px; margin:6px 0 8px; word-break:break-word; }
+  .have .small { margin:6px 0 0; }
+  .replace { margin-top:16px; border-top:1px solid var(--line-color); }
+  .replace summary { cursor:pointer; min-height:44px; display:flex; align-items:center; font-size:12px; letter-spacing:var(--track-caps);
+                     text-transform:uppercase; color:var(--text-dim); list-style:none; }
+  .replace summary::-webkit-details-marker { display:none; }
+  .replace summary::before { content:"+"; width:18px; color:var(--text-date); } .replace[open] summary::before { content:"–"; }
+  .pick.off { opacity:.4; cursor:not-allowed; }
   .up .bar { height:3px; background:var(--line-2); margin:10px 0 8px; position:relative; overflow:hidden; }
   .up .bar i { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink); transition:width .3s; }
   .up .prog { margin-top:16px; }
@@ -11,9 +19,12 @@
 {% endblock %}
 {% block body %}
 <span class="label">{{ reg.title }}</span>
-<h1>{{ 'Staff-assisted files' if assisted else 'Your files' }}</h1>
+<h1>{{ 'Staff-assisted files' if assisted else 'Files' }}</h1>
+{% if not assisted %}{% set tab = "files" %}{% include "_artist_tabs.html" %}{% endif %}
 {% if assisted %}<div class="notice">Record actual contributor permission. Uploading does not approve the file; a separate reviewer must approve rights.</div>{% endif %}
-<p>{{ reg.stage_name }} · {{ formats[reg.format] }}{% if reg.format in recorded and reg.recordings_due %} · due {{ reg.recordings_due | day_pt }}{% endif %}</p>
+<p>{{ reg.stage_name }} · {{ formats[reg.format] }}</p>
+{# The deadline own time first, Pacific under it, as on every artist page (round-20 review). #}
+{% if reg.format in recorded and reg.recordings_due %}<p class="lead-local sub-due"><span class="pt">Due {{ reg.recordings_due | due_pt }}</span><span class="local deadline-local" data-utc="{{ reg.recordings_due | iso }}" data-label="Due"></span></p>{% endif %}
 {% if saved == 'tracklist' %}<div class="notice">Tracklist saved.</div>{% endif %}
 {% if saved == 'tracklist-partial' %}<div class="notice">Tracklist saved. Some lines didn't read as "Artist - Title"; we'll check them with you.</div>{% endif %}
 
@@ -34,24 +45,30 @@
 <h2>{{ title }}</h2>
 <div class="card up" data-kind="{{ kind }}" data-types="{{ types[kind] | join(',') }}" data-max="{{ max_bytes[kind] }}">
   {% set have = subs.get(kind) %}
+  {% set approved = have and have.technical_status == 'approved' and have.rights_status == 'approved' %}
+  {% set redo = have and (have.technical_status == 'rejected' or have.rights_status == 'rejected' or have.check_status == 'fail') %}
+  {# The file's state first, then its name in normal type, then anything to know (artist UX review, 20 Dec: an approved
+     file read "Approved" in small grey under an amber warning, its name in capitals, its permissions as empty boxes). #}
   <div class="have" {% if not have %}hidden{% endif %}>
-    <div class="status s-confirmed"><span class="dot"></span><span class="have-text">{% if have %}Received: {{ have.filename }} · {{ have.size_bytes | bytes }}{% endif %}</span></div>
-    {% if have and have.check_status in ('warn', 'fail') %}
-      <div class="small" style="margin-top:8px;color:{{ 'var(--red)' if have.check_status == 'fail' else 'var(--amber)' }}">Our automatic check found:
-        <ul style="margin:6px 0 0 18px;padding:0">{% for p in have.check_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
-    {% elif have and have.check_status == 'ok' %}
-      <p class="small" style="margin-top:8px">Checked: no technical problems found{% if have.check_facts and have.check_facts.duration_s %} · {{ (have.check_facts.duration_s / 60) | round | int }} min{% endif %}.</p>
+    <div class="status {{ 's-blocked' if redo else ('s-confirmed' if approved else 's-registered') }}"><span class="dot"></span><span class="have-state">{{ 'New version needed' if redo else ('Approved for the show' if approved else 'Received: being checked') }}</span></div>
+    <p class="have-text">{% if have %}{{ have.filename }} · {{ have.size_bytes | bytes }}{% endif %}</p>
+    {% if redo %}
+      <p class="small" style="color:var(--amber)">{% if have.review_note %}{{ have.review_note }}{% elif have.check_problems %}{{ have.check_problems | join(' ') }}{% else %}It didn't pass our checks.{% endif %}</p>
+    {% elif have and have.check_status == 'warn' %}
+      {% if approved %}<p class="small tip">Tip for next time, nothing to change now: {{ have.check_problems | join(' ') }}</p>
+      {% else %}<p class="small">Our check noticed: {{ have.check_problems | join(' ') }}</p>{% endif %}
+    {% elif have and have.check_status == 'ok' and not approved %}
+      <p class="small">Checked: no technical problems found{% if have.check_facts and have.check_facts.duration_s %} · {{ (have.check_facts.duration_s / 60) | round | int }} min{% endif %}. We'll confirm it soon.</p>
     {% elif have and not have.check_status %}
-      <p class="small" style="margin-top:8px">Checking it now; we'll email you if anything needs changing.</p>
+      <p class="small">Checking it now; we'll email you if anything needs changing.</p>
     {% endif %}
-    {% if have and (have.technical_status == 'rejected' or have.rights_status == 'rejected') %}
-      <p class="small" style="margin-top:8px;color:var(--amber)">We need a new version{% if have.review_note %}: {{ have.review_note }}{% endif %}</p>
-    {% elif have and have.technical_status == 'approved' and have.rights_status == 'approved' %}
-      <p class="small" style="margin-top:8px">Approved for the show.</p>
+    {% if have and kind == 'recording' and not assisted %}
+      <p class="small">You allowed: {{ ((['playing it in this show'] if have.rights_live else []) + (['a private archive copy'] if have.rights_archive else []) + (['publishing after the show'] if have.rights_publish else [])) | join(' · ') or 'nothing yet' }}.</p>
     {% endif %}
   </div>
-  <p class="small">{{ hint }}</p>
+  {% if not have or redo %}<p class="small"{% if have %} style="margin-top:14px"{% endif %}>{{ hint }}</p>{% endif %}
   {% if storage_ready and open_for_files %}
+  {% if have and not redo %}<details class="replace"><summary>Replace this file</summary><p class="small">{{ hint }}{% if approved %} The new file goes back for checking and review, and this one stays approved until it passes.{% endif %}</p>{% endif %}
   {% if assisted %}
   <div class="field"><label class="l">Permission evidence (written authorization / reference)<textarea class="permission-evidence" maxlength="2000" rows="3" required></textarea></label></div>
   <div class="field"><label class="l">Asset provenance (contributor and source)<input class="asset-provenance" maxlength="500" required></label></div>
@@ -65,22 +82,72 @@
   {% elif kind == 'recording' %}
   <div class="choices" style="margin:14px 0">
     <label class="choice"><input type="checkbox" class="r" name="rights_live"><span>This is my own work, or I have the rights to share all of it, and CLUB66 may play it during this show.</span></label>
-    <label class="choice"><input type="checkbox" class="r" name="rights_archive"><span>CLUB66 may keep it in its private archive. <span class="small">(optional)</span></span></label>
-    <label class="choice"><input type="checkbox" class="r" name="rights_publish"><span>CLUB66 may publish it after the show, with my name and tracklist. <span class="small">(optional)</span></span></label>
+    {# Replacing a file keeps the current file's answers (round-7 review: the boxes came up empty and the new file
+       silently withdrew archive and publishing). The declaration above is about the new file, so it is asked again. #}
+    <label class="choice"><input type="checkbox" class="r" name="rights_archive"{{ ' checked' if have and have.rights_archive }}><span>CLUB66 may keep it in its private archive. <span class="small">(optional)</span></span></label>
+    <label class="choice"><input type="checkbox" class="r" name="rights_publish"{{ ' checked' if have and have.rights_publish }}><span>CLUB66 may publish it after the show, with my name and tracklist. <span class="small">(optional)</span></span></label>
   </div>
+  {% if have %}<p class="small">The two optional answers carry over from your current file; change them here if you want.</p>{% endif %}
   {% endif %}
-  <label class="btn ghost pick" style="width:100%;margin-top:6px">{{ 'Choose a different file' if have else 'Choose file' }}
-    <input type="file" accept="{{ types[kind] | join(',') }}" hidden></label>
+  {# A real button opens the file chooser: a hidden file input inside a label could not be reached by keyboard
+     (WCAG 2.1.1; round-2 review, 20 Dec). The reason it is not ready yet is shown, not only in a tooltip. #}
+  <button type="button" class="btn ghost pick" style="width:100%;margin-top:6px">{{ 'Choose the new file' if have else 'Choose file' }}</button>
+  <p class="small pick-hint" hidden>Tick the box above first.</p>
+  <input type="file" accept="{{ types[kind] | join(',') }}" hidden tabindex="-1">
+  {% if have and not redo %}</details>{% endif %}
   <div class="prog" hidden>
     <div class="pname small"></div>
-    <div class="bar"><i></i></div>
+    <div class="bar" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
     <div class="pstat small"></div>
-    {% if assisted %}<button class="btn sm ghost cancel-upload" type="button">Cancel incomplete upload</button>{% endif %}
+    <button class="btn sm ghost cancel-upload" type="button">{{ 'Cancel incomplete upload' if assisted else 'Cancel upload' }}</button>
   </div>
-  <div class="err uerr" hidden></div>
+  <div class="err uerr" role="alert" hidden></div>
+  <p class="vh say" role="status"></p>{# start, checking and received are announced; the moving percentage is not #}
   {% endif %}
 </div>
 {% endfor %}
+
+{% if reg.format == 'vj_recorded' and subs.get('recording') and not assisted %}
+{# The video master names the mix revision it was made for and where in the mix it starts (Mode C, §04): its length
+   is checked against the mix, and a new approved mix asks for a timing check. #}
+{% set ready = ref | selectattr('state', 'equalto', 'ready') | list %}
+<h2 id="made-for">Made for</h2>
+<form class="card" method="post" action="/me/registrations/{{ reg.id }}/made-for">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if saved and saved.startswith('madefor-error:') %}<p class="small" role="alert" style="color:var(--amber)">Not saved: {{ saved.split(':', 1)[1] }}.</p>{% elif saved == 'madefor' %}<p class="small" role="status">Saved.</p>{% endif %}
+  {% if made_for %}
+    <p>Made for <b>{{ made_for.name }}</b>'s mix, revision {{ made_for.version }}, starting at {{ clock(made_for.offset) }} of the mix.</p>
+    {% if made_for.stale %}<p class="small" style="color:var(--amber)">Their mix is now revision {{ made_for.current_version }}: check your timing against it, then save again here, or upload a new video.</p>
+    {% elif made_for.length and made_for.length.ok %}<p class="small">Length matches the mix (within 2 seconds).</p>
+    {% elif made_for.length %}<p class="small" style="color:var(--amber)">Your video is {{ made_for.length.diff | abs }} s {{ 'longer' if made_for.length.diff > 0 else 'shorter' }} than the mix from {{ clock(made_for.offset) }}: check its end.</p>
+    {% else %}<p class="small">Length not checked yet: it is checked once both files have been through our checks.</p>{% endif %}
+  {% endif %}
+  {% if ready %}
+  <div class="field"><label class="l" for="mf-mix">Mix</label>
+    <select id="mf-mix" name="mix">{% for x in ready %}<option value="{{ x.mix.id }}">{{ x.name }} · revision {{ x.mix.version }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="l" for="mf-start">Your video starts at (minutes:seconds into the mix)</label>
+    <input id="mf-start" name="start" value="{{ clock(made_for.offset) if made_for else '0:00' }}" inputmode="numeric" maxlength="9" autocomplete="off"></div>
+  <button class="btn" type="submit">{{ ('It fits revision ' ~ ready[0].mix.version ~ ': save') if made_for and made_for.stale else 'Save' }}</button>
+  {% else %}
+  <p class="small">When a mix is shared with you (above), say here which one your video was made for and where in it your video starts: we check the lengths match.</p>
+  {% endif %}
+</form>
+{% endif %}
+
+{% if vj and reg.format in ('vj_live', 'vj_recorded') and not assisted %}{% include "_reference.html" %}{% endif %}
+
+{% if reg.format in music_recorded and not assisted %}
+{# The musician's permission for Mode C (§04, §06): off until they give it; they can withdraw it any time. #}
+<h2 id="share">Share with the VJ on your set</h2>
+<form class="card" method="post" action="/me/registrations/{{ reg.id }}/reference">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if saved == 'shared' %}<p class="small" role="status">Saved: the VJ on your set can listen to your approved mix.</p>{% elif saved == 'unshared' %}<p class="small" role="status">Saved: no longer shared.</p>{% endif %}
+  <p class="small">{% if share_vjs %}Paired with your set: {{ share_vjs | map(attribute='stage_name') | join(', ') }}.{% else %}No VJ is paired with your set yet; this applies to whoever is.{% endif %}</p>
+  <label class="choice"><input type="checkbox" name="share" value="on"{{ ' checked' if reg.reference_ok_at }}><span>Let them listen to my approved mix before the show, privately, to prepare their visuals. They hear it on their own CLUB66 page until the show ends; there's no download link. If I upload a new mix, they hear the new one once it's approved.</span></label>
+  <p class="small">This only lets them listen. It's not permission to copy, keep or publish your mix.</p>
+  <button class="btn" type="submit">Save</button>
+</form>
+{% endif %}
 
 {% if not vj %}
 <h2>Tracklist</h2>
@@ -88,14 +155,14 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="field" style="margin-bottom:12px">
     <label class="l" for="tracklist">One track per line</label>
-    <textarea id="tracklist" name="tracklist" rows="9" maxlength="20000" placeholder="00:00 Artist - Title [Label]&#10;05:42 Artist - Title [Label]">{{ reg.tracklist_text or '' }}</textarea>
+    <textarea id="tracklist" name="tracklist" rows="4" maxlength="20000" data-grow placeholder="00:00 Artist - Title [Label]&#10;05:42 Artist - Title [Label]">{{ reg.tracklist_text or '' }}</textarea>
     <div class="hint">Start times help us credit every track. Label is optional. Unreleased? Write "unreleased".</div>
   </div>
   <button class="btn" type="submit">Save tracklist</button>
 </form>
 {% endif %}
 
-<a class="btn ghost" href="{{ '/staff?event=' ~ reg.slug ~ '&sel=' ~ reg.id if assisted else '/me' }}" style="margin-top:10px">{{ 'Back to signup' if assisted else 'Back to your page' }}</a>
+{% if assisted %}<a class="btn ghost" href="/staff?event={{ reg.slug }}&sel={{ reg.id }}" style="margin-top:10px">{{ 'Back to signup' if assisted else 'Back to your page' }}</a>{% endif %}{# artists have Your page in the header #}
 
 <script>
 (function () {
@@ -117,20 +184,51 @@
       x.onload = () => {
         if (x.status === 200 || x.status === 201) return resolve(-1);
         if (x.status === 308) { const m = /bytes=0-(\d+)/.exec(x.getResponseHeader('Range') || ''); return resolve(m ? +m[1] + 1 : 0); }
-        reject(Object.assign(new Error('upload refused (' + x.status + ')'), { fatal: x.status >= 400 && x.status < 500 }));
+        const why = x.status === 401 || x.status === 403 ? 'Your sign-in has run out: sign in again in this browser'
+          : x.status === 413 ? 'That part of the file was too large for the server' : x.status >= 500 ? 'Our server had a problem'
+          : 'The upload was refused (code ' + x.status + ')';
+        reject(Object.assign(new Error(why), { fatal: x.status >= 400 && x.status < 500, status: x.status }));
       };
-      x.onerror = () => reject(new Error('connection lost'));
+      x.onerror = () => reject(new Error('The connection dropped'));
       x.send(blob || null);
     });
   }
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  let busy = 0;
+  window.addEventListener('beforeunload', (e) => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
 
   for (const card of document.querySelectorAll('.up')) {
     const kind = card.dataset.kind, input = card.querySelector('input[type=file]');
     if (!input) continue;
+    // An upload that stopped (a closed tab, a lost connection) is said on return, not only after a failure in the same
+    // tab (round-11 re-score): choosing the same file carries on from where it stopped.
+    try {
+      const k0 = ASSISTED ? `c66up:staff:${SCOPE}:${RID}:${kind}` : `c66up:${RID}:${kind}`;
+      const was = JSON.parse(localStorage.getItem(k0) || 'null');
+      if (was && was.fp) {
+        const p = document.createElement('p'); p.className = 'notice resume-note'; p.setAttribute('role', 'status');
+        p.textContent = 'Your upload of ' + was.fp.split('|')[0] + ' stopped before it finished. Choose the same file again and it carries on from where it stopped.';
+        input.closest('label, .field, div').before(p);
+      }
+    } catch (e) {}
+    // The file picker opens only once the permission it needs is given: no error after the picker closes.
+    const need = card.querySelector(ASSISTED ? 'input.r[name=staff_attestation]' : (kind === 'recording' ? 'input.r[name=rights_live]' : null));
+    if (need) {
+      const pick = card.querySelector('.pick');
+      const hint = card.querySelector('.pick-hint');
+      const gate = () => { input.disabled = !need.checked; pick.classList.toggle('off', !need.checked);
+                           pick.setAttribute('aria-disabled', need.checked ? 'false' : 'true'); if (hint) hint.hidden = need.checked; };
+      need.addEventListener('change', gate); gate();
+    }
+    const opener = card.querySelector('.pick');
+    if (opener) opener.addEventListener('click', () => {
+      if (input.disabled) { const h = card.querySelector('.pick-hint'); if (h) { h.hidden = false; } return; }
+      input.click();
+    });
     const prog = card.querySelector('.prog'), bar = card.querySelector('.bar i'), pstat = card.querySelector('.pstat'),
           pname = card.querySelector('.pname'), err = card.querySelector('.uerr');
     const showErr = (m) => { err.textContent = m; err.hidden = !m; };
+    const sayEl = card.querySelector('.say'), say = (m) => { if (sayEl) sayEl.textContent = m; };
     input.addEventListener('change', async () => {
       const f = input.files[0]; if (!f) return;
       showErr('');
@@ -157,18 +255,28 @@
         catch (e) { input.value = ''; return showErr(e.message); }
         localStorage.setItem(key, JSON.stringify(sess));
       }
-      let cancelled=false;
+      let cancelled=false; busy++;                    // leaving mid-upload asks first (round-11 re-score)
       const cancel=card.querySelector('.cancel-upload');
       if(cancel){cancel.disabled=false;cancel.onclick=async()=>{
+        if(!confirm('Cancel this upload? What has arrived so far is deleted.'))return;   // round-11 fourth review
         try{await post(`${PREFIX}/uploads/${sess.id}/cancel`);cancelled=true;localStorage.removeItem(key);pstat.textContent='Cancelled';cancel.disabled=true;}
         catch(e){showErr(e.message);}
       };}
-      prog.hidden = false; pname.textContent = f.name + ' · ' + fmt(f.size);
+      prog.hidden = false; pname.textContent = f.name + ' · ' + fmt(f.size); say('Uploading ' + f.name + '. Keep this page open.');
       card.querySelector('.pick').hidden = true;
-      const show = (n) => { bar.style.width = (100 * n / f.size).toFixed(1) + '%'; pstat.textContent = `Uploading ${fmt(n)} of ${fmt(f.size)} · keep this page open`; };
+      const show = (n) => { bar.style.width = (100 * n / f.size).toFixed(1) + '%'; bar.parentNode.setAttribute('aria-valuenow', Math.round(100 * n / f.size)); pstat.textContent = `Uploading ${fmt(n)} of ${fmt(f.size)} (${Math.floor(100 * n / f.size)}%) · keep this page open`; };
       let done = 0, tries = 0;
       try {
-        done = await put(sess.url, null, 0, f.size);          // how much is already there
+        // How much is already there. An upload session that has run out (Google keeps one about a week) is started
+        // again for the same file, once (round-15 review: the dead one was reused at every try).
+        try { done = await put(sess.url, null, 0, f.size); }
+        catch (e) {
+          if (e.status !== 404 && e.status !== 410) throw e;
+          localStorage.removeItem(key);
+          sess = { fp, ...(await post(`${PREFIX}/registrations/${RID}/uploads`, { kind, filename: f.name, size: f.size, ...rights })) };
+          localStorage.setItem(key, JSON.stringify(sess));
+          done = await put(sess.url, null, 0, f.size);
+        }
         while (done !== -1 && !cancelled) {
           show(done);
           try {
@@ -182,22 +290,37 @@
           }
         }
         if(cancelled)return;
-        if(cancel)cancel.disabled=true;
-        bar.style.width = '100%'; pstat.textContent = 'Checking…';
+        if(cancel){cancel.disabled=true;cancel.hidden=true;}   // finished or stopped: no greyed button left (round 22)
+        bar.style.width = '100%'; bar.parentNode.setAttribute('aria-valuenow', 100); pstat.textContent = 'Checking…'; say('Upload finished. Checking it…');
         await post(`${PREFIX}/uploads/${sess.id}/complete`);
         localStorage.removeItem(key);
         pstat.textContent = ASSISTED ? 'Received for technical and rights review.' : 'Received. We\'ve emailed you a receipt.';
+        say(pstat.textContent);
         const have = card.querySelector('.have'); have.hidden = false;
-        have.querySelector('.have-text').textContent = 'Received: ' + f.name + ' · ' + fmt(f.size);
+        have.querySelector('.status').className = 'status s-registered';  // received, not yet checked: amber, as on the page (round-11 re-score)
+        have.querySelector('.have-state').textContent = 'Received: being checked';
+        have.querySelector('.have-text').textContent = f.name + ' · ' + fmt(f.size);
       } catch (e) {
-        showErr(e.message + '. Choose the same file again to carry on from where it stopped.');
+        // Signed out: the upload waits for them. Refused for another reason: the next try starts clean.
+        const auth = e.status === 401 || e.status === 403;
+        if (e.fatal && !auth) localStorage.removeItem(key);
+        showErr(e.message + (auth ? '. Then choose the same file again to carry on from where it stopped.'
+          : e.fatal ? '. Choose the file again to start the upload afresh.' : '. Choose the same file again to carry on from where it stopped.'));
         pstat.textContent = '';
       } finally {
-        if(cancel)cancel.disabled=true;
+        busy = Math.max(0, busy - 1);
+        if(cancel){cancel.disabled=true;cancel.hidden=true;}   // finished or stopped: no greyed button left (round 22)
         card.querySelector('.pick').hidden = false; input.value = '';
       }
     });
   }
 })();
+</script>
+<script>
+  // The tracklist box starts small and grows with what is in it (Director's phone round, 20 Dec).
+  document.querySelectorAll('textarea[data-grow]').forEach(function (t) {
+    var fit = function () { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 640) + 'px'; };
+    t.addEventListener('input', fit); fit();
+  });
 </script>
 {% endblock %}

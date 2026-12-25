@@ -1,0 +1,77 @@
+From 60dedba3f16b930ddcaa532ef99a21716df1d43e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 20:00:15 +0000
+Subject: [PATCH 3/3] Privacy: what the artist portal holds, where it goes, how
+ long, and deletion (draft for legal review)
+
+Matches the portal as built in development (20 Dec 2026): 01 adds what the
+artist portal collects; 02 storage location, a 30-day server log and 30-day
+sign-in link and session deletion; new 02B on broadcast and the whole-broadcast
+recording (deleted after 30 days); 04 names the service providers and says
+names on screen are public; 05 deletion on request within one month, Mixcloud
+included.
+
+Release depends on: legal review; the recording rule switched on
+(ARCHIVE_PROGRAMME_DAYS=30 and SYNC_ARCHIVE_PROGRAMME_DAYS=30), otherwise 02B is
+untrue; the portal update deployed (log redaction, housekeeping, deletion tool).
+
+Development only: not pushed, not deployed.
+
+Engineering: Adrian Laurent
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Jp7RiXS15k7pGdfbSjqBdY
+---
+ privacy.html | 14 ++++++++++----
+ 1 file changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/privacy.html b/privacy.html
+index 2dfa171..ea24bc9 100644
+--- a/privacy.html
++++ b/privacy.html
+@@ -225,12 +225,13 @@
+ 
+     <div class="section">
+       <h2>01 / COLLECTION</h2>
+-      <p>We collect email addresses (and any message content you send) solely for event access, updates, and direct communication. We do not request sensitive personal information.</p>
++      <p>On this Site we collect email addresses (and any message content you send) for event access, updates and direct communication.</p>
++      <p>If you perform or send visuals, our artist portal (sync.club66.tv) also collects what you give us to book and present your set: your name on screen, email, city, links, genres, format, availability, notes, tracklist and the files you upload, and your time zone (from your browser, so we can show times in yours). If you name a VJ, we store their name and email to invite them. We do not request sensitive personal information.</p>
+     </div>
+ 
+     <div class="section">
+       <h2>02 / STORAGE</h2>
+-      <p>Submissions are processed and stored using standard encrypted infrastructure provided by our service providers. We do not maintain physical logs.</p>
++      <p>Your information and files are stored, encrypted, with Google Cloud in the United States (Oregon). Our server keeps a technical log of visits (IP address and the page requested) for 30 days for security. Sign-in links and sessions are deleted 30 days after they expire.</p>
+     </div>
+ 
+     <div class="section">
+@@ -242,6 +243,11 @@
+       </p>
+     </div>
+ 
++    <div class="section" id="broadcast">
++      <h2>02B / BROADCAST + ARCHIVE</h2>
++      <p>Live sets are broadcast publicly on Twitch and Mixcloud Live, with your name on screen. We keep a private recording of the whole broadcast for up to 30 days, to make copies of the sets of artists who allowed it; then it is deleted. A copy of your own set is kept only if you allowed it, and published (for example on Mixcloud, with your name, tracklist, genres and artwork) only if you allowed it and we released it.</p>
++    </div>
++
+     <div class="section">
+       <h2>03 / ANALYTICS</h2>
+       <p>
+@@ -267,12 +273,12 @@
+ 
+     <div class="section">
+       <h2>04 / DISCLOSURE</h2>
+-      <p>We do not sell, trade, or rent your personal information. We may share limited data with service providers solely to operate the Site.</p>
++      <p>We do not sell, trade, or rent your personal information. Service providers that handle it to run CLUB66: Google Cloud (hosting), Resend (email), Twitch and Mixcloud (broadcast and, with your permission, publishing). Your name on screen is public when you play: on air, in our published line-up and on event posters.</p>
+     </div>
+ 
+     <div class="section">
+       <h2>05 / RIGHTS</h2>
+-      <p>You may request access, correction, or deletion of your data at any time by contacting us. Unsubscribe links are provided in all transmissions.</p>
++      <p>You may request access to, correction of, or deletion of your data at any time by contacting us; we reply within one month. Deletion removes your signups, files, permissions and email records from our systems, and a set already published on Mixcloud is removed there too. Unsubscribe links are provided in all transmissions.</p>
+     </div>
+ 
+     <div class="section">
+-- 
+2.43.0
+

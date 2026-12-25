@@ -1,0 +1,266 @@
+# Camera feeds: municipal and public cameras as visual material
+
+CLUB66-SPEC-GEO-VISUAL-2026 V0.2 (13 Dec). The Director approved Phase 1 (recorded clips) and Phase 3 (near-live
+refresh) for development on 24 Dec. This is development work only:
+- no source is admitted;
+- no real camera was contacted (everything ran against fixture cameras on loopback);
+- nothing is deployed.
+
+Engineering: Adrian Laurent.
+
+## Status
+
+| Part | State | Shown by |
+|---|---|---|
+| Phase 1: HLS clip capture, held stills, operator files and time-lapses, through the checked fetch | Built | `tools/camera_check.py` (30 of 30) |
+| Path pinning for shared hosts (TfL's media on a cloud storage host) | Built | `tests/test_cameras.py`; the check's off-path refusal |
+| Capture time, camera ID, territory, freshness and how the time is known, in every entry | Built | check |
+| Picture checks: black, flat, operator placeholder, frozen stream or still, stale, future-dated, out of service | Built | check; unit tests |
+| Phase 3: near-live refresh worker (schedule, backoff, retention, byte budget, resource limits) | Built | check; soak (below) |
+| One near-live picture per camera: approving a capture retires the older ones in the same write | Built | unit test; check |
+| Freshness ceiling enforced on air (off at once when it passes) | Built | check |
+| Camera switch (kill switch) in Master Control: off takes camera pictures off air at once and stops fetching | Built | check |
+| On-air credit for camera pictures (place, operator, when filmed), top left | Built, design review needed (spec D4) | check (contrast in every look) |
+| CLUB66's own time-lapse from one camera's stills (only where the grant allows it) | Built | check |
+| Any real source admitted | **No.** Rights evidence first, then the Director's admission | the register below |
+
+## How it works
+
+**Adapters.** Each one is set in `sources.json` under "adapter". Every request goes through `acquire.fetch`:
+- HTTPS only, to approved hosts, checked on every redirect;
+- private and metadata addresses refused;
+- byte and time limits.
+
+| Adapter | What it captures |
+|---|---|
+| `hls_clip` | 15-30 s from a live stream's edge, taken segment by segment through the checked fetch. The longest unbroken run is kept, and the concat demuxer re-times each segment (an encoder restart cannot break a clip). The best rendition at or under 1080p and 8 Mb/s is chosen. Encrypted streams, byte-range segments and segments over 20 s are refused. |
+| `camera_still` | A still, held on screen for 4-20 s. Time comes from Last-Modified. Stale, future-dated, unchanged, placeholder, black and flat stills are refused. |
+| `camera_file` | A file the operator publishes: a short clip (TfL JamCam) or the operator's own time-lapse (HPWREN, USGS), with its window. |
+| `still_sequence` | CLUB66's own time-lapse, built by the near-live worker from one camera's stills over a window. A sparse window slides on, never fails. |
+
+**The grant says what may be done** (`grant.transform`). The default is nothing:
+
+| Transform | Allows |
+|---|---|
+| `record` | Keep and show the operator's footage |
+| `still_hold` | Show a held still |
+| `timelapse` | Make a time-lapse from the camera's stills |
+| `process` | Artistic processing; recorded as `rights.process` for the booth |
+
+`credit_required` defaults to true for cameras. `max_age_s` is the freshness ceiling (default 30 min).
+
+**Every capture says where and when.** The entry's `camera` block records:
+- source, camera ID, place, territory and time zone;
+- the operator and its credit;
+- media (clip, still or time-lapse) and freshness (recorded or near-live);
+- the capture window, and how its time is known: the stream's own clock, Last-Modified, or our fetch time (then marked approximate).
+
+The provenance also keeps the capture facts: segments, bytes and the playlist.
+
+**Nothing from a camera is approved unseen.**
+- Standing approvals never apply to camera sources.
+- Master Control shows a six-frame contact sheet of the whole capture, with where and when it was filmed.
+- The staff portal's review page shows one still, so camera captures are left off it, and a portal approval of a camera capture is refused.
+
+**On air (engine, `visuals.py` and `playout.py`).** A camera capture is eligible only if:
+- it is approved and passes the usual checks (rights, flashes, readiness);
+- the camera switch is on;
+- it is not superseded;
+- its capture time is recorded;
+- if near-live, it is still before its freshness ceiling;
+- if the grant needs a credit, the credit can be shown.
+
+So Clean picture takes a credited camera picture off air at once.
+
+The credit layer ("camcap", top left):
+- is drawn off the main loop ahead of time;
+- is shown only with the picture it was drawn for;
+- says exactly what the picture is: "Recorded 24 Dec, 14:05 PST", "Near-live · 6 min ago", "Still · …", or "Time-lapse · 24 Dec, 06:00–09:00 PST";
+- is in the camera's own local time, with "about" when the time is our estimate.
+
+It follows the on-air look (red and white included). A soft shadow follows the letters (no box: Director, 24 Dec). Over pure white it measured 4.3:1 for the place (needs 3) and 5.4:1 for the small line (needs 4.5). The red look's red place line measured 3.8:1.
+
+**Collections name cameras, not captures.** A near-live camera gets a new clip id at every refresh, so a curated
+collection lists it as `camera:<source>/<camera id>` (for example `camera:cal-d07/D7-0123`). The engine plays that
+camera's newest capture that may air now: approved, not replaced, and within its ceiling. If there is none (the
+switch is off, or nothing is approved), the entry is skipped like a missing clip.
+
+**Near-live worker** (`python -m club66_engine.cameras live`). It runs items marked `near_live`:
+- **Schedule:** each item refreshes at its `refresh_s`, at least 60 s apart (±10%), one capture at a time.
+- **Backoff:** a failing camera backs off, doubling up to 30 min.
+- **Retention:** it keeps the newest 3 captures per camera. It removes rejected, replaced and expired captures, and anything over its own byte budget (2 GB). It never removes the engine's current or next clip; if the engine cannot be reached, it never removes an approved capture.
+- **Resources:** nice 10, one encoder thread, a 2 GB memory ceiling and a 512 MB largest-file ceiling.
+  `infra/gcp/club66-cameras.service` adds a CPU quota of 50%, MemoryMax and idle I/O. The unit is not installed.
+- **Its own CPU ceiling:** a quarter of a core by default, averaged over 10 minutes (`--cpu-budget`). Over it, due
+  cameras wait for the next round; nothing is dropped. The second soak found the worker without a ceiling at 0.96 of a
+  core: five near-live cameras every minute, at about 11 s of CPU per 6 s capture.
+- **What one capture costs, measured:**
+
+  | Step | CPU before | CPU now |
+  |---|---|---|
+  | Re-encode | 6.4 s (veryfast) | 4.4 s (superfast; deblocking kept, unlike ultrafast) |
+  | Contact sheet | 1.7 s (separate decode) | 0.2 s (from the same decode as the re-encode) |
+  | Flash analysis (every frame, as the admission gate needs) | 2.1 s | 2.1 s |
+  | Picture checks | 0.7 s | 0.7 s |
+  | Total for a 6 s capture | about 11 s | about 7.8 s |
+- **Switch:** it reads the camera switch before every round, and an unreadable switch means off.
+
+## Independent review (24 Dec)
+
+A fresh reviewer read the camera code against the spec's rules. It was given the code and the rules, not these
+notes. It found 11 important problems and none critical. Each was checked in the code, then fixed:
+
+| Finding | Fix |
+|---|---|
+| A malformed or zone-less time in a camera entry raised on the engine's main loop: the watchdog could stop, and while that clip was current Stop was not applied | Camera times are read safely and an unreadable one fails closed for that clip; caption work is guarded, so the programme is always updated |
+| Relative playlist addresses resolved one folder too high (every Wowza-style Caltrans stream would have failed) | Every address resolved against the playlist's own address, by the standard rules; a fixture with relative names in a `.stream/` folder |
+| A stream clock running ahead made "under a minute ago" for old pictures | A clock ahead by more than 2 min is not trusted (our fetch time, marked approximate); the ceiling never runs past fetch time plus the ceiling; operator files dated in the future are refused |
+| An operator time-lapse could be labelled near-live | Near-live only for clips and stills |
+| The label was required only when a credit was | Every camera picture needs its caption on screen |
+| The caption changed with the engine's state, before the picture did (the player keeps the old clip until the new one's first frame) | The caption follows the clip actually on the picture; the player reports when it changes |
+| Retention could delete the only approved picture, kept everything while the engine was unreachable, and decided outside the lock | The newest approved capture per camera is protected; when the engine cannot be asked, only what cannot be on air is removed; decided under the lock |
+| One-off runs ignored the camera switch; a slow drip could hold a download open | One-off runs respect the switch; every camera download has a deadline, checks the switch between reads, and must be complete |
+| An unexpected error could crash the refresh worker into a restart loop | Errors handled per camera; the next attempt is saved before each one |
+| Approval was based on six frames, and only the first ~100 s of a long capture | The contact sheet covers the whole capture (12 frames past a minute). Approval needs the capture played to the end in Master Control, and carries its checksum. Approvals without it, and portal approvals, are refused under the lock |
+| Approving a newer capture blanked the one on air | The replaced picture finishes its turn, then never airs again |
+
+Smaller fixes:
+- **The switch:** the engine and the worker now read it the same way, and Undo never turns camera feeds back on.
+- **Addresses:** `;` and dot segments are refused; only global addresses are fetched.
+- **Times and ids:** zone-less times fail closed; ISO times are compared as times; the clip's id is chosen under the lock.
+- **Hand intake:** never takes a camera source.
+
+## Proposed addition to the spec: time-lapse (for Marcus to fold into V0.3)
+
+Several operators publish time-lapses. Time-lapse is a strong fit for music programming: hours of a city in seconds, at a steady pace.
+
+- **Operator time-lapses:**
+  - HPWREN publishes time-lapse MP4s per camera, every 3 hours for its pan/tilt/zoom cameras, built from its stills.
+  - USGS Topanga publishes a 10 s time-lapse of 100 images, one every 15 min.
+  - ALERTCalifornia's viewer plays back windows from 5 min to 12 h, with archive footage on request.
+
+  These need only `record` (they are shown as published) and are labelled with their window.
+- **CLUB66's own time-lapse** from a camera's stills (Caltrans stills update about every 2 minutes; Caltrans keeps no archive). This is an adaptation, so it needs the operator's explicit `timelapse` permission. It is labelled "Time-lapse" with its window and is never presented as near-live.
+- **Flash check:** the same as for any clip. A time-lapse speeds up changes (clouds, headlights, the sun), so it is measured like everything else before review.
+
+## Second independent review (24 Dec, this round's changes)
+
+A fresh review of the commercial rule, the CPU ceiling, the faster encoding, the disk guard and the logo rule found
+one important problem and several minor ones. Each was checked in the code and fixed:
+
+| Finding | Fix |
+|---|---|
+| Under the CPU ceiling, cameras late in the list could be starved for good (fixed order, no turn-taking) | The most overdue camera goes first; a waiting camera records since when; the worker logs deferrals (test: five cameras, one capture per round, every camera gets its turn) |
+| Low disk counted as a failure for every camera, with backoff up to 30 min | Low disk pauses the round; no camera is counted as failing |
+| A contact-sheet temp file was left on the duplicate path and on errors | Temp files removed on every path |
+| The sheet used the source's stated length; a wrong one would leave part of the capture unseen | The clip as made is measured; if it differs, the sheet is made again from it; a sheet needs a length |
+| The logo came back under Up next's fade (about 0.3 s) | It returns after the fade; Master Control says "hidden while Up next shows" |
+| The CPU window used wall time and started from zero after a restart | Monotonic time; the window is kept in state.json across restarts |
+| Commercial use was checked only when fetching | Checked on air too (`rights.commercial`) |
+| The thread limit applied to the decoder only | It now also limits each output's encoder and the filters |
+| The reel tool cleared whatever folder it was given, and crashed on a failed render | It only clears a folder it made, and skips pairs that did not render |
+
+The tests were tightened: the ceiling test asserts its own reason, the window survives a restart, and turns are fair.
+Layer rules are tested for every layer: sponsor, next, camera credit, logo, safe slate and Stop.
+
+## Raw versus processed, and flashes (spec §04)
+
+`tools/camera_reel.py` treats stand-in camera pictures with the offline renderers already used for CLUB66 loops, and
+measures each result with the admission gate (`photosafe.analyse`: general and saturated-red flashes, worst one-second
+window, per grid cell). The stand-ins are synthetic, made by the tool: a night freeway, a day street, an hour of
+sky, and emergency lights. Results, measurements and the frames are in `reel/` (`report.json`, `pairs.jpg`, `reel.mp4`).
+
+| Treatment | Ordinary footage (worst flashes/s) | Emergency lights (5.5/s raw) |
+|---|---|---|
+| clean (Tier 2: display only) | 0.5 | 5.5 |
+| light trails (lagfun) | 0.5 | **0.5**: smooths the flashing away |
+| glow (frei0r) | 0.5 | 5.5 |
+| time smear (frei0r baltan) | 0.5 | 4.5 |
+| edges | 0.5 | 5.5 |
+| mono threshold | 0.5 | **0.0** |
+| feedback zoom (frei0r vertigo) | **15.0**: flashes on its own | 5.5 |
+
+What this shows:
+- **Feedback zoom is not for camera pictures.** It makes ordinary footage flash at 15 per second. The gate catches
+  it: such a clip never airs under the block policy, and under warn it needs a person's approval with the warning.
+- **Light trails and mono threshold calm a flashing picture.** Light trails take the emergency lights from 5.5 to
+  0.5 per second, and mono threshold to 0.
+- **Hard cuts are fine.** The reel (raw, then processed, for each of five pairs, cut every 4 s) measured 1.0 flash
+  per second at worst, so the cuts between bright and dark pictures stay under the limit.
+- **Processing needs the grant's "process" transform** (`rights.process` for the booth). Clean display stays the
+  default.
+
+## Los Angeles candidates (research, 24 Dec)
+
+`la-camera-candidates.json` lists 18 sources. Each one is pending with no items, so nothing in it can play.
+
+Method: operators' public pages and terms only. No picture, stream or image was fetched or looked at, so a view marked unverified has not been seen.
+
+**Two networks the spec already lists:**
+
+| Source | Landmarks | Rights |
+|---|---|---|
+| Caltrans D7 | PCH at Malibu Pier and Topanga; the Vincent Thomas Bridge; downtown (I-110); the Hollywood Freeway at Hollywood Blvd, S of Mulholland and Barham | CWWP2 says only "There is no charge for the use of this data." That is a fee statement, not a broadcast or adaptation licence, so the spec's Caltrans hold stands. |
+| ALERTCalifornia | Mt Lee above the Hollywood Sign, Hollywood Hills, Baldwin Hills, the Malibu and Santa Monica coast, Mt Wilson and the San Gabriels, Catalina | Open for **non-commercial** use only, with the credit "ALERTCalifornia \| UC San Diego"; data CC BY-NC-ND 4.0 (no adaptation). CLUB66 is treated as commercial (below), so it needs UC San Diego's commercial licence: held until then. |
+
+**New operators, all held (written permission needed):**
+
+| Source | Route |
+|---|---|
+| City of Redondo Beach, King Harbor and bay sunsets | Municipal; the best one to ask |
+| explore.org, Santa Monica Beach | Asks for written permission |
+| Port of Los Angeles cameras | Run by EarthCam, which licenses footage and time-lapses; paid, and no spend is authorised |
+| Pacific Park, Santa Monica Pier | Supplies its cameras to broadcasters |
+| HDOnTap coast cameras | Has time-lapses; no viewer terms |
+| Catalina | Coastal Camera Network; internal business use only |
+| UCLA's Mt Wilson tower camera | Unreachable when checked |
+| SkylineWebcams | Prohibits rebroadcast |
+| FOX 11 | Prohibits broadcast |
+
+**The Hollywood Sign:**
+- **The only camera framed on it** (Hollywood Sign Trust) has been offline since the January 2025 fires.
+- **Next best:** ALERTCalifornia's Mt Lee cameras (rotating, non-commercial) and Caltrans US-101 (607), (613) and (614). The Sign in frame is unverified for both.
+- **Trademark:** the Hollywood Chamber of Commerce licenses commercial use of the Sign's likeness. Get its written position before the Sign airs on a sponsored programme.
+
+## Decisions for the Director
+
+**Decided, 24 Dec:** for rights, CLUB66 is treated as commercial, though it is not run as a business. This is the safe
+reading, with sponsors and partner credits on air. So:
+- **Code:** every camera grant must say commercial use is allowed (`grant.commercial: true`); unset means refused.
+- **Held until licensed:** non-commercial sources, which means ALERTCalifornia (Mt Lee, Baldwin Hills, Catalina,
+  Mt Wilson and the coast) and HPWREN.
+- **The Hollywood Sign:** its image needs the Hollywood Chamber of Commerce's licence wherever the Sign is
+  identifiable.
+- **Usable on their terms:** USGS public-domain footage, and TfL and UK Open Government Licence footage, with
+  credit.
+
+**Open:**
+
+1. Admission of any source, once Sophia records the rights evidence. Caltrans comes first: footage-specific reuse for recording, Twitch and Mixcloud, and the archive, now including commercial use.
+2. Whether to ask UC San Diego for a commercial licence (ALERTCalifornia), and HPWREN for permission.
+3. Whether to ask the City of Redondo Beach, explore.org and Pacific Park for permission. Outreach goes through Marcus.
+4. The Hollywood Sign: ask the Chamber for its position before the Sign airs.
+5. The caption's placement and look: design review (spec D4).
+6. Near-live in production: a separate approval after the soak and Sophia's review.
+
+## Evidence
+
+- **`tools/camera_check.py`, 39 of 39** after the review's fixes (30 of 30 before them):
+  - every listed failure refused for its own reason;
+  - Phase 1 batch of 9 clips from a fresh library, none approved;
+  - near-live schedule, backoff, frozen still, retention, replacement and switch;
+  - the engine: credit on air; off at once for Clean picture, the switch and the freshness ceiling;
+  - a flashing camera clip (red and blue emergency lights over most of the picture) never airs under the block policy;
+  - caption contrast in every look.
+  - after the fixes, also: relative addresses in a `.stream/` folder; a stream clock an hour ahead; a time-lapse
+    never near-live; approvals refused without the played checksum or from the portal; the switch stopping a
+    capture under way and a one-off run; a replaced capture finishing its turn and never airing again;
+  - and, in the programme picture itself, the caption's letters on the camera picture (all of them) and not over a
+    CLUB66 loop (9%).
+- **`tests/test_cameras.py`:** 18 unit tests.
+- **Engine suite:** 280 tests.
+- **`tools/camera_check.py`:** 40 of 40, now including a curated collection that names a camera.
+- **Soak, 30 min, with the refresh worker beside the engine:** the programme at 29.8 fps or more throughout; the
+  engine's CPU 1.31 cores during, 1.53 before (unchanged); near-live captures kept within retention (4). This
+  measures the engine's process, not the worker's own CPU, which the systemd unit caps at 50% of a core. It ran on
+  the code before the review's fixes.

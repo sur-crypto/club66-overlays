@@ -43,6 +43,9 @@ class Timeline:
         # Separate observed selection acknowledgement from attempted/idempotent slot keys.
         self.confirmed: dict[str, str | None] = {"music": None, "visual": None}
         self.held: dict[str, str] = {}
+        # A refused slot is not retried, so its reason stands while that slot is the one applied: lane -> (key, why).
+        # held is rebuilt from it every tick (it used to last the one tick of the refusal, ~0.5 s: review, 24 Dec).
+        self.refused: dict[str, tuple[str, str]] = {}
         if self.path and self.path.exists():                 # a portal outage must not stop a planned show
             try:
                 self.slots = json.loads(self.path.read_text())

@@ -1,0 +1,7 @@
+{# What the engine will draw, by its own rule (studio.engine_package): the newest approved revision up to the chosen one,
+   from two hours before an approved show; with none approved, the CLUB66 default (round-17 review). #}
+{%- if airs -%}
+From two hours before the show{{ '' if ev.publish_state in ('approved', 'published') else ', once it is approved' }}, the engine draws r{{ airs.revision }} of “{{ airs.name }}”{% if current and current.revision != airs.revision %}, the newest approved revision; r{{ current.revision }}, chosen, takes over once it is approved{% endif %}.
+{%- else -%}
+No revision approved{{ ' yet' if current }}: the engine draws the CLUB66 default card.
+{%- endif %}

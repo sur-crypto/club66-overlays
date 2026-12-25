@@ -22,6 +22,7 @@ import collections
 import csv
 import hashlib
 import io
+import logging
 import os
 import re
 import secrets
@@ -48,7 +49,7 @@ PT = ZoneInfo("America/Los_Angeles")
 FORMATS = {
     "live_av_set": "Live DJ set, on camera",
     "live_audio_set": "Live DJ set, audio only (we add the visuals)",
-    "prerecorded_mix": "Prerecorded mix (WAV or MP3)",
+    "prerecorded_mix": "Prerecorded mix (audio file)",
     "original_productions": "Original productions (your own music)",
     "cleared_av_performance": "Recorded audiovisual performance you're cleared to share",
     # Guest VJs (Visual Programming addendum 06): picture only, never sound.
@@ -100,6 +101,23 @@ def parse_tracklist(text: str) -> tuple[list[dict], list[str]]:
             continue
         rows.append({k: (v.strip() if v else None) for k, v in m.groupdict().items()})
     return rows, bad
+
+
+def pt_times(a, b) -> str:
+    """Just the times of a span, as pt_span writes them: "7:00–8:00 PM", "11:30 PM–12:30 AM"."""
+    a, b = a.astimezone(PT), b.astimezone(PT)
+    t = lambda d, ap: d.strftime("%-I:%M") + (d.strftime(" %p") if ap else "")
+    return f"{t(a, a.strftime('%p') != b.strftime('%p'))}\u2060–\u2060{t(b, True)}".replace(" ", "\u00a0")   # never breaks inside a time
+
+
+def pt_span(a, b) -> str:
+    """A set's time as people say it: "Friday 18 December 2026, 7:00–8:00 PM PST" (one zone, at the end), or
+    "…, 11:30 PM–12:30 AM PST" across midnight or noon. Design pass, 20 Dec: was "7:00 PM PST–8 PM"."""
+    a, b = a.astimezone(PT), b.astimezone(PT)
+    day = a.strftime("%A %-d %B %Y")
+    t = lambda d, ap: d.strftime("%-I:%M") + (d.strftime(" %p") if ap else "")
+    same = a.strftime("%p") == b.strftime("%p")
+    return f"{day}, " + f"{t(a, not same)}\u2060–\u2060{t(b, True)} {b.strftime('%Z')}".replace(" ", "\u00a0")   # the times stay on one line
 
 
 def fmt_bytes(n: int) -> str:
@@ -154,6 +172,23 @@ class RateLimiter:
             q.append(now)
             return True
 
+    def prune(self, older_than_s: float = 86400) -> int:
+        """Forget keys (addresses and emails) with no hit in the last day; they were kept until a restart before."""
+        now = time.monotonic()
+        with self._lock:
+            gone = [k for k, q in self._hits.items() if not q or now - q[-1] > older_than_s]
+            for k in gone:
+                del self._hits[k]
+        return len(gone)
+
+
+def housekeeping(c) -> dict:
+    """Personal data the portal no longer needs (privacy notice, 20 Dec): sign-in and confirmation links 30 days
+    after they were used or expired, and sign-in sessions 30 days after they expired."""
+    t = c.execute("DELETE FROM email_token WHERE coalesce(used_at, expires_at) < now() - interval '30 days'").rowcount
+    s = c.execute("DELETE FROM web_session WHERE expires_at < now() - interval '30 days'").rowcount
+    return {"links": t, "sessions": s}
+
 
 def fmt_pt(dt: datetime | None) -> str:
     if dt is None:
@@ -162,8 +197,173 @@ def fmt_pt(dt: datetime | None) -> str:
     return d.strftime("%A %-d %B %Y, %-I:%M %p ") + ("PST" if d.dst() == timedelta(0) else "PDT")
 
 
+LIVE_REG_FORMATS = {"live_av_set", "live_audio_set", "vj_live"}
+
+
+def next_step(r, sb: dict, ls: dict | None = None) -> dict:
+    """The one thing an artist should do next for this show, worked out from their state (artist UX review, 20 Dec:
+    the page listed nine equal rows and never said). text, and the main button (href, label) when there is one."""
+    from .live import LIVE_FORMATS
+    st, vj, own = r["status"], r["format"] in VJ_FORMATS, f"/me/registrations/{r['id']}"
+    if st == "pending_verification":
+        return {"text": "Confirm your email: open the link we sent you. It works once, for 48 hours."}
+    if st == "registered":
+        return {"text": "Nothing to do now. We'll email you when your slot is confirmed, with the time and what to prepare."}
+    if st == "waitlist":
+        return {"text": "You're on the waiting list. We'll email you if a slot opens."}
+    if st == "declined":
+        return {"text": "Not this time. Thank you for signing up."}
+    if st == "withdrawn":
+        return {"text": "You withdrew from this show.", "href": f"/join/{r['slug']}", "label": "Sign up again"}
+    if r["format"] in RECORDED:
+        what, up = ("video" if vj else "recording"), sb.get("recording")
+        due = f" by {fmt_day_pt(r['recordings_due'])} (end of day Pacific)" if r.get("recordings_due") else ""
+        if not up:
+            return {"text": f"Send your {what}{due}.", "href": f"{own}/submit", "label": f"Send your {what}"}
+        if up["technical_status"] == "rejected" or up.get("check_status") == "fail":
+            why = "; ".join(up.get("check_problems") or []) or "it didn't pass our checks"
+            return {"text": f"Your {what} needs a new version: {why}", "href": f"{own}/submit", "label": "Send a new version"}
+        if up["technical_status"] == "pending" or up["rights_status"] == "pending":
+            return {"text": f"We have your {what} and are checking it. We'll email you if anything needs changing."}
+        if not vj and not r.get("tracklist"):
+            return {"text": f"Your {what} is approved. Add your tracklist so we can credit every track.",
+                    "href": f"{own}/submit", "label": "Add your tracklist"}
+        return {"text": f"Nothing else needed: your {what} is approved for the show."}
+    if r["format"] in LIVE_FORMATS:
+        if not r.get("ingest_input"):
+            return {"text": "We'll send your connection details before the show. Nothing to do yet."}
+        ls = ls or {}                     # what the engine says now (round-5 review: the page said "connect when it
+        if ls.get("on_air"):              # opens" while the artist was on air)
+            if ls.get("window") != "show":    # on air outside their slot, e.g. during a test (round-10 review)
+                ahead = datetime.now(timezone.utc) < (r.get("slot_starts_at") or r["starts_at"])
+                return {"text": f"You're on air now, {'ahead of' if ahead else 'after'} your slot. If you didn't expect this, stop streaming in OBS: the show team sees it too.",
+                        "href": f"{own}/live", "label": "Open the green room"}
+            return {"text": "You're on air now.", "href": f"{own}/live", "label": "Open the green room"}
+        if ls.get("connected"):
+            return {"text": "You're connected: we receive you. Your cues appear in the green room.", "href": f"{own}/live",
+                    "label": "Open the green room"}
+        if ls.get("window") == "show":
+            return {"text": "Your connection is open: start streaming from OBS now.", "href": f"{own}/live", "label": "Open the green room"}
+        if r.get("soundcheck") != "passed":
+            now = datetime.now(timezone.utc)
+            if r.get("test_until") and r["test_until"] > now:
+                return {"text": "Your connection test is open now: start streaming from OBS.", "href": f"{own}/live", "label": "Open the green room"}
+            # By when (round-11 re-score: staff track the date, artists were never told it): two days before the
+            # show, as the staff milestone "Connection tests, soundchecks and picture checks".
+            by = r["starts_at"] - timedelta(days=2) if r.get("starts_at") else None
+            # With its time and zone, and the artist's own time beside it (round-16 review: a bare "by Thu 24 Dec").
+            # The deadline under the sentence, own time first and Pacific under it, as every artist time (round-18 review).
+            ahead = bool(by and by > now)
+            when = "" if ahead else (" as soon as you can, before your set" if by else " before the show")
+            return {"text": f"Set up OBS and run your connection test{when}: it takes a few minutes, and your "
+                            + ("picture check" if vj else "soundcheck") + " passes by itself.",
+                    "href": f"{own}/live", "label": "Open the green room", "at": by if ahead else None,
+                    "at_pt": f"By {by.astimezone(PT).strftime('%A %-d %B, %-I:%M %p').replace(':00 ', ' ')} Pacific" if ahead else ""}
+        if r.get("soundcheck_by"):
+            return {"text": "The show team marked your " + ("picture check" if vj else "soundcheck") + " as done. A test from your own "
+                            "setup is still the surest check: you can run one in the green room any time.",
+                    "href": f"{own}/live", "label": "Open the green room"}
+        return {"text": ("Picture check" if vj else "Soundcheck") + " passed. On the night, connect from the green room when it opens.",
+                "href": f"{own}/live", "label": "Open the green room"}
+    return {"text": "You're confirmed."}
+
+
+def checklist(r, sb: dict, now: datetime) -> list[tuple]:
+    """What a confirmed artist still has to do, and what is done, as (state, item, detail, page): state is "done",
+    "todo" or "optional"; page is where it is done ("files" or "live"). Only real steps: being confirmed is the badge,
+    and having connection details is not an achievement (Director's round, 20 Dec)."""
+    from .live import LIVE_FORMATS
+    if r["status"] != "confirmed":
+        return []
+    vj, out = r["format"] in VJ_FORMATS, []
+    if r["format"] in RECORDED:
+        up, what = sb.get("recording"), ("Video" if vj else "Recording")
+        if not up:
+            out.append(("todo", what, "not sent yet" + (f", due {fmt_day_pt(r['recordings_due'])}" if r.get("recordings_due") else ""), "files"))
+        elif up["technical_status"] == "rejected" or up.get("check_status") == "fail":
+            out.append(("todo", what, "needs a new version", "files"))
+        elif up["technical_status"] == "approved" and up["rights_status"] == "approved":
+            out.append(("done", what, "approved", "files"))
+        else:
+            out.append(("todo", what, "received, we're checking it", "files"))
+        if not vj:
+            out.append(("done" if r.get("tracklist") else "todo", "Tracklist",
+                        f"{len(r['tracklist'])} tracks" if r.get("tracklist") else "not added yet", "files"))
+    if r["format"] in LIVE_FORMATS:
+        chk = "Picture check" if vj else "Soundcheck"         # a VJ sends no sound (round-2 review)
+        if not r.get("ingest_input"):
+            out.append(("todo", "Connection", "we'll set it up before the show", "live"))
+        elif r.get("soundcheck") == "passed":
+            out.append(("done", chk, "marked done by the show team" if r.get("soundcheck_by") else "passed", "live"))
+        elif r.get("test_until") and r["test_until"] > now:
+            out.append(("todo", chk, f"test open until {r['test_until'].astimezone(PT).strftime('%-I:%M %p')} Pacific: stream to pass", "live"))
+        else:
+            out.append(("todo", chk, "start a test in your green room", "live"))
+        if r.get("live_permissions_at"):
+            out.append(("done", "After the show", "keep and publish" if r.get("live_publish_ok") else
+                        "keep, don't publish" if r.get("live_archive_ok") else "don't keep", "live"))
+        else:
+            out.append(("optional", "After the show", "recording: not kept unless you choose", "live"))
+    return out
+
+
+def source_label(src: str | None) -> str:
+    """What a programme source is, in words, for staff pages (re-score 4, 20 Dec: engine names such as
+    "visual:collection:calm" and "file:set-…" were the main text). The engine name stays in a title attribute."""
+    s = str(src or "")
+    names = {"live/artist-a": "Live input A", "live/artist-b": "Live input B", "live/vj-a": "VJ input A", "live/vj-b": "VJ input B",
+             "visual:auto": "Automatic visuals", "visual:player": "Visual loops", "safe": "Safe slate", "safe:slate": "Safe slate", "safe:silence": "Silence", "station:loop": "Station loop", "station:starting": "Starting screen"}
+    if s in names:
+        return names[s]
+    if s.startswith("file:"):
+        return "Recorded set"
+    if s.startswith("visual:collection:"):
+        return "Loops: " + s.split(":", 2)[2].replace("-", " ").replace("_", " ")
+    if s.startswith("station:"):
+        return "Station: " + s.split(":", 1)[1].replace("-", " ")
+    if s.startswith("visual:"):
+        return "Visuals: " + s.split(":", 1)[1].replace("-", " ")
+    return s or "No source"
+
+
+def days_between(a: datetime, b: datetime) -> int:
+    """Calendar days from a to b as people count them in Pacific: Thursday is "in 4 days" from Sunday whatever the
+    hour (re-score 3, 20 Dec: rounding fractional days up said "in 5 days" while the T−5 milestone was late)."""
+    return (b.astimezone(PT).date() - a.astimezone(PT).date()).days
+
+
+def _say_start(dt: datetime, tz: str | None) -> str:
+    """A show's start for an artist's email: their own time first, then Pacific (the same words as the other emails)."""
+    from .programme import say_times
+    return say_times(dt, None, tz)
+
+
 def fmt_day_pt(dt: datetime) -> str:
     return dt.astimezone(PT).strftime("%A %-d %B")
+
+
+# One-time links carry their secret in the path, and uvicorn's access log writes every path to the journal. Keep
+# the route and drop the secret; staff search terms (names, emails) go too (privacy inventory, 20 Dec).
+_SECRET_IN_PATH = re.compile(r"^(/verify/|/session/|/join/interest/[a-z]+/[^/?#]+/|/s/(?:confirm|unsubscribe)/[^/?#]+/)[^/?#]+")
+_SEARCH_QUERY = re.compile(r"^(/staff/search\.json)\?.*$")
+
+
+class RedactSecrets(logging.Filter):
+    """For the "uvicorn.access" logger: its record args are (client, method, path with query, http version, status)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        a = record.args
+        if isinstance(a, tuple) and len(a) >= 3 and isinstance(a[2], str):
+            path = _SEARCH_QUERY.sub(r"\1?[search]", _SECRET_IN_PATH.sub(r"\1[token]", a[2]))
+            if path != a[2]:
+                record.args = (*a[:2], path, *a[3:])
+        return True
+
+
+def install_log_redaction() -> None:
+    lg = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, RedactSecrets) for f in lg.filters):
+        lg.addFilter(RedactSecrets())
 
 
 def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
@@ -173,13 +373,49 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                mixcloud_pro: bool = False, mixcloud_api: str = "https://api.mixcloud.com",
                publish_interval_s: float = 0, mixcloud_max_per_artist: int = 0,
                public_origins: tuple[str, ...] = ("https://club66.tv", "https://www.club66.tv"),
+               google_client_id: str | None = None, google_client_secret: str | None = None, google_hooks: dict | None = None,
+               archive_sets: str | None = None,
                reminder_interval_s: float = 0, staff_resources: tuple[tuple[str, str], ...] = (),
-               director_emails: tuple[str, ...] = ()) -> FastAPI:
+               director_emails: tuple[str, ...] = (), housekeeping_interval_s: float = 0, final_schedule_days: float = 3,
+               archive_programme_days: int | None = None, vjmon_url: str | None = None,
+               vjmon_secret: str | None = None) -> FastAPI:
     app = FastAPI(title="CLUB66 Artist Sync", docs_url=None, redoc_url=None, openapi_url=None)
+    install_log_redaction()
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
+    app_env = env                                    # tests and tools read the template settings through app.state
     env.filters["pt"] = fmt_pt
     env.filters["day_pt"] = fmt_day_pt
+    env.filters["minute_ceil"] = lambda d: d + timedelta(seconds=1) if d and d.second == 59 else d   # 23:59:59 -> the next day's 0:00
+    # A deadline as stored: "end of day" only when it is the end of the Pacific day (round-19 review: always said).
+    env.filters["due_pt"] = lambda d: (fmt_day_pt(d) + (", end of day Pacific" if d.astimezone(PT).strftime("%H:%M") == "23:59"
+                                       else ", " + d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") + " Pacific")) if d else ""
     # Query string from the current filters with some values changed (links keep search and filters as they are).
+    # The shared styles and scripts, as files a browser keeps (round-16 review: about 60 KB inline on every page was
+    # never cached). Versioned by their content, so a change is fetched at once and the rest is kept a year.
+    ASSETS = {n: (Path(__file__).resolve().parent / "static" / n).read_bytes() for n in ("portal.css", "portal-head.js", "portal.js")}
+    env.globals["asset_v"] = {n: hashlib.sha256(b).hexdigest()[:12] for n, b in ASSETS.items()}
+    # The few lines that must run before the first paint (own-time lines filled as the page is read) stay in the page:
+    # a file there would be one more blocking request on a first visit (round-16 audit: median phone LCP 550 to 960 ms).
+    env.globals["portal_head_js"] = ASSETS["portal-head.js"].decode()
+    # When an artist's time becomes final: one email then with their schedule, and a change after it is emailed at once;
+    # before it, changes show on their page only (Director, 22 Dec: "don't alert the artist on every slot change").
+    app.state.final_schedule_days = final_schedule_days
+    def final_schedule_at(ev) -> datetime:
+        """ev: the show (or a row with its starts_at and reply_by). SYNC_FINAL_SCHEDULE_DAYS before it, but never before
+        the line-up is due (the "Line-up confirmed" milestone: two days after signup closes, by the day before the show;
+        round-19 and round-20 reviews: a "final" schedule went out while the line-up was still being decided), and at
+        the latest an hour before the show."""
+        from .staff_ops import milestone_due
+        starts = ev["starts_at"]
+        due = starts - timedelta(days=app.state.final_schedule_days)
+        if ev.get("reply_by"):
+            due = max(due, milestone_due(ev, "lineup", 14))
+        return min(due, starts - timedelta(hours=1))
+    app.state.final_schedule_at = final_schedule_at
+    env.globals["final_schedule_at"] = final_schedule_at
+    env.globals["final_days"] = lambda: app.state.final_schedule_days
+    env.globals["schedule_final"] = lambda ev: datetime.now(timezone.utc) >= final_schedule_at(ev)
+    env.globals["show_over"] = lambda starts_at: datetime.now(timezone.utc) >= starts_at
     env.globals["qs"] = lambda keep, **kw: "?" + __import__("urllib.parse").parse.urlencode(
         {k: v for k, v in {**keep, **kw}.items() if v not in ("", None, "all") or k == "view" and v != "all"})
     env.filters["pt_dom"] = lambda d: d.astimezone(PT).strftime("%-d")
@@ -190,9 +426,22 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     env.globals.update(visuals=VISUALS, recorded=RECORDED, max_genres=MAX_GENRES, vj_formats=VJ_FORMATS, formats=FORMATS)
     env.filters["bytes"] = fmt_bytes
     env.filters["pt_time"] = lambda d: d.astimezone(PT).strftime("%-I:%M %p").replace(":00 ", " ") if d else ""
+    env.globals["days_between"] = days_between
+    env.globals["archive_programme_days"] = archive_programme_days
+    env.globals["google_signin"] = bool(google_client_id and google_client_secret)   # Sign in with Google is configured
+    env.globals["on_air_now"] = lambda: app.state.on_air_now() if hasattr(app.state, "on_air_now") else {"state": "unknown", "who": []}
+    env.filters["source_label"] = source_label
+    env.filters["day_short"] = lambda d: d.astimezone(PT).strftime("%a %-d %b") if d else ""   # "Thu 10 Dec", for tight rows
+    # A stored ISO timestamp (event history) as staff read dates: "Sun 20 Dec 2026, 9:41 AM" Pacific.
+    env.filters["iso_pt"] = lambda v: (lambda d: d.astimezone(PT).strftime("%a %-d %b %Y, %-I:%M %p"))(
+        datetime.fromisoformat(str(v).replace("Z", "+00:00"))) if v else ""
+    env.globals["pt_span"] = pt_span
+    env.globals["pt_times"] = pt_times
     env.filters["ts_pt"] = lambda t: datetime.fromtimestamp(t, PT).strftime("%-I:%M").replace(":00", "") + \
-        datetime.fromtimestamp(t, PT).strftime(" %p").lower()
-    connect_src = " ".join(["'self'", *(storage.upload_hosts if storage else [])])
+        datetime.fromtimestamp(t, PT).strftime(" %p")          # "7 PM", as every other time (round-8 review: "7 pm")
+    # The VJ music monitor's WHEP endpoint (MediaMTX), when configured: the green room offers it the WebRTC session.
+    vjmon_origin = "/".join((vjmon_url or "").split("/")[:3]) if vjmon_url else ""
+    connect_src = " ".join(["'self'", *(storage.upload_hosts if storage else []), *([vjmon_origin] if vjmon_origin else [])])
     limiter = RateLimiter()
     staff = {e.strip().lower() for e in staff_emails if e.strip()}
     base_url = base_url.rstrip("/")
@@ -201,6 +450,24 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         return psycopg.connect(dsn, row_factory=dict_row, autocommit=True)
 
     # ------------------------------------------------------------------ rendering + CSRF
+    # The show chosen on one staff page stays chosen on the others for this browser session (Director, 21 Dec,
+    # round-7 review: four ways to switch show, none remembered). A link that names a show always wins.
+    SHOW_PAGES = {"/staff", "/staff/tasks", "/staff/show", "/staff/programme", "/staff/archive"}
+
+    @app.middleware("http")
+    async def remember_show(request: Request, call_next):
+        path = request.url.path
+        if request.method != "GET" or path not in SHOW_PAGES:
+            return await call_next(request)
+        ev = request.query_params.get("event")
+        kept = request.cookies.get("c66_show", "")
+        if ev is None and not request.query_params.get("sel") and re.fullmatch(r"[a-z0-9-]{1,80}", kept or ""):
+            return RedirectResponse(path + "?" + urlencode([("event", kept), *request.query_params.multi_items()]), status_code=303)
+        resp = await call_next(request)
+        if ev and re.fullmatch(r"[a-z0-9-]{1,80}", ev) and ev != kept:
+            resp.set_cookie("c66_show", ev, httponly=True, samesite="lax", secure=secure_cookies)   # this session only
+        return resp
+
     def render(request: Request, name: str, status: int = 200, **ctx) -> HTMLResponse:
         csrf = request.cookies.get("c66_csrf") or secrets.token_urlsafe(24)
         viewer = _viewer(request)
@@ -288,10 +555,20 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             return False
 
     def event_by_slug(c, slug: str):
-        return c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
+        """By its key, or by its public link (round-11 re-score: the key is the date the show was made for, so a moved
+        show's /join/2026-12-18 read as the wrong date; the public link reads as the show)."""
+        return c.execute("SELECT * FROM event WHERE slug = %s OR public_slug = %s ORDER BY (slug = %s) DESC LIMIT 1",
+                         (slug, slug, slug)).fetchone()
 
     def open_for_signup(ev) -> bool:
-        return ev["registration_open"] and ev.get("registration_state", "open") == "open" and datetime.now(timezone.utc) <= ev["reply_by"]
+        now = datetime.now(timezone.utc)
+        return ev["registration_open"] and ev.get("registration_state", "open") == "open" and now <= ev["reply_by"] and now < ev["starts_at"]
+
+    def editing_own(ev, reg) -> bool:
+        """A signed-in artist changing their own, still active signup for this show: allowed after the signup deadline
+        (when artists are confirmed) until the show starts (artist UX review, 20 Dec: "Change details" said closed)."""
+        return bool(reg and reg["event_id"] == ev["id"] and reg["status"] in ("registered", "confirmed", "waitlist")
+                    and datetime.now(timezone.utc) < ev["starts_at"])
 
     def offered_formats(ev) -> dict:
         """The formats this event takes (staff choose per event; all by default)."""
@@ -313,17 +590,28 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
 
     @app.get("/join/{slug}/share.jpg")
     def join_share(slug: str):
-        """Link preview for a signup link: the event's flyer once there is one, else a CLUB66 card with the date."""
+        """Link preview for a signup link: the event's flyer once there is one, else a CLUB66 card with the date.
+
+        The flyer only while the signup is open or the event is published: a flyer can be the lineup poster, with
+        confirmed artists' names, and must not be reachable from a guessable, date-like address before the event
+        is public (privacy inventory, 20 Dec). Otherwise the card shows what the signup page itself shows."""
         from .share_image import share_card
         with db() as c:
-            ev = c.execute("SELECT title, starts_at, flyer_share FROM event WHERE slug = %s", (slug,)).fetchone()
+            ev = event_by_slug(c, slug)
         if not ev:
             return Response(status_code=404)
-        if ev["flyer_share"]:
+        if ev["flyer_share"] and (open_for_signup(ev) or ev["publish_state"] == "published"):
             return Response(bytes(ev["flyer_share"]), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=600"})
         when = ev["starts_at"].astimezone(ZoneInfo("America/Los_Angeles")).strftime("%a %d.%m.%Y · %H:%M PT")
         return Response(share_card(ev["title"], "Artist signup", when), media_type="image/jpeg",
                         headers={"Cache-Control": "public, max-age=600"})
+
+    @app.get("/assets/{name}")
+    def asset(name: str):
+        if name not in ASSETS:
+            return Response(status_code=404)
+        return Response(ASSETS[name], media_type="text/css" if name.endswith(".css") else "text/javascript",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     FONT_DIR = Path(__file__).resolve().parent / "static" / "fonts"
 
@@ -353,12 +641,24 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         base_url=base_url, secret=link_token or secrets.token_hex(32), limiter=limiter, client_ip=client_ip, formats=FORMATS,
         pt=PT, fmt_pt=fmt_pt, fmt_day_pt=fmt_day_pt))
 
+    def masked(email: str) -> str:
+        """l•••@example.com: enough for the invitee to know which address, not enough to read it (round-14 review)."""
+        local, _, domain = email.partition("@")
+        return (local[:1] + "\u2022\u2022\u2022@" + domain) if domain else ""
+
+    def invitation_to(c, nominated: str, event_id) -> str | None:
+        """The address a VJ invitation went to (lowercased), if the musician's signup still asks for that VJ."""
+        r = c.execute("SELECT lower(vj_email) AS to_ FROM event_registration WHERE id = %s AND event_id = %s "
+                      "AND visuals = 'own_vj' AND vj_email IS NOT NULL", (nominated, event_id)).fetchone()
+        return r["to_"] if r else None
+
     @app.get("/join/{slug}")
     def join_form(request: Request, slug: str):
         with db() as c:
             ev = event_by_slug(c, slug)
             if not ev:
-                return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."])
+                return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."],
+                              action=("/join", "See sessions open for signup"))
             prefill = None
             v = _viewer(request)
             if v and v["kind"] == "artist":
@@ -370,12 +670,21 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                               "AND (NOT staff_coordinated OR verified_at IS NOT NULL) "
                               "ORDER BY updated_at DESC NULLS LAST, created_at DESC LIMIT 1", (v["email"],)).fetchone()
         nom = request.query_params.get("n", "")
+        to = None
+        if UUID_RE.fullmatch(nom or ""):
+            with db() as c:                             # an invitation that no longer applies: a plain VJ signup
+                to = invitation_to(c, nom, ev["id"])
+                nom = nom if to else ""
         form = {"role": "visual", "nominated": nom} if request.query_params.get("as") == "vj" and UUID_RE.fullmatch(nom or "") else \
             ({"role": "visual"} if request.query_params.get("as") == "vj" else {})
+        if v and v["kind"] == "artist" and not prefill:
+            form = {**form, "email": v["email"]}       # signed in (e.g. with Google): their proven address
+        if to and form.get("nominated"):
+            form = {**form, "invited": masked(to)}     # which address, without showing it to whoever has the link
         if prefill and prefill["event_id"] != ev["id"] and prefill["format"] not in offered_formats(ev):
             prefill = {**prefill, "format": None}       # that format is not offered this time
-        return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=open_for_signup(ev),
-                      prefill=prefill, errors={}, form=form)
+        return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS,
+                      open=open_for_signup(ev) or editing_own(ev, prefill), prefill=prefill, errors={}, form=form)
 
     @app.post("/join/{slug}")
     def join_submit(request: Request, slug: str, csrf: str = Form(""), stage_name: str = Form(""),
@@ -397,8 +706,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         with db() as c:
             ev = event_by_slug(c, slug)
             if not ev:
-                return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."])
-            if not open_for_signup(ev):
+                return render(request, "message.html", 404, title="Not found", lines=["This signup link is not valid."],
+                              action=("/join", "See sessions open for signup"))
+            v0 = _viewer(request)
+            own = c.execute("SELECT * FROM event_registration WHERE event_id = %s AND lower(email) = lower(%s)",
+                            (ev["id"], v0["email"])).fetchone() if v0 and v0["kind"] == "artist" else None
+            if not open_for_signup(ev) and not (editing_own(ev, own) and own["email"].lower() == form["email"].lower()):
                 return render(request, "join.html", ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=False,
                               prefill=None, errors={}, form=form)
             if website:                       # honeypot field, hidden from people
@@ -425,6 +738,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     errors["rights_ok"] = "We can only show imagery you made or are cleared to use."
             else:
                 form.update(reel_link="", visual_tools="", rights_ok=False)
+                if form["format"] == "cleared_av_performance":
+                    form.update(visuals="club66", vj_name="", vj_email="")      # it has its own picture: no visuals question
             tags = parse_genres(form["genres"])
             if len(tags) > MAX_GENRES or any(len(t) > 40 for t in tags):
                 errors["genres"] = f"Up to {MAX_GENRES} short tags, separated by commas."
@@ -447,6 +762,19 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 minutes = ev["default_set_minutes"]
             if len(form["availability"]) > 300 or len(form["notes"]) > 1000:
                 errors["notes"] = "That's longer than we can take here; keep it brief."
+            if form["role"] == "visual" and UUID_RE.fullmatch(form["nominated"] or ""):
+                # Round-13 review: an invited VJ who used another address was signed up unlinked, with no word.
+                to = invitation_to(c, form["nominated"], ev["id"])
+                if not to:
+                    form["nominated"] = ""
+                    errors["requested_minutes"] = ("The invitation that brought you here no longer applies. "
+                                                   "Choose a set length to sign up on your own.")
+                else:
+                    form["invited"] = masked(to)
+                if to and to != form["email"].lower() and "email" not in errors:
+                    errors["email"] = (f"This invitation was sent to another address ({masked(to)}). Sign up with that "
+                                       "one, so we can link you to the set of the musician who asked for you.")
+                    form["invite_elsewhere"] = True             # the way on, under the field (not a second error)
             tzname = form["tz"] if form["tz"] in available_timezones() else None
             if errors:
                 return render(request, "join.html", 422, ev=ev, formats=offered_formats(ev), durations=DURATIONS, open=True,
@@ -490,6 +818,16 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                        ("Sign in", f"{base_url}/session/{tok}"), existing["id"])
                 return render(request, "check_email.html", ev=ev, email=form["email"], already=True)
 
+            asked = ""
+            if existing and existing["status"] == "confirmed" and (form["format"], minutes) != (existing["format"], existing["requested_minutes"]):
+                # Round-3 review: a confirmed artist could change format and length until showtime with nobody
+                # reviewing it, while their slot and input stayed as they were. The confirmed set stands; the change
+                # goes to the team as a request.
+                asked = "; ".join(x for x in (
+                    f"format {FORMATS.get(existing['format'], existing['format'])} → {FORMATS.get(form['format'], form['format'])}"
+                    if form["format"] != existing["format"] else "",
+                    f"length {existing['requested_minutes']} → {minutes} min" if minutes != existing["requested_minutes"] else "") if x)
+                fields = fields[:4] + (existing["format"], existing["requested_minutes"]) + fields[6:]
             if existing:
                 c.execute("UPDATE event_registration SET stage_name=%s, city=%s, timezone=%s, social_link=%s, format=%s, "
                           "requested_minutes=%s, availability=%s, notes=%s, genres=%s, visuals=%s, vj_name=%s, vj_email=%s, "
@@ -498,13 +836,20 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                           "status = CASE WHEN status IN ('withdrawn','declined') THEN 'registered' ELSE status END "
                           "WHERE id=%s", (*fields, nominator, existing["id"]))
                 reg_id = existing["id"]
+                if asked:
+                    c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                              (form["email"], f"registration:{reg_id}", f"asked to change after confirmation: {asked}"[:300]))
                 if signed_in_as_them:
-                    for s in sorted(staff):   # at most one notice per artist per 5 minutes of edits
-                        notify(c, f"staff-updated:{reg_id}:{s}:{int(time.time() // 300)}", "staff_updated", s,
-                               f"Updated: {form['stage_name']}", "Registration updated",
-                               [f"{form['stage_name']} changed their {ev['title']} details."],
-                               ("Open staff view", f"{base_url}/staff"), reg_id)
-                    return RedirectResponse("/me?updated=1", status_code=303)
+                    for s in sorted(staff):   # at most one notice per artist per 5 minutes of edits; a request always
+                        notify(c, (f"staff-asked:{reg_id}:{s}:{_hash(asked).hex()[:12]}" if asked else
+                                   f"staff-updated:{reg_id}:{s}:{int(time.time() // 300)}"), "staff_updated", s,
+                               (f"Change asked: {form['stage_name']}" if asked else f"Updated: {form['stage_name']}"),
+                               "Change asked after confirmation" if asked else "Registration updated",
+                               [f"{form['stage_name']} asked to change their confirmed {ev['title']} set: {asked}. "
+                                "Their confirmed set stands until you change it." if asked else
+                                f"{form['stage_name']} changed their {ev['title']} details."],
+                               ("Open staff view", f"{base_url}/staff?event={ev['slug']}&sel={reg_id}"), reg_id)
+                    return RedirectResponse("/me?updated=" + ("2" if asked else "1"), status_code=303)
             else:
                 reg_id = c.execute(
                     "INSERT INTO event_registration (event_id, email, stage_name, city, timezone, social_link, format, "
@@ -514,70 +859,136 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     (ev["id"], form["email"], *fields, nominator)).fetchone()["id"]
 
             if signed_in_as_them:
-                c.execute("UPDATE event_registration SET status='registered', verified_at=coalesce(verified_at, now()) "
-                          "WHERE id=%s AND status='pending_verification'", (reg_id,))
-                return RedirectResponse("/me?updated=1", status_code=303)
+                # Their address is already proven (signed in by email link or Google): confirm the signup with the same
+                # steps as the link, so the artist gets the receipt and staff are told (round-6 review: a new signup
+                # after Google was only marked registered).
+                reg = c.execute("SELECT r.*, e.title, e.starts_at, e.slug FROM event_registration r JOIN event e ON e.id = r.event_id "
+                                "WHERE r.id = %s", (reg_id,)).fetchone()
+                confirm_signup(c, reg)
+                return RedirectResponse("/me?updated=3", status_code=303)
             tok = new_token(c, "verify", form["email"], reg_id)
             notify(c, f"verify:{reg_id}:{tok[:16]}", "verify", form["email"], f"Confirm your {ev['title']} signup",
                    "Confirm your email",
-                   [f"Thanks for signing up for {ev['title']}, {fmt_pt(ev['starts_at'])}.",
+                   [f"Thanks for signing up for {ev['title']}, {_say_start(ev['starts_at'], tzname)}.",   # own time first (round 22)
                     "Confirm this is your email to complete your signup. The link works once and expires in 48 hours.",
                     "Signing up is not a booking yet: we'll confirm your slot by email."],
                    ("Confirm my email", f"{base_url}/verify/{tok}"), reg_id)
         return render(request, "check_email.html", ev=ev, email=form["email"])
+
+    def confirm_signup(c, reg) -> None:
+        """A signup's email is proven (the emailed link, or Google): make or find the artist, mark the signup confirmed,
+        send the receipt and tell staff. Used by /verify and by Sign in with Google (round-5 review: the two differed)."""
+        artist = c.execute("SELECT id FROM artist WHERE lower(email) = lower(%s)", (reg["email"],)).fetchone()
+        if artist is None:
+            links = {"social": reg["social_link"]} if reg["social_link"] else {}
+            artist = c.execute("INSERT INTO artist (display_name, email, location, timezone, links, stage) "
+                               "VALUES (%s, %s, %s, %s, %s, 'interested') RETURNING id",
+                               (reg["stage_name"], reg["email"], reg["city"], reg["timezone"],
+                                Jsonb(links))).fetchone()
+        c.execute("UPDATE event_registration SET artist_id = %s, verified_at = coalesce(verified_at, now()), "
+                  "status = CASE WHEN status = 'pending_verification' THEN 'registered' ELSE status END, updated_at = now() "
+                  "WHERE id = %s", (artist["id"], reg["id"]))
+        notify(c, f"receipt:{reg['id']}", "receipt", reg["email"], f"You're signed up for {reg['title']}",
+               f"You're signed up for {reg['title']}",
+               [f"{reg['title']}: {_say_start(reg['starts_at'], reg.get('timezone'))}.",
+                f"We have you down as {reg['stage_name']}, {FORMATS[reg['format']].lower()}, about {reg['requested_minutes']} minutes.",
+                ("Your slot is already coordinated by CLUB66 staff." if reg["status"] == "confirmed" else
+                 "This is not a booking yet. We'll email you when your slot is confirmed, with the time and what to prepare."),
+                "You can change your details or withdraw at any time from your page."],
+               ("Your CLUB66 page", f"{base_url}/me"), reg["id"])
+        for s in sorted(staff):
+            notify(c, f"staff-new:{reg['id']}:{s}", "staff_new", s, f"New signup: {reg['stage_name']}",
+                   f"New signup for {reg['title']}",
+                   [f"{reg['stage_name']} ({reg['email']}), {reg['city'] or 'city not given'}.",
+                    f"{FORMATS[reg['format']]}, {reg['requested_minutes']} minutes.",
+                    (f"Guest VJ. Reel: {reg['reel_link'] or 'not given'}; tools: {reg['visual_tools'] or 'not given'}."
+                     + (" Nominated by a musician on this show." if reg["nominated_by"] else "")
+                     if reg["format"] in VJ_FORMATS else
+                     f"Visuals: {VISUALS[reg['visuals']]}"
+                     + (f" ({reg['vj_name'] or 'name not given'}{', ' + reg['vj_email'] if reg['vj_email'] else ''};"
+                        " nomination only, not approved)" if reg['visuals'] == 'own_vj' else "") + "."),
+                    f"Availability: {reg['availability'] or 'not given'}."],
+                   ("Review signups", f"{base_url}/staff"), reg["id"])
+
+    @app.post("/join/{slug}/resend")
+    def join_resend(request: Request, slug: str, csrf: str = Form(""), email: str = Form("")):
+        """A new confirmation link from "Check your email" (round-17 review: the only way was the whole form again). Sent
+        only for a signup to this show still waiting for that address, one every ten minutes; the page says the same
+        whatever happened, so it reveals nothing about who signed up."""
+        email = email.strip()
+        with db() as c:
+            ev = event_by_slug(c, slug)
+            if not ev:
+                return RedirectResponse("/join", status_code=303)
+            if csrf_ok(request, csrf) and EMAIL_RE.match(email) and limiter.allow(f"resend:{email.lower()}", 3, 3600) \
+                    and limiter.allow(f"resendip:{client_ip(request)}", 10, 3600):
+                reg = c.execute("SELECT id, email FROM event_registration WHERE event_id = %s AND lower(email) = lower(%s) "
+                                "AND status = 'pending_verification'", (ev["id"], email)).fetchone()
+                if reg:
+                    new = new_token(c, "verify", reg["email"], reg["id"])
+                    notify(c, f"verify-resend:{reg['id']}:{int(time.time() // 600)}", "verify", reg["email"],
+                           f"Confirm your {ev['title']} signup", "Confirm your email",
+                           [f"Here is a new link to confirm your signup for {ev['title']}, {fmt_pt(ev['starts_at'])}.",
+                            "The link works once and expires in 48 hours."],
+                           ("Confirm my email", f"{base_url}/verify/{new}"), reg["id"])
+        return render(request, "check_email.html", ev=ev, email=email, resent=True)
+
+    @app.post("/verify/{tok}/again")
+    def verify_again(request: Request, tok: str, csrf: str = Form("")):
+        """A new confirmation link for the signup an expired one was for: at most one an hour, to the same address."""
+        if not csrf_ok(request, csrf):
+            return RedirectResponse(f"/verify/{tok}", status_code=303)
+        with db() as c:
+            old_t = c.execute("SELECT t.email, r.id, r.status, r.email AS reg_email, e.title, e.starts_at FROM email_token t "
+                              "JOIN event_registration r ON r.id = t.registration_id JOIN event e ON e.id = r.event_id "
+                              "WHERE t.token_hash = %s AND t.purpose = 'verify'", (_hash(tok),)).fetchone()
+            if old_t and old_t["status"] == "pending_verification" and (old_t["reg_email"] or "").lower() == old_t["email"].lower():
+                new = new_token(c, "verify", old_t["email"], old_t["id"])
+                notify(c, f"verify-again:{old_t['id']}:{int(time.time() // 3600)}", "verify", old_t["email"],
+                       f"Confirm your {old_t['title']} signup", "Confirm your email",
+                       [f"Here is a new link to confirm your signup for {old_t['title']}, {fmt_pt(old_t['starts_at'])}.",
+                        "The link works once and expires in 48 hours."],
+                       ("Confirm my email", f"{base_url}/verify/{new}"), old_t["id"])
+        # The same answer whatever happened, so the page reveals nothing about the signup.
+        return render(request, "message.html", title="Check your email",
+                      lines=["If that signup still needs confirming, a new link is on its way. It can take a minute; "
+                             "check your spam folder too."])
 
     @app.get("/verify/{tok}")
     def verify(request: Request, tok: str):
         with db() as c:
             t = use_token(c, tok, "verify")
             if not t:
-                return render(request, "message.html", 400, title="Link expired",
-                              lines=["This confirmation link has already been used or has expired.",
-                                     "Submit the signup form again to get a new one."])
+                # Mail scanners often open a link before the person does: a used link for a signup that is already
+                # confirmed says so and offers sign-in, instead of "sign up again" (artist UX review, 20 Dec).
+                seen = c.execute("SELECT t.used_at, t.expires_at, r.verified_at FROM email_token t LEFT JOIN event_registration r "
+                                 "ON r.id = t.registration_id WHERE t.token_hash = %s AND t.purpose = 'verify'", (_hash(tok),)).fetchone()
+                if seen and seen["verified_at"]:
+                    return render(request, "message.html", 200, title="Already confirmed",
+                                  lines=["Your email is already confirmed: you're signed up.",
+                                         "Sign in to see your page or change your details."], action=("/login", "Sign in"))
+                if seen:                       # round-3 review: offer a new link here, not "sign up again"
+                    return render(request, "message.html", 400, title="Link expired",
+                                  lines=["This confirmation link has expired. Your signup and details are kept: we can email "
+                                         "you a new link."], post=(f"/verify/{tok}/again", "Email me a new link"))
+                # A link with no record here (round-18 review: "expired... your details are kept" for one never sent).
+                return render(request, "message.html", 400, title="Link not valid",
+                              lines=["This confirmation link isn't valid or has expired. If you signed up, sign up again with the "
+                                     "same email: we send a new link and keep your details."], action=("/join", "See sessions open for signup"))
             reg = c.execute("SELECT r.*, e.title, e.starts_at, e.slug FROM event_registration r JOIN event e ON e.id = r.event_id "
                             "WHERE r.id = %s", (t["registration_id"],)).fetchone()
             if not reg or not reg["email"] or reg["email"].lower() != t["email"].lower():
                 return render(request, "message.html", 400, title="Link expired",
-                              lines=["This link no longer matches the registration's email."])
-            artist = c.execute("SELECT id FROM artist WHERE lower(email) = lower(%s)", (reg["email"],)).fetchone()
-            if artist is None:
-                links = {"social": reg["social_link"]} if reg["social_link"] else {}
-                artist = c.execute("INSERT INTO artist (display_name, email, location, timezone, links, stage) "
-                                   "VALUES (%s, %s, %s, %s, %s, 'interested') RETURNING id",
-                                   (reg["stage_name"], reg["email"], reg["city"], reg["timezone"],
-                                    Jsonb(links))).fetchone()
-            c.execute("UPDATE event_registration SET artist_id = %s, verified_at = coalesce(verified_at, now()), "
-                      "status = CASE WHEN status = 'pending_verification' THEN 'registered' ELSE status END, updated_at = now() "
-                      "WHERE id = %s", (artist["id"], reg["id"]))
-            notify(c, f"receipt:{reg['id']}", "receipt", reg["email"], f"You're signed up for {reg['title']}",
-                   f"You're signed up for {reg['title']}",
-                   [f"{reg['title']}: {fmt_pt(reg['starts_at'])}.",
-                    f"We have you down as {reg['stage_name']}, {FORMATS[reg['format']].lower()}, about {reg['requested_minutes']} minutes.",
-                    ("Your slot is already coordinated by CLUB66 staff." if reg["status"] == "confirmed" else
-                     "This is not a booking yet. We'll email you when your slot is confirmed, with the time and what to prepare."),
-                    "You can change your details or withdraw at any time from your page."],
-                   ("Your CLUB66 page", f"{base_url}/login"), reg["id"])
-            for s in sorted(staff):
-                notify(c, f"staff-new:{reg['id']}:{s}", "staff_new", s, f"New signup: {reg['stage_name']}",
-                       f"New signup for {reg['title']}",
-                       [f"{reg['stage_name']} ({reg['email']}), {reg['city'] or 'city not given'}.",
-                        f"{FORMATS[reg['format']]}, {reg['requested_minutes']} minutes.",
-                        (f"Guest VJ. Reel: {reg['reel_link'] or 'not given'}; tools: {reg['visual_tools'] or 'not given'}."
-                         + (" Nominated by a musician on this show." if reg["nominated_by"] else "")
-                         if reg["format"] in VJ_FORMATS else
-                         f"Visuals: {VISUALS[reg['visuals']]}"
-                         + (f" ({reg['vj_name'] or 'name not given'}{', ' + reg['vj_email'] if reg['vj_email'] else ''};"
-                            " nomination only, not approved)" if reg['visuals'] == 'own_vj' else "") + "."),
-                        f"Availability: {reg['availability'] or 'not given'}."],
-                       ("Review signups", f"{base_url}/staff"), reg["id"])
+                              lines=["This link no longer matches the registration's email."], action=("/login", "Sign in"))
+            confirm_signup(c, reg)
             resp = render(request, "verified.html", reg=reg, formats=FORMATS)
             start_session(resp, c, "artist", reg["email"])
         return resp
 
     # ------------------------------------------------------------------ artist sign-in and page
     @app.get("/login")
-    def login_form(request: Request, staff_login: bool = False):
-        return render(request, "login.html", staff_login=staff_login)
+    def login_form(request: Request, staff_login: bool = False, to: str = ""):
+        return render(request, "login.html", staff_login=staff_login, to_me=to == "me")
 
     @app.post("/login")
     def login_send(request: Request, csrf: str = Form(""), email: str = Form(""), staff_login: str = Form("")):
@@ -603,14 +1014,35 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                       lines=[f"If {email} has a CLUB66 account, a sign-in link is on its way.",
                              "It can take a minute. Check your spam folder too."])
 
+    # Opening a sign-in link shows a Continue button; only pressing it uses the link (round-3 review: mail scanners
+    # open links before the person does, and the GET used it up, so the artist's first click said "Link expired").
+    # An expired staff link leads back to the staff sign-in, not the artists' form.
+    def link_expired(request: Request, staff: int):
+        return render(request, "message.html", 400, title="Link expired",
+                      lines=["This sign-in link has already been used or has expired. Links work once, for a short time."],
+                      action=("/login?staff_login=true" if staff else "/login", "Send me a new sign-in link"))
+
     @app.get("/session/{tok}")
-    def session(request: Request, tok: str, staff: int = 0):
+    def session_page(request: Request, tok: str, staff: int = 0):
         purpose = "staff_login" if staff else "artist_login"
+        with db() as c:
+            live = c.execute("SELECT 1 FROM email_token WHERE token_hash = %s AND purpose = %s AND used_at IS NULL "
+                             "AND expires_at > now()", (_hash(tok), purpose)).fetchone()
+        if not live:
+            return link_expired(request, staff)
+        return render(request, "message.html", title="Sign in to CLUB66" + (" staff" if staff else ""),
+                      lines=["Press Continue to sign in on this device."],
+                      post=(f"/session/{tok}" + ("?staff=1" if staff else ""), "Continue"))
+
+    @app.post("/session/{tok}")
+    def session(request: Request, tok: str, staff: int = 0, csrf: str = Form("")):
+        purpose = "staff_login" if staff else "artist_login"
+        if not csrf_ok(request, csrf):
+            return RedirectResponse(f"/session/{tok}" + ("?staff=1" if staff else ""), status_code=303)
         with db() as c:
             t = use_token(c, tok, purpose)
             if not t:
-                return render(request, "message.html", 400, title="Link expired",
-                              lines=["This sign-in link has already been used or has expired.", "Request a new one."])
+                return link_expired(request, staff)
             resp = RedirectResponse("/staff/today" if staff else "/me", status_code=303)
             start_session(resp, c, "staff" if staff else "artist", t["email"])
         return resp
@@ -629,9 +1061,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     def me(request: Request, updated: int = 0):
         v = _viewer(request)
         if not v or v["kind"] != "artist":
-            return RedirectResponse("/login", status_code=303)
+            return RedirectResponse("/login?to=me", status_code=303)
         with db() as c:
-            regs = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
+            regs = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due, e.reply_by FROM event_registration r "
                              "JOIN event e ON e.id = r.event_id WHERE lower(r.email) = lower(%s) "
                              "AND (NOT r.staff_coordinated OR r.verified_at IS NOT NULL) ORDER BY e.starts_at",
                              (v["email"],)).fetchall()
@@ -642,8 +1074,37 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                                    "AND status IN ('published', 'scheduled', 'queued', 'uploading', 'needs_operator')",
                                    ([r["id"] for r in regs],)).fetchall():
                     pubs[d["registration_id"]].append(d)
+            # The set's real times from the running order, and for a VJ the musicians they play with.
+            slots, with_whom = {}, collections.defaultdict(list)
+            if regs:
+                for s_ in c.execute("SELECT registration_id, event_id, lane, starts_at, ends_at FROM programme_slot "
+                                    "WHERE registration_id = ANY(%s) AND status = 'planned' ORDER BY starts_at",
+                                    ([r["id"] for r in regs],)).fetchall():
+                    slots.setdefault(s_["registration_id"], s_)
+                for r in regs:
+                    s_ = slots.get(r["id"])
+                    if r["format"] in VJ_FORMATS and s_ and r["status"] == "confirmed":
+                        with_whom[r["id"]] = c.execute(
+                            "SELECT coalesce(g.stage_name, p.title) AS name, p.starts_at, p.ends_at FROM programme_slot p "
+                            "LEFT JOIN event_registration g ON g.id = p.registration_id WHERE p.event_id = %s AND p.lane = 'music' "
+                            "AND p.status = 'planned' AND p.starts_at < %s AND p.ends_at > %s ORDER BY p.starts_at",
+                            (s_["event_id"], s_["ends_at"], s_["starts_at"])).fetchall()
+        now = datetime.now(timezone.utc)
+        live_now = {}
+        if hasattr(app.state, "live_status"):
+            for r in regs:
+                if r["format"] in LIVE_REG_FORMATS and r["ingest_input"]:
+                    s_ = slots.get(r["id"])
+                    try:
+                        live_now[r["id"]] = app.state.live_status({**r, "prog_start": s_["starts_at"] if s_ else None,
+                                                                   "prog_end": s_["ends_at"] if s_ else None})
+                    except Exception:      # the page still works without the engine's view
+                        live_now[r["id"]] = None
+        nexts = {r["id"]: next_step(r, subs[r["id"]], live_now.get(r["id"])) for r in regs}
+        checks = {r["id"]: checklist(r, subs[r["id"]], now) for r in regs}
         return render(request, "me.html", regs=regs, formats=FORMATS, updated=updated, email=v["email"], subs=subs, pubs=pubs,
-                      submit_statuses=SUBMIT_STATUSES)
+                      live_now=live_now,
+                      submit_statuses=SUBMIT_STATUSES, nexts=nexts, checks=checks, slots=slots, with_whom=with_whom)
 
     @app.post("/me/registrations/{rid}/withdraw")
     def withdraw(request: Request, rid: str, csrf: str = Form("")):
@@ -657,6 +1118,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                             "AND status <> 'withdrawn' RETURNING id, stage_name",
                             (rid, v["email"])).fetchone()
             if reg:
+                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                          (v["email"], f"registration:{rid}", "artist withdrew"))
                 for s in sorted(staff):
                     notify(c, f"staff-withdrawn:{rid}:{s}", "staff_withdrawn", s, f"Withdrawn: {reg['stage_name']}",
                            "Artist withdrew", [f"{reg['stage_name']} withdrew their signup."],
@@ -706,12 +1169,21 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             if not reg:
                 return RedirectResponse("/login", status_code=303)
             subs = latest_submissions(c, rid)
-        return render(request, "submit.html", reg=reg, subs=subs, formats=FORMATS, saved=saved,
+            from .reference import MUSIC_RECORDED, VJ_PREP, clock, made_for_view, pairs_for_musician, reference_view
+            collab_ctx = {"ref": reference_view(c, reg) if reg["format"] in VJ_PREP and not assisted else [],
+                          "share_vjs": pairs_for_musician(c, reg["id"]) if reg["format"] in MUSIC_RECORDED else [],
+                          "made_for": made_for_view(c, subs.get("recording")) if reg["format"] == "vj_recorded" else None,
+                          "clock": clock, "music_recorded": MUSIC_RECORDED}
+        return render(request, "submit.html", reg=reg, subs=subs, formats=FORMATS, saved=saved, **collab_ctx,
                       storage_ready=storage is not None, chunk=CHUNK,
                       types={k: sorted(allowed_types(k, reg["format"])) for k in ("recording", "artwork")},
                       max_bytes=MAX_BYTES, open_for_files=reg["status"] in SUBMIT_STATUSES,
                       assisted=assisted, upload_prefix="/staff" if assisted else "/me",
                       upload_session_scope=_hash(staff_file_viewer(request)["email"]).hex()[:16] if assisted else "artist")
+
+    from .reference import add_reference_routes
+    add_reference_routes(app, SimpleNamespace(db=db, csrf_ok=csrf_ok, own_registration=own_registration, storage=storage,
+                                              latest_submissions=latest_submissions))
 
     @app.post("/staff/registrations/{rid}/uploads")
     @app.post("/me/registrations/{rid}/uploads")
@@ -819,9 +1291,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             c.execute("UPDATE upload SET status = 'received', md5 = %s, crc32c = %s, completed_at = now() "
                       "WHERE id = %s", (st.get("md5"), st.get("crc32c"), sid))
             what = "recording" if sub["kind"] == "recording" else "artwork"
-            if assisted:
-                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
-                          (v["email"], f"registration:{sub['rid']}", f"staff completed {what} upload v{sub['version']}"))
+            c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                      (v["email"] if assisted else sub["email"], f"registration:{sub['rid']}",
+                       f"staff completed {what} upload v{sub['version']}" if assisted else f"artist sent {what} v{sub['version']}"))
         with db() as c:
             notify(c, f"received:{sid}", "submission_receipt", sub["email"], f"We've got your {what}",
                    f"Your {what} arrived",
@@ -829,7 +1301,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                     f"for {sub['title']}.",
                     "We'll check it and let you know if anything needs changing. You can replace it from your page "
                     "at any time before the show."],
-                   ("Your CLUB66 page", f"{base_url}/login"), sub["rid"])
+                   ("Your CLUB66 page", f"{base_url}/me"), sub["rid"])
             for s_ in sorted(staff):
                 notify(c, f"staff-received:{sid}:{s_}", "staff_submission", s_,
                        f"New {what}: {sub['stage_name']} (v{sub['version']})", f"New {what} to review",
@@ -857,9 +1329,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 return RedirectResponse(f"{prefix}/registrations/{rid}/submit",status_code=303)
             c.execute("UPDATE event_registration SET tracklist_text = %s, tracklist = %s, tracklist_updated_at = now() "
                       "WHERE id = %s", (text or None, Jsonb(rows) if text else None, rid))
-            if assisted:
-                c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
-                          (actor["email"], f"registration:{rid}", "staff updated tracklist"))
+            c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
+                      (actor["email"] if assisted else reg["email"], f"registration:{rid}",
+                       "staff updated tracklist" if assisted else "artist updated tracklist"))
         return RedirectResponse(f"{prefix}/registrations/{rid}/submit?saved=tracklist" + ("-partial" if bad else ""),
                                 status_code=303)
 
@@ -876,6 +1348,22 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
                       (v["email"],f"registration:{sub['registration_id']}","staff cancelled incomplete upload"))
         return JSONResponse({"ok":True})
+
+    @app.post("/me/uploads/{sid}/cancel")
+    def artist_cancel_upload(request: Request, sid: str):
+        """An artist stops their own upload while it is in progress (round-7 review: files of up to 4 GB, and only staff
+        could cancel). The current file, if any, is untouched."""
+        v = _viewer(request)
+        if not v or v["kind"] != "artist" or not json_csrf_ok(request) or \
+                not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", sid):
+            return JSONResponse({"error": "Sign in again."}, 403)
+        with db() as c, c.transaction():
+            sub = c.execute("UPDATE upload u SET status = 'failed' FROM event_registration r WHERE u.id = %s AND u.status = 'uploading' "
+                            "AND u.staff_uploaded_by IS NULL AND r.id = u.registration_id AND lower(r.email) = lower(%s) "
+                            "RETURNING u.registration_id", (sid, v["email"])).fetchone()
+            if not sub:
+                return JSONResponse({"error": "Upload is not open."}, 409)
+        return JSONResponse({"ok": True})
 
     # ------------------------------------------------------------------ automatic checks (brief 05)
     def run_pending_checks(limit: int = 5) -> int:
@@ -908,7 +1396,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                             ("Please upload a new version from your page." if res["status"] == "fail" else
                              "If any of this is intentional, there's nothing to do. Otherwise you can upload a new "
                              "version from your page before the deadline.")],
-                           ("Your CLUB66 page", f"{base_url}/login"), u["rid"])
+                           ("Your CLUB66 page", f"{base_url}/me"), u["rid"])
                 for s_ in sorted(staff):
                     if res["status"] != "ok":
                         notify(c, f"staff-check:{u['id']}:{s_}", "staff_upload_check", s_,
@@ -919,7 +1407,25 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             done += 1
         return done
 
+    app.state.templates = app_env
     app.state.run_checks = run_pending_checks
+    def run_housekeeping() -> dict:
+        with db() as c:
+            r = housekeeping(c)
+        r["rate_limit_keys"] = limiter.prune()
+        return r
+    app.state.housekeeping = run_housekeeping
+    if housekeeping_interval_s:
+        @app.on_event("startup")
+        def _start_housekeeping():
+            def loop():
+                while True:
+                    try:
+                        app.state.housekeeping()
+                    except Exception as e:        # keep the portal serving whatever happens here
+                        print(f"housekeeping: {e}", flush=True)
+                    time.sleep(housekeeping_interval_s)
+            threading.Thread(target=loop, daemon=True, name="housekeeping").start()
     if check_interval_s and storage is not None:
         @app.on_event("startup")
         def _start_checker():
@@ -952,13 +1458,26 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     add_live_routes(app, SimpleNamespace(
         db=db, render=render, csrf_ok=csrf_ok, viewer=_viewer, staff_viewer=lambda r: staff_viewer(r),
         notify=notify, base_url=base_url, staff=staff, link_token=link_token, engine_host=engine_host,
-        passphrase=srt_passphrase))
-    env.globals.update(live_formats=LIVE_FORMATS, inputs=INPUT_LABEL, cues=CUES, inputs_for=inputs_for)
+        passphrase=srt_passphrase, vjmon_url=vjmon_url, vjmon_secret=vjmon_secret))
+    env.globals.update(live_formats=LIVE_FORMATS, inputs=INPUT_LABEL, cues=CUES, inputs_for=inputs_for,
+                       monitor_on=bool(vjmon_url and vjmon_secret))
 
     # ------------------------------------------------------------------ programme timelines (VJ addendum 02)
     from .programme import add_programme_routes, order_panel
     add_programme_routes(app, SimpleNamespace(db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r),
-                                              notify=notify, base_url=base_url, telemetry=lambda: app.state.fresh_telemetry()))
+                                              notify=notify, base_url=base_url, telemetry=lambda: app.state.fresh_telemetry(),
+                                              final_schedule_at=final_schedule_at))
+    if reminder_interval_s:
+        @app.on_event("startup")
+        def _start_final_schedules():
+            def loop():
+                while True:
+                    try:
+                        app.state.send_final_schedules()
+                    except Exception as e:        # keep the portal serving whatever happens here
+                        print(f"final schedules: {e}", flush=True)
+                    time.sleep(reminder_interval_s)
+            threading.Thread(target=loop, daemon=True, name="final-schedules").start()
 
     # ------------------------------------------------------------------ Event Studio and public API (experience addendum)
     from .studio import add_studio_routes
@@ -996,7 +1515,8 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     from .staff_ops import add_staff_ops_routes
     add_staff_ops_routes(app, SimpleNamespace(
         db=db, render=render, csrf_ok=csrf_ok, staff_viewer=lambda r: staff_viewer(r), staff=staff,
-        directors={d.strip().lower() for d in director_emails if d.strip()}, telemetry=lambda: app.state.fresh_telemetry()))
+        directors={d.strip().lower() for d in director_emails if d.strip()}, telemetry=lambda: app.state.fresh_telemetry(),
+        final_schedule_at=final_schedule_at))
 
     # ------------------------------------------------------------------ staff resources (replaces the crew page's links)
     @app.get("/staff/resources")
@@ -1010,9 +1530,14 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     # ------------------------------------------------------------------ publishing (brief 08A)
     from .publishing import Mixcloud, add_publishing_routes
     mixcloud = Mixcloud(mixcloud_token, mixcloud_account, mixcloud_pro, mixcloud_api, mixcloud_max_per_artist)
+    from .google_signin import add_google_routes
+    add_google_routes(app, SimpleNamespace(db=db, render=render, base_url=base_url, staff=staff, start_session=start_session,
+                                           confirm_signup=confirm_signup,
+                                           secure_cookies=secure_cookies, client_id=google_client_id,
+                                           client_secret=google_client_secret, **(google_hooks or {})))
     add_publishing_routes(app, SimpleNamespace(
         db=db, render=render, csrf_ok=csrf_ok, viewer=_viewer, staff_viewer=lambda r: staff_viewer(r), notify=notify,
-        base_url=base_url, staff=staff, storage=storage, mixcloud=mixcloud))
+        base_url=base_url, staff=staff, storage=storage, mixcloud=mixcloud, archive_sets=archive_sets))
     if publish_interval_s:
         @app.on_event("startup")
         def _start_publisher():
@@ -1031,7 +1556,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         v = _viewer(request)
         return v if v and v["kind"] == "staff" and v["email"].lower() in staff else None
 
-    QUEUES = [("review", "To review"), ("files", "Files to check"), ("live", "Live tonight"), ("confirmed", "Confirmed"),
+    QUEUES = [("review", "To review"), ("files", "Files to check"), ("live", "Live sets"), ("confirmed", "Confirmed"),
               ("waiting", "Waiting"), ("out", "Out"), ("all", "All")]
 
     def queues_of(r, files) -> set[str]:
@@ -1048,7 +1573,9 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             q.add("waiting")
         if st in ("declined", "withdrawn"):
             q.add("out")
-        if any(f["technical_status"] == "pending" or f["rights_status"] == "pending" for f in files):
+        # To check: its sound check is waiting, or its rights are on a file that has not failed (round-17 review: a file
+        # that failed and awaits a new version stayed in the queue for good while its rights were unreviewed).
+        if any(f["technical_status"] == "pending" or (f["rights_status"] == "pending" and f["technical_status"] != "rejected") for f in files):
             q.add("files")
         return q
 
@@ -1089,11 +1616,18 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 return False
             return True
         filtered = [r for r in regs if match(r)]
-        qcount = {k: sum(1 for r in filtered if k in member[r["id"]]) for k, _ in QUEUES}
+        qcount = {k: sum(1 for r in regs if k in member[r["id"]]) for k, _ in QUEUES}   # the whole show (round-13 review: a search showed "0 to review")
         view = view if view in dict(QUEUES) else "all"
+        if "view" not in request.query_params and not sel and not q.strip() and qcount.get("review"):
+            view = "review"          # triage first: signups waiting for a decision (staff UX review, 20 Dec)
         shown = [r for r in filtered if view in member[r["id"]]]
         chosen = next((r for r in regs if str(r["id"]) == sel), None) if sel else None
-        detail = chosen or (shown[0] if shown else None)
+        after = request.query_params.get("after", "")
+        if not chosen and after:                 # just decided: the next signup in this queue, not the one decided
+            ids = [str(r["id"]) for r in shown]
+            rest = shown[ids.index(after) + 1:] if after in ids else [r for r in shown if str(r["id"]) != after]
+            chosen = rest[0] if rest else None
+        detail = chosen or (shown[0] if shown and not after else None)
         live = {r["id"]: app.state.live_status(r) for r in ([detail] if detail else []) + shown
                 if r["format"] in LIVE_FORMATS and r["ingest_input"]}
         activity, people, placement = [], [], None
@@ -1107,18 +1641,31 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 activity.sort(key=lambda a: a["at"], reverse=True)
             names = {r["email"]: r["name"] for r in c.execute("SELECT email, name FROM staff_member").fetchall()}
             people = [{"email": e, "name": names.get(e) or e.split("@")[0]} for e in sorted(staff)]
+            suggest = None
+            collab = None                   # Mode C on the Files tab: what a VJ's video was made for; who a mix is shared with
             if detail:
-                from .programme import confirmation_view
+                from .reference import MUSIC_RECORDED, made_for_view, pairs_for_musician
+                if detail["format"] == "vj_recorded":
+                    up = latest_submissions(c, detail["id"]).get("recording")
+                    collab = {"made_for": made_for_view(c, up)} if up else None
+                elif detail["format"] in MUSIC_RECORDED:
+                    collab = {"shared_at": detail.get("reference_ok_at"), "vjs": [p["stage_name"] for p in pairs_for_musician(c, detail["id"])]}
+                from .programme import confirmation_view, first_free
                 placement = confirmation_view(c, detail)
+                if detail["status"] in ("registered", "waitlist") and ev:
+                    suggest = first_free(c, detail, ev["starts_at"], detail["requested_minutes"] or 60)
             # Running order panel: the show's music artists in order, to drag and preview (programme.order_plan).
             ro = order_panel(c, ev, request.query_params, app.state.staff_nav(me)["roles"]) if ev else None
         keep = {"event": ev["slug"] if ev else "", "view": view, "q": q.strip(), "kind": kind, "owner": owner}
+        from .live import CUE_ORDER
         return render(request, "staff.html", ev=ev, evs=evs, regs=shown, formats=FORMATS, counts=counts, subs=subs, live=live,
+                      cue_order=CUE_ORDER,
                       queues=QUEUES, qcount=qcount, view=view, q=q.strip(), kind=kind, owner=owner, keep=keep,
-                      detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me,
-                      filtered=len(filtered) != len(regs), done=request.query_params.get("done"),
+                      detail=detail, explicit=bool(chosen), activity=activity, people=people, me=me, collab=collab,
+                      filtered=len(filtered) != len(regs), matched=len(filtered),
+                      done=(request.query_params.get("done") or "") + (" · This queue is clear." if after and not detail else "") or None,
                       error=request.query_params.get("error"), ro=ro, placement=placement, durations=DURATIONS,
-                      refused=request.query_params.get("refused"),
+                      suggest=suggest, refused=request.query_params.get("refused"),
                       staff_url=storage.staff_url if storage else (lambda n: "#"))
 
 
@@ -1380,9 +1927,14 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
             notify(c, f"vj-invite:{rid}:{reg['vj_email'].lower()}:{int(time.time() // 86400)}", "vj_invite", reg["vj_email"],
                    f"{reg['stage_name']} would like you on visuals at {reg['title']}",
                    f"VJ for {reg['stage_name']} at {reg['title']}",
-                   [hello, f"{reg['stage_name']} is playing {reg['title']} ({fmt_pt(reg['starts_at'])}) and asked for you on visuals.",
-                    "If you'd like to take part, sign up with this email address: it takes two minutes, and we'll confirm "
-                    "your slot and how to connect by email. A live VJ feed is picture only; the music comes from the artist.",
+                   # Neither of them is booked by this (round-20 review: "is playing" for a musician still in review).
+                   [hello, (f"{reg['stage_name']} is confirmed for {reg['title']} ({fmt_pt(reg['starts_at'])}) and asked for you on visuals."
+                            if reg["status"] == "confirmed" else
+                            f"{reg['stage_name']} has signed up for {reg['title']} ({fmt_pt(reg['starts_at'])}) and asked for you on "
+                            "visuals. Their set isn't confirmed yet."),
+                    "If you'd like to take part, sign up with this email address: it takes two minutes. Signing up isn't a "
+                    "booking: we confirm your slot and how to connect by email. A live VJ feed is picture only; the music "
+                    "comes from the artist.",
                     "If this isn't for you, ignore this email: nothing else will be sent."],
                    ("Sign up as a VJ", f"{base_url}/join/{reg['slug']}?as=vj&n={rid}"), rid)
         return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&done=VJ+invited", status_code=303)
@@ -1414,24 +1966,52 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
     @app.post("/staff/registrations/{rid}")
     def staff_action(request: Request, rid: str, csrf: str = Form(""), action: str = Form(""),
                      slot: str = Form(""), staff_note: str = Form(""), minutes: str = Form(""), place: str = Form(""),
-                     email_choice: str = Form(""), email: str = Form("")):
+                     email_choice: str = Form(""), email: str = Form(""), view: str = Form(""), sure: str = Form("")):
         sv = staff_viewer(request)
         if not sv or not csrf_ok(request, csrf):
             return RedirectResponse("/login?staff_login=true", status_code=303)
-        from .programme import place_music_slot, withdraw_slots
+        from .programme import booking_clash, place_music_slot, say_times, withdraw_slots
+        view = view if view in dict(QUEUES) else ""
         def refused(reg, why):
-            return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "refused": why}), status_code=303)
+            return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "refused": why,
+                                                           **({"view": view} if view else {})}), status_code=303)
         may_schedule = bool(set(app.state.staff_nav(sv["email"])["roles"]) & {"director", "programming", "broadcast"})
-        # The panel offers "Email the artist" (ticked by default); a form without that choice keeps the old behaviour.
-        send_email = email == "1" if email_choice == "1" else True
+        # The panel offers "Email the artist"; a form without that choice: a first confirmation is emailed, a move only
+        # once the schedule is final (see final_schedule_at).
+        send_email = email == "1" if email_choice == "1" else None
         with db() as c, c.transaction():
-            reg = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due FROM event_registration r "
+            reg = c.execute("SELECT r.*, e.title, e.slug, e.starts_at, e.recordings_due, e.reply_by FROM event_registration r "
                             "JOIN event e ON e.id = r.event_id WHERE r.id = %s FOR UPDATE OF r", (rid,)).fetchone()
             if not reg or reg["status"] == "pending_verification":
                 return RedirectResponse("/staff", status_code=303)       # unverified signups cannot be booked
+            is_move = reg["status"] == "confirmed"
+            quiet_final_passed = lambda ev: datetime.now(timezone.utc) >= final_schedule_at(ev)
+            quiet_move = is_move and datetime.now(timezone.utc) < final_schedule_at(reg)
+            if send_email is None:
+                send_email = not quiet_move
             note = staff_note.strip()[:500] or None
             now = datetime.now(timezone.utc)
-            placed = None
+            placed, clash = None, None
+            # Round-7 review: Decline or Waitlist on a confirmed artist took their slot out of the running order in one
+            # press, even while they were on air. On air: refused. Otherwise: one confirmation that says what goes.
+            if action in ("waitlist", "decline", "registered") and reg["status"] == "confirmed":
+                t = app.state.fresh_telemetry() if hasattr(app.state, "fresh_telemetry") else None
+                oa = (t or {}).get("on_air") or {}
+                if reg["ingest_input"] and not oa.get("stopped") and reg["ingest_input"] in (oa.get("video"), oa.get("audio")):
+                    return refused(reg, f"{reg['stage_name']} is on air now: take them off air in Master Control first.")
+                if sure != "1":
+                    slots_ = c.execute("SELECT starts_at, ends_at FROM programme_slot WHERE registration_id = %s AND status = 'planned' "
+                                       "ORDER BY starts_at", (rid,)).fetchall()
+                    word = {"waitlist": "Waitlist", "decline": "Decline", "registered": "Back to review"}[action]
+                    return render(request, "message.html", title=f"{word} {reg['stage_name']}?",
+                                  lines=[f"{reg['stage_name']} is confirmed for {reg['title']}"
+                                         + (": " + ", ".join(f"{fmt_pt(x['starts_at'])}–{x['ends_at'].astimezone(PT).strftime('%-I:%M %p')}" for x in slots_) if slots_ else "") + ".",
+                                         ("Their slot comes out of the running order and their live input is freed. " if slots_ else "")
+                                         + "Confirming them again later does not put the slot back: place it again on Programme.",
+                                         f"{reg['stage_name']} is emailed that their slot is released."],
+                                  post=(f"/staff/registrations/{rid}", f"{word}: yes"),
+                                  hidden=[("action", action), ("sure", "1"), ("view", view), ("staff_note", staff_note)],
+                                  links=[(f"/staff?event={reg['slug']}&sel={rid}" + (f"&view={view}" if view else ""), "No, go back")])
             if action in ("confirm", "place"):
                 # Confirming (or moving) can also place the artist in the running order, in the same transaction:
                 # if the slot cannot be placed, nothing is saved and nobody is emailed.
@@ -1443,9 +2023,15 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 except ValueError:
                     return RedirectResponse(f"/staff?event={reg['slug']}&sel={rid}&error=slot", status_code=303)
                 length = int(minutes) if minutes.isdigit() else reg["requested_minutes"]
+                if length not in DURATIONS and length != reg["requested_minutes"]:
+                    return refused(reg, "Choose one of the offered set lengths.")
+                # Every confirmation or placement, in the running order or not: never email a time someone else has.
+                # Without an email (a placeholder time, to be arranged in the running order panel) it goes through,
+                # and the overlap is named in the result.
+                clash = booking_clash(c, reg, slot_at, length)
+                if clash and (send_email or action == "place" or place == "1"):
+                    return refused(reg, clash)
                 if place == "1" or action == "place":
-                    if length not in DURATIONS:
-                        return refused(reg, "Choose one of the offered set lengths.")
                     if not may_schedule:
                         return refused(reg, "Placing artists in the running order needs the Director, Programming or "
                                             "Broadcast role. Untick “Place in the running order” to confirm only.")
@@ -1463,19 +2049,36 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                           "WHERE id=%s", (slot_at, note, rid))
                 c.execute("UPDATE artist SET stage = 'confirmed' WHERE id = %s AND stage IN ('discovered','contacted','interested')",
                           (reg["artist_id"],))
+                from .live import LIVE_FORMATS, PROG
+                if reg["format"] in LIVE_FORMATS and not reg["ingest_input"] and hasattr(app.state, "assign_input"):
+                    fresh = c.execute("SELECT r.*, " + PROG + "FROM event_registration r WHERE r.id = %s", (rid,)).fetchone()
+                    app.state.assign_input(c, fresh)              # an input of their own, no staff step (Director, 20 Dec)
                 vj = reg["format"] in VJ_FORMATS
                 prep = (("Send your video" if vj else "Send your recording") + " by " + fmt_day_pt(reg["recordings_due"])
                         + " (end of day Pacific)."
                         if reg["format"] in RECORDED and reg["recordings_due"] else
-                        "We'll send streaming settings and book a short connection test with you."
+                        "Your green room has your streaming settings: run your connection test there by "
+                        + fmt_day_pt(reg["starts_at"] - timedelta(days=2)) + " (two days before the show)."
                         + (" Your feed is picture only; the music comes from the artist on air." if vj else ""))
-                sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
-                       f"Confirmed: {reg['title']}, {fmt_pt(slot_at)}", "You're confirmed",
-                       [f"{reg['stage_name']}, you're confirmed for {reg['title']}.",
-                        f"Your {'visuals start' if vj else 'set starts'} {fmt_pt(slot_at)}. Your page shows it in your own time zone.", prep],
-                       ("Your CLUB66 page", f"{base_url}/login"), rid)
+                if is_move:                                   # a change, said as one, not a second "you're confirmed"
+                    sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
+                           f"New time: {reg['title']}, {fmt_pt(slot_at)}", "Your time has changed",
+                           [f"{reg['stage_name']}, your {'visuals' if vj else 'set'} for {reg['title']} is now "
+                            f"{say_times(slot_at, slot_at + timedelta(minutes=length), reg.get('timezone'))}."],   # the length given (round 22)
+                           ("Your CLUB66 page", f"{base_url}/me"), rid)
+                else:
+                    sent = send_email and notify(c, f"confirmed:{rid}:{slot_at.isoformat()}", "confirmed", reg["email"],
+                           f"Confirmed: {reg['title']}, {fmt_pt(slot_at)}", "You're confirmed",
+                           [f"{reg['stage_name']}, you're confirmed for {reg['title']}.",
+                            f"Your {'visuals' if vj else 'set'}: {say_times(slot_at, slot_at + timedelta(minutes=length), reg.get('timezone'))}.",
+                            prep, (f"Times can still change until {fmt_day_pt(final_schedule_at(reg))}, when we email your "
+                                   "final schedule; your page always shows the current one." if not quiet_final_passed(reg)
+                                   else "This is your final time. If it changes, we email you.")],
+                           ("Your CLUB66 page", f"{base_url}/me"), rid)
             elif action in ("waitlist", "decline", "registered"):
                 status = {"waitlist": "waitlist", "decline": "declined", "registered": "registered"}[action]
+                had = c.execute("SELECT starts_at, ends_at FROM programme_slot WHERE registration_id = %s AND status = 'planned' "
+                                "ORDER BY starts_at LIMIT 1", (rid,)).fetchone()   # its real end, for the email (round 22)
                 try:
                     with c.transaction():
                         withdrawn = withdraw_slots(c, rid, sv["email"], f"artist {'waitlisted' if status == 'waitlist' else status}", now)
@@ -1486,7 +2089,24 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                 c.execute("UPDATE event_registration SET status=%s, slot_starts_at = CASE WHEN %s = 'registered' "
                           "THEN NULL ELSE slot_starts_at END, staff_note=coalesce(%s, staff_note), updated_at=now() WHERE id=%s",
                           (status, status, note, rid))
-            what = {"confirm": f"confirmed for {fmt_pt(slot_at)}" + ("" if send_email else " (staff chose no email)") if action == "confirm" else "",
+                # A booked artist whose booking ends is always told, whatever the date (round-21 review: they were never
+                # told and kept preparing). Someone not yet confirmed is not emailed (said on Signups).
+                if reg["status"] == "confirmed" and reg["slot_starts_at"]:
+                    vj = reg["format"] in VJ_FORMATS
+                    when = (say_times(had["starts_at"], had["ends_at"], reg.get("timezone")) if had else
+                            say_times(reg["slot_starts_at"], reg["slot_starts_at"] + timedelta(minutes=reg["requested_minutes"]), reg.get("timezone")))
+                    lane = "visuals" if vj else "set"
+                    body = {"waitlist": [f"{reg['stage_name']}, your {lane} for {reg['title']} ({when}) is released: we can't fit it into "
+                                         "this show after all.", "You're on the waitlist: if a slot opens, we email you."],
+                            "declined": [f"{reg['stage_name']}, we're sorry: your {lane} for {reg['title']} ({when}) won't be part of this "
+                                         "show after all, and the slot is released.", "Thank you for signing up. We hope to have you on a future show."],
+                            "registered": [f"{reg['stage_name']}, your {lane} for {reg['title']} ({when}) is released while the show team "
+                                           "reviews the line-up again.", "Nothing is booked for now: we email you once it's decided."]}[status]
+                    notify(c, f"released:{rid}:{reg['slot_starts_at'].isoformat()}:{status}", "released", reg["email"],
+                           f"Your slot at {reg['title']} is released", "Your slot is released", body,
+                           ("Your CLUB66 page", f"{base_url}/me"), rid)
+            what = {"confirm": (f"moved to {fmt_pt(slot_at)}" if is_move else f"confirmed for {fmt_pt(slot_at)}")
+                               + ("" if send_email else " (not emailed: final schedule)" if quiet_move else " (staff chose no email)") if action == "confirm" else "",
                     "place": "placed in the running order" if action == "place" else "", "waitlist": "waitlisted",
                     "decline": "declined", "registered": "back to review"}.get(action)
             if what and placed:
@@ -1495,7 +2115,12 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
                                                 else f"{placed['count']} slot(s) taken out"))
             if what:
                 c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES (%s, %s, %s)", (sv["email"], f"registration:{rid}", what))
+        final_on = fmt_day_pt(final_schedule_at(reg))
         done = {"confirm": ("Confirmed — coordinated by staff; no email sent" if reg["staff_coordinated"] and not reg["verified_at"]
+                            else f"Moved; not emailed now: their page shows it, and the final schedule email on {final_on} tells them"
+                            if action == "confirm" and is_move and not send_email and quiet_move
+                            else "Moved: email sent" if action == "confirm" and is_move and sent
+                            else "Moved; no email sent, as you chose" if action == "confirm" and is_move and not send_email
                             else "Confirmed; no email sent, as you chose" if action == "confirm" and not send_email
                             else "Confirmed: email sent" if action == "confirm" and sent else "Confirmed; check email status"),
                 "place": "Placed in the running order",
@@ -1505,6 +2130,11 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         elif placed:
             done += (f". Running order: {fmt_pt(placed['start'])}, {(placed['end'] - placed['start']).seconds // 60} min, "
                      f"plays {placed['source']}" + (" (unchanged)" if placed["change"] == "unchanged" else ""))
+        if clash and action == "confirm":
+            done += ". Note: " + clash.split(". Choose")[0] + "; set the order before emailing anyone"
+        # Back to the queue the decision was made from, on its next signup (round-7 review: the page fell back to All).
+        if view:
+            return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "view": view, "after": rid, "done": done}), status_code=303)
         return RedirectResponse("/staff?" + urlencode({"event": reg["slug"], "sel": rid, "done": done}), status_code=303)
 
     @app.get("/staff/export.csv")
@@ -1548,7 +2178,7 @@ def create_app(dsn: str, mailer: Mailer, base_url: str, staff_emails: list[str],
         else:
             title, lines = "Something went wrong", ["Please try again in a moment."]
         return render(request, "message.html", exc.status_code, title=title, lines=lines,
-                      links=[("/me", "Your page"), ("https://club66.tv", "CLUB66.TV")])
+                      links=[("/join", "Sessions open for signup"), ("/me", "Your page"), ("https://club66.tv", "club66.tv")])
 
     return app
 
@@ -1566,9 +2196,14 @@ def app_from_env() -> FastAPI:
         link_token=os.environ.get("SYNC_LINK_TOKEN") or None,
         engine_host=os.environ.get("SYNC_ENGINE_HOST") or None,
         srt_passphrase=os.environ.get("SYNC_SRT_PASSPHRASE") or None,
+        vjmon_url=os.environ.get("SYNC_VJ_MONITOR_URL") or None,             # e.g. https://monitor.club66.tv (MediaMTX)
+        vjmon_secret=os.environ.get("SYNC_VJ_MONITOR_SECRET") or None,       # the engine's publish secret, shared
         mixcloud_token=os.environ.get("SYNC_MIXCLOUD_TOKEN") or None,
         mixcloud_account=os.environ.get("SYNC_MIXCLOUD_ACCOUNT") or None,
         mixcloud_pro=os.environ.get("SYNC_MIXCLOUD_PRO") == "1",
+        archive_sets=(f"gs://{os.environ['SYNC_ARCHIVE_BUCKET']}/sets/" if os.environ.get("SYNC_ARCHIVE_BUCKET") else None),
+        google_client_id=os.environ.get("SYNC_GOOGLE_CLIENT_ID") or None,
+        google_client_secret=os.environ.get("SYNC_GOOGLE_CLIENT_SECRET") or None,
         mixcloud_max_per_artist=int(os.environ.get("SYNC_MIXCLOUD_MAX_PER_ARTIST") or 0),
         publish_interval_s=float(os.environ.get("SYNC_PUBLISH_INTERVAL_S", "30")),
         public_origins=tuple(o.strip() for o in os.environ.get("SYNC_PUBLIC_ORIGINS", "https://club66.tv,https://www.club66.tv").split(",") if o.strip()),
@@ -1577,6 +2212,10 @@ def app_from_env() -> FastAPI:
         staff_resources=tuple(tuple(x.split("|", 1)) for x in os.environ.get("SYNC_STAFF_RESOURCES", "").split(";") if "|" in x),
         # Who may approve partner campaigns and marks (the director); none set = nothing can be approved.
         director_emails=tuple(os.environ.get("SYNC_DIRECTOR_EMAILS", "").split(",")),
+        housekeeping_interval_s=float(os.environ.get("SYNC_HOUSEKEEPING_S", "21600")),
+        final_schedule_days=float(os.environ.get("SYNC_FINAL_SCHEDULE_DAYS") or 3),
+        # The same number as the archive bucket's rule (infra/gcp/bootstrap.sh ARCHIVE_PROGRAMME_DAYS); unset = kept.
+        archive_programme_days=int(os.environ["SYNC_ARCHIVE_PROGRAMME_DAYS"]) if os.environ.get("SYNC_ARCHIVE_PROGRAMME_DAYS", "").isdigit() else None,
     )
 
 

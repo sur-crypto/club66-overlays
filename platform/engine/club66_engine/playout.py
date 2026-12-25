@@ -30,10 +30,12 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 import collections
+import faulthandler
 import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 import urllib.parse
@@ -50,7 +52,7 @@ from gi.repository import GLib, Gst  # noqa: E402
 
 from .state import (SAFE_AUDIO, SAFE_VIDEO, VISUAL_PLAYER, Ack, Command, Engine, Mode, Op, Origin,  # noqa: E402
                     Output, VisualMode)
-from .visuals import Library, Selection, Selector, flash_policy  # noqa: E402
+from .visuals import DWELL_STEPS, WEIGHTS, Library, Refused, Selection, Selector, approvable, flash_policy  # noqa: E402
 from .link import IngestGate, PortalLink  # noqa: E402
 from .delay import DelayLine, tag_info, VIDEO as FLV_VIDEO  # noqa: E402
 from .archive import Archive  # noqa: E402
@@ -67,6 +69,7 @@ STATION_LOOP = "station:loop"
 SIGNAL = "visual:signal"
 SPEAKER_CHANNEL = "c66-speaker-feed"
 SMART_VJ = "visual:booth"
+VJMON_CHANNEL = "c66-vj-monitor"       # guest VJs' private music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1)
 DEFAULT_ASSETS = Path(__file__).resolve().parent.parent / "assets"
 CONSOLE_HTML = Path(__file__).resolve().parent / "console.html"
 # Checked at startup so a missing package fails with a clear message, not mid-pipeline.
@@ -169,6 +172,11 @@ class Source:
             el = self.pipeline.get_by_name(name)
             if el is not None:
                 el.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._mark(attr))
+        if self.kind == "live":                                        # staging calibration only (VJA-03)
+            from . import calibration
+            mk, vt = calibration.marker_for("decoded:" + self.sid), self.pipeline.get_by_name("vtap")
+            if mk is not None and vt is not None:
+                mk.attach(vt.get_static_pad("src"))
         thumb = self.pipeline.get_by_name("thumb")
         if thumb is not None:
             _latest_jpeg(thumb, self, "thumb")
@@ -516,6 +524,11 @@ class VisualPlayer(Source):
     Clip audio is never decoded (only the picture stream is exposed), so incidental sound
     can never reach the music bus. Changing clip rebuilds this small pipeline only; the programme keeps running and
     holds the last frame for the few hundred milliseconds that takes.
+
+    Clips do not write the shared picture themselves: each clip ends in an appsink, and one small relay pipeline that
+    outlives every clip (appsrc ! intervideosink) writes it. A stopping intervideosink clears the shared picture, so a
+    clip's own sink stopping at every change showed one black frame (19 Dec); the relay's sink stops only when the
+    visuals are taken off (or killed), which must clear the picture.
     """
 
     def __init__(self):
@@ -526,37 +539,179 @@ class VisualPlayer(Source):
         self.started_at = 0.0
         self.on_failure = lambda asset, reason: None
         self._errors = 0
+        self._relay = None          # appsrc ! intervideosink: the only writer of the shared picture
+        self._relay_src = None
+        self._feeder = None         # the clip pipeline whose frames the relay passes on
+        self._pipe_asset: dict = {}  # clip pipeline -> its asset (make before break: two can run for a moment)
+        self.feeding_asset: str | None = None   # the clip actually on the picture now (not the one just asked for)
+        self.on_feeding = lambda asset: None    # called on the main loop when that changes
+        self.clip_last = 0.0        # last frame from the clip on the picture (before the relay)
+        self._relay_since = 0.0     # when the current relay was started
+        self._relay_restarts: list[float] = []
+        self.relay_failed = False   # recovery given up: the supervisor keeps the picture on its fallback
+
+    feeding_asset = None                # class defaults, for players built without __init__ (tests)
+    on_feeding = staticmethod(lambda asset: None)
+    RETIRE_AFTER_FIRST_FRAME_MS = 120   # the new clip has written a few frames before the old one lets go
+    RETIRE_FALLBACK_MS = 3000           # a new clip that never starts: the old one still stops
+    RELAY_STALE_S = 2.0                 # clip frames arriving but none leaving the relay for this long: relay broken
+    RELAY_RETRIES, RELAY_RETRY_WINDOW_S = 3, 600.0   # at most this many relay restarts in this window, then give up
+    RELAY_QUEUE_BUFFERS = 3             # frames the relay may hold; older frames are dropped, memory stays bounded
 
     def play(self, asset: str | None, path: Path | None) -> None:
         if asset == self.asset and self.pipeline is not None:
             return
-        super().stop()
+        # Make before break (19 Dec): stopping the old clip first cleared the shared picture, and the programme showed
+        # black for 4-6 frames until the new clip's first frame. The old clip now keeps running until the new one
+        # has delivered frames, then stops.
+        old, self.pipeline = self.pipeline, None
         self.asset, self.path = asset, path
         self._errors = 0
+        if self.relay_failed:
+            self._relay_stop()      # a given-up relay stays down until the visuals are taken off and on again
         if asset and path:
             v, _ = _sinks(VISUAL_PLAYER)
+            v = v.replace(f'intervideosink channel="{VISUAL_PLAYER}"', "appsink name=relay sync=true max-buffers=2 drop=true emit-signals=true")
             # Only the picture is exposed: any sound in the clip is never decoded or linked. (A sink for
             # it would also stop the loop: a clip without sound would never let that sink finish.)
             self.description = (
                 f"uridecodebin uri={path.resolve().as_uri()} caps=\"video/x-raw(ANY)\" expose-all-streams=false name=d "
-                f"d. ! queue ! identity name=vtap ! {v}")
+                f"d. ! queue ! identity name=ctap ! {v}")
             self.started_at = time.monotonic()
             self.start()
+            if self.pipeline is not None:
+                self._pipe_asset[self.pipeline] = asset
             # A clip change is not a lost signal: the new clip gets the usual grace period to
             # deliver its first frame before the watchdog may treat the player as stale.
             self.last_video = time.monotonic()
+            if old is not None:
+                self._retire_when_new_plays(old)
+                return
+        if old is not None:
+            self._retire(old)
+        if not (asset and path):
+            self._relay_stop()          # visuals off: the shared picture is cleared, as before
+            self.relay_failed, self._relay_restarts = False, []
+            self.stopped = True
+            self.last_video = self.last_audio = 0.0
+            self.thumb = self.pv = None
+
+    def _retire(self, pipe) -> bool:
+        if pipe is not None:
+            pipe.get_bus().remove_signal_watch()
+            pipe.set_state(Gst.State.NULL)
+            getattr(self, "_pipe_asset", {}).pop(pipe, None)
+        return False
+
+    def _retire_when_new_plays(self, old) -> None:
+        done = {"retired": False}
+
+        def retire():
+            if not done["retired"]:
+                done["retired"] = True
+                self._retire(old)
+            return False
+
+        def first_frame(pad, info):
+            GLib.timeout_add(self.RETIRE_AFTER_FIRST_FRAME_MS, retire)
+            return Gst.PadProbeReturn.REMOVE
+
+        tap = self.pipeline.get_by_name("ctap") if self.pipeline is not None else None
+        if tap is None:
+            retire()
+            return
+        tap.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, first_frame)
+        GLib.timeout_add(self.RETIRE_FALLBACK_MS, retire)
 
     def start(self) -> None:
         if self.asset and self.path:
+            self._relay_start()
             super().start()
+            sink = self.pipeline.get_by_name("relay")
+            if sink is not None:
+                pipe = self.pipeline
+                sink.connect("new-sample", lambda appsink: self._forward(pipe, appsink))
+            tap = self.pipeline.get_by_name("ctap")
+            if tap is not None:
+                tap.get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._mark("clip_last"))
 
     def stop(self) -> None:
         super().stop()
+        self._relay_stop()              # KILL: nothing of the clip may stay on the shared picture
         self.asset = self.path = None
+
+    def _relay_start(self) -> None:
+        if self._relay is not None or self.relay_failed:
+            return
+        # last_video (what the supervisor's stale-picture check reads) is stamped where frames LEAVE the relay, so a
+        # broken relay looks like a lost picture: the supervisor moves the picture to its fallback; sound is untouched.
+        self._relay = Gst.parse_launch(
+            f"appsrc name=rsrc is-live=true format=time caps=\"{BUS_VIDEO}\" max-bytes=0 "
+            f"max-buffers={self.RELAY_QUEUE_BUFFERS} leaky-type=downstream block=false ! identity name=vtap ! "
+            f"intervideosink channel=\"{VISUAL_PLAYER}\" sync=false async=false")
+        self._relay_src = self._relay.get_by_name("rsrc")
+        self._relay.get_by_name("vtap").get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._mark("last_video"))
+        self._relay_since = time.monotonic()
+        self._relay.set_state(Gst.State.PLAYING)
+
+    def _set_feeding(self, asset) -> None:
+        """From the streaming thread: the clip now on the picture; the worker hears it on the main loop."""
+        if asset != self.feeding_asset:
+            self.feeding_asset = asset
+            GLib.idle_add(lambda: (self.on_feeding(asset), False)[1])
+
+    def _relay_stop(self, keep_feeder: bool = False) -> None:
+        relay, self._relay, self._relay_src = self._relay, None, None
+        if not keep_feeder:
+            self._feeder = None
+            self._set_feeding(None)
+        if relay is not None:
+            relay.set_state(Gst.State.NULL)
+
+    def check_relay(self, now: float) -> str | None:
+        """Called by the supervisor's watchdog. Restarts a relay that has stopped passing frames while its clip is
+        still delivering them, at most RELAY_RETRIES times in RELAY_RETRY_WINDOW_S. Never after a kill or with the
+        visuals off. Returns a message for the operator when it acts or gives up, else None."""
+        if self.stopped or self._relay is None or not self.asset or self.relay_failed:
+            return None
+        clip_ok = self.clip_last and now - self.clip_last < 1.0
+        relay_quiet = now - max(self.last_video, self._relay_since) > self.RELAY_STALE_S
+        if not (clip_ok and relay_quiet):
+            return None
+        self._relay_restarts = [t for t in self._relay_restarts if now - t < self.RELAY_RETRY_WINDOW_S]
+        if len(self._relay_restarts) >= self.RELAY_RETRIES:
+            self.relay_failed = True
+            self._relay_stop()
+            return (f"visual relay failed {self.RELAY_RETRIES} times in {self.RELAY_RETRY_WINDOW_S / 60:.0f} min: "
+                    f"visuals held on the fallback picture; sound unaffected")
+        self._relay_restarts.append(now)
+        self._relay_stop(keep_feeder=True)
+        self._relay_start()
+        return f"visual relay passed no frames for {self.RELAY_STALE_S:g} s: restarted ({len(self._relay_restarts)} of {self.RELAY_RETRIES})"
+
+    def _forward(self, pipe, appsink):
+        """A clip's frame: passed on if that clip is the one on the picture. The new clip takes over at its first frame;
+        until then the old one keeps the picture moving."""
+        sample = appsink.emit("pull-sample")
+        if sample is None:
+            return Gst.FlowReturn.OK
+        if pipe is not self._feeder:
+            if pipe is not self.pipeline:
+                return Gst.FlowReturn.OK        # the old clip, after the new one has taken over
+            self._feeder = pipe
+            self._set_feeding(getattr(self, "_pipe_asset", {}).get(pipe))
+        src = self._relay_src
+        if src is not None:
+            buf = sample.get_buffer().copy()    # shares the picture memory; the relay restamps it
+            buf.pts = buf.dts = Gst.CLOCK_TIME_NONE
+            src.emit("push-buffer", buf)
+        return Gst.FlowReturn.OK
 
     def _on_message(self, bus, msg):
         if self.stopped:
             return
+        if self.pipeline is None or bus is not self.pipeline.get_bus():
+            return          # the clip being retired: its end or errors no longer concern the player
         if msg.type == Gst.MessageType.ERROR:
             self._errors += 1
             if self._errors >= 3:      # a clip that will not play is taken out, not retried for ever
@@ -569,12 +724,42 @@ class VisualPlayer(Source):
         super()._on_message(bus, msg)
 
 
+def layer_shown(gid: str, always_on: bool, state, clean: bool = False, next_ready: bool = False, camcap_for=None) -> bool:
+    """Whether a graphics layer is on air now (a pure rule, so it can be tested without a pipeline)."""
+    # Graphics never sit on the safe slate or on full-screen station screens.
+    over_programme = (state.output is Output.ON and state.video_bus != SAFE_VIDEO
+                      and not state.video_bus.startswith("station:"))
+    show = over_programme and (always_on or gid in state.graphics)
+    if gid == "sponsor":       # the sponsor layer: off in any emergency state
+        show = over_programme and bool(state.sponsor_campaign) and not state.emergency
+    if gid == "next":          # the reverse: only over the intermission loop between sets. Not over Starting
+        # soon: the Director keeps that screen clean (CLUB66, the show title and its date), 11 Dec.
+        show = state.output is Output.ON and not state.emergency and next_ready and state.video_bus == "station:loop"
+    if gid == "camcap":        # only over the camera picture it was drawn for, while that picture is on
+        show = over_programme and not state.emergency and state.video_bus == VISUAL_PLAYER and camcap_for is not None
+    if gid == "bug" and show and layer_shown("upnext", False, state):
+        # The CLUB66 logo (bottom right) gives way to Up next, which takes the same corner for its few minutes near the
+        # end of a set; it comes back when Up next goes (they overlapped in every look, found 24 Dec).
+        show = False
+    if clean:
+        show = False           # natural picture: nothing overlaid (a partner credit stays off too: fail closed)
+    return show
+
+
+def _acq_sources(acq_status, lib) -> list:
+    try:
+        return acq_status(lib).get("sources", [])
+    except (OSError, ValueError, KeyError):
+        return []
+
+
 class Graphic:
     """A compositor layer: a fixed PNG (logo bug) or an artist card the engine redraws ("card")."""
 
     def __init__(self, gid: str, path: str | None, x: int = 0, y: int = 0, label: str | None = None,
-                 always_on: bool = False, kind: str = "static", source: str | None = None):
+                 always_on: bool = False, kind: str = "static", source: str | None = None, h: int | None = None):
         self.gid, self.path, self.x, self.y = gid, path, x, y
+        self.h = h            # a redrawn card layer's height (None: the card canvas, cards.CANVAS_H)
         self.label = label or gid
         self.always_on = always_on
         self.kind = kind
@@ -619,7 +804,7 @@ class Programme:
                 from .cards import CANVAS_W, CANVAS_H
                 # Redrawable: each new card image replaces the frozen frame without touching the pipeline.
                 head = (f"appsrc name=gfx{k} format=time is-live=false "
-                        f"caps=video/x-raw,format=RGBA,width={CANVAS_W},height={CANVAS_H},framerate=0/1,"
+                        f"caps=video/x-raw,format=RGBA,width={CANVAS_W},height={g.h or CANVAS_H},framerate=0/1,"
                         # Fully specified, as pngdec's caps are: without interlace-mode the compositor can
                         # refuse them at start-up (not-negotiated), which stalls the whole programme.
                         f"pixel-aspect-ratio=1/1,interlace-mode=progressive ! ")
@@ -630,12 +815,23 @@ class Programme:
         layers = "".join(layer(k, g) for k, g in enumerate(graphics))
         # Speaker feed (F-13): the programme sound after levelling, before the broadcast encode, handed to its own pipeline
         # (speaker.py) so a speaker-side problem never reaches the programme. Muted while output is stopped.
-        speaker_tap = "tee name=pat pat. ! queue ! " if self.SPEAKER else ""
+        speaker_tap = "tee name=pat pat. ! queue ! " if (self.SPEAKER or self.VJMON) else ""
+        # The alignment delay (align.py, VJA-03): staging only, after the tap so the VJs still hear the music early,
+        # before the encoder; the safety delay is untouched, after it. Off: the pipeline is exactly as before.
+        from . import align
+        self.align = align.AlignStage() if (align.ENABLED and speaker_tap) else None
+        align_stage = ("appsink name=alignin sync=false async=false emit-signals=true max-buffers=0 drop=false "
+                       "appsrc name=alignout is-live=true format=time do-timestamp=false min-latency=0 ! ") if self.align else ""
+        mux_queue = "queue max-size-buffers=0 max-size-bytes=0 max-size-time=3000000000" if self.align else "queue"
         speaker_branch = (f"pat. ! queue leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! "
                           f"volume name=spkmute ! interaudiosink channel=\"{SPEAKER_CHANNEL}\" sync=false async=false ") if self.SPEAKER else ""
+        # The VJs' music monitor: the same sound, its own leaky branch and channel (vjmonitor in speaker.py), so a
+        # receiver or MediaMTX problem never reaches the programme or the room. Muted while output is stopped.
+        speaker_branch += (f"pat. ! queue leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! "
+                           f"volume name=vjmute ! interaudiosink channel=\"{VJMON_CHANNEL}\" sync=false async=false ") if self.VJMON else ""
         # Every output (Twitch connection or recording) is fed from this tap, through the safety
         # delay when one is set, by the worker's output stage.
-        sink = "appsink name=outtap emit-signals=true sync=false max-buffers=0 drop=false"
+        sink = "appsink name=outtap emit-signals=true sync=false async=false max-buffers=0 drop=false"   # behind the Stop valve: see _sink
         # With a safety delay, a second, cheap encode of the safe slate and silence is kept ready
         # to replace dumped material (see delay.py).
         safe = (f"intervideosrc channel=\"{SAFE_VIDEO}\" timeout=1000000000 ! {BUS_VIDEO} ! queue leaky=downstream max-size-buffers=2 ! "
@@ -674,8 +870,8 @@ class Programme:
             # Loudness: measured before the gain (prelevel), levelled by gain only (pgain), switches faded (pfade).
             f"input-selector name=asel sync-streams=false cache-buffers=false ! audioconvert ! audioresample ! "
             f"{AUDIO_CAPS} ! level name=prelevel interval=100000000 ! volume name=pgain ! volume name=pfade ! "
-            f"level name=meter interval=100000000 ! {speaker_tap}{vj_tap}audioconvert ! avenc_aac bitrate={audio_kbps * 1000} ! "
-            f"aacparse ! queue ! mux. "
+            f"level name=meter interval=100000000 ! {speaker_tap}{align_stage}{vj_tap}audioconvert ! avenc_aac bitrate={audio_kbps * 1000} ! "
+            f"aacparse ! {mux_queue} ! mux. "
             f"{speaker_branch}"
             f"flvmux name=mux streamable=true ! valve name=gate drop=false ! {sink} "
             f"{vbranches}{abranches}{layers}{safe}"
@@ -726,9 +922,10 @@ class Programme:
                 # Queue a blank frame before the pipeline starts, so the layer negotiates with the
                 # rest of the pipeline at start-up rather than racing it.
                 from .cards import CANVAS_W, CANVAS_H
-                self.set_card(g, bytes(CANVAS_W * CANVAS_H * 4))
+                self.set_card(g, bytes(CANVAS_W * (g.h or CANVAS_H) * 4))
         peer = lambda q: self.pipeline.get_by_name(q).get_static_pad("src").get_peer()
         self.vpads = {c: peer(f"vq{i}") for i, c in enumerate(vchannels)}
+        self._vchannels = list(vchannels)
         self.apads = {c: peer(f"aq{i}") for i, c in enumerate(achannels)}
         self.pipeline.get_by_name("ftap").get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, self._count)
         # Picture lag (E-1): how far behind the clock the programme picture reaching the compositor is. Healthy is a
@@ -741,6 +938,12 @@ class Programme:
         bus.connect("message", self._on_message)
 
     def set_card(self, g: Graphic, rgba: bytes) -> None:
+        # Layers differ in height now (cards 540, the credit and camera caption 420): an image of the wrong size is
+        # dropped, never pushed as a malformed frame into the programme's compositor.
+        from .cards import CANVAS_W, CANVAS_H
+        if len(rgba) != CANVAS_W * (g.h or CANVAS_H) * 4:
+            log.error("card %s: %d bytes for a %dx%d layer; not shown", g.gid, len(rgba), CANVAS_W, g.h or CANVAS_H)
+            return
         buf = Gst.Buffer.new_wrapped(rgba)
         buf.pts = 0
         g.appsrc.emit("push-buffer", buf)
@@ -750,8 +953,11 @@ class Programme:
         if output.startswith(("rtmp://", "rtmps://")):
             # The network connection lives in its own pipeline (OutputRelay): a dropped destination
             # restarts only that, never the programme.
-            return "appsink name=outtap emit-signals=true sync=false max-buffers=0 drop=false"
-        return f"filesink location={output} sync=false"
+            return "appsink name=outtap emit-signals=true sync=false async=false max-buffers=0 drop=false"
+        # async=false: this sink sits behind the Stop valve (gate). Restarted while Stopped, the valve can close before
+        # the first buffer reaches the sink; a sink waiting for that buffer to preroll holds the whole programme in
+        # PAUSED for good (CI 11 and 18-19 Dec; reproduced under CPU load, 19 Dec). Same rule as the gated branches.
+        return f"filesink location={output} sync=false async=false"
 
     def _count(self, pad, info):
         self.frames += 1
@@ -843,7 +1049,9 @@ class Programme:
         GLib.timeout_add(10, down)
 
     next_ready = False               # set by the worker when a "Next set" card is drawn
+    camcap_for = None                # the camera clip whose credit the "camcap" layer holds now (set by the worker)
     SPEAKER = False                  # speaker feed configured (set from --speaker-port before the programme is built)
+    VJMON = False                    # VJ music monitor configured (set from --vj-monitor-url)
     FADE_MS = 0                      # picture fades OFF by default: see docs/release/dec18-audit.md (F-06)
     # Black held after the new source's first frame before fading in: after a switch videorate may keep repeating the
     # old source's last frame (new timestamps) until the new source's frames overtake it, measured up to ~0.3 s.
@@ -960,31 +1168,51 @@ class Programme:
 
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
+        a = getattr(self, "align", None)
+        if a is not None and a.ms:                 # VJA-03: what ends the pairing releases the alignment, held audio and all
+            why = ("output stopped" if state.output is not Output.ON else
+                   "the sound changed" if state.audio_bus != a.engaged_audio else
+                   "the picture left the aligned VJ" if state.video_bus != a.engaged_on else
+                   "a source was killed" if (a.engaged_on in state.killed_sources or a.engaged_audio in state.killed_sources) else None)
+            if why:
+                a.release(why)
         self._switch_video(state)
         self._switch_audio(state.audio_bus, immediate=state.output is not Output.ON)
-        # Graphics never sit on the safe slate or on full-screen station screens.
-        over_programme = (state.output is Output.ON and state.video_bus != SAFE_VIDEO
-                          and not state.video_bus.startswith("station:"))
+        self._last_state = state
+        instant = (state.output is not Output.ON or getattr(state, "emergency", False) or self.clean or state.video_bus == SAFE_VIDEO)
+        up = next((g for g in self.graphics if g.gid == "upnext"), None)
+        if up is not None and getattr(up, "shown", False) and not instant and not layer_shown(
+                "upnext", up.always_on, state, clean=self.clean, next_ready=self.next_ready, camcap_for=self.camcap_for):
+            # Up next fades out: the logo comes back once it has gone, not under it (independent review, 24 Dec).
+            self._bug_hold_until = time.monotonic() + (self.CARD_MOTION_MS + 60) / 1000
+            GLib.timeout_add(self.CARD_MOTION_MS + 80, lambda: (self.apply(self._last_state), False)[1])
         for g in self.graphics:
-            show = over_programme and (g.always_on or g.gid in state.graphics)
-            if g.gid == "sponsor":       # the sponsor layer: off in any emergency state
-                show = over_programme and bool(state.sponsor_campaign) and not state.emergency
-            if g.gid == "next":          # the reverse: only over the intermission loop between sets. Not over Starting
-                # soon: the Director keeps that screen clean (CLUB66, the show title and its date), 11 Dec.
-                show = (state.output is Output.ON and not state.emergency and self.next_ready
-                        and state.video_bus == "station:loop")
-            if self.clean:
-                show = False             # natural picture: nothing overlaid (a partner credit stays off too: fail closed)
-            self._show_layer(g, show, instant=(state.output is not Output.ON or getattr(state, "emergency", False)
-                                               or self.clean or state.video_bus == SAFE_VIDEO))
+            show = layer_shown(g.gid, g.always_on, state, clean=self.clean, next_ready=self.next_ready,
+                               camcap_for=self.camcap_for)
+            if g.gid == "bug" and show and time.monotonic() < getattr(self, "_bug_hold_until", 0.0):
+                show = False
+            self._show_layer(g, show, instant=instant)
         # A latched stop drops all data at the output. Gate II replaces this
         # with tearing down the destination connection and blocking reconnect.
         self.gate.set_property("drop", state.output is Output.STOPPED_LATCHED)
         spk = self.pipeline.get_by_name("spkmute") if self.SPEAKER else None
         if spk is not None:
             spk.set_property("mute", state.output is Output.STOPPED_LATCHED)    # Stop silences the room too
+        vjm = self.pipeline.get_by_name("vjmute") if self.VJMON else None
+        if vjm is not None:
+            vjm.set_property("mute", state.output is Output.STOPPED_LATCHED)    # ...and the VJs' monitor
 
     def start(self):
+        from . import calibration
+        vjm = self.pipeline.get_by_name("vjmute") if self.VJMON else None
+        if calibration.CLICKS is not None and vjm is not None:        # staging calibration only (VJA-03)
+            calibration.CLICKS.attach(vjm.get_static_pad("src"))
+        for i, c in enumerate(self._vchannels):                      # ...and each live input's picture as it enters
+            mk = calibration.marker_for("programme:" + c) if c.startswith("live/") else None   # the programme
+            if mk is not None:
+                mk.attach(self.pipeline.get_by_name(f"vq{i}").get_static_pad("src"))
+        if self.align is not None:
+            self.align.attach(self.pipeline.get_by_name("alignin"), self.pipeline.get_by_name("alignout"))
         self.pipeline.set_state(Gst.State.PLAYING)
 
     def force_keyframe(self) -> None:
@@ -1270,6 +1498,7 @@ class Worker:
     STALE_VIDEO_S = 2.0
     CONFIG: dict = {}
     SPEAKER = None                   # SpeakerFeed, when configured
+    VJMON = None                     # VjMonitorFeed, when configured
     FROZEN_S = 20.0          # a live picture unchanged this long while on air is treated as frozen
     DEAD_AIR_S = 30.0        # programme sound below DEAD_AIR_DB this long raises an alert (no automatic action)
     DEAD_AIR_DB = -55.0
@@ -1307,11 +1536,14 @@ class Worker:
         self.card_sources = [s.sid for s in sources if s.kind in ("live", "file")]
         self.cards_ok = _cards_available(assets)
         if self.cards_ok:
-            from .cards import CANVAS_X, CANVAS_Y
+            from .cards import CANVAS_X, CANVAS_Y, TOP_LAYER_H
             graphics = graphics + [Graphic(f"card:{sid}", None, CANVAS_X, CANVAS_Y, kind="card", source=sid)
                                    for sid in self.card_sources]
             # Partner credit (sponsor layer): top right, shown only while an authorised placement is on.
-            graphics = graphics + [Graphic("sponsor", None, 1920 - 80 - 1400, 48, label="Partner credit", kind="card")]
+            graphics = graphics + [Graphic("sponsor", None, 1920 - 80 - 1400, 48, label="Partner credit", kind="card", h=TOP_LAYER_H)]
+            # Camera credit: top left, over a camera feed picture only, with the operator's credit and when it was
+            # filmed (geographic spec V0.2, D4). A camera clip whose grant needs the credit cannot play without it.
+            graphics = graphics + [Graphic("camcap", None, 0, 0, label="Camera credit", kind="card", h=TOP_LAYER_H)]
             # "Next set": who is up next, over the intermission and starting-soon screens only (drawn by the engine).
             graphics = graphics + [Graphic("next", None, CANVAS_X, CANVAS_Y, label="Next set", kind="card")]
             # "Up next" bug over the programme, bottom-right (the artist card is bottom-left), now and then near the
@@ -1374,6 +1606,11 @@ class Worker:
         self.state_dir = state_dir
         self._auto_card: tuple[str, float] | None = None   # (graphic id, when shown) for the auto-hide timer
         self.visual_credit: str | None = None               # VJ named on the card while their picture is on air
+        self._camcap_cache: dict = {}                         # camera credit images, by (clip, lines, look)
+        self._camcap_key = None
+        self._camcap_busy = False
+        # The credit follows the picture really on air: the player tells us when its clip takes over the picture.
+        self.player.on_feeding = lambda asset: self._camcap_guarded()
         self._credit_key: tuple | None = None
         self.vchannels = {s.video_channel for s in sources if s.has_video}
         self.achannels = {s.audio_channel for s in sources if s.has_audio}
@@ -1478,10 +1715,24 @@ class Worker:
             safetap.connect("new-sample", lambda sink: (self.delay.push_safe(sink.emit("pull-sample")), Gst.FlowReturn.OK)[1])
         # Visual programming: library, selector and a log of why each clip was chosen.
         self.destination_id = destination_id
+        self.flash_policy = flash_policy()      # D-016: warn (default) or block; one reader, passed everywhere
         self.library = Library(visuals, self.flash_policy)
         self._verified_at = time.monotonic()
         self.selector = Selector(self.library, destination_id)
         self.visual_log: collections.deque = collections.deque(maxlen=40)
+        # On-air time per clip since the engine started (programme picture = the visual player, output on), for the
+        # operator's library view. The archive's segment log stays the record.
+        self._airtime: collections.Counter = collections.Counter()
+        self._last_on_air: dict[str, float] = {}
+        self._air_tick = time.monotonic()
+        self._air_since = time.time()
+        self._still_lock = threading.Lock()
+        # Loops uploaded from Master Control: quarantined beside the library, admitted one at a time by a separate
+        # low-priority process (acquire.run_upload_job), then reviewed like any acquired clip.
+        self._intake_q: "queue.Queue[Path]" = __import__("queue").Queue()
+        self._intake_dir = (self.library.path.parent / "intake") if self.library.path else None
+        self._intake_recover()
+        threading.Thread(target=self._intake_loop, daemon=True, name="intake").start()
         self.player.on_failure = self._visual_failed
         self._failed_assets: dict[str, str] = {}
         self._visual_retry_at = 0.0
@@ -1549,6 +1800,8 @@ class Worker:
             if "schedule" in reply:
                 self.timeline.update(reply["schedule"])
             self.gate.update(grants)
+            if self.VJMON is not None and "vjmon" in reply:          # who may still be listening (portal's list)
+                threading.Thread(target=self.VJMON.enforce, args=(reply.get("vjmon") or [],), daemon=True).start()
             self.library.set_external_profiles(reply.get("profiles") or {})
             self._drop_revoked()
             self._name_connected()
@@ -1572,11 +1825,14 @@ class Worker:
                 from .acquire import Manifest
                 rows = []
                 for aid, a in Manifest(lib).acquired().items():
+                    if a.get("camera"):
+                        continue    # camera captures are reviewed in Master Control, with all six frames (not one still)
                     pv = a.get("provenance") or {}
                     rows.append({"id": aid, "title": a.get("title"), "creator": a.get("creator"), "credit": a.get("credit"),
                                  "duration_s": a.get("duration_s"), "descriptors": a.get("descriptors", [])[:12],
                                  "photosensitive_safe": a.get("photosensitive_safe") is True,
                                  "photosensitive_check": a.get("photosensitive_check"),
+                                 "approvable": approvable(a, self.flash_policy),
                                  "evidence": ((a.get("rights") or {}).get("evidence") or "")[:600],
                                  "sha256": (a.get("sha256") or "")[:16], "source": pv.get("source"), "item": pv.get("item"),
                                  "approved": a.get("approved") is True, "rejected": a.get("rejected") is True,
@@ -1616,8 +1872,14 @@ class Worker:
             did = str(d.get("id", ""))[:64]
             if not did or did in self._review_acks:
                 continue
-            ok = review(self.library.path, str(d.get("asset", ""))[:90], str(d.get("decision", "")),
-                        f"{str(d.get('actor', 'staff'))[:60]} (portal)")
+            aid = str(d.get("asset", ""))[:90]
+            a = self.library.assets.get(aid)
+            if a is not None and a.camera is not None and d.get("decision") == "approve":
+                self._review_acks[did] = False      # never approved from a single preview still (no portal contact sheet)
+                log.warning("visual review from portal refused: %s is a camera capture (approve it in Master Control)", aid)
+                continue
+            ok = review(self.library.path, aid, str(d.get("decision", "")),
+                        f"{str(d.get('actor', 'staff'))[:60]} (portal)", via="portal")
             self._review_acks[did] = ok
             log.info("visual review from portal: %s %s by %s -> %s", d.get("decision"), d.get("asset"), d.get("actor"),
                      "OK" if ok else "refused")
@@ -1775,6 +2037,10 @@ class Worker:
                 # (a Twitch bandwidth test is never public). The address itself is never sent.
                 "destination": self.destination_id, "public_output": self.is_public(),
                 "delay_s": self.delay.delay_s if self.delay else 0,
+                # The VJ music monitor as it is (VJA-07): who is listening (signup ids, from MediaMTX's own session
+                # list), whether it is sending, and whether Stop has muted it. None when it is not configured.
+                "vj_monitor": ({**self.VJMON.status(), "muted": s.output is Output.STOPPED_LATCHED}
+                               if self.VJMON is not None else None),
                 "alerts": [{"key": k, **v} for k, v in self.alerts.items()],
                 "timeline": self.timeline.status(),
                 "visual_credit": self.visual_credit,
@@ -1791,8 +2057,48 @@ class Worker:
         """The programme output is broken: exit so the service manager restarts the engine on safe output."""
         if self.fatal is None:
             self.fatal = reason
+            # The emergency exit is armed first: shutting a stalled pipeline down can block for good (CI, 18-19 Dec:
+            # the engine logged its exit and never exited, so nothing restarted it), and so can the diagnostics below.
+            # The service manager can only restart a process that ends. (Marcus, 19 Dec: arm it before anything else.)
+            t = threading.Timer(self.FATAL_EXIT_S, self._force_exit)
+            t.daemon = True
+            t.start()
             log.critical("%s; exiting so the engine is restarted on the safe slate", reason)
             GLib.idle_add(self._loop.quit)
+            faulthandler.dump_traceback(file=sys.stderr, all_threads=True)    # where each thread was when it stalled
+            self._log_pipeline_states()       # get_state(0) never waits, but it comes after the timer all the same
+
+    FATAL_EXIT_S = 10.0
+
+    def _force_exit(self):
+        # Nothing here may block: no logging (its handlers take locks a stuck thread may hold), one raw write, then exit.
+        try:
+            os.write(2, b"CRITICAL shutdown did not finish within the limit; exiting now\n")
+        except OSError:
+            pass
+        os._exit(1)
+
+    def _log_pipeline_states(self):
+        """One line per pipeline: its state, and whether it is changing, so a stall says which part stopped."""
+        pipes = [("programme", getattr(self.programme, "pipeline", None))] + [(sid, getattr(src, "pipeline", None)) for sid, src in self.sources.items()]
+        for name, pipe in pipes:
+            if pipe is None:
+                continue
+            try:
+                ret, cur, pending = pipe.get_state(0)
+                log.critical("  %s: %s (pending %s, %s)", name, cur.value_nick, pending.value_nick, ret.value_nick)
+                if pending != Gst.State.VOID_PENDING:      # which elements are still changing: the one holding it up
+                    it, stuck = pipe.iterate_recurse(), []
+                    while True:
+                        res, el = it.next()
+                        if res != Gst.IteratorResult.OK:
+                            break
+                        _, c, pnd = el.get_state(0)
+                        if pnd != Gst.State.VOID_PENDING or c != Gst.State.PLAYING:
+                            stuck.append(f"{el.get_name()}={c.value_nick}/{pnd.value_nick}")
+                    log.critical("    not settled: %s", ", ".join(stuck[:40]) or "none")
+            except Exception as e:      # diagnostics must never stop the exit
+                log.critical("  %s: state unavailable (%s)", name, e)
 
     # -- Smart VJ beat grids (staging only)
     # Shift of beat-grid takes (negative = earlier). The booth's picture reaches the programme about 118 ms after the
@@ -1949,6 +2255,7 @@ class Worker:
                 self._timeline_generation += 1
                 self.timeline.applied = {"music": None, "visual": None}
                 self.timeline.confirmed = {"music": None, "visual": None}
+                self.timeline.refused = {}
             if self.vj is not None and ack.accepted and not ack.duplicate and cmd.op is Op.STOP_ALL_OUTPUT:
                 self.vj.invalidate("Output stopped")
             if cmd.op in (Op.KILL_SOURCE, Op.REAUTHORIZE_SOURCE) and ack.accepted and not ack.duplicate and self.state_dir:
@@ -2151,8 +2458,10 @@ class Worker:
         return True, ""
 
     def _station_look(self) -> str | None:
+        """The station screens' version for the on-air look: the look's own files where the manifest has them (red),
+        else the standard screens (the white look's are the standard ones)."""
         from .cards import RED_LOOK
-        return "red" if self.card_style in RED_LOOK else None
+        return self.card_style if self.card_style in RED_LOOK else None
 
     def _station_look_tick(self, now: float) -> None:
         """Station screens in the on-air look. A screen is re-pointed to its other version only once it has been off
@@ -2197,8 +2506,7 @@ class Worker:
             return
         self._peak_applied = info["key"]
         self._save_peak()
-        from .cards import RED_LOOK
-        if self.card_style not in RED_LOOK:
+        if self.card_style != "red":      # "red for the last sets" means red, from any other look (white included)
             self.set_card_style("red", actor=f"automatic: last {self.peak_red_last} sets", origin="supervisor")
 
     def set_peak(self, last_sets, actor: str = "console") -> tuple[bool, str]:
@@ -2239,7 +2547,10 @@ class Worker:
             return self.next_override
         now = time.time()
         s = self.engine.state
-        slots = [x for x in getattr(self.timeline, "slots", []) if x.get("lane") == "music"]
+        # Station screens (Starting soon, intermissions, the end screen) are never "next": a titled intermission
+        # read "UP NEXT · INTERMISSION" on air (18 Dec). Only sets count.
+        slots = [x for x in getattr(self.timeline, "slots", []) if x.get("lane") == "music"
+                 and not str(x.get("source") or "").startswith("station:")]
         cur = next((x for x in slots if x["start"] <= now < x["end"]), None)
         if cur and cur.get("source") != s.audio_bus and cur.get("name"):
             return {"name": cur["name"], "at": None, "kind": self._slot_kind(cur)}
@@ -2397,8 +2708,26 @@ class Worker:
             src.start()
         return False
 
+    def _restart_stations_coming_on(self, s) -> list[str]:
+        """A station screen starts from the top each time it comes on air (it loops in the background between
+        uses), so its voice line always lands 8 s in and finishes inside a short intermission (18 Dec: in 17-39 s
+        gaps the line could start or end mid-sentence). Only on the change from off air to on air."""
+        prev = getattr(self, "_stations_on", set())
+        now_on = {b for b in (s.audio_bus, s.video_bus) if b and b.startswith("station:")}
+        restarted = []
+        for sid in sorted(now_on - prev):
+            src = self.by_channel.get(sid)
+            pipe = getattr(src, "pipeline", None)
+            if pipe is not None and getattr(src, "loop_file", False):
+                pipe.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+                restarted.append(sid)
+        self._stations_on = now_on
+        return restarted
+
     def _sync(self):
         s = self.engine.state
+        self._restart_stations_coming_on(s)
+        self._camcap_guarded(apply=False)       # a camera picture's credit is ready before its picture shows
         self.programme.apply(s)
         if VISUAL_PLAYER not in s.killed_sources and s.visual_current != self.player.asset:
             a = self.library.assets.get(s.visual_current or "")
@@ -2426,7 +2755,8 @@ class Worker:
                 pick = self.selector.fallback(now, pick.reasons, avoid)
             nxt = self.selector.from_collection(s.visual_collection, now, {pick.asset} - {None}, advance=False)
         else:
-            if s.visual_next and not self._ineligible(s.visual_next) and s.visual_next not in avoid:
+            if s.visual_next and not self._ineligible(s.visual_next) and s.visual_next not in avoid \
+                    and not getattr(self.library.assets.get(s.visual_next), "out", False):
                 pick = Selection(s.visual_next, ["queued next"])
             else:
                 pick = self.selector.choose(artist, now, s.visual_current, avoid)
@@ -2446,7 +2776,116 @@ class Worker:
         self._failed_assets[asset] = reason
         self.submit(self._sup(Op.VISUAL_BLOCK, None, reason, value=asset))
 
+    def _count_airtime(self):
+        now = time.monotonic()
+        dt, self._air_tick = min(now - self._air_tick, 2.0), now
+        s = self.engine.state
+        aid = s.visual_current
+        if aid and aid == self.player.asset and s.video_bus == VISUAL_PLAYER and s.output is Output.ON \
+                and VISUAL_PLAYER not in s.killed_sources:
+            self._airtime[aid] += dt
+            self._last_on_air[aid] = time.time()
+
+    # -- camera credit (geographic spec V0.2): drawn off the main loop ahead of time; shown only with its picture
+    def _camcap_text(self, aid):
+        a = self.library.assets.get(aid or "")
+        if a is None or a.camera is None:
+            return None
+        from .visuals import camera_caption
+        return camera_caption(a.camera, self.selector.now())
+
+    def _camcap_draw(self, key) -> bytes:
+        from .cards import render_camera_caption
+        return render_camera_caption(key[1], key[2], key[3]).tobytes()
+
+    def _camcap_prepare(self, aid):
+        """Draw the credit for a camera clip that is queued (or whose minutes-ago line changed) in the background."""
+        if "camcap" not in self.graphics or getattr(self, "_camcap_busy", False):
+            return
+        t = self._camcap_text(aid)
+        key = (aid, *t, self.card_style) if t else None
+        if key is None or key in self._camcap_cache:
+            return
+        self._camcap_busy = True
+
+        def work():
+            try:
+                data = self._camcap_draw(key)
+            except Exception as e:           # noqa: BLE001 - never let a drawing fault reach the main loop
+                log.warning("camera credit not drawn: %s", e)
+                data = None
+
+            def done():
+                self._camcap_busy = False
+                if data:
+                    self._camcap_cache[key] = data
+                    while len(self._camcap_cache) > 6:
+                        self._camcap_cache.pop(next(iter(self._camcap_cache)))
+                    self._camcap_sync()
+                return False
+            GLib.idle_add(done)
+        threading.Thread(target=work, daemon=True, name="camera-credit").start()
+
+    def _camcap_guarded(self, apply: bool = True):
+        """Camera credit work never stops the main loop (Stop, the watchdog): any fault hides the credit, and the
+        picture comes off at the next check because its caption cannot be shown."""
+        try:
+            self._camcap_sync(apply)
+        except Exception as e:      # noqa: BLE001
+            log.warning("camera credit hidden: %s", e)
+            self.programme.camcap_for = None
+            self.library.captions_ok = False
+            if apply:
+                self.programme.apply(self.engine.state)
+        return False
+
+    def _camcap_sync(self, apply: bool = True):
+        """The credit layer follows the picture really on air (the player's feeding clip, which takes over only at
+        its first frame): that camera clip's own credit, from the cache (drawn ahead, off the main loop), else drawn
+        at once (a camera picture with no credit is never shown), or nothing."""
+        if "camcap" not in self.graphics:
+            return
+        s = self.engine.state
+        self._camcap_prepare(s.visual_current)          # the incoming clip's credit, ready when its picture takes over
+        aid = self.player.feeding_asset
+        t = self._camcap_text(aid)
+        if t is None:
+            if self.programme.camcap_for is not None:
+                self.programme.camcap_for = None
+                if apply:
+                    self.programme.apply(s)
+            return
+        want = (aid, *t, self.card_style)
+        if want != self._camcap_key:
+            data = self._camcap_cache.get(want)
+            if data is None and self.programme.camcap_for == aid:
+                self._camcap_prepare(aid)    # same clip, newer minutes-ago line: keep the shown one until it is drawn
+                return
+            if data is None:
+                data = self._camcap_cache[want] = self._camcap_draw(want)
+            self.programme.set_card(self.graphics["camcap"], data)
+            self._camcap_key = want
+        if self.programme.camcap_for != aid:
+            self.programme.camcap_for = aid
+            if apply:
+                self.programme.apply(s)
+
+    def _revalidate_on_air(self):
+        """A clip whose rights, readiness or camera conditions lapsed comes off at once (current and next)."""
+        self.library.captions_ok = "camcap" in self.graphics and not self.programme.clean
+        s = self.engine.state
+        for asset in (s.visual_current, s.visual_next):
+            why = asset and self._ineligible(asset)
+            # A near-live picture replaced by a newer capture of its camera finishes its turn (it is still within its
+            # ceiling and was approved): taking it off now would blank the picture in Manual or on hold. It is never
+            # chosen again; queued next, it comes off the queue.
+            if why and asset == s.visual_current and why == "a newer capture of this camera replaced it":
+                continue
+            if why:
+                self.submit(self._sup(Op.VISUAL_BLOCK, None, f"{asset}: {why}", value=asset))
+
     def _visual_tick(self):
+        self._count_airtime()
         if self.library.changed():
             self.library.load()
             self._failed_assets.clear()
@@ -2458,14 +2897,18 @@ class Worker:
             self.library.verify()
             self._verified_at = time.monotonic()
         s = self.engine.state
+        self.library.captions_ok = "camcap" in self.graphics and not self.programme.clean
         if VISUAL_PLAYER in s.killed_sources or s.output is Output.STOPPED_LATCHED:
             return
         # Revalidate on air: a clip whose rights or readiness lapsed comes off at once.
-        for asset in (s.visual_current, s.visual_next):
-            why = asset and self._ineligible(asset)
-            if why:
-                self.submit(self._sup(Op.VISUAL_BLOCK, None, f"{asset}: {why}", value=asset))
+        self._revalidate_on_air()
         s = self.engine.state
+        try:
+            self._camcap_prepare(s.visual_next)
+            self._camcap_prepare(s.visual_current)
+        except Exception as e:      # noqa: BLE001
+            log.warning("camera credit not prepared: %s", e)
+        self._camcap_guarded()
         if s.visual_mode is VisualMode.MANUAL or s.visual_hold:
             return
         if time.monotonic() < self._visual_retry_at:
@@ -2497,6 +2940,12 @@ class Worker:
             return False
         t = os.times()
         self._cpu.append((now, t.user + t.system))
+        msg = self.player.check_relay(now)
+        if msg:
+            log.warning("%s", msg)
+            self._alert("visual-relay", True, "visuals", "critical" if self.player.relay_failed else "warning", msg)
+        elif "visual-relay" in self.alerts and not self.player.relay_failed and (not self.player.asset or now - self.player.last_video < 1.0):
+            self._alert("visual-relay", False)
         self._visual_tick()
         if self.delay is not None and self.programme.preview:
             self._preview_ring.append((now, self.programme.preview))
@@ -2575,16 +3024,18 @@ class Worker:
         if s.mode is Mode.MANUAL:
             self.timeline.held = {"music": "engine in Manual", "visual": "engine in Manual"}
             return
-        self.timeline.held = {}
         tl = self.timeline
+        tl.held = {lane: why for lane, (key, why) in tl.refused.items() if tl.applied.get(lane) == key}
         music, visual = tl.current("music"), tl.current("visual")
         mkey = f"{music['id']}:{music['rev']}" if music else "none"
         if mkey != tl.applied["music"]:
             tl.confirmed["music"] = None
+            tl.refused.pop("music", None); tl.held.pop("music", None)
             if music:
                 src = music["source"]
                 if src not in self.achannels:
                     tl.held["music"] = f"unknown sound source {src}"
+                    tl.refused["music"] = (mkey, tl.held["music"])
                 else:
                     if music.get("name") and src in self.card_sources and s.artist(src) != music["name"]:
                         self.submit(self._sup(Op.SET_ARTIST, src, "programme timeline", value=music["name"]))
@@ -2593,6 +3044,7 @@ class Worker:
                         tl.confirmed["music"] = mkey
                     if not ack.accepted:
                         tl.held["music"] = ack.reason
+                        tl.refused["music"] = (mkey, ack.reason)
                     elif music.get("name") and f"card:{src}" in self.graphics and self.auto_card_s > 0:
                         gid = f"card:{src}"
                         self._card_muted = None
@@ -2610,6 +3062,7 @@ class Worker:
             tl.held["visual"] = "visuals held in Manual by the operator"
             return
         tl.confirmed["visual"] = None
+        tl.refused.pop("visual", None); tl.held.pop("visual", None)
         src = visual["source"] if visual else (msrc if msrc in self.vchannels else "visual:auto")
         if src == "visual:auto" or src.startswith("visual:collection:"):
             if src == "visual:auto":
@@ -2623,6 +3076,7 @@ class Worker:
         else:
             ack = None
             tl.held["visual"] = f"unknown picture source {src}"
+            tl.refused["visual"] = (vkey, tl.held["visual"])
         if visual and ack is not None and ack.accepted and not ack.duplicate:
             current = self.engine.state
             expected = VISUAL_PLAYER if src == "visual:auto" or src.startswith("visual:collection:") else src
@@ -2633,6 +3087,7 @@ class Worker:
                 tl.confirmed["visual"] = vkey
         if ack is not None and not ack.accepted:
             tl.held["visual"] = ack.reason            # e.g. a killed input: never restored automatically
+            tl.refused["visual"] = (vkey, ack.reason)
         tl.applied["visual"] = vkey
 
     # -- signal quality (spec 07): frozen picture, sustained silence, lost destination
@@ -2728,6 +3183,10 @@ class Worker:
             "config": self.CONFIG,
             "speaker": ({**self.SPEAKER.status(), "muted": self.engine.state.output is Output.STOPPED_LATCHED}
                         if self.SPEAKER is not None else None),
+            "vj_monitor": ({**self.VJMON.status(), "muted": self.engine.state.output is Output.STOPPED_LATCHED}
+                           if self.VJMON is not None else None),
+            "alignment": self.programme.align.status() if getattr(self.programme, "align", None) else None,
+            "calibration": __import__("club66_engine.calibration", fromlist=["status"]).status(),   # None unless switched on
             "programme": {
                 "uptime_s": round(now - self.programme.started, 1),
                 "frames": self.programme.frames,
@@ -2751,7 +3210,10 @@ class Worker:
                               "artist": self.engine.state.artist(sid), "has_video": s.has_video,
                               "has_audio": s.has_audio, "can_name": sid in self.card_sources} for sid, s in self.sources.items()},
             # Cards are listed only for inputs that have an artist name.
-            "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on, "kind": g.kind, "source": g.source}
+            "graphics": [{"id": g.gid, "label": g.label, "always_on": g.always_on, "kind": g.kind, "source": g.source,
+                          # on, but stepping aside: the logo while Up next takes its corner
+                          "hidden_by_upnext": g.gid == "bug" and "bug" in self.engine.state.graphics
+                          and layer_shown("upnext", False, self.engine.state)}
                          for g in self.graphics.values() if g.kind != "card" or self.engine.state.artist(g.source)],
             "auto_card_s": self.auto_card_s if self.cards_ok else 0,
             "auto_card_every_s": self.auto_card_every_s if self.cards_ok else 0,
@@ -2769,6 +3231,7 @@ class Worker:
             "smart_vj": ({**self.vj.status(), "output_flash": {**self._out_flash.status(), "trips_recent": self._out_flash_trips[-5:]}}
                          if self.vj else None),
             "clean_picture": self.programme.clean,
+            "transition_ms": self.programme.fade_ms,
             "next_set": {**(self._next_info() or {}), "manual": bool(self.next_override), "ready": self.programme.next_ready},
             "event_graphics": {"package": self.package, "card_label": self.card_label, "card_sub": self.card_sub,
                          "auto_card_s": self.auto_card_s,
@@ -2816,9 +3279,80 @@ class Worker:
         log.warning("destination %s switched %s by %s", oid, "on" if on else "off", actor)
         return True, ""
 
+    TRANSITIONS = (0, 600, 1000)     # the operator's choices: cut, or a dip through black of 0.6 s or 1 s
+
+    def set_alignment(self, ms, actor: str = "console") -> tuple[bool, str]:
+        """The music's alignment delay to the VJ on programme (VJA-03; staging). Only with the stage present, only
+        while the output is on and a live VJ input is the programme picture; 0 releases it. Audited."""
+        a = getattr(self.programme, "align", None)
+        s = self.engine.state
+        src = self.sources.get(s.video_bus)
+        if a is None:
+            ok, err = False, "alignment is not available in this engine (staging: CLUB66_VJ_ALIGN=1)"
+        elif type(ms) is not int:
+            ok, err = False, "ms must be a whole number"
+        elif ms and s.output is not Output.ON:
+            ok, err = False, "output is stopped"
+        elif ms and not (src is not None and src.kind == "live" and not src.has_audio):
+            ok, err = False, "the programme picture is not a guest VJ input"
+        else:
+            ok, err = a.set(ms, f"set by {actor}", on=s.video_bus if ms else None, audio=s.audio_bus if ms else None)
+        # Every request audited, refusals included (independent review, 24 Dec).
+        self.audit.append({"at": time.time(), "op": "align", "origin": "operator", "actor": actor, "source": s.video_bus if ms else None,
+                           "value": ms if type(ms) is int else str(ms)[:20], "accepted": ok, "reason": err})
+        return ok, err
+
+    def set_transition(self, ms: int, actor: str = "console") -> bool:
+        """Cut or dip for ordinary picture changes, chosen in Master Control (north-star review, 20 Dec: ATEM's CUT /
+        AUTO with a rate). It applies from the next change: a fade in progress keeps the timing it started with, and
+        emergency and protective changes always cut (Programme._switch_video). Remembered across restarts; audited."""
+        if ms not in self.TRANSITIONS:
+            return False
+        self.programme.fade_ms = ms
+        if self.state_dir:
+            try:
+                (self.state_dir / "transition-ms").write_text(str(ms))
+            except OSError:
+                pass
+        self.audit.append({"at": time.time(), "op": "set_transition", "origin": "operator", "actor": actor, "source": None,
+                           "value": ms, "accepted": True, "reason": ""})
+        return True
+
+    def visual_edit(self, op: str, asset: str | None, value, actor: str = "operator", reason: str = "") -> dict:
+        """The operator's live loop programming (Master Control, Library): dwell, in/out of rotation, weight, undo.
+        Runs on the main loop. Writes only rotation.json (visuals.Library.edit), so it can never change rights,
+        approval or a flash check, and never makes an ineligible clip playable. Applies at once; audited and
+        logged in the archive like any other show command. Raises Refused with the reason."""
+        now = self.selector.now()
+        if op == "undo":
+            change = self.library.undo(actor, self.destination_id, now)
+        else:
+            change = self.library.edit(op, asset, value, actor, reason, self.destination_id, now)
+        if change.get("unchanged"):
+            return change
+        s = self.engine.state
+        rec = {"op": "visual_" + ("undo" if op == "undo" else change["op"]), "asset": change["asset"],
+               "before": change["before"], "after": change["after"], "n": change["n"], "undo_of": change.get("undo_of")}
+        self.audit.append({"at": time.time(), "origin": "operator", "actor": actor, "source": None,
+                           "value": rec["after"], "accepted": True, "reason": "", "why": change.get("reason", ""), **rec})
+        del self.audit[:-500]
+        if self.archive is not None and self.archive.on:
+            self.archive.event({"event": "visual_library", "actor": actor, "reason": change.get("reason", ""), **rec})
+        log.info("visual library: %s %s %s -> %s by %s%s", rec["op"], change["asset"] or "", change["before"],
+                 change["after"], actor, f" ({change['reason']})" if change.get("reason") else "")
+        # A clip taken out while queued next comes off the queue now, so Master Control never shows a next clip
+        # that will not play; the next one is chosen at the change.
+        a = self.library.assets.get(change["asset"] or "")
+        if a is not None and a.out and s.visual_next == a.id:
+            self.submit(self._sup(Op.VISUAL_BLOCK, None, "taken out of rotation by the operator", value=a.id))
+        if change["op"] == "cameras":
+            self._revalidate_on_air()        # the camera switch: a camera picture on air or queued comes off now
+        return change
+
     def set_clean(self, on: bool, actor: str = "console") -> None:
         self.programme.clean = bool(on)
         self.programme.apply(self.engine.state)
+        self._revalidate_on_air()            # a camera picture whose credit is now hidden comes off at once
         if self.state_dir:
             try:
                 flag = self.state_dir / "clean-picture"
@@ -2879,6 +3413,10 @@ class Worker:
             "destination_id": self.destination_id,
             "library_error": lib.error,
             "dwell_s": lib.dwell_s,
+            "cameras": "on" if lib.cameras_on else "off",
+            "camera_credit": ({"asset": self.programme.camcap_for, "lines": list(self._camcap_key[1:3])}
+                              if self.programme.camcap_for and self._camcap_key and self._camcap_key[0] == self.programme.camcap_for
+                              else None),
             "current": info(s.visual_current),
             "next": info(s.visual_next),
             "elapsed_s": round(time.monotonic() - self.player.started_at, 1) if playing else None,
@@ -2886,11 +3424,151 @@ class Worker:
             "collections": [{"id": cid, "label": c["label"], "items": len(c["items"]), "shuffle": c["shuffle"]}
                             for cid, c in lib.collections.items()],
             "default_collection": lib.default_collection,
-            # Every clip with its readiness, so the operator sees why something cannot play.
-            "assets": [{"id": aid, "title": a.title, "credit": a.credit, "blocked": self._ineligible(aid)}
-                       for aid, a in sorted(lib.assets.items())],
+            # Every clip with its readiness, so the operator sees why something cannot play, and its rotation settings.
+            "assets": [self._asset_row(aid, a) for aid, a in sorted(lib.assets.items())],
             "log": list(self.visual_log)[-12:],
+            "dwell_set_by": lib.dwell_set_by,
+            "flash_policy": lib.flash_policy,
+            "dwell_steps": list(DWELL_STEPS),
+            "weights": list(WEIGHTS),
+            "rotation_error": lib.rotation_error,
+            "undo": lib.undoable() and next((c for c in reversed(lib.changes(200)) if c["n"] == lib.undoable()["n"]), None),
+            "changes": lib.changes(12),
+            "airtime_since": self._air_since,
         }
+
+    def still(self, aid: str) -> bytes | None:
+        """A still of a library clip for the library view, made once from the verified file (middle frame, 320 px,
+        at lowest CPU priority, one at a time) and kept beside the library under its checksum, so a replaced file
+        gets a new still. Stays on the server with the clips; served only on the control port."""
+        a = self.library.assets.get(aid)
+        if a is None or not a.ready or not a.sha256 or not self.library.path:
+            return None
+        out = self.library.path.parent / "previews" / f"still-{a.sha256[:16]}.jpg"
+        with self._still_lock:
+            if not out.exists():
+                import subprocess
+                tmp = out.with_name(out.stem + ".tmp.jpg")
+                try:
+                    out.parent.mkdir(exist_ok=True)
+                    subprocess.run(["nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-threads", "1",
+                                    "-ss", f"{max(0.0, a.duration_s / 2):.2f}", "-i", str(a.path), "-frames:v", "1",
+                                    "-vf", "scale=320:-2", str(tmp)], capture_output=True, timeout=20)
+                    if tmp.exists() and tmp.stat().st_size:
+                        os.replace(tmp, out)
+                except (OSError, subprocess.SubprocessError) as e:
+                    log.warning("still for %s not made: %s", aid, e)
+            try:
+                return out.read_bytes()
+            except OSError:
+                return None
+
+    INTAKE_TIMEOUT_S = 1800
+
+    def _intake_recover(self):
+        """After a restart: an upload that was being received or checked is not resumed (it could be half there);
+        it is marked so Master Control says to send it again, and its file is removed."""
+        if not self._intake_dir or not self._intake_dir.exists():
+            return
+        for f in self._intake_dir.glob("*.part"):
+            f.unlink(missing_ok=True)
+        for j in self._intake_dir.glob("*.json"):
+            try:
+                d = json.loads(j.read_text())
+            except (OSError, ValueError):
+                continue
+            if d.get("state") in ("queued", "running"):
+                d.update(state="failed", step="interrupted by an engine restart: upload it again")
+                j.write_text(json.dumps(d))
+                j.with_suffix(".upload").unlink(missing_ok=True)
+
+    def _intake_loop(self):
+        import subprocess
+        while True:
+            job = self._intake_q.get()
+            try:
+                r = subprocess.run(["nice", "-n", "19", sys.executable, "-m", "club66_engine.acquire", "upload",
+                                    "--library", str(self.library.path), "--job", str(job)],
+                                   cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
+                                   timeout=self.INTAKE_TIMEOUT_S, env={**os.environ, "C66_FFMPEG_THREADS": "2"})
+                if r.returncode:
+                    raise RuntimeError((r.stderr or r.stdout).strip()[-200:])
+            except Exception as e:      # the job must end in a state the operator can see, whatever happened
+                log.warning("upload %s failed: %s", job.name, e)
+                try:
+                    d = json.loads(job.read_text())
+                    if d.get("state") in ("queued", "running"):
+                        d.update(state="failed", step=f"could not be checked: {str(e)[:160]}")
+                        job.write_text(json.dumps(d))
+                except (OSError, ValueError):
+                    pass
+                job.with_suffix(".upload").unlink(missing_ok=True)
+            try:
+                d = json.loads(job.read_text())
+                self.audit.append({"at": time.time(), "op": "visual_upload", "origin": "operator", "actor": d.get("actor", "operator"),
+                                   "source": None, "value": d.get("asset") or d.get("name"), "accepted": d.get("state") in ("review", "unsafe", "duplicate"),
+                                   "reason": d.get("step", "") if d.get("state") in ("refused", "failed") else "", "why": d.get("step", "")})
+            except (OSError, ValueError):
+                pass
+
+    def intake_receive(self, rfile, length: int, name: str, meta: dict, actor: str) -> tuple[int, dict]:
+        """Store an uploaded loop in quarantine and queue it for admission. Checks the details and the room on disk
+        before reading the file, and stops reading at the declared length."""
+        from .acquire import UPLOAD_MAX_BYTES, VIDEO_EXT, Refused as AcqRefused, check_upload_meta
+        if not self._intake_dir:
+            return 409, {"error": "no visual library"}
+        try:
+            check_upload_meta(meta)
+        except AcqRefused as e:
+            return 422, {"error": str(e)}
+        if Path(name).suffix.lower() not in VIDEO_EXT:
+            return 422, {"error": "send a video file (.mp4, .mov, .m4v, .webm, .mkv)"}
+        if not 0 < length <= UPLOAD_MAX_BYTES:
+            return 413, {"error": f"a loop file can be at most {UPLOAD_MAX_BYTES // 1024 ** 3} GB"}
+        self._intake_dir.mkdir(exist_ok=True)
+        free = shutil.disk_usage(self._intake_dir).free
+        if free < 3 * length + 5 * 1024 ** 3:
+            return 507, {"error": f"not enough room on the server ({free // 1024 ** 3} GB free)"}
+        jid = time.strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
+        part = self._intake_dir / f"{jid}.part"
+        got = 0
+        with part.open("wb") as f:
+            while got < length:
+                chunk = rfile.read(min(1 << 20, length - got))
+                if not chunk:
+                    break
+                f.write(chunk)
+                got += len(chunk)
+        if got != length:
+            part.unlink(missing_ok=True)
+            return 400, {"error": "the upload was cut off: send it again"}
+        os.replace(part, part.with_suffix(".upload"))
+        job = self._intake_dir / f"{jid}.json"
+        dests = sorted({*self.destination_id.split("+"), "recording"} - {""})
+        job.write_text(json.dumps({"id": jid, "name": Path(name).name[:120], "bytes": got, "meta": meta, "actor": actor,
+                                   "destinations": dests, "flash_policy": self.flash_policy, "state": "queued", "step": "waiting to be checked",
+                                   "received": datetime.now().astimezone().isoformat(timespec="seconds")}))
+        self._intake_q.put(job)
+        return 202, {"ok": True, "job": jid}
+
+    def intake_jobs(self, n: int = 12) -> list[dict]:
+        if not self._intake_dir or not self._intake_dir.exists():
+            return []
+        out = []
+        for j in sorted(self._intake_dir.glob("*.json"))[-n:]:
+            try:
+                d = json.loads(j.read_text())
+            except (OSError, ValueError):
+                continue
+            out.append({k: d.get(k) for k in ("id", "name", "bytes", "state", "step", "asset", "seamless", "flashing", "received", "actor")})
+        return out
+
+    def _asset_row(self, aid, a) -> dict:
+        return {"id": aid, "title": a.title, "credit": a.credit, "blocked": self._ineligible(aid),
+                "out": a.out, "weight": a.weight, "duration_s": a.duration_s, "source": a.source,
+                "licence": a.licence, "flash": a.flash_check, "flash_safe": a.photosensitive_safe, "flashing": a.flashing,
+                "expires": a.expires.isoformat() if a.expires else None,
+                "on_air_s": round(self._airtime.get(aid, 0.0)), "last_on_air": self._last_on_air.get(aid)}
 
     def run(self, port: int):
         for s in self.sources.values():
@@ -2906,6 +3584,11 @@ class Worker:
                 GLib.idle_add(r.start)
         if self.SPEAKER is not None:
             self.SPEAKER.start()
+        if self.VJMON is not None:
+            self.VJMON.start()
+            # Windows end by the engine's own clock too, portal reply or not (independent review, 24 Dec): off the
+            # main loop, at most one check at a time (VjMonitorFeed.enforce).
+            GLib.timeout_add_seconds(5, lambda: (threading.Thread(target=self.VJMON.enforce, daemon=True).start(), True)[1])
         if self.signal is not None and os.environ.get("CLUB66_SIGNAL_DRIVER", "1") != "0":
             self.signal.start()
         if self.vj is not None:
@@ -2915,6 +3598,12 @@ class Worker:
         if self.state_dir and (self.state_dir / "clean-picture").exists():
             self.programme.clean = True
             self.programme.apply(self.engine.state)
+        try:   # the operator's transition choice outlives a restart; the start-up setting is only the first default
+            saved = int((self.state_dir / "transition-ms").read_text()) if self.state_dir else None
+            if saved in self.TRANSITIONS:
+                self.programme.fade_ms = saved
+        except (OSError, ValueError):
+            pass
         GLib.idle_add(self._load_artists)
         GLib.idle_add(self._load_package)
         if self.archive is not None and self.state_dir and (self.state_dir / "archive-on").exists():
@@ -3043,6 +3732,8 @@ def _handler(worker: Worker):
                 if src and src.thumb:
                     return self._raw(200, src.thumb, "image/jpeg")
                 return self._send(404, {"error": "no thumbnail"})
+            if path == "/visuals/intake":
+                return self._send(200, {"jobs": worker.intake_jobs()})
             if path == "/visuals/review":
                 # Acquired clips awaiting review, with what an operator needs to decide (Remote Visual Sources 06).
                 lib = worker.library.path
@@ -3053,21 +3744,33 @@ def _handler(worker: Worker):
                 items = [{"id": aid, "title": a.get("title"), "creator": a.get("creator"), "credit": a.get("credit"),
                           "duration_s": a.get("duration_s"), "descriptors": a.get("descriptors", []),
                           "photosensitive_safe": a.get("photosensitive_safe"), "photosensitive_check": a.get("photosensitive_check"),
+                          "approvable": approvable(a, worker.flash_policy),
                           "evidence": (a.get("rights") or {}).get("evidence"), "sha256": a.get("sha256"),
                           "provenance": a.get("provenance"), "approved": a.get("approved"), "rejected": a.get("rejected", False),
-                          "cached": a.get("cached", True)}
+                          "cached": a.get("cached", True),
+                          # Camera captures: where and when, whether it can still air, and the whole-capture contact sheet.
+                          "camera": a.get("camera"), "superseded": a.get("superseded", False),
+                          "camera_problem": (worker.library.assets[aid].camera_problem(worker.selector.now())
+                                             if aid in worker.library.assets and a.get("camera") else None),
+                          "sheet": bool(a.get("camera")) and (lib.parent / "previews" / f"{aid}-sheet.jpg").exists()}
                          for aid, a in man.acquired().items()]
-                try:
-                    st = acq_status(lib)
-                except (OSError, ValueError, KeyError):
-                    st = {"sources": []}
-                return self._send(200, {"candidates": items, "sources": st.get("sources", [])})
+                return self._send(200, {"candidates": items, "sources": _acq_sources(acq_status, lib),
+                                        "cameras": "on" if worker.library.cameras_on else "off"})
+
+            if path.startswith("/visuals/camera-clip/") and worker.library.path:
+                # A camera capture awaiting review, whole, for Master Control's player (approval needs it played through).
+                aid = urllib.parse.unquote(path[len("/visuals/camera-clip/"):]).removesuffix(".mp4")
+                a = worker.library.assets.get(aid)
+                if a is not None and a.camera is not None and re.fullmatch(r"[a-z0-9-]{1,90}", aid) and a.path.exists():
+                    return self._raw(200, a.path.read_bytes(), "video/mp4")
+                return self._send(404, {"error": "no camera capture"})
             if path.startswith("/visuals/preview/") and worker.library.path:
                 aid = urllib.parse.unquote(path[len("/visuals/preview/"):]).removesuffix(".jpg")
                 f = worker.library.path.parent / "previews" / f"{aid}.jpg"
                 if re.fullmatch(r"[a-z0-9-]{1,90}", aid) and f.exists():
                     return self._raw(200, f.read_bytes(), "image/jpeg")
-                return self._send(404, {"error": "no preview"})
+                jpg = worker.still(aid)          # any other library clip: a still made from its verified file
+                return self._raw(200, jpg, "image/jpeg") if jpg else self._send(404, {"error": "no preview"})
             if path == "/logo.png" and worker.assets and (worker.assets / "logo.png").exists():
                 return self._raw(200, (worker.assets / "logo.png").read_bytes(), "image/png")
             self._send(404, {"error": "not found"})
@@ -3130,9 +3833,12 @@ def _handler(worker: Worker):
                 except ValueError:
                     return self._send(400, {"error": "bad request"})
                 from .acquire import review
+                seen = body.get("seen_sha256")
                 ok = bool(worker.library.path) and review(worker.library.path, str(body.get("id", "")),
-                                                         str(body.get("decision", "")), str(body.get("actor", "operator"))[:60])
-                return self._send(200 if ok else 404, {"ok": ok})
+                                                         str(body.get("decision", "")), str(body.get("actor", "operator"))[:60],
+                                                         seen_sha256=str(seen)[:64] if seen else None, via="console")
+                return self._send(200 if ok else 409, {"ok": ok, **({} if ok else {"error": "not changed: a camera capture is "
+                                                       "approved only after playing all of it here"})})
             if self.path == "/output/dump":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
@@ -3182,6 +3888,55 @@ def _handler(worker: Worker):
                 done.wait(5)
                 return self._send(200 if result.get("ok") else 409,
                                   {"ok": bool(result.get("ok")), "output": worker.relay.status()})
+            if self.path == "/visuals/intake":
+                # A loop file from Master Control: body = the file; X-C66-Name = its name; X-C66-Meta = base64url JSON
+                # of its details (source, creator, licence, source_url, expires, uses, tags, title).
+                if not self._authorized():
+                    self.close_connection = True
+                    return self._send(401, {"error": "unauthorized"})
+                import base64
+                try:
+                    meta = json.loads(base64.urlsafe_b64decode(self.headers.get("X-C66-Meta", "") + "=="))
+                    length = int(self.headers.get("Content-Length", 0))
+                except (ValueError, TypeError):
+                    self.close_connection = True
+                    return self._send(400, {"error": "bad request"})
+                code, body = worker.intake_receive(self.rfile, length, urllib.parse.unquote(self.headers.get("X-C66-Name", "upload.mp4")),
+                                                   meta if isinstance(meta, dict) else {}, "Master Control")
+                if code != 202:
+                    self.close_connection = True      # the body was not read: do not reuse this connection
+                return self._send(code, body)
+            if self.path == "/visuals/library":
+                # Live loop programming from Master Control: {"op": "dwell"|"rotation"|"weight"|"undo", "id", "value",
+                # "reason", "actor"}. Applied on the main loop, between visual ticks.
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                    if not isinstance(body, dict):
+                        raise ValueError
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                done, res = threading.Event(), {}
+                def go():
+                    try:
+                        aid = body.get("id")
+                        res["change"] = worker.visual_edit(str(body.get("op", "")), None if aid is None else str(aid)[:200],
+                                                           body.get("value"),
+                                                           str(body.get("actor") or "operator")[:60], str(body.get("reason") or "")[:200])
+                    except Refused as e:
+                        res["error"] = str(e)
+                    except (OSError, ValueError, TypeError) as e:
+                        log.exception("visual library edit failed")
+                        res["error"] = f"not saved: {e}"
+                    done.set()
+                    return False
+                GLib.idle_add(go)
+                if not done.wait(5):
+                    return self._send(503, {"ok": False, "error": "engine busy: not confirmed, check the library view"})
+                if "error" in res:
+                    return self._send(409, {"ok": False, "error": res["error"]})
+                return self._send(200, {"ok": True, "change": res["change"]})
             if self.path == "/visuals/signal":
                 if not self._authorized():
                     return self._send(401, {"error": "unauthorized"})
@@ -3202,6 +3957,47 @@ def _handler(worker: Worker):
                 GLib.idle_add(lambda: (worker.set_clean(on), done.set(), False)[2])
                 done.wait(5)
                 return self._send(200, {"ok": True, "clean_picture": worker.programme.clean})
+            if self.path == "/programme/align":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    ms = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}").get("ms")
+                except (ValueError, AttributeError):
+                    return self._send(400, {"error": "bad json"})
+                # A refusal for "busy" is final: once answered, the queued change is cancelled, never applied later
+                # (independent review, 24 Dec).
+                done, res, gate = threading.Event(), [], {"state": "pending", "lock": threading.Lock()}
+                def go():
+                    with gate["lock"]:
+                        if gate["state"] != "pending":
+                            return False
+                        gate["state"] = "running"
+                    res.append(worker.set_alignment(ms)); done.set()
+                    return False
+                GLib.idle_add(go)
+                if not done.wait(5):
+                    with gate["lock"]:
+                        cancelled = gate["state"] == "pending"
+                        if cancelled:
+                            gate["state"] = "cancelled"
+                    if not cancelled:
+                        done.wait(5)                      # it had started: report what it did
+                ok, err = res[0] if res else (False, "engine busy: not changed")
+                return self._send(200 if ok else 400, {"ok": ok, "error": err,
+                                                       "alignment": worker.programme.align.status() if worker.programme.align else None})
+            if self.path == "/programme/transition":
+                if not self._authorized():
+                    return self._send(401, {"error": "unauthorized"})
+                try:
+                    ms = int(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}").get("ms"))
+                except (ValueError, AttributeError, TypeError):
+                    return self._send(400, {"error": "bad json"})
+                done, ok = threading.Event(), []
+                GLib.idle_add(lambda: (ok.append(worker.set_transition(ms)), done.set(), False)[2])
+                done.wait(5)
+                if not (ok and ok[0]):
+                    return self._send(400, {"error": f"transition must be one of {list(worker.TRANSITIONS)} ms"})
+                return self._send(200, {"ok": True, "transition_ms": worker.programme.fade_ms})
             if self.path in ("/graphics/style", "/graphics/next", "/graphics/peak"):
                 # On-air look, red for the last N sets, or the operator's own "Next set" name (empty = follow the
                 # running order). Audited.
@@ -3433,6 +4229,9 @@ def main(argv=None):
                         "CLUB66_SPEAKER_PASSPHRASE")
     p.add_argument("--speaker-kbps", type=int, default=int(os.environ.get("CLUB66_SPEAKER_KBPS", "320")),
                    help="speaker feed Opus bitrate, kb/s (64-510)")
+    p.add_argument("--vj-monitor-url", default=os.environ.get("CLUB66_VJ_MONITOR_URL", ""),
+                   help="VJ music monitor: the local MediaMTX SRT address to publish to, e.g. srt://127.0.0.1:8890 "
+                        "('' = off); publish secret from CLUB66_VJ_MONITOR_SECRET")
     p.add_argument("--extra-output-label", action="append", default=[], metavar="LABEL",
                    help="label for CLUB66_OUTPUT_2, _3 (default from the address, e.g. Mixcloud)")
     args = p.parse_args(argv)
@@ -3546,13 +4345,23 @@ def main(argv=None):
             raise SystemExit(f"speaker feed: {e} (set CLUB66_SPEAKER_PASSPHRASE)")
         Programme.SPEAKER = True
     Worker.SPEAKER = speaker
+    vjmon = None
+    if args.vj_monitor_url:
+        from .speaker import VjMonitorFeed
+        try:
+            vjmon = VjMonitorFeed(VJMON_CHANNEL, args.vj_monitor_url, os.environ.get("CLUB66_VJ_MONITOR_SECRET", ""),
+                                  api=os.environ.get("CLUB66_VJ_MONITOR_API", "http://127.0.0.1:9997"))
+        except ValueError as e:
+            raise SystemExit(f"VJ monitor: {e} (set CLUB66_VJ_MONITOR_SECRET)")
+        Programme.VJMON = True
+    Worker.VJMON = vjmon
     # Effective settings and the running commit, reported in /state so rehearsals and soaks verify them, not defaults.
     from .revision import running_revision
     rev = running_revision()
     Worker.CONFIG = {"revision": rev, "fade_ms": Programme.FADE_MS, "delay_s": max(0.0, args.delay_seconds),
                      "video_kbps": args.video_kbps, "audio_kbps": args.audio_kbps, "srt_latency_ms": args.srt_latency_ms,
                      "preset": args.preset, "bandwidth_test": os.environ.get("TWITCH_BANDWIDTH_TEST", "1") != "0",
-                     "speaker_port": args.speaker_port or None}
+                     "speaker_port": args.speaker_port or None, "vj_monitor": bool(args.vj_monitor_url)}
     Worker(sources, args.output, graphics, token, args.preset, assets=assets, destination=destination,
            card_sub=args.card_sub, auto_card_s=args.auto_card_seconds,
            auto_card_every_s=args.auto_card_every_seconds, upnext_window_s=args.upnext_window_seconds,

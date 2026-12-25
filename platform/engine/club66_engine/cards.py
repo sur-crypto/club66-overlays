@@ -28,8 +28,14 @@ SUB = dict(size=9.5, weight="Regular", tracking=0.42, opacity=0.38)
 MAX_NAME_W = 1100                         # longer names are scaled down to fit
 
 # Fixed canvas so the compositor's caps never change when the name, or the look, does. Tall enough for the grid
-# direction's cell (bottom-left, 480 x 360); the card directions sit LEFT / BOTTOM inside it, as before.
-CANVAS_W, CANVAS_H = 1400, 420
+# direction's cell (bottom-left, 480 x 360); the card directions sit LEFT / BOTTOM inside it, as before. 540 rather
+# than 420 (24 Dec): a name on two lines needs room above it for the scrim to fade out before the canvas edge.
+# Everything is anchored to the bottom (or, for the partner credit, the top), so a one-line card is unchanged.
+CANVAS_H_ONE_LINE = 420
+CANVAS_W, CANVAS_H = 1400, 540
+# The partner credit (top right) and the camera caption (top left) are anchored to the top and never take a second
+# name line: their layers stay 420 px tall, so they cost no more to draw or blend than before (review, 24 Dec).
+TOP_LAYER_H = CANVAS_H_ONE_LINE
 CANVAS_X, CANVAS_Y = 0, 1080 - CANVAS_H
 STYLES = {"classic": "Original · Interim card", "dark": "Original · 1 Dark card", "light": "Original · 2 Light card", "grid": "Original · 3 Grid"}
 MONO_DIRS = [Path("/usr/share/fonts/truetype/jetbrains-mono"), Path(__file__).resolve().parent / "fonts"]
@@ -78,15 +84,13 @@ def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now pl
     if style in ("dark", "light", "grid"):
         return render_site_card(name, sub, logo_path, label, style, visual, kind, date)
     name, label, sub = name.strip().upper(), (label or "Now playing").strip().upper(), sub.upper()
-    name_size = NAME["size"]
+    # A name too long for one line goes on two, as entered (name_lines); shrunk only past that.
+    names, name_size = name_lines(name, lambda t, px: _tracked_width(t, _font(NAME["weight"], px), px * NAME["tracking"]) / S,
+                                  NAME["size"], MAX_NAME_W)
     nf = _font(NAME["weight"], name_size)
-    w = _tracked_width(name, nf, name_size * NAME["tracking"]) / S
-    if w > MAX_NAME_W:                    # shrink very long names rather than overflow
-        name_size *= MAX_NAME_W / w
-        nf = _font(NAME["weight"], name_size)
     lf, sf = _font(LABEL["weight"], LABEL["size"]), _font(SUB["weight"], SUB["size"])
     rows = [(label, lf, LABEL["size"], LABEL["size"] * LABEL["tracking"], LABEL["opacity"]),
-            (name, nf, name_size, name_size * NAME["tracking"], NAME["opacity"]),
+            *[(ln, nf, name_size, name_size * NAME["tracking"], NAME["opacity"]) for ln in names],
             (sub, sf, SUB["size"], SUB["size"] * SUB["tracking"], SUB["opacity"])]
 
     text_w = max(_tracked_width(t, f, tr) / S for t, f, _, tr, _ in rows)
@@ -160,8 +164,12 @@ def render_site_card(name, sub, logo_path, label, style, visual, kind, date) -> 
     t = THEMES[style]
     k = 1.6 if style == "grid" else 1.8                    # the boards' scale for 1080p
     up = lambda x: (x or "").strip().upper()
+    maxw = (480 - 2 * 24 * 1.0) if style == "grid" else 1000
+    # A name too long for one line goes on two, as entered (name_lines); shrunk only past that.
+    names, nsz = name_lines(up(name), lambda tx, px: _tracked_width(tx, _font("Regular", px), 0) / S, 13 * k, maxw)
+    ink_main = _ink(t, (255, 255, 255) if style != "light" else t["main"])
     rows = [(up(label) or "NOW PLAYING", _font("Medium", 9 * k), 9 * k, 0.5 * k, _ink(t, t["date"]), 0),
-            (up(name), _font("Regular", 13 * k), 13 * k, 0, _ink(t, (255, 255, 255) if style != "light" else t["main"]), 8 * k),
+            *[(ln, _font("Regular", nsz), nsz, 0, ink_main, 8 * k if n == 0 else 0.25 * nsz) for n, ln in enumerate(names)],
             (up(sub), _font("Regular", 11 * k), 11 * k, 0.5 * k, _ink(t, t["dim"]), 6 * k)]
     if visual:
         rows += [(up(visual), _font("Regular", 13 * k), 13 * k, 0, _ink(t, (255, 255, 255) if style != "light" else t["main"]), 12 * k),
@@ -170,12 +178,6 @@ def render_site_card(name, sub, logo_path, label, style, visual, kind, date) -> 
     foot_r = "TYPE: " + up(kind)
     fl, fr = _mono(10 * k), _mono(9 * k)
     pad = 24 * k
-    maxw = (480 - 2 * 24 * 1.0) if style == "grid" else 1000
-    # Shrink a very long name rather than overflow.
-    w_name = _tracked_width(rows[1][0], rows[1][1], 0) / S
-    if w_name > maxw:
-        sz = rows[1][2] * maxw / w_name
-        rows[1] = (rows[1][0], _font("Regular", sz), sz, 0, rows[1][4], rows[1][5])
     widths = [_tracked_width(r[0], r[1], r[3]) / S for r in rows]
     foot_w = _tracked_width(foot_l, fl, k) / S + 24 * k + _tracked_width(foot_r, fr, k) / S
     text_w = max(*widths, foot_w)
@@ -242,7 +244,7 @@ def render_credit(disclosure: str, name: str) -> Image.Image:
         _draw_tracked(d, pl * S, y, text, f, sz, tr, op)
         y += (sz + GAP) * S
     panel = img.resize((round(w), round(h)), Image.LANCZOS)
-    canvas = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
+    canvas = Image.new("RGBA", (CANVAS_W, TOP_LAYER_H), (0, 0, 0, 0))
     canvas.alpha_composite(panel, (CANVAS_W - panel.width, 0))
     return canvas
 
@@ -262,6 +264,45 @@ SAFE_L, SAFE_B = 96, 96
 # tight edge; legibility over footage comes from the scrim (Line) or the panel (Glass). Type keeps a soft halo.
 HALO = {"line": [(1.5, 0.35)], "glass": [(1.5, 0.3)], "type": [(3, 1.0), (22, 1.0)]}   # measured: the big halos added ~0.1:1
 SCRIM = (235, 110)                  # Line: peak darkness (0-255) and blur radius (px)
+SCRIM_FADE_REF = 118                # the tallest one-line block's top (red look, with visuals and sub-line), old canvas px
+
+# Joiners a running order uses between artists, and only the unambiguous ones: a name that needs two lines breaks
+# before one of these, so "KERRI CHANDLER / B2B AÏSHA DEVI" reads as entered. "&", "X", "+", "AND", "WITH" and
+# "FEAT." are not here: they are often part of one act's name ("PLANET X", "ABOVE & BEYOND"), and breaking before
+# them made "MR. / X B2B SOMEONE" look like a pairing (review, 24 Dec). Upper case, as the names are drawn.
+JOINERS = {"B2B", "B3B", "B4B", "VS", "VS.", "VERSUS"}
+
+
+def name_lines(name: str, width_at, size: float, max_w: float) -> tuple[list[str], float]:
+    """A name as entered in the running order, on one line or two (Design Direction 07: one- and multi-contributor
+    layouts that never imply an incorrect collaboration). It never reorders, drops or adds a word, so the lines read
+    back as the name typed. Two lines only when one does not fit at full size:
+      - with a joiner (B2B, VS ...): before the joiner that best balances the lines, whatever the size that needs,
+        so each act stays whole on its line (an act's name is never split to save size);
+      - else at the space that best balances the lines (a plain wrap, no joiner implied).
+    A line never ends on a joiner. The type shrinks only as much as the widest line needs, measured again after
+    rounding so no line is wider than max_w. width_at(text, size) gives a line's width in canvas px. -> (lines, size)"""
+    words = name.split()
+    if width_at(name, size) <= max_w or len(words) < 2:
+        lines = [name]
+    else:
+        splits = [(" ".join(words[:i]), " ".join(words[i:]), words[i] in JOINERS) for i in range(1, len(words))
+                  if words[i - 1] not in JOINERS]
+        if not splits:                                      # every break would end a line on a joiner: one line
+            lines = [name]
+        else:
+            wide = {sp: max(width_at(sp[0], size), width_at(sp[1], size)) for sp in splits}
+            at_joiner = [sp for sp in splits if sp[2]]
+            best = min(at_joiner or splits, key=lambda sp: wide[sp])
+            lines = [best[0], best[1]]
+    widest = max(width_at(x, size) for x in lines)
+    if widest > max_w:
+        size = size * max_w / widest
+        while size > 8 and max(width_at(x, size) for x in lines) > max_w:   # fonts round their size: measure again
+            size -= 0.25
+    return lines, size
+
+
 LIVE_RED = (229, 57, 53)
 WHITE = (255, 255, 255)
 
@@ -286,21 +327,46 @@ def _shadowed(layer: Image.Image, radius: float, opacity: float) -> Image.Image:
     return out
 
 
-def _scrim(x0: float, y0: float, block_w: float, darkness: int = SCRIM[0]) -> Image.Image:
-    """Soft local scrim: a wide radial darkening anchored at the bottom left, no edges anywhere (supersampled canvas)."""
+def _scrim(x0: float, y0: float, block_w: float, darkness: int = SCRIM[0],
+           shape: tuple[float, float, float, float] = (260, 120, 260, SCRIM[1]), lift: float = 0.0,
+           ch: int = CANVAS_H) -> Image.Image:
+    """Soft local scrim: a wide radial darkening anchored at the bottom left, no edges anywhere (supersampled canvas).
+    Its fade toward the top starts where it always did for a one-line card (the top of the old 420 px canvas), and
+    higher by as much as a taller block (a name on two lines) needs, so the text keeps the same darkness behind it.
+    lift: how much taller than a one-line block it is. The one-line ellipse is then drawn twice, where it was and
+    lifted by that much, so every line sees the darkness a one-line card gives it: one taller ellipse is narrower
+    near its top, and the label there measured 4.2:1 instead of 4.7:1 (24 Dec). ch: the height of the canvas it is
+    drawn for (a one-line card is drawn on the old 420 px canvas, then placed on the card layer: _on_canvas)."""
     from PIL import ImageFilter
-    W, H = CANVAS_W * S, CANVAS_H * S
+    W, H = CANVAS_W * S, ch * S
     sc = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(sc).ellipse([(-260) * S, (y0 - 120) * S, (x0 + block_w + 260) * S, (CANVAS_H + 260) * S], fill=darkness)   # contrast over bright footage (measured)
-    sc = sc.filter(ImageFilter.GaussianBlur(SCRIM[1] * S))
+    margin, top, bottom, blur = shape        # the Line look: wide (x from -260); the red look: tight (RED_SCRIM_SHAPE)
+    left = -260 if margin >= 260 else x0 - margin
+    for up in ((0.0, lift) if lift > 0 else (0.0,)):       # contrast over bright footage (measured)
+        ImageDraw.Draw(sc).ellipse([left * S, (y0 + lift - up - top) * S, (x0 + block_w + margin) * S,
+                                    (ch + bottom - up) * S], fill=darkness)
+    sc = sc.filter(ImageFilter.GaussianBlur(blur * S))
     # Fade to nothing before the canvas edges (top and right), so the compositor never shows a straight cut.
     import numpy as np
     a = np.asarray(sc, dtype=np.float32)
-    yy = np.linspace(0, 1, H)[:, None]; xx = np.linspace(0, 1, W)[None, :]
+    xx = np.linspace(0, 1, W)[None, :]
+    base = ch - CANVAS_H_ONE_LINE                     # where the old canvas began
+    start = min(base, y0 - SCRIM_FADE_REF)                   # a taller block lifts the fade with it
+    yy = (np.arange(H, dtype=np.float32)[:, None] - start * S) / (CANVAS_H_ONE_LINE * S - 1)
     a *= np.clip(yy / 0.45, 0, 1) ** 1.5 * np.clip((1 - xx) / 0.35, 0, 1)
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     layer.putalpha(Image.fromarray(a.astype(np.uint8), "L"))
     return layer
+
+
+def _on_canvas(img: Image.Image) -> Image.Image:
+    """A card drawn on a shorter canvas (one name line: the old 420 px), placed at the bottom of the card layer.
+    One-line cards are drawn exactly as before, at the old cost; only a two-line card uses the taller canvas."""
+    if img.height == CANVAS_H:
+        return img
+    out = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
+    out.paste(img, (0, CANVAS_H - img.height))
+    return out
 
 
 def render_refined(name: str, sub: str, label: str = "Now playing", variant: str = "line",
@@ -309,19 +375,19 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
     label = (label or "Now playing").strip().upper()
     sub = (sub or "").strip().upper()
     meta = " · ".join(x for x in (date, "LIVE" if kind == "live" else "RECORDED", "CLUB66.TV") if x)
-    W, H = CANVAS_W * S, CANVAS_H * S
     name_px = {"line": 76, "glass": 64, "type": 92}[variant]          # phone-legible (Director, 11 Dec)
-    nf = _font("Regular", name_px)                   # club66.tv titles: Helvetica Neue 400 caps, untracked (Inter here)
-    tr_name = 0.0
-    w = _tracked_width(name, nf, tr_name) / S
-    if w > 1150:                          # very long names are scaled down to fit
-        name_px *= 1150 / w
-        nf = _font("Regular", name_px)
+    tr_name = 0.0                         # club66.tv titles: Helvetica Neue 400 caps, untracked (Inter here)
+    # A name too long for one line goes on two, as entered (b2b sets, long ensemble names); shrunk only past that.
+    names, name_px = name_lines(name, lambda t, px: _tracked_width(t, _font("Regular", px), 0.0) / S, name_px, 1150)
+    nf = _font("Regular", name_px)
+    CH = CANVAS_H if len(names) > 1 else CANVAS_H_ONE_LINE                 # one line: the old canvas, as before
+    W, H = CANVAS_W * S, CH * S
     lf, sf, mf = _mono(20), _font("Regular", 26), _mono(22)     # site: mono kickers, Helvetica body, mono dates
     rows = []                             # (text, font, size, tracking, fill, gap after)
     if variant != "type":
         rows.append((label, lf, 20, 3.0, (*WHITE, 200), 16))   # site kicker: mono, 3 px tracking
-    rows.append((name, nf, name_px, tr_name, (*WHITE, 255), 14))
+    for k, ln in enumerate(names):
+        rows.append((ln, nf, name_px, tr_name, (*WHITE, 255), 14 if k == len(names) - 1 else round(name_px * 0.12)))
     if visual:   # the visual contributor's credit (Design Direction 07: music AND visual contributor credits)
         rows.append((f"VISUALS  {visual.strip().upper()}", mf, 22, 2.2, (*WHITE, 235), 12))
     if sub:
@@ -335,11 +401,11 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
     rule = 26 if variant == "line" else 0                                     # hairline + gap before the text
     block_w = rule + text_w + pad[1] * 2
     block_h = text_h + pad[0] * 2
-    x0, y0 = SAFE_L, CANVAS_H - SAFE_B - block_h                            # canvas px
+    x0, y0 = SAFE_L, CH - SAFE_B - block_h                            # canvas px
 
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if variant == "line":
-        canvas.alpha_composite(_scrim(x0, y0, block_w))
+        canvas.alpha_composite(_scrim(x0, y0, block_w, lift=(len(names) - 1) * (name_px + round(name_px * 0.12)), ch=CH))
     if variant == "glass":
         # Compact translucent panel with a hairline edge; no radius, as the station style.
         d = ImageDraw.Draw(canvas)
@@ -363,7 +429,7 @@ def render_refined(name: str, sub: str, label: str = "Now playing", variant: str
     for radius, opacity in HALO[variant]:
         text = _shadowed(text, radius, opacity)
     canvas.alpha_composite(text)
-    return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
+    return _on_canvas(canvas.resize((CANVAS_W, CH), Image.LANCZOS))
 
 
 _render_card_base = render_card
@@ -374,7 +440,7 @@ def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now pl
     if style in REFINED:
         return render_refined(name, sub, label, style, kind, date, visual)
     if style in RED_LOOK:
-        return render_red(name, sub, label, visual)
+        return render_red(name, sub, label, visual, style)
     return _render_card_base(name, sub, logo_path, label, style, visual, kind, date)
 
 
@@ -382,27 +448,27 @@ def render_upnext(name: str, when: str, style: str = "") -> Image.Image:
     """'Up next' bug, bottom-right corner (the four corners: mark top-left, partner credit top-right, now playing
     bottom-left, up next bottom-right). Right-aligned, same type and halo as the refined cards, no box.
     Returns a CANVAS_W x CANVAS_H RGBA image for the canvas placed at (1920 - CANVAS_W, CANVAS_Y)."""
-    W, H = CANVAS_W * S, CANVAS_H * S
     name = name.strip().upper()
     red = style in RED_LOOK
-    ink, weight = (RED, "ExtraBold") if red else (WHITE, "Regular")
-    name_px = 52
-    nf = _display(weight, name_px) if red else _font(weight, name_px)
-    tr = -0.015 * name_px if red else 0.0
-    if _tracked_width(name, nf, tr) / S > 900:
-        name_px *= 900 / (_tracked_width(name, nf, tr) / S)
-        nf = _display(weight, name_px) if red else _font(weight, name_px)
-        tr = -0.015 * name_px if red else 0.0
+    ink, weight = (poster_ink(style), "ExtraBold") if red else (WHITE, "Regular")
+    face = (lambda px: _display(weight, px)) if red else (lambda px: _font(weight, px))
+    trk = (lambda px: -0.015 * px) if red else (lambda px: 0.0)
+    names, name_px = name_lines(name, lambda t, px: _tracked_width(t, face(px), trk(px)) / S, 52, 900)   # two lines, as entered
+    nf, tr = face(name_px), trk(name_px)
+    CH = CANVAS_H if len(names) > 1 else CANVAS_H_ONE_LINE                 # one line: the old canvas, as before
+    W, H = CANVAS_W * S, CH * S
     if red:   # the poster's type: heavy, tight, no rule; the name red, the small lines white (Director, 11 Dec)
-        rows = [("UP NEXT", _font("Bold", 22), 22, -0.4, (*WHITE, 255), 10), (name, nf, name_px, tr, (*ink, 255), 10)]
+        rows = [("UP NEXT", _font("Bold", 22), 22, -0.4, (*WHITE, 255), 10)]
+        rows += [(ln, nf, name_px, tr, (*ink, 255), 10 if k == len(names) - 1 else round(name_px * 0.06)) for k, ln in enumerate(names)]
         if when:
             rows.append((when.upper(), _font("Bold", 26), 26, -0.4, (*WHITE, 255), 0))
     else:
-        rows = [("UP NEXT", _mono(18), 18, 4.5, (*ink, 200), 14), (name, nf, name_px, 0.0, (*ink, 255), 12)]
+        rows = [("UP NEXT", _mono(18), 18, 4.5, (*ink, 200), 14)]
+        rows += [(ln, nf, name_px, 0.0, (*ink, 255), 12 if k == len(names) - 1 else round(name_px * 0.12)) for k, ln in enumerate(names)]
         if when:
             rows.append((when.upper(), _mono(24), 24, 2.4, (*ink, 215), 0))   # times in mono, as the site
     text_h = sum(sz + g for _, _, sz, _, _, g in rows)
-    right, y0 = CANVAS_W - SAFE_L, CANVAS_H - SAFE_B - text_h
+    right, y0 = CANVAS_W - SAFE_L, CH - SAFE_B - text_h
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     if not red:
@@ -414,16 +480,16 @@ def render_upnext(name: str, when: str, style: str = "") -> Image.Image:
         y += (sz + g) * S
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     out.alpha_composite(_red_halo(layer) if red else _shadowed(layer, 9, 0.6))
-    return out.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
+    return _on_canvas(out.resize((CANVAS_W, CH), Image.LANCZOS))
 
 
 def render_credit_refined(disclosure: str, name: str, url: str = "", style: str = "") -> Image.Image:
     """Partner credit in the refined style, top right (placed at the sponsor layer's position): right-aligned, no box,
     the brand's own lettering kept (no forced capitals: '+s' stays '+s'), the disclosure always with it (Partner
     Marks 02), an optional short web address. Not clickable: the link itself goes in the stream description."""
-    W, H = CANVAS_W * S, CANVAS_H * S
+    W, H = CANVAS_W * S, TOP_LAYER_H * S
     red = style in RED_LOOK
-    ink = RED if red else WHITE
+    ink = poster_ink(style) if red else WHITE
     # Red look: its heavy type for the disclosure and address; the brand's name keeps its own lettering either way.
     kick, addr = ((_font("Bold", 19), 19, -0.3), (_font("Bold", 21), 21, -0.3)) if red else ((_mono(17), 17, 4.2), (_mono(20), 20, 1.6))
     small = WHITE                                    # red look: the small lines white, the name red (Director, 11 Dec)
@@ -443,7 +509,7 @@ def render_credit_refined(disclosure: str, name: str, url: str = "", style: str 
         y += (sz + g) * S
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     out.alpha_composite(_red_halo(layer, 6) if red else _shadowed(layer, 7, 0.6))   # 16 px from the layer's edges
-    return out.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
+    return out.resize((CANVAS_W, TOP_LAYER_H), Image.LANCZOS)
 
 
 # ---------------------------------------------------------------- red look ("Independent Transmission", 11 December)
@@ -451,10 +517,23 @@ def render_credit_refined(disclosure: str, name: str, url: str = "", style: str 
 # over the Line look's soft scrim rather than a box (G-1: "I don't like such a big box"). Up next and the partner
 # credit follow it in red; the station screens have red versions (station-event.html, body.red). Selectable from
 # Master Control, and optionally switched on for the last sets of the night (Worker.peak_red_last).
-RED_LOOK = {"red": "Red"}
+# White look (Director, 24 Dec: "a new white version for all the overlays from the red anniversary style"): the same
+# poster type, layout, scrim and halos, in white. Its station screens are the standard ones, which are already this
+# poster layout in white on black (station-event.html without body.red), so it needs no files of its own.
+RED_LOOK = {"red": "Red", "white": "White"}      # the poster looks: heavy, tight caps (red, or the same in white)
 STYLES.update(RED_LOOK)
 RED = (255, 23, 23)                   # measured from the poster: #FF1717
+
+
+def poster_ink(style: str) -> tuple[int, int, int]:
+    """The accent of a poster look: the poster red, or white for the white look."""
+    return WHITE if style == "white" else RED
+RED_LINE_W = 860                    # widest name line in the poster looks (canvas px)
 RED_SCRIM = 250                       # darker than Line's (235): red on near-black, as the poster
+# Shape (margin, top, bottom, blur px), Director 19 Dec: hug the text instead of a wide patch. Measured over the
+# brightest show loops (city lights, headlight trails): red name 3.21:1 (large text, needs 3), white lines
+# 4.89:1 (needs 4.5); the wide shape measured 3.53 and 9.67 (docs/design/card-scrim-study).
+RED_SCRIM_SHAPE = (90, 45, 120, 40)
 
 
 def _red_halo(layer: Image.Image, wide: float = 16) -> Image.Image:
@@ -476,32 +555,33 @@ def _tight_text(d, x, top, text, font, size, tracking, fill):
         x += font.getlength(ch) + (0 if ch == " " else tracking * S)
 
 
-def render_red(name: str, sub: str, label: str = "Now playing", visual: str | None = None) -> Image.Image:
+def render_red(name: str, sub: str, label: str = "Now playing", visual: str | None = None, style: str = "red") -> Image.Image:
     name = name.strip().upper()
     label = (label or "Now playing").strip().upper()
     sub = (sub or "").strip().upper()
-    W, H = CANVAS_W * S, CANVAS_H * S
-    name_px = 96
-    nf = _display("ExtraBold", name_px)
-    tr_name = -0.035 * name_px                       # tight, as the poster
-    w = _tight_width(name, nf, tr_name) / S
-    if w > 1150:                                     # very long names are scaled down to fit
-        name_px *= 1150 / w
-        nf, tr_name = _display("ExtraBold", name_px), -0.035 * name_px
+    # Tight, as the poster. A name too long for one line goes on two, as entered; shrunk only past that.
+    # Lines kept within 860 px: past that the scrim thins toward the canvas edge and the label loses its backing
+    # (measured 24 Dec: a 1150 px name 2.1:1, its label 4.1:1; at 860 px see docs/design/onair-checklist.md).
+    names, name_px = name_lines(name, lambda t, px: _tight_width(t, _display("ExtraBold", px), -0.035 * px) / S, 96, RED_LINE_W)
+    nf, tr_name = _display("ExtraBold", name_px), -0.035 * name_px
+    CH = CANVAS_H if len(names) > 1 else CANVAS_H_ONE_LINE                 # one line: the old canvas, as before
+    W, H = CANVAS_W * S, CH * S
     # The name in the poster red; the small lines in white (Director, 11 Dec): red at 24-30 px fell below WCAG 4.5:1
     # over bright footage (3.3-4.0:1, 1.6:1 over white), white measures 13-20:1 over the same clips and 6.3:1 over white.
     rows = [(label, _font("Bold", 24), 24, -0.4, 12, WHITE)]           # (text, font, size, tracking, gap after, ink)
-    rows.append((name, nf, name_px, tr_name, 10, RED))
+    for k, ln in enumerate(names):
+        rows.append((ln, nf, name_px, tr_name, 10 if k == len(names) - 1 else round(name_px * 0.06), poster_ink(style)))
     if visual:
         rows.append((f"VISUALS {visual.strip().upper()}", _font("Bold", 26), 26, -0.4, 8, WHITE))
     if sub:
         rows.append((sub, _font("Bold", 30), 30, -0.6, 0, WHITE))
     text_w = max(_tight_width(t, f, tr) / S for t, f, _, tr, _, _ in rows)
     text_h = sum(sz + g for _, _, sz, _, g, _ in rows)
-    x0, y0 = SAFE_L, CANVAS_H - SAFE_B - text_h
+    x0, y0 = SAFE_L, CH - SAFE_B - text_h
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if label != "NEXT SET":       # "Next set" is shown only over the station screens (black): a scrim there only darkens the title
-        canvas.alpha_composite(_scrim(x0, y0, text_w, RED_SCRIM))
+        canvas.alpha_composite(_scrim(x0, y0, text_w, RED_SCRIM, RED_SCRIM_SHAPE,
+                                      lift=(len(names) - 1) * (name_px + round(name_px * 0.06)), ch=CH))
     text = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(text)
     y = y0 * S
@@ -509,4 +589,50 @@ def render_red(name: str, sub: str, label: str = "Now playing", visual: str | No
         _tight_text(d, x0 * S, y, t, f, sz, tr, (*ink, 255))
         y += (sz + g) * S
     canvas.alpha_composite(_shadowed(text, 1.5, 0.45))
-    return canvas.resize((CANVAS_W, CANVAS_H), Image.LANCZOS)
+    return _on_canvas(canvas.resize((CANVAS_W, CH), Image.LANCZOS))
+
+
+# ---------------------------------------------------------------- camera feeds (geographic spec V0.2, D4)
+def _hug(alpha_1x, grow: int, blur: float, strength: float):
+    """A soft shadow that follows the letters (grown a few pixels, blurred), not a box: just enough darkness right
+    around the glyphs for them to read on bright pictures. Works on the final-size alpha (numpy, separable max)."""
+    import numpy as np
+    from PIL import ImageFilter
+    a = np.asarray(alpha_1x, dtype=np.uint8)
+    for axis in (0, 1):
+        m = a.copy()
+        for k in range(1, grow + 1):
+            m = np.maximum(m, np.roll(a, k, axis)); m = np.maximum(m, np.roll(a, -k, axis))
+        a = m
+    sh = Image.fromarray(a).filter(ImageFilter.GaussianBlur(blur))
+    return sh.point(lambda v: round(v * strength))
+
+
+def render_camera_caption(place: str, line: str, style: str = "") -> Image.Image:
+    """The credit and time line for a camera picture, top left (the partner credit is top right, the artist card
+    bottom left, the logo bottom right). Two lines, left-aligned, no box: the place in the card's light weight (the
+    red look's heavy caps in red), then the operator's credit and when it was filmed ("Recorded 24 Dec, 14:05 PST",
+    "Near-live · 6 min ago") in the small line. Camera pictures are often bright sky or concrete and the credit is a
+    rights condition, so each line has a soft shadow that follows its letters (a box was too much black, Director,
+    24 Dec), sized to its WCAG target over white: the place 3:1 (large text), the small line 4.5:1 (measured in
+    tools/camera_check.py). Development placement: design review before anything airs (spec D4)."""
+    import numpy as np
+    W, H = CANVAS_W * S, TOP_LAYER_H * S
+    red = style in RED_LOOK
+    big = (_font("Bold", 30), 30, -0.3) if red else (_font("Regular", 30), 30, 0.1)
+    small = (_font("Bold", 17), 17, -0.2) if red else (_mono(17), 17, 1.6)
+    x0, y0 = 80, 48
+    place = " ".join(str(place).split())[:60]
+    line = " ".join(str(line).split())[:90]
+    l1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _text(ImageDraw.Draw(l1), x0 * S, y0 * S, place.upper() if red else place, *big, (*(poster_ink(style) if red else WHITE), 255))
+    l2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _text(ImageDraw.Draw(l2), x0 * S, (y0 + 30 + 10) * S, line.upper(), *small, (*WHITE, 255))
+    l1, l2 = (x.resize((CANVAS_W, TOP_LAYER_H), Image.LANCZOS) for x in (l1, l2))
+    s1 = _hug(l1.getchannel("A"), 7, 2.5, 0.97 if style == "red" else 0.6)     # red on bright sky needs the most
+    s2 = _hug(l2.getchannel("A"), 7, 2.5, 0.7)
+    out = Image.new("RGBA", (CANVAS_W, TOP_LAYER_H), (0, 0, 0, 0))
+    out.putalpha(Image.fromarray(np.maximum(np.asarray(s1), np.asarray(s2))))
+    out.alpha_composite(l1)
+    out.alpha_composite(l2)
+    return out

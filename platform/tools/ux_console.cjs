@@ -29,7 +29,7 @@ const boxes = p => p.evaluate(() => Object.fromEntries(['.programme', 'aside', '
   res.preview_does_not_touch_programme = s1.engine.audio_bus === before.engine.audio_bus && s1.engine.video_bus === before.engine.video_bus;
   res.preview_tally = !!await until(() => p.evaluate(t => {
     const card = [...document.querySelectorAll('.src')][ORDERED.indexOf(t)];
-    return card.classList.contains('pv') && /Preview/.test(card.querySelector('.badges').textContent);
+    return card.classList.contains('pv') && /Preview/.test(card.querySelector('.tag').textContent);
   }, target));
   res.preview_bus_picture = !!await until(() => p.evaluate(() => { const i = document.getElementById('pv-img'); return i.naturalWidth === 960 && i.style.display !== 'none'; }));
   // The preview bus runs faster than the 2 fps thumbnails: count distinct frames over 2 s.

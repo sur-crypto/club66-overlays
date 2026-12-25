@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Audience notifications · CLUB66{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block title %}Audience notifications · CLUB66 staff{% endblock %}
 {% block body %}
-<span class="label">Staff · audience</span>
-<h1>Transmission notifications</h1>
+<span class="label">CLUB66 staff</span>
+<h1>Audience</h1>
 <p>One list, one purpose: an email the day before and as a transmission starts. No other mail goes to it.</p>
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 <dl class="kv">
@@ -16,8 +17,8 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="field"><label class="l" for="form_name">Netlify form</label>
     <select id="form_name" name="form_name">
-      {% for k, why in importable.items() %}<option value="{{ k }}">{{ k }}: imported ({{ why }})</option>{% endfor %}
-      {% for k, why in held_back.items() %}<option value="{{ k }}">{{ k }}: held back ({{ why }})</option>{% endfor %}
+      {% for k, why in importable.items() %}<option value="{{ k }}">{{ k }}: can be added ({{ why }})</option>{% endfor %}
+      {% for k, why in held_back.items() %}<option value="{{ k }}">{{ k }}: held back, not added ({{ why }})</option>{% endfor %}
     </select></div>
   <div class="field"><label class="l" for="file">CSV export from Netlify</label><input id="file" name="file" type="file" accept=".csv,text/csv"></div>
   <p class="small">Only lists whose wording covered transmission notifications are added. People who unsubscribed stay unsubscribed.</p>

@@ -13,7 +13,7 @@
   .ro-plan .ch-new { color:var(--green); } .ro-plan .ch-moved { color:var(--amber); }
   .ro-plan li.brk .nm, .ro-plan li.gone .nm { color:var(--ink-2); }
   .ro-plan li.gone .nm { text-decoration:line-through; }
-  .notice.bad { border-color:var(--red); } .notice.warn { border-color:var(--amber); }
+  .notice.bad, .notice.warn { border-color:var(--amber); }   /* problems in amber; red is for on air (round-17 review) */
   .notice ul { margin:6px 0 0 18px; padding:0; } .notice li { margin:2px 0; }
   .ro-save { display:grid; gap:14px; max-width:560px; margin-top:22px; }
   .ro-save .acts { display:flex; gap:10px; flex-wrap:wrap; } .ro-save .acts .btn { width:auto; }
@@ -66,8 +66,10 @@
     <input type="hidden" name="event_id" value="{{ event_id }}">
     {% for k, v in state %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     <p>Reason: {{ why }}</p>
-    <label class="choice"><input type="checkbox" name="notify" value="1"><span>Notify artists of their times
+    {% if schedule_final(ev) %}
+    <label class="choice"><input type="checkbox" name="notify" value="1" checked><span>Email artists their new times
       <span class="small" style="display:block">{% if told %}Emails {{ told | join(', ') }}. Only confirmed artists whose set is new, moved or cancelled are emailed.{% else %}No confirmed artist's set changes, so nobody would be emailed.{% endif %} Left unticked, nobody is emailed.</span></span></label>
+    {% else %}<p class="small">{% include "_email_rule.html" %}</p>{% endif %}
     <p class="small">The engine's on-air state is separate: saving changes the plan, it does not take a source or resume output.</p>
     <div class="acts"><button class="btn" type="submit">Save running order</button>
       <a class="btn ghost" href="{{ back }}">Change the order</a></div>

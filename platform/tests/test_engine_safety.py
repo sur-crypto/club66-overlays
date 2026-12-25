@@ -169,3 +169,35 @@ def test_scheduler_cannot_take_preview_in_manual():
     e.apply(cmd(Op.SET_MODE, value="manual"))
     e.apply(cmd(Op.PREVIEW_SOURCE, source="live/b"))
     assert not e.apply(cmd(Op.TAKE_PREVIEW, origin=Origin.SCHEDULER, source="live/b", value="av")).accepted
+
+
+def test_layers_on_air_and_the_logo_gives_way_to_up_next():
+    """Graphics layers (playout.layer_shown): the CLUB66 logo and Up next share the bottom-right corner, so the logo
+    steps aside while Up next is on and comes back after it (they overlapped in every look, 24 Dec)."""
+    import pytest
+    pytest.importorskip("gi")
+    from club66_engine.playout import VISUAL_PLAYER, layer_shown
+    e = Engine()
+    e.apply(cmd(Op.SELECT_VIDEO, source=VISUAL_PLAYER))
+    e.apply(cmd(Op.GRAPHIC_ON, value="bug"))
+    assert layer_shown("bug", False, e.state)
+    e.apply(cmd(Op.GRAPHIC_ON, value="upnext"))
+    assert layer_shown("upnext", False, e.state) and not layer_shown("bug", False, e.state)
+    e.apply(cmd(Op.GRAPHIC_OFF, value="upnext"))
+    assert layer_shown("bug", False, e.state)
+    assert not layer_shown("bug", False, e.state, clean=True)              # Clean picture: nothing
+    # The camera credit: over the visual player only, while its picture is on.
+    assert layer_shown("camcap", False, e.state, camcap_for="cam-1") and not layer_shown("camcap", False, e.state)
+    e.apply(cmd(Op.SELECT_VIDEO, source="station:loop"))
+    assert not layer_shown("camcap", False, e.state, camcap_for="cam-1") and not layer_shown("bug", False, e.state)
+    # "Next set" only over the intermission loop, once drawn; nothing over the safe slate; the partner credit only
+    # while authorised, and never in an emergency (stop).
+    assert layer_shown("next", False, e.state, next_ready=True) and not layer_shown("next", False, e.state)
+    e.apply(cmd(Op.SELECT_VIDEO, source=VISUAL_PLAYER))
+    assert not layer_shown("next", False, e.state, next_ready=True)
+    e.apply(cmd(Op.SPONSOR_LAYER, value="camp-1"))
+    assert layer_shown("sponsor", False, e.state) and layer_shown("logo-always", True, e.state)
+    e.apply(cmd(Op.SELECT_VIDEO, source=SAFE_VIDEO))
+    assert not layer_shown("logo-always", True, e.state) and not layer_shown("sponsor", False, e.state)
+    e.apply(cmd(Op.STOP_ALL_OUTPUT))
+    assert not any(layer_shown(g, True, e.state, next_ready=True, camcap_for="c") for g in ("sponsor", "next", "camcap", "bug"))

@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+{% block title %}Show night · CLUB66 staff{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block head %}
+<style>
+  /* Not show day: a phone gives the day in place of "Pacific" (round-22 review: the clock below is hidden while the
+     show is on, so the day went missing), short enough that the cue row stays on the first screen. */
+  .sn-tclock .sn-wday { display:none; }
+  @media (max-width:640px) { .sn-tclock .sn-sep, .sn-tclock .sn-sep + .sn-tz, .sn-tclock .sn-day { display:none; } .sn-tclock .sn-wday { display:inline; } }
+  /* One screen for the evening (re-score 4, 20 Dec): what is on now and next in both lanes, and each live artist's
+     connection, test, soundcheck and cue. Cues are messages to the artist's green room; nothing here changes the
+     output, so nothing here is red. */
+  .sn-head { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:baseline; margin:0 0 8px; color:var(--ink-2); }
+  .sn-head strong { font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); }
+  .sn-head a { display:inline-block; min-height:24px; padding:2px 0; }   /* 24 px targets */
+  .sn-now { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 24px; margin:18px 0 0; padding:14px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .sn-now .big { font-family:var(--font-mono); font-size:32px; line-height:1; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:.02em; }
+  .sn-now .nx { font-size:14px; color:var(--ink-2); } .sn-now .nx b { font-weight:400; color:var(--ink); }
+  .sn-auto { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin:12px 0 0; }
+  .sn-auto .on { color:var(--green); } .sn-auto .off { color:var(--amber); }
+  .sn-upd { color:var(--ink-3); margin-top:8px; }
+  .sn-clock { font-family:var(--font-mono); font-variant-numeric:tabular-nums; color:var(--ink); }
+  /* The output as the engine reports it, in the Emergency page's words: a tally dot when on air, amber for the safe
+     slate or stopped, grey when unknown. */
+  .sn-out { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:14px 0 0; font-size:14px; color:var(--ink-2); }
+  .sn-out .k { font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); }
+  .sn-out b { font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); }
+  .sn-out .dot { width:10px; height:10px; border-radius:50%; background:var(--red); flex:none; }
+  .sn-out.safe b, .sn-out.stopped b { color:var(--amber); } .sn-out.safe .dot { background:var(--amber); }
+  /* On air: a tally bar across the page, as a vision mixer shows it (round-6 review: a 13 px line). */
+  .sn-out.air { padding:12px 14px; border:1px solid var(--red); background:rgba(229,72,77,.12); font-size:15px; color:var(--ink); }
+  .sn-out.air b { font-size:18px; } .sn-out.air .dot { width:12px; height:12px; }
+  .sn-out.off b { color:var(--ink-3); }
+
+  .rowmsg { margin:6px 0 0; font-size:13px; color:var(--green); } .rowmsg.bad { color:var(--amber); }
+  .rundown .asked { margin-left:8px; font-size:12px; color:var(--amber); white-space:nowrap; }
+  .rundown .st.late { color:var(--amber); font-weight:500; }
+  .rundown .paused { color:var(--amber); }
+  .cues.sending { opacity:.6; }
+  .lanes { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:32px; margin-top:26px; }
+  @media (max-width:1000px) { .lanes { grid-template-columns:1fr; } }
+  .rundown { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+  .rundown > li { display:grid; grid-template-columns:9.5em minmax(0, 1fr); gap:4px 16px; padding:12px 4px 12px 12px; border-bottom:1px solid var(--line);
+                  border-left:2px solid transparent; }   /* every row the same box, so the columns line up (final review) */
+  @media (max-width:560px) { .rundown > li { grid-template-columns:1fr; } }
+  .rundown > li.ended, .rundown > li.ended .who, .rundown > li.ended .sn-when { color:var(--ink-3); }   /* quieter, still 4.5:1 (was 55 % opacity) */
+  .rundown .act { display:block; font-size:12px; color:var(--ink-2); }   /* the actual start and end, beside the planned times */
+  .rundown > li.now { border-left-color:var(--ink); background:#101010; }
+  .rundown > li.next { border-left-color:var(--line-2); }
+  .rundown > li.air { border-left-color:var(--red); } .rundown li.air .tag { color:var(--red); } .rundown li.air .tag.offtag { color:var(--amber); }
+  .rundown .sn-when { font-family:var(--font-mono); font-size:14px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+  .rundown .tag { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); margin-top:2px; }
+  .rundown li.now .tag { color:var(--ink); }
+  .rundown .tag.missed { color:var(--amber); }   /* ended with no start seen from the engine: not "Done" */
+  .rundown .who { color:var(--ink); font-size:15px; display:inline-block; margin-right:8px; }   /* the name wraps as a whole, not "Ojo de / Agua" */
+  .rundown .how { color:var(--ink-3); font-size:13px; white-space:nowrap; }   /* the gap is the name's: wrapped, it starts at the name's edge (round-14 review) */
+  .rundown .st { font-size:14px; margin-top:4px; color:var(--ink-2); } .rundown .st .sym { display:inline-block; min-width:1em; }
+  .rundown .st.ok { color:var(--green); } .rundown .st.warn { color:var(--amber); } .rundown .st.air { color:var(--ink); font-weight:500; } .rundown .st.air.warn { color:var(--amber); }   /* on air, no picture or sound */
+  .rundown .facts { font-size:13px; color:var(--ink-3); margin-top:2px; }
+  .cues { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
+  .cues .btn.sm { min-height:40px; }
+  .cues .ovr { flex-basis:100%; display:flex; flex-wrap:wrap; gap:0 16px; font-size:13px; color:var(--ink-3); }   /* no dangling separator when it wraps */
+  .linkbtn { background:none; border:0; padding:0; min-height:28px; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:var(--ink-2); }
+  @media (max-width:560px) {
+    .linkbtn { min-height:44px; }
+    .cues { gap:6px; } .cues .note { flex-basis:100%; }
+    .cueseg { display:flex; flex:1 1 100%; margin:0 0 6px; } .cueseg .btn.cue { flex:1 1 auto; white-space:nowrap; padding:0 6px; min-height:44px; font-size:12px; letter-spacing:.04em; }   /* each as wide as its words: "5 MIN LEFT" on one line (round-17 review) */
+    .rundown > li { padding:10px 4px 10px 10px; gap:2px 12px; }
+    .rundown .facts { display:inline; }   /* the state keeps its own line (round-7 review: it ran into the details) */
+    .cues .note, .cues .ovr { flex-basis:auto; } .cues { margin-top:2px; row-gap:0; }
+  }
+  .cues .note { font-size:13px; color:var(--ink-3); }
+  .lane-empty { color:var(--ink-3); }
+  /* While the show is on (amendment CLUB66-ENG-AMD-2026-01, A3): what is live first. Finished sets fold per lane, the
+     picker folds to "Change show"; on a phone the clock joins the title and the "next" lines give way to the rows. */
+  .sn-title { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+  .sn-tclock { display:none; font-family:var(--font-mono); font-size:24px; font-variant-numeric:tabular-nums; color:var(--ink); white-space:nowrap; }
+  .sn-tclock .small { font-family:var(--font-sans, inherit); font-size:12px; color:var(--ink-3); }
+  .lanes > section { position:relative; }
+  .lanes > section > h2 { min-height:44px; display:flex; align-items:center; margin:0; }
+  details.sn-done > summary { position:absolute; top:0; right:0; min-height:44px; display:flex; align-items:center; font-size:13px; color:var(--ink-2); }
+  details.sn-done[open] > .rundown { margin-bottom:0; } details.sn-done[open] + .rundown { border-top:0; }
+  .sn-mc { margin-top:22px; } .sn-mc a { display:inline-block; min-height:24px; padding:2px 0; }   /* 24 px targets, as in the head line */
+  @media (max-width:640px) {
+    .sn.showing .sn-eyebrow { display:none; }              /* the menu already says Show night */
+    .sn.showing .sn-tclock { display:inline; }
+    /* The clock is in the title, and music's NEXT is the row below the live set; the other lane's next stays, one line
+       that leads to it (independent review of amendment 01, Q2). */
+    .sn.showing .sn-now { margin:6px 0 0; padding:4px 0 0; border:0; }
+    .sn.showing .sn-now > span:first-child { display:none; }
+    .sn.showing .sn-now { gap:2px 16px; font-size:13px; }   /* both lanes' next, one short line each (round-11 re-score) */
+    .sn.showing .sn-auto .small { display:none; }          /* automatic cues: one line */
+    .sn.showing h1 { margin:0; }
+    /* Tags on the time's line, the actual times under it, every line from the same edge (round-14 review: a tag that
+       wrapped sat 8 px in). */
+    /* Next, when that artist is on air already: "on air now" in place of the countdown, short (round-21 review: the
+       name sat under "On air now" with "(in 4 days)" and nothing between). */
+    /* Today: "on air now" in place of the countdown. Another day: the countdown, and "on air now" is left to the On air
+       panel just above (round 22: both together pushed the cue row off the first screen). */
+    .sn.showing .nx.nx-today:has(.nx-air) .in, .sn.showing .nx-ahead, .sn.showing .nx:not(.nx-today) .nx-air { display:none; }
+    .sn.showing .rundown .sn-when { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; }
+    .sn.showing .rundown .tag { display:inline; margin:0; order:1; } .sn.showing .rundown .act { order:2; flex-basis:100%; }
+    .sn.showing li.air .facts { display:block; }           /* its state line is hidden: keep the facts on their own line */
+    .sn.showing .lanes { margin-top:8px; } .sn.showing .sn-auto { margin-top:6px; }
+    /* Round 11 audit, an 80-character title: what repeats goes. Emergency is in the menu and the On air element just
+       below; the live row's tag already says On air; the date is short, with "Change show" beside it. */
+    .sn.showing .sn-em, .sn.showing li.air .st.air:not(.warn), .sn.showing .d-long { display:none; }
+    .sn.showing .d-short { display:inline; }
+  }
+  .d-short { display:none; }
+</style>
+{% endblock %}
+{% block body %}
+<div class="sn{{ ' showing' if showing }}" id="sn" data-now="{{ now | iso }}">
+<span class="label sn-eyebrow">CLUB66 staff</span>
+<div class="sn-title"><h1>Show night</h1>{% if ev %}<span class="sn-tclock"><span class="sn-clockv">{{ now | pt_time }}</span> <span class="small">{% if (now | pt_date) != (ev.starts_at | pt_date) %}<span class="sn-day">{{ now | day_short }}</span><span class="sn-wday">{{ (now | day_short)[:3] }}</span><span class="sn-sep">, </span>{% endif %}<span class="sn-tz">Pacific</span></span></span>{% endif %}</div>
+{% if done %}<div class="notice" role="status">{{ done }}</div>{% endif %}
+{% if not ev %}
+<p>No show yet. <a href="/staff/programme">Programme</a> makes one.</p>
+{% else %}
+{% set pick_path = "/staff/show" %}
+<div class="sn-head"><strong>{{ ev.title }}</strong> <span class="d-long">{{ ev.starts_at | pt }}</span><span class="d-short">{{ ev.starts_at | day_short }} · {{ ev.starts_at | pt_time }} Pacific</span>
+  {% if not showing %}<a href="/staff/resources#master-control">How to open Master Control</a>{% endif %}
+  {% if showing and evs and evs | length > 1 %}<details class="small pickfold"><summary>Change show</summary>{% include "_show_picker.html" %}</details>{% endif %}</div>
+{% if not showing %}{% include "_show_picker.html" %}{% endif %}
+<p class="notice bad" id="sn-stale" role="status" hidden></p>
+<div id="live-part">{% include "_show_live.html" %}</div>
+<p class="small sn-upd" id="sn-upd" aria-live="off"></p>
+<p class="vh" id="sn-say" role="status" aria-live="polite"></p>
+<p class="small" style="margin-top:22px">A cue is a message in the artist's green room; it changes nothing on air. Taking them to air is in Master Control.</p>
+{% if showing %}<p class="small sn-mc"><a href="/staff/resources#master-control">How to open Master Control</a></p>{% endif %}
+</div>
+<script>
+  // Every 5 s the live part comes again from the server, so cues, On now / Next and the output are always the
+  // server's. Re-score after round 2: swapping the whole part could swallow a press (Safari does not focus a button
+  // on click) and reset a screen reader every 5 s. Now each block (output, clock strip, cue switch, every row) is
+  // replaced only when the server's copy of it changed, and never while the pointer or keyboard focus is in it or a
+  // cue from it is on its way; cues are sent without leaving the page and confirmed on their row and to screen
+  // readers; a change of who is next is announced, nothing else.
+  (function () {
+    var ev = {{ ev.slug | tojson }}, part = document.getElementById('live-part'), upd = document.getElementById('sn-upd'),
+        say = document.getElementById('sn-say'), last = Date.now(), outSaid = null, signedOut = false, staleEl = document.getElementById('sn-stale'), hoverK = null, sending = {}, msgs = {}, prev = {}, nextSaid = null;
+    var keyed = function (root) { var m = {}; root.querySelectorAll('[data-k]').forEach(function (n) { m[n.getAttribute('data-k')] = n; }); return m; };
+    var outer = function (n) { var c = n.cloneNode(true); c.querySelectorAll('[data-k]').forEach(function (k) { k.replaceWith(document.createComment(k.getAttribute('data-k'))); }); return c.outerHTML; };
+    var nextNames = function (root) { return Array.prototype.map.call(root.querySelectorAll('[data-next]'), function (n) { return n.textContent.replace(/\s*\(.*\)\s*$/, '').trim(); }).join(' · '); };
+    function remember(root) { var m = keyed(root); Object.keys(m).forEach(function (k) { prev[k] = outer(m[k]); }); }
+    function busy(n) {
+      var k = n.getAttribute('data-k');
+      if (sending[k] || k === hoverK) return true;
+      if (n.contains(document.activeElement) && document.activeElement !== document.body) return true;
+      return Array.prototype.some.call(n.querySelectorAll('[data-k]'), function (c) { return busy(c); });
+    }
+    function showMsgs() {
+      Object.keys(msgs).forEach(function (k) {
+        var m = msgs[k], row = part.querySelector('[data-k="' + k + '"]');
+        if (Date.now() > m.until) { delete msgs[k]; if (row) { var o = row.querySelector('.rowmsg'); if (o) o.remove(); } return; }
+        if (row && !row.querySelector('.rowmsg')) { var p = document.createElement('p'); p.className = 'rowmsg' + (m.bad ? ' bad' : ''); p.textContent = m.text; var c = row.querySelector('.cues'); if (c) c.after(p); else row.appendChild(p); }
+      });
+    }
+    // The server's clock, not the device's (round-11 review: a laptop with its clock off showed a clock and countdowns
+    // that disagreed with On now / Next). Set at load and corrected from every refresh's Date header.
+    var skew = (Date.parse(document.getElementById('sn').getAttribute('data-now')) - Date.now()) || 0;
+    var serverNow = function () { return Date.now() + skew; };
+    // Days as Today counts them: calendar days in Pacific (round-11 re-score: "in 5 days" here, "in 4 days" on Today).
+    var ptFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
+    var ptDay = function (ms) { var a = ptFmt.format(new Date(ms)).split('-'); return Date.UTC(+a[0], +a[1] - 1, +a[2]); };
+    function tick() {
+      try { var hm = new Date(serverNow()).toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' });
+            document.querySelectorAll('#sn-clock, .sn-clockv').forEach(function (c) { c.textContent = hm; }); } catch (e) {}
+      document.querySelectorAll('[data-next], [data-at]').forEach(function (n) {   // "in 1 h 05 min", "in 4 min", "in 40 s"
+        var at = n.getAttribute('data-next') || n.getAttribute('data-at'), out = n.hasAttribute('data-at') ? n : n.querySelector('.in'); if (!at || !out) return;
+        var s = Math.round((new Date(at) - serverNow()) / 1000), days = Math.round((ptDay(+new Date(at)) - ptDay(serverNow())) / 86400000);
+        out.textContent = s <= 0 ? '(due now)' : s < 120 ? '(in ' + s + ' s)' : s < 7200 ? '(in ' + Math.round(s / 60) + ' min)'
+          : days >= 2 ? '(in ' + days + ' days)' : days === 1 ? '(tomorrow)'
+          : '(in ' + Math.floor(Math.round(s / 60) / 60) + ' h ' + String(Math.round(s / 60) % 60).padStart(2, '0') + ' min)';   // round once: never "2 h 60 min"
+      });
+      var ago = Math.round((Date.now() - last) / 1000);
+      upd.textContent = ago > 20 ? 'Not updated for ' + ago + ' s: check the connection' : 'Updated ' + (ago < 2 ? 'just now' : ago + ' s ago');
+      // Said at the top, in words that do not change every second (round-11 re-score: grey, 13 px, 1,480 px down, not
+      // announced; a signed-out page kept saying "Updated just now").
+      var stale = signedOut ? 'Signed out: this page has stopped updating. Sign in again to see the show live.'
+        : ago > 20 ? 'This page has not updated for over 20 seconds: what you see may be out of date. Check the connection.' : '';
+      if (staleEl.textContent !== stale) staleEl.textContent = stale; staleEl.hidden = !stale;
+      showMsgs();
+    }
+    function apply(fresh, force) {
+      // A fold of finished sets stays as the operator left it when its lane comes again from the server (amendment
+      // 01: a set finishing moves its row into the fold and replaces the lane).
+      var folds = {}; part.querySelectorAll('details[data-fold]').forEach(function (d) { folds[d.getAttribute('data-fold')] = d.open; });
+      applyKeyed(fresh, force);
+      part.querySelectorAll('details[data-fold]').forEach(function (d) { var k = d.getAttribute('data-fold'); if (k in folds) d.open = folds[k]; });
+      var on = part.querySelector('[data-showing]');               // the show starting or ending while the page is open
+      if (on) document.getElementById('sn').classList.toggle('showing', on.getAttribute('data-showing') === '1');
+    }
+    function applyKeyed(fresh, force) {
+      var cur = keyed(part), now = keyed(fresh);
+      Object.keys(now).forEach(function (k) {
+        var n = now[k], o = cur[k], html = outer(n);
+        if (!o || html === prev[k] || (busy(o) && k !== force)) return;
+        if (o.hasAttribute('data-rows') && o.getAttribute('data-rows') !== n.getAttribute('data-rows')) {
+          if (busy(o)) return;                                     // rows added, removed or moved: the whole lane
+          o.replaceWith(n); remember(n); return;
+        }
+        var kids = keyed(o);                                       // keep this block's own keyed children (rows) in place
+        n.querySelectorAll('[data-k]').forEach(function (c) { var mine = kids[c.getAttribute('data-k')]; if (mine) c.replaceWith(mine); });
+        var ae = document.activeElement, had = ae && ae !== document.body && o.contains(ae);
+        o.replaceWith(n); prev[k] = html;
+        if (had && !document.body.contains(ae)) {                  // the control pressed by keyboard: focus its successor
+          var same = ae.name ? n.querySelector('[name="' + ae.name + '"][value="' + (ae.value || '').replace(/"/g, '') + '"]') : null;
+          var was = Array.prototype.indexOf.call(o.querySelectorAll('button, a[href]'), ae), all = n.querySelectorAll('button, a[href]');
+          var to = same || all[Math.min(Math.max(was, 0), all.length - 1)];   // else the control in the same place
+          if (to) to.focus({ preventScroll: true });
+        }
+      });
+    }
+    async function refresh(force) {
+      try {
+        var r = await fetch('/staff/show?event=' + encodeURIComponent(ev) + '&part=live', { cache: 'no-store' });
+        if (!r.ok) return;
+        if (r.redirected && /\/login/.test(new URL(r.url).pathname)) { signedOut = true; tick(); return; }   // not fresh: say so
+        signedOut = false;
+        var d = Date.parse(r.headers.get('date') || ''); if (d) skew = d + 500 - Date.now();   // whole seconds: take the middle
+        var t = document.createElement('template'); t.innerHTML = await r.text();
+        var fresh = document.createElement('div'); fresh.appendChild(t.content);
+        apply(fresh, force); last = Date.now(); tick();
+        var nx = nextNames(part), said = [];
+        if (nextSaid !== null && nx !== nextSaid) said.push(nx);           // announce only a change of who is next
+        nextSaid = nx;
+        // ...and a change to what is going out (round-12 review: Stopped, Safe slate or a silent input went unsaid here).
+        var oa = part.querySelector('[data-k="out"] .oair'), ot = oa ? oa.cloneNode(true) : null;
+        if (ot) ot.querySelectorAll('a').forEach(function (a) { a.remove(); });
+        ot = ot ? ot.textContent.replace(/\s+/g, ' ').trim() : '';
+        if (outSaid !== null && ot !== outSaid) said.unshift(ot);
+        outSaid = ot;
+        if (said.length) say.textContent = said.join('. ');
+      } catch (e) {}
+    }
+    part.addEventListener('pointerover', function (e) { var n = e.target.closest('li[data-k], [data-k="auto"]'); hoverK = n ? n.getAttribute('data-k') : null; });
+    part.addEventListener('pointerleave', function () { hoverK = null; });
+    part.addEventListener('submit', async function (e) {
+      var f = e.target, b = e.submitter, holder = f.closest('[data-k]');
+      if (!b || !holder || !window.fetch) return;                  // no support: the form posts and the page reloads
+      e.preventDefault();
+      var k = holder.getAttribute('data-k'), who = holder.getAttribute('data-name') || 'Automatic cues', fd = new FormData(f);
+      if (sending[k]) return;                                    // one at a time per row; not disabled, so focus stays
+      if (b.name) fd.append(b.name, b.value);
+      sending[k] = true; f.classList.add('sending'); f.setAttribute('aria-busy', 'true');
+      var m;
+      try {
+        var r = await fetch(f.getAttribute('action'), { method: 'POST', body: fd, cache: 'no-store' });   // not f.action: a button is named action
+        var out = /\/login/.test(new URL(r.url).pathname);
+        var done = r.ok && !out ? (new URL(r.url).searchParams.get('done') || 'Sent') : '';
+        m = out ? { text: 'Not sent: you were signed out. Sign in again, then send it.', bad: true }
+          : r.ok ? { text: done, bad: /^Not /.test(done) } : { text: 'Not sent: the portal did not accept it (' + r.status + '). Try again.', bad: true };
+        if (out) { signedOut = true; tick(); }
+      } catch (err) { m = { text: 'Not sent: the portal did not answer. Try again.', bad: true }; }
+      m.until = Date.now() + 8000; msgs[k] = m; say.textContent = who + ': ' + m.text;
+      delete sending[k];
+      var old = holder.querySelector('.rowmsg'); if (old) old.remove();
+      await refresh(k);
+      f.classList.remove('sending'); f.removeAttribute('aria-busy');
+    });
+    remember(part); nextSaid = nextNames(part);
+    tick(); setInterval(tick, 1000); setInterval(refresh, 5000);
+  })();
+</script>
+{% endif %}
+{% endblock %}

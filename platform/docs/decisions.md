@@ -126,3 +126,48 @@ CLUB66_FLASH_POLICY, default `warn`:
 cuts to the station loop and replaces the delay) and stays tested. The operator's Kill is unchanged and is the
 answer to anything clearly harmful. Engineering note: this lowers protection for photosensitive viewers to a
 warning; recorded at the Director's instruction for Sophia Weiss's review before any deployment.
+
+- Director's decisions on the peer review (20 Dec, recorded in docs/design/flash-warning-peer-review.md): "wtc" was a
+  typo for "etc" (no content notes); saturated red warns like any flashing (not stopped); no on-stream notice: "i
+  prefer baked into the portal not on screen if the distribution channels already address this issue"; nothing added
+  to the Twitch title or panel or the Mixcloud description. Engineering's note for that condition: the review found
+  neither Twitch nor Mixcloud shows a flashing warning before or during a stream (Twitch's is a legal page), so the
+  event page is the only viewer-facing warning; viewers arriving on Twitch or Mixcloud directly do not see one.
+
+## D-017 Event Studio is one tab page per part (amendment CLUB66-ENG-AMD-2026-01, 21 December 2026)
+Details, Artwork, Graphics, Signup, Continuity and History are separate staff pages under one tab bar (the artist
+pages' component), with the event's state and its actions above the bar on every tab and the approved save bar per
+tab. Amends the single page with phone folds (round 2) and the one page-wide save bar (round 5). The Graphics preview
+updates as you type, text only (Experience addendum 03). No engine, database or public change. Approved by the
+Director on condition the team agrees; engineering approved; effective when independent review (Sophia Weiss) and
+records (Marcus Adler) sign the amendment.
+
+## D-018 Live content first on staff phones (amendment CLUB66-ENG-AMD-2026-01, 21 December 2026)
+While a show is on, Show night on a phone leads with the On air element and each lane's live set: the picker folds to
+"tonight's show · change", the clock joins the title line, finished sets fold per lane (kept across the automatic
+refresh), and the "Music next / Visuals next" lines are not shown (NEXT is the row below). Today shows On air first
+while something is on air. The same controls do the same things; only their order changes. Amends round 1's "now and
+next with countdowns" on phones. Same approval and conditions as D-017.
+
+## D-019 Amendment 01 after its independent review (V1.1, 20 December 2026 PT)
+Sophia Weiss's review (conditional approval) changes D-017 and D-018 as follows. Every Event Studio tab guards unsaved
+changes, and the state buttons (Approve, Publish, Make the next show, Take off club66.tv) are stopped while anything on
+the tab is unsaved: they act on what is saved. On a phone during the show only music's "next" line goes; the Visuals
+line stays, and NEXT counts down on its own row. A finished set folds two minutes after it ends. Checks 8–10 added.
+Her sign-off is recorded as approved on her stated terms; release still needs records (Marcus Adler) and the gates in
+the amendment's section 6.
+
+## D-020 Edits to a published event are held until published (20 December 2026 PT)
+Raised by both round-11 independent reviews (Event Studio addendum 03: "separate draft from approved/published
+state"); the Director said "fix". On a published event, changes to its public fields (title, subtitle, series,
+edition, description, public link, start, end) are saved in `event.pending` (db/027) and are not public: club66.tv, the
+public API, Today and Show night keep the published values. Event Studio shows "Unpublished changes" with "Publish
+changes" and "Discard changes"; the Details form shows the held values. This replaces "a time or link change takes the
+event back to draft", which took the whole public page down. Draft, approved and withdrawn events are edited directly,
+as before. The graphics choice keeps its own approval. Built in development; db/027 runs with the next deployment.
+
+## D-021 A published event's flyer is held like its details (20 December 2026 PT)
+Round-11 fourth independent review: a new, poster-made or removed flyer went public at once while the Details fields
+waited for "Publish changes". On a published event the flyer change is held in `pending_flyer` (db/027, extended; its
+rollback drops the columns) and `pending->>'flyer'`; "Publish changes" applies it, "Discard changes" drops it, and the
+Artwork tab shows the held flyer as "not public yet". Same approval as D-020.

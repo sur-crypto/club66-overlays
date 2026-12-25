@@ -13,6 +13,7 @@ import collections
 import hashlib
 import json
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -70,14 +71,29 @@ def running_order_plan(event, slots, selected, operation, minutes, timing, now):
     """Pure preview. Preserve contribution identity and gaps; never move a started slot."""
     ordered = sorted(slots, key=lambda r: (r["starts_at"], str(r["id"])))
     by_id = {str(r["id"]): r for r in ordered}
-    if selected not in by_id or operation not in ("up", "down", "resize"):
-        raise ValueError("Choose an existing slot and operation.")
-    i = next(i for i,r in enumerate(ordered) if str(r["id"]) == selected)
     def locked(r):
         return r["actual_start"] is not None or r["actual_end"] is not None or r["starts_at"] <= now + timedelta(minutes=1)
-    if locked(ordered[i]):
-        raise ValueError("Started, completed and imminent slots are locked.")
     times = {str(r["id"]): (r["starts_at"], r["ends_at"]) for r in ordered}
+    if operation == "order":
+        # The whole new order of the movable slots, from the drag editor (Director, 21 Dec: one running-order editor
+        # for both lanes). Each slot keeps its length; the gaps between positions stay where they were.
+        ids = [x for x in selected.split(",") if x]
+        movable = [r for r in ordered if not locked(r)]
+        if sorted(ids) != sorted(str(r["id"]) for r in movable):
+            raise ValueError("The order does not match this lane's slots now. Reload Programme.")
+        gaps = [movable[k + 1]["starts_at"] - movable[k]["ends_at"] for k in range(len(movable) - 1)]
+        start = movable[0]["starts_at"] if movable else None
+        for k, sid in enumerate(ids):
+            r = by_id[sid]
+            times[sid] = (start, start + (r["ends_at"] - r["starts_at"]))
+            start = times[sid][1] + (gaps[k] if k < len(gaps) else timedelta(0))
+        operation = "done"
+    elif selected not in by_id or operation not in ("up", "down", "resize"):
+        raise ValueError("Choose an existing slot and operation.")
+    else:
+        i = next(i for i,r in enumerate(ordered) if str(r["id"]) == selected)
+        if locked(ordered[i]):
+            raise ValueError("Started, completed and imminent slots are locked.")
     if operation in ("up", "down"):
         j = i + (-1 if operation == "up" else 1)
         if not 0 <= j < len(ordered) or locked(ordered[j]):
@@ -90,7 +106,7 @@ def running_order_plan(event, slots, selected, operation, minutes, timing, now):
         times[str(b["id"])] = (start,start+db)
         start2 = start+db+gap
         times[str(a["id"])] = (start2,start2+da)
-    else:
+    elif operation == "resize":
         if timing not in ("keep","ripple") or not 5 <= minutes <= 360:
             raise ValueError("Choose a duration from 5 to 360 minutes and a timing policy.")
         row = ordered[i]
@@ -160,6 +176,15 @@ def set_slug(stage_name: str) -> str:
     return _SLUG_RUN.sub("-", stage_name.lower()).strip("-")
 
 
+def set_name(reg) -> str:
+    """The set name for an artist's new slot: set_slug(stage name), or, when the name has no a-z or 0-9 at all
+    ("東京", "Ψ"), "set-" and the first 12 hex digits of their signup id. The fallback never changes for that
+    signup, fits the loader's rule (tools/set_loader.py NAME) and cannot be a slug of a Latin name of the same
+    shape by accident in practice; a clash would still be refused as two sets sharing one file. Names that gave a
+    slug before give the same one now (staff UX re-score, 20 Dec: non-Latin names could not be placed at all)."""
+    return set_slug(reg["stage_name"]) or "set-" + str(reg["id"]).replace("-", "")[:12].lower()
+
+
 def slot_locked(slot, now) -> bool:
     """Started, completed and imminent slots are locked."""
     return (slot.get("actual_start") is not None or slot.get("actual_end") is not None
@@ -169,7 +194,7 @@ def slot_locked(slot, now) -> bool:
 def confirmation_source(reg) -> tuple[str | None, str | None]:
     """(source, problem) for an artist's music-lane slot placed from the confirmation step.
 
-    The same rules as the running order: a recorded set plays `file:<set_slug(stage name)>`, the name the engine
+    The same rules as the running order: a recorded set plays `file:<set_name(reg)>`, the name the engine
     loads it under; a live artist plays the live input staff gave them. Visual-lane slots stay on the Programme
     page."""
     if reg["format"] in VJ_FORMATS:
@@ -177,12 +202,12 @@ def confirmation_source(reg) -> tuple[str | None, str | None]:
     if reg["format"] in LIVE_SIGNUPS:
         if reg.get("ingest_input"):
             return reg["ingest_input"], None
-        return None, (f"{reg['stage_name']} plays live and has no live input yet. Give them one under Live connection, "
-                      "or untick “Place in the running order”.")
-    src = f"file:{set_slug(reg['stage_name'])}"
+        return None, (f"{reg['stage_name']} plays live and has no live input yet, so confirming leaves them out of the "
+                      "running order. Give them an input under Live connection, then place them.")
+    src = f"file:{set_name(reg)}"
     if not valid_source("music", src):
-        return None, (f"No source name can be made from “{reg['stage_name']}”. Add their slot on the Programme page, "
-                      "or untick “Place in the running order”.")
+        return None, (f"No engine source name can be made from “{reg['stage_name']}”, so confirming leaves them out of the "
+                      "running order. Add their slot on the Programme page.")
     return src, None
 
 
@@ -282,6 +307,33 @@ def apply_programme_template(c, src, dst, actor: str, now: datetime) -> dict:
     return {"slots": len(plan), "ends_at": ends}
 
 
+def _zone(tz: str | None):
+    try:
+        return ZoneInfo(tz) if tz and tz != "America/Los_Angeles" else None
+    except Exception:
+        return None
+
+
+def _span_in(a: datetime, b: datetime | None, z) -> str:
+    t = lambda d: d.strftime("%-I:%M %p").replace(":00 ", " ")
+    a = a.astimezone(z)
+    if b is None:
+        return f"{a.strftime('%A %-d %B')}, {t(a)}"
+    b = b.astimezone(z)
+    if b.date() != a.date():
+        return f"{a.strftime('%A %-d %B')}, {t(a)}–{b.strftime('%A %-d %B')}, {t(b)}"
+    first = t(a)[:-3] if a.strftime("%p") == b.strftime("%p") else t(a)     # "7–8 PM", as the artist's page
+    return f"{a.strftime('%A %-d %B')}, {first}–{t(b)}"
+
+
+def say_times(a: datetime, b: datetime | None, tz: str | None) -> str:
+    """A time for an artist's email: their own time first, then Pacific, as on their page (round-20 review: the final
+    schedule gave Pacific only, a day off for an artist in Berlin). An artist on Pacific time gets one."""
+    pt = _span_in(a, b, PT) + " Pacific"
+    z = _zone(tz)
+    return f"{_span_in(a, b, z)} your time ({tz.replace('_', ' ')}); {pt}" if z else pt
+
+
 def follow_running_order(c, slot_ids) -> None:
     """A confirmed artist's time follows their running-order slot, so their own page (and later emails) show the time
     the running order gives them, however the slot moved: running order, Programme page or confirmation."""
@@ -309,6 +361,53 @@ def withdraw_slots(c, reg_id, actor: str, why: str, now: datetime) -> int:
     return len(slots)
 
 
+def booking_clash(c, reg, start: datetime, minutes: int) -> str | None:
+    """Whether [start, start + minutes) collides with anyone else in the same lane: a planned slot in the running
+    order, or another confirmed artist whose time is not in the running order yet. Every confirmation is checked,
+    placed or not, so nobody is emailed a time someone else already has (staff UX review, 20 Dec)."""
+    lane = "visual" if reg["format"] in VJ_FORMATS else "music"
+    end = start + timedelta(minutes=minutes)
+    hit = c.execute("SELECT s.starts_at, s.ends_at, coalesce(s.title, r.stage_name, s.source) AS name FROM programme_slot s "
+                    "LEFT JOIN event_registration r ON r.id = s.registration_id WHERE s.event_id=%s AND s.lane=%s "
+                    "AND s.status='planned' AND s.registration_id IS DISTINCT FROM %s "
+                    "AND tstzrange(s.starts_at, s.ends_at) && tstzrange(%s, %s) ORDER BY s.starts_at LIMIT 1",
+                    (reg["event_id"], lane, reg["id"], start, end)).fetchone()
+    if not hit:
+        vj = [*VJ_FORMATS]
+        hit = c.execute("SELECT r.slot_starts_at AS starts_at, r.slot_starts_at + r.requested_minutes * interval '1 minute' "
+                        "AS ends_at, r.stage_name AS name FROM event_registration r WHERE r.event_id=%s AND r.id<>%s "
+                        "AND r.status='confirmed' AND r.slot_starts_at IS NOT NULL AND (r.format = ANY(%s)) = %s "
+                        "AND NOT EXISTS (SELECT 1 FROM programme_slot s WHERE s.registration_id=r.id AND s.status='planned') "
+                        "AND tstzrange(r.slot_starts_at, r.slot_starts_at + r.requested_minutes * interval '1 minute') "
+                        "&& tstzrange(%s, %s) ORDER BY r.slot_starts_at LIMIT 1",
+                        (reg["event_id"], reg["id"], vj, lane == "visual", start, end)).fetchone()
+    if not hit:
+        return None
+    return (f"{_pt(start)} to {end.astimezone(PT).strftime('%-I:%M %p')} overlaps {hit['name']} "
+            f"({_pt(hit['starts_at'])} to {hit['ends_at'].astimezone(PT).strftime('%-I:%M %p')}). Choose another time. "
+            "Nothing was saved and nobody was emailed.")
+
+
+def first_free(c, reg, show_start: datetime, minutes: int) -> datetime:
+    """The earliest start from the show's start where a set of this length fits in the artist's lane, around the
+    running order and other confirmed artists: the confirm form's default instead of the show start."""
+    lane = "visual" if reg["format"] in VJ_FORMATS else "music"
+    taken = c.execute("SELECT s.starts_at, s.ends_at FROM programme_slot s WHERE s.event_id=%s AND s.lane=%s "
+                      "AND s.status='planned' AND s.registration_id IS DISTINCT FROM %s "
+                      "UNION ALL SELECT r.slot_starts_at, r.slot_starts_at + r.requested_minutes * interval '1 minute' "
+                      "FROM event_registration r WHERE r.event_id=%s AND r.id<>%s AND r.status='confirmed' "
+                      "AND r.slot_starts_at IS NOT NULL AND (r.format = ANY(%s)) = %s "
+                      "AND NOT EXISTS (SELECT 1 FROM programme_slot s WHERE s.registration_id=r.id AND s.status='planned') "
+                      "ORDER BY 1", (reg["event_id"], lane, reg["id"], reg["event_id"], reg["id"], [*VJ_FORMATS],
+                                     lane == "visual")).fetchall()
+    at = show_start
+    for t in taken:
+        if at + timedelta(minutes=minutes) <= t["starts_at"]:
+            break
+        at = max(at, t["ends_at"])
+    return at
+
+
 def confirmation_view(c, reg) -> dict:
     """What the staff artist panel says about the running order for this artist."""
     if reg["format"] in VJ_FORMATS:
@@ -320,6 +419,84 @@ def confirmation_view(c, reg) -> dict:
     source, problem = (slots[0]["source"], None) if slots else confirmation_source(reg)
     mismatch = bool(slots and reg.get("slot_starts_at") and slots[0]["starts_at"] != reg["slot_starts_at"])
     return {"lane": "music", "slots": slots, "source": source, "problem": problem, "mismatch": mismatch}
+
+
+def on_bus_as(lane: str, source: str) -> str:
+    """What the programme bus reads while a slot's source is on air: collections and automatic visuals play through
+    the visual player."""
+    return "visual:player" if lane == "visual" and (source == "visual:auto" or source.startswith("visual:collection:")) else source
+
+
+def carrying(slot, timeline: dict | None, on_air: dict | None) -> bool:
+    """Seen on air now: fresh telemetry, output not stopped, the slot's source on its bus and the engine still carrying
+    out that slot (its applied key). Not the schedule's "current" slot, which is only the plan (review, 24 Dec)."""
+    if not isinstance(on_air, dict) or on_air.get("stopped") is not False:
+        return False
+    tl = (timeline or {}).get(slot["lane"])
+    bus = "audio" if slot["lane"] == "music" else "video"
+    return (isinstance(tl, dict) and tl.get("applied") == f"{slot['id']}:{slot.get('revision', 1)}"
+            and on_air.get(bus) == on_bus_as(slot["lane"], slot["source"]))
+
+
+def slot_states(slots, now: datetime, timeline: dict | None, on_air: dict | None = None) -> dict:
+    """What happened to each slot against its plan, as the portal saw it, for the Programme timeline (UX addendum 03,
+    Programming: actual playhead, overlap and extension, planned vs actual). Keyed by slot id. Built only from facts
+    the system holds: the start and end record_actuals wrote from the engine's reports, what is on air now (on_air,
+    fresh telemetry or None) and the engine's hold reason for a lane. Times are observations (every 2 s), not frame-exact.
+      aired        it was seen on air; actual_from / actual_to
+      on           it is on air now (carrying); actual_to is now
+      unseen       it started, has no recorded end and is not on air now: its end was not seen (actual_to is its
+                   planned end, or now while its time runs); reporting says whether the engine is reporting at all
+      late_min     seen starting this many minutes after its planned start
+      over_min     ran (or is running, when on) this many minutes past its planned end
+      early_min    ended this many minutes before its planned end
+      missed       its time has passed and it was never seen on air
+      waiting      its time has come and it is not on air yet; held: the engine's reason, if it gives one
+      into         it ran into the next slot of its lane by a minute or more: that slot's name, source and start
+    A minute either way is not reported (handovers are rarely to the second)."""
+    out: dict = {}
+    by_lane: dict = {}
+    for s_ in slots:
+        by_lane.setdefault(s_["lane"], []).append(s_)
+    name = lambda r: r.get("title") or r.get("stage_name") or None
+    for lane, rows in by_lane.items():
+        rows = sorted(rows, key=lambda r: r["starts_at"])
+        tl = (timeline or {}).get(lane)
+        held = tl.get("held") if isinstance(tl, dict) else None
+        for i, r in enumerate(rows):
+            st: dict = {"lane": lane, "name": name(r), "source": r.get("source")}
+            a0, a1 = r.get("actual_start"), r.get("actual_end")
+            if a0 is not None:
+                st["aired"] = True
+                st["actual_from"] = a0
+                if (a0 - r["starts_at"]).total_seconds() > 60:
+                    st["late_min"] = int((a0 - r["starts_at"]).total_seconds() // 60)
+                if a1 is None and carrying(r, timeline, on_air):
+                    st["on"], end = True, now
+                elif a1 is None:                                        # its end was not seen: claim no length
+                    st["unseen"], st["reporting"] = True, isinstance(on_air, dict)
+                    st["actual_to"] = min(r["ends_at"], now)
+                    out[r["id"]] = st
+                    continue
+                else:
+                    end = a1
+                st["actual_to"] = end
+                if (end - r["ends_at"]).total_seconds() > 60:
+                    st["over_min"] = int((end - r["ends_at"]).total_seconds() // 60)
+                elif a1 is not None and (r["ends_at"] - a1).total_seconds() > 60:
+                    st["early_min"] = int((r["ends_at"] - a1).total_seconds() // 60)
+                nxt = rows[i + 1] if i + 1 < len(rows) else None
+                if nxt is not None and (end - nxt["starts_at"]).total_seconds() > 60:
+                    st["into"] = {"name": name(nxt), "source": nxt.get("source"), "starts_at": nxt["starts_at"],
+                                  "by_min": int((end - nxt["starts_at"]).total_seconds() // 60)}
+            elif r["ends_at"] <= now:
+                st["missed"] = True
+            elif r["starts_at"] <= now:
+                st["waiting"] = True
+                if held:
+                    st["held"] = str(held)[:120]
+            out[r["id"]] = st
+    return out
 
 
 def _pt(d) -> str:
@@ -340,7 +517,7 @@ def order_plan(event, regs, slots, start, gap, intermission, now, cancel_missing
     (after_position, minutes), position counted from 1; the intermission replaces the gap at that boundary.
 
     An artist who already has a planned music slot keeps that slot (its id, source and length); a new slot
-    plays `file:<set_slug(stage name)>` for the artist's requested minutes. Returns rows (one per artist:
+    plays `file:<set_name(reg)>` for the artist's requested minutes. Returns rows (one per artist:
     position, start, end, source, change new|moved|unchanged), cancelled slots, warnings and refusals. Any
     refusal means nothing may be saved.
     """
@@ -396,7 +573,7 @@ def order_plan(event, regs, slots, start, gap, intermission, now, cancel_missing
                                 f"({_pt(slot['starts_at'])} to {_pt(t)}).")
         else:
             length = timedelta(minutes=reg["requested_minutes"])
-            source = f"file:{set_slug(name)}"
+            source = f"file:{set_name(reg)}"
             change = "new"
             if not valid_source("music", source):
                 refusals.append(f"No source name can be made from “{name}”. Add their slot with its source on the "
@@ -435,6 +612,11 @@ def order_plan(event, regs, slots, start, gap, intermission, now, cancel_missing
         for s in missing:
             if slot_locked(s, now):
                 refusals.append(f"{_slot_name(s)} has started, finished or is about to start, so it cannot be cancelled.")
+            elif s.get("registration_status") == "confirmed":
+                # A confirmed artist keeps a time: cancelling their slot would leave them "booked" at the old one
+                # (round-19 review). Their booking is ended on Signups, which takes the slot out with it.
+                refusals.append(f"{_slot_name(s)} is confirmed: keep them in the order, or waitlist or decline them on "
+                                "Signups first (that takes their slot out and updates their page).")
             out["cancelled"].append({"slot_id": str(s["id"]), "name": _slot_name(s), "start": s["starts_at"],
                                      "end": s["ends_at"], "source": s["source"], "revision": s["revision"],
                                      "registration_id": str(s["registration_id"]) if s.get("registration_id") else None})
@@ -519,13 +701,31 @@ def add_programme_routes(app, h) -> None:
                  # The visuals credit names the contributor booked on a visual slot (addendum 06).
                  "credit": r["contributor"] if r["lane"] == "visual" else None} for r in rows]
 
+    seen: dict[str, float] = {}       # slot id -> when this portal process last saw the set on air (lost on restart)
+
     def record_actuals(c, timeline: dict | None, on_air: dict | None = None) -> None:
         """Record observed selection only, not attempted schedule keys or delivery proof.
 
         Older engines lack positive acknowledgement; leave history unverified rather
         than infer airtime. This records the observation time, not frame-exact airtime.
+
+        A set's end is the last time it was seen on air (`carrying`). It is written once its planned time is over and
+        it is no longer seen, or when the next slot of its lane is confirmed. Before, only the second happened, so the
+        last slot of a lane, and one before a gap, stayed open for good and read as running over (review, 24 Dec). A
+        set never seen by this process (it restarted) keeps no end: the page says its end was not seen.
         """
-        if not isinstance(timeline, dict) or not isinstance(on_air, dict) or on_air.get("stopped") is not False:
+        if not isinstance(timeline, dict) or not isinstance(on_air, dict):
+            return
+        now = time.time()
+        for r in c.execute("SELECT id, lane, source, revision, ends_at FROM programme_slot WHERE actual_start IS NOT NULL "
+                           "AND actual_end IS NULL AND status = 'planned'").fetchall():
+            sid = str(r["id"])
+            if carrying({**r, "id": sid}, timeline, on_air):
+                seen[sid] = now
+            elif sid in seen and r["ends_at"] <= datetime.now(timezone.utc):
+                c.execute("UPDATE programme_slot SET actual_end = to_timestamp(%s) WHERE id = %s AND actual_end IS NULL",
+                          (seen.pop(sid), r["id"]))
+        if on_air.get("stopped") is not False:
             return
         for lane, bus in (("music", "audio"), ("visual", "video")):
             state = timeline.get(lane)
@@ -545,15 +745,15 @@ def add_programme_routes(app, h) -> None:
                             (cur["id"], lane, revision)).fetchone()
             if not row or row["source"] != cur.get("source"):
                 continue
-            expected = row["source"]
-            if lane == "visual" and (expected == "visual:auto" or expected.startswith("visual:collection:")):
-                expected = "visual:player"
-            if on_air.get(bus) != expected:
+            if on_air.get(bus) != on_bus_as(lane, row["source"]):
                 continue
             c.execute("UPDATE programme_slot SET actual_start=coalesce(actual_start, now()) WHERE id=%s", (row["id"],))
-            c.execute("UPDATE programme_slot SET actual_end=coalesce(actual_end, now()) WHERE lane=%s AND id<>%s "
-                      "AND actual_start IS NOT NULL AND actual_end IS NULL AND event_id=%s",
-                      (lane, row["id"], row["event_id"]))
+            seen[str(row["id"])] = now
+            for prev in c.execute("SELECT id FROM programme_slot WHERE lane=%s AND id<>%s AND actual_start IS NOT NULL "
+                                  "AND actual_end IS NULL AND event_id=%s", (lane, row["id"], row["event_id"])).fetchall():
+                at = seen.pop(str(prev["id"]), None)             # its last sighting, else now (as before)
+                c.execute("UPDATE programme_slot SET actual_end = coalesce(actual_end, " + ("to_timestamp(%s)" if at else "now()") +
+                          ") WHERE id = %s", ((at, prev["id"]) if at else (prev["id"],)))
 
     app.state.programme_schedule = schedule
     app.state.programme_actuals = record_actuals
@@ -564,41 +764,115 @@ def add_programme_routes(app, h) -> None:
         except ValueError:
             return None
 
-    def tell(c, slot_id, what: str, expected_revision=None):
-        r = c.execute("SELECT s.*, r.email, r.stage_name, e.title AS event_title FROM programme_slot s "
+    def tell(c, slot_id, what: str, expected_revision=None) -> bool:
+        """Email a confirmed artist a change to their slot, once their schedule is final. Before then a change shows on
+        their page only, and the final schedule email carries it (Director, 22 Dec: "don't alert the artist on every slot
+        change; a final update x days before the show")."""
+        r = c.execute("SELECT s.*, r.email, r.stage_name, r.timezone, e.title AS event_title, e.starts_at AS event_starts_at, e.reply_by FROM programme_slot s "
                       "JOIN event_registration r ON r.id = s.registration_id JOIN event e ON e.id = s.event_id "
-                      "WHERE s.id = %s", (slot_id,)).fetchone()
+                      "WHERE s.id = %s AND r.status = 'confirmed'", (slot_id,)).fetchone()   # never imply a booking (round 18)
         if not r or (expected_revision is not None and r["revision"] != expected_revision):
-            return
+            return False
+        if datetime.now(timezone.utc) < h.final_schedule_at({"starts_at": r["event_starts_at"], "reply_by": r["reply_by"]}):
+            return False
         lane = "set" if r["lane"] == "music" else "visual slot"
-        start = r["starts_at"].astimezone(PT).strftime("%A %-d %B, %-I:%M %p")
-        end = r["ends_at"].astimezone(PT).strftime("%-I:%M %p PT")
-        body = ([f"{r['stage_name']}, your {lane} for {r['event_title']} has been cancelled."] if what == "cancelled" else
-                [f"{r['stage_name']}, your {lane} for {r['event_title']} is now {start} to {end}.",
-                 "Your page shows it in your own time zone."])
-        h.notify(c, f"slot:{slot_id}:{r['revision']}", "slot_changed", r["email"],
+        # Own time first, as the confirmation and final schedule (round-21 review: Pacific only, a day off in Berlin).
+        when = say_times(r["starts_at"], r["ends_at"], r.get("timezone"))
+        body = ([f"{r['stage_name']}, your {lane} for {r['event_title']} ({when}) has been cancelled.",
+                 "Your page shows where you stand; the show team will be in touch."] if what == "cancelled" else
+                [f"{r['stage_name']}, your {lane} for {r['event_title']} is now {when}."])
+        return h.notify(c, f"slot:{slot_id}:{r['revision']}", "slot_changed", r["email"],
                  f"Your {lane} for {r['event_title']}: {what}",
                  f"Your {lane} has {'been cancelled' if what == 'cancelled' else 'been scheduled' if what == 'scheduled' else 'moved'}",
-                 body, ("Your CLUB66 page", f"{h.base_url}/login"), r["registration_id"])
+                 body, ("Your CLUB66 page", f"{h.base_url}/me"), r["registration_id"])
+
+    def send_final_schedules() -> int:
+        """Each confirmed artist's final schedule, once per signup, when their show's schedule becomes final
+        (final_schedule_at). Not sent to one already told their time since then (a late booking or a move emailed
+        after it), nor for a show taken off. Returns how many were sent."""
+        now = datetime.now(timezone.utc)
+        sent = 0
+        with h.db() as c:
+            evs = [e for e in c.execute("SELECT * FROM event WHERE starts_at > now() AND starts_at < now() + interval '60 days' "
+                                        "AND publish_state <> 'withdrawn'").fetchall() if h.final_schedule_at(e) <= now]
+            for ev in evs:
+                final_at = h.final_schedule_at(ev)
+                regs = c.execute("SELECT r.* FROM event_registration r WHERE r.event_id = %s AND r.status = 'confirmed' "
+                                 "AND r.email IS NOT NULL AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.registration_id = r.id "
+                                 "AND ((n.dedupe_key = 'final-schedule:' || r.id::text AND n.status <> 'failed') OR (n.kind IN ('confirmed', 'slot_changed') "
+                                 "AND n.status = 'sent' AND n.created_at >= %s)))", (ev["id"], final_at)).fetchall()
+                for r in regs:
+                    vj = r["format"] in VJ_FORMATS
+                    slots = c.execute("SELECT starts_at, ends_at FROM programme_slot WHERE registration_id = %s AND status <> 'cancelled' "
+                                      "ORDER BY starts_at", (r["id"],)).fetchall()
+                    times = [(x["starts_at"], x["ends_at"]) for x in slots] or (
+                        [(r["slot_starts_at"], r["slot_starts_at"] + timedelta(minutes=r["requested_minutes"] or 60))] if r["slot_starts_at"] else [])
+                    if not times:
+                        continue                              # no time to give: staff see them unplaced on Programme
+                    say = lambda a, b: say_times(a, b, r.get("timezone"))
+                    what = "visuals" if vj else "set"
+                    lines = ([f"{r['stage_name']}, here is your final time for {ev['title']}: {say(*times[0])}."] if len(times) == 1 else
+                             [f"{r['stage_name']}, here are your final times for {ev['title']}:"] + [f"{say(a, b)}." for a, b in times])
+                    if r["format"] in ("live_av_set", "live_audio_set", "vj_live"):
+                        if r.get("soundcheck") != "passed":
+                            lines.append("Your connection test is still to do: run it from your green room before the show; "
+                                         + ("your picture check" if vj else "your soundcheck") + " passes by itself.")
+                    else:
+                        # The newest recording, by its checks (round-20 review: artwork, or a rejected file, read as arrived).
+                        up = c.execute("SELECT technical_status FROM upload WHERE registration_id = %s AND kind = 'recording' "
+                                       "AND status = 'received' ORDER BY version DESC LIMIT 1", (r["id"],)).fetchone()
+                        thing = "Your video" if vj else "Your recording"
+                        if not up:
+                            lines.append(thing + " has not arrived yet" + (
+                                f": it is due {ev['recordings_due'].astimezone(PT).strftime('%A %-d %B')} (end of day Pacific)."
+                                if ev.get("recordings_due") else "."))
+                        elif up["technical_status"] == "rejected":
+                            lines.append(thing + " did not pass its check: send a new version from Files on your page.")
+                    lines.append("If anything changes from now on, we email you.")
+                    if h.notify(c, f"final-schedule:{r['id']}", "final_schedule", r["email"],
+                                f"Final schedule: {ev['title']}, {_span_in(times[0][0], None, PT)} Pacific", f"Your final {what} time",
+                                lines, ("Your CLUB66 page", f"{h.base_url}/me"), r["id"]):
+                        sent += 1
+                        c.execute("INSERT INTO staff_activity (actor, subject, what) VALUES ('system', %s, %s)",
+                                  (f"registration:{r['id']}", "final schedule emailed: " + "; ".join(say(a, b) for a, b in times)))
+        return sent
+
+    app.state.send_final_schedules = send_final_schedules
 
     @app.get("/staff/programme")
     def programme_page(request: Request, event: str | None = None, error: str = ""):
+        return _programme_page(request, event, error)
+
+    def _programme_page(request, event, error):
         if not h.staff_viewer(request):
             return _redirect("/login?staff_login=true")
         with h.db() as c:
             evs = c.execute("SELECT * FROM event ORDER BY starts_at DESC").fetchall()
             ev = next((e for e in evs if e["slug"] == event), evs[0] if evs else None)
-            slots = c.execute("SELECT s.*, r.stage_name FROM programme_slot s LEFT JOIN event_registration r ON r.id = s.registration_id "
+            slots = c.execute("SELECT s.*, r.stage_name, r.status AS registration_status FROM programme_slot s "
+                              "LEFT JOIN event_registration r ON r.id = s.registration_id "
                               "WHERE s.event_id = %s AND s.status = 'planned' ORDER BY s.starts_at", (ev["id"],)).fetchall() if ev else []
             people = c.execute("SELECT id, stage_name, format, visuals, ingest_input FROM event_registration WHERE event_id = %s "
                                "AND status IN ('confirmed', 'registered') ORDER BY stage_name", (ev["id"],)).fetchall() if ev else []
+            v = h.staff_viewer(request)
+            ro = order_panel(c, ev, request.query_params, app.state.staff_nav(v["email"])["roles"]) if ev and hasattr(app.state, "staff_nav") else None
         t = h.telemetry() or {}
         start = min([s["starts_at"] for s in slots] + ([ev["starts_at"]] if ev else []), default=None)
         end = max([s["ends_at"] for s in slots] + ([ev["starts_at"] + timedelta(hours=3)] if ev else []), default=None)
-        return h.render(request, "programme.html", ev=ev, evs=evs, slots=slots, people=people, error=error,
+        now = datetime.now(timezone.utc)
+        live = slot_states(slots, now, t.get("timeline") or {}, t.get("on_air") if t else None)
+        # The span covers what actually aired too (a set that started early or ran over is drawn to its real times).
+        ends = [x["actual_to"] for x in live.values() if x.get("actual_to")]
+        starts = [x["actual_from"] for x in live.values() if x.get("actual_from")]
+        if ends and end:
+            end = max([end, *ends])
+        if starts and start:
+            start = min([start, *starts])
+        return h.render(request, "programme.html", ev=ev, evs=evs, slots=slots, people=people, error=error, ro=ro,
                         contributions=CONTRIBUTIONS,
                         sources=t.get("sources") or {}, collections=t.get("collections") or [], timeline=t.get("timeline"),
-                        span=(start, end), now=datetime.now(timezone.utc))
+                        span=(start, end), now=now, live=live,
+                        clashes=[x for x in live.values() if x.get("into")])
 
 
     @app.post("/staff/programme/running-order")
@@ -666,7 +940,7 @@ def add_programme_routes(app, h) -> None:
     def staff_order(request: Request, action: str, csrf: str, event_id: str, reg: list[str], include: list[str],
                     start: str, gap: str, break_after: str, break_minutes: str, cancel_missing: str, why: str,
                     expected: str, notify: str):
-        """Running order from the staff page (music lane only). Preview renders the plan and its key; apply
+        """Running order from Programme's editor (music lane only). Preview renders the plan and its key; apply
         re-plans under lock and saves only if the key still matches, so a stale preview is refused."""
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
@@ -678,7 +952,7 @@ def add_programme_routes(app, h) -> None:
             return JSONResponse({"error": "Choose an event."}, 422)
         problems = []
         if any(not UUID.fullmatch(i) for i in reg + include):
-            problems.append("The order holds an unknown artist. Reload the staff page.")
+            problems.append("The order holds an unknown artist. Reload Programme.")
         chosen = set(include)
         order = [i for i in reg if i in chosen and UUID.fullmatch(i)]
 
@@ -724,7 +998,7 @@ def add_programme_routes(app, h) -> None:
                     regs = [people[i] for i in order if i in people and people[i]["event_id"] == ev["id"]
                             and people[i]["format"] not in VJ_FORMATS]
                     if len(regs) != len(order):
-                        problems.append("An artist in the order is not on this show's music lane. Reload the staff page.")
+                        problems.append("An artist in the order is not on this show's music lane. Reload Programme.")
                     fields = order_fields(ev["id"], [r["id"] for r in regs], s, g, intermission, cancel, why)
                     rev = running_order_revision(ev, slots, "music")
                     key = order_key(rev, regs, fields)
@@ -743,7 +1017,7 @@ def add_programme_routes(app, h) -> None:
                                [x["name"] for x in plan["cancelled"] if status_of[x["slot_id"]] == "confirmed"]
                         return h.render(request, "running_order_staff_preview.html", ev=ev, plan=plan, refusals=refusals,
                                         warnings=plan["warnings"], expected=key, event_id=event_id, state=state, told=told, why=why,
-                                        back="/staff?" + urlencode([("event", ev["slug"])] + state) + "#running-order")
+                                        back="/staff/programme?" + urlencode([("event", ev["slug"])] + state) + "#running-order")
                     if refusals:
                         raise ValueError(refusals[0])
                     moved = [r for r in plan["rows"] if r["change"] == "moved"]
@@ -779,22 +1053,28 @@ def add_programme_routes(app, h) -> None:
                         sent.append((str(row["id"]), 1, "scheduled", r["status"]))
                     follow_running_order(c, [sid for sid, _, what, _ in sent if what in ("moved", "scheduled")])
                     c.execute("INSERT INTO staff_activity(actor,subject,what) VALUES (%s,%s,%s)",
-                              (v["email"], f"event:{event_id}", f"music running order set on the staff page: {len(new)} new, "
+                              (v["email"], f"event:{event_id}", f"music running order set on Programme: {len(new)} new, "
                                f"{len(moved)} moved, {len(gone)} cancelled · {why}"[:300]))
             except (ValueError, psycopg.errors.ExclusionViolation) as exc:
                 msg = str(exc) if isinstance(exc, ValueError) else "Overlap detected; no changes saved."
-                return _redirect("/staff?" + urlencode([("event", ev["slug"] if ev else "")] + state + [("ro_error", msg)])
+                return _redirect("/staff/programme?" + urlencode([("event", ev["slug"] if ev else "")] + state + [("ro_error", msg)])
                                  + "#running-order")
             # Emails to artists are an external send: only when staff ticked the box, only after commit, only to
             # confirmed artists, deduplicated per slot revision.
+            # Before the schedule is final, tell() sends nothing: the final schedule email carries the times.
+            emailed = 0
             if notify == "1":
                 for sid, revision, what, status in sent:
                     if status == "confirmed":
-                        tell(c, sid, what, revision)
+                        emailed += bool(tell(c, sid, what, revision))
         counts = collections.Counter(what for _, _, what, _ in sent)
+        final_at = h.final_schedule_at(ev)
         done = (f"Running order saved: {counts['scheduled']} new, {counts['moved']} moved, {counts['cancelled']} cancelled. "
-                + ("Confirmed artists were emailed their times." if notify == "1" else "No artist was emailed."))
-        return _redirect("/staff?" + urlencode({"event": ev["slug"], "ro_done": done}) + "#running-order")
+                + (f"Artists see it on their pages; their final schedule is emailed {final_at.astimezone(PT).strftime('%A %-d %B')}."
+                   if datetime.now(timezone.utc) < final_at else
+                   f"{emailed} confirmed artist{'s were' if emailed != 1 else ' was'} emailed their new time." if notify == "1"
+                   else "No artist was emailed."))
+        return _redirect("/staff/programme?" + urlencode({"event": ev["slug"], "ro_done": done}) + "#running-order")
 
     @app.post("/staff/programme/order/preview")
     def staff_order_preview(request: Request, csrf: str = Form(""), event_id: str = Form(""), reg: list[str] = Form([]),
@@ -841,6 +1121,15 @@ def add_programme_routes(app, h) -> None:
                 if expected_revision != str(old["revision"]):
                     return _redirect(back+"&error=Slot+changed.+Reload+before+editing.")
             if action == "cancel" and old:
+                # A confirmed artist's only slot in their lane is not cancelled here: they would stay "booked" at the old
+                # time (round-19 review). Move it, or end the booking on Signups, which takes the slot out with it.
+                if old["registration_id"] and c.execute(
+                        "SELECT 1 FROM event_registration r WHERE r.id = %s AND r.status = 'confirmed' AND NOT EXISTS ("
+                        "SELECT 1 FROM programme_slot o WHERE o.registration_id = r.id AND o.lane = %s AND o.status = 'planned' "
+                        "AND o.id <> %s)", (old["registration_id"], old["lane"], slot_id)).fetchone():
+                    return _redirect(back + "&" + urlencode({"error": "This artist is confirmed for this slot: move it instead, or "
+                                                             "waitlist or decline them on Signups (that takes the slot out and "
+                                                             "updates their page)."}))
                 c.execute("UPDATE programme_slot SET status = 'cancelled', revision = revision + 1, updated_by = %s, updated_at = now(), "
                           "history = history || %s::jsonb WHERE id = %s AND event_id = %s",
                           (v["email"], json.dumps([{**entry, "what": "cancelled"}]), slot_id, event_id))
@@ -849,6 +1138,12 @@ def add_programme_routes(app, h) -> None:
             s, e = parse_pt(start), parse_pt(end)
             if lane not in ("music", "visual") or not s or not e or e <= s or s <= datetime.now(timezone.utc)+timedelta(minutes=1):
                 return _redirect(back + "&error=" + "Check the lane, start and end.")
+            # A slot belongs to its show: from six hours before it starts to its end (or twelve hours after its start)
+            # (round-22 review: a slot days early counted as a set done and kept Show night "on").
+            show_end = ev["ends_at"] or ev["starts_at"] + timedelta(hours=12)
+            if s < ev["starts_at"] - timedelta(hours=6) or e > show_end + timedelta(hours=1):
+                return _redirect(back + "&" + urlencode({"error": f"A slot belongs to its show: between {_pt(ev['starts_at'] - timedelta(hours=6))} "
+                                                                  f"and {_pt(show_end)}."}))
             if not valid_source(lane, source.strip()):
                 return _redirect(back + "&error=" + "Choose a source that fits this lane.")
             reg = registration_id if UUID.fullmatch(registration_id or "") else None
@@ -877,31 +1172,49 @@ def add_programme_routes(app, h) -> None:
                 return _redirect(back + "&error=" + f"That overlaps another {lane} slot. Slots in one lane cannot overlap.")
         return _redirect(back)
 
+    def make_next_show(c, src, title: str, actor: str):
+        """The next monthly show, the one way (round-9 review: Event Studio's "Duplicate for next month" added 35 days
+        and copied details and graphics; Programme's "Create the next monthly show" used the second-to-last Friday and
+        copied the programme layout; from one show they made two different dates). Second-to-last Friday after the
+        latest show, 7 PM Pacific; replies 9 days before, recordings 4 days before (end of day Pacific). From `src`:
+        details, graphics and the programme layout; never publication, approval, people or campaigns. Returns the new
+        show, or None if one already exists on that date."""
+        last = c.execute("SELECT max(starts_at) AS t FROM event").fetchone()["t"]
+        start = next_show(max(last or datetime.now(timezone.utc), datetime.now(timezone.utc)))
+        day_end = lambda d: datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=PT)
+        slug = start.strftime("%Y-%m-%d")
+        taken = c.execute("SELECT 1 FROM event WHERE public_slug = %s", (slug,)).fetchone()
+        src = src or {}
+        new = c.execute(
+            "INSERT INTO event (slug, public_slug, title, subtitle, series, edition, description, starts_at, reply_by, recordings_due, "
+            "default_set_minutes, registration_formats, registration_open, graphics_package_id, graphics_revision, history) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,coalesce(%s, 60),%s,false,%s,%s,%s) ON CONFLICT (slug) DO NOTHING RETURNING *",
+            (slug, None if taken else slug, title.strip()[:80] or src.get("title") or "CLUB66 Sessions", src.get("subtitle"), src.get("series"),
+             (src["edition"] + 1) if src.get("edition") else None, src.get("description"), start,
+             day_end(start - timedelta(days=9)), day_end(start - timedelta(days=4)), src.get("default_set_minutes"),
+             src.get("registration_formats"), src.get("graphics_package_id"), src.get("graphics_revision"),
+             json.dumps([{"at": datetime.now(timezone.utc).isoformat(), "by": actor,
+                          "what": f"next show from {src['slug']}" if src.get("slug") else "next show"}]))).fetchone()
+        if new and src.get("id"):              # the new show starts with this show's programme layout
+            try:
+                with c.transaction():
+                    apply_programme_template(c, src, new, actor, datetime.now(timezone.utc))
+            except ValueError:
+                pass
+        return new or c.execute("SELECT * FROM event WHERE slug = %s", (slug,)).fetchone()
+    app.state.make_next_show = make_next_show
+
     @app.post("/staff/events/next")
-    def create_next_show(request: Request, csrf: str = Form(""), title: str = Form("")):
-        """Create the next monthly show: second-to-last Friday, 19:00 Pacific; replies 9 days before,
-        recordings 4 days before (both end of day Pacific). Dates can be changed afterwards."""
+    def create_next_show(request: Request, csrf: str = Form(""), title: str = Form(""), source: str = Form("")):
+        """Create the next monthly show (make_next_show), from `source` or the latest show."""
         v = h.staff_viewer(request)
         if not v or not h.csrf_ok(request, csrf):
             return _redirect("/login?staff_login=true")
         with h.db() as c:
-            last = c.execute("SELECT max(starts_at) AS t FROM event").fetchone()["t"]
-            start = next_show(max(last or datetime.now(timezone.utc), datetime.now(timezone.utc)))
-            day_end = lambda d: datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=PT)
-            slug = start.strftime("%Y-%m-%d")
-            # New editions start with registration unpublished: staff open it in Event Studio when ready.
-            prev = c.execute("SELECT * FROM event ORDER BY starts_at DESC LIMIT 1").fetchone()
-            new = c.execute("INSERT INTO event (slug, title, starts_at, reply_by, recordings_due) VALUES (%s, %s, %s, %s, %s) "
-                            "ON CONFLICT (slug) DO NOTHING RETURNING *",
-                            (slug, title.strip()[:80] or "CLUB66 Sessions", start, day_end(start - timedelta(days=9)),
-                             day_end(start - timedelta(days=4)))).fetchone()
-            if new and prev:                   # the new show starts with the latest show's programme layout
-                try:
-                    with c.transaction():
-                        apply_programme_template(c, prev, new, v["email"], datetime.now(timezone.utc))
-                except ValueError:
-                    pass
-        return _redirect(f"/staff/programme?event={slug}")
+            src = (c.execute("SELECT * FROM event WHERE slug = %s", (source,)).fetchone() if source else None) or \
+                c.execute("SELECT * FROM event ORDER BY starts_at DESC LIMIT 1").fetchone()
+            new = make_next_show(c, src, title, v["email"])
+        return _redirect(f"/staff/programme?event={new['slug']}")
 
     @app.post("/staff/programme/template")
     def programme_template(request: Request, csrf: str = Form(""), event_id: str = Form(""), source_id: str = Form("")):

@@ -1,0 +1,5 @@
+{# The show a page is about, under the page's own name (round-12 review: three pages used the show's title as their
+   heading), with the shared picker folded to "Change show" as on Show night. Needs ev, evs, pick_path; show_extra
+   optional (what follows the date). #}
+<div class="showline"><strong>{{ ev.title }}</strong> <span>{{ ev.starts_at | pt }}</span>{% if show_extra %} <span>{{ show_extra }}</span>{% endif %}
+  {% if evs and evs | length > 1 %}<details class="small pickfold"><summary>Change show</summary>{% include "_show_picker.html" %}</details>{% endif %}</div>

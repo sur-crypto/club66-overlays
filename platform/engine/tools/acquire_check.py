@@ -167,7 +167,7 @@ st_dir = WORK / "state"
 shutil.rmtree(st_dir, ignore_errors=True); st_dir.mkdir()
 eng = subprocess.Popen(["/usr/bin/python3.12", "-m", "club66_engine.playout", "--output", str(WORK / "out.flv"), "--port", str(ENGINE),
                         "--preset", "ultrafast", "--state-dir", str(st_dir), "--visuals", str(V / "library.json"), "--file", f"m={music}"],
-                       cwd=ROOT, env={**os.environ, "CLUB66_OPERATOR_TOKEN": "t"}, stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
+                       cwd=ROOT, env={**os.environ, "CLUB66_OPERATOR_TOKEN": "t", "CLUB66_FLASH_POLICY": "block"}, stdout=open(WORK / "engine.log", "w"), stderr=subprocess.STDOUT)
 E = f"http://127.0.0.1:{ENGINE}"
 get = lambda p: json.loads(urllib.request.urlopen(E + p, timeout=3).read())
 
@@ -216,7 +216,7 @@ try:
         time.sleep(0.5)
     check("RV-03 approved acquired clips play and loop/transition on the visual bus; music unchanged, no restart",
           set(fine[:2]) <= seen and buses == {("file:m", "visual:player")} and eng.poll() is None, (sorted(seen), buses))
-    check("approving a strobe clip still never puts it on air", strobe_ids[0] not in seen)
+    check("flash policy block: approving a strobe clip still never puts it on air", strobe_ids[0] not in seen)
     # RV-04: a cached clip is corrupted, then all acquired files vanish (network sources gone): local fallback.
     f0 = V / acquire.Manifest(V / "library.json").doc["assets"][fine[0]]["file"]
     f0.write_bytes(b"corrupt")

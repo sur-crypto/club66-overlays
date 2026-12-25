@@ -1,0 +1,5 @@
+ALTER TABLE event DROP COLUMN IF EXISTS pending_flyer_h;
+ALTER TABLE event DROP COLUMN IF EXISTS pending_flyer_w;
+ALTER TABLE event DROP COLUMN IF EXISTS pending_flyer_share;
+ALTER TABLE event DROP COLUMN IF EXISTS pending_flyer;
+ALTER TABLE event DROP COLUMN IF EXISTS pending;

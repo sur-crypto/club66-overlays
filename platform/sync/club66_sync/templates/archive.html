@@ -1,33 +1,40 @@
 {% extends "base.html" %}
-{% block title %}Archive permissions · CLUB66 staff{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block title %}Archive · CLUB66 staff{% endblock %}
 {% block head %}
 <style>
   .ap { width:100%; border-collapse:collapse; margin-top:18px; font-size:var(--t-s); }
   .ap th { text-align:left; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px 8px; border-bottom:1px solid var(--line-2); }
+  .ml { display:none; }   /* column names inline on a phone, where the table header is hidden (design pass, 20 Dec) */
   .ap td { padding:12px 8px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink); }
   @media (max-width:640px) { .ap thead { display:none; } .ap tr { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--line); padding:8px 0; }
-    .ap td { border:0; padding:4px 8px; } .ap td:first-child { grid-column:1 / -1; } }
+    .ap td { border:0; padding:4px 8px; } .ap td:first-child, .ap td:last-child { grid-column:1 / -1; } .ml { display:inline; } }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · archive</span>
-<h1>Archive permissions</h1>
+<span class="label">CLUB66 staff</span>
+<h1>Archive</h1>
+{% set pick_path = "/staff/archive" %}{% include "_show_picker.html" %}
 {% if ev %}
-<p>{{ ev.title }} · {{ ev.starts_at | pt }}. After the show, only sets whose artist agreed are kept (private archive) or published. Artists choose in their green room and can change it any time before the show.</p>
+<p>{{ ev.title }} · {{ ev.starts_at | pt }}. No answer counts as no. Only sets whose artist agreed are kept (private archive) or published. Live artists choose in their green room; a recorded set's answer came with its upload.
+Artists can change their answer any time: a set not yet published is then held back by itself; one already published shows in Publishing to be taken down, and staff are emailed.</p>
 <table class="ap">
   <thead><tr><th>Artist</th><th>Keep a private recording</th><th>Publish after the show</th><th>Answered</th></tr></thead>
   <tbody>
   {% for r in rows %}
   <tr><td>{{ r.stage_name }}<div class="small">{{ formats[r.format] if formats else r.format }}</div></td>
-      <td><span class="status {{ 's-confirmed' if r.live_archive_ok else 's-declined' }}"><span class="dot"></span>{{ 'Yes' if r.live_archive_ok else 'No' }}</span></td>
-      <td><span class="status {{ 's-confirmed' if r.live_publish_ok else 's-declined' }}"><span class="dot"></span>{{ 'Yes' if r.live_publish_ok else 'No' }}</span></td>
-      <td class="small">{{ r.live_permissions_at | pt if r.live_permissions_at else 'Not yet: counts as No' }}</td></tr>
+      {# Not answered is said as such, and counts as no (round-17 review: a bare NO / NO read as their answer). #}
+      <td><span class="status {{ 's-confirmed' if r.keep else ('s-declined' if r.answered else 's-pending_verification') }}"><span class="dot"></span><span class="ml">Keep: </span>{{ 'Yes' if r.keep else ('No' if r.answered else 'No answer') }}</span></td>
+      <td><span class="status {{ 's-confirmed' if r.publish else ('s-declined' if r.answered else 's-pending_verification') }}"><span class="dot"></span><span class="ml">Publish: </span>{{ 'Yes' if r.publish else ('No' if r.answered else 'No answer') }}</span></td>
+      <td class="small">{% if r.answered %}{{ r.answered | pt }} · {{ r.how }}{% else %}{{ r.how[:1] | upper }}{{ r.how[1:] }}{% endif %}</td></tr>
   {% else %}
   <tr><td colspan="4" class="small">No confirmed artists for this show yet. Once artists are confirmed, their answers appear here; anyone who hasn't answered counts as No.</td></tr>
   {% endfor %}
   </tbody>
 </table>
-<p class="small" style="margin-top:14px">For the archive cutter on the engine server: <a href="/staff/archive-permissions.json?event={{ ev.slug }}">machine-readable file</a> (used by <code>c66 archive-cut {{ ev.slug }}</code>).</p>
-{% if evs | length > 1 %}<p class="small">Other shows: {% for e in evs if e.slug != ev.slug %}<a href="/staff/archive?event={{ e.slug }}">{{ e.slug }} {{ e.title }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{# For the engineer: the file and the command, without the id's history (round-18 review). #}
+<details class="small" style="margin-top:14px"><summary>For the archive cutter on the engine server</summary>
+<p><a href="/staff/archive-permissions.json?event={{ ev.slug }}">Machine-readable file</a>, used by <code>c66 archive-cut {{ ev.slug }}</code>.</p></details>
+
 {% else %}<p>No shows yet.</p>{% endif %}
 {% endblock %}

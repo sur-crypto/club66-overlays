@@ -3,10 +3,16 @@
 {% block wrapclass %}wide{% endblock %}
 {% block head %}
 <style>
-  .show { border:1px solid var(--line-2); background:var(--panel); padding:18px 20px 8px; margin-bottom:28px; }
-  .show-head { display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; align-items:flex-start; }
-  .show h2 { margin:0 0 4px; } .show .big { font-size:16px; font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); margin:0 0 4px; }
-  .ms { list-style:none; margin:16px -20px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); border-top:1px solid var(--line); }
+  .nw { white-space:nowrap; }
+  .oair + .next, .oair + * .next { margin-top:16px; }   /* the show line clear of the banner (round-12 review) */   /* "(review)" stays whole (round-11 fourth review) */
+  .next { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; margin:0 0 4px; color:var(--ink-2); }
+  .next strong { font-weight:400; letter-spacing:.5px; text-transform:uppercase; color:var(--ink); }
+  .show { border:1px solid var(--line-2); background:var(--panel); padding:18px 20px 0; margin-top:36px; }
+  .gng { margin:0 -20px; padding:14px 20px; color:var(--ink-2); line-height:1.7; } .gng .label { margin-right:10px; } .gng .open { color:var(--amber); }
+  .gng a { display:inline-block; min-height:24px; }
+  .ms .ev { color:var(--ink-3); line-height:1.35; } .ms .ev.ok { color:var(--ink-2); } .ms .late .ev { color:var(--amber); }
+  .show h2 { margin:0 0 4px; }
+  .ms { list-style:none; margin:12px -20px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); border-top:1px solid var(--line); }
   .ms li { border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
   .ms a { display:flex; flex-direction:column; gap:3px; padding:12px 14px; min-height:96px; text-decoration:none; color:var(--ink-2); }
   .ms a:hover { background:#141414; }
@@ -14,7 +20,25 @@
   .ms .mt { color:var(--ink); font-size:14px; line-height:1.3; }
   .ms .ms-st { font-size:12px; } .ms .m-done .ms-st { color:var(--green); } .ms .m-blocked .ms-st, .ms .late .ms-st { color:var(--amber); }
   .ms .m-done .mt { color:var(--ink-2); }
-  .cols { display:grid; grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr); gap:32px; }
+  .cols { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; }
+  .state { display:flex; flex-wrap:wrap; gap:4px 18px; margin:0 0 30px; color:var(--ink-2); }
+  .cols > section > h2:first-child { margin-top:8px; }   /* the state line's own space is enough (round-19 review: a 70 px band) */
+  @media (max-width:640px) { .cols { gap:0; } .state { margin-bottom:12px; } .show { margin-top:26px; } }
+  .state .late { color:var(--amber); } .state .ok { color:var(--green); } .state a.ok { color:var(--ink-2); }
+  .state > a, .state > span > a { display:inline-block; min-height:24px; padding:2px 0; }   /* 24 px targets (WCAG 2.5.8) */
+  .clear { color:var(--ink-3); margin-top:12px; }
+  @media (min-width:1100px) { .ms { grid-template-columns:repeat(var(--cols, 6), minmax(0, 1fr)); }   /* two even rows, no orphan */
+    .ms.odd > li:last-child { grid-column:span 2; } }   /* an odd count: the last one fills the row (round 18) */
+  /* Phones: the timeline as one line per milestone (Director's phone round, 20 Dec: Today was 2,000 px). */
+  @media (max-width:640px) {
+    .ms { grid-template-columns:1fr; }
+    .ms li { border-right:0; }
+    .ms a { display:grid; grid-template-columns:3.6em minmax(0, 1fr) auto; align-items:baseline; gap:2px 10px; min-height:44px; padding:10px 14px; }
+    .ms .who { display:none; } .ms .ms-st { text-align:right; } .ms .ev { grid-column:2 / -1; }
+    .ms li.m-done { display:none; }   /* done milestones fold away on a phone; the heading counts them */
+    .ms.show-done li.m-done { display:block; }   /* ...and open with "Show N done" (round-21 review: no way to see them) */
+    .tl-more { display:inline-flex; align-items:center; background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:13px; color:var(--ink-2); text-decoration:underline; text-underline-offset:4px; cursor:pointer; }
+  }
   @media (max-width:900px) { .cols { grid-template-columns:1fr; } }
   .work, .att { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
   .work li, .att li { border-bottom:1px solid var(--line); }
@@ -24,55 +48,78 @@
   .att a { display:flex; gap:14px; align-items:baseline; padding:10px 4px; text-decoration:none; color:var(--ink-2); min-height:44px; }
   .att b { font-family:var(--font-mono); font-size:15px; font-weight:400; min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-3); }
   .att li.hot b { color:var(--amber); } .att li.hot span { color:var(--ink); }
-  .engine { margin-top:14px; } .engine.ok::before { content:'● '; color:var(--green); } .engine.off::before { content:'○ '; color:var(--ink-3); }
+  /* Each row opens its queue: an arrow says so (round-13 review: links with no cue). Not read aloud. */
+  .att a::after { content:"\2192"; content:"\2192" / ""; margin-left:auto; padding-left:12px; color:var(--ink-3); }
+  .att a:hover::after { color:var(--ink); }
+  .att li:not(.hot) span { color:var(--ink-3); }   /* nothing to do: recede, so a real count stands out (design pass, 20 Dec) */
+  .onair-now { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:14px 0 0; padding:10px 12px; border:1px solid var(--red); color:var(--ink-2); }
+  .onair-now b { font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink); } .onair-now.off { border-color:var(--amber); }
+  .onair-now .dot { width:10px; height:10px; border-radius:50%; background:var(--red); } .onair-now a { display:inline-block; min-height:24px; }
+  /* The mark is the output's state, in its own colour (round-18 review: a green dot beside "on air"). */
+  .engine { margin-top:14px; } .engine.ok::before { content:'● ' / ''; color:var(--red); } .engine.warn::before { content:'■ ' / ''; color:var(--amber); }
+  .engine.off::before { content:'○ ' / ''; color:var(--ink-3); }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · {{ role_labels | join(' · ') }}</span>
+<span class="label">CLUB66 staff</span>
 <h1>Today</h1>
+{# What is going out comes first, before the show's own lines (amendment CLUB66-ENG-AMD-2026-01, B2), and so do the
+   safe slate and stopped: an incident outranks routine counts (round-15 review: they sat below the milestones, and
+   with no show coming they were not shown at all). #}
+{% set oan = on_air_now() %}{% if oan.state in ('air', 'safe', 'stopped') %}{% set here = 'today' %}{% include "_on_air.html" %}{% endif %}
 
+{% macro plural(n, one, many) %}{{ one if n == 1 else many }}{% endmacro %}
 {% if ev %}
-{% set days = ((ev.starts_at - now).total_seconds() / 86400) | round(0, 'ceil') | int %}
-<section class="show" aria-labelledby="show-h">
-  <div class="show-head">
-    <div><h2 id="show-h">Next show</h2>
-      <p class="big">{{ ev.title }}</p>
-      <p>{{ ev.starts_at | pt }} · {{ 'today' if days <= 0 else ('tomorrow' if days == 1 else 'in ' ~ days ~ ' days') }}
-         · {{ {'draft': 'not published yet', 'approved': 'approved, not published', 'published': 'published on club66.tv', 'withdrawn': 'withdrawn'}[ev.publish_state] }}</p></div>
-    <p class="links"><a href="/staff/events/{{ ev.slug }}">Event Studio</a><a href="/staff?event={{ ev.slug }}">Signups</a><a href="/staff/programme?event={{ ev.slug }}">Programme</a><a href="/staff/tasks?event={{ ev.slug }}">All tasks</a></p>
-  </div>
-  {% if readiness %}
-  <div style="border-top:1px solid var(--line);padding:14px 0">
-    <h2>Transmission readiness</h2>
-    <p class="small">Planning checks only — actual staged files, destination rights, engine acknowledgments and live rehearsal must be verified separately. This is not a go/no-go clearance.</p>
-    <dl class="kv">
-    {% for key,label in [('publish','Public event'),('lineup','Lineup'),('graphics','Graphics'),('files','Recorded sets'),('tests','Live soundchecks')] %}
-      <dt>{{ label }}</dt><dd>{{ readiness.checks[key] or 'Needs attention' }}</dd>
-    {% endfor %}
-    <dt>Programme</dt><dd>{{ readiness.planned }} planned music slots · <a href="/staff/programme?event={{ ev.slug }}">Review</a></dd>
-    <dt>Continuity</dt><dd>{{ ('Manual plan rev ' ~ readiness.policy_revision) if readiness.policy_revision else 'Not configured' }} · <a href="/staff/events/{{ ev.slug }}/continuity">Review</a></dd>
-    <dt>Standby</dt><dd>{{ readiness.standby_current }}/{{ readiness.standby_total }} with current upload approval · engine identity/readiness unverified</dd>
-    <dt>Rehearsal milestone</dt><dd>{{ 'Marked done in tracker; verify evidence' if readiness.rehearsal_done else 'Outstanding' }}</dd>
-    </dl>
-  </div>
-  {% endif %}
-  <ol class="ms" aria-label="Milestones">
-    {% for m in milestones %}
-    {% set late = m.status != 'done' and m.due_at < now %}
-    <li class="m-{{ m.status }}{{ ' late' if late }}">
-      <a href="/staff/tasks?event={{ ev.slug }}#t-{{ m.id }}">
-        <span class="tm">{{ 'T−' ~ m.t_minus if m.t_minus > 0 else ('Show' if m.t_minus == 0 else 'T+' ~ (-m.t_minus)) }}</span>
-        <span class="mt">{{ m.title }}</span>
-        <span class="ms-st">{{ '✓ Done' if m.status == 'done' else ('Late · ' if late else '') ~ (statuses[m.status] if m.status != 'done' else '') }}</span>
-        <span class="who small">{{ m.owner_email.split('@')[0] if m.owner_email else 'No owner' }}</span>
-      </a>
-    </li>
-    {% endfor %}
-  </ol>
-</section>
+{% set days = days_between(now, ev.starts_at) %}
+{% set ago = days_between(ev.starts_at, now) %}
+{% set aired = (now - ev.starts_at).total_seconds() > 43200 %}
+{% set late_ms = milestones | rejectattr('status', 'equalto', 'done') | selectattr('due_at', 'lt', now) | list %}
+{# The show in one line, then its state in one line. Readiness is the milestone timeline alone (Director, 20 Dec, after
+   the round-3 review: Today showed readiness four ways); the automatic checks are its evidence. #}
+<p class="next"><span class="label">Next show</span> <strong>{{ ev.title }}</strong>
+  <span>{{ ev.starts_at | pt }} · {{ ('aired ' ~ ('today' if ago < 1 else ('yesterday' if ago == 1 else ago ~ ' days ago')) ~ ' · next: archive, publishing and the edition report') if aired else ('today' if days <= 0 else ('tomorrow' if days == 1 else 'in ' ~ days ~ ' days')) }}
+  · {{ {'draft': 'not published yet', 'approved': 'approved, not published', 'published': 'published on club66.tv', 'withdrawn': 'withdrawn'}[ev.publish_state] }}
+  · <a href="/staff/events/{{ ev.slug }}">Event Studio</a>{% if not aired and days <= 1 %} · <a href="/staff/show?event={{ ev.slug }}">Show night</a>{% endif %}</span></p>
+<p class="state">
+  {% if late_ms %}<span><a class="late" href="#tl-h">{{ late_ms | length }} {{ plural(late_ms | length, 'milestone', 'milestones') }} late</a>: {{ late_ms | map(attribute='title') | join(', ') }}.</span>{% else %}<span class="ok">No milestone late.</span>{% endif %}
+</p>
 {% endif %}
 
-<div class="cols">
+{% set rows = [] %}
+{% if ev and ('programming' in roles or 'director' in roles) %}
+  {% set _ = rows.append((q.review, plural(q.review, 'signup to review', 'signups to review') ~ (' · ' ~ q.unowned_review ~ ' without an owner' if q.unowned_review else ''), '/staff?event=' ~ ev.slug ~ '&view=review', 'signups')) %}
+  {% set _ = rows.append((q.files, plural(q.files, 'file to check', 'files to check'), '/staff?event=' ~ ev.slug ~ '&view=files', 'files')) %}
+{% endif %}
+{% if 'director' in roles %}
+  {% set _ = rows.append((q.graphics_pending, plural(q.graphics_pending, 'graphics revision to approve', 'graphics revisions to approve'), '/staff/events/' ~ ev.slug ~ '/graphics' if ev else '/staff', 'graphics')) %}
+  {% set _ = rows.append((q.campaigns_pending, plural(q.campaigns_pending, 'partner campaign to approve', 'partner campaigns to approve'), '/staff/partners', 'partner campaigns')) %}
+{% endif %}
+{% if 'broadcast' in roles and ev %}
+  {% set near = days is defined and days <= 2 %}
+  {% set _ = rows.append((q.no_soundcheck if near else 0, plural(q.no_soundcheck, 'live artist has not passed their soundcheck or picture check', 'live artists have not passed their soundcheck or picture check') ~ ' · remind them on Signups', '/staff?event=' ~ ev.slug ~ '&view=live', 'live checks')) %}
+{% endif %}
+{% if ev and (roles | select('in', ['director', 'programming', 'broadcast']) | list) %}{% set _ = rows.append((q.gone_slots, plural(q.gone_slots, 'planned slot belongs to an artist no longer confirmed', 'planned slots belong to artists no longer confirmed'), '/staff/programme?event=' ~ ev.slug, 'slots of withdrawn artists')) %}{% endif %}
+{% if 'visuals' in roles %}{% set _ = rows.append((q.clips_to_review, plural(q.clips_to_review, 'acquired clip to review', 'acquired clips to review'), '/staff/visuals', 'clips')) %}{% endif %}
+{% if 'partnerships' in roles %}{% set _ = rows.append((q.placements_unverified, plural(q.placements_unverified, 'placement not verified', 'placements not verified'), '/staff/partners', 'placements')) %}{% endif %}
+{% set hot = rows | selectattr(0) | list %}
+{% set clear = rows | rejectattr(0) | list %}
+
+<div class="cols{{ ' solo' if not mine }}">
+<section aria-labelledby="att-h">
+  <h2 id="att-h">Needs attention</h2>
+  {% if hot %}
+  <ul class="att">
+    {% for n, label, href, _ in hot %}<li class="hot"><a href="{{ href }}"><b>{{ n }}</b><span>{{ label }}</span></a></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if clear %}<p class="small clear">{{ 'Nothing waiting' if not hot else 'Nothing else waiting' }}: {{ clear | map(attribute=3) | join(', ') }}.</p>{% endif %}
+  {# Not due yet, said apart from "nothing waiting" (round-19 review: the same line said both). #}
+  {% if 'broadcast' in roles and ev and q.no_soundcheck and not near %}<p class="small clear">Not due yet: {{ q.no_soundcheck }} {{ plural(q.no_soundcheck, 'live artist has', 'live artists have') }} not tested; tests are due two days before the show.</p>{% endif %}
+
+  <p class="small engine {{ ('ok' if q.output == 'on air' else 'warn') if q.engine else 'off' }}">{{ ('Engine reporting · output ' ~ q.output ~ '.') if q.engine else 'Engine not reporting (normal when it is switched off between shows).' }}
+    <a href="/staff/emergency">Emergency page</a></p>
+</section>
+
 <section aria-labelledby="mine-h">
   <h2 id="mine-h">Your work</h2>
   {% if mine %}
@@ -84,31 +131,55 @@
       <span class="meta small">{{ statuses[t.status] }}{% if t.due_at %} · {{ 'late, was due ' if late else 'due ' }}{{ t.due_at | day_pt }}{% endif %}{% if t.event_title %} · {{ t.event_title }}{% endif %}</span></a></li>
     {% endfor %}
   </ul>
-  {% else %}<p class="small">Nothing assigned to you{% if unowned %}. {{ unowned }} task{{ 's' if unowned != 1 }} in your area {{ 'have' if unowned != 1 else 'has' }} no owner: <a href="/staff/tasks?who=unowned">take one</a>{% endif %}.</p>{% endif %}
-</section>
-
-<section aria-labelledby="att-h">
-  <h2 id="att-h">Needs attention</h2>
-  <ul class="att">
-    {% macro row(n, label, href, hot=true) %}<li class="{{ 'hot' if n and hot else '' }}"><a href="{{ href }}"><b>{{ n }}</b><span>{{ label }}</span></a></li>{% endmacro %}
-    {% if 'programming' in roles or 'director' in roles %}
-      {% if ev %}{{ row(q.review, 'signups to review' ~ (' · ' ~ q.unowned_review ~ ' without an owner' if q.unowned_review else ''), '/staff?event=' ~ ev.slug ~ '&view=review') }}
-      {{ row(q.files, 'files to check', '/staff?event=' ~ ev.slug ~ '&view=files') }}{% endif %}
-    {% endif %}
-    {% if 'director' in roles %}
-      {{ row(q.graphics_pending, 'graphics revisions to approve', '/staff/events/' ~ ev.slug if ev else '/staff') }}
-      {{ row(q.campaigns_pending, 'partner campaigns to approve', '/staff/partners') }}
-    {% endif %}
-    {% if 'broadcast' in roles and ev %}
-      {{ row(q.live, 'live inputs booked', '/staff?event=' ~ ev.slug ~ '&view=live', false) }}
-      {{ row(q.no_soundcheck, 'live artists without a soundcheck', '/staff?event=' ~ ev.slug ~ '&view=live') }}
-    {% endif %}
-    {% if 'visuals' in roles %}{{ row(q.clips_to_review, 'acquired clips to review', '/staff/visuals') }}{% endif %}
-    {% if 'partnerships' in roles %}{{ row(q.placements_unverified, 'placements not verified', '/staff/partners') }}{% endif %}
-  </ul>
-  <p class="small engine {{ 'ok' if q.engine else 'off' }}">{{ 'Engine reporting.' if q.engine else 'Engine not reporting (normal when it is switched off between shows).' }}
-    <a href="/staff/emergency">Emergency page</a></p>
+  {% else %}<p class="small">Nothing assigned to you{% if unowned %}. {{ unowned }} {{ plural(unowned, 'task', 'tasks') }} in your area {{ plural(unowned, 'has', 'have') }} no owner: <a href="/staff/tasks?who=unowned">take one</a>{% endif %}.</p>{% endif %}
 </section>
 </div>
 
+{% if ev %}
+<section class="show" aria-labelledby="tl-h">
+  {% set ndone = milestones | selectattr('status', 'equalto', 'done') | list | length %}
+  <h2 id="tl-h">Show timeline{% if ndone %} <span class="small tl-done">· {{ ndone }} done</span>{% endif %}</h2>
+  {% if ndone %}<button type="button" class="linkbtn small tl-more" aria-controls="ms-list" aria-expanded="false" hidden>Show {{ ndone }} done</button>{% endif %}
+  <ol id="ms-list" class="ms{{ ' odd' if milestones | length is odd }}" aria-label="Milestones" style="--cols:{{ ((milestones | length) / 2) | round(0, 'ceil') | int }}">
+    {% for m in milestones %}
+    {% set late = m.status != 'done' and m.due_at < now %}
+    <li class="m-{{ m.status }}{{ ' late' if late }}">
+      <a href="/staff/tasks?event={{ ev.slug }}#t-{{ m.id }}">
+        <span class="tm">{{ 'T−' ~ m.t_minus if m.t_minus > 0 else ('Show' if m.t_minus == 0 else 'T+' ~ (-m.t_minus)) }}</span>
+        <span class="mt">{{ m.title }}</span>
+        <span class="ms-st">{{ '✓ Done' if m.status == 'done' else ('Late · ' if late else '') ~ (statuses[m.status] if m.status != 'done' else '') }}</span>
+        {% set why = readiness.checks.get(m.milestone) if readiness else none %}
+        {% set missing = {'publish': 'not on club66.tv yet', 'graphics': 'graphics revision not approved',
+                          'lineup': (q.review ~ ' to review') if q.review else 'nobody confirmed yet',
+                          'files': (q.files ~ ' ' ~ plural(q.files, 'file', 'files') ~ ' to check') if q.files else 'recorded sets not all approved',
+                          'tests': (q.no_soundcheck ~ ' not passed yet') if q.no_soundcheck else 'live inputs not all set',
+                          'visuals': 'clips or VJ imagery still to clear', 'partners': 'placements still to verify'} %}
+        {% if why %}<span class="ev ok small">{{ 'Checked: ' if m.updated_by == 'system' else '' }}{{ why }}</span>
+        {% elif m.milestone in missing and m.status != 'done' %}<span class="ev small">{{ missing[m.milestone] }}</span>{% endif %}
+        <span class="who small">{{ m.owner_email.split('@')[0] if m.owner_email else ('Automatic' if m.milestone == 'final' else 'No owner') }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if readiness %}
+  <p class="gng small"><span class="label">Before go / no-go</span>
+    continuity plan {{ ('rev ' ~ readiness.policy_revision) if readiness.policy_revision else '<span class="open">not set</span>' | safe }} <span class="nw">(<a href="/staff/events/{{ ev.slug }}/continuity">review</a>)</span>
+    · {% if readiness.standby_total %}standby files <span class="{{ 'open' if readiness.standby_current < readiness.standby_total }}">{{ readiness.standby_current }} of {{ readiness.standby_total }} approved</span>{% else %}no standby files yet{% endif %}
+    · {{ readiness.planned }} music {{ plural(readiness.planned, 'slot', 'slots') }} planned (<a href="/staff/programme?event={{ ev.slug }}">Programme</a>).
+    Automatic checks mark milestones done as evidence; the rehearsal and go / no-go decide.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<script>
+(function () {   // phones only: done milestones fold away; this opens them
+  var b = document.querySelector('.tl-more'), l = document.getElementById('ms-list');
+  if (!b || !l || !matchMedia('(max-width:640px)').matches) return;
+  b.hidden = false;
+  b.addEventListener('click', function () {
+    var open = l.classList.toggle('show-done'); b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    b.textContent = (open ? 'Hide ' : 'Show ') + b.textContent.replace(/^(Show|Hide) /, '');
+  });
+})();
+</script>
 {% endblock %}

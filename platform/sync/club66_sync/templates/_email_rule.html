@@ -1,0 +1,7 @@
+{#- The one email rule for a change to an artist's time, said the same way wherever a time can change (round-18 review:
+    three places behaved differently and the copy promised what the defaults did not do). Needs ev. -#}
+{%- if schedule_final(ev) -%}
+The schedule is final: a confirmed artist whose time changes or is cancelled is emailed straight away. Ending a booking (waitlist or decline, on Signups) is always emailed.
+{%- else -%}
+Artists are not emailed changes until {{ final_schedule_at(ev) | day_pt }}, when each confirmed artist's final schedule goes out; their pages show changes at once. Ending a booking (waitlist or decline, on Signups) is always emailed.
+{%- endif -%}

@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Mixcloud cover, one per set (draft for the Director, 19 Dec). The station screens' type on a square: CLUB66 top-left,
+     the event title stacked, the artist and the date at the foot. White or red (#FF1717) on black, nothing else.
+     Render: platform/engine/tools/render_mixcloud_covers.mjs (1400 x 1400 PNG). -->
+<html><head><meta charset="utf-8"><style>
+@font-face { font-family: "G"; font-weight: 800; src: local("Helvetica Neue Bold"), url("file:///usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"); }
+@font-face { font-family: "G"; font-weight: 700; src: local("Helvetica Neue Bold"), url("file:///usr/share/fonts/opentype/inter/Inter-Bold.otf"); }
+html, body { margin: 0; width: 1400px; height: 1400px; overflow: hidden; background: #000; color: #fff; }
+body.red { color: #ff1717; }
+.brand { position: absolute; left: 84px; top: 84px; font: 800 64px/1 G; letter-spacing: -0.035em; }
+.title { position: absolute; left: 78px; top: 250px; font: 800 300px/.84 G; letter-spacing: -0.045em; text-transform: uppercase; }
+.foot { position: absolute; left: 84px; right: 84px; bottom: 84px; font: 700 52px/1.1 G; letter-spacing: -0.02em; text-transform: uppercase; }
+.foot .dim { opacity: .55; }
+body.red .foot .dim { opacity: .7; }
+</style></head><body>
+<div class="brand">CLUB66</div>
+<div class="title" id="t"></div>
+<div class="foot"><div id="a"></div><div class="dim" id="d"></div></div>
+<script>
+window.setCover = ({title, artist, date, red}) => {
+  document.body.classList.toggle('red', !!red);
+  document.getElementById('t').innerHTML = title.split(' ').map(w => w.replace(/[&<>]/g, '')).join('<br>');
+  document.getElementById('a').textContent = artist;
+  document.getElementById('d').textContent = date;
+  // A long name shrinks to one line rather than wrapping.
+  const a = document.getElementById('a'); let s = 52;
+  a.style.whiteSpace = 'nowrap';
+  while (a.scrollWidth > a.clientWidth && s > 28) { s -= 2; a.style.fontSize = s + 'px'; }
+};
+</script>
+</body></html>

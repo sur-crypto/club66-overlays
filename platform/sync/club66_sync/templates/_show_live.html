@@ -1,0 +1,64 @@
+{# The part of Show night that refreshes itself every few seconds (round-2 review: it went stale). Each block with a
+   data-k is updated on its own, so a row someone is using is never replaced under them. #}
+{# What is going out, in the words every staff page uses (one element: _on_air.html). #}
+<span hidden data-k="showing" data-showing="{{ '1' if showing else '0' }}"></span>
+<div data-k="out">{% set oan = on_air_now() %}{% set here = 'show' %}{% include "_on_air.html" %}</div>
+<div class="sn-now" role="group" aria-label="Clock and next changes" data-k="now">
+  <span><span class="big" id="sn-clock">{{ now | pt_time }}</span> <span class="small">{% if ev and (now | pt_date) != (ev.starts_at | pt_date) %}{{ now | day_short }}, {% endif %}Pacific</span></span>
+  {% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}{% set nx = rows | selectattr('slot.lane', 'equalto', lane) | selectattr('next') | first %}
+  <span class="nx{{ ' nx-today' if nx and (nx.slot.starts_at | pt_date) == (now | pt_date) }}" data-lane="{{ lane }}" data-next="{{ nx.slot.starts_at | iso if nx else '' }}"><a href="#lane-{{ lane }}">{{ title }}</a> next: {% if nx %}<b>{{ nx.name }}</b> at {{ nx.slot.starts_at | pt_time }} <span class="in"></span>{% if nx.ls and nx.ls.on_air %}<span class="nx-air"> · on air now<span class="nx-ahead">, ahead of it</span></span>{% endif %}{% else %}nothing{% endif %}</span>{% endfor %}
+</div>
+<form class="sn-auto" method="post" action="/staff/show/auto-cues" data-k="auto">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}"><input type="hidden" name="on" value="{{ '0' if ev.auto_cues else '1' }}">
+  <span class="{{ 'on' if ev.auto_cues else 'off' }}">Automatic cues {{ 'on' if ev.auto_cues else 'off' }}</span>
+  <span class="small">{{ 'from the running order; a cue you send stands for 2 min' if ev.auto_cues else 'send cues by hand below' }}</span>
+  <button class="btn sm ghost" type="submit">{{ 'Turn off' if ev.auto_cues else 'Turn on' }}</button>
+</form>
+
+
+{% set cue_label = {'connect': 'Connect', 'soundcheck': 'Soundcheck', 'standby': 'Standby', '60s': '60 s to air', 'on_air': 'You’re on air', '5min': '5 min left', 'extend': 'Extend', 'wrap': 'Wrap', 'complete': 'Complete'} %}
+<div class="lanes">
+{% for lane, title in [('music', 'Music'), ('visual', 'Visuals')] %}
+<section aria-labelledby="lane-{{ lane }}" data-k="lane-{{ lane }}" data-rows="{% for r in rows if r.slot.lane == lane %}{{ r.reg.id if r.reg else r.slot.id }} {% endfor %}">
+  <h2 id="lane-{{ lane }}">{{ title }}</h2>
+  {% set mine = rows | selectattr('slot.lane', 'equalto', lane) | list %}
+  {# While the show is on, the sets already finished at the top of the lane fold into one line, so the lane starts at
+     what is on now (amendment CLUB66-ENG-AMD-2026-01, A3). #}
+  {% set nd = namespace(n=0) %}{% if showing %}{% for r in mine %}{% if r.folds and loop.index0 == nd.n %}{% set nd.n = nd.n + 1 %}{% endif %}{% endfor %}{% endif %}
+  {% if mine %}
+  {% if nd.n %}<details class="small sn-done" data-fold="{{ lane }}"><summary>{{ nd.n }} {{ 'set' if nd.n == 1 else 'sets' }} done</summary>{% endif %}
+  <ol class="rundown">
+    {% for r in mine %}{% set sl = r.slot %}
+    {% if nd.n and loop.index0 == nd.n %}</ol></details><ol class="rundown">{% endif %}
+    {% set air = r.live and 'air' in states[r.reg.id | string].cls.split() %}{# "air warn" is on air too (round-11 fourth review) #}{# on air, in or out of their slot (round-5 review) #}
+    <li id="r-{{ r.reg.id if r.reg else sl.id }}" data-k="r-{{ r.reg.id if r.reg else sl.id }}" data-name="{{ r.name }}" class="{{ 'now' if r.now }}{{ ' next' if r.next }}{{ ' ended' if r.ended }}{{ ' air' if air }}">
+      {# A slot on another day than the show says its day (round-20 review: a warm-up earlier today sat above the 7 PM
+         set as "8:36–9:36 PM, Done"). #}
+      <div class="sn-when">{% if ev and (sl.starts_at | pt_date) != (ev.starts_at | pt_date) %}{{ sl.starts_at | day_short }}, {% endif %}{{ pt_times(sl.starts_at, sl.ends_at) }}{% if sl.actual_start %}<span class="act">started {{ sl.actual_start | pt_time }}{% if sl.actual_end %} · ended {{ sl.actual_end | pt_time }}{% endif %}</span>{% endif %}<span class="tag{{ ' missed' if r.missed and not air }}">{% if air %}<span aria-hidden="true">● </span>{% endif %}{{ 'On air' if air else (('On now' if sl.actual_start else 'Due now') if r.now else ('Next' if r.next else (('Not seen on air' if r.missed else 'Done') if r.ended else ''))) }}{% if r.next and not air %} <span class="in" data-at="{{ sl.starts_at | iso }}"></span>{% endif %}</span>{% if air and not r.now %}<span class="tag offtag">Not their slot</span>{% endif %}</div>
+      <div>
+        <span class="who">{{ r.name }}</span><span class="how">{{ r.how }}</span>{% if r.gone %}<div class="st warn late">{{ r.gone }}: their slot is still planned. <a href="/staff/programme?event={{ ev.slug }}">Remove or replace it in Programme</a></div>{% endif %}{% if r.asked %}<span class="asked">{{ ((sl.ends_at - sl.starts_at).total_seconds() / 60) | round | int }} min slot, asked for {{ r.asked }}</span>{% endif %}
+        {% if r.file %}<div class="st {{ r.file[1] }}">{{ r.file[0] }}</div>{% endif %}
+        {% if r.live %}{% set stt = states[r.reg.id | string] %}
+        <div class="st {{ stt.cls }}" data-state="{{ r.reg.id }}"><span class="sym" aria-hidden="true">{{ stt.sym }}</span> {{ stt.text }}{% if stt.late %} · their set {{ 'started' if sl.starts_at <= now else 'starts' }} at {{ sl.starts_at | pt_time }}{% if ev.auto_cues %}; cues wait at Connect{% endif %}{% endif %}</div>
+        {% set chk = 'Picture check' if r.reg.format == 'vj_live' else 'Soundcheck' %}
+        <div class="facts">{{ chk }} {{ (('passed by hand (' ~ r.reg.soundcheck_by.split('@')[0] ~ ')') if r.reg.soundcheck_by else 'passed') if r.reg.soundcheck == 'passed' else 'not done' }}{% if r.window == 'test' %} · test open{% elif r.reg.test_requested_at and r.reg.soundcheck != 'passed' %} · test asked for {{ r.reg.test_requested_at | day_pt }}{% endif %}{% if stt.cue %} · <span data-cue="{{ r.reg.id }}">cue: {{ cue_label.get(stt.cue.name, stt.cue.name) }}{{ ' (automatic)' if stt.cue.auto }}{{ ' · acknowledged' if stt.cue.acked else (' · waiting for them' if stt.cue.needs_ack else '') }}</span>{% if stt.cue.paused and ev.auto_cues %} · <span class="paused">automatic cues paused after Extend: send Wrap when it's time</span>{% endif %}{% endif %}{% if stt.monitor %} · music monitor {{ ('listening' if stt.monitor.listening else 'allowed') if stt.monitor.right == 'allowed' else ('stopped' if stt.monitor.right == 'stopped' else 'not allowed') }}{% endif %}</div>
+        <form class="cues" method="post" action="/staff/registrations/{{ r.reg.id }}/live" aria-label="Cue {{ r.name }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="show">
+          {% if r.cues_open %}
+            {% set cur, want, off_slot = r.reg.cue, r.want, r.air_off_slot %}{% include "_cue_row.html" %}
+          {% else %}
+            <span class="note">Cues from {% if r.opens_at %}{{ (r.opens_at | day_short ~ ', ') if (r.opens_at | pt_date) != (now | pt_date) }}{{ r.opens_at | pt_time }}{% else %}their test{% endif %}.</span>
+          {% endif %}
+          {# Tests and soundchecks run themselves now (artists start tests; the system passes soundchecks): staff
+             overrides stay, as quiet links. #}
+          {% if r.reg.ingest_input %}<span class="ovr">{% if not r.cues_open and r.reg.soundcheck != 'passed' %}<button class="linkbtn" name="action" value="test" type="submit">Open a test for them</button>{% endif %}{% if not (air and r.reg.soundcheck == 'passed') %}<button class="linkbtn" name="action" value="soundcheck:{{ 'reset' if r.reg.soundcheck == 'passed' else 'passed' }}" type="submit">{{ ('Undo ' ~ chk | lower) if r.reg.soundcheck == 'passed' else ('Pass ' ~ chk | lower ~ ' by hand') }}</button>{% endif %}{% if stt.monitor %}<button class="linkbtn" name="action" value="monitor:{{ 'stop' if stt.monitor.right == 'allowed' else 'allow' }}" type="submit">{{ 'Stop their music' if stt.monitor.right == 'allowed' else 'Allow the music monitor' }}</button>{% endif %}</span>{% endif %}
+        </form>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>{% if nd.n and nd.n == mine | length %}</details>{% endif %}
+  {% else %}<p class="lane-empty small">Nothing planned on this lane. <a href="/staff/programme?event={{ ev.slug }}">Programme</a></p>{% endif %}
+</section>
+{% endfor %}
+</div>

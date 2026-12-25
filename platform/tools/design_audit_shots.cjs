@@ -23,7 +23,10 @@ for (const r of routes) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
-    page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 160)); });
+    // An error page's own status (the 400 or 404 it is meant to return) is not a console error (UX review, 20 Dec).
+    page.on('console', m => { if (m.type() !== 'error') return;
+      if (/^Failed to load resource/.test(m.text()) && (m.location() || {}).url === r.url) return;
+      errors.push('console: ' + m.text().slice(0, 160)); });
     let status = 0;
     try {
       const resp = await page.goto(r.url, { waitUntil: r.live ? 'load' : 'networkidle', timeout: 20000 });
@@ -58,6 +61,15 @@ for (const r of routes) {
         const inline = el.tagName === 'A' && [...el.parentElement.childNodes].some(n => n !== el && n.nodeType === 3 && n.textContent.trim().length > 2);
         if (!t && !inline && (b.width < 24 || b.height < 24)) tiny.push((el.tagName + ' ' + (el.textContent || el.name || '').trim()).slice(0, 40));
       }
+      // Is this element (or, with self, its own content) cut off by a sideways scroller inside the window? An absolutely
+      // positioned box escapes a scroller unless its positioning box is inside it.
+      const clipped = (start, self) => { let cb = null;
+        for (let a = start, first = true; a && a !== document.body; a = a.parentElement, first = false) {
+          const cs = getComputedStyle(a);
+          if ((self || !first) && cs.overflowX !== 'visible' && a.getBoundingClientRect().right <= innerWidth + 1 && (!cb || a === cb || a.contains(cb))) return true;
+          if (!cb && (cs.position === 'absolute' || cs.position === 'fixed')) cb = cs.position === 'fixed' ? document.body : (a.offsetParent || document.body);
+        }
+        return false; };
       // Focus visibility: focus each control and compare outline/box-shadow/border with the unfocused style.
       const ctrls = [...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea')].filter(vis).slice(0, 60);
       for (const el of ctrls) {
@@ -71,14 +83,29 @@ for (const r of routes) {
       return { small_text_sizes: [...small].sort(), small_text_elements: smallCount, small_targets: tiny.length,
                small_target_samples: tiny.slice(0, 5), no_visible_focus: nofocus.length, no_focus_samples: nofocus.slice(0, 5),
                overflow_x: document.documentElement.scrollWidth > window.innerWidth + 1,
+               // Which elements stick out: the outermost ones whose right edge passes the window while their parent's does not.
+               overflow_by: document.documentElement.scrollWidth > window.innerWidth + 1 ? [...document.querySelectorAll('body *')].filter(el => {
+                 const r = el.getBoundingClientRect(); if (!r.width || r.right <= innerWidth + 1 || clipped(el, false)) return false;
+                 const p = el.parentElement;
+                 return p === document.body || p.getBoundingClientRect().right <= innerWidth + 1 || clipped(p, false);
+               }).slice(0, 6).map(el => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''} ${Math.round(el.getBoundingClientRect().right)}px`)
+                 .concat((() => {   // text that runs out of its own box (a long word or a no-wrap line) is not an element
+                   const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                   for (let n; (n = w.nextNode()) && out.length < 4;) {
+                     if (!n.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(n);
+                     const r = rg.getBoundingClientRect(); if (!r.width || r.right <= innerWidth + 1) continue;
+                     if (!clipped(n.parentElement, true)) out.push(`text in ${n.parentElement.tagName.toLowerCase()}${n.parentElement.className && typeof n.parentElement.className === 'string' ? '.' + n.parentElement.className.trim().split(/\s+/).join('.') : ''} "${n.textContent.trim().slice(0, 30)}" ${Math.round(r.right)}px`);
+                   }
+                   return out; })()) : [],
                title: document.title, h1: (document.querySelector('h1') || {}).textContent || null };
     });
-    // Keyboard: tab through up to 40 stops; every stop must show focus and be scrolled into view.
+    // Keyboard: tab through up to 120 stops (round-20 review: 40 left long staff pages unswept); every stop must show
+    // focus and be scrolled into view.
     // Fresh load first: the focus check above moves the browser's focus starting point to the end of the page.
     const kb = { stops: 0, invisible: [], offscreen: [], trapped: false, wrapped: false };
     await page.goto(r.url, { waitUntil: 'load', timeout: 20000 }); await page.waitForTimeout(300);
     let last = null, repeats = 0;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 120; i++) {
       await page.keyboard.press('Tab');
       const f = await page.evaluate(() => {
         const el = document.activeElement;
@@ -124,7 +151,7 @@ for (const r of routes) {
         new PerformanceObserver(l => l.getEntries().forEach(e => window.__p.lcp = e.startTime)).observe({ type: 'largest-contentful-paint', buffered: true });
         new PerformanceObserver(l => l.getEntries().forEach(e => { if (e.hadRecentInput) return; window.__p.cls += e.value;
           if (e.value > 0.01) (window.__p.shifts = window.__p.shifts || []).push(Math.round(e.value * 1000) / 1000 + ' ' + (e.sources || []).map(x => x.node ?
-            (x.node.nodeType === 1 ? x.node.tagName + (x.node.id ? '#' + x.node.id : '') + (x.node.className ? '.' + String(x.node.className).split(' ')[0] : '') : '#text') : '?').slice(0, 3).join(',')); })).observe({ type: 'layout-shift', buffered: true });
+            (x.node.nodeType === 1 ? x.node.tagName + (x.node.id ? '#' + x.node.id : '') + (x.node.className ? '.' + String(x.node.className).split(' ')[0] : '') : '#text<' + (x.node.parentElement ? x.node.parentElement.tagName + (x.node.parentElement.id ? '#' + x.node.parentElement.id : '') + (x.node.parentElement.className ? '.' + String(x.node.parentElement.className).split(' ')[0] : '') : '') + '>') : '?').slice(0, 3).join(',')); })).observe({ type: 'layout-shift', buffered: true });
         new PerformanceObserver(l => l.getEntries().forEach(e => window.__p.lt += Math.max(0, e.duration - 50))).observe({ type: 'longtask', buffered: true }); });
       try { await pp.goto(r.url, { waitUntil: 'load', timeout: 60000 }); await pp.waitForTimeout(1500);
             const m = await pp.evaluate(() => window.__p);

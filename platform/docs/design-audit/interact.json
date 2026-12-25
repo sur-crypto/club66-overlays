@@ -1,0 +1,252 @@
+[
+ {
+  "name": "staff menu: every main item fully visible at 1280, on every staff page",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "on-air light: whole, all four borders",
+  "ok": true,
+  "detail": "whole"
+ },
+ {
+  "name": "phone header: Sign out on one line",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "phone header: the light reads \"On air\"",
+  "ok": true,
+  "detail": "On air"
+ },
+ {
+  "name": "refresh leaves the page in place",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "refresh replaces no unchanged row",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "update line shows",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "a press does not reload the page",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "the press is confirmed on its row",
+  "ok": true,
+  "detail": "Saved"
+ },
+ {
+  "name": "the press is announced",
+  "ok": true,
+  "detail": "Aïsha Devi: Saved"
+ },
+ {
+  "name": "the row shows the new state",
+  "ok": true,
+  "detail": "Pass soundcheck by hand → Undo soundcheck"
+ },
+ {
+  "name": "keyboard focus stays in the row",
+  "ok": true,
+  "detail": "BUTTON Undo soundcheck"
+ },
+ {
+  "name": "the pressed row is not replaced again",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "a second press undoes it",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "the switch changes in place",
+  "ok": true,
+  "detail": "Automatic cues: Automatic cues off: cues are sent by hand"
+ },
+ {
+  "name": "the switch is back as it was",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Tracker: rows read as text until Edit",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Tracker: a status change saves in place",
+  "ok": true,
+  "detail": "Saved"
+ },
+ {
+  "name": "Tracker: focus stays on the field",
+  "ok": true,
+  "detail": "status"
+ },
+ {
+  "name": "Tracker: the row shows the new status, and Late while still late",
+  "ok": true,
+  "detail": "Late · Doing (expected Late · Doing)"
+ },
+ {
+  "name": "Tracker: the change is kept",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Studio: no save bar while nothing changed",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Studio: the bar names what is unsaved",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Studio: saved, and the page says so",
+  "ok": true,
+  "detail": "msg=Saved%2C%20not%20public%20yet%3A%20%E2%80%9CPublish%20changes%E2%80%9D%20puts%20them%20on%20club66.tv. · bar hidden: true · sub: (audit) · what: "
+ },
+ {
+  "name": "Studio: the audit leaves the subtitle as it was",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "no console errors",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Studio tabs: each under 1,600 px at 1280",
+  "ok": true,
+  "detail": "/details 1557 · /artwork 1521 · /graphics 1359 · /signup 1573 · /continuity 1447 · /history 800"
+ },
+ {
+  "name": "Studio tabs: nothing scrolls sideways at 390",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Studio tabs at 390: 44 px targets, the chosen tab in view, a fade where more is hidden, the form on the first screen",
+  "ok": true,
+  "detail": "[{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":324},{\"tabs\":6,\"small\":0,\"whole\":true,\"overflow\":true,\"fade\":true,\"formTop\":324}]"
+ },
+ {
+  "name": "Studio: a failed save keeps what was typed and says why",
+  "ok": true,
+  "detail": "details: Not saved: the portal answered 500. · kept:  (audit fail)"
+ },
+ {
+  "name": "Studio: Approve / Publish / Take off with a change unsaved is stopped and says why",
+  "ok": true,
+  "detail": "“Take it off now” uses what is saved. Save your changes first, or undo them. · dialog: none · kept:  (audit fail)"
+ },
+ {
+  "name": "Studio: leaving a tab with unsaved changes asks first, and keeps what was typed",
+  "ok": true,
+  "detail": "beforeunload · http://127.0.0.1:8097/staff/events/2026-12-18"
+ },
+ {
+  "name": "Studio: Ctrl+S saves",
+  "ok": true,
+  "detail": "http://127.0.0.1:8097/staff/events/2026-12-18?msg=Saved%2C%20not%20public%20yet%3A%20%E2%80%9CPublish%20changes%E2%80%9D%20puts%20them%20on%20club66.tv."
+ },
+ {
+  "name": "Studio: a change put back is not unsaved, and \"Undo changes\" restores the form",
+  "ok": true,
+  "detail": "put back: true · after undo: \"\" bar hidden true"
+ },
+ {
+  "name": "Studio: the Graphics preview follows what is typed",
+  "ok": true,
+  "detail": "Audit label | Friday Sessions · No. 1 · 28.12.2026"
+ },
+ {
+  "name": "Studio: markup in the preview is text only, and an unknown accent changes nothing",
+  "ok": true,
+  "detail": "imgs 0 · ran: false · accent #e5484d"
+ },
+ {
+  "name": "Studio: approving with the package form edited is stopped, and the edits stay",
+  "ok": true,
+  "detail": "Save or undo the changes to a new graphics revision first: this would leave them unsaved. · kept: <img src=x onerror=\"wind"
+ },
+ {
+  "name": "Studio: links to the old sections land on their tab",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "Show night on a phone, show on: the live artist's cue buttons are on the first screen",
+  "ok": true,
+  "detail": "{\"cueBottom\":793,\"buttons\":8,\"oair\":275,\"next\":570,\"showing\":true}"
+ },
+ {
+  "name": "Show night on a phone, show on: NEXT counts down on its row, and the other lane's next is on the first screen",
+  "ok": true,
+  "detail": "{\"countdown\":\"(in 4 days)\",\"visual\":\"Visuals next: Lumen at 7 PM (in 4 days)\",\"visualTop\":454}"
+ },
+ {
+  "name": "Show night on a phone, long title: the clock stays on its line and the cue buttons on the first screen",
+  "ok": true,
+  "detail": "{\"titled\":true,\"clockLine\":true,\"cueBottom\":838}"
+ },
+ {
+  "name": "Show night: finished sets fold, and stay open across two refreshes that replace the lane",
+  "ok": true,
+  "detail": "1 set done · [{\"open\":true,\"replaced\":true},{\"open\":true,\"replaced\":true}]"
+ },
+ {
+  "name": "Today on a phone, on air: On air starts within the first 300 px",
+  "ok": true,
+  "detail": "243 px"
+ },
+ {
+  "name": "Show night signed out: says it stopped updating",
+  "ok": true,
+  "detail": "Signed out: this page has stopped updating. Sign in again to see the show live."
+ },
+ {
+  "name": "Artist page: when on air changes, the whole card is drawn again and said once",
+  "ok": true,
+  "detail": "{\"redrawn\":true,\"on\":\"0\",\"said\":\"You are off air.\",\"local\":true,\"focus\":true,\"draws\":1,\"again\":\"\"}"
+ },
+ {
+  "name": "Green room (VJ): the mix shared with her plays, and seeking works (Mode C)",
+  "ok": true,
+  "detail": "{\"has\":1,\"played\":true,\"sought\":true,\"t\":15.6,\"dur\":20,\"error\":null,\"responses\":1,\"partial\":true}"
+ },
+ {
+  "name": "Green room (VJ): Join audio admits her to the music monitor and says what it hears",
+  "ok": true,
+  "detail": "Listening."
+ },
+ {
+  "name": "Green room (VJ): Leave stops the music monitor",
+  "ok": true,
+  "detail": "Not joined."
+ },
+ {
+  "name": "Green room (VJ): Leave closes the session at MediaMTX",
+  "ok": true,
+  "detail": "[\"200 /vjmon/live/whep/a6b135ce-52f1-4a8a-9a68-9bd02294df00\"]"
+ },
+ {
+  "name": "Green room (VJ): stopped by staff while listening, the page says so",
+  "ok": true,
+  "detail": "Stopped by the producer. · 3.6 s after Stop · staff button found: 1"
+ }
+]

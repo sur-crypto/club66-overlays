@@ -1,0 +1,32 @@
+{# The running-order editor's styles (moved from Signups to Programme, 20 Dec). #}
+  /* Running order: drag the show's artists into order (rows left, settings right); Move up/down for keys and touch. */
+  .ro { border:1px solid var(--line-2); background:var(--panel); margin:6px 0 18px; }
+  .ro > summary { cursor:pointer; min-height:48px; display:flex; align-items:center; gap:12px; padding:0 16px; list-style:none; }
+  .ro > summary::-webkit-details-marker { display:none; }
+  .ro > summary::before { content:"+"; font-family:var(--font-mono); color:var(--ink-2); width:1em; }
+  .ro[open] > summary::before { content:"\2013"; }
+  .ro > summary .label { font-size:var(--t-xs); color:var(--ink); }
+  .ro-body { display:grid; grid-template-columns:minmax(0, 1fr) minmax(240px, 320px); gap:28px; padding:2px 16px 18px; }
+  .ro-body .notice { grid-column:1 / -1; margin:6px 0 0; }
+  .ro-list { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
+  .ro-row { display:grid; grid-template-columns:12px 2em minmax(0, 1fr) auto auto; gap:10px; align-items:center; padding:6px 0;
+            border-bottom:1px solid var(--line); background:var(--panel); cursor:grab; -webkit-user-select:none; user-select:none;
+            -webkit-user-drag:element; -webkit-touch-callout:none; }
+  .ro-row.dragging { opacity:.4; } .ro-row.off .nm { color:var(--ink-3); }
+  .ro-row .grip { width:10px; height:20px; background-image:radial-gradient(var(--ink-3) 1px, transparent 1.6px); background-size:5px 5px; }
+  .ro-row .pos { font-family:var(--font-mono); letter-spacing:1px; color:var(--ink-3); text-align:right; }
+  .ro-row .who { display:flex; gap:10px; align-items:flex-start; min-width:0; cursor:pointer; }
+  .ro-row .who > span { min-width:0; }
+  .ro-row .nm { display:block; color:var(--ink); font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ro-row .tm { font-family:var(--font-mono); letter-spacing:1px; font-size:12px; color:var(--ink-2); white-space:nowrap; text-align:right; }
+  .ro-row .mv { display:flex; gap:4px; } .ro-row .mv .btn { min-width:44px; min-height:44px; padding:0 8px; }
+  .ro-set .field { margin-bottom:14px; } .ro-set fieldset { border:0; padding:0; margin:0 0 14px; }
+  .ro-set legend { font-size:12px; font-weight:400; letter-spacing:.06em; text-transform:uppercase; color:var(--text-date); margin-bottom:6px; }
+  .ro-set .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .ro-set .choice { margin-bottom:14px; padding:10px 12px; min-height:48px; font-size:14px; }
+  .ro-set .btn { margin-top:4px; }
+  @media (max-width:900px) { .ro-body { grid-template-columns:1fr; } }
+  @media (max-width:640px) {
+    .ro-row { grid-template-columns:2em minmax(0, 1fr) auto; } .ro-row .grip { display:none; }
+    .ro-row .tm { grid-column:2; text-align:left; } .ro-row .mv { grid-column:3; grid-row:1 / span 2; }
+  }

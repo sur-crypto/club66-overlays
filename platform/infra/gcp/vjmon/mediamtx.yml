@@ -1,0 +1,30 @@
+# MediaMTX for the VJ music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1) on the engine server. Not the artists' ingest: the
+# engine still receives artists over its own SRT inputs. MediaMTX here carries one thing: the programme music, published
+# by the engine on localhost, served to authorised VJ green rooms as receive-only WebRTC (WHEP).
+#
+# Every publish and read is asked of the portal (authHTTPAddress); the portal admits the engine (its publish secret) and
+# a confirmed live VJ inside their window (a signed grant), WebRTC only. Nothing is recorded or relayed elsewhere.
+logLevel: info
+authMethod: http
+authHTTPAddress: https://PORTAL_HOST/internal/vjmon/auth      # set by vj-monitor.sh
+authHTTPExclude: []                                            # every action is asked, the API and metrics included
+api: yes                                                       # localhost only: the engine closes sessions no longer allowed
+apiAddress: 127.0.0.1:9997
+metrics: no
+pprof: no
+playback: no
+rtmp: no
+rtsp: no
+hls: no
+srt: yes
+srtAddress: 127.0.0.1:8890                                     # the engine publishes on localhost only
+webrtc: yes
+webrtcAddress: 127.0.0.1:8889                                  # signalling behind Caddy (HTTPS on monitor host, 443)
+webrtcAllowOrigins: [https://PORTAL_HOST]                       # only the portal's green room may open sessions
+webrtcLocalUDPAddress: :8189                                   # media: UDP 8189, opened by vj-monitor.sh
+webrtcIPsFromInterfaces: no
+webrtcAdditionalHosts: [ENGINE_IP]
+paths:
+  vjmon/live:
+    source: publisher
+    maxReaders: 8                                              # current and next VJ, with room for retries

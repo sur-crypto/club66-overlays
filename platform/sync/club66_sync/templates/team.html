@@ -6,17 +6,32 @@
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .team { width:100%; border-collapse:collapse; margin:18px 0; font-size:14px; }
   .team th, .team td { padding:10px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
-  .team thead th { font-size:var(--t-xs); letter-spacing:.2em; text-transform:uppercase; color:var(--ink-3); font-weight:400; }
+  .team thead th { font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); font-weight:400; }
   .team tbody th { font-weight:400; color:var(--ink); }
   .team td.c { text-align:center; } .team td input[type=text] { min-width:160px; }
   .team .choice-sm { display:inline-grid; place-items:center; min-width:44px; min-height:44px; cursor:pointer; }
   .team tr.gone { opacity:.6; }
-  @media (max-width:860px) { .team { display:block; overflow-x:auto; } }
+  /* Narrow screens and 200% zoom: one block per person, each role a labelled checkbox (it scrolled sideways). */
+  .rl { display:none; }
+  @media (max-width:860px) {
+    .team thead { display:none; }
+    .team, .team tbody, .team tr, .team th, .team td { display:block; }
+    .team tr { padding:12px 0; border-bottom:1px solid var(--line); }
+    .team th, .team td { border:0; padding:4px 0; }
+    /* The name field's label shows once the column header is gone (round-19 review: an unlabelled field on phones). */
+    .team td label.sr { position:static; width:auto; height:auto; clip:auto; overflow:visible; white-space:normal; display:block;
+      font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); margin-top:6px; }
+    .team td.c { display:inline-block; margin-right:14px; text-align:left; }
+    .team td.c .choice-sm { display:inline-flex; gap:8px; align-items:center; justify-content:flex-start; min-width:0; }
+    .team td.c .choice-sm input[type=checkbox] { align-self:center; margin-top:0; }
+    .rl { display:inline; font-size:13px; color:var(--ink-2); }
+    .team td input[type=text] { min-width:0; width:100%; }
+  }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · team</span>
-<h1>Team and roles</h1>
+<span class="label">CLUB66 staff</span>
+<h1>Team</h1>
 <p>Roles decide what each person sees first: their Today page, their navigation and the milestones they are given. They are not a
 lock: everyone on staff can open every staff page, approvals keep their own checks, and Emergency is always there for everyone.
 Who is on staff at all is set on the server (sign-in allowlist).</p>
@@ -33,11 +48,11 @@ Who is on staff at all is set on the server (sign-in allowlist).</p>
     <tr{{ ' class=gone' if not p.active }}>
       <th scope="row">{{ p.email }}{% if not p.active %}<div class="small">No longer on the sign-in allowlist</div>{% endif %}
         {% if p.email in directors %}<div class="small">Director (server setting)</div>{% endif %}</th>
-      <td><label class="sr" for="n-{{ loop.index }}">Name shown for {{ p.email }}</label>
+      <td><label class="sr" for="n-{{ loop.index }}">Name shown<span class="sr"> for {{ p.email }}</span></label>
         <input type="text" id="n-{{ loop.index }}" name="{{ p.email }}:name" value="{{ p.name }}" maxlength="80"{{ ' disabled' if not can }}></td>
       {% for k, label in roles %}
       <td class="c"><label class="choice-sm"><input class="r" type="checkbox" name="{{ p.email }}:{{ k }}" value="1"{{ ' checked' if k in p.roles }}{{ ' disabled' if not can }}>
-        <span class="sr">{{ label }} for {{ p.email }}</span></label></td>
+        <span class="rl" aria-hidden="true">{{ label }}</span><span class="sr">{{ label }} for {{ p.email }}</span></label></td>
       {% endfor %}
     </tr>
     {% endfor %}
@@ -47,7 +62,7 @@ Who is on staff at all is set on the server (sign-in allowlist).</p>
 </form>
 <h2>What each role sees first</h2>
 <dl class="kv">
-  <dt>Director</dt><dd>Approvals (event, graphics, partner campaigns), go / no-go, edition report, team</dd>
+  <dt>Director</dt><dd>Approvals (event, graphics), go / no-go, edition report, team. Partner campaigns are approved only by the directors named in the server's settings (Partners lists them), so ticking Director here does not add that.</dd>
   <dt>Programming</dt><dd>Signups, programme, files, Event Studio, publishing</dd>
   <dt>Broadcast</dt><dd>Live inputs, connection tests and soundchecks, programme, crew links, Master Control</dd>
   <dt>Partnerships</dt><dd>Partners, placements, delivery reports, audience</dd>

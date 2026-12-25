@@ -1,0 +1,33 @@
+From c2573b3a131a47f31a234b6bf6db716e8d005a27 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 00:14:30 +0000
+Subject: [PATCH] Privacy 04: sign in with Google (development; not pushed)
+
+The artist portal can offer Sign in with Google (Director, 21 Dec). Google
+tells the portal the account's verified email address; nothing else is kept.
+Needs legal review with the rest of the privacy draft.
+
+Engineering: Adrian Laurent
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Jp7RiXS15k7pGdfbSjqBdY
+---
+ privacy.html | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/privacy.html b/privacy.html
+index ea24bc9..32bb2a1 100644
+--- a/privacy.html
++++ b/privacy.html
+@@ -273,7 +273,7 @@
+ 
+     <div class="section">
+       <h2>04 / DISCLOSURE</h2>
+-      <p>We do not sell, trade, or rent your personal information. Service providers that handle it to run CLUB66: Google Cloud (hosting), Resend (email), Twitch and Mixcloud (broadcast and, with your permission, publishing). Your name on screen is public when you play: on air, in our published line-up and on event posters.</p>
++      <p>We do not sell, trade, or rent your personal information. Service providers that handle it to run CLUB66: Google Cloud (hosting), Resend (email), Twitch and Mixcloud (broadcast and, with your permission, publishing). If you choose to sign in with Google, Google tells us your email address and that it is verified; we keep nothing else from your Google account. Your name on screen is public when you play: on air, in our published line-up and on event posters.</p>
+     </div>
+ 
+     <div class="section">
+-- 
+2.43.0
+

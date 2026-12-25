@@ -7,6 +7,7 @@
 <link rel="icon" href="/logo.png">
 <style>
   :root {   /* club66.tv site tokens (club66tv/style.css, dark theme); [a11y] marks values raised for legibility */
+    --track: .06em;   /* caps tracking: the site sets caps at 0.5-1px, about .06em (design pass, 20 Dec) */
     --bg: #050505;
     --panel: #0a0a0a;
     --panel-2: #111111;
@@ -30,19 +31,19 @@
   button { font-family: inherit; color: inherit; }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   [hidden] { display: none !important; }
-  .label { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
+  .label { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
 
   /* Header */
   /* Header and status strip stay in view together: a condition is never scrolled out of sight. */
   .topbar { position: sticky; top: 0; z-index: 20; }
   header { display: flex; align-items: center; gap: 18px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: rgba(6,6,6,0.98); }
   header img { height: 34px; width: auto; opacity: 0.92; }
-  header .title { font-size: 12px; letter-spacing: 0.42em; text-transform: uppercase; color: var(--ink-2); padding-left: 18px; border-left: 1px solid var(--line-2); }
+  header .title { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-2); padding-left: 18px; border-left: 1px solid var(--line-2); }
   header .spacer { flex: 1; }
-  .pill { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
   .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
   .pill.onair { border-color: rgba(229,72,77,0.55); color: var(--ink); }
-  .pill.onair .dot { background: var(--red); box-shadow: 0 0 0 0 rgba(229,72,77,0.6); animation: pulse 1.8s infinite; }
+  .pill.onair .dot { background: var(--red); }   /* steady: no glow (north-star review, 20 Dec) */
   .pill.stopped { border-color: var(--red); background: rgba(229,72,77,0.12); color: var(--ink); }
   .pill.stopped .dot { background: var(--red); }
   .pill.test .dot { background: var(--amber); }
@@ -58,11 +59,11 @@
   .banner.show { display: flex; align-items: center; gap: 16px; }
   .banner.stopped { background: rgba(229,72,77,0.14); border-color: rgba(229,72,77,0.5); }
   .banner.lost { background: rgba(230,162,60,0.12); border-color: rgba(230,162,60,0.5); color: var(--amber); }
-  .banner strong { letter-spacing: 0.16em; text-transform: uppercase; font-size: 12px; }
+  .banner strong { letter-spacing: var(--track); text-transform: uppercase; font-size: 12px; }
   .alert { display: flex; gap: 14px; align-items: baseline; padding: 10px 24px; border-bottom: 1px solid rgba(230,162,60,0.5);
            background: rgba(230,162,60,0.10); color: var(--amber); font-size: 12px; letter-spacing: 0.04em; }
   .alert.critical { background: rgba(229,72,77,0.14); border-color: rgba(229,72,77,0.5); color: #f2b8ba; }
-  .alert strong { letter-spacing: 0.16em; text-transform: uppercase; font-size: 12px; white-space: nowrap; }
+  .alert strong { letter-spacing: var(--track); text-transform: uppercase; font-size: 12px; white-space: nowrap; }
 
   main { padding: 20px 24px 40px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) 300px; max-width: 2400px; margin: 0 auto; }
   @media (min-width: 1700px) { main { grid-template-columns: minmax(0, 1fr) 340px; } }   /* wide control room: use the width */
@@ -72,14 +73,16 @@
 
   /* Programme */
   .programme { grid-column: 1; align-self: start; }
-  .pgm-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px; gap: 14px; padding: 16px; align-items: start; }
+  .pgm-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px; gap: 14px; padding: 16px; align-items: start; }
   /* Preview (green tally) left of programme (red), as on a vision mixer. */
   .pv-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .screen.pv { border-color: rgba(70,167,88,0.75); }
   .screen .tag.pvtag { background: rgba(0,0,0,0.85); color: var(--ink); border: 1px solid rgba(70,167,88,0.9); }
   .pv-bar { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+  .trans { display: flex; gap: 6px; align-items: center; } .trans .label { margin-right: 6px; }
+  .trans .btn[aria-pressed="true"] { background: var(--ink); color: #000; border-color: var(--ink); }
   .pv-name { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .btn.take { min-height: 44px; min-width: 120px; background: var(--ink); color: #000; border-color: var(--ink); font-size: 13px; letter-spacing: 0.3em; }
+  .btn.take { min-height: 44px; min-width: 120px; background: var(--ink); color: #000; border-color: var(--ink); font-size: 13px; letter-spacing: var(--track); }
   .btn.take:disabled { background: transparent; color: var(--ink-3); border-color: var(--line-2); }
   .cmdline { padding: 0 16px 10px; font-size: 13px; height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cmdline .sending, .cmdline .stale { color: var(--amber); } .cmdline .confirmed { color: var(--green); }
@@ -87,7 +90,7 @@
   .strip { position: relative; display: flex; align-items: center; gap: 14px; height: 48px; padding: 0 24px; border-bottom: 1px solid var(--line);
            font-size: 13px; letter-spacing: 0.04em; background: var(--panel); }
   .strip .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .strip strong { letter-spacing: 0.16em; text-transform: uppercase; font-size: 12px; margin-right: 8px; }
+  .strip strong { letter-spacing: var(--track); text-transform: uppercase; font-size: 12px; margin-right: 8px; }
   .strip .btn { min-height: 32px; flex: none; }
   .strip.ok .sym { color: var(--green); } .strip.ok { color: var(--ink-2); }
   .strip.warning { background: rgba(230,162,60,0.12); color: var(--amber); }
@@ -96,12 +99,14 @@
                 border: 1px solid var(--line-2); padding: 6px 0; max-height: 50vh; overflow: auto; }
   .strip-list div { padding: 8px 14px; color: var(--ink); white-space: normal; }
   .strip-list div.critical { color: #f2b8ba; } .strip-list div.warning { color: var(--amber); }
-  .screen { position: relative; aspect-ratio: 16/9; background: #000; border: 2px solid var(--line-2); border-radius: 2px; overflow: hidden; }
+  .screen { position: relative; aspect-ratio: 16/9; background: #000; border: 2px solid var(--line-2); border-radius: 2px; margin-top: 28px; }
+  .screen > img { overflow: hidden; }
   .screen.onair { border-color: var(--red); }
   .screen img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .screen .tag { position: absolute; top: 10px; left: 10px; background: var(--red-fill); color: #fff; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; padding: 4px 8px; border-radius: 2px; }
+  /* Monitor labels sit above the picture, multiview style, so they never cover what is on air (north-star review, 20 Dec). */
+  .screen .tag { position: absolute; top: -28px; left: -2px; background: var(--red-fill); color: #fff; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; padding: 4px 8px; border-radius: 2px; }
   .screen .tag.off { background: rgba(0,0,0,0.85); color: var(--ink); border: 1px solid var(--line-2); }
-  .screen .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; }
+  .screen .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; }
   .now { display: flex; gap: 28px; padding: 0 16px 16px; flex-wrap: wrap; }
   .now div { min-width: 0; }
   .now .v { font-size: 15px; letter-spacing: 0.04em; margin-top: 3px; }
@@ -121,12 +126,18 @@
   .meter { position: relative; width: 18px; height: 100%; min-height: 200px; background: #050505; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
   .meter .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(to top, var(--green) 0%, var(--green) 70%, var(--amber) 85%, var(--red) 97%); background-size: 100% var(--h, 300px); background-position: bottom; transition: height 90ms linear; }
   .meter .peak { position: absolute; left: 0; right: 0; height: 2px; background: var(--ink); bottom: 0; transition: bottom 90ms linear; }
+  /* dB scale beside the bars (linear -60..0 dB, as meter() draws them): north-star review, 20 Dec. */
+  .mscale { position: relative; width: 22px; height: 100%; min-height: 200px; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  .mscale span { position: absolute; left: 0; transform: translateY(50%); line-height: 1; }
+  .mscale span:first-child { transform: none; top: 0; bottom: auto !important; }
+  .mscale span:last-child { transform: none; }
+  @media (max-width: 640px) { .mscale { min-height: 150px; } }
   .meter-cap { text-align: center; font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin-top: 6px; }
   .meter-col { display: flex; flex-direction: column; }
 
   /* Side: safety, mode */
   aside { grid-column: 2; grid-row: 1 / span 5; align-self: start; display: flex; flex-direction: column; gap: 20px; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; background: transparent; border: 1px solid var(--line-2); border-radius: var(--radius); font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; cursor: pointer; transition: background 120ms, border-color 120ms, color 120ms; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; background: transparent; border: 1px solid var(--line-2); border-radius: var(--radius); font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; cursor: pointer; transition: background 120ms, border-color 120ms, color 120ms; }
   .btn:hover:not(:disabled) { border-color: var(--ink-2); background: rgba(233,228,218,0.04); }
   .btn:disabled { opacity: 0.32; cursor: not-allowed; }
   .btn.primary { background: var(--ink); color: #0a0a0a; border-color: var(--ink); }
@@ -135,13 +146,13 @@
   .btn.danger:hover:not(:disabled) { background: rgba(229,72,77,0.12); border-color: var(--red); }
   .btn.armed { background: var(--red); border-color: var(--red); color: #fff; }
   .btn.block { width: 100%; }
-  .stop { width: 100%; min-height: 64px; background: var(--red-deep); border: 1px solid var(--red); color: #fff; font-size: 12px; letter-spacing: 0.16em; border-radius: var(--radius); cursor: pointer; text-transform: uppercase; }
+  .stop { width: 100%; min-height: 64px; background: var(--red-deep); border: 1px solid var(--red); color: #fff; font-size: 12px; letter-spacing: var(--track); border-radius: var(--radius); cursor: pointer; text-transform: uppercase; }
   .stop:hover:not(:disabled) { background: var(--red); }
   .stop:disabled { opacity: 0.35; cursor: not-allowed; }
   .stack { display: grid; gap: 10px; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; }
-  .seg button { min-height: 34px; background: transparent; border: 0; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); cursor: pointer; }
+  .seg button { min-height: 34px; background: transparent; border: 0; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); cursor: pointer; }
   .seg button.on { background: var(--ink); color: #0a0a0a; }
   .dest { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
   .dest .hd { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
@@ -149,7 +160,13 @@
   .dest .rc[hidden] + .tg { grid-column: 1 / -1; }
   .dest:last-child { border-bottom: 0; }
   .dest .nm { font-size: 13px; } .dest .st { font-size: 11px; color: var(--ink-3); font-family: var(--mono); text-align: right; }
-  .dest .st.bad { color: var(--red); } .dest .st.ok { color: var(--green); }
+  .dest .st.bad { color: var(--red); } .dest .st.ok { color: var(--green); } .dest .st.warn { color: var(--amber); }
+  /* The alignment row (staging): its status wraps on its own line, so a refusal is read in full; ms, Set, Off in a row. */
+  #aln-row { grid-template-columns: 1fr 1fr 1fr; }
+  #aln-row .hd { flex-direction: column; align-items: flex-start; gap: 4px; }
+  #aln-row .st { white-space: normal; text-align: left; }
+  .dest input.aln { width: 100%; min-height: 44px; background: transparent; color: inherit; border: 1px solid var(--line, #333); padding: 0 8px; font: inherit; box-sizing: border-box; }
+  #aln-row .hint { grid-column: 1 / -1; margin: 2px 0 0; }
   .dest .btn { min-height: 44px; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
   .seg .btn { min-height: 40px; } .seg .btn + .btn { border-left: 0; }
@@ -160,7 +177,7 @@
   .sig-cust[hidden] { display: none; }
   .sig-cust { display: flex; gap: 8px; align-items: center; } .sig-cust input[type=color] { width: 44px; height: 40px; border: 1px solid var(--line-2); background: none; padding: 2px; }
   .sig-st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sig { margin-top: 14px; display: grid; gap: 8px; } .sig input[type=range] { width: 100%; accent-color: var(--ink); }
+  .sig { margin-top: 14px; display: grid; gap: 8px; } .sig input[type=range] { width: 100%; height: 24px; accent-color: var(--ink); }   /* 24 px target (WCAG 2.5.8) */
   .hint { font-size: 12px; color: var(--ink-3); line-height: 1.5; }
 
   /* Sources */
@@ -168,26 +185,53 @@
   #grid:empty { min-height: 560px; }   /* room for two rows of inputs before the first state arrives: no jump */
   .clock, .review { grid-column: 1; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 16px; }
+  /* Source card (component review, 20 Dec). Anatomy: state strip, picture, title, one status line, the name field,
+     the main row, then the secondary row (Cue, Kill), which sits in the same place on every card.
+     State is the strip. On air: solid red with what is on air; preview: a green tag and the green ring; killed: a red
+     outline tag and a dimmed picture. Nothing is drawn over the picture. */
   .src { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
-  .src.pgm { border-color: rgba(229,72,77,0.7); }
+  .src.air { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
   .src.pv { border-color: rgba(70,167,88,0.8); box-shadow: inset 0 0 0 1px rgba(70,167,88,0.8); }
+  .src.air.pv { box-shadow: inset 0 0 0 1px var(--red), inset 0 0 0 3px rgba(70,167,88,0.8); }
+  .src .sstate { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-bottom: 1px solid var(--line);
+                font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; }
+  .src .sstate .kn { font-family: var(--mono); color: var(--ink-2); }
+  .src .sstate .kind { overflow: hidden; text-overflow: ellipsis; }
+  .src .sstate .tag { margin-left: auto; flex: none; }
+  .src.air .sstate { background: var(--red-fill); color: #fff; border-bottom-color: var(--red-fill); }
+  .src.air .sstate .kn { color: #fff; }
+  .src.air .sstate .kind { display: none; }   /* on air, the tag says what matters; the type would be cut short */
+  .src .sstate .tag.pv { color: #fff; border: 1px solid rgba(70,167,88,0.9); padding: 1px 6px; }
+  .src .sstate .tag.killed { color: #f2b8ba; border: 1px solid var(--red); padding: 1px 6px; }
+  .src.killed .thumb img { opacity: 0.4; }
+  .src .thumb .hov { position: absolute; left: 8px; bottom: 8px; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase;
+                     color: #fff; background: rgba(0,0,0,0.7); padding: 2px 6px; opacity: 0; transition: opacity 120ms; pointer-events: none; }
+  .src .thumb:hover .hov, .src .thumb:focus-within .hov { opacity: 1; }
+  .src.pv .thumb .hov { display: none; }
   .src .thumb { cursor: pointer; }
   .src .pvsel { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; border: 0; cursor: pointer; }
   .src .pvsel:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
-  .src .key { position: absolute; right: 8px; bottom: 8px; font-size: 12px; color: var(--ink-2); background: rgba(0,0,0,0.7); padding: 1px 6px; border-radius: 2px; }
   .badge.p { border: 1px solid rgba(70,167,88,0.9); color: #fff; background: rgba(0,0,0,0.55); }
-  .src .cmd { height: 18px; font-size: 12px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+  .src .line { height: 18px; margin-top: 3px; }
+  .src .smeter { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; margin-top: 6px; height: 14px; }
+  .src .smeter::before { content: ""; grid-column: 1; grid-row: 1; height: 4px; background: #050505; border: 1px solid var(--line); }
+  .src .smeter i { grid-column: 1; grid-row: 1; height: 4px; width: 0; background: var(--green); transition: width 120ms linear; align-self: center; }
+  .src .smeter i.warm { background: var(--amber); } .src .smeter i.hot { background: var(--red); }
+  .src .smeter .db { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--ink-3); min-width: 6ch; text-align: right; }   /* one line: health, or a command's progress while there is one */
+  .src .line .status { margin-top: 0; }
+  .src .cmd { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+  .src .cmd:empty { display: none; } .src .cmd:not(:empty) + .status, .src .line:has(.cmd:not(:empty)) .status { display: none; }
   .src .cmd.sending, .src .cmd.stale { color: var(--amber); } .src .cmd.confirmed { color: var(--green); }
   .src .cmd.refused, .src .cmd.failed { color: #f2b8ba; }
   .src .thumb { position: relative; aspect-ratio: 16/9; background: #000; }
   .src .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .src .thumb .none { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); }
+  .src .thumb .none { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
   .badges { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; }
-  .badge { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; padding: 3px 6px; border-radius: 2px; }
+  .badge { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; padding: 3px 6px; border-radius: 2px; }
   .badge.v { background: var(--red-fill); color: #fff; }
   .badge.a { border: 1px solid var(--red); color: #fff; background: rgba(0,0,0,0.55); }
   .src .meta { padding: 10px 12px 4px; }
-  .src .name { font-size: 13px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .src .name { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .artist { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .artist input { flex: 1; min-width: 0; height: 30px; background: transparent; border: 0; border-bottom: 1px solid var(--line-2);
     color: var(--ink); font: inherit; font-size: 13px; letter-spacing: 0.06em; padding: 0 2px; }
@@ -195,9 +239,9 @@
   .artist input:focus { border-bottom-color: var(--ink); }
   .artist input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   @media (pointer: coarse) { .artist input { height: 44px; } }
-  .artist .saved { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--green); opacity: 0; transition: opacity 200ms; }
+  .artist .saved { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--green); opacity: 0; transition: opacity 200ms; }
   .artist .saved.show { opacity: 1; }
-  .src .tech { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
+  .src .tech { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
   .actions .po { align-self: center; font-size: 12px; color: var(--ink-3); letter-spacing: 0.04em; }
   .pkg { border-top: 1px solid var(--line); padding-top: 10px; }
   .rv-list { display: grid; gap: 10px; margin: 12px 0; }
@@ -205,11 +249,14 @@
   .rv img { width: 160px; aspect-ratio: 16/9; object-fit: cover; background: #000; }
   .rv-b { display: flex; flex-direction: column; gap: 6px; } .rv .warn { color: var(--amber); } .rv .mono { font-family: var(--mono); }
   .rv-src { list-style: none; font-size: 12px; color: var(--ink-3); display: grid; gap: 4px; }
-  @media (max-width: 700px) { .rv { grid-template-columns: 1fr; } }
+  .rv.cam { grid-template-columns: 320px 1fr auto; } .rv.cam img, .rv.cam video { width: 320px; aspect-ratio: auto; object-fit: contain; background: #000; }
+  .rv.cam .rv-media { display: grid; gap: 6px; }
+  .rv-cams { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  @media (max-width: 700px) { .rv, .rv.cam { grid-template-columns: 1fr; } .rv.cam img { width: 100%; } }
   .lanes { position: relative; padding: 22px 0 4px 76px; margin-bottom: 14px; }
   .lanes .tk { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .lane { position: relative; height: 40px; margin: 6px 0; background: #0a0a0a; border: 1px solid var(--line); }
-  .lane .ln { position: absolute; left: -76px; top: 11px; width: 70px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
+  .lane .ln { position: absolute; left: -76px; top: 11px; width: 70px; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-2); }
   .lane .blk { position: absolute; top: 4px; bottom: 4px; padding: 0 8px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
                font-size: 12px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--ink-2); }
   .lane-visual .blk { background: repeating-linear-gradient(135deg, #111 0 6px, #161616 6px 12px); }
@@ -220,24 +267,48 @@
   .cn .v.warn { color: var(--amber); }
   .pkg-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.6; }
   .pkg-log { list-style: none; font-size: 12px; color: var(--ink-3); margin-top: 6px; height: 6.4em; overflow: hidden; font-variant-numeric: tabular-nums; }
-  .chip .k { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.82; margin-right: 6px; }
+  .chip .k { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); margin-right: 6px; }   /* was opacity .82: 4.3:1, under AA */
   .status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-3); margin-top: 3px; }
   .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); flex: none; }
   .status.ok .dot { background: var(--green); }
   .status.warn { color: var(--amber); } .status.warn .dot { background: var(--amber); }
   .status.bad { color: #f2b8ba; } .status.bad .dot { background: var(--red); }
-  .src .actions { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; padding: 10px 12px 12px; margin-top: auto; }
-  .src .actions .btn { min-height: 32px; padding: 0 6px; font-size: 12px; letter-spacing: 0.18em; }
+  /* Main row: every button outlined; Take is set apart by width and weight, not fill (white fill means "selected"
+     everywhere else in this console). A button fills red while that route is on air from this card. */
+  .src .actions { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; padding: 10px 12px 0; margin-top: auto; }
+  .src .actions .btn { min-height: 40px; padding: 0 6px; font-size: 12px; letter-spacing: var(--track); }
+  .src .actions .btn.primary { background: transparent; color: var(--ink); border-color: var(--ink); font-weight: 500; }
+  .src .actions .btn.primary:hover:not(:disabled) { background: rgba(255,255,255,0.08); }
+  .src .actions .btn.lit, .src .actions .btn.primary.lit { background: var(--red-fill); border-color: var(--red-fill); color: #fff; }
   .src .actions.two { grid-template-columns: 1fr 1fr; }
-  .src .more { padding: 0 12px 12px; }
-  .src .more.two-more { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .src .more.two-more .btn { min-height: 32px; padding: 0 6px; font-size: 12px; letter-spacing: 0.18em; }
+  .src .actions.one { grid-template-columns: 1fr; }
+  /* Secondary row, the same height on every card so main rows line up across the grid: Cue (or nothing), then Kill,
+     always bottom right, with clear space above it. */
+  .src .more { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 12px 12px; min-height: 54px; }
+  .src .more .btn { min-height: 32px; padding: 0 6px; font-size: 12px; letter-spacing: var(--track); }
+  .src .more .kill-slot { grid-column: 2; }
+  @media (pointer: coarse) { .src .actions .btn { min-height: 44px; } .src .more .btn { min-height: 44px; } .src .more { min-height: 66px; } }
+  /* Phone: one card per row, picture on the left, title and state beside it, full-width rows under. */
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: 1fr; }
+    .src { display: grid; grid-template-columns: 132px minmax(0, 1fr); grid-template-areas: "state state" "thumb meta" "actions actions" "more more"; }
+    .src .sstate { grid-area: state; } .src .thumb { grid-area: thumb; margin: 10px 0 0 12px; align-self: start; }
+    .src .meta { grid-area: meta; padding-top: 10px; } .src .actions { grid-area: actions; } .src .more { grid-area: more; }
+  }
   /* Phone: Stop always within reach */
   .dock { display: none; }
 
   /* Graphics */
+  /* On-air look: each group's label sits clear of the control above it, so it reads as that group's heading; the
+     four "red for the last sets" choices on one row (Last 4 used to wrap alone). Design pass, 20 Dec. */
+  #looks > .hint { margin: 12px 0 6px; }
+  #looks > .hint:first-child { margin-top: 6px; }
+  #looks #peak { grid-template-columns: repeat(4, 1fr); }
+  .rv-more summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; } .rv-more .rv-src { margin-top: 8px; }
+  .logf { display: inline-flex; gap: 6px; } .logf .btn.on { border-color: var(--ink); color: var(--ink); }
+  #clock-now { font-family: var(--mono); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; height: 92px; overflow-y: auto; align-content: flex-start; }   /* fixed: cards arriving never push the panel (scrolls if many) */
-  .chip { min-height: 32px; padding: 0 14px; border: 1px solid var(--line-2); background: transparent; border-radius: 999px; font-size: 12px; letter-spacing: 0.08em; cursor: pointer; color: var(--ink-2); }
+  .chip { min-height: 32px; padding: 0 14px; border: 1px solid var(--line-2); background: transparent; border-radius: var(--radius); font-size: 12px; letter-spacing: var(--track); cursor: pointer; color: var(--ink-2); }
   .chip:hover:not(:disabled) { border-color: var(--ink-2); }
   .chip.on { background: var(--ink); color: #0a0a0a; border-color: var(--ink); }
   .chip:disabled { opacity: 0.32; cursor: not-allowed; }
@@ -254,7 +325,7 @@
   .bar { height: 2px; background: var(--line-2); margin-top: 8px; position: relative; overflow: hidden; }
   .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-2); width: 0; transition: width 600ms linear; }
   .vis-ctl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .vis-ctl .btn { min-height: 34px; padding: 0 8px; font-size: 12px; letter-spacing: 0.18em; }
+  .vis-ctl .btn { min-height: 34px; padding: 0 8px; font-size: 12px; letter-spacing: var(--track); }
   .btn.held { background: var(--amber); border-color: var(--amber); color: #0a0a0a; }
   select.c66 { width: 100%; height: 34px; background: transparent; color: var(--ink); border: 1px solid var(--line-2); border-radius: var(--radius); padding: 0 10px; font: inherit; font-size: 12px; letter-spacing: 0.04em; }
   select.c66 option { background: #111; }
@@ -277,8 +348,68 @@
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast.bad { border-color: var(--red); }
 
+  /* Loop library: live programming of the cleared pool (show-night record, 18 Dec, action 3). A media-pool list,
+     as in a vision mixer: stable order (by name), fixed height, one row per clip; the row's state is what the
+     engine confirmed, never the button press. */
+  .library { grid-column: 1; }
+  .lib-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .dwell { display: flex; align-items: center; gap: 8px; }
+  .dwell .label { margin-right: 4px; }
+  .dw-v { font-family: var(--mono); font-size: 15px; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+  .btn.step { min-width: 64px; padding: 0 10px; text-transform: none; }
+  .lib-bar .spacer { flex: 1; }
+  .lib-f { display: inline-grid; grid-template-columns: repeat(3, auto); }
+  .lib-f button { padding: 0 12px; }
+  #lib-undo { max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 34px; }
+  .lib-err { padding: 10px 16px; color: var(--amber); background: rgba(230,162,60,0.10); border-bottom: 1px solid rgba(230,162,60,0.5); font-size: 12px; }
+  .lib-cols, .lr { display: grid; grid-template-columns: 96px minmax(0, 1fr) 64px 84px 108px 126px 64px; gap: 14px; align-items: center; padding: 8px 16px; }
+  .lib-cols { padding-top: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .lib-cols span { font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+  .lib-list { height: 520px; overflow-y: auto; }
+  .lr { border-bottom: 1px solid var(--line); min-height: 70px; }
+  .lr-still { width: 96px; aspect-ratio: 16/9; object-fit: cover; background: #000; display: block; border: 1px solid var(--line); }
+  .lr.now .lr-still { border-color: var(--ink-2); } .lr.now.air .lr-still { border: 2px solid var(--red); }
+  .lr-t { min-width: 0; }
+  .lr-t .v { font-size: 14px; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lr-t .c { font-size: 12px; color: var(--ink-3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lr .warn { color: var(--amber); }
+  .lr-tag { display: inline-block; margin-left: 8px; padding: 1px 6px; font-size: 12px; letter-spacing: var(--track); text-transform: uppercase; border: 1px solid var(--line-2); color: var(--ink-2); vertical-align: 1px; }
+  .lr-tag.air { background: var(--red-fill); border-color: var(--red-fill); color: #fff; }
+  .lr .num { font-family: var(--mono); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .lr .num small { display: block; font-size: 12px; color: var(--ink-3); }
+  .lr .seg { min-width: 0; } .lr .seg button { min-height: 32px; padding: 0 4px; }
+  .lr .rot { grid-template-columns: 1fr 1fr; } .lr .wt { grid-template-columns: repeat(var(--n, 3), 1fr); }
+  /* Show the exceptions: the usual setting (In, 1x) is marked quietly; Out and 2x/3x are filled, so a scan down the
+     list finds what was changed. */
+  .lr .seg button.on { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink-2); }
+  .lr .seg button.on.x { background: var(--ink); color: #0a0a0a; box-shadow: none; }
+  .lr .cue { border-color: transparent; color: var(--ink-2); }
+  .lr .cue:hover:not(:disabled), .lr .cue:focus-visible { border-color: var(--line-2); color: var(--ink); }
+  .lr .seg button:disabled { cursor: progress; }
+  .lr.out .lr-t .v, .lr.out .num { color: var(--ink-3); }
+  .lr.out .lr-still { opacity: 0.4; }
+  .lr.blocked .lr-still { opacity: 0.25; }
+  .lr .btn.sm { min-height: 32px; padding: 0 10px; }
+  .lib-empty { padding: 24px 16px; color: var(--ink-3); font-size: 12px; }
+  /* Add loops: the show-night intake without a shell. Fields are the facts admission records (E15). */
+  .lib-add { padding: 14px 16px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 14px; background: var(--panel-2); }
+  .la-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 14px; align-items: end; }
+  .la-f { display: grid; gap: 6px; min-width: 0; }
+  .la-f input { min-height: 40px; background: transparent; color: var(--ink); border: 1px solid var(--line-2); padding: 0 10px; font: inherit; font-size: 13px; width: 100%; color-scheme: dark; }
+  .la-f input[type=file] { padding: 8px 10px; }
+  .la-f input::placeholder { color: var(--ink-3); }
+  .la-src { grid-template-columns: repeat(4, auto); } .la-src button { padding: 0 12px; min-height: 40px; }
+  .la-act { display: flex; gap: 10px; align-items: center; }
+  .la-jobs { list-style: none; display: grid; gap: 6px; font-size: 12px; }
+  .la-jobs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); color: var(--ink-2); }
+  .la-jobs .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+  .la-jobs .st { font-family: var(--mono); white-space: nowrap; }
+  .la-jobs .review .st { color: var(--green); } .la-jobs .bad .st { color: #f2b8ba; } .la-jobs .busy .st { color: var(--amber); }
+  .lib-log summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; padding: 0 16px; }
+  .lib-log td.why { color: var(--ink-3); }
+
   @media (max-width: 1100px) {
-    .pgm-wrap { grid-template-columns: minmax(0, 1fr) 64px; }
+    .pgm-wrap { grid-template-columns: minmax(0, 1fr) 84px; }
     .pv-col { grid-column: 1 / -1; grid-row: 2; }
     main { grid-template-columns: minmax(0, 1fr); }
     aside { grid-column: 1; grid-row: auto; }
@@ -293,27 +424,39 @@
     header .pill > span:last-child { overflow: hidden; text-overflow: ellipsis; }
     #m-perf { flex-basis: 100%; order: 9; height: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     main { padding: 14px; gap: 14px; }
-    .pgm-wrap { grid-template-columns: minmax(0, 1fr) 44px; padding: 12px; }
+    .pgm-wrap { grid-template-columns: minmax(0, 1fr) 70px; padding: 12px; }
     .pv-col, .src .key { display: none; }     /* phones: direct source buttons; no full switcher on a phone */
     .strip { padding: 0 14px; }
     .meter { width: 14px; min-height: 150px; }
-    .grid { grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; }
-    .src .actions { grid-template-columns: 1fr 1fr; }
-    .src .actions .primary { grid-column: 1 / -1; }
+    .grid { grid-template-columns: 1fr; gap: 10px; padding: 12px; }   /* one card per row: names and state legible (component review, 20 Dec) */
     .vis-wrap { grid-template-columns: 1fr; padding: 12px; }
     td { padding: 7px 10px; }
+    /* Phones: three short lines per clip (picture and name; flash and on-air time; the controls). */
+    .lib-cols { display: none; }
+    .lr { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "s t t t" "f f a a" "r r w c"; gap: 8px 10px; padding: 10px 12px; }
+    .library .sec-head { flex-wrap: wrap; }
+    .lr-still { width: 72px; grid-area: s; } .lr-t { grid-area: t; } .lr .fl { grid-area: f; } .lr .air-t { grid-area: a; text-align: right; }
+    .lr .rot { grid-area: r; } .lr .wt { grid-area: w; } .lr .cue { grid-area: c; }
+    .lr .num small { display: inline; margin-left: 6px; }
+    .lr .seg button { min-height: 44px; } .lr .btn.sm { min-height: 44px; }
+    .lib-list { height: 60vh; }
+    .lib-bar { padding: 12px; } .btn.step { min-height: 44px; }
+    .la-src { grid-template-columns: 1fr 1fr; } .lib-add { padding: 12px; }
     body { padding-bottom: 84px; }
     .dock { display: grid; grid-template-columns: 1fr; position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: rgba(6,6,6,0.96); border-top: 1px solid var(--line-2); z-index: 30; }
     .dock .stop { min-height: 52px; }
     #btn-stop, #btn-resume { display: none; }   /* the docked button does both on phones */
     #toast { bottom: 96px; }
   }
-
-  /* Show-night layout (Director, 16 Dec; UX-01 benchmark: vMix / OBS / ATEM keep everything on one screen in fixed
+  /* Last in the stylesheet, so the column placement wins over the two-column rules above (merge, 25 Dec).
+     Show-night layout (Director, 16 Dec; UX-01 benchmark: vMix / OBS / ATEM keep everything on one screen in fixed
      zones). On a laptop-size screen or larger the page never scrolls: three columns, each scrolling inside itself.
      Left: preview + programme, sources, log. Middle: programme clock, visuals, review. Right: safety (pinned), the rest.
      Phones and small windows keep the single-column layout (the column wrappers are invisible there). */
   .col { display: contents; }
+  /* Phones and small windows (the columns dissolve): Safety stays right after Sources, as before; the loop library
+     and the log, long lists, go last. */
+  @media not all and (min-width: 1280px) and (min-height: 720px) { main > .col > .library { order: 9; } main > .col > .log { order: 10; } }
   @media (min-width: 1280px) and (min-height: 720px) {
     html, body { height: 100%; overflow: hidden; }
     body { display: flex; flex-direction: column; min-height: 0; }
@@ -326,7 +469,10 @@
     .col > section { flex: none; }
     .col-left > .sources { flex: 1 0 240px; min-height: 240px; overflow: auto; }
     .col-left > .log { flex: 0 0 140px; overflow: auto; }
-    .col-mid > .visuals { flex: 1 0 auto; }
+    .col-mid > .visuals { flex: 1 0 auto; container-type: inline-size; }
+    /* The middle column is narrow below ~1700 px: the preview and its three buttons then take the section's width
+       instead of a third of it each ("Cut to slate" was clipped by the next column at 1280 and 1440; 25 Dec). */
+    @container (max-width: 560px) { .vis-wrap { grid-template-columns: 1fr; } }
     aside { grid-column: 3; grid-row: 1; overflow: auto; min-height: 0; align-self: stretch; }
     aside > section:first-child { position: sticky; top: 0; z-index: 3; background: var(--bg); }
     .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; padding: 10px; }
@@ -370,6 +516,10 @@
           <div class="pv-name"><span class="label">Next</span> <span id="pv-name">Nothing in preview</span></div>
           <button class="btn take" id="btn-take" disabled title="Put the preview on programme (key T)">Take</button>
         </div>
+        <!-- Transition for ordinary picture changes, as on an ATEM (CUT / AUTO with a rate). Emergency and protective
+             changes always cut, whatever is chosen here. North-star review, 20 Dec. -->
+        <div class="trans" role="group" aria-label="Transition"><span class="label">Transition</span>
+          <button class="btn sm" data-tr="0" aria-pressed="false">Cut</button><button class="btn sm" data-tr="600" aria-pressed="false">Dip 0.6 s</button><button class="btn sm" data-tr="1000" aria-pressed="false">Dip 1 s</button></div>
       </div>
       <div class="screen" id="screen">
         <img id="pgm" alt="Programme output">
@@ -377,7 +527,8 @@
         <div class="empty" id="pgm-empty">Waiting for picture</div>
       </div>
       <div class="meter-col">
-        <div class="meters"><div class="meter" id="mL"><div class="fill"></div><div class="peak"></div></div><div class="meter" id="mR"><div class="fill"></div><div class="peak"></div></div></div>
+        <div class="meters"><div class="meter" id="mL"><div class="fill"></div><div class="peak"></div></div><div class="meter" id="mR"><div class="fill"></div><div class="peak"></div></div>
+          <div class="mscale" aria-hidden="true"><span style="bottom:100%">0</span><span style="bottom:85%">-9</span><span style="bottom:70%">-18</span><span style="bottom:33.3%">-40</span><span style="bottom:0%">-60</span></div></div>
         <div class="meter-cap" id="m-db">— dB</div>
       </div>
     </div>
@@ -400,78 +551,53 @@
       <div><div class="label">Graphics</div><div class="v" id="now-g">None</div></div>
     </div>
   </section>
+
   <section class="sources">
     <div class="sec-head"><span class="label">Sources</span><span class="label">Take = picture and sound</span></div>
     <div class="grid" id="grid"></div>
   </section>
+
+  <section class="library" id="lib">
+    <div class="sec-head"><span class="label">Loop library</span><span class="label" id="lib-sum"></span></div>
+    <div class="lib-bar">
+      <div class="dwell" role="group" aria-label="How long each clip stays on screen">
+        <span class="label">Each clip</span>
+        <button class="btn step" id="dw-down" title="30 seconds shorter, from now">−30 s</button>
+        <span class="dw-v" id="dw-v" aria-live="polite">—</span>
+        <button class="btn step" id="dw-up" title="30 seconds longer, from now">+30 s</button>
+        <span class="hint" id="dw-src"></span>
+      </div>
+      <span class="spacer"></span>
+      <div class="seg lib-f" role="group" aria-label="Show"><button data-libf="all" class="on" aria-pressed="true">All</button><button data-libf="in" aria-pressed="false">In rotation</button><button data-libf="out" aria-pressed="false">Out</button></div>
+      <button class="btn" id="lib-addbtn" aria-expanded="false" aria-controls="lib-add">Add loops</button>
+      <button class="btn" id="lib-undo" disabled>Undo</button>
+    </div>
+    <form class="lib-add" id="lib-add" hidden>
+      <div class="la-row">
+        <label class="la-f"><span class="label">Loop files</span><input type="file" id="la-files" multiple accept=".mp4,.mov,.m4v,.webm,.mkv,video/mp4,video/quicktime"></label>
+        <div class="la-f"><span class="label" id="la-src-l">From</span><div class="seg la-src" role="group" aria-labelledby="la-src-l"><button type="button" data-src="director" class="on" aria-pressed="true">Director's own</button><button type="button" data-src="envato" aria-pressed="false">Envato</button><button type="button" data-src="pexels" aria-pressed="false">Pexels</button><button type="button" data-src="other" aria-pressed="false">Other</button></div></div>
+      </div>
+      <div class="la-row">
+        <label class="la-f" id="la-creator-w" hidden><span class="label">Creator (real author)</span><input id="la-creator" maxlength="80" autocomplete="off"></label>
+        <label class="la-f" id="la-lic-w" hidden><span class="label">Licence code</span><input id="la-lic" maxlength="80" autocomplete="off"></label>
+        <label class="la-f" id="la-url-w" hidden><span class="label">Source page</span><input id="la-url" type="url" maxlength="300" placeholder="https://" autocomplete="off"></label>
+        <label class="la-f"><span class="label">Rights end</span><input type="date" id="la-exp"></label>
+        <label class="la-f"><span class="label">Tags (optional)</span><input id="la-tags" maxlength="200" placeholder="city, night sky" autocomplete="off"></label>
+      </div>
+      <p class="hint">Files go only to the show server. Each is converted, checked for duplicates and measured for flashes, then waits under Review below: nothing plays until someone approves it. Checking runs at low priority and never slows the programme.</p>
+      <div class="la-act"><button class="btn primary" id="la-go" type="submit">Upload and check</button><button class="btn" type="button" id="la-close">Close</button></div>
+      <ol class="la-jobs" id="la-jobs" aria-live="polite"></ol>
+    </form>
+    <div class="lib-err" id="lib-err" role="alert" hidden></div>
+    <div class="lib-cols" aria-hidden="true"><span></span><span>Clip · source</span><span>Flash</span><span id="lib-air-h">On air</span><span>Rotation</span><span>How often</span><span></span></div>
+    <div class="lib-list" id="lib-list" role="list" aria-label="Loops in the library"></div>
+    <details class="lib-log" id="lib-logw"><summary class="label">Changes</summary><table><tbody id="lib-log"></tbody></table></details>
+  </section>
+
   <section class="log">
-    <div class="sec-head"><span class="label">Log</span><span class="label">Every command, newest first</span></div>
+    <div class="sec-head"><span class="label">Log</span>
+      <span class="logf" role="group" aria-label="Show in the log"><button class="btn sm on" data-logf="op" aria-pressed="true">Operator</button><button class="btn sm" data-logf="all" aria-pressed="false">All, with automation</button></span></div>
     <table><tbody id="log"></tbody></table>
-  </section>
-  </div>
-  <div class="col col-mid">
-  <section class="clock" id="clock" aria-labelledby="clock-h">
-    <div class="sec-head"><span class="label" id="clock-h">Programme clock</span><span class="label tnum" id="clock-now">—</span></div>
-    <div class="sec-body">
-      <div class="lanes" id="lanes"></div>
-      <div class="cn">
-        <div class="cn-l" data-lane="music"><div class="label">Music</div><div class="v" id="cn-music">—</div><div class="hint" id="cn-music-next"></div></div>
-        <div class="cn-l" data-lane="visual"><div class="label">Visuals</div><div class="v" id="cn-visual">—</div><div class="hint" id="cn-visual-next"></div></div>
-      </div>
-      <p class="hint" id="clock-empty" hidden>No programme loaded. Plan it in the portal (Staff · Programme); the engine follows it in Auto.</p>
-    </div>
-  </section>
-  <section class="visuals" id="vis">
-    <div class="sec-head"><span class="label">Visuals</span><span class="label" id="vis-dest"></span></div>
-    <div class="vis-wrap">
-      <div>
-        <div class="screen" id="vis-screen">
-          <img id="vis-img" alt="Visual player preview" style="display:none">
-          <span class="tag off" id="vis-tag">Preview</span>
-          <div class="empty" id="vis-empty">No clip</div>
-        </div>
-        <div class="vis-ctl" style="margin-top:10px">
-          <button class="btn primary" id="vis-take" title="Visuals become the programme picture; sound is untouched">Visuals on air</button>
-          <button class="btn" id="vis-artist" title="Picture back to the camera of the artist you can hear">Artist camera</button>
-          <button class="btn" id="vis-slate" title="Picture to the safe slate">Cut to slate</button>
-        </div>
-        <div id="smart-vj-link" class="sig" hidden><a href="/visual-booth" class="btn" style="display:inline-block">VISUAL BOOTH</a><div class="hint" id="smart-vj-clock">Local recording staging only</div></div>
-        <div class="sig" id="sig">
-          <div class="label">Chromatic Signal</div>
-          <div class="hint sig-st" id="sig-state">&nbsp;</div>
-          <div class="next-row"><select class="c66" id="sig-pal" aria-label="Chromatic Signal colours"></select>
-            <button class="btn" id="sig-pv" title="Put the visualizer on Preview; Take puts it on air">Preview</button></div>
-          <div class="sig-cust" id="sig-cust" hidden>
-            <input type="color" id="sig-c1" value="#ff5e78" aria-label="Colour 1"><input type="color" id="sig-c2" value="#ffaa46" aria-label="Colour 2"><input type="color" id="sig-c3" value="#9650e6" aria-label="Colour 3">
-            <button class="btn" id="sig-cset">Use these colours</button></div>
-          <label class="hint">Music response <input type="range" id="sig-int" min="0" max="1" step="0.1" aria-label="Music response"></label>
-          <label class="hint">Movement <input type="range" id="sig-spd" min="0" max="2" step="0.25" aria-label="Movement speed (0 = still)"></label>
-        </div>
-      </div>
-      <div class="stack">
-        <div class="seg three"><button id="vm-auto" title="Picks cleared clips to suit the artist">Auto</button><button id="vm-curated" title="Plays an assigned collection">Curated</button><button id="vm-manual" title="Only you change the picture">Manual</button></div>
-        <select class="c66" id="vis-col" aria-label="Collection"></select>
-        <div class="vis-now">
-          <div><div class="label">Now</div><div class="v" id="vis-cur">—</div><div class="c" id="vis-cur-c"></div><div class="bar"><i id="vis-bar"></i></div></div>
-          <div><div class="label">Next</div><div class="v" id="vis-next">—</div><div class="c" id="vis-next-c"></div></div>
-        </div>
-        <div class="vis-ctl">
-          <button class="btn" id="vis-hold" title="Keep this clip until released">Hold</button>
-          <button class="btn" id="vis-skip" title="Move to the next clip now">Skip</button>
-          <button class="btn danger" id="vis-kill" title="Removes the visuals at once and blocks them until allowed again">Kill visuals</button>
-        </div>
-        <div class="why" id="vis-why"></div>
-        <div><div class="label" style="margin-bottom:8px">Cue a clip <span style="letter-spacing:.1em;text-transform:none">· switches to Manual</span></div><div class="clips" id="vis-clips"></div></div>
-      </div>
-    </div>
-  </section>
-  <section class="review" id="review" hidden>
-    <div class="sec-head"><span class="label">Acquired visuals · review</span><span class="label" id="rv-count"></span></div>
-    <div class="sec-body">
-      <p class="hint">Fetched automatically from approved creator sources. Nothing here plays until approved, and approval never overrides the photosensitivity, rights or destination checks.</p>
-      <div class="rv-list" id="rv-list"></div>
-      <ol class="rv-src" id="rv-src"></ol>
-    </div>
   </section>
   </div>
   <aside>
@@ -492,6 +618,10 @@
       <div class="sec-body stack">
         <div id="dest-list"></div>
         <div class="dest" id="spk-row" hidden><div class="hd"><span class="nm">Speaker feed</span><span class="st" id="spk-st" role="status"></span></div></div>
+        <div class="dest" id="vjm-row" hidden><div class="hd"><span class="nm">VJ music monitor</span><span class="st" id="vjm-st" role="status"></span></div></div>
+        <div class="dest" id="aln-row" hidden><div class="hd"><span class="nm">Music aligned to the VJ (staging)</span><span class="st" id="aln-st" role="status"></span></div>
+          <input class="aln" type="number" id="aln-ms" min="0" step="10" inputmode="numeric" aria-label="Alignment in milliseconds" aria-describedby="aln-note"><button class="btn" id="aln-set">Set</button><button class="btn" id="aln-off">Off</button>
+          <p class="hint" id="aln-note">Delays the music before the picture is added, by the VJ's measured lag, so beat-locked visuals land on the beat. Kill, Stop, a sound change or a picture change away from the VJ turn it off and discard what it holds. Never a key.</p></div>
         <p class="hint">Each destination connects and reconnects on its own. Switching one off (two presses) leaves the others on air and stays off after a restart. Stop all output stops every one.</p>
       </div>
     </section>
@@ -525,13 +655,13 @@
           <div class="seg" role="group" aria-label="On-air look: 2.0">
             <button class="btn" data-style="line">Line</button><button class="btn" data-style="glass">Glass</button><button class="btn" data-style="type">Type</button>
           </div>
-          <div class="hint">Red · cards and station screens</div>
-          <div class="seg" role="group" aria-label="On-air look: red">
-            <button class="btn" data-style="red" title="Red type on black, as the event's poster set. Station screens turn red once each is off air.">Red</button>
+          <div class="hint">Poster · cards and station screens</div>
+          <div class="seg" role="group" aria-label="On-air look: poster">
+            <button class="btn" data-style="red" title="Red type on black, as the event's poster set. Station screens turn red once each is off air.">Red</button><button class="btn" data-style="white" title="The red poster look in white. Station screens are the standard white ones.">White</button>
           </div>
           <div class="hint" id="peak-hint">Red for the last sets</div>
           <div class="seg" role="group" aria-label="Turn red for the last sets of the night" id="peak">
-            <button class="btn" data-peak="0">Off</button><button class="btn" data-peak="2">Last 2</button><button class="btn" data-peak="3">Last 3</button><button class="btn" data-peak="4">Last 4</button>
+            <button class="btn" data-peak="0">Off</button><button class="btn" data-peak="2" aria-label="Last 2 sets">2</button><button class="btn" data-peak="3" aria-label="Last 3 sets">3</button><button class="btn" data-peak="4" aria-label="Last 4 sets">4</button>
           </div>
         </div>
         <div class="label">Next set <span class="hint" id="next-src"></span></div>
@@ -557,6 +687,78 @@
       </div>
     </section>
   </aside>
+
+  <div class="col col-mid">
+  <section class="clock" id="clock" aria-labelledby="clock-h">
+    <div class="sec-head"><span class="label" id="clock-h">Programme clock</span><span class="label tnum" id="clock-now">—</span></div>
+    <div class="sec-body">
+      <div class="lanes" id="lanes"></div>
+      <div class="cn">
+        <div class="cn-l" data-lane="music"><div class="label">Music</div><div class="v" id="cn-music">—</div><div class="hint" id="cn-music-next"></div></div>
+        <div class="cn-l" data-lane="visual"><div class="label">Visuals</div><div class="v" id="cn-visual">—</div><div class="hint" id="cn-visual-next"></div></div>
+      </div>
+      <p class="hint" id="clock-empty" hidden>No programme loaded. Plan it in the portal (Staff · Programme); the engine follows it in Auto.</p>
+    </div>
+  </section>
+
+  <section class="visuals" id="vis">
+    <div class="sec-head"><span class="label">Visuals</span><span class="label" id="vis-dest"></span></div>
+    <div class="vis-wrap">
+      <div>
+        <div class="screen" id="vis-screen">
+          <img id="vis-img" alt="Visual player preview" style="display:none">
+          <span class="tag off" id="vis-tag">Visuals engine</span>
+          <div class="empty" id="vis-empty">No clip</div>
+        </div>
+        <div class="vis-ctl" style="margin-top:10px">
+          <button class="btn primary" id="vis-take" title="Visuals become the programme picture; sound is untouched">Visuals on air</button>
+          <button class="btn" id="vis-artist" title="Picture back to the camera of the artist you can hear">Artist camera</button>
+          <button class="btn" id="vis-slate" title="Picture to the safe slate">Cut to slate</button>
+        </div>
+        <div id="smart-vj-link" class="sig" hidden><a href="/visual-booth" class="btn" style="display:inline-block">VISUAL BOOTH</a><div class="hint" id="smart-vj-clock">Local recording staging only</div></div>
+        <div class="sig" id="sig">
+          <div class="label">Chromatic Signal</div>
+          <div class="hint sig-st" id="sig-state">&nbsp;</div>
+          <div class="next-row"><select class="c66" id="sig-pal" aria-label="Chromatic Signal colours"></select>
+            <button class="btn" id="sig-pv" title="Put the visualizer on Preview; Take puts it on air">Preview</button></div>
+          <div class="sig-cust" id="sig-cust" hidden>
+            <input type="color" id="sig-c1" value="#ff5e78" aria-label="Colour 1"><input type="color" id="sig-c2" value="#ffaa46" aria-label="Colour 2"><input type="color" id="sig-c3" value="#9650e6" aria-label="Colour 3">
+            <button class="btn" id="sig-cset">Use these colours</button></div>
+          <label class="hint">Music response <input type="range" id="sig-int" min="0" max="1" step="0.1" aria-label="Music response"></label>
+          <label class="hint">Movement <input type="range" id="sig-spd" min="0" max="2" step="0.25" aria-label="Movement speed (0 = still)"></label>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="seg three"><button id="vm-auto" title="Picks cleared clips to suit the artist">Auto</button><button id="vm-curated" title="Plays an assigned collection">Curated</button><button id="vm-manual" title="Only you change the picture">Manual</button></div>
+        <select class="c66" id="vis-col" aria-label="Collection"></select>
+        <div class="vis-now">
+          <div><div class="label">Now</div><div class="v" id="vis-cur">—</div><div class="c" id="vis-cur-c"></div><div class="bar"><i id="vis-bar"></i></div></div>
+          <div><div class="label">Next</div><div class="v" id="vis-next">—</div><div class="c" id="vis-next-c"></div></div>
+        </div>
+        <div class="vis-ctl">
+          <button class="btn" id="vis-hold" title="Keep this clip until released">Hold</button>
+          <button class="btn" id="vis-skip" title="Move to the next clip now">Skip</button>
+          <button class="btn danger" id="vis-kill" title="Removes the visuals at once and blocks them until allowed again">Kill visuals</button>
+        </div>
+        <div class="why" id="vis-why"></div>
+        <div><div class="label" style="margin-bottom:8px">Cue a clip <span style="letter-spacing:var(--track);text-transform:none">· switches to Manual</span></div><div class="clips" id="vis-clips"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="review" id="review" hidden>
+    <div class="sec-head"><span class="label">Acquired visuals · review</span><span class="label" id="rv-count"></span></div>
+    <div class="sec-body">
+      <p class="hint">Fetched automatically from approved creator sources. Nothing here plays until approved, and approval never overrides the photosensitivity, rights or destination checks.</p>
+      <div class="rv-cams"><span class="label">Camera feeds</span>
+        <div class="seg" role="group" aria-label="Camera feeds" id="cams"><button class="btn" data-cams="on">On</button><button class="btn" data-cams="off" title="Takes every camera picture off air at once and stops the refresh worker fetching">Off</button></div>
+        <span class="hint" id="cams-said"></span></div>
+      <div class="rv-list" id="rv-list"></div>
+      <!-- Source admin notes folded away: a live surface needs the count, not the notes (north-star review, 20 Dec). -->
+      <details class="rv-more"><summary class="label">Sources and their status</summary><ol class="rv-src" id="rv-src"></ol></details>
+    </div>
+  </section>
+  </div>
 </main>
 <div class="dock"><button class="stop" id="dock-stop">Stop all output</button></div>
 <div id="toast"></div>
@@ -566,11 +768,12 @@ const C66 = __C66_BOOT__;
 const $ = (id) => document.getElementById(id);
 let S = null, lastOk = 0, cards = {};
 
-const OPS = { trim: 'Level trim', take_source: 'Take', take_preview: 'Take', preview_source: 'Preview', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
+const OPS = { set_transition: 'Transition', trim: 'Level trim', take_source: 'Take', take_preview: 'Take', preview_source: 'Preview', select_audio: 'Sound', select_video: 'Picture', mute_audio: 'Silence', cut_video: 'Cut to slate',
   kill_source: 'Kill', reauthorize_source: 'Allow again', stop_all_output: 'Stop all output', resume: 'Resume',
   dump_delay: 'Dump', set_mode: 'Mode', graphic_on: 'Graphic on', graphic_off: 'Graphic off', sponsor_layer: 'Sponsor layer', set_artist: 'Artist name',
   visual_mode: 'Visuals mode', visual_collection: 'Collection', visual_hold: 'Hold visuals', visual_release: 'Release visuals',
-  visual_skip: 'Skip clip', visual_cue: 'Cue clip', visual_play: 'Clip', visual_block: 'Clip removed' };
+  visual_skip: 'Skip clip', visual_cue: 'Cue clip', visual_play: 'Clip', visual_block: 'Clip removed',
+  visual_rotation: 'Rotation', visual_weight: 'How often', visual_dwell: 'Each clip', visual_undo: 'Undo', visual_upload: 'Loop upload' };
 const VMODE = { auto: 'Auto', curated: 'Curated', manual: 'Manual' };
 const ORDER = { live: 0, file: 1, station: 2, safe: 3 };
 const STATION_ORDER = { 'station:starting': 0, 'station:loop': 1, 'station:end': 2 };
@@ -585,6 +788,7 @@ function toast(msg, bad) {
 // in the Last command line; never inferred from the button press (no optimistic on-air state).
 const CMDS = [];
 function cmdLabel(c) {
+  if (c.op === 'library') return c.text;
   if (c.op === 'set_artist') return c.value ? `Artist name: ${c.value}` : 'Artist name cleared';
   if (c.op === 'visual_mode') return (OPS[c.op] || c.op) + ' · ' + (VMODE[c.value] || c.value);
   if (c.op === 'visual_cue') return (OPS[c.op] || c.op) + ' · ' + clipName(c.value);
@@ -719,8 +923,32 @@ function destState(o, stopped) {
   return ['Connecting', ''];
 }
 function renderDests(outs, stopped) {
-  const sp = S.speaker;
-  $('dests').hidden = !outs.length && !sp;
+  const sp = S.speaker, vm = S.vj_monitor;
+  $('dests').hidden = !outs.length && !sp && !vm;
+  // The guest VJs' private music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1, VJA-07): sending or not, how many VJs are
+  // listening (MediaMTX's own session list), muted by Stop. Who may listen is decided in the portal (Show night).
+  $('vjm-row').hidden = !vm;
+  const al = S.alignment;                       // VJA-03 alignment (staging): shown only when the engine has it
+  $('aln-row').hidden = !al;
+  if (al) {
+    const said = window.C66_ALN_SAID;             // a refusal stays readable for 8 s, not replaced by the next refresh
+    $('aln-st').textContent = said && Date.now() < said.until ? said.text
+      : al.ms ? `${al.ms} ms, on ${al.engaged_on}` + (al.error ? ' · ' + al.error : '')
+      : 'Off' + (al.log && al.log[0] && al.log[0].to_ms === 0 && al.log[0].why ? ` (${al.log[0].why})` : '') + ` · up to ${al.max_ms} ms`;
+    $('aln-st').className = 'st ' + (al.error ? 'warn' : al.ms ? 'ok' : '');
+    $('aln-ms').max = al.max_ms;
+    $('aln-off').disabled = !al.ms;
+  }
+  if (vm) {
+    const st = $('vjm-st'), n = (vm.listening || []).length;
+    st.textContent = !vm.running ? 'Not running' + (vm.last_error ? ': ' + vm.last_error : '')
+      : vm.muted ? 'Muted (output stopped)'
+      : (n ? `${n} VJ${n > 1 ? 's' : ''} listening` : 'No VJ listening') + ` · Opus ${vm.kbps} kb/s`
+        + (vm.closed_sessions ? ` · ${vm.closed_sessions} closed (no longer allowed)` : '')
+        + (vm.session_error ? ' · ' + vm.session_error : '');
+    st.className = 'st ' + (!vm.running ? 'bad' : vm.session_error ? 'warn' : n && !vm.muted ? 'ok' : '');
+    st.title = 'Programme music for authorised guest VJs, ahead of the broadcast delay; private, never on air';
+  }
   $('spk-row').hidden = !sp;
   if (sp) {
     const st = $('spk-st');
@@ -812,22 +1040,30 @@ function health(id, s, e) {
   return ['ok', 'Ready'];
 }
 
+function kindLabel(s) {
+  const port = (/port (\d+)/.exec(s.label || '') || [])[1];
+  if (s.kind === 'live') return (s.has_audio === false ? 'Picture only' : 'Live') + (port ? ' · ' + port : '');
+  if (s.kind === 'file') return 'Recorded';
+  if (s.kind === 'station') return 'Station screen';
+  if (s.kind === 'safe') return 'Safe slate';
+  return s.kind || '';
+}
 function buildCard(id, s) {
   const el = document.createElement('div'); el.className = 'src';
   const safe = s.kind === 'safe';
   el.innerHTML = `
-    <div class="thumb"><img alt=""><div class="none">No picture</div><div class="badges"></div><button class="pvsel" type="button"></button><span class="key"></span></div>
-    <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="status"><span class="dot"></span><span class="st"></span></div><div class="cmd" aria-live="polite"></div>
+    <div class="sstate"><span class="kn"></span><span class="kind">${esc(kindLabel(s))}</span><span class="tag"></span></div>
+    <div class="thumb"><img alt=""><div class="none">No picture</div><button class="pvsel" type="button"></button><span class="hov"></span></div>
+    <div class="meta"><div class="name"></div>${s.can_name ? '<div class="tech"></div>' : ''}<div class="line"><div class="cmd" aria-live="polite"></div><div class="status"><span class="dot"></span><span class="st"></span></div></div>${s.kind === 'live' && s.has_audio !== false ? '<div class="smeter" role="img" aria-label="Input level"><i></i><b class="db"></b></div>' : ''}
       ${s.can_name ? '<label class="artist"><input type="text" maxlength="80" placeholder="Artist name" aria-label="Artist name for ' + esc(s.label) + '"><span class="saved">Saved</span></label>' : ''}</div>
-    <div class="actions${safe || (s.kind === 'file' && !s.has_video) || s.has_audio === false ? ' two' : ''}">${safe
+    <div class="actions${safe || (s.kind === 'file' && !s.has_video) ? ' two' : s.has_audio === false ? ' one' : ''}">${safe
       ? '<button class="btn" data-a="cut">Cut to slate</button><button class="btn" data-a="mute">Silence</button>'
       : s.kind === 'file' && !s.has_video
       ? '<button class="btn primary" data-a="withvis" title="Its sound, with the visuals as the picture">Play with visuals</button><button class="btn" data-a="audio">Sound</button>'
       : s.has_audio === false
-      ? '<button class="btn primary" data-a="video" title="Cut this VJ feed to the picture; the sound stays as it is">Picture</button><span class="po">Picture only · no sound</span>'
+      ? '<button class="btn primary" data-a="video" title="Cut this feed to the picture; the sound stays as it is (this input has no sound)">Picture</button>'
       : '<button class="btn primary" data-a="take">Take</button><button class="btn" data-a="video">Picture</button><button class="btn" data-a="audio">Sound</button>'}</div>
-    ${s.kind === 'live' ? '<div class="more"><button class="btn danger block" data-a="kill">Kill</button></div>' : ''}
-    ${s.kind === 'file' ? '<div class="more two-more"><button class="btn" data-a="cue" title="Back to the start, ready to play">Cue from start</button><button class="btn danger" data-a="kill">Kill</button></div>' : ''}`;
+    <div class="more">${s.kind === 'file' ? '<button class="btn" data-a="cue" title="Cue from the start: back to the beginning, ready to play">Cue</button>' : ''}${s.kind === 'live' || s.kind === 'file' ? '<button class="btn danger kill-slot" data-a="kill">Kill</button>' : ''}</div>`;
   el.querySelector('.name').textContent = s.label;
   el.querySelector('.pvsel').onclick = () => setPreview(id);
   const inp = el.querySelector('.artist input');
@@ -909,7 +1145,7 @@ function render() {
     (L.trim_db ? ` · trim ${L.trim_db > 0 ? '+' : ''}${L.trim_db} dB` : '');
   if ($('now-lvl').textContent !== lt) $('now-lvl').textContent = lt;
   $('trim-down').disabled = $('trim-up').disabled = !L || L.mode === 'off' || stopped;
-  const names = Object.fromEntries(S.graphics.map(g => [g.id, g.label]));
+  const names = Object.fromEntries(S.graphics.map(g => [g.id, g.label + (g.hidden_by_upnext ? ' (hidden while Up next shows)' : '')]));
   $('now-g').textContent = e.graphics.length ? e.graphics.map(g => names[g] || g).join(', ') : 'None';
 
   // Safety + mode
@@ -938,6 +1174,7 @@ function render() {
   $('gfx-clear').disabled = !e.graphics.length;
 
   renderVisuals(e, stopped);
+  renderLibrary(e, stopped);
 
   // Sources
   const grid = $('grid');
@@ -948,23 +1185,38 @@ function render() {
   for (const id of ids) {
     const s = S.sources[id], el = cards[id], killed = e.killed_sources.includes(id);
     const onV = sourceOf(e.video_bus) === id, onA = sourceOf(e.audio_bus) === id;
-    el.classList.toggle('pgm', onV);
+    el.classList.toggle('pgm', onV); el.classList.toggle('air', onV || onA); el.classList.toggle('killed', killed);
     if (s.can_name) {
-      el.querySelector('.name').textContent = s.artist || s.label;
-      el.querySelector('.tech').textContent = s.artist ? s.label : 'No artist name yet';
+      el.querySelector('.name').textContent = s.artist || (s.label || '').replace(/\s*\(port[^)]*\)/, '');
+      el.querySelector('.tech').textContent = s.artist ? (s.label || '').replace(/\s*\(port[^)]*\)/, '') : '';
       const inp = el.querySelector('.artist input');
       if (document.activeElement !== inp) inp.value = s.artist || '';
     }
     el.classList.toggle('pv', PV === id);
-    el.querySelector('.badges').innerHTML = (onV ? '<span class="badge v">Picture</span>' : '') + (onA ? '<span class="badge a">Sound</span>' : '') +
-      (PV === id ? '<span class="badge p">Preview</span>' : '');
+    const tag = el.querySelector('.tag');
+    const air = onV && onA ? 'On air · picture + sound' : onV ? 'On air · picture' : onA ? 'On air · sound' : '';
+    tag.textContent = killed ? 'Killed' : air || (PV === id ? 'Preview' : '');
+    tag.className = 'tag ' + (killed ? 'killed' : !air && PV === id ? 'pv' : '');
+    for (const [a, lit] of [['take', onV && onA], ['video', onV], ['audio', onA], ['withvis', onA], ['cut', onV], ['mute', onA]]) {
+      const b = el.querySelector(`.actions [data-a="${a}"]`); if (b) b.classList.toggle('lit', !!lit);
+    }
     const n = ids.indexOf(id) + 1, pb = el.querySelector('.pvsel');
-    el.querySelector('.key').textContent = n <= 9 ? n : '';
+    el.querySelector('.kn').textContent = n <= 9 ? n : '';
+    el.querySelector('.hov').textContent = 'Preview' + (n <= 9 ? ' · ' + n : '');
     pb.setAttribute('aria-label', `Preview ${s.artist || s.label}${n <= 9 ? ' (key ' + n + ')' : ''}`); pb.setAttribute('aria-pressed', PV === id);
     const cm = lastCmdFor(id), cl = el.querySelector('.cmd');
     const ctext = cm ? cmdText(cm, true) : '';
     if (cl.textContent !== ctext) cl.textContent = ctext;
     cl.className = 'cmd ' + (cm ? cm.state : '');
+    const sm = el.querySelector('.smeter');
+    if (sm) {   // the input's own level, before it is taken: check an artist's sound first (north-star review, 20 Dec)
+      const lv = Array.isArray(s.level_db) && s.level_db.length ? Math.max(...s.level_db) : null;
+      const pct = lv === null ? 0 : Math.max(0, Math.min(100, (lv + 60) / 60 * 100));
+      const bar = sm.querySelector('i'); bar.style.width = pct + '%';
+      bar.className = lv === null ? '' : lv > -3 ? 'hot' : lv > -9 ? 'warm' : '';
+      sm.querySelector('.db').textContent = lv === null ? '—' : lv.toFixed(0) + ' dB';
+      sm.setAttribute('aria-label', 'Input level ' + (lv === null ? 'none' : lv.toFixed(0) + ' dB'));
+    }
     const [cls, text] = health(id, s, e);
     const st = el.querySelector('.status'); st.className = 'status ' + cls; st.querySelector('.st').textContent = text;
     el.querySelector('.thumb .none').style.display = s.thumb ? 'none' : '';
@@ -973,7 +1225,7 @@ function render() {
     const k = el.querySelector('[data-a="kill"], [data-a="reauth"]');
     if (k && !k.dataset.armed) {
       k.dataset.a = killed ? 'reauth' : 'kill'; k.textContent = killed ? 'Allow again' : 'Kill';
-      k.className = 'btn ' + (k.parentElement.classList.contains('two-more') ? '' : 'block ') + (killed ? '' : 'danger');
+      k.className = 'btn kill-slot ' + (killed ? '' : 'danger');
     }
   }
 }
@@ -1064,6 +1316,177 @@ function renderVisuals(e, stopped) {
   }
 }
 
+// ---- Loop library (live programming of the cleared pool)
+const LIBOPS = { visual_rotation: 1, visual_weight: 1, visual_dwell: 1, visual_undo: 1 };
+let LIBF = 'all', LIBBUSY = false;
+const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+const hm24 = t => new Date(t * 1000).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' });
+function libChange(c) {     // one change, in words: "Moon · out", "Moon · 2×", "Each clip · 1:30 → 2:00"
+  let k = c.op.replace('visual_', '');
+  if (k === 'undo') k = !c.asset ? 'dwell' : typeof c.after === 'number' ? 'weight' : 'rotation';
+  if (k === 'dwell') return 'Each clip · ' + mmss(c.before) + ' → ' + mmss(c.after);
+  return clipName(c.asset) + ' · ' + (k === 'weight' ? c.after + '×' : c.after === 'out' ? 'out' : 'in');
+}
+function flashOf(a) { const m = /max ([\d.]+) flashes/.exec(a.flash || ''); return m ? +m[1] : null; }
+function sourceText(a) {
+  const src = { director: "Director's loop", envato: 'Envato', pexels: 'Pexels' }[a.source] || a.source || '';
+  const lic = a.licence ? ' · ' + esc(a.licence) : a.source === 'envato' ? ' · <span class="warn">licence code not recorded</span>' : '';
+  return (src ? esc(src) + lic + ' · ' : '') + esc(a.credit || '');
+}
+async function libSend(body, text) {
+  if (LIBBUSY) return;
+  LIBBUSY = true;
+  const c = { op: 'library', text, at: Date.now(), state: 'sending' };
+  CMDS.push(c); if (CMDS.length > 50) CMDS.shift(); showCmds();
+  for (const b of document.querySelectorAll('#lib .lr button, #dw-down, #dw-up, #lib-undo')) b.disabled = true;
+  try {
+    const r = await fetch('/visuals/library', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
+                                                body: JSON.stringify({ ...body, actor: 'Master Control' }) });
+    const b = await r.json(); c.done = Date.now();
+    if (b.ok) c.state = 'confirmed'; else { c.state = 'refused'; c.reason = b.error; toast('Refused: ' + text + ' · ' + (b.error || ''), true); }
+  } catch (e) { c.state = 'failed'; c.reason = 'engine not responding'; toast('Engine not responding', true); }
+  LIBBUSY = false; showCmds(); await refresh();
+}
+function renderLibrary(e, stopped) {
+  const v = S.visuals, steps = v.dwell_steps || [], cur = v.dwell_s;
+  const onair = e.video_bus === 'visual:player' && !stopped;
+  const inRot = v.assets.filter(a => !a.out && !a.blocked).length, out = v.assets.filter(a => a.out).length, blocked = v.assets.filter(a => a.blocked).length;
+  const flashing = v.assets.filter(a => a.flashing && !a.blocked).length;
+  $('lib-sum').textContent = `${inRot} in rotation · ${out} out` + (flashing ? ` · ${flashing} flashing` : '') + (blocked ? ` · ${blocked} cannot play` : '');
+  $('lib-sum').title = 'On-air times count from ' + hm24(v.airtime_since) + ', when the engine started';
+  $('dw-v').textContent = cur ? mmss(cur) : '—';
+  const down = steps.filter(x => x < cur).pop(), up = steps.find(x => x > cur);
+  $('dw-down').disabled = LIBBUSY || down == null; $('dw-up').disabled = LIBBUSY || up == null;
+  $('dw-down').dataset.v = down ?? ''; $('dw-up').dataset.v = up ?? '';
+  $('dw-src').textContent = v.dwell_set_by === 'operator' ? 'set here' : 'library setting';
+  const err = v.rotation_error || ''; $('lib-err').hidden = !err; $('lib-err').textContent = err;
+  const u = v.undo, ub = $('lib-undo');
+  ub.disabled = LIBBUSY || !u || !!err;
+  ub.textContent = u ? 'Undo · ' + libChange(u) : 'Undo';
+  ub.title = u ? `Undo change ${u.n} (${hm24(Date.parse(u.at) / 1000)}, ${u.actor})` : 'Nothing to undo';
+  $('lib-air-h').title = 'Time on air since the engine started at ' + hm24(v.airtime_since);
+  // Rows: built once per set of clips, then patched in place (no flicker, focus kept).
+  const list = $('lib-list'), sig = v.assets.map(a => a.id).join('|');
+  if (list.dataset.sig !== sig) {
+    list.dataset.sig = sig; list.textContent = '';
+    if (!v.assets.length) list.innerHTML = '<p class="lib-empty">No clips in the library.</p>';
+    for (const a of [...v.assets].sort((x, y) => x.title.localeCompare(y.title))) {
+      const r = document.createElement('div'); r.className = 'lr'; r.dataset.id = a.id; r.setAttribute('role', 'listitem');
+      r.innerHTML = `<img class="lr-still" alt="" loading="lazy" src="/visuals/preview/${encodeURIComponent(a.id)}.jpg">
+        <div class="lr-t"><div class="v"><span class="n"></span><span class="tags"></span></div><div class="c"></div></div>
+        <div class="num fl"></div><div class="num air-t"></div>
+        <div class="seg rot" role="group"><button data-v="in">In</button><button data-v="out">Out</button></div>
+        <div class="seg wt" role="group" style="--n: ${(v.weights || [1]).length}">${(v.weights || [1]).map(w => `<button data-v="${w}">${w}×</button>`).join('')}</div>
+        <button class="btn sm cue">Cue</button>`;
+      r.querySelector('.lr-still').onerror = ev => { ev.target.style.visibility = 'hidden'; };
+      r.querySelector('.n').textContent = a.title;
+      r.querySelector('.rot').setAttribute('aria-label', 'Rotation: ' + a.title);
+      r.querySelector('.wt').setAttribute('aria-label', 'How often: ' + a.title);
+      for (const b of r.querySelectorAll('.rot button')) b.onclick = () => libSend({ op: 'rotation', id: a.id, value: b.dataset.v }, `${a.title} · ${b.dataset.v === 'out' ? 'out of rotation' : 'back in'}`);
+      for (const b of r.querySelectorAll('.wt button')) b.onclick = () => libSend({ op: 'weight', id: a.id, value: +b.dataset.v }, `${a.title} · ${b.dataset.v}×`);
+      r.querySelector('.cue').onclick = () => send('visual_cue', null, a.id);
+      list.appendChild(r);
+    }
+  }
+  for (const r of list.children) {
+    const a = v.assets.find(x => x.id === r.dataset.id); if (!a) continue;
+    const now = e.visual_current === a.id, next = e.visual_next === a.id && e.visual_mode !== 'manual' && !e.visual_hold;
+    r.className = 'lr' + (a.out ? ' out' : '') + (a.blocked ? ' blocked' : '') + (now ? ' now' : '') + (now && onair ? ' air' : '');
+    r.hidden = (LIBF === 'in' && (a.out || a.blocked)) || (LIBF === 'out' && !a.out);
+    const tags = (now ? `<span class="lr-tag${onair ? ' air' : ''}">${onair ? 'On air' : 'Now'}</span>` : '') + (next ? '<span class="lr-tag">Next</span>' : '');
+    const t = r.querySelector('.tags'); if (t.innerHTML !== tags) t.innerHTML = tags;
+    const c = r.querySelector('.c'), ct = a.blocked ? `<span class="warn">Cannot play: ${esc(a.blocked)}</span>` : sourceText(a);
+    if (c.innerHTML !== ct) c.innerHTML = ct;
+    const f = flashOf(a), fl = r.querySelector('.fl');
+    fl.innerHTML = f == null ? '—' : `<span class="${f >= 2.5 ? 'warn' : ''}">${f.toFixed(2)}/s</span>`;
+    fl.title = (a.flash || 'No flash measurement recorded') + (a.flashing ? ' · flashing: the event page carries the warning' : f != null && f >= 2.5 ? ' · close to 3/s' : '');
+    const air = a.on_air_s ? (a.on_air_s < 60 ? a.on_air_s + ' s' : Math.round(a.on_air_s / 60) + ' min') : '—';
+    r.querySelector('.air-t').innerHTML = air + (a.last_on_air ? `<small>last ${hm24(a.last_on_air)}</small>` : '');
+    for (const b of r.querySelectorAll('.rot button')) { const on = (b.dataset.v === 'out') === a.out; b.classList.toggle('on', on); b.classList.toggle('x', on && a.out); b.setAttribute('aria-pressed', on); b.disabled = LIBBUSY || !!err; }
+    for (const b of r.querySelectorAll('.wt button')) { const on = +b.dataset.v === a.weight; b.classList.toggle('on', on); b.classList.toggle('x', on && a.weight > 1); b.setAttribute('aria-pressed', on); b.disabled = LIBBUSY || !!err; }
+    const cue = r.querySelector('.cue'); cue.disabled = v.killed || stopped || !!a.blocked || now;
+    cue.title = a.blocked ? 'Cannot play: ' + a.blocked : now ? 'Already on the visuals player' : 'Play this clip now · switches visuals to Manual';
+  }
+  const log = $('lib-log'), rows = [...(v.changes || [])].reverse();
+  const html = rows.map(c => `<tr><td class="t">${hm24(Date.parse(c.at) / 1000)}</td><td>${c.undo_of ? 'Undo · ' : ''}${esc(libChange(c))}</td><td>${esc(c.actor)}</td><td class="why">${esc(c.reason || '')}</td></tr>`).join('')
+    || '<tr><td class="t">—</td><td>No changes yet</td><td></td><td></td></tr>';
+  if (log.innerHTML !== html) log.innerHTML = html;
+  $('lib-logw').querySelector('summary').textContent = 'Changes' + (rows.length ? ' · ' + rows.length : '');
+}
+$('dw-down').onclick = () => libSend({ op: 'dwell', value: +$('dw-down').dataset.v }, 'Each clip · ' + mmss(+$('dw-down').dataset.v));
+$('dw-up').onclick = () => libSend({ op: 'dwell', value: +$('dw-up').dataset.v }, 'Each clip · ' + mmss(+$('dw-up').dataset.v));
+$('lib-undo').onclick = () => S.visuals.undo && libSend({ op: 'undo' }, 'Undo · ' + libChange(S.visuals.undo));
+for (const b of document.querySelectorAll('[data-libf]')) b.onclick = () => {
+  LIBF = b.dataset.libf;
+  for (const x of document.querySelectorAll('[data-libf]')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
+  if (S) renderLibrary(S.engine, S.engine.output === 'stopped_latched');
+};
+
+// ---- Add loops: upload to the show server, then admission and review
+let LASRC = 'director', LAJOBS = [], LAUP = {}, LAPOLL = null;
+const isoDay = d => d.toISOString().slice(0, 10);
+function laFields() {
+  $('la-creator-w').hidden = LASRC === 'director';
+  $('la-lic-w').hidden = LASRC !== 'envato' && LASRC !== 'other';
+  $('la-url-w').hidden = LASRC === 'director';
+  $('la-lic').required = LASRC === 'envato'; $('la-creator').required = LASRC !== 'director';
+  for (const b of document.querySelectorAll('.la-src button')) { const on = b.dataset.src === LASRC; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+}
+$('lib-addbtn').onclick = () => {
+  const f = $('lib-add'); f.hidden = !f.hidden; $('lib-addbtn').setAttribute('aria-expanded', !f.hidden);
+  if (!f.hidden) { if (!$('la-exp').value) { const d = new Date(); d.setFullYear(d.getFullYear() + 3); $('la-exp').value = isoDay(d); }
+                   $('la-exp').min = isoDay(new Date(Date.now() + 864e5)); laFields(); laPoll(); $('la-files').focus(); }
+};
+$('la-close').onclick = () => { $('lib-add').hidden = true; $('lib-addbtn').setAttribute('aria-expanded', false); $('lib-addbtn').focus(); };
+for (const b of document.querySelectorAll('.la-src button')) b.onclick = () => { LASRC = b.dataset.src; laFields(); };
+function laRender() {
+  const rows = [...Object.values(LAUP), ...LAJOBS.slice().reverse()];
+  const txt = j => j.pct != null ? `uploading ${j.pct}%` : j.state === 'queued' ? 'waiting to be checked' : j.state === 'running' ? (j.step || 'checking') + '…'
+    : j.state === 'review' ? 'ready for review below' + (j.flashing ? ' · flashing' : '') + (j.seamless === false ? ' · jump at the loop point' : '') : j.step || j.state;
+  const cls = j => j.pct != null || j.state === 'queued' || j.state === 'running' ? 'busy' : j.state === 'review' ? 'review' : ['refused', 'failed', 'unsafe', 'upload'].includes(j.state) ? 'bad' : '';
+  const html = rows.map(j => `<li class="${cls(j)}"><span class="nm">${esc(j.name)}</span><span class="st">${esc(txt(j))}</span></li>`).join('');
+  if ($('la-jobs').innerHTML !== html) $('la-jobs').innerHTML = html;
+}
+async function laPoll() {
+  try { LAJOBS = (await (await fetch('/visuals/intake', { cache: 'no-store' })).json()).jobs || []; } catch (e) { return; }
+  laRender();
+  const busy = Object.values(LAUP).some(j => j.pct != null) || LAJOBS.some(j => j.state === 'queued' || j.state === 'running');
+  clearTimeout(LAPOLL);
+  if (busy || !$('lib-add').hidden) LAPOLL = setTimeout(laPoll, busy ? 1500 : 6000);
+  if (!busy && LAJOBS.some(j => j.state === 'review')) refreshReview(true);
+}
+function laUpload(file, meta, key) {
+  return new Promise(res => {
+    const x = new XMLHttpRequest(); x.open('POST', '/visuals/intake');
+    x.setRequestHeader('Authorization', 'Bearer ' + C66.token);
+    x.setRequestHeader('X-C66-Name', encodeURIComponent(file.name));
+    x.setRequestHeader('X-C66-Meta', btoa(unescape(encodeURIComponent(JSON.stringify(meta)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+    x.upload.onprogress = e => { if (e.lengthComputable) { LAUP[key].pct = Math.floor(e.loaded / e.total * 100); laRender(); } };
+    x.onload = () => { let b = {}; try { b = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status === 202) delete LAUP[key]; else { LAUP[key] = { name: file.name, state: 'upload', step: 'not uploaded: ' + (b.error || x.status) }; }
+      res(x.status === 202); };
+    x.onerror = () => { LAUP[key] = { name: file.name, state: 'upload', step: 'not uploaded: connection lost' }; res(false); };
+    x.send(file);
+  });
+}
+$('lib-add').onsubmit = async ev => {
+  ev.preventDefault();
+  const files = [...$('la-files').files];
+  if (!files.length) { toast('Choose one or more loop files', true); $('la-files').focus(); return; }
+  if (!$('lib-add').reportValidity()) return;
+  const meta = { source: LASRC, creator: $('la-creator').value, licence: $('la-lic').value, source_url: $('la-url').value,
+                 expires: $('la-exp').value, tags: $('la-tags').value.split(',').map(t => t.trim()).filter(Boolean) };
+  $('la-go').disabled = true;
+  for (const [i, f] of files.entries()) { LAUP['u' + Date.now() + i] = { name: f.name, pct: 0 }; }
+  laRender();
+  const keys = Object.keys(LAUP).slice(-files.length);
+  let sent = 0;
+  for (const [i, f] of files.entries()) { if (await laUpload(f, meta, keys[i])) sent++; laRender(); }
+  $('la-go').disabled = false; $('la-files').value = '';
+  toast(sent === files.length ? `${sent} loop${sent === 1 ? '' : 's'} sent for checking` : `${files.length - sent} not uploaded: see the list`, sent !== files.length);
+  laPoll();
+};
+
 function meter(id, rms, peak) {
   const pct = (db) => Math.max(0, Math.min(100, (db + 60) / 60 * 100));
   const m = $(id), h = m.clientHeight;
@@ -1083,7 +1506,7 @@ function renderClock() {
   const at = p => `calc(76px + (100% - 76px) * ${p / 100})`;     // ticks and playhead share the lanes' track
   const hm = t => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const mins = s => s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min';
-  $('clock-now').textContent = new Date(now * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
+  $('clock-now').textContent = new Date(now * 1000).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
   if (any) {
     for (let k = 0; k <= 5; k++) {                 // half-hour ticks
       const tt = Math.ceil(t0 / 1800) * 1800 + k * 1800; if (tt > t1) break;
@@ -1118,7 +1541,20 @@ function renderClock() {
   if (any) { const ph = document.createElement('div'); ph.className = 'ph'; ph.style.left = at(pc(now)); ph.setAttribute('aria-hidden', 'true'); lanes.appendChild(ph); }
 }
 
+function renderTransition() {
+  const ms = S && S.transition_ms;
+  for (const b of document.querySelectorAll('[data-tr]')) b.setAttribute('aria-pressed', String(Number(b.dataset.tr) === ms));
+}
+for (const b of document.querySelectorAll('[data-tr]')) b.onclick = async () => {
+  try {
+    const r = await fetch('/programme/transition', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ ms: Number(b.dataset.tr) }) });
+    const v = await r.json();
+    if (!r.ok) throw Error(v.error || 'Refused');
+    toast(v.transition_ms ? `Transition: dip through black, ${v.transition_ms / 1000} s` : 'Transition: cut'); refresh();
+  } catch (e) { toast(e.message === 'Failed to fetch' ? 'Engine not responding' : e.message, true); }
+};
 function renderClean() {
+  renderTransition();
   const on = !!S.clean_picture, b = $('clean-btn');
   b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'Clean picture: ON (nothing overlaid)' : 'Clean picture: off';
 }
@@ -1160,27 +1596,65 @@ async function refreshReview(force) {
   $('review').hidden = !d.candidates.length && !d.sources.length;
   $('rv-count').textContent = pend.length + ' to review · ' + d.candidates.filter(c => c.approved).length + ' approved';
   const list = $('rv-list'); list.textContent = '';
+  document.querySelectorAll('#cams [data-cams]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cams === d.cameras)));
+  // As the on-air caption says it: "24 Dec, 14:05 PST" (the zone's own short name, in the camera's local time).
+  const local = (iso, tz) => { try {
+    const d = new Date(iso), z = tz || 'UTC';
+    const day = new Intl.DateTimeFormat('en-GB', { timeZone: z, day: 'numeric', month: 'short' }).format(d);
+    const hm = new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    const zone = (new Intl.DateTimeFormat('en-US', { timeZone: z, timeZoneName: 'short' }).formatToParts(d).find(p => p.type === 'timeZoneName') || {}).value || z;
+    return day + ', ' + hm + ' ' + zone; } catch (e) { return iso; } };
   pend.forEach(c => {
-    const el = document.createElement('div'); el.className = 'rv';
-    const img = document.createElement('img'); img.alt = ''; img.src = '/visuals/preview/' + encodeURIComponent(c.id) + '.jpg'; el.appendChild(img);
+    const cam = c.camera;
+    const el = document.createElement('div'); el.className = cam ? 'rv cam' : 'rv';
+    const img = document.createElement('img'); img.alt = cam ? 'Frames from across the whole capture' : '';
+    img.src = '/visuals/preview/' + encodeURIComponent(c.id + (cam && c.sheet ? '-sheet' : '')) + '.jpg';
+    let played = !cam;            // a camera capture is approved only once all of it has been played here
+    if (cam) {
+      const media = document.createElement('div'); media.className = 'rv-media'; media.appendChild(img);
+      const v = document.createElement('video'); v.controls = true; v.muted = true; v.preload = 'none'; v.playsInline = true;
+      v.src = '/visuals/camera-clip/' + encodeURIComponent(c.id) + '.mp4';
+      v.setAttribute('aria-label', 'The whole capture: play it to the end to approve');
+      let furthest = 0;
+      v.addEventListener('timeupdate', () => { if (!v.seeking && v.currentTime <= furthest + 1.5) furthest = Math.max(furthest, v.currentTime); });
+      v.addEventListener('ended', () => { if (furthest >= v.duration - 1.5) { played = true; el.querySelectorAll('[data-dec=approve]').forEach(b => { b.disabled = !may; }); el.querySelector('.rv-said').textContent = 'Played to the end: you can approve it.'; } });
+      media.appendChild(v); el.appendChild(media);
+    } else { el.appendChild(img); }
     const t = document.createElement('div'); t.className = 'rv-t';
     const line = (txt, cls) => { const p = document.createElement('div'); p.textContent = txt; if (cls) p.className = cls; t.appendChild(p); };
     line(c.title + ' · ' + Math.round(c.duration_s) + ' s', 'v');
     line(c.credit + ' · ' + (c.descriptors || []).join(', '), 'hint');
-    line((c.photosensitive_safe ? 'Photosensitivity: passed · ' : 'Photosensitivity: FAILED (never plays) · ') + (c.photosensitive_check || ''), c.photosensitive_safe ? 'hint' : 'hint warn');
+    const may = c.approvable ?? c.photosensitive_safe;
+    line((c.photosensitive_safe ? 'Flashes: under 3/s · ' : may ? 'Flashing: may play, the event page carries the warning · ' : 'Flashes: over the limit (never plays) · ') + (c.photosensitive_check || ''), c.photosensitive_safe ? 'hint' : 'hint warn');
+    if (cam) {   // a camera capture: where, when, how the time is known, and whether it can still air
+      line(cam.place + ' · ' + cam.operator + ' · ' + ({ clip: 'clip', still: 'still', timelapse: 'time-lapse' }[cam.media] || cam.media) + ' · ' + cam.freshness, 'v');
+      line('Filmed ' + (cam.media === 'timelapse' ? local(cam.captured_from, cam.tz) + ' to ' : '') + local(cam.captured_to, cam.tz) + ' · time from ' + cam.time_source + (cam.approximate ? ' (approximate)' : ''), 'hint');
+      if (cam.freshness === 'near-live') line('Can air until ' + local(cam.fresh_until, cam.tz) + ' · approving replaces the earlier picture of this camera', 'hint');
+      if (c.camera_problem) line('Cannot air now: ' + c.camera_problem, 'hint warn');
+      line('Play it to the end before approving: a camera can show a collision, an emergency or people. Nothing from a camera is approved unseen.', 'hint');
+    }
     line('Grant: ' + (c.evidence || 'none recorded'), 'hint');
     line('From ' + c.provenance.source + ' / ' + c.provenance.item + ' · sha256 ' + (c.sha256 || '').slice(0, 12), 'hint mono');
     el.appendChild(t);
     const b = document.createElement('div'); b.className = 'rv-b';
     [['approve', 'Approve', 'btn primary'], ['reject', 'Reject', 'btn danger']].forEach(([dec, label, cls]) => {
-      const btn = document.createElement('button'); btn.className = cls; btn.textContent = label; btn.disabled = dec === 'approve' && !c.photosensitive_safe;
+      const btn = document.createElement('button'); btn.className = cls; btn.textContent = label; btn.dataset.dec = dec;
+      btn.disabled = dec === 'approve' && (!may || !played);
       btn.addEventListener('click', async () => {
-        await fetch('/visuals/review', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
-                                          body: JSON.stringify({ id: c.id, decision: dec, actor: 'operator' }) });
+        let j = {};
+        try {
+          const r = await fetch('/visuals/review', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
+                                                     body: JSON.stringify({ id: c.id, decision: dec, actor: 'operator', seen_sha256: cam && played ? c.sha256 : undefined }) });
+          j = await r.json();
+        } catch (e) { j = { error: 'engine not reachable' }; }
+        if (j.error) { el.querySelector('.rv-said').textContent = j.error; return; }
         refreshReview(true);
       });
       b.appendChild(btn);
     });
+    const said = document.createElement('div'); said.className = 'hint rv-said'; said.setAttribute('role', 'status');
+    if (cam) said.textContent = 'Play the whole capture to approve it.';
+    b.appendChild(said);
     el.appendChild(b); list.appendChild(el);
   });
   const src = $('rv-src'); src.textContent = '';
@@ -1226,18 +1700,28 @@ function thumbLoop() {
   setTimeout(thumbLoop, 1000);
 }
 
+let LOGF = 'op';
+const r_json = r => r.json();
+for (const b of document.querySelectorAll('[data-logf]')) b.onclick = () => {
+  LOGF = b.dataset.logf;
+  for (const x of document.querySelectorAll('[data-logf]')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
+};
 async function logLoop() {
   try {
-    const r = await fetch('/audit', { cache: 'no-store' }); const rows = (await r.json()).slice(-14).reverse();
+    // Operator view by default: what people did, plus anything refused. Automation (clip rotation every
+    // dwell, scheduler takes) filled the log and pushed operator actions out (north-star review, 20 Dec).
+    const all = (await r_json(await fetch('/audit', { cache: 'no-store' })));
+    const rows = all.filter(x => LOGF === 'all' || x.origin === 'operator' || !x.accepted).slice(-14).reverse();
     $('log').innerHTML = rows.map(x => {
       const t = new Date(x.at * 1000).toLocaleTimeString([], { hour12: false });
       const raw = x.source && S && S.sources[x.source] ? S.sources[x.source].label : x.source;
-      const target = x.op.startsWith('visual') ? (x.op === 'visual_mode' ? VMODE[x.value] || x.value : x.value ? clipName(x.value) : '') :
+      const target = x.op in LIBOPS ? libChange(x) : x.op.startsWith('visual') ? (x.op === 'visual_mode' ? VMODE[x.value] || x.value : x.value ? clipName(x.value) : '') :
+        x.op === 'set_transition' ? (x.value ? `dip ${x.value / 1000} s` : 'cut') :
         x.op === 'set_artist' ? `${raw} = ${x.value || '(cleared)'}` : x.source ? label(x.source) : x.op.startsWith('graphic') ? (x.value ? gname(x.value) : 'all') : (x.value || '');
       const who = x.origin === 'supervisor' ? (x.why || 'automatic') : x.origin === 'operator' ? x.actor : x.origin;
       return `<tr><td class="t">${t}</td><td>${OPS[x.op] || x.op}${target ? ' · ' + esc(target) : ''}</td><td>${esc(who)}${x.reason && !x.accepted ? '' : ''}</td>
         <td class="r ${x.accepted ? 'ok-t' : 'no-t'}">${x.accepted ? 'OK' : 'Refused · ' + esc(x.reason)}</td></tr>`;
-    }).join('') || '<tr><td class="t">—</td><td>No commands yet</td><td></td><td></td></tr>';
+    }).join('') || `<tr><td class="t">—</td><td>${LOGF === 'op' ? 'No operator commands yet' : 'No commands yet'}</td><td></td><td></td></tr>`;
   } catch (e) {}
   setTimeout(logLoop, 2500);
 }
@@ -1292,6 +1776,16 @@ async function gfxPost(path, body, okMsg) {
         const b = await r.json(); toast(b.ok ? okMsg : 'Refused: ' + (b.error || ''), !b.ok); refresh(); } catch (e) { toast('Engine not responding', true); }
 }
 document.querySelectorAll('#looks [data-style]').forEach(b => b.onclick = () => gfxPost('/graphics/style', { style: b.dataset.style }, 'Look: ' + b.textContent));
+document.querySelectorAll('#cams [data-cams]').forEach(b => b.onclick = async () => {
+  let j = {};
+  try {
+    const r = await fetch('/visuals/library', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + C66.token },
+                                                body: JSON.stringify({ op: 'cameras', value: b.dataset.cams, actor: 'operator' }) });
+    j = await r.json();
+  } catch (e) { j = { error: 'engine not reachable' }; }
+  $('cams-said').textContent = j.error ? 'Not changed: ' + j.error : (b.dataset.cams === 'off' ? 'Camera feeds off: nothing from a camera plays' : 'Camera feeds on: approved captures may play');
+  refreshReview(true);
+});
 document.querySelectorAll('#peak [data-peak]').forEach(b => b.onclick = () => gfxPost('/graphics/peak', { last_sets: Number(b.dataset.peak) },
   Number(b.dataset.peak) ? `Red for the last ${b.dataset.peak} sets` : 'Red for the last sets: off'));
 $('next-form').onsubmit = ev => { ev.preventDefault(); const v = $('next-name').value.trim(); $('next-name').blur();
@@ -1318,6 +1812,27 @@ function visLoop() {
 visLoop();
 
 refresh(); setInterval(refresh, 700); previewLoop(); thumbLoop(); logLoop();
+</script>
+<script>
+// Alignment (VJA-03, staging): Set and Off, through the engine's own refusal rules; nothing on a key.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  async function align(ms) {
+    const r = await fetch('/programme/align', { method: 'POST', headers: { 'Authorization': 'Bearer ' + C66.token, 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ ms }) });
+    const j = await r.json().catch(() => ({}));
+    const text = r.ok ? (ms ? `${ms} ms set` : 'Off') : ('Not set: ' + (j.error || r.status));
+    window.C66_ALN_SAID = r.ok ? null : { text, until: Date.now() + 8000 };
+    $('aln-st').textContent = text;
+  }
+  // An empty field is not 0: Set asks for a value rather than turning the alignment off (independent review, 24 Dec).
+  $('aln-set').onclick = () => {
+    const raw = $('aln-ms').value.trim(), v = Math.round(Number(raw));
+    if (!raw || !Number.isFinite(v)) { window.C66_ALN_SAID = { text: 'Enter the alignment in ms', until: Date.now() + 8000 }; $('aln-st').textContent = 'Enter the alignment in ms'; return; }
+    align(v);
+  };
+  $('aln-off').onclick = () => align(0);
+})();
 </script>
 </body>
 </html>

@@ -8,6 +8,12 @@
 {% else %}
 <p>We've sent a link to <strong>{{ email }}</strong>. Open it to confirm your signup.</p>
 <p>The link works once and expires in 48 hours. If it hasn't arrived in a few minutes, check your spam folder.</p>
+{% if resent %}<div class="notice" role="status">If that signup still needs confirming, a new link is on its way to <strong>{{ email }}</strong>. You can ask again in ten minutes.</div>{% endif %}
+<form method="post" action="/join/{{ ev.public_slug or ev.slug }}/resend" class="resend">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="email" value="{{ email }}">
+  <button class="btn ghost" type="submit">Email me a new link</button>
+</form>
+<p class="small">The address is wrong? <a href="/join/{{ ev.public_slug or ev.slug }}">Send the form again</a> with the right one.</p>
 {% endif %}
 <div class="notice">Signing up isn't a booking yet. We'll confirm your slot by email.</div>
 {% endblock %}

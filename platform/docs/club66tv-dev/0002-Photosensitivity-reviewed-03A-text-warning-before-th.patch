@@ -1,0 +1,284 @@
+From 21ef53240cd22f4e36c1755382597c4344b58e69 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 19:34:22 +0000
+Subject: [PATCH 2/2] Photosensitivity: reviewed 03A text, warning before the
+ live picture, audio only
+
+- Terms 03A: the Director's reviewed final text, word for word.
+- Live pop-up: no Twitch script or picture until the viewer chooses, once per
+  visit: PHOTOSENSITIVITY WARNING with CONTINUE, AUDIO ONLY and MORE INFO
+  (terms#photosensitivity). A viewer in audio only starts there on later
+  visits; SHOW VIDEO brings the warning back first.
+- Audio only (remembered in this browser, set before first paint): the picture
+  is covered, Twitch is asked for its audio-only rendition, LISTEN unmutes, and
+  nothing on the page moves: all animations and transitions stop, the grain and
+  the live chat (animated emotes) are hidden, archive videos show a still and do
+  not autoplay, YouTube and Vimeo players are replaced by a note. Audio players
+  are unaffected.
+- The loader text no longer flickers ten times a second (1.2 s), and the grain
+  and loaders stop for people who ask for reduced motion.
+
+Checked in Chromium with the station and Twitch stubbed: warning first and no
+player before a choice; CONTINUE once per visit; audio only 0 running
+animations (5 in video), audio_only rendition asked for, chat hidden, LISTEN
+unmutes; remembered next visit; archive video and players handled; phone 390
+fits without clipping; no page errors.
+
+Development only: not pushed, not deployed.
+
+Engineering: Adrian Laurent
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Jp7RiXS15k7pGdfbSjqBdY
+---
+ index.html | 14 ++++++++++++
+ script.js  | 63 ++++++++++++++++++++++++++++++++++++++++++++++++------
+ style.css  | 48 +++++++++++++++++++++++++++++++++++++++++
+ terms.html |  7 +++---
+ 4 files changed, 122 insertions(+), 10 deletions(-)
+
+diff --git a/index.html b/index.html
+index e43b8f4..846f215 100644
+--- a/index.html
++++ b/index.html
+@@ -43,6 +43,7 @@
+   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+   <link rel="stylesheet" href="style.css?v=0.66.083">
++  <script>try{if(localStorage.getItem("c66-viewing")==="audio")document.documentElement.classList.add("c66-audio-only")}catch(e){}</script>
+   <script defer src="https://cloud.umami.is/script.js" data-website-id="3b2269d8-69a7-46c2-8e4a-c40b323eaf33"></script>
+ 
+   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://club66.tv/#club66","name":"CLUB66","url":"https://club66.tv/","logo":"https://club66.tv/club66-small.png","sameAs":["https://www.mixcloud.com/club66tv/","https://www.twitch.tv/club66tv","https://www.instagram.com/club66tv/"]},{"@type":"WebSite","@id":"https://club66.tv/#website","url":"https://club66.tv/","name":"CLUB66.TV","description":"CLUB66 is an independent Los Angeles electronic music broadcast and archive. Explore house and techno recordings, music recommendations, live transmissions and the CLUB66 programme.","inLanguage":"en","publisher":{"@id":"https://club66.tv/#club66"}}]}</script>
+@@ -156,6 +157,7 @@
+     <div class="c66-live__bar">
+       <div class="c66-live__badge upcoming" id="c66LiveBadge">UPCOMING</div>
+       <div class="c66-live__bar-r">
++        <button type="button" class="c66-live__btn" id="c66AudioOnly" aria-pressed="false">AUDIO ONLY</button>
+         <button type="button" class="c66-live__btn" id="c66LiveTheater" aria-pressed="false" aria-label="Toggle chat">CHAT</button>
+         <button type="button" class="c66-live__btn" id="c66LiveFullscreen" aria-pressed="false" aria-label="Fullscreen broadcast"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 16 16" style="display:inline-block;vertical-align:-0.12em" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg></button>
+         <button type="button" class="c66-live__btn c66-live__btn--x" id="c66LiveClose" aria-label="Collapse broadcast details">−</button>
+@@ -192,6 +194,18 @@
+         <div class="c66-live__embed active" data-stream="twitch">
+           <div class="c66-live__embed-inner" id="c66TwitchEmbed"></div>
+           <button class="c66-live__unmute" id="c66Unmute">TAP TO UNMUTE</button>
++          <!-- Before any picture: the photosensitivity warning (terms 03A). Nothing loads until a choice is made. -->
++          <div class="c66-pw" id="c66Warn" role="group" aria-labelledby="c66WarnH" hidden>
++            <p class="c66-pw__h" id="c66WarnH">PHOTOSENSITIVITY WARNING</p>
++            <p class="c66-pw__t">This transmission may contain flashing lights, strobe effects and rapidly changing visual patterns.</p>
++            <div class="c66-pw__a"><button type="button" id="c66WarnGo">CONTINUE</button><button type="button" id="c66WarnAudio">AUDIO ONLY</button><a href="terms.html#photosensitivity" target="_blank" rel="noopener">MORE INFO</a></div>
++          </div>
++          <!-- Audio only: the whole programme without the picture; nothing on the page moves. -->
++          <div class="c66-pw c66-pw--audio" id="c66AudioCover" role="group" aria-labelledby="c66AudioH" hidden>
++            <p class="c66-pw__h" id="c66AudioH">AUDIO ONLY</p>
++            <p class="c66-pw__t">The picture is hidden and nothing on this page moves.</p>
++            <div class="c66-pw__a"><button type="button" id="c66AudioListen">LISTEN</button><button type="button" id="c66AudioShow">SHOW VIDEO</button></div>
++          </div>
+         </div>
+         <div class="c66-live__embed" data-stream="mixcloud">
+           <a href="https://www.mixcloud.com/live/club66tv/" target="_blank" rel="noopener" class="c66-live__mc-link">
+diff --git a/script.js b/script.js
+index f0a1fbf..1f6548e 100644
+--- a/script.js
++++ b/script.js
+@@ -347,10 +347,55 @@ function c66InitBroadcast() {
+   const stationControl = document.getElementById('station-live');
+   const emitLive = () => window.dispatchEvent(new CustomEvent('c66:playback', {detail:{source:'live'}}));
+   const unmuteBtn = document.getElementById('c66Unmute');
++
++  // --- Photosensitivity (terms 03A): no live picture until the viewer has seen the warning this visit, or chose audio
++  // only (remembered in this browser). Audio only hides the picture, asks Twitch for its audio rendition and stops
++  // every moving visual on the page (the html class; see style.css). ---
++  const warnEl = document.getElementById('c66Warn'), audioCover = document.getElementById('c66AudioCover');
++  const audioBtn = document.getElementById('c66AudioOnly');
++  const store = (kind, key, value) => { try { const st = kind === 'session' ? sessionStorage : localStorage;
++    if (value === undefined) return st.getItem(key); st.setItem(key, value); } catch { return null; } };
++  const audioOnly = () => document.documentElement.classList.contains('c66-audio-only');
++  const warningSeen = () => store('session', 'c66-pw') === '1';
++  const pictureAllowed = () => audioOnly() || warningSeen();
++  function preferAudioRendition() {
++    try { const p = twitchPlayer?.getPlayer(); const q = p?.getQualities?.() || [];
++          const a = q.find(x => /audio/i.test(String(x.group || '') + ' ' + String(x.name || ''))); if (a) p.setQuality(a.group || a.name); } catch {}
++  }
++  function setAudioOnly(on) {
++    store('local', 'c66-viewing', on ? 'audio' : 'video');
++    document.documentElement.classList.toggle('c66-audio-only', on);
++    audioBtn?.setAttribute('aria-pressed', on ? 'true' : 'false');
++    if (on) { document.querySelectorAll('video').forEach(v => { try { v.pause(); } catch {} }); preferAudioRendition(); }
++    else document.querySelectorAll('.visual-embed video').forEach(v => { try { v.play(); } catch {} });
++    renderViewing();
++  }
++  function renderViewing() {
++    const stageOn = !popup.hidden && stageAllowed() && c66EmbedsAllowed();
++    if (warnEl) warnEl.hidden = !stageOn || pictureAllowed();
++    if (audioCover) audioCover.hidden = !stageOn || !audioOnly();
++    audioBtn?.setAttribute('aria-pressed', audioOnly() ? 'true' : 'false');
++    if (audioBtn) audioBtn.hidden = !stageOn;
++  }
++  function unmuteLive() {
++    if (!twitchPlayer || !c66EmbedsAllowed()) return false;
++    const player = twitchPlayer.getPlayer();
++    if (!player) return false;
++    emitLive(); liveAudio = true; player.setMuted(false); player.setVolume(0.8); player.play(); unmuteBtn?.classList.add('hidden');
++    return true;
++  }
++  document.getElementById('c66WarnGo')?.addEventListener('click', () => {
++    store('session', 'c66-pw', '1'); setAudioOnly(false); tryInitTwitch();
++  });
++  document.getElementById('c66WarnAudio')?.addEventListener('click', () => { setAudioOnly(true); tryInitTwitch(); });
++  document.getElementById('c66AudioListen')?.addEventListener('click', () => { if (!unmuteLive()) tryInitTwitch(); });
++  document.getElementById('c66AudioShow')?.addEventListener('click', () => { setAudioOnly(false); if (pictureAllowed()) tryInitTwitch(); });
++  audioBtn?.addEventListener('click', () => setAudioOnly(!audioOnly()));
+   const stageAllowed = () => verifiedState === 'live' || verifiedState === 'interrupted' || (stageEstablished && ['starting','unknown',null].includes(verifiedState));
+ 
+   function initTwitchEmbed() {
+     if (!c66EmbedsAllowed() || popup.hidden || !stageAllowed() || activeStream !== 'twitch' || twitchPlayer || !twitchContainer || typeof Twitch === 'undefined') return;
++    if (!pictureAllowed()) { renderViewing(); return; }       // the warning first
+     twitchPlayer = new Twitch.Embed('c66TwitchEmbed', {
+       channel: 'club66tv',
+       width: '100%',
+@@ -365,6 +410,7 @@ function c66InitBroadcast() {
+     twitchPlayer.addEventListener(Twitch.Embed.VIDEO_READY, () => {
+       if (twitchPlayer !== currentPlayer || !c66EmbedsAllowed()) return;
+       unmuteBtn?.removeAttribute('disabled');
++      if (audioOnly()) preferAudioRendition();
+     });
+     twitchPlayer.addEventListener(Twitch.Player.ONLINE, () => {
+       if (twitchPlayer !== currentPlayer || popup.hidden || !c66EmbedsAllowed()) return;
+@@ -410,6 +456,7 @@ function c66InitBroadcast() {
+     if (!show && twitchPlayer) teardownTwitch();
+     if (!show && getMode() === 'fullscreen') exitBroadcastFullscreen();
+     if (!show && ['offline','concluded','upcoming'].includes(verifiedState)) stageEstablished = false;
++    renderViewing();
+   }
+ 
+   // --- Countdown (last Saturday of current/next month, 4PM Pacific) ---
+@@ -482,6 +529,7 @@ function c66InitBroadcast() {
+   let twitchSdkPromise = null;
+   function tryInitTwitch() {
+     if (!c66EmbedsAllowed() || popup.hidden || !stageAllowed() || activeStream !== 'twitch') return;
++    if (!pictureAllowed()) { renderViewing(); return; }       // no Twitch script, no picture, until a choice
+     if (typeof Twitch !== 'undefined') { initTwitchEmbed(); return; }
+     if (!twitchSdkPromise) twitchSdkPromise = new Promise((resolve,reject) => {
+       const tag = document.createElement('script');
+@@ -509,10 +557,7 @@ function c66InitBroadcast() {
+     unmuteBtn.setAttribute('disabled','');
+     unmuteBtn.addEventListener('click', (e) => {
+       e.stopPropagation();
+-      if (twitchPlayer && c66EmbedsAllowed()) {
+-        const player = twitchPlayer.getPlayer();
+-        if (player) { emitLive(); liveAudio = true; player.setMuted(false); player.setVolume(0.8); player.play(); unmuteBtn.classList.add('hidden'); }
+-      }
++      unmuteLive();
+     });
+   }
+ 
+@@ -1729,17 +1774,19 @@ function getEmbed(item, sync) {
+   }
+   
+   if (item.type === 'VIDEO') {
++    const still = document.documentElement.classList.contains('c66-audio-only');
+     return `<div class="visual-embed">
+       <video 
+         src="${esc(safeUrl(item.videoUrl))}" 
+         poster="${esc(safeUrl(item.cover))}" 
+         playsinline 
+-        autoplay 
++        ${still ? '' : 'autoplay'} 
+         muted 
+         loop 
+-        preload="auto"
++        preload="${still ? 'none' : 'auto'}"
+         style="width:100%; background:#000; outline:none;"> 
+       </video>
++      <img class="c66-still" src="${esc(safeUrl(item.cover))}" alt="Still from the video (audio only: video hidden)" loading="lazy">
+       ${externalLink(item.url, 'VIEW ON INSTAGRAM &rarr;')}
+     </div>`;
+   }
+@@ -1865,7 +1912,9 @@ function safeEmbed(html) {
+   const m = /<iframe[^>]*\ssrc=["']([^"']+)["']/i.exec(String(html || ''));
+   const src = m ? safeUrl(m[1].replace(/&amp;/g, '&').replace(/^\/\//, 'https://')) : '';
+   if (!src || !hostOk(src)) return '';
+-  return `<iframe src="${esc(src)}" frameborder="0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe>`;
++  const video = hostOk(src, ['www.youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com']);
++  return `<iframe${video ? ' class="c66-video-frame"' : ''} src="${esc(src)}" frameborder="0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe>`
++    + (video ? '<div class="c66-video-hidden">Video hidden: audio only is on</div>' : '');
+ }
+ function externalArrow() { return '<svg aria-hidden="true" focusable="false" width="0.85em" height="0.85em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-0.04em"><path d="M3 13 13 3M5 3h8v8"/></svg>'; }
+ function externalLink(u, label) {
+diff --git a/style.css b/style.css
+index 13f57e7..31e14a0 100644
+--- a/style.css
++++ b/style.css
+@@ -3094,3 +3094,51 @@ body.track-detail-open #frameSub { font:400 var(--station-meta-size)/1.35 var(--
+   #station-strip,#c66-player,#c66-player.broadcast-active,.playlist-heading,.playlist-row,
+   #bulletin-controls,#archive-controls .archive-heading { padding-inline:var(--station-gutter); }
+ }
++
++/* ---- Photosensitivity (terms 03A, Director 20 Dec): a warning before any live picture, and audio only ---- */
++.c66-pw {
++  position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
++  gap: 14px; padding: 20px; overflow: auto; text-align: center; background: var(--modal-inner, #000); color: var(--text-main);
++}
++.c66-pw > :first-child { margin-top: auto; } .c66-pw > :last-child { margin-bottom: auto; }   /* centred, never clipped on a short stage */
++.c66-pw[hidden] { display: none; }
++.c66-pw__h { font: 12px/1.4 var(--font-mono, monospace); letter-spacing: 3px; text-transform: uppercase; margin: 0; }
++.c66-pw__t { max-width: 34em; font-size: 14px; line-height: 1.5; margin: 0; color: var(--text-main); text-transform: none; letter-spacing: normal; }
++.c66-pw__a { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
++.c66-pw__a button, .c66-pw__a a {
++  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; cursor: pointer;
++  font: 11px/1 var(--font-mono, monospace); letter-spacing: 2px; text-transform: uppercase; text-decoration: none;
++  color: var(--text-main); background: transparent; border: 1px solid var(--text-main); border-radius: 0;
++}
++.c66-pw__a button:hover, .c66-pw__a a:hover { background: var(--text-main); color: var(--modal-inner, #000); }
++.c66-pw__a button:focus-visible, .c66-pw__a a:focus-visible { outline: 2px solid var(--text-main); outline-offset: 3px; }
++.c66-pw__a a { border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
++#c66-live #c66AudioOnly { font-size: 10px; letter-spacing: 1px; }   /* as CHAT beside it */
++#c66-live #c66AudioOnly[aria-pressed="true"] { background: var(--text-main); color: var(--modal-inner, #000); }
++
++/* Audio only stops every moving visual on the page: animations and transitions everywhere, the grain, the archive's
++   videos and video players (a still or a note instead), and the live chat (animated emotes). The live picture sits
++   under the audio panel; the stream itself is asked for its audio-only quality where Twitch offers one. */
++html.c66-audio-only *, html.c66-audio-only *::before, html.c66-audio-only *::after {
++  animation: none !important; transition: none !important; scroll-behavior: auto !important;
++}
++html.c66-audio-only .c66-live__grain, html.c66-audio-only .c66-live__chat, html.c66-audio-only #c66LiveTheater { display: none !important; }
++html.c66-audio-only video, html.c66-audio-only iframe.c66-video-frame { display: none !important; }
++.c66-still, .c66-video-hidden { display: none; }
++html.c66-audio-only .c66-still { display: block; width: 100%; }
++html.c66-audio-only .c66-video-hidden {
++  display: flex; align-items: center; justify-content: center; min-height: 120px; padding: 16px; text-align: center;
++  font: 11px/1.4 var(--font-mono, monospace); letter-spacing: 2px; text-transform: uppercase; border: 1px solid var(--line-color, #333);
++}
++/* The loader no longer flickers ten times a second; nothing pulses for people who ask for less motion. */
++.loader-text { animation-duration: 1.2s !important; }
++@media (prefers-reduced-motion: reduce) { .c66-live__grain, .loader-text, .bc-text, .bc-spinner { animation: none !important; } }
++/* Phones: the 16:9 stage is short; the panel keeps all three actions in one row and the stage grows to hold it. */
++.c66-live__embed.active:has(> .c66-pw:not([hidden])) { min-height: 230px; }
++@media (max-width: 600px) {
++  .c66-pw { gap: 8px; padding: 12px; }
++  .c66-pw__h { font-size: 11px; letter-spacing: 2px; }
++  .c66-pw__t { font-size: 13px; line-height: 1.4; }
++  .c66-pw__a { gap: 6px; margin-top: 2px; }
++  .c66-pw__a button, .c66-pw__a a { min-height: 40px; padding: 0 10px; font-size: 10px; letter-spacing: 1px; }
++}
+diff --git a/terms.html b/terms.html
+index 3564159..47a0dca 100644
+--- a/terms.html
++++ b/terms.html
+@@ -254,9 +254,10 @@
+ 
+     <div class="section" id="photosensitivity">
+       <h2>03A / PHOTOSENSITIVITY</h2>
+-      <p>CLUB66 transmissions are music-led and may contain <strong>flashing lights, strobe effects and fast-changing patterns</strong>, from our visuals and from artists’ own cameras and stage lighting. A small number of people may have seizures or other reactions to such images, including people with no history of epilepsy.</p>
+-      <p>If you, or anyone watching with you, has photosensitive epilepsy or has had a seizure, speak to a doctor before watching. Stop watching at once and get medical advice if you notice dizziness, changes in vision, twitching of the eyes or face, jerking movements, disorientation, confusion or any loss of awareness.</p>
+-      <p>To reduce the risk: watch in a well-lit room, sit back from the screen, use a smaller screen where you can, and take breaks.</p>
++      <p>CLUB66 transmissions may contain flashing lights, strobe effects and rapidly changing visual patterns, including those present in artist footage and stage lighting. These may trigger seizures or other adverse reactions, even in people with no prior history of epilepsy.</p>
++      <p>If you or anyone watching with you has photosensitive epilepsy or a history of seizures, consult a doctor before watching.</p>
++      <p>Stop watching immediately and seek medical advice if you experience dizziness, changes in vision, eye or facial twitching, involuntary movements, disorientation, confusion or loss of awareness.</p>
++      <p>To reduce the risk, watch in a well-lit room, maintain a comfortable distance from the screen, use a smaller screen where possible and take regular breaks.</p>
+     </div>
+ 
+     <div class="section">
+-- 
+2.43.0
+

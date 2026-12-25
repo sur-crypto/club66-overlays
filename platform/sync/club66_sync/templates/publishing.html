@@ -1,47 +1,91 @@
 {% extends "base.html" %}
 {% block wrapclass %}wide{% endblock %}
-{% block title %}Publishing · CLUB66{% endblock %}
+{% block title %}Publishing · CLUB66 staff{% endblock %}
 {% block head %}
 <style>
   table { width:100%; border-collapse:collapse; font-size:14px; }
-  th { text-align:left; font-size:var(--t-xs); letter-spacing:.24em; text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px; border-bottom:1px solid var(--line-2); }
+  th { text-align:left; font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; color:var(--ink-3); font-weight:400; padding:10px; border-bottom:1px solid var(--line-2); }
   td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink-2); }
   td.name { color:var(--ink); }
-  .pubst { font-size:var(--t-xs); letter-spacing:.18em; text-transform:uppercase; }
+  .pubst { font-size:var(--t-xs); letter-spacing:var(--track); text-transform:uppercase; }
   .pub-published { color:var(--green); } .pub-needs_operator, .pub-failed { color:var(--amber); } .pub-withdrawn { color:var(--ink-3); }
+  .later { color:var(--amber); }
+  @media (max-width:640px) { table thead { display:none; } table, table tbody, table tr, table td { display:block; width:auto; }
+    table tr { border-bottom:1px solid var(--line); padding:8px 0; } table td { border:0; padding:3px 0; } }
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · publishing</span>
-<h1>Mixcloud</h1>
+<span class="label">CLUB66 staff</span>
+<h1>Publishing</h1>
 <p>{% if automated %}Automatic upload is on for the {{ account or 'CLUB66' }} account. Anything it cannot do goes to the operator path.{% else %}Automatic upload is off (no Mixcloud access token stored): releases use the operator path, where you upload on Mixcloud and paste the link back.{% endif %}
  · <a href="/staff">Signups</a></p>
 
-<h2>Approved recordings</h2>
+<h2>Sets to publish</h2>
 <table>
-  <thead><tr><th>Artist</th><th>File</th><th>Ready?</th><th></th></tr></thead>
+  <thead><tr><th>Artist</th><th>File</th><th></th></tr></thead>
   <tbody>
   {% for u in ready %}
-  <tr><td class="name">{{ u.stage_name }}<div class="small">{{ u.event_title }}</div></td>
+  <tr><td class="name">{{ u.stage_name }}<div class="small">{{ u.event_title }}{% if u.aired_at and u.aired_at > now %} · <span class="later">publishable after the show, from {{ u.aired_at | day_short }} {{ u.aired_at | pt_time }}</span>{% endif %}</div></td>
     <td>{{ u.filename }} <span class="small">v{{ u.version }}</span></td>
-    <td class="small">Sound {{ u.technical_status }} · rights {{ u.rights_status }} · {{ 'artist allows publishing' if u.rights_publish else 'artist has not allowed publishing' }}</td>
     <td>{% if u.delivery_id %}<a class="btn sm ghost" href="/staff/deliveries/{{ u.delivery_id }}">Open</a>
         {% else %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm" type="submit">Prepare</button></form>{% endif %}</td></tr>
-  {% else %}<tr><td colspan="4">No recordings yet.</td></tr>{% endfor %}
+        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm" type="submit">{{ 'Schedule' if u.aired_at and u.aired_at > now else 'Prepare' }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="3">Nothing ready: a recording is ready once its sound and rights are approved and the artist allows publishing.</td></tr>{% endfor %}
   </tbody>
 </table>
+{% if waiting %}
+<details class="opt" style="margin-top:14px"><summary>Not ready yet ({{ waiting | length }})</summary>
+<table>
+  <thead><tr><th>Artist</th><th>File</th><th>Missing</th><th></th></tr></thead>
+  <tbody>
+  {% for u in waiting %}
+  <tr><td class="name">{{ u.stage_name }}<div class="small">{{ u.event_title }}</div></td>
+    <td>{{ u.filename }} <span class="small">v{{ u.version }}</span></td>
+    <td class="small" style="color:var(--amber)">{{ [('sound check ' ~ u.technical_status) if u.technical_status != 'approved', ('rights ' ~ u.rights_status) if u.rights_status != 'approved', 'artist has not allowed publishing' if not u.rights_publish] | select | join(' · ') }}</td>
+    {# A draft can be prepared now; the server refuses to release it until everything is approved. #}
+    <td>{% if u.delivery_id %}<a class="btn sm ghost" href="/staff/deliveries/{{ u.delivery_id }}">Open</a>
+        {% else %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="upload_id" value="{{ u.id }}"><button class="btn sm ghost" type="submit" style="white-space:nowrap">Prepare draft</button></form>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</details>
+{% endif %}
 
 <h2>Archived live sets</h2>
+{% if archive_sets and listing is not none %}
+{# Cut sets from the archive, matched to their artist by the cut tool's naming (Director, 21 Dec). #}
+{% set allowed = live | selectattr('live_archive_ok') | selectattr('live_publish_ok') | list %}
+<table>
+  <thead><tr><th>Artist</th><th>Set file</th><th></th></tr></thead>
+  <tbody>
+  {% for r in live if cut.get(r.id | string) %}{% for o in cut[r.id | string] %}
+  {% set may = r.live_archive_ok and r.live_publish_ok %}
+  <tr><td class="name">{{ r.stage_name }}<div class="small">{{ r.event_title }} · {{ r.show_at | day_short }}</div></td>
+    <td>{{ o.file }} <span class="small">{{ o.size | bytes }}</span></td>
+    <td>{% if may %}<form method="post" action="/staff/publishing/new"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="registration_id" value="{{ r.id }}"><input type="hidden" name="archive_object" value="{{ o.name }}">
+        <button class="btn sm" type="submit">Prepare</button></form>
+        {% else %}<span class="small later">no publish permission</span>{% endif %}</td></tr>
+  {% endfor %}{% else %}<tr><td colspan="3">No cut sets in the archive yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% if unmatched %}<p class="small" style="margin-top:8px">Not matched to an artist: {{ unmatched | map(attribute='file') | join(', ') }}.</p>{% endif %}
+{% elif archive_sets %}<p class="small later">The archive could not be listed just now; use "Other file" below.</p>
+{% endif %}
+{# Without the archive list, the path form is the way, not an "other" one (round-8 review). #}
+{% if archive_sets and listing is not none %}<details class="small" style="margin-top:12px"><summary>Other file (enter its storage path)</summary>{% else %}<div>{% endif %}
+
 <form method="post" action="/staff/publishing/new" class="act" style="gap:10px;flex-wrap:wrap;display:flex;align-items:flex-end">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="field" style="min-width:220px;margin:0"><label class="l">Artist</label>
-    <select name="registration_id" aria-label="Live set to publish">{% for r in live %}<option value="{{ r.id }}">{{ r.stage_name }} · {{ r.event_title }}{{ '' if r.live_publish_ok else ' (no publish permission)' }}</option>{% endfor %}</select></div>
-  <div class="field" style="flex:1;min-width:280px;margin:0"><label class="l">Set file in the archive bucket</label>
-    <input type="text" name="archive_object" placeholder="gs://…-archive/sets/programme-…-01-artist.m4a"></div>
+  <div class="field" style="min-width:220px;margin:0"><label class="l" for="pub-artist">Artist</label>
+    <select id="pub-artist" name="registration_id" required><option value="" selected disabled>Choose a live set</option>{% for r in live %}<option value="{{ r.id }}"{% if not (r.live_archive_ok and r.live_publish_ok) %} disabled{% endif %}>{{ r.stage_name }} · {{ r.event_title }}{{ '' if r.live_archive_ok and r.live_publish_ok else ' (no publish permission)' }}</option>{% endfor %}</select></div>
+  <div class="field" style="flex:1;min-width:280px;margin:0"><label class="l" for="pub-object">Set file in the archive bucket</label>
+    <input id="pub-object" type="text" name="archive_object" placeholder="gs://…-archive/sets/programme-…-01-artist.m4a"></div>
   <button class="btn sm" type="submit">Prepare</button>
 </form>
-<p class="small">From the manifest that engine/tools/archive_cut.py writes. Only sets of artists who allowed keeping and publishing can be released.</p>
+<p class="small">Paste the set's path from the archive bucket (the cut tool's .m4a file). Only sets of artists who allowed keeping and publishing can be released.</p>
+{% if archive_sets and listing is not none %}</details>{% else %}</div>{% endif %}
 
 <h2>Deliveries</h2>
 <table>
@@ -50,7 +94,8 @@
   {% for d in deliveries %}
   <tr><td class="name">{{ d.stage_name }}</td><td>{{ d.title }}</td>
     <td><span class="pubst pub-{{ d.status }}">{{ d.status | replace('_', ' ') }}</span>{% if d.url %}<div class="small"><a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.url }}</a></div>{% endif %}
-      {% if d.error %}<div class="small" style="color:var(--amber)">{{ d.error }}</div>{% endif %}</td>
+      {% if d.error %}<div class="small" style="color:var(--amber)">{{ d.error }}</div>{% endif %}
+      {% if d.status == 'published' and not d.allowed %}<div class="small" style="color:var(--amber)">The artist withdrew permission: take it down on Mixcloud, then mark it withdrawn.</div>{% endif %}</td>
     <td><a class="btn sm ghost" href="/staff/deliveries/{{ d.id }}">Open</a></td></tr>
   {% else %}<tr><td colspan="4">Nothing prepared yet.</td></tr>{% endfor %}
   </tbody>

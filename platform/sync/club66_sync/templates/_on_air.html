@@ -1,0 +1,20 @@
+{# The one "On air now" element (round-7 review, Director 21 Dec): the same words on Show night, Today, Programme and
+   the signup detail. Needs oan = on_air_now(); here = "show" on Show night (no link back to itself). #}
+{% set off = oan.who | rejectattr('in_slot') | list %}
+<div class="oair {{ oan.state }}{{ ' offslot' if off }}" role="group" aria-label="On air now" data-here="{{ here }}">
+  <span class="k">On air now</span>
+  {# A symbol beside every state's words, as the Emergency page has (round-15 review); not read aloud. #}
+  {% if oan.state == 'unknown' %}<span class="sym" aria-hidden="true">?</span><b>Unknown</b> <span>the engine is not reporting</span>
+  {% elif oan.state == 'stopped' %}<span class="sym" aria-hidden="true">■</span><b>Stopped</b> <span>nothing is going out</span>
+  {% elif oan.state == 'safe' %}<span class="dot" aria-hidden="true"></span><b>Safe slate and silence</b>
+  {% else %}<span class="dot" aria-hidden="true"></span>
+    {% if oan.who %}<b>{% for w in oan.who %}{{ w.stage_name }}{{ ', ' if not loop.last }}{% endfor %}</b>
+    <span class="bus">picture: {{ oan.picture }} · sound: {{ oan.sound }}</span>
+    {% if off %}<span class="flag">Outside the running order</span>{% endif %}
+    {% for w in oan.who if w.quiet %}<span class="flag">No picture or sound from {{ w.stage_name }}</span>{% endfor %}
+    {% if oan.who | selectattr('guessed') | list %}<span class="small">named by their open window: the engine reported no stream code</span>{% endif %}
+    {% else %}<b>On air</b> <span class="bus">picture: {{ oan.picture }} · sound: {{ oan.sound }}</span>{% endif %}
+  {% endif %}
+  <span class="oair-links">{% if here != 'show' and oan.state not in ('unknown',) %}<a href="/staff/show{{ ('?event=' ~ oan.who[0].slug) if oan.who and oan.who[0].slug }}">Show night</a>{% endif %}
+  {% if oan.state in ('air', 'safe') %}<a href="/staff/emergency">Emergency page</a>{% endif %}</span>
+</div>

@@ -1,11 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Emergency · CLUB66{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block title %}Emergency · CLUB66 staff{% endblock %}
 {% block head %}
 <style>
-  .em { display:grid; gap:12px; margin:18px 0 8px; }
-  .em .emb + .emb { margin-top:6px; }   /* keep Stop clear of its neighbours */
+  /* .em-ctl, not .em: .em is the staff menu's Emergency link, which this rule used to shift by 18px on this page
+     only (staff UX review, 20 Dec). */
+  .em-ctl { display:grid; gap:12px; margin:8px 0 8px; }
+  .em-ctl .emb + .emb { margin-top:6px; }   /* keep Stop clear of its neighbours */
+  /* Label above value, and room for two lines held from the first paint, so the engine's answer never moves the
+     buttons (re-score, 20 Dec: the value wrapped on arrival and the page shifted, CLS 0.128). */
+  .tally { display:grid; gap:4px; padding:10px 0; margin-top:10px; min-height:76px;
+           border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-size:14px; }
+  .tally .v { letter-spacing:.06em; min-height:2.6em; line-height:1.3; }
   .emb { min-height:64px; border:1px solid var(--line-2); background:transparent; color:var(--ink); font:inherit; font-size:13px;
-         letter-spacing:.26em; text-transform:uppercase; cursor:pointer; }
+         letter-spacing:var(--track); text-transform:uppercase; cursor:pointer; }
   .emb.stop { background:#8f1d21; border-color:var(--red); color:#fff; min-height:84px; font-size:15px; }
   .emb.armed { background:var(--red); border-color:var(--red); color:#fff; }
   .emack { min-height:3em; margin:4px 0 6px; font-size:15px; color:var(--ink); }   /* space kept: nothing below moves */
@@ -13,7 +21,8 @@
   .em-state .row:last-of-type { border-bottom:0; }
   .em-state .v { text-align:right; color:var(--ink); }
   .ok { color:var(--green) !important; } .bad { color:var(--red) !important; } .warn { color:var(--amber) !important; }
-  pre { white-space:pre-wrap; word-break:break-all; background:#111; padding:10px; border:1px solid var(--line); font-size:12px; }
+  /* A command on one line that scrolls in its box, copied whole (round-21 review: "club66-en / gine"). */
+  pre { white-space:pre; overflow-x:auto; background:#111; padding:10px; border:1px solid var(--line); font-size:12px; }   /* one line, scrolls: never split at a hyphen */
   #al div { margin-top:8px; color:var(--amber); font-size:13px; }
 </style>
 {% endblock %}
@@ -22,7 +31,9 @@
 <h1>Emergency</h1>
 <p>Works without Master Control or a tunnel. The engine picks a command up within about two seconds and confirms it below.</p>
 
-<form method="post" action="/staff/emergency" class="em">
+<!-- Output state where the buttons are, so a phone shows it without scrolling. -->
+<div class="tally" aria-live="polite"><span class="label">Output now</span><span class="v" id="out-top">—</span></div>
+<form method="post" action="/staff/emergency" class="em-ctl">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <button class="emb stop" name="op" value="stop_all_output" type="submit">Stop all output</button>
   <button class="emb" name="op" value="safe" type="submit">Safe: slate and silence</button>
@@ -44,9 +55,9 @@
 <h2>If this page or the portal is down</h2>
 <div class="card small">
   <p><b>From any computer with the Google Cloud CLI</b> (no browser needed):</p>
-  <pre>gcloud compute ssh club66-engine --zone=us-west1-b --command="c66 stop"</pre>
+  <pre tabindex="0" role="region" aria-label="Command: stop the output on the engine">gcloud compute ssh club66-engine --zone=us-west1-b --command="c66 stop"</pre>
   <p><b>Last resort</b>, stops everything including the server: Google Cloud app or console &gt; Compute Engine &gt; club66-engine &gt; Stop, or</p>
-  <pre>gcloud compute instances stop club66-engine --zone=us-west1-b</pre>
+  <pre tabindex="0" role="region" aria-label="Command: stop the engine server">gcloud compute instances stop club66-engine --zone=us-west1-b</pre>
 </div>
 
 <script>
@@ -59,13 +70,36 @@
     setTimeout(() => { delete b.dataset.armed; b.classList.remove('armed'); b.textContent = t; }, 3000);
   }));
   const set = (id, text, cls) => { const e = $(id); if (e.textContent !== text) e.textContent = text; e.className = (cls && cls.startsWith('emack') ? '' : 'v ') + (cls || ''); };
+  // The output line in words and a symbol (brief: words and symbols as well as colour; round-13 review: ON AIR had no
+  // dot here, unlike every other on-air mark). The symbol is not read aloud: the words are.
+  const out = (text, cls) => { const sym = /^ON AIR/.test(text) ? '\u25cf' : text === 'STOPPED' ? '\u25a0' : '?';
+    ['out', 'out-top'].forEach((id) => { const e = $(id); if (!e) return; e.className = 'v ' + (cls || '');
+      if (e.dataset.t === text) return; e.dataset.t = text; e.textContent = '';
+      const m = document.createElement('span'); m.setAttribute('aria-hidden', 'true'); m.textContent = sym + ' '; e.append(m, text); }); };
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   async function poll() {
-    let s; try { s = await (await fetch('/staff/emergency/state', { cache: 'no-store' })).json(); } catch (e) { set('eng', 'Portal not responding', 'bad'); return; }
+    // Signed out is said as signed out (round-15 review: a 403 read as "engine not reporting" and sent the operator to
+    // the terminal route). The buttons need a signed-in page too, so it says how to get one back.
+    let s, r;
+    try { r = await fetch('/staff/emergency/state', { cache: 'no-store' }); } catch (e) { set('eng', 'Portal not responding', 'bad'); out('Unknown: portal not responding', 'bad'); return; }
+    if (r.status === 401 || r.status === 403 || r.redirected) { set('eng', 'Unknown: you are signed out. Sign in again to use this page', 'bad'); out('Unknown: signed out', 'bad'); return; }
+    try { s = await r.json(); } catch (e) { set('eng', 'Portal not responding', 'bad'); out('Unknown: portal not responding', 'bad'); return; }
     set('eng', s.engine ? `Reporting (${s.age_s} s ago)` : (s.age_s ? `Not reporting for ${Math.round(s.age_s)} s: use the terminal route below` : 'Not reporting'), s.engine ? 'ok' : 'bad');
     const oa = s.on_air || {};
-    set('out', !s.engine ? 'Unknown' : oa.stopped ? 'STOPPED' : 'ON AIR', oa.stopped ? 'warn' : (s.engine ? 'bad' : ''));
-    set('bus', s.engine ? `${oa.video || '—'} · ${oa.audio || '—'}` : '—');
+    // On air with only the slate and silence is the safe state, not an alarm: say so, in amber (design pass, 20 Dec:
+    // a red "ON AIR" beside "safe:slate · safe:silence" read as a contradiction).
+    const safeOnly = String(oa.video || '').startsWith('safe:') && String(oa.audio || 'safe:').startsWith('safe:');
+    const outText = !s.engine ? 'Unknown: engine not reporting' : oa.stopped ? 'STOPPED' : safeOnly ? 'ON AIR · SAFE SLATE AND SILENCE' : 'ON AIR',
+          outCls = oa.stopped || safeOnly ? 'warn' : (s.engine ? 'bad' : 'bad');
+    out(outText, outCls);
+    // Sources in words, as on the staff pages (round-2 review: "safe:slate · safe:silence" was shown raw).
+    const words = (x) => ({ 'safe:slate': 'safe slate', 'safe:silence': 'silence', 'live/artist-a': 'live input A', 'live/artist-b': 'live input B',
+                            'live/vj-a': 'VJ input A', 'live/vj-b': 'VJ input B', 'visual:auto': 'automatic visuals' })[x]
+                          || (String(x || '').startsWith('file:') ? 'recorded set' : String(x || '').startsWith('visual:collection:') ? 'loops: ' + String(x).split(':')[2] : (x || '—'));
+    // Names, in the same words as every staff page (round-7 review: Emergency said only "live input A").
+    const w = s.words || {};
+    set('bus', s.engine ? `picture: ${w.picture || words(oa.video)} · sound: ${w.sound || words(oa.audio)}`
+                          + ((w.off || []).length ? ` · ${w.off.join(', ')} outside the running order` : '') : '—');
     const l = s.last;
     set('last', l ? `${l.op.replace(/_/g, ' ')} · ${l.acked_at ? (l.accepted ? 'confirmed by the engine' : 'refused: ' + (l.reason || '')) : 'waiting for the engine…'}` : 'none',
         l ? (l.acked_at ? (l.accepted ? 'ok' : 'bad') : 'warn') : '');

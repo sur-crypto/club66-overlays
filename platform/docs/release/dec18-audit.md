@@ -1798,3 +1798,357 @@ Run in Cloud Shell under the Director's go ("ok do it"). Each engine start went 
 Sophia's §45 record closure (the server contrast measurements filed here) is complete.
 
 **Schedule change:** the Director expects the 8 mixes on Wednesday 16, not Tuesday.
+
+## 47. Wednesday 16 Dec rehearsal plan (prepared Tue 15 Dec, evening PT)
+
+**Director's written approval (15 Dec):** "yes on the new feature rehearsal". Scope, as put to him: a temporary challenger build on the show server for Wednesday's rehearsal, then the show build 231c666 restored and verified.
+
+**Part 1: production-equivalent rehearsal on 231c666** (the Director at Master Control):
+- the remaining fault tests R03, R04, R05, R10, R11 (fixed tool a2b548d) and R12;
+- the phone Emergency page.
+
+**Part 2: new-feature rehearsal on the challenger 959f013.**
+- What 959f013 is: 231c666 plus the red look (8205427) and the station voice (Cori). Only playout.py, cards.py and console.html differ, plus the station assets.
+- Dependencies are unchanged.
+- Tool: `challenger.sh` at 7a82804844d13c3bdc8a548d9ab9b6bd05d4fc9a (MD5 d35a1d8ac21c5f62f5d6c5bd54713a98).
+  - It switches only the engine checkout and restarts the service.
+  - `install.sh` is not used, because it refreshes and installs packages, which would break the update freeze.
+  - A failed check puts 231c666 back at once.
+- Checks during the rehearsal:
+  - the red look switched from the console (cards, station screens);
+  - Cori on the station screens;
+  - fps and picture lag;
+  - no regressions in the take path.
+
+**Part 3:** `challenger.sh restore`. The engine is verified on 231c666 at 29 fps or more, then parked.
+
+**The Visual Booth is not rehearsed on the show server.**
+- Its build (847c73e) refuses any network, portal or non-recording output ("private local recording only", enforced in the code). It cannot go on air on the 18th, whatever the rehearsal shows.
+- Its performance was proven on show-size hardware on 13 Dec (audit 43). It remains for January.
+
+**Thursday decision (for the Director, with Sophia):**
+- If the red look and/or Cori are wanted on the 18th, the show build changes from the soaked 231c666 to 959f013. That needs an 8-hour soak on Wednesday night (13/13) and Sophia's review before the freeze.
+- Otherwise both stay off and 231c666 airs as soaked.
+
+**Wednesday 8:00 AM PT checklist** (rehearsal script V0.4; the show build 231c666 first, then the challenger, then restore):
+
+| # | Case | Who / how | Pass when |
+|---|---|---|---|
+| 0 | Set-up | Adrian: Mac reconnected; engine started (Director approves); `challenger.sh` and `fault_sender.py` (cf86a2a) in Cloud Shell; check `config.bandwidth_test` (Twitch test mode, needed for R11, never public) | engine on 231c666, ≥ 29 fps, bandwidth test on |
+| 1 | R03 artist no-show | Director marks a test artist unavailable; no sender | missing input noticed before the boundary; no false "aired"; continuity or a manual standby take |
+| 2 | R04 dropped picture | Adrian: `fault_sender.py` as a test artist (green-room URL), `picture off` | sound uninterrupted; picture falls back to continuity or slate; reconnect does not auto-restore |
+| 3 | R05 dropped sound | `fault_sender.py`: `sound off` | safe audio fallback within about 5 s; picture continues; alert shown |
+| 4 | Phone Emergency page | Director's phone, no console tunnel | Safe and Stop act on the first press; Master Control shows the true state; the room is silent |
+| 5 | R10 real internet artist | Director on OBS from the Mac (home network) with a test artist's green-room credentials; quit and rejoin mid-set | no false cutaway; real loss falls back; the reconnect is operator-directed |
+| 6 | R11 destination loss | Adrian: `rehearsal-faults.sh twitch-off` (a2b548d, auto-restores); then the speaker receiver disconnected | retries stop at the bound; Reconnect works; programme keeps ≥ 29 fps |
+| 7 | R12 staff workflow | Director in the portal on a disposable test event | as V0.4 R12; exclusions recorded and accepted by the Director |
+| 8 | Challenger | `challenger.sh deploy` (959f013): red look from the console, Cori on the station screens | the Director's judgement; ≥ 29 fps; no take-path regressions |
+| 9 | Restore | `challenger.sh restore` (231c666); bandwidth-test setting returned to its pre-rehearsal value; engine parked unless a 959f013 soak is chosen | 231c666 at ≥ 29 fps |
+
+Bring: the Mac (Claude running, for this session), the phone, Master Control open, and OBS on the Mac for R10 (to be confirmed: the Mac was asleep at prep).
+
+## 48. Wednesday 16 Dec, rehearsal morning: Director's decisions and findings
+
+**Decisions (Director, written in session):**
+- "go for the VJ booth on Friday" (in substance; "yes … go now"). One combined challenger build: 231c666 + red look + Cori + 2.0 cards with motion + Visual Booth with an explicit broadcast switch (its output flash gate stays on) + a one-screen Master Control. Today's rehearsal, then an 8-hour soak tonight, then Sophia on Thursday. Fallback: 231c666 as soaked.
+- **Default on-air look: Red.** No "Visuals" line unless a VJ is credited (a scheduled VJ slot, or a live picture-only VJ input on air).
+- **No daytime footage:** 4 daytime loops taken out of `show-loops` (backup `library.json.pre-daytime-20261216T171045Z`). 20 remain.
+- **Envato loops:** not used. The licence holder is the Director's brother's account, not CLUB66.
+
+**Findings:**
+1. **R03 no-show:** a Take of a not-connected input is accepted and airs the safe slate with silence until the artist connects. There is no refusal and no confirmation prompt. Proposed: a confirm step.
+2. **Early-ending set:** about 5 s after the mix ends, the picture goes to the intermission screen with the next-set card, and the sound goes to silence (the safe audio fallback) until the next slot. Proposed for the challenger: the intermission bed (with Cori, if kept) instead of silence after a recorded set ends.
+3. **Overrun:** the running order is on the clock, so the next set starts at its time and cuts the overrun. Manual mode holds the current set. Mix lengths are to be checked against slots when the mixes arrive.
+4. **Master Control:** has no sound (meters only). Its preview is snapshots, so it looks jittery; the output measured 30 fps at about 4.9 Mb/s with 0 reconnects. The console is a long single page, so a one-screen layout (vMix/OBS/ATEM pattern, UX-01 benchmark) is planned for the challenger.
+5. **2.0 cards and card motion** were deliberately out of 231c666 (Sophia's scope boundary, §32), which is why the old static cards show. They are in the development line.
+6. **Process:** the test-artist set-up and the booth's path to Friday were not prepared before the rehearsal, which cost the morning (engineering's miss). `fault_sender.py` duplicated the existing `test-artist.py` and is retired.
+
+## 49. Wednesday evening (16–17 Dec): combined build live, Mixcloud wired, mixes loaded, timing rule, soak started
+
+Engineering: Adrian Laurent. Director's decisions in session.
+
+- **Combined challenger deployed** (Director: "ok let's go"). `challenger-vj.sh` deploy 3 at 19:53Z: rc/challenger-vj
+  6df17d7 live at 30 fps, look red, Visual Booth present with 3 clips of 20 s or less. Deploys 1 and 2 had failed
+  and been restored: the startup refusal of an archive folder, then the booth refusing clips with an empty credit
+  and a clip over 20 s. The booth's clip list now records the creator as the credit (metadata only), and the
+  challenger's own ClipBank checks the clips on the server before any setting or code changes.
+- **Defect found in the deploy script:** deploy 3 replaced `CLUB66_ENGINE_ARGS` and dropped the four mock sets.
+  Fixed in 2dd2a82: the booth flags are merged and every other argument is kept. The sets were restored by hand.
+- **Daytime footage:** the 4 daytime loops had been removed from the `show-loops` collection but stayed in the
+  library's assets, and the selector still played San Jacinto. Removed from the assets as well (backup
+  `library.json.pre-daytime-assets-20261216T195539Z`). The engine reloaded with 32 assets.
+- **Mixcloud:** `SECOND_DESTINATION=mixcloud` set (backup `engine.env.pre-mixcloud-20261216T195339Z`). The stored
+  `mixcloud-stream-url` secret was readable, so no key was entered. The destination starts OFF, and switching it on
+  is public.
+- **Mixes loaded for testing** from the Director's Drive (not through the portal; no rights or technical record):
+  Principleasure 59:47, PXCLB 58:33, Rubnoise 65:29, under their running-order names, SHA-256 checked against
+  the Mac. The Director is replacing PXCLB and Rubnoise. No artist has uploaded through the portal yet. The final
+  files go through the portal and `load-sets.sh`.
+- **Decision, set timing (Director):** every set plays in full. Each set starts at the next half-minute mark after
+  the previous file ends, with at least 15 s of next-set card and intermission music; a slot ends where the next
+  starts, so the clock never cuts a file. Tool: `tools/fit_timetable.py` (plan/apply), tests in
+  `tests/test_fit_timetable.py`. It is applied once every final mix is loaded. To verify on Thursday: the artist
+  card at an off-the-hour start, the intermission bed at a real file end, and the public timetable's display.
+- **Soak started** at 03:03Z (17 Dec), `soak-6df17d7-booth`, 480 min. Tools 9a02ec2 on rc/challenger-vj: the
+  engine code is unchanged from 6df17d7; `soak_check.py` gained SOAK_ENGINE_ARGS, SOAK_CARD_STYLE and SOAK_BOOTH, so
+  the soak runs the show's booth settings, red look and 600 ms fades, with the booth on programme once per cycle.
+  Disk: the server copy of `c66-soak-231c666-r2` was deleted (Director's authorization) after the bucket copy was
+  confirmed (24 files, 34,265,358,765 bytes on both sides). At about 4 h: 30 fps, lag 0.04–0.07 s, 0
+  reconnects, 0 overruns, 77 booth takes and no refusals. Watch items: engine CPU about 6.7–7.9 of 10 cores
+  (limit 60 %), and engine RSS growing about 260 MB/h (2.3 GB to 3.2 GB).
+
+## 50. Thursday 17 Dec: Booth soak cause, fixes and re-soak; no-Booth soak; looks by set; portal access
+
+Engineering: Adrian Laurent. Director's decisions in session.
+
+- **Booth soak 9/13, cause found.** The Booth did not fail. At 08:53:05 UTC (5 h 50 min) the output flash gate
+  tripped (red flash 3.5/s in a cell, limit 3) during a fade from the red station loop into the soak's synthetic
+  test video, which carries a one-frame white sync flash every 10 s. The Booth had been off air for 50 s. By design a
+  trip latches the Booth black until an operator resets it; the soak had no operator, so every later Booth take was
+  refused (S2). The held 15 s were replaced, so the flash never reached viewers. Offline, fades into and out of the
+  red loop at 330 phases against test video, black and the dark loop: 0 trips. The red loops alone: 0 trips.
+- **Fixes for the re-soak** (`soak-6df17d7-booth2`, about 17:00 PT to 01:10 Fri, unattended chain on the server):
+  Booth at 960x540 (CPU, S4); the soak resets a latched Booth as an operator would and logs every lock with its
+  reason (`soak_check.py` 30e23a9, SOAK_BOOTH_RESET); a deliberate test lock at 4 min proves the reset path; memory
+  (S6): `GLIBC_TUNABLES=glibc.malloc.mmap_threshold=1048576`, so video-size buffers return to the system instead of
+  fragmenting the heap (the 13 Dec profile: native heap and anonymous mappings grow with source switching). Engine
+  code unchanged (6df17d7). The no-Booth soak's evidence is archived and verified before its server copy is deleted.
+- **No-Booth soak** (`soak-6df17d7-nobooth`, from 16:37 UTC): at 4 h 20 min 30 fps, lag ≤ 0.06 s, 0 reconnects, 0
+  refusals, 0 flash trips, CPU about 51 %, RSS trend about 215 MB/h (limit 250). Result at 00:47 UTC.
+- **Sophia's condition 2 closed:** `archive.py` is unchanged between 231c666 and 6df17d7 and no archive or recording
+  line was removed; the relaxed startup checks are new lines, each conditional on `--smart-vj`.
+- **Decisions (Director):** each set plays in full, next set at the next half-minute with at least 15 s of card
+  (`tools/fit_timetable.py`); looks by set: white for Hurricane Richard, If U Moustache, Jackie C and MTHD, red for
+  smpl. + Elmasan, Principleasure, Rubnoise, PXCLB (`infra/gcp/look-timers.sh`, one-shot timers on the server; which
+  white look is to be confirmed); Rubnoise moves before PXCLB (Director edits the running order); Envato is the
+  Director's.
+- **Portal file links (403):** the links open with the browser's Google account; the second Director account had
+  no access. Director's authorization: `roles/storage.objectViewer` for that account on the uploads bucket only.
+- **Staff-assisted rights approval** is refused when the approver uploaded the file (two-person rule, by design).
+  Open: a second staff reviewer, or the Director's recorded decision to load through the engineering route.
+- **Run sheet** rewritten for the show as it now stands (`show-night-run-sheet.md`).
+- **Looks, final (Director, 17 Dec, later):** Red for the whole anniversary broadcast; Line is the default look for
+  regular programming after the show. The per-set white/red plan above is withdrawn; `look-timers.sh` stays for
+  future use and no timers are set for Friday.
+
+## 51. Card test (18 Dec, early): sets and title cards correct; the gap between sets needed an intermission slot
+
+- Local run of the show build (6df17d7) with a fitted two-set running order from its timeline file (Starting soon,
+  Principleasure, Rubnoise; red look, 600 ms fades, 450 ms card motion), output recorded: Starting soon on air until
+  the first set; each set taken on time by the running order with its red NOW PLAYING card for 20 s.
+- **Finding:** when a set's file ended, the music went to the intermission bed but the picture stayed on the visual
+  loops with no card. With a `station:loop` music slot in the gap, the picture went to the station screen ("TWO
+  YEARS — BACK SHORTLY") with NEXT SET and a live countdown. `fit_timetable.py` now ends each set's slot 3 s after
+  its file and writes an intermission slot to the next set (it replaces its own on a re-run); the public timetable
+  already leaves station slots out. Tests updated.
+- Soak tool faults found and fixed during the Booth re-soak starts: the booth Reset lacked the booth session
+  (2da837e); recorded sets were taken as sound and picture instead of sound (17ce6920). `soak-6df17d7-booth4`
+  started 01:33 UTC with the three Envato night loops in the Booth and the five cleared portal mixes in the cycle.
+- Envato: the licensee's authorization relayed by the Director (17 Dec); the five night loops loaded into
+  `show-loops` with provenance records (certificates of 13 Dec, audit 44): server photosafe max 1.63, all seamless.
+
+## 52. Look of the night (Director, 18 Dec): footage only, card repeat, Up next, no corner logo
+
+- **Set visuals: real footage only.** The programme in `library.json` now excludes the descriptor `abstract`, given to
+  every loop that is not real footage (effect loops, Fosfora, the default test clips). Automatic visuals rotate the
+  12 footage loops (5 Envato LA night, 5 Pexels California/city, 2 Joshua Tree night), 30 s each. Collection
+  `footage` added. Backup `library.json.pre-footage-only-20261218T032412Z`. Director: "do all the footage, as long
+  as it looks good"; keep it.
+- **Cards** (engine settings, no code; backup `engine.env.pre-cards-20261218T051144Z`): card repeat every 15 min
+  (`CLUB66_AUTO_CARD_EVERY_SECONDS=900`), Up next in the last 5 min of each set (`CLUB66_UPNEXT_WINDOW_SECONDS=300`,
+  every 300 s), corner logo off. The event has no graphics package in the portal, so these station defaults apply.
+  Director: "cinematic and uncluttered ... an independent television station rather than a branded livestream."
+- **Twitch public at 08:00 PT** with Starting soon: one-shot timer `c66-golive` on the engine server; it refuses if
+  a soak is still running or the engine is under 29 fps, and returns to bandwidth test if the switch fails.
+
+## 53. Mix scan (18 Dec, early) and Principleasure's level
+
+- Full scan of the five cleared uploads, streamed from storage and decoded end to end: no decode errors, no silent
+  stretch of 5 s or more inside any set. If U Moustache WAV 59:10, -10.6 LUFS, +1.7 dBTP; Elmasan + Smpl FLAC 58:07,
+  -11.8 LUFS, +0.8 dBTP; Principleasure MP3 320k 59:47, -19.3 LUFS, -0.9 dBTP; Rubnoise MP3 320k 65:29, -11.2 LUFS,
+  0.0 dBTP, **last 35 s silent**; Paradisexclub (new file) WAV 58:13, -9.9 LUFS, +1.2 dBTP. The engine's levelling
+  (gain only, -14 LUFS target, -1 dBTP ceiling) brings all to -14 LUFS except Principleasure, whose peaks cap it at
+  about -19.4 LUFS.
+- **Principleasure, levelled copy** (Director: gentle loudness matching, -1 dBTP ceiling, about 1-2 dB of gain
+  reduction on the loudest peaks, auto release, preserve his dynamics, not a remaster; "do whatever's best"):
+  +2.9 dB, `alimiter` at 4x oversampling (limit 0.87, attack 5 ms, release 50 ms, automatic release control, no
+  auto level), TPDF dither to 16-bit FLAC. Result -16.4 LUFS, LRA 5.1 LU (unchanged from the original), true peak
+  -1.2 dBTP, same length; on air about -16.2 LUFS, some 2 dB under the others. Full matching to -14 LUFS would need
+  about 6 dB of limiting on his transients (his peak-to-loudness ratio is 18.4 dB against 11-12.6 for the others),
+  so it was not done. File `principleasure.flac`, SHA-256 a2db14d0…37e5, loaded as an Engineering render through
+  `load-sets.sh` (renders folder); the original upload is unchanged in the portal.
+- **Rubnoise's silent tail is cut** (Director, 18 Dec): his set is timed to its last audible second, 3894.2 s of
+  3929.3 s (silence detected from 3894.17 s to the end, at -55 dB), with `fit_timetable.py --audible
+  rubnoise=3894.2`. His slot ends 3 s after that and the intermission card follows; only silence is cut.
+- **End screen** (Director, 18 Dec: "at the end there should be the thank you for a bit"): `fit_timetable.py` writes
+  a 5-minute `station:end` slot ("TWO YEARS · THANK YOU · 2024—", red, with Cori's closing line) after the last
+  set, and prints its end; a one-shot timer then stops the output (`c66 stop`). Set with the fitted times.
+- End screen lengthened to 10 minutes (Director, 18 Dec).
+- **Jackie C** (uploaded Thu 23:28 PT, `DJ Jackie C - Club 66 - December 18, 2026.mp3`, MP3 320k): full scan clean,
+  60:29, no silent stretch, -24.5 LUFS, true peak -5.9 dBTP, LRA 4.9 LU; the engine alone would reach only about
+  -19.6 LUFS. Levelled copy by the same method as Principleasure: +8.0 dB, the same limiter (about 3 dB on the
+  loudest peaks): -16.5 LUFS, LRA 4.9 LU (unchanged), true peak -1.2 dBTP, same length. `jackie-c.flac`, SHA-256
+  22eabe65…d582c, on the engine server for the noon load. Rights: pending in the portal (second staff reviewer).
+
+## 54. Booth off for the show; review package to Sophia (18 Dec, morning)
+
+- `soak-6df17d7-booth4` (01:33-09:45 UTC): 616 Booth takes, 0 refusals, Reset path proven; FAIL S4 CPU p95 80.4 %,
+  S6 RSS 302 MB/h (the glibc mmap-threshold setting did not help), S13 one 2.48 s stall (Booth video stale; the
+  engine covered with the station loop), S1 by design of the tool (lock/reset events). Seven output flash-gate trips
+  (red flash 3.5/s), each at a transition to or from the Booth. **Director: Booth off tonight.** The memory setting
+  is not adopted. Post-show: GPU rendering for the Booth; its transitions against the flash gate.
+- The five cleared sets were installed on the show engine after the soak (09:53 UTC; backup
+  `engine.env.pre-sets-20261218T095309Z`; mocks removed; check OK, 29.9 fps).
+- Review package for Sophia Weiss in Drive (CLUB66 folder): conditions 1 met, 2 closed, 3 met locally (server run
+  after noon); the Booth result and decision; changes since her last review (soak tool, timetable tool, show
+  settings, Envato, levelled copies, portal access, the Director's rights self-clearance, go-live timers).
+
+## 55. Sophia Weiss's review of the 18 Dec package: build cleared; follow-ups
+
+- **Disposition (Sophia, 18 Dec):** build 6df17d7 with the Booth off cleared for tonight; independent code review
+  closed. Conditions 1 and 2 closed; 3 closes on the server card-gap run after the noon load. Remaining gates:
+  noon intake and rights lock, the noon server run, a human at Master Control and the Director's explicit GO.
+- **Rights, recorded accurately (amends audit 50):** the clearance of staff-assisted uploads from the Director's
+  second staff account is a **Director single-person rights exception and risk acceptance**, not a two-person
+  sign-off. The portal's check compares email addresses only. Written artist permission for every staff-assisted
+  upload is to be confirmed by the Director and recorded here; Jackie C's clearance is still open.
+- **Envato licensee authorization (archived, as relayed by the Director on 17 Dec):** "I, [Evan], hold the Envato
+  Elements subscription SG StarGreetz. I licensed the five items below for my client CLUB66's "Club66 Two Year"
+  broadcast on 18 December 2026 and authorize their use in it. My subscription was active when I passed them on."
+  Items: 3TCEFLZDBQ, ZNEHVJ3MAL, DTGBU6M9PE, LCD2VWA6TZ, QULASV34DW (certificates of 13 Dec, audit 44).
+- **Go-live made fail-closed:** the 18:29 timer now goes public only if the Director's GO is recorded on the
+  server (`/var/lib/club66/director-go`); without it the stream stays private, and a late GO is honoured until
+  19:30 PT. The run sheet opens with the 18:15 PT go/no-go checkpoint and the GO command.
+- **Levelled copies:** the Director to spot-check the loudest passages of both copies before the noon lock; the
+  originals stay untouched in the portal as the record; the renders' provenance is in audit 53.
+- **Post-show:** replace the second-account rights workaround with a real second reviewer or an audited Director
+  override in the portal; GPU rendering and transition flash handling for the Booth.
+- **Effect loops back in the set rotation** (Director, 18 Dec, after the 08:00 test: "keep the effect loops in for
+  good measure"): the 13 show effect loops (club-continues and Fosfora) lose the `abstract` tag; the set rotation is
+  the 25 approved show loops. Still excluded: the engine's built-in test patterns (c66-*) and the unadmitted
+  nebmotion clips. Backup `library.json.pre-effects-back-…`; the engine reloaded (37 assets).
+- **08:00 test (public, 16:00:53-16:12:17 UTC):** Starting soon; Paradisexclub 3 min; Principleasure (levelled
+  copy) 3 min; Starting soon; private again. All commands accepted; the Director watched on Twitch and deleted the
+  past broadcast afterwards. Observed: a short black blink at each loop change (about 0.15 s: the next clip's
+  first frame arrives after the old one stops); fix (preloading the next clip) is engine code, after the show.
+- **Text loops out of the sets** (Director, 18 Dec, after a 25-loop preview): the seven club-continues loops ("THE
+  CLUB CONTINUES." type over glitch effects, plus textmode and mirror) are tagged `abstract` again; they read as an
+  intermission message mid-set and compete with the artist card. Set rotation: 12 footage + 6 Fosfora = 18 loops.
+- Fosfora lumen (colour bokeh) also out of the sets (Director, 18 Dec): set rotation 17 loops.
+- Also out (Director, 18 Dec, preview numbers 1 and 13): cal-hidden-valley (Joshua Tree at dusk) and pexels-14225291 (palms on the hills). Set rotation 15 loops: 5 Envato LA night, 4 Pexels night city, Joshua Tree night sky, 5 Fosfora.
+- Freeway timelapse 1 also out (Director, 18 Dec: near-identical to timelapse 2; the shorter one, 6 s). Set rotation 14 loops: 4 Envato LA night, 4 Pexels night city, Joshua Tree night sky, 5 Fosfora. Library backup on the engine: library.json.pre-no-freeway-1-*.
+- Sets loaded 19:24Z (MTHD still pending): Hurricane Richard (portal v1, approved; −16.0 LUFS, true peak −0.6, so levelled
+  like Jackie C: +2 dB into a gentle limiter, giving −14.0 LUFS, peak −1.1, LRA 11.4 unchanged; `hurricane-richard.flac`
+  SHA-256 555c6b84…b833d; 9 s silent tail from 3711.4 s), Jackie C (levelled copy, audit 53; rights approved), PXCLB
+  version 3 (portal v3, approved; −10.5 LUFS, true peak +0.4; the engine's gain brings it to −14; MD5 810ad9d3…2bcb).
+  One restart: engine 6df17d7, seven sets as inputs. PXCLB version 1 kept in `media/replaced-20261218T192416Z`;
+  `engine.env.pre-sets2-20261218T192416Z`. Timetable fit after the noon MTHD decision:
+  `--audible rubnoise=3894.2 --audible hurricane-richard=3711.4`.
+
+## 56. Tonight's timetable written; server check (Sophia's condition 3)
+
+- **MTHD held** (Director, 18 Dec: his file may still come; deadline 17:00 PT, latest 17:30): his slot is cancelled
+  with a "held" history entry. As the last set he moves no one; if his file arrives, the slot goes back after PXCLB
+  and the fit runs again. No public schedule is shown yet (Director), so the hold is not visible to viewers.
+- **Opening swapped** (Director: "yes swap them and write it"): If U Moustache 19:00, Hurricane Richard second.
+- **Fit applied** (`fit_timetable.py apply 2026-12-18 --audible rubnoise=3894.2 --audible hurricane-richard=3711.4`,
+  Director's written OK after auto mode stopped the first attempt): 7 slots moved, 6 intermission slots, end screen
+  02:10:38-02:20:38 PT. Starts (PT): If U Moustache 19:00:00, Hurricane Richard 19:59:30, Jackie C 21:02:00,
+  Elmasan + Smpl 22:03:00, Principleasure 23:01:30, Rubnoise 00:02:00, Paradisexclub 01:07:30; gaps 20-43 s.
+- **End timer:** `c66-golive-end` at 02:20:45 PT runs `c66-golive off` (back to the private bandwidth test).
+  The 18:29 `c66-golive-show` timer still waits for the Director's GO.
+- **Server check, read-only (12:00 PT):** the engine's `timeline.json` (written 20:00:13Z) holds the same 15 music
+  slots as the portal: Starting soon 18:30, the seven sets, six intermissions, Thank you; MTHD absent. Card repeat
+  900 s (20 s card), Up next window 300 s every 300 s, red look. The public API
+  (`/public/v1/events/2026-12-18`) gives the same times.
+- **Finding:** the public API lists the station rows too (Starting soon, six "Intermission" rows of 17-35 s, Thank
+  you); the fit tool's note that the public timetable leaves them out is wrong. No public schedule page is shown
+  tonight, so nothing is visible; the portal is frozen, so this waits for after the show (filter station sources
+  from the public programme, or mark them).
+- The cards' behaviour across a gap was proven locally (audit 51) and on the server's own output at the 08:00 test;
+  the first live boundary is 19:59:13 PT, to be watched at Master Control.
+- **Artist permission (Sophia's follow-up, audit 55):** the Director confirms written artist permission for every
+  staff-assisted upload ("confirmed", 18 Dec, after noon). With Jackie C's rights approved (audit 55), the rights
+  follow-ups are closed.
+- **Cori test, both destinations** (Director: "a quick cori test to both", run early on his word): 20:13:56Z Twitch
+  public and Mixcloud on (both connected), 20:14:03Z Starting soon with Cori's line, 20:18:19Z Mixcloud off, Twitch
+  private, automation on. Director: "both are good". Script `/usr/local/sbin/c66-coritest`; the 13:00 timer removed.
+- **Mixcloud tonight** (Director: "mixcloud on for tonight", set up after the test): `c66-mixcloud-on` from 18:29 PT
+  waits until the engine reports Twitch public (so only after the GO), then switches Mixcloud on; not public by
+  19:35 PT means Mixcloud stays off. `c66-mixcloud-off` at 02:20:40 PT, before the end timer makes Twitch private.
+  Log `/var/tmp/c66-mixcloud.log`. Not yet put to Sophia (operation, not code).
+- **TWO YEARS band in the sets** (Director, 18 Dec: "love it go"): the red intermission screen's running band as a
+  silent 42 s set loop, CLUB66.TV in place of "Back shortly" (`assets/band/two-years-band.mp4`, SHA-256 5b8f88d4…,
+  built by `tools/build_two_years_band.mjs`). Loaded with `load-loops.sh` as `show-two-years-band`: 0.00 flashes/s,
+  peak 0.34; a footage-band-footage cut 0.18 flashes/s. Black and white versions kept for Line (peak 1.00, over the
+  0.62 cap for our own clips). Local preview on the 6df17d7 engine: Up next and the artist card animate over it as
+  over footage.
+- **Fosfora cymatics out of the sets** (Director: "let's take this style off too", the particle "X" in the test VOD).
+  Set rotation 14: 4 Envato LA night, 4 Pexels night city, Joshua Tree, freeway timelapse 2, Fosfora aurora, drift,
+  genesis, murmur, and the TWO YEARS band. Backup `library.json.pre-no-cymatics-*`.
+- **Artist card every 2 minutes** (Director, 18 Dec: "the artist card more frequently for the twitch generation,
+  maybe 2 minutes"; replaces the 15 minutes of audit 55): `CLUB66_AUTO_CARD_EVERY_SECONDS=120` (20 s card), one
+  engine restart 21:0xZ, private, red, 30 fps; backups `engine.env.pre-card8-*` and `pre-card2-*` (an 8-minute
+  setting was applied first and replaced). The title (TWO YEARS band) stays in the rotation, about every 7 minutes;
+  the stacked Starting-soon version is built (date and time raised clear of Up next) but not loaded.
+- **Show recording tonight** (Director, 18 Dec: "oky"): the engine's archive (what viewers receive; per-set cuts and
+  the upload to the archive bucket after the show) was not started by anything. `c66-archive-on` from 18:29 PT waits
+  for Twitch public (only after the GO), then `c66 archive on`; `c66-archive-off` at 02:20:39 PT, before the end
+  timer's restart (a restart resumes a running archive). Disk: 26 GB free, about 20 GB needed for 7 h 50 min at the
+  measured 5.5 Mbit/s. The soaks recorded through the same archive. Log `/var/tmp/c66-archive-show.log`.
+- Levels as the engine measured them (12:30 PT): If U Moustache, Hurricane Richard, Elmasan + Smpl, Rubnoise and
+  PXCLB on air at −14.0 LUFS; Principleasure −16.2 and Jackie C −16.3 (levelled copies, Director: keep as is).
+- **Director's GO recorded early** (Director, 18 Dec ~13:40 PT: "record my go"): `/var/lib/club66/director-go`
+  written 21:40:09Z, so `c66-golive-show` takes Twitch public at 18:29 PT without a further check; Mixcloud and the
+  recording follow it. The Director is on Master Control tonight (Mac tunnel; Cloud Shell Web Preview on the phone
+  as the remote route, not yet tried). MTHD's cut-off is 17:30 PT: after that a set can only be added with a restart
+  on air, so he is out if he misses it.
+- **MTHD out** (Director, 18 Dec ~15:25 PT: "so mthd is out"): his slot stays held (cancelled since noon); the
+  running order ends with Paradisexclub and the end screen, times unchanged. **Starting soon with Cori's seven-artist
+  line** ("featuring seven artists over seven hours"; picture identical to the cleared screen, frame difference 0.00):
+  served from a copy of the deployed assets folder, `/var/lib/club66/assets-show` (engine flag `--assets`), with only
+  `starting-red.mp4` replaced (SHA-256 150b92d8…4fa6, `assets-tonight/starting-red-seven.mp4`); the pinned build's own
+  files are untouched. One restart while private, 23:33Z: 6df17d7, 30 fps, red, seven sets, card every 120 s, next
+  Starting soon. Backup `engine.env.pre-seven-*`. Revert after the show: remove `--assets` and restart.
+- **Intermission without Cori's line** (Director, 18 Dec, option 1): the station loop runs continuously and is not
+  restarted when it airs, so in the 17-39 s gaps her line could start or stop mid-sentence (about 1 in 3 over the
+  night). `assets-show/loop-red.mp4` replaced by the same picture (frame difference 0.00) with the music bed only
+  (`assets-tonight/loop-red-novoice.mp4`, SHA-256 65c26997…9443). Level: the engine sets the loop's gain from the
+  standard `loop.mp4` (-28.5 LUFS, +1.1 dB), so the bed was built at -29.1 LUFS and airs at about -28 LUFS, as
+  before (a first build at -37 LUFS would have aired about 8 dB quieter; replaced before air). Restarts while
+  private at 00:17Z and 00:34Z: 6df17d7, 30 fps, red, seven sets, next Starting soon. Voiced copy kept at
+  `/var/tmp/c66-render/loop-red-with-voice.mp4`. Cori stays on Starting soon (seven-artist line) and the end screen.
+
+## 57. Show night, 18 Dec: what ran and what changed live
+
+- **Timeline:** public 18:30:03 PT (Director's GO recorded 13:40); Starting soon with the seven-artist line; seven sets
+  started on time (19:00, 19:59:30, 21:02, 22:03, 23:01:30, 00:02, 01:07:30), each file played in full, the
+  intermission bed covering each early file end; "Thank you" 02:10:38; recording off 02:20:39, Mixcloud off 02:20:40,
+  Twitch private 02:21:05. No alerts; engine warnings: one stale-video note during the go-public restart (still
+  private). Twitch and Mixcloud connected all night (about 4.4-5.0 Mbit/s).
+- **Live fixes during the show (Director's word each time, no restart):** Up next named "Intermission" once (19:54);
+  the intermission and end slots' titles cleared in the portal at 19:58, so Up next names the next artist (verified
+  20:57, 21:58, 22:56, 23:57). Loops 30 s -> 60 -> 90 -> 120 s. TWO YEARS band twice. Fosfora loops out (murmur, then
+  aurora, drift, genesis). New Envato loops loaded (Club66 Two Year project; certificates to be recorded): night
+  skies, LA skylines, beach waves, light trails, tunnels, red neon arch; each photosafe-checked (under 3 flashes/s;
+  the two LA traffic clips failed at 5.6 and 3.2 and went in only slowed to 0.4x, 2.0 and 1.1), converted to
+  1080p30, loop joins smoothed; new clips weighted double, abstracts single. Blue moon loop out.
+- **Recording:** `programme-20261219-022935.flv` (16,875,007,119 bytes, 7 h 51 min) and its segments file copied to
+  `gs://club66-broadcast-28540-archive/2026-12-18-two-years/` (sizes verified); the server copy kept until deletion is
+  authorized. Per-set cuts (`c66 archive-cut`) pending artist archive permission.
+- **Post-show (Sat 19 Dec, 09:40 PT):** GO retired (`/var/tmp/c66-director-go-2026-12-18`); default look Line;
+  `--assets` removed (the build's own station screens next start); show server stopped (TERMINATED). Portal server runs.
+- **Open:** speaker-feed check margin (CI 2.25 s vs 2 s); card scrim lighter (red look); card length 30 s default;
+  intermission slots written without titles by `fit_timetable.py`; public API to leave out station rows; station
+  loop restarts per take (so Cori can return to the intermission); Booth GPU and transitions; next-clip preload;
+  Envato certificates for tonight's downloads; thaw updates.
+
+## 58. Show-night record written; corrections to §57 — 20 December
+
+Full record: `show-night-2026-12-18-record.md`. It covers how the loop programme works, every live change with its
+time and instruction, visual airtime per set from the engine's own segment log, a clip register with licence
+status, incidents, and what is met against the spec's record requirements. Companion: the visual airtime log CSV in
+Drive. Corrections to §57:
+- The slowed LA traffic clips loaded at 02:19:20, after "Thank you", and were on screen for 0 s.
+- No engineering checks ran from 00:34 to 02:19 (session outage); the server's timers ran the show.
+

@@ -4,7 +4,7 @@
 {% block head %}
 <style>
   .vt { display:flex; gap:22px; align-items:center; flex-wrap:wrap; margin:18px 0 22px; }
-  .vt b { font-size:22px; font-weight:300; color:var(--ink); font-variant-numeric:tabular-nums; margin-right:6px; }
+  .vt b { font-size:22px; font-weight:400; color:var(--ink); font-variant-numeric:tabular-nums; margin-right:6px; }
   .vg { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:16px; }
   .vc { border:1px solid var(--line); background:var(--panel); }
   .vc.done { opacity:.8; }
@@ -16,12 +16,14 @@
   .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .vf { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:6px 0 14px; }
-  .vf .seg { display:inline-flex; border:1px solid var(--line-2); flex-wrap:wrap; }
-  .vf .seg a { display:inline-flex; gap:8px; align-items:center; min-height:44px; padding:0 14px; text-decoration:none; color:var(--ink-2); font-size:14px; }
-  .vf .seg a + a { border-left:1px solid var(--line-2); }
-  .vf .seg a[aria-current] { background:var(--ink); color:#000; }
+  .vf .seg { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; border:0; border-bottom:1px solid var(--line-2); position:relative; max-width:100%; }
+  .vf .seg::-webkit-scrollbar { display:none; }
+  .vf .seg a { flex:none; display:inline-flex; gap:8px; align-items:center; min-height:44px; padding:0 14px; text-decoration:none; color:var(--ink-2); font-size:14px;
+           border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
+  .vf .seg a + a { border-left:0; }
+  .vf .seg a[aria-current] { background:transparent; color:var(--ink); border-bottom-color:var(--ink); }
   .vf .seg b { font-weight:400; font-variant-numeric:tabular-nums; }
-  .vf input[type=search] { flex:1 1 240px; min-height:44px; padding:10px 12px; background:#121212; border:1px solid var(--line-2); color:var(--ink); font-size:15px; }
+  .vf input[type=search] { flex:1 1 240px; min-height:44px; padding:10px 0; background:transparent; border:0; border-bottom:1px solid var(--field-line); color:var(--ink); font-size:15px; }   /* the hairline field, as on Signups */
   .bulk { position:sticky; top:0; z-index:5; display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 0; background:var(--bg); border-bottom:1px solid var(--line); margin-bottom:14px; }
   .vc .pick { display:flex; gap:10px; align-items:center; min-height:44px; cursor:pointer; color:var(--ink-2); font-size:14px; }
   .vc.sel { border-color:var(--ink); }
@@ -31,8 +33,8 @@
 </style>
 {% endblock %}
 {% block body %}
-<span class="label">Staff · visuals</span>
-<h1>Acquired visuals</h1>
+<span class="label">CLUB66 staff</span>
+<h1>Visuals review</h1>
 <p>Clips the engine fetched from approved creator sources. Nothing plays until it is approved here, and approval never overrides the engine's flash, rights or destination checks. The clips themselves stay on the engine server.</p>
 {% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 {% if not engine %}<div class="notice" style="border-color:var(--amber)">The engine isn't reporting right now (it may be stopped). Start it to review clips; decisions made now are sent when it comes back.</div>{% endif %}
@@ -71,14 +73,16 @@
 {% endfor %}
 </ol>
 {% else %}
+{% if rows | rejectattr('approved') | rejectattr('rejected') | list %}{# no clips to decide: no bulk bar (re-score, 20 Dec) #}
 <form id="bulk" method="post" action="/staff/visuals" class="bulk" aria-label="Several clips at once">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}">
   <span class="small" id="picked" aria-live="polite">Choose clips to approve or reject several at once.</span>
   <button class="btn sm" name="decision" value="approve" type="submit" disabled data-needs-pick>Approve chosen</button>
   <button class="btn sm danger" name="decision" value="reject" type="submit" disabled data-needs-pick>Reject chosen</button>
-  {% if show == 'review' and rows | selectattr('photosensitive_safe') | list %}
-  <button class="btn sm ghost" name="all_safe" value="1" type="submit">Approve all {{ rows | selectattr('photosensitive_safe') | list | length }} that passed the flash check</button>{% endif %}
+  {% if show == 'review' and rows | selectattr('may') | list %}
+  <button class="btn sm ghost" name="all_safe" value="1" type="submit">Approve all {{ rows | selectattr('may') | list | length }} that can play</button>{% endif %}
 </form>
+{% endif %}
 
 <div class="vg">
 {% for r in rows %}
@@ -88,7 +92,9 @@
     <div class="vb">
       <h2>{{ r.title }}</h2>
       <p class="small">{{ r.credit }} · {{ r.duration_s | round(1) }} s · {{ r.descriptors | join(', ') }}</p>
-      <p class="small {{ 'ok' if r.photosensitive_safe else 'bad' }}">{{ 'Flash check passed' if r.photosensitive_safe else 'Flash check FAILED: can never play' }} · {{ r.photosensitive_check }}</p>
+      {% if r.photosensitive_safe %}<p class="small ok">Flash check passed · {{ r.photosensitive_check }}</p>
+      {% elif r.may %}<p class="small" style="color:var(--amber)">Flashing: may play; the event page carries the warning · {{ r.photosensitive_check }}</p>
+      {% else %}<p class="small bad">Flash check FAILED: can never play · {{ r.photosensitive_check }}</p>{% endif %}
       <details class="small"><summary>Licence and source</summary><p>{{ r.evidence }}</p><p>{{ r.source }} / {{ r.item }} · sha256 {{ r.sha256 }}…</p></details>
       {% if p %}<p class="small" style="color:var(--amber)">{{ p.decision | capitalize }} sent by {{ p.actor }}, waiting for the engine to confirm.</p>
       {% elif r.approved %}<p class="status s-confirmed"><span class="dot"></span>Approved</p><p class="small">{{ r.approval }}</p>
@@ -98,9 +104,9 @@
       {% if not r.approved and not r.rejected %}<label class="pick"><input class="r" type="checkbox" name="pick" value="{{ r.id }}" form="bulk"> Choose</label>{% endif %}
       <form method="post" action="/staff/visuals" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="asset" value="{{ r.id }}">
         <input type="hidden" name="back" value="{{ back }}">
-        {% if not r.approved and r.photosensitive_safe %}<button class="btn sm" name="decision" value="approve" type="submit">Approve</button>{% endif %}
+        {% if not r.approved and r.may %}<button class="btn sm" name="decision" value="approve" type="submit">Approve</button>{% endif %}
         {% if not r.rejected %}<button class="btn sm danger" name="decision" value="reject" type="submit">{{ 'Withdraw' if r.approved else 'Reject' }}</button>{% endif %}
-        {% if r.rejected and r.photosensitive_safe %}<button class="btn sm ghost" name="decision" value="approve" type="submit">Approve after all</button>{% endif %}
+        {% if r.rejected and r.may %}<button class="btn sm ghost" name="decision" value="approve" type="submit">Approve after all</button>{% endif %}
       </form>{% endif %}
     </div>
   </article>

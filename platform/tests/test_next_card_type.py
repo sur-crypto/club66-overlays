@@ -52,3 +52,21 @@ def test_operator_entry_unchanged():
     w = worker([])
     w.next_override = {"name": "Someone", "at": None}
     assert Worker._next_info(w) == {"name": "Someone", "at": None}
+
+
+def test_station_screens_are_never_next():
+    """18 Dec: titled intermission and end slots sat between sets; Up next must skip them and name the next set."""
+    now = time.time()
+    w = worker([slot("Intermission", "station:loop", now + 30), slot("Jackie C", "file:jackie-c", now + 65, "exclusive_recorded"),
+                slot("Thank you", "station:end", now + 4000)])
+    info = Worker._next_info(w)
+    assert info["name"] == "Jackie C" and info["at"] == now + 65
+    only_end = worker([slot("Thank you", "station:end", now + 120)])
+    assert Worker._next_info(only_end) is None
+
+
+def test_station_screen_on_air_now_is_not_the_current_set():
+    now = time.time()
+    w = worker([slot("Intermission", "station:loop", now - 10), slot("Rubnoise", "file:rubnoise", now + 20, "exclusive_recorded")],
+               audio_bus="station:loop")
+    assert Worker._next_info(w)["name"] == "Rubnoise"

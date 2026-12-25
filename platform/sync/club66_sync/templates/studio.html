@@ -1,80 +1,111 @@
 {% extends "base.html" %}
 {% block wrapclass %}wide{% endblock %}
-{% block title %}Event Studio · {{ ev.title }} · CLUB66{% endblock %}
+{% block title %}{{ {'details': 'Details', 'artwork': 'Artwork', 'graphics': 'Graphics', 'signup': 'Signup', 'history': 'History'}[tab] }} · Event Studio · {{ ev.title }} · CLUB66 staff{% endblock %}
 {% block head %}
-<style>.flyer-pv{display:block;max-width:100%;max-height:420px;width:auto;height:auto;border:1px solid var(--line, rgba(255,255,255,.15))}</style>
 <style>
-  .st { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin:18px 0 8px; }
+  .st { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin:18px 0 0; }
+  .st-acts { flex:1 1 auto; justify-content:flex-end; }
   .row { display:flex; gap:8px; flex-wrap:wrap; }
-  .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; } @media (max-width:860px) { .cols { grid-template-columns:1fr; } }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:600px) { .two { grid-template-columns:1fr; } }
-  .cols > section { min-width:0; } .frame { overflow:hidden; }
-  .frame { aspect-ratio:16/9; background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px); border:1px solid var(--line); position:relative; container-type:inline-size; }
+  .pane { max-width:760px; }
+  /* Two parts side by side on a desktop, one after the other on a phone: Artwork (flyer, poster), Graphics (preview, package). */
+  .pair { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; align-items:start; }
+  @media (max-width:900px) { .pair { grid-template-columns:minmax(0, 1fr); } }
+  .pair > section > h2:first-child, .pane > h2:first-child { margin-top:0; }
+  /* The box has its final size before the image arrives (round 11 audit: on the Artwork tab the poster is on the first
+     screen, and the form under it moved 0.051 as it loaded): 420 px high, as wide as the image's own proportions allow. */
+  .flyer-pv { display:block; height:420px; width:auto; max-width:100%; object-fit:contain; object-position:left top;
+              border:1px solid var(--line, rgba(255,255,255,.15)); }
+  .frame { margin-bottom:8px; aspect-ratio:16/9; background:repeating-linear-gradient(135deg,#141414 0 10px,#191919 10px 20px); border:1px solid var(--line); position:relative; container-type:inline-size; overflow:hidden; }
   .ac { position:absolute; left:4.2cqw; bottom:3.8cqw; background:#060606; padding:1.2cqw 2.2cqw 1.2cqw 1.6cqw; display:flex; flex-direction:column; gap:.4cqw; border-left:2px solid var(--accent); max-width:80%; }
-  .ac-l { font-size:max(9px, .8cqw); letter-spacing:.5em; text-transform:uppercase; color:rgba(233,228,218,.6); }
-  .ac-n { font-size:max(14px, 2.4cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .ac-s { font-size:max(9px, .85cqw); letter-spacing:.4em; text-transform:uppercase; color:rgba(233,228,218,.6); }
-  .hist { list-style:none; font-size:var(--t-s); color:var(--ink-2); } .hist li { padding:6px 0; border-bottom:1px solid var(--line); }
-  .revs { margin-top:18px; } .revlist { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
+  /* Said inside the frame, over the picture: revealing it moves nothing on the page (round-12 audit: in the paragraph
+     below it pushed the text down by 0.023 on a phone). */
+  .pv-cut { position:absolute; top:8px; left:8px; max-width:calc(100% - 16px); padding:4px 8px; background:rgba(6,6,6,.88);
+            border:1px dashed var(--line); font-size:12px; line-height:1.35; color:var(--ink-2); }
+  .pv-cut[hidden] { display:none; }
+  details.next-show { margin-top:18px; } details.next-show > summary { min-height:44px; display:inline-flex; align-items:center; }
+  details.next-show form { margin-top:6px; align-items:center; gap:12px; }
+  .pv-reads { margin:4px 0 8px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); overflow-wrap:anywhere; }
+  .pv-reads .label { margin-right:8px; } .pv-reads b { font-weight:400; }
+  .ac-l { font-size:max(9px, .8cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
+  /* The name's line keeps its height while the name shrinks to fit (round-12 audit: the card is anchored at the bottom,
+     so shrinking the line moved the card's top and its text by 0.033 on a phone). */
+  .ac-n { font-size:max(14px, 2.4cqw); line-height:max(21px, 3.6cqw); font-weight:300; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ac-s { font-size:max(9px, .85cqw); letter-spacing:var(--track); text-transform:uppercase; color:rgba(233,228,218,.6); }
+  .hist { list-style:none; font-size:var(--t-s); color:var(--ink-2); padding:0; } .hist li { padding:6px 0; border-bottom:1px solid var(--line); }
+  .revs { margin-top:24px; } .revlist { list-style:none; margin:8px 0 0; padding:0; border-top:1px solid var(--line); }
   .revlist li { display:grid; grid-template-columns:40px 1fr auto auto; gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
   .revlist li.pinned { color:var(--ink); } .revlist .rv-d { display:grid; } .revlist form { margin:0; }
-  .regpanel { border-top:1px solid var(--line-2); margin-top:32px; padding-top:4px; max-width:760px; }
-  .regpanel .segs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; } @media (max-width:600px) { .regpanel .segs { grid-template-columns:1fr 1fr; } }
-  .regpanel fieldset { border:0; padding:0; }
-  .regpanel legend { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; } .interest { margin-top:16px; }
+  /* A phone: the number, then what it says across the width, its state and button under it (round-15 review: the
+     description was squeezed to 75 px beside them). */
+  @media (max-width:600px) { .revlist li { grid-template-columns:32px minmax(0, 1fr); row-gap:6px; }
+    .revlist li > .rv-s:not(:empty), .revlist li > form { grid-column:2; } .revlist li > .rv-s:empty { display:none; } }
+  .segs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; } @media (max-width:600px) { .segs { grid-template-columns:1fr 1fr; } }
+  fieldset { border:0; padding:0; }
+  legend { display:block; font-size:var(--t-xs); letter-spacing:var(--track-caps); text-transform:uppercase; color:var(--ink-2); margin-bottom:8px; }
+  .interest { margin-top:16px; }
+  html:not(.js) .js-only { display:none; }
 </style>
 {% endblock %}
 {% block body %}
-{% set states = {'draft': 'Draft: private', 'approved': 'Approved: not public yet', 'published': 'Published on club66.tv', 'withdrawn': 'Withdrawn: not public'} %}
-<span class="label">Staff · Event Studio</span>
-<h1>{{ ev.title }}</h1>
-<p><a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/continuity">Continuity &amp; Fallback</a></p>
-<p>{{ ev.starts_at | pt }} · <a href="/staff/programme?event={{ ev.slug }}">programme</a> · <a href="/staff?event={{ ev.slug }}">signups</a>
-  {% if ev.publish_state == 'published' %} · <a href="/live/{{ ev.public_slug }}" target="_blank" rel="noopener">public page</a>{% endif %}</p>
-{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+{% if tab == 'details' %}
+<script>
+  // Links made before the tabs pointed at a section of one long page: send them to the tab that holds it.
+  (function () { var to = { registration: 'signup', 'reg-h': 'signup', 'graphics-h': 'graphics', onair: 'graphics', 'revs-h': 'graphics',
+                             'flyer-h': 'artwork', 'poster-h': 'artwork', history: 'history' }[location.hash.slice(1)];
+    if (to) location.replace(location.pathname.replace(/\/$/, '') + '/' + to + location.search); })();
+</script>
+{% endif %}
+{% include "_studio_head.html" %}
 
-<div class="st">
-  <div class="status s-{{ 'confirmed' if ev.publish_state == 'published' else ('registered' if ev.publish_state == 'approved' else 'pending_verification') }}"><span class="dot"></span>{{ states[ev.publish_state] }}</div>
-  <form method="post" action="/staff/events/{{ ev.slug }}" class="row">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    {% if ev.publish_state in ('draft', 'withdrawn') %}<button class="btn sm" name="action" value="approve">Approve</button>{% endif %}
-    {% if ev.publish_state == 'approved' %}<button class="btn sm" name="action" value="publish">Publish</button>{% endif %}
-    {% if ev.publish_state in ('approved', 'published') %}<button class="btn sm danger" name="action" value="withdraw" onclick="return confirm('Take this event off the public site?')">Withdraw</button>{% endif %}
-    <button class="btn sm ghost" name="action" value="duplicate">Duplicate for next month</button>
-  </form>
-</div>
-
-<div class="cols">
-<section>
-  <h2>Event details</h2>
-  <form method="post" action="/staff/events/{{ ev.slug }}" class="card">
+{% if tab == 'details' %}
+<section class="pane" aria-labelledby="det-h">
+  <h2 id="det-h">Event details</h2>
+  {% if ev.pending %}<p class="notice bad">These fields show changes not published yet; club66.tv still shows the published version. “Publish changes” above puts them on club66.tv.</p>{% endif %}
+  <form method="post" action="/staff/events/{{ ev.slug }}" class="card" data-save="details">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
-    <div class="field"><label class="l" for="title">Title</label><input id="title" name="title" type="text" maxlength="80" required value="{{ ev.title }}"></div>
-    <div class="field"><label class="l" for="subtitle">Subtitle <span class="small">(optional)</span></label><input id="subtitle" name="subtitle" type="text" maxlength="120" value="{{ ev.subtitle or '' }}"></div>
+    <div class="field"><label class="l" for="title">Title</label><input id="title" name="title" type="text" maxlength="80" required value="{{ fv.title }}"></div>
+    <div class="field"><label class="l" for="subtitle">Subtitle <span class="small">(optional)</span></label><input id="subtitle" name="subtitle" type="text" maxlength="120" value="{{ fv.subtitle or '' }}"></div>
     <div class="two">
-      <div class="field"><label class="l" for="series">Series</label><input id="series" name="series" type="text" maxlength="80" value="{{ ev.series or '' }}" placeholder="Friday Sessions"></div>
-      <div class="field"><label class="l" for="edition">Edition no.</label><input id="edition" name="edition" type="text" inputmode="numeric" maxlength="4" value="{{ ev.edition or '' }}"></div>
+      <div class="field"><label class="l" for="series">Series</label><input id="series" name="series" type="text" maxlength="80" value="{{ fv.series or '' }}" placeholder="Friday Sessions"></div>
+      <div class="field"><label class="l" for="edition">Edition no.</label><input id="edition" name="edition" type="text" inputmode="numeric" maxlength="4" value="{{ fv.edition or '' }}"></div>
     </div>
     <div class="two">
-      <div class="field"><label class="l" for="starts">Starts (Pacific)</label><input id="starts" name="starts" type="datetime-local" step="300" value="{{ ev.starts_at | pt_input }}"></div>
-      <div class="field"><label class="l" for="ends">Ends (Pacific)</label><input id="ends" name="ends" type="datetime-local" step="300" value="{{ ev.ends_at | pt_input if ev.ends_at else '' }}"></div>
+      <div class="field"><label class="l" for="starts">Starts (Pacific)</label><input id="starts" name="starts" type="datetime-local" step="300" value="{{ fv.starts_at | pt_input }}"></div>
+      <div class="field"><label class="l" for="ends">Ends (Pacific)</label><input id="ends" name="ends" type="datetime-local" step="300" value="{{ fv.ends_at | pt_input if fv.ends_at else '' }}">{% if not fv.ends_at and prog_end %}<div class="hint">Empty: the programme ends {{ prog_end | pt_time }} ({{ prog_end | day_pt }}).</div>{% endif %}</div>
     </div>
-    <div class="field"><label class="l" for="public_slug">Public link</label><input id="public_slug" name="public_slug" type="text" maxlength="61" value="{{ ev.public_slug }}">
-      <div class="hint">club66.tv/live/{{ ev.public_slug }}. Changing the time or the link takes the event back to draft.</div></div>
-    <div class="field"><label class="l" for="description">Description <span class="small">(public once published)</span></label><textarea id="description" name="description" maxlength="2000">{{ ev.description or '' }}</textarea></div>
+    <div class="field"><label class="l" for="public_slug">Public link</label><input id="public_slug" name="public_slug" type="text" maxlength="61" value="{{ fv.public_slug }}">
+      <div class="hint">club66.tv/live/{{ fv.public_slug }}. {% if ev.publish_state == 'published' %}Changes here are saved without going public: “Publish changes” puts them on club66.tv.{% else %}Changing the time or the link takes the event back to draft.{% endif %}</div></div>
+    <div class="field"><label class="l" for="description">Description <span class="small">(public once published)</span></label><textarea id="description" name="description" maxlength="2000">{{ fv.description or '' }}</textarea></div>
     <div class="field"><label class="l" for="package">Graphics</label>
       <select id="package" name="package"><option value="">CLUB66 default</option>
-        {% for p in pkgs %}<option value="{{ p.id }}:{{ p.revision }}" {{ 'selected' if current and current.id == p.id and current.revision == p.revision }}>{{ p.name }} · rev {{ p.revision }}{{ '' if p.approved_at else ' (not approved)' }}</option>{% endfor %}
+        {% for p in pkgs %}<option value="{{ p.id }}:{{ p.revision }}" {{ 'selected' if current and current.id == p.id and current.revision == p.revision }}>{{ p.name }} · r{{ p.revision }}{{ '' if p.approved_at else ' (not approved)' }}</option>{% endfor %}
       </select>
-      <div class="hint">Only an approved revision goes on air; otherwise the engine keeps the CLUB66 default.</div></div>
-    <button class="btn" type="submit">Save details</button>
+      <div class="hint">{% include "_graphics_airs.html" %} <a href="/staff/events/{{ ev.slug }}/graphics">Edit the graphics</a></div></div>
+    <button class="btn plain-save" type="submit">Save details</button>
   </form>
+  {# Folded, so it does not sit under the form like its own Save, and makes a show only when opened and pressed
+     (round-17 review). #}
+  <details class="small next-show"><summary>Make the next show</summary>
+  <form method="post" action="/staff/events/{{ ev.slug }}" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="duplicate">
+    <span class="small">A new show on the second-to-last Friday of next month, with these details, graphics and programme layout; signup closed, nothing published.</span>
+    <button class="btn sm ghost" type="submit">Make it</button>
+  </form></details>
+</section>
 
+{% elif tab == 'artwork' %}
+<div class="pair">
+<section aria-labelledby="flyer-h">
   <h2 id="flyer-h">Flyer</h2>
-  <div class="card" aria-labelledby="flyer-h">
+  <div class="card">
+    {% set pf = (ev.pending or {}).get('flyer') %}
+    {% if pf == 'replace' %}<p class="notice bad">Not public yet: this new flyer goes on club66.tv when the changes are published.</p>
+    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/flyer.jpg?kind=pending&v={{ ev.pending_flyer_w }}x{{ ev.pending_flyer_h }}" alt="New flyer, not public yet" width="{{ ev.pending_flyer_w }}" height="{{ ev.pending_flyer_h }}" style="aspect-ratio:{{ ev.pending_flyer_w }} / {{ ev.pending_flyer_h }}">
+    {% elif pf == 'remove' %}<p class="notice bad">Not public yet: the flyer comes off club66.tv when the changes are published.</p>{% endif %}
     {% if ev.flyer_version %}
-    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/flyer.jpg?v={{ ev.flyer_version }}" alt="Current flyer" width="{{ ev.flyer_w }}" height="{{ ev.flyer_h }}">
-    <p class="small">{{ ev.flyer_w }} × {{ ev.flyer_h }} · version {{ ev.flyer_version }} · <a href="/staff/events/{{ ev.slug }}/flyer.jpg?kind=share&v={{ ev.flyer_version }}" target="_blank" rel="noopener">share image (1200 × 630)</a></p>
+    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/flyer.jpg?v={{ ev.flyer_version }}" alt="Current flyer" width="{{ ev.flyer_w }}" height="{{ ev.flyer_h }}" style="aspect-ratio:{{ ev.flyer_w }} / {{ ev.flyer_h }}">
+    <p class="small">{{ ev.flyer_w }} × {{ ev.flyer_h }} · version {{ ev.flyer_version }} · <a href="/staff/events/{{ ev.slug }}/flyer.jpg?kind=share&v={{ ev.flyer_version }}" target="_blank" rel="noopener">share image (1200 × 630)<span class="ext"><span class="sr">(opens in a new tab)</span></span></a></p>
     {% else %}<p class="small">No flyer yet. club66.tv shows the event without one, and share links use the CLUB66 image.</p>{% endif %}
     <form method="post" action="/staff/events/{{ ev.slug }}/flyer" enctype="multipart/form-data" class="row" style="margin-top:12px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -84,41 +115,129 @@
     </form>
     {% if ev.flyer_version %}
     <form method="post" action="/staff/events/{{ ev.slug }}/flyer" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn sm danger" name="action" value="remove">Remove flyer</button></form>
+      <button class="btn sm danger" name="action" value="remove" onclick="return confirm('Remove the flyer?')">Remove flyer</button></form>
     {% endif %}
-    <p class="hint">Once the event is published, club66.tv's PROGRAMME card and the share page show it, and links shared on social media preview it.</p>
+    <p class="hint">{% if ev.publish_state == 'published' %}This event is published: a new or removed flyer is held until “Publish changes”, like the details.{% else %}Once the event is published, club66.tv's PROGRAMME card and the share page show it, and links shared on social media preview it.{% endif %}</p>
   </div>
-
+</section>
+<section aria-labelledby="poster-h">
   <h2 id="poster-h">Lineup poster</h2>
-  <div class="card" aria-labelledby="poster-h">
-    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/poster.jpg?r={{ range(100000)|random }}" alt="Lineup poster preview" width="1080" height="1350">
+  <div class="card">
+    <img class="flyer-pv" src="/staff/events/{{ ev.slug }}/poster.jpg?v={{ poster_v }}" alt="Lineup poster preview" width="1080" height="1350" style="aspect-ratio:1080 / 1350">
     <form method="post" action="/staff/events/{{ ev.slug }}/poster" style="margin-top:12px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label class="l" for="poster-lineup">Lineup <span class="small">(one name per line; a blank line starts the next, smaller size)</span></label>
-      <textarea id="poster-lineup" name="lineup" rows="12" style="width:100%;font:inherit">{{ poster_lineup }}</textarea>
+      <textarea id="poster-lineup" name="lineup" rows="10" style="width:100%;font:inherit">{{ poster_lineup }}</textarea>
       <div class="row" style="margin-top:8px">
-        <button class="btn" name="action" value="save">Save and preview</button>
-        <button class="btn" name="action" value="flyer">Use as flyer</button>
-        <button class="btn sm" name="action" value="reset">Reset to the programme</button>
+        <button class="btn sm" name="action" value="save">Save and preview</button>
+        <button class="btn sm ghost" name="action" value="flyer">Use as flyer</button>
+        <button class="btn sm ghost" name="action" value="reset">Reset to the programme</button>
       </div>
     </form>
     <p class="hint">Starts from the confirmed artists in running order. Title, date and time come from the event; the poster is 1080 × 1350.</p>
+    {# Design Direction 07: square and vertical social formats, from the same lineup (24 Dec). #}
+    <p class="label" id="social-h" style="margin-top:14px">Download for social media</p>
+    <div class="row" role="group" aria-labelledby="social-h">
+      <a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/poster.jpg?format=post&amp;v={{ poster_v }}" download="{{ ev.slug }}-post-1080x1350.jpg">Post, 4:5</a>
+      <a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/poster.jpg?format=square&amp;v={{ poster_v }}" download="{{ ev.slug }}-square-1080x1080.jpg">Square</a>
+      <a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/poster.jpg?format=story&amp;v={{ poster_v }}" download="{{ ev.slug }}-story-1080x1920.jpg">Story, 9:16</a>
+    </div>
+    <p class="hint">From the saved lineup. The story keeps its text clear of the app's bars at the top and bottom.</p>
   </div>
 </section>
+</div>
 
-<section>
-  <h2>On-air preview</h2>
-  {% set pv = preview or {'label': default_spec.card_label, 'sub': 'Club66 · ' ~ (ev.series or 'Sessions') ~ ' · club66.tv', 'accent': accents.ink, 'intermission': default_spec.intermission} %}
-  <div class="frame" aria-label="Preview of the artist card over the programme">
-    <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l">{{ pv.label }}</span><span class="ac-n">Ensemble Nocturne für Elektronische Klangforschung</span><span class="ac-s">{{ pv.sub }}</span></div>
+{% elif tab == 'graphics' %}
+{% set sp = (draft.spec if draft else default_spec) %}
+{% set pv = preview %}
+<div class="pair">
+<section aria-labelledby="pv-h">
+  <h2 id="pv-h">On-air preview <span class="small">· scaled down from 1920 × 1080</span></h2>
+  <div class="frame" aria-label="Preview of the artist card over the programme" data-fill='{{ fillvals | tojson }}' data-accents='{{ accents | tojson }}'>
+    <span class="pv-cut" id="pv-cut" hidden>Cut short on this screen only: on air the whole name is shown.</span>
+    <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l" id="pv-l">{{ pv.label }}</span><span class="ac-n">{{ sample_name }}</span><span class="ac-s" id="pv-s">{{ pv.sub }}</span></div>
   </div>
-  <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “{{ pv.intermission }}”.</p>
-
-  <h2>Graphics package</h2>
-  <form method="post" action="/staff/graphics" class="card">
+<script>
+  // The preview card's name, laid out by the engine's rule (cards.name_lines, review of 24 Dec): one line if it fits;
+  // else two, before the joiner (B2B, B3B, B4B, VS, VERSUS) that best balances them, so each act stays whole whatever
+  // the size, or with none at the most even break; a line never ends on a joiner; then it shrinks only as far as the
+  // widest line needs. "&", "X", "AND", "WITH" are not joiners: they are often part of one act's name. The words stay
+  // as entered. Fitted once the font is in (below), and again when the preview changes size.
+  var JOIN = ['B2B', 'B3B', 'B4B', 'VS', 'VS.', 'VERSUS'];
+  function widthOf(n, text) {           // a line's width in the name's own type (letter-spacing included)
+    var m = n.cloneNode(false); m.textContent = text;
+    m.style.cssText += ';position:absolute;visibility:hidden;width:auto;max-width:none;white-space:pre';
+    n.parentNode.appendChild(m); var w = m.scrollWidth; m.remove(); return w;
+  }
+  function fitName(n) {
+    var full = n.getAttribute('data-name'); if (full === null) { full = n.textContent; n.setAttribute('data-name', full); }
+    n.style.fontSize = ''; n.style.whiteSpace = 'nowrap'; n.textContent = full;
+    if (!n.clientWidth) return;
+    var max = n.clientWidth, words = full.trim().split(/\s+/);
+    if (widthOf(n, full) > max && words.length > 1) {
+      var up = words.map(function (w) { return w.toUpperCase(); }), best = null, bestJ = null;
+      for (var i = 1; i < words.length; i++) {
+        if (JOIN.indexOf(up[i - 1]) >= 0) continue;
+        var a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), w = Math.max(widthOf(n, a), widthOf(n, b));
+        if (!best || w < best.w) best = {a: a, b: b, w: w};
+        if (JOIN.indexOf(up[i]) >= 0 && (!bestJ || w < bestJ.w)) bestJ = {a: a, b: b, w: w};   // at a joiner, whatever the size
+      }
+      var pick = bestJ || best;
+      if (pick) { n.style.whiteSpace = 'pre'; n.textContent = pick.a + '\n' + pick.b; }   // text only, never HTML
+    }
+    var size = parseFloat(getComputedStyle(n).fontSize);
+    while (n.scrollWidth > n.clientWidth && size > 7) { size -= 0.5; n.style.fontSize = size + 'px'; }   // legible on a phone (round-11 re-score: 4–5 px)
+    n.title = full;              // what no longer fits here is shown in full on hover
+    var cut = document.getElementById('pv-cut'); if (cut) cut.hidden = !(n.scrollWidth > n.clientWidth);   // said, not hidden (round-12 review)
+  }
+  document.querySelectorAll('.frame').forEach(function (f) {
+    var n = f.querySelector('.ac-n'); if (!n) return;
+    // Until the web font is in, a fit in the fallback face can break the name elsewhere and then move the card when
+    // the font arrives (audit, 24 Dec: 0.012 on a phone). So the card waits, hidden, and is fitted once, in its font.
+    var card = n.parentNode, waiting = document.fonts && document.fonts.status !== 'loaded';
+    if (waiting) card.style.visibility = 'hidden'; else fitName(n);
+    if (window.ResizeObserver) new ResizeObserver(function () { if (card.style.visibility !== 'hidden') fitName(n); }).observe(f);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitName(n); card.style.visibility = ''; });
+  });
+</script>
+  {# The card above is drawn at the frame's scale; here is what it says, at a size that can be read (round-14 review). #}
+  <p class="pv-reads"><span class="label">The card reads</span> <span id="pv-rl">{{ pv.label }}</span> / <b>{{ sample_name }}</b> / <span id="pv-rs">{{ pv.sub }}</span></p>
+  <p class="small">On air a name too long for one line goes on two, word for word: before “b2b” or “vs” if it has one, so each act stays whole, otherwise at the most even point. This preview follows the same rule at its own size; each look has its own width. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
+    <span class="js-only">The preview follows what you type; nothing reaches the screen until a revision is approved.</span>
+    {% if not draft %}No package chosen yet: until one is approved, the engine draws the CLUB66 default card (Club66 · {{ ev.series or 'Sessions' }} · club66.tv).{% endif %}</p>
+  {% if ev.graphics_package_id %}
+  <div class="revs" aria-labelledby="revs-h">
+    <h3 id="revs-h" class="label">Revisions · take or roll back</h3>
+    <p class="small">{% if not engine %}The engine isn't reporting (normal between shows): what you take here is used when it starts.
+      {% elif on_air_rev %}On air now: revision {{ on_air_rev[1] }}, as the engine reports it.{% else %}{% include "_graphics_airs.html" %}{% endif %}</p>
+    <ol class="revlist">
+    {% for p in pkgs if p.id == ev.graphics_package_id %}
+      <li class="{{ 'pinned' if p.revision == ev.graphics_revision }}">
+        <span class="tm">r{{ p.revision }}</span>
+        <span class="rv-d">{{ p.spec.card_label or 'Now playing' }} · {{ (p.spec.sub_line or '')[:48] }}
+          <span class="small">{{ ('approved by ' ~ (p.approved_by or '').split('@')[0]) if p.approved_at else 'not approved' }}</span></span>
+        <span class="rv-s">{% if on_air_rev and on_air_rev[1] == p.revision and on_air_rev[0] == ev.graphics_package_id | string %}<span class="status s-confirmed"><span class="dot"></span>On air</span>
+          {% elif p.revision == ev.graphics_revision %}<span class="status">Chosen</span>{% endif %}</span>
+        {% if p.approved_at and p.revision != ev.graphics_revision %}
+        <form method="post" action="/staff/graphics"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
+          <input type="hidden" name="package_id" value="{{ p.id }}"><input type="hidden" name="revision" value="{{ p.revision }}">
+          <button class="btn sm ghost" name="action" value="take">{{ 'Roll back to r' ~ p.revision if p.revision < (ev.graphics_revision or 0) else 'Take r' ~ p.revision }}</button></form>{% endif %}
+        {# Approve on the revision it approves, not under the form that makes the next one (round-14 review). #}
+        {% if not p.approved_at %}
+        <form method="post" action="/staff/graphics"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
+          <input type="hidden" name="package_id" value="{{ p.id }}"><input type="hidden" name="revision" value="{{ p.revision }}">
+          <button class="btn sm" name="action" value="approve">Approve r{{ p.revision }} for air</button></form>{% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+  </div>
+  {% endif %}
+</section>
+<section aria-labelledby="graphics-h">
+  <h2 id="graphics-h">Graphics package</h2>
+  <form method="post" action="/staff/graphics" class="card" id="gform" data-save="a new graphics revision">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
-    {% set sp = (current.spec if current else default_spec) %}
-    {% if current %}<input type="hidden" name="package_id" value="{{ current.id }}"><p class="small">Saving makes revision {{ current.revision + 1 }} of “{{ current.name }}”.</p>
+    {% if draft %}<input type="hidden" name="package_id" value="{{ draft.id }}"><p class="small">Saving makes revision {{ draft.revision + 1 }} of “{{ draft.name }}”.</p>
     {% else %}<div class="field"><label class="l" for="pname">New package name</label><input id="pname" name="name" type="text" maxlength="80" placeholder="{{ ev.title }}"></div>{% endif %}
     <div class="field"><label class="l" for="card_label">Card label</label><input id="card_label" name="card_label" type="text" maxlength="24" value="{{ sp.card_label }}"></div>
     <div class="field"><label class="l" for="sub_line">Card sub-line</label><input id="sub_line" name="sub_line" type="text" maxlength="120" value="{{ sp.sub_line }}">
@@ -131,64 +250,62 @@
       <div class="field"><label class="l" for="upnext_window_min">"Up next" in the last (min of a set, 0 = off)</label><input id="upnext_window_min" name="upnext_window_min" type="text" inputmode="decimal" value="{{ ((sp.upnext_window_s or 0) / 60) | round(1) | string | replace('.0','') }}"></div>
       <div class="field"><label class="l" for="upnext_every_min">"Up next" every (min)</label><input id="upnext_every_min" name="upnext_every_min" type="text" inputmode="decimal" value="{{ ((sp.upnext_every_s or 240) / 60) | round(1) | string | replace('.0','') }}"></div>
     </div>
-    <button class="btn" type="submit">Save as new revision</button>
+    <button class="btn plain-save" type="submit">Save as new revision</button>
   </form>
-  {% if current and not current.approved_at %}
-  <form method="post" action="/staff/graphics" style="margin-top:-6px">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
-    <input type="hidden" name="package_id" value="{{ current.id }}"><input type="hidden" name="revision" value="{{ current.revision }}">
-    <button class="btn sm" name="action" value="approve">Approve revision {{ current.revision }} for air</button></form>{% endif %}
-  {% if ev.graphics_package_id %}
-  <div class="revs" aria-labelledby="revs-h">
-    <h3 id="revs-h" class="label">Revisions · take or roll back</h3>
-    <p class="small">{% if not engine %}The engine isn't reporting (normal between shows): what you take here is used when it starts.
-      {% elif on_air_rev %}On air now: revision {{ on_air_rev[1] }}, as the engine reports it.{% else %}The engine is using the station default (the show is more than two hours away, or not approved).{% endif %}</p>
-    <ol class="revlist">
-    {% for p in pkgs if p.id == ev.graphics_package_id %}
-      <li class="{{ 'pinned' if p.revision == ev.graphics_revision }}">
-        <span class="tm">r{{ p.revision }}</span>
-        <span class="rv-d">{{ p.spec.card_label or 'Now playing' }} · {{ (p.spec.sub_line or '')[:48] }}
-          <span class="small">{{ 'approved by ' ~ p.approved_by if p.approved_at else 'not approved' }}</span></span>
-        <span class="rv-s">{% if on_air_rev and on_air_rev[1] == p.revision and on_air_rev[0] == ev.graphics_package_id | string %}<span class="status s-confirmed"><span class="dot"></span>On air</span>
-          {% elif p.revision == ev.graphics_revision %}<span class="status">Chosen</span>{% endif %}</span>
-        {% if p.approved_at and p.revision != ev.graphics_revision %}
-        <form method="post" action="/staff/graphics"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="event" value="{{ ev.slug }}">
-          <input type="hidden" name="package_id" value="{{ p.id }}"><input type="hidden" name="revision" value="{{ p.revision }}">
-          <button class="btn sm ghost" name="action" value="take">{{ 'Roll back to r' ~ p.revision if p.revision < (ev.graphics_revision or 0) else 'Take r' ~ p.revision }}</button></form>{% endif %}
-      </li>
-    {% endfor %}
-    </ol>
-  </div>
-  {% endif %}
 </section>
 </div>
+<script>
+  // Live preview (amendment CLUB66-ENG-AMD-2026-01, B1; Experience addendum 03): the card follows the form as you type,
+  // with the fill-ins the engine uses. Text only: it sets textContent, never HTML.
+  (function () {
+    var form = document.getElementById('gform'), frame = document.querySelector('.frame[data-fill]'); if (!form || !frame) return;
+    var vals = JSON.parse(frame.getAttribute('data-fill')), accents = JSON.parse(frame.getAttribute('data-accents'));
+    var card = frame.querySelector('.ac'), L = document.getElementById('pv-l'), S = document.getElementById('pv-s'), I = document.getElementById('pv-i');
+    var el = function (n) { return form.elements[n]; };
+    function fill(t) {   // as studio.fill: the four fill-ins, no doubled separators, none at either end
+      var s = t.replace(/\{(title|series|edition|date)\}/g, function (m, k) { return vals[k]; });
+      return s.replace(/(\s*·\s*){2,}/g, ' · ').replace(/^[ ·]+|[ ·]+$/g, '');
+    }
+    function draw() {
+      L.textContent = el('card_label').value; S.textContent = fill(el('sub_line').value); I.textContent = fill(el('intermission').value);
+      document.getElementById('pv-rl').textContent = L.textContent; document.getElementById('pv-rs').textContent = S.textContent;
+      if (accents[el('accent').value]) card.style.setProperty('--accent', accents[el('accent').value]);
+    }
+    form.addEventListener('input', draw); form.addEventListener('change', draw);
+    draw();                                       // from the first paint, the preview is what the form holds
+  })();
+</script>
 
-<section id="registration" class="regpanel" aria-labelledby="reg-h">
-  <h2 id="reg-h">Registration</h2>
+{% elif tab == 'signup' %}
+<section class="pane" aria-labelledby="reg-h">
+  <h2 id="reg-h">Signup</h2>
   {% set listed = ev.registration_state == 'open' and ev.reply_by > now and ev.starts_at > now %}
-  <p class="small">{% if listed %}Listed on <a href="/join" target="_blank" rel="noopener">sync.club66.tv/join<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> and taking registrations at
-    <a href="/join/{{ ev.slug }}" target="_blank" rel="noopener">/join/{{ ev.slug }}<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> until {{ ev.reply_by | day_pt }} (Pacific).
-  {% elif ev.registration_state == 'open' %}Open, but the deadline or the show has passed, so it is not listed and takes no registrations.
-  {% else %}Not listed on /join, and /join/{{ ev.slug }} takes no registrations.{% endif %}
-  {{ nregs }} registered so far. The line-up is never shown publicly.</p>
-  <form method="post" action="/staff/events/{{ ev.slug }}/registration">
+  <p class="small">{% if listed %}Listed on <a href="/join" target="_blank" rel="noopener">sync.club66.tv/join<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> and taking signups at
+    <a href="/join/{{ ev.public_slug }}" target="_blank" rel="noopener">/join/{{ ev.public_slug }}<span class="ext"><span class="sr">(opens in a new tab)</span></span></a> until {{ ev.reply_by | day_pt }} (Pacific).
+  {% elif ev.registration_state == 'open' %}Open, but the deadline or the show has passed, so it is not listed and takes no signups.
+  {% else %}Not listed on /join, and /join/{{ ev.public_slug }} takes no signups.{% endif %}
+  {{ nregs }} signed up so far with a confirmed email. The line-up is never shown publicly.</p>
+  <form method="post" action="/staff/events/{{ ev.slug }}/registration" data-save="signup">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <fieldset class="field"><legend class="l">State</legend>
       <div class="segs">{% for k, label in reg_states %}<label class="choice"><input type="radio" name="state" value="{{ k }}"{{ ' checked' if ev.registration_state == k }}><span>{{ label }}</span></label>{% endfor %}</div>
     </fieldset>
     <div class="two">
-      <div class="field"><label class="l" for="rb">Register by (Pacific, end of day)</label><input type="date" id="rb" name="reply_by" value="{{ ev.reply_by | pt_date }}"></div>
-      <div class="field"><label class="l" for="rd">Recorded files due</label><input type="date" id="rd" name="recordings_due" value="{{ ev.recordings_due | pt_date if ev.recordings_due else '' }}"></div>
+      <div class="field"><label class="l" for="rb">Sign up by (Pacific, end of day)</label><input type="date" id="rb" name="reply_by" value="{{ ev.reply_by | pt_date }}"></div>
+      <div class="field"><label class="l" for="rd">Recorded files due (Pacific, end of day)</label><input type="date" id="rd" name="recordings_due" value="{{ ev.recordings_due | pt_date if ev.recordings_due else '' }}"></div>
     </div>
+    {# Where the deadlines that set it are (round-20 review: the final-schedule date showed nowhere here). #}
+    {# The date first, the rule after it (round-22 review: 45 words before the date). #}
+    <p class="hint"><b>Final schedules emailed {{ final_schedule_at(ev) | due_pt }}.</b> The later of {{ final_days() | round | int }} days before the show and the line-up date (two days after signup closes, at the latest the day before the show); changes after it are emailed at once.</p>
     <div class="field"><label class="l" for="dm">Default set length (minutes)</label><input type="number" id="dm" name="default_set_minutes" min="15" max="240" step="5" value="{{ ev.default_set_minutes }}"></div>
     <fieldset class="field"><legend class="l">Formats offered</legend>
       <div class="choices">{% for k, label in formats.items() %}<label class="choice"><input type="checkbox" name="formats" value="{{ k }}"{{ ' checked' if not ev.registration_formats or k in ev.registration_formats }}><span>{{ label }}</span></label>{% endfor %}</div>
     </fieldset>
-    <button class="btn" type="submit">Save registration</button>
+    <button class="btn plain-save" type="submit">Save signup</button>
   </form>
   {% if interest %}
   <div class="interest">
-    <p class="small">{{ interest.confirmed }} {{ 'person has' if interest.confirmed == 1 else 'people have' }} asked to hear when registration opens
+    <p class="small">{{ interest.confirmed }} {{ 'person has' if interest.confirmed == 1 else 'people have' }} asked to hear when signup opens
       ({{ interest.pending }} not confirmed yet){% if interest.sent %}; {{ interest.sent }} already told about this session{% endif %}.</p>
     {% if listed and interest.confirmed > interest.sent %}
     <form method="post" action="/staff/events/{{ ev.slug }}/invite-interested"><input type="hidden" name="csrf" value="{{ csrf }}">
@@ -196,7 +313,18 @@
   </div>{% endif %}
 </section>
 
-<h2>History</h2>
-<ol class="hist">{% for h in ev.history | reverse %}<li><span class="tnum">{{ h.at[:16] | replace('T', ' ') }} UTC</span> · {{ h.by }} · {{ h.what }}</li>{% else %}<li class="small">No changes recorded yet.</li>{% endfor %}</ol>
+{% elif tab == 'history' %}
+<section class="pane" aria-labelledby="hist-h">
+  <h2 id="hist-h">History</h2>
+  <p class="small">Every change to this event, newest first: who made it and when (Pacific).</p>
+  <ol class="hist">{% for h in ev.history | reverse %}<li><span class="tnum">{{ h.at | iso_pt }}</span> · {{ h.by.split('@')[0] }} · {{ h.what }}
+    {%- if h.changed %}: {% for k, v in h.changed.items() %}{{ k | replace('_', ' ') | replace('starts at', 'starts') | replace('public slug', 'public link') }}
+      {%- if v is string and v == 'changed' %} changed{% elif v is sequence and v is not string and v | length == 2 %} {{ v[0] if v[0] not in (none, '') else '—' }} → {{ v[1] if v[1] not in (none, '') else '—' }}{% else %} (was {{ v }}){% endif %}{{ '; ' if not loop.last }}{% endfor %}{% endif %}</li>
+  {%- else %}<li class="small">No changes recorded yet.</li>{% endfor %}</ol>
+</section>
+{% endif %}
 
+{# Every tab: the save bar for its plain save, "Unsaved" beside action forms, the guard on leaving and on the state
+   buttons (independent review of amendment 01, Q1: Artwork's poster lineup was not guarded). #}
+{% include "_savebar.html" %}
 {% endblock %}

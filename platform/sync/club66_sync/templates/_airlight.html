@@ -1,0 +1,7 @@
+{# The on-air light in the staff header (round-9 review); refreshed by /staff/on-air (round-11 re-score). #}
+{% set oab = on_air_now() %}{% if oab.state == 'air' and oab.who %}{% set offb = oab.who | rejectattr('in_slot') | list %}
+        {# On air on every staff page, in the header (round-9 review: in the menu it hid pages). Amber outside the running order; the page banner says why. #}
+        <a class="airlight{{ ' off' if offb }}" href="/staff/show{{ ('?event=' ~ oab.who[0].slug) if oab.who[0].slug }}"{% if offb %} title="Outside the running order"{% endif %}><span class="dot" aria-hidden="true"></span><span class="t">On air<span class="nm">: {{ oab.who | map(attribute='stage_name') | join(', ') }}</span>{% if offb %}<span class="vh"> (outside the running order)</span>{% endif %}</span></a>
+{% elif oab.state in ('stopped', 'safe') %}
+        {# Stopped or the safe slate, said here too: an empty header read as a quiet station (round-15 review). #}
+        <a class="airlight warn" href="/staff/emergency"><span class="dot" aria-hidden="true"></span><span class="t">{{ 'Output stopped' if oab.state == 'stopped' else 'Safe slate and silence' }}</span></a>{% endif %}
