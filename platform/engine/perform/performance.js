@@ -590,16 +590,19 @@ function payOwed(e){
   resumeAudio();
 }
 // The screen stays on while the set plays, so a stretch on MIDI or AUTO FX does not lock the iPad (Screen Wake Lock).
+// The window on screen asks: the console, or OUTPUT's while it carries the set behind a hidden console (a browser lets
+// go of a hidden page's lock; let go while OUTPUT is open, it is asked for again from whichever is on screen).
 let wake=null;
 function keepAwake(on){
-  const api=window.navigator?.wakeLock;
-  if(on&&api&&!wake&&document.visibilityState!=='hidden'){
+  if(on&&!wake){
+    const host=document.visibilityState!=='hidden'?window:outputShown()?output.win:null,api=host?.navigator?.wakeLock;
+    if(!api)return;
     wake='asking';
     api.request('screen').then(lock=>{
       if(!run||wake!=='asking'){lock.release?.();if(wake==='asking')wake=null;return}
-      wake=lock;lock.onrelease=()=>{if(wake===lock)wake=null};
+      wake=lock;lock.onrelease=()=>{if(wake===lock){wake=null;if(run&&output.win)keepAwake(true)}};
     }).catch(()=>{if(wake==='asking')wake=null});
-  }else if(!on&&wake){if(wake!=='asking')wake.release?.().catch?.(()=>{});wake=null}
+  }else if(!on&&wake){if(wake!=='asking')try{wake.release?.().catch?.(()=>{})}catch{}wake=null}
 }
 // A dialog, then the audio resumed: confirm() for SAVE over a name, DELETE and IMPORT.
 function ask(text){const ok=confirm(text);resumeAudio();return ok}

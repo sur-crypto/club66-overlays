@@ -37,6 +37,8 @@ const set=model.adjust.bind(model);
 model.adjust=(k,value)=>{motion.release(k);return set(k,value)};
 // Sliders moved in PRO (stillOn, beside view): a look, scene or preset sets them all again.
 let knobsMoved=false;
+// OUTPUT's window, while it is open (below, after the draw loop). size: its picture's buffer, in device pixels.
+const output={win:null,canvas:null,ctx:null,size:null,seen:-Infinity,shift:0,idle:0};
 // FACE (PRO, beside MASK): off, the set's face is drawn at rest whatever its sliders (or a motion lane on them) say, and
 // what the mask keeps of a magnet is not drawn; the sliders keep their values, and the mask its field, until DEGAUSS or
 // RESET. RESET in SIMPLE turns it off; FACE, or any face slider moved (by hand or MIDI), turns it on. The set's, like
@@ -728,7 +730,9 @@ $('pad').onkeyup=e=>{if(e.key.startsWith('Arrow')){arrows.delete(e.key);if(!arro
 // Leaving the pad lets go of its arrow-key bend only: a press on another control is not cancelled by it.
 $('pad').onblur=()=>{arrows.clear();if(pointer===null){model.release();refresh()}};
 window.addEventListener('blur',()=>{cancelGesture(true);refresh()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelGesture(true);refresh();setRun(false)}});
+// Hidden, the console pauses the set, unless OUTPUT's window is on screen: its frames then carry the set on (below), and
+// the screen is kept on from there (keepAwake). Shown again with the set playing, the console asks for it itself.
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelGesture(true);refresh();if(!outputShown())setRun(false);else if(run)keepAwake(true)}else if(run)keepAwake(true)});
 // Letters work wherever focus is, except where they are typed, or in a menu reached with the keyboard, where they
 // choose an option. Space plays, except on a button or link reached with the keyboard. A menu or button last used with
 // the pointer keeps focus, so the keys are taken here before it sees them. (The browser's own record of how focus
@@ -811,7 +815,7 @@ function fitPicture(){
 }
 window.addEventListener?.('resize',fitPicture);
 if(window.ResizeObserver){const o=new ResizeObserver(()=>fitPicture());for(const id of ['clipRack','timebank'])o.observe($(id));o.observe(document.querySelector('main>header'));o.observe(document.querySelector('#picture>.tools'))}
-document.addEventListener('keydown',e=>{
+function keyDown(e){
   payOwed(e);
   const t=e.target,keyed=t!==pointed&&!(pointed?.tagName==='LABEL'&&pointed.contains?.(t));
   // A file chooser's input (under OPEN CLIP and the like) is a button, not a text field.
@@ -825,9 +829,10 @@ document.addEventListener('keydown',e=>{
   else if(/^[1-8]$/.test(e.key)){const name=order[+e.key-1];onBeat('look',name.toLowerCase(),()=>choose(name),display[name]||name)}
   else return;
   e.preventDefault();e.stopPropagation();
-},true);
+}
 // The button under the pointer would also take Space as it is let go.
-document.addEventListener('keyup',e=>{if(e.key===' '&&spaced){spaced=false;e.preventDefault();e.stopPropagation()}},true);
+function keyUp(e){if(e.key===' '&&spaced){spaced=false;e.preventDefault();e.stopPropagation()}}
+document.addEventListener('keydown',keyDown,true);document.addEventListener('keyup',keyUp,true);
 // How strongly the tube's mask and lines show with the camera off (glass.frag), per unit of DENSITY, against the tube's
 // own contrast: set so that at 1080p their strongest component matches the pixel pattern drawn before them (the
 // grille's fundamental 0.116 at DENSITY 100, the lines' 0.10). They are drawn at the screen's own pixels, so they show
@@ -1250,6 +1255,8 @@ function initGL(){
       // disagree by more than rounding (an emulated pixel ratio), the ratio's.
       if(r&&r.width>0&&r.height>0){w=Math.round(r.width*dpr);h=Math.round(r.height*dpr)}
       if(device&&Math.abs(device[0]-w)<=2&&Math.abs(device[1]-h)<=2)[w,h]=device;
+      // OUTPUT open: its window's picture, in its device pixels; the preview is the browser's scaled copy of that.
+      if(output.size)[w,h]=output.size;
       const over=Math.sqrt(w*h/(3840*2160));if(over>1){w=Math.round(w/over);h=Math.round(h/over)}
     }
     screenGain=gains(w,h);
@@ -1559,7 +1566,7 @@ function initGL(){
     }else if(capture)take();
     if(moving)keep(field);
   }
-  return {resize,draw,take,scanReady:scan.ready,size:()=>[W,H]};
+  return {resize,draw,take,fit,scanReady:scan.ready,size:()=>[W,H]};
 }
 // A source as it fills a w x h frame, drawn onto c at ow x oh: a clip or still (item), or the DUSK scene (null).
 // 16:9 shows the whole clip; the other formats fill the frame and crop, except the CLUB66 card, which is kept whole.
@@ -1719,13 +1726,13 @@ function openMedia(file,embedded,tune=false,cue=null){
   // Power Mode) then lets it play when it is cut in.
   if(video&&run)item.play().catch(()=>{});
 };
-$('resolution').onchange=$('format').onchange=()=>{if(!capture){normal();gpu?.resize();dirty=true}};
+$('resolution').onchange=$('format').onchange=()=>{if(!capture){normal();gpu?.resize();outputFit();dirty=true}};
 // Files are named for their format, so takes for different feeds stay apart.
 const formatTag=()=>($('format').value||'16:9').replace(':','x');
 $('still').onclick=()=>{
   if(!ready)return;
   if(dirty){drawSource();gpu.draw(0);dirty=false}
-  gpu.take();
+  gpu.take();toOutput();
   takeCanvas.toBlob(blob=>{
     if(!blob)return;
     const a=document.createElement('a');
@@ -1733,16 +1740,16 @@ $('still').onclick=()=>{
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   });
 };
-function tick(time){
-  if(!ready)return;
+function step(time){
   if(ccDue.size)applyCC();
+  if(time<stamp)stamp=time;
   if((dirty&&!run)||(run&&time-stamp>=31)){
     const dt=run&&stamp?(time-stamp)/1000:0;
     stamp=time;clock+=dt;
     if(run)advance(dt);
     try{
       if(armed.size)land();
-      drawSource();gpu.draw(dt);dirty=false;
+      drawSource();gpu.draw(dt);dirty=false;toOutput();
       const info=gpu.size().join(' × ');
       if(!run)$('meter').textContent=info+' / PAUSED';
       else if(!sampleTime){sampleTime=time;frameCount=0;$('meter').textContent=info}
@@ -1752,9 +1759,92 @@ function tick(time){
       }
     }catch(err){setRun(false);clearTrail();dirty=false;note('Preview paused. '+err.message)}
   }
+}
+// The console's frames drive the set, except while OUTPUT's window is drawing: its own frames do then (outputOpen), so
+// its picture is paced by the screen it is on, and the console's only stand in when the output's stop (the output
+// hidden) for 60 ms, so the gap stays within a frame store's reach. A step that comes in the same frame as the last
+// draw draws nothing.
+function tick(time){
+  if(!ready)return;
+  if(output.win?.closed)outputClosed();
+  if(!output.win||performance.now()-output.seen>60)step(time);
   requestAnimationFrame(tick);
 }
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;setRun(false);release();clearTrail();note('Graphics context lost. Reload the file to restart.')});
+// OUTPUT (the Mac): the picture by itself in a window of its own, CLUB66 OUTPUT, for a projector or a second screen
+// while the set is played from the console. Black around the picture, nothing else: no text, no border, and the pointer hides
+// after 2 s still. Open, the glass draws at the window's own device pixels (the screen's buffer takes its size, fit)
+// and the window shows them one for one; the preview is the browser's scaled copy. It shows what the preview shows,
+// copied on the GPU in the same frame (drawImage). No sound comes from it and the mouse there bends nothing; the
+// console's keys work there, and F or a double-click puts it full screen (Esc leaves). Closing it, or the console, ends
+// it. A browser stops drawing a page it hides (minimised, or covered on one screen by the output): while the output is
+// on screen its frames drive the set. Hidden too, the set pauses, as the console alone does. Not where the device has a
+// touch screen (iPadOS, phones): a second window there is only a tab.
+const outputHere=typeof window.open==='function'&&!(/Mac/.test(window.navigator?.platform||'')&&window.navigator.maxTouchPoints>1)&&
+  !window.matchMedia?.('(pointer:coarse)')?.matches;
+$('output').hidden=!outputHere;
+const outputShown=()=>!!output.win&&!output.win.closed&&!output.win.document?.hidden;
+function toOutput(){
+  if(!output.ctx)return;
+  try{output.ctx.drawImage(canvas,0,0,output.canvas.width,output.canvas.height)}catch{}
+}
+// The picture as large as the window holds it at its shape, in whole device pixels, centred; past 3840 x 2160 it is
+// drawn at that and the window scales it up, as the console's screen is.
+function outputFit(){
+  const w=output.win,c=output.canvas;if(!w||w.closed||!c||!gpu)return;
+  const [W,H]=gpu.size(),dpr=w.devicePixelRatio||1,iw=Math.round((w.innerWidth||1)*dpr),ih=Math.round((w.innerHeight||1)*dpr);
+  const dw=Math.max(2,Math.min(iw,Math.round(ih*W/H))),dh=Math.max(2,Math.min(ih,Math.round(dw*H/W)));
+  Object.assign(c.style,{width:dw/dpr+'px',height:dh/dpr+'px',left:Math.floor((iw-dw)/2)/dpr+'px',top:Math.floor((ih-dh)/2)/dpr+'px'});
+  const over=Math.max(1,Math.sqrt(dw*dh/(3840*2160))),bw=Math.round(dw/over),bh=Math.round(dh/over);
+  output.size=[bw,bh];
+  if(c.width!==bw||c.height!==bh){c.width=bw;c.height=bh}
+  gpu.fit();toOutput();
+}
+function outputFull(){
+  const d=output.win?.document;if(!d)return;
+  if(d.fullscreenElement||d.webkitFullscreenElement)(d.exitFullscreen||d.webkitExitFullscreen)?.call(d);
+  else{const el=d.documentElement,r=(el.requestFullscreen||el.webkitRequestFullscreen)?.call(el);r?.catch?.(()=>{})}
+}
+function outputOpen(){
+  let w=null;try{w=window.open('','_blank','popup,width=960,height=540')}catch{}
+  if(!w)return note('The browser blocked the OUTPUT window. Allow pop-ups for this page, then press OUTPUT again.');
+  const d=w.document,style=d.createElement('style'),c=d.createElement('canvas');
+  d.title='CLUB66 OUTPUT';
+  style.textContent='html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{position:absolute;display:block}body.still{cursor:none}';
+  d.head.append(style);d.body.replaceChildren(c);
+  // Its frames' times on the console's clock (each window counts from its own start).
+  Object.assign(output,{win:w,canvas:c,ctx:c.getContext('2d',{alpha:false}),seen:-Infinity,shift:performance.now()-(w.performance?.now?.()??performance.now())});
+  // Its own frames, while it is the window open: a closing window's last ones, or its events, touch no other.
+  const mine=()=>output.win===w&&!w.closed;
+  const tick=time=>{if(!mine())return;if(ready){output.seen=performance.now();step(time+output.shift)}w.requestAnimationFrame(tick)};
+  // The console's keys, but F (full screen here); the pointer shows while it moves.
+  w.addEventListener('keydown',e=>{
+    if(!mine())return;
+    if(e.key.toLowerCase()==='f'&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();return outputFull()}
+    keyDown(e);
+  },true);
+  w.addEventListener('keyup',e=>{if(mine())keyUp(e)},true);w.addEventListener('dblclick',()=>{if(mine())outputFull()});
+  const moved=()=>{d.body.classList.remove('still');w.clearTimeout(output.idle);output.idle=w.setTimeout(()=>d.body.classList.add('still'),2000)};
+  w.addEventListener('mousemove',moved);moved();
+  w.addEventListener('resize',outputFit);
+  (function ratio(){w.matchMedia?.('(resolution: '+(w.devicePixelRatio||1)+'dppx)')?.addEventListener?.('change',()=>{if(mine()){outputFit();ratio()}},{once:true})})();
+  w.addEventListener('pagehide',()=>{if(output.win===w)outputClosed()});
+  d.addEventListener('visibilitychange',()=>{if(mine()&&d.hidden&&document.hidden)setRun(false)});
+  pressed('output',true);outputFit();w.requestAnimationFrame(tick);
+  note('OUTPUT: the picture in its own window. Drag it to the projector; double-click it or press F there for full screen.');
+}
+function outputClosed(){
+  const w=output.win;if(!w)return;
+  Object.assign(output,{win:null,canvas:null,ctx:null,size:null});
+  try{if(!w.closed)w.close()}catch{}
+  pressed('output',false);gpu?.fit();
+  if(document.hidden)setRun(false);else if(run){keepAwake(false);keepAwake(true)}
+  note('OUTPUT closed.');
+}
+$('output').onclick=()=>output.win?outputClosed():outputOpen();
+// The graphics lost, the output goes black with the preview, rather than holding the last picture.
+function outputBlank(){if(output.ctx){output.ctx.fillStyle='#000';output.ctx.fillRect(0,0,output.canvas.width,output.canvas.height)}}
+window.addEventListener('pagehide',()=>{try{output.win?.close()}catch{}});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;setRun(false);release();clearTrail();outputBlank();note('Graphics context lost. Reload the file to restart.')});
 // Each menu in the performance rows at least as wide as its longest choice and its arrow, so none is cut short: a row
 // that cannot fit them wraps instead.
 const measure=document.createElement('canvas').getContext?.('2d');
@@ -1772,6 +1862,6 @@ async function boot(){
     card.src=assets.ident;back.src=assets.back;front.src=assets.front;
     await Promise.all([card.decode(),back.decode(),front.decode()]);
     ready=true;requestAnimationFrame(tick);
-  }catch(e){note(e.message);$('meter').textContent='PREVIEW UNAVAILABLE'}
+  }catch(e){note(e.message);$('meter').textContent='PREVIEW UNAVAILABLE';$('output').hidden=true}
 }
 

@@ -3218,3 +3218,161 @@ test('RESET in SIMPLE names only what acts: AUDIO while MOD hears a band, INTERL
   [m,entry,said]=await go((m,set)=>m.read('bus.pending={}'));
   assert.equal(entry,'Still on from PRO: SOURCE B. RESET turns it off.');assert.match(said,/ SOURCE B taken off\.$/);assert.equal(m.read('bus.pending'),null);
 });
+// OUTPUT's window as a browser gives it (window.open): its document, frames and timers (run by hand), and events.
+function outputWindow({w=960,h=540,dpr=2,clock=null}={}){
+  const ev={},dev={},raf=[],timers=[],draws=[],media=[],locks=[];let full=false;
+  const classList={list:new Set(),add(k){this.list.add(k)},remove(k){this.list.delete(k)},contains(k){return this.list.has(k)}};
+  const canvas={tagName:'CANVAS',width:300,height:150,style:{},getContext:(kind,options)=>({kind,options,drawImage:(...a)=>draws.push(a),fillRect:(...a)=>draws.push(['fill',...a])})};
+  const doc={title:'',hidden:false,head:{append(s){doc.style=s}},body:{tagName:'BODY',classList,replaceChildren(...k){this.kids=k}},
+    documentElement:{requestFullscreen(){full=true;return Promise.resolve()}},get fullscreenElement(){return full?doc.documentElement:null},
+    exitFullscreen(){full=false;return Promise.resolve()},createElement:t=>t==='canvas'?canvas:{tagName:t.toUpperCase(),textContent:''},addEventListener:(k,f)=>dev[k]=f};
+  // Its clock starts 0.5 s after the console's.
+  const win={document:doc,innerWidth:w,innerHeight:h,devicePixelRatio:dpr,closed:false,performance:{timeOrigin:1500,now:()=>(clock?.T??0)-500},
+    matchMedia:q=>({media:q,addEventListener:(k,f)=>media.push(f)}),
+    navigator:{wakeLock:{request:k=>{const l={kind:k,released:false,release(){this.released=true;return Promise.resolve()}};locks.push(l);return Promise.resolve(l)}}},
+    addEventListener:(k,f)=>(ev[k]||=[]).push(f),requestAnimationFrame:f=>raf.push(f),
+    setTimeout:(f,ms)=>timers.push({f,ms}),clearTimeout:i=>{if(timers[i-1])timers[i-1].f=null},
+    close(){if(win.closed)return;win.closed=true;for(const f of ev.pagehide||[])f({})}};
+  const key=k=>({key:k,target:doc.body,preventDefault(){},stopPropagation(){}});
+  return {win,doc,canvas,draws,raf,timers,dev,ev,media,locks,fire:(k,e={})=>{for(const f of ev[k]||[])f(e)},key,frame:t=>raf.shift()?.(t),full:()=>full};
+}
+// The console's clock, set by hand (the output's frames are told apart from the console's by it).
+const handClock=()=>{const c={T:0,timeOrigin:1000,now:()=>c.T};return c};
+test('OUTPUT: shown on a Mac; not where windows cannot open, nor where the device has a touch screen (iPadOS, phones)',async()=>{
+  const open=()=>null,coarse=q=>({matches:q==='(pointer:coarse)'});
+  assert.equal(mock().el.output.hidden,true,'no window.open');
+  assert.equal(mock({platform:'MacIntel',maxTouchPoints:0},{open}).el.output.hidden,false,'a Mac');
+  assert.equal(mock({platform:'MacIntel',maxTouchPoints:5},{open}).el.output.hidden,true,'iPadOS');
+  assert.equal(mock({platform:'iPhone',maxTouchPoints:5},{open,matchMedia:coarse}).el.output.hidden,true,'a phone');
+});
+test('OUTPUT: the picture alone in a window of its own, at its device pixels, letterboxed in black; blocked, the note says so',async()=>{
+  let m=mock({platform:'MacIntel'},{open:()=>null});await settle();
+  m.el.output.click();assert.equal(m.el.note.textContent,'The browser blocked the OUTPUT window. Allow pop-ups for this page, then press OUTPUT again.');
+  assert.notEqual(m.el.output['aria-pressed'],'true');assert.equal(m.read('output.win'),null);
+  const clock=handClock(),o=outputWindow({clock}),calls=[];
+  m=mock({platform:'MacIntel'},{open:(...a)=>{calls.push(a);return o.win}},{performance:clock});await settle();
+  const {el,read,frame,uniform}=m;frame(clock.T+=33);
+  const preview=[el.screen.width,el.screen.height];
+  el.output.click();
+  assert.deepEqual(calls,[['','_blank','popup,width=960,height=540']]);
+  assert.equal(o.doc.title,'CLUB66 OUTPUT');assert.match(o.doc.style.textContent,/html,body\{margin:0;height:100%;background:#000;overflow:hidden\}/);
+  assert.deepEqual(o.doc.body.kids,[o.canvas],'the picture, and nothing else');assert.equal(el.output['aria-pressed'],'true');
+  assert.match(el.note.textContent,/^OUTPUT: the picture in its own window\./);
+  assert.deepEqual([o.canvas.width,o.canvas.height],[1920,1080],'960 x 540 at 2x');
+  assert.deepEqual([el.screen.width,el.screen.height],[1920,1080],'the screen\'s buffer takes its size');
+  o.frame(clock.T+=33);assert.deepEqual(uniform.size,[1920,1080],'the glass drawn at the output\'s pixels');
+  assert.deepEqual(o.draws.at(-1),[el.screen,0,0,1920,1080],'and copied across whole');
+  // Another shape of window, then another FORMAT: centred, in whole device pixels.
+  Object.assign(o.win,{innerWidth:1000,innerHeight:500,devicePixelRatio:1});o.fire('resize');
+  assert.deepEqual([o.canvas.width,o.canvas.height,o.canvas.style.left,o.canvas.style.top],[889,500,'55px','0px']);
+  assert.deepEqual([el.screen.width,el.screen.height],[889,500]);
+  // Past 4K: drawn at 3840 x 2160, and the window scales it up.
+  Object.assign(o.win,{innerWidth:2560,innerHeight:1440,devicePixelRatio:2});o.fire('resize');
+  assert.deepEqual([o.canvas.width,o.canvas.height,o.canvas.style.width,el.screen.width],[3840,2160,'2560px',3840]);
+  Object.assign(o.win,{innerWidth:960,innerHeight:540,devicePixelRatio:2});o.fire('resize');
+  el.format.value='9:16';el.format.onchange();
+  assert.deepEqual([o.canvas.width,o.canvas.height,o.canvas.style.width,o.canvas.style.left],[608,1080,'304px','328px'],'9:16, black either side');
+  el.format.value='16:9';el.format.onchange();assert.deepEqual([o.canvas.width,o.canvas.height],[1920,1080]);
+  // Moved to a screen of another pixel ratio: refitted.
+  o.win.devicePixelRatio=1;o.media.shift()();assert.deepEqual([o.canvas.width,o.canvas.height],[960,540]);o.win.devicePixelRatio=2;o.media.shift()();
+  assert.deepEqual([o.canvas.width,o.canvas.height],[1920,1080]);
+  // Paused, opening and closing keep the picture (the glass is drawn again at the new size; the source is not).
+  const uploads=()=>m.gl.allocs.filter(([unit])=>unit===m.gl.TEXTURE0).length;
+  // A take and a still are RENDER's, open or not.
+  read('gpu.take()');assert.deepEqual([read('takeCanvas.width'),read('takeCanvas.height')],[768,432]);assert.deepEqual(uniform.size,[1920,1080],'the screen drawn again after it');
+  // SAVE PNG's own draw, of a change made while paused, reaches the output too.
+  el.vhs.click();const s=o.draws.length;try{el.still.click()}catch{}assert.equal(o.draws.length,s+1,'SAVE PNG\'s picture shown');
+  frame(clock.T+=33);const held=uploads(),glass=o.draws.length;
+  // Closed with OUTPUT: the screen goes back to its own size.
+  el.output.click();frame(clock.T+=33);frame(clock.T+=33);assert.equal(uploads(),held,'the paused picture kept, not drawn again from its source');
+  void glass;assert.equal(o.win.closed,true);assert.equal(el.output['aria-pressed'],'false');assert.equal(el.note.textContent,'OUTPUT closed.');
+  assert.deepEqual([el.screen.width,el.screen.height],preview);
+  o.win.closed=false;el.output.click();frame(clock.T+=33);assert.equal(uploads(),held,'nor on opening');
+  assert.deepEqual(o.draws.at(-1),[el.screen,0,0,1920,1080],'and shown at once');el.output.click();
+  const n=o.draws.length;frame(clock.T+=33);el.play.click();frame(clock.T+=33);frame(clock.T+=33);assert.equal(o.draws.length,n,'nothing goes to a closed window');
+  // Closed in a way its page is not told of: the console's next frame notices.
+  o.win.closed=false;el.output.click();assert.equal(el.output['aria-pressed'],'true');o.win.closed=true;frame(clock.T+=33);
+  assert.equal(el.output['aria-pressed'],'false');assert.deepEqual([el.screen.width,el.screen.height],preview);
+  // Pressed while the picture is still starting (its stills decoding): drawing once it is up.
+  const o2=outputWindow(),m2=mock({platform:'MacIntel'},{open:()=>o2.win});m2.el.output.click();o2.frame(0);await settle();
+  assert.deepEqual([o2.canvas.width,o2.canvas.height,m2.el.screen.width],[1920,1080,1920]);
+  const k=o2.draws.length;o2.frame(40);assert.equal(o2.draws.length,k+1,'its frames drive the set');
+  // A window closed and another opened at once: the old one's last events and frames touch nothing of the new one's.
+  const o3=outputWindow();m2.read('window').open=()=>o3.win;
+  m2.el.output.click();m2.el.output.click();assert.equal(m2.read('output.win'),o3.win);
+  o2.fire('pagehide');o2.fire('keydown',o2.key('b'));
+  assert.equal(m2.read('output.win'),o3.win,'still open');assert.equal(m2.read('model.bypass'),false);
+  const d3=o3.draws.length;o2.frame(80);assert.equal(o2.raf.length,0,'its frames stopped');assert.equal(o3.draws.length,d3);
+  // The graphics lost: the output goes black with the preview.
+  m2.el.screen.webglcontextlost({preventDefault(){}});assert.deepEqual(o3.draws.at(-1),['fill',0,0,1920,1080]);
+  // Where the preview cannot start, there is no OUTPUT.
+  const m3=mock({platform:'MacIntel'},{open:()=>outputWindow().win},{},html.replace('function initGL(){','function initGL(){throw new Error(\'WebGL is off.\');'));
+  await settle();assert.equal(m3.el.meter.textContent,'PREVIEW UNAVAILABLE');assert.equal(m3.el.output.hidden,true);
+});
+test('OUTPUT: its frames drive the set while it draws, the console\'s when it stops; no frame is drawn twice; hidden, the console runs on',async()=>{
+  const clock=handClock(),o=outputWindow({clock}),m=mock({platform:'MacIntel'},{open:()=>o.win},{performance:clock});await settle();
+  const {el,read,frame,gl,ev}=m;let t=0;
+  el.output.click();el.play.click();
+  const draws=()=>o.draws.length;
+  o.frame((t+=33)-500);clock.T=t;const a=draws();
+  for(let i=0;i<6;i++){t+=33;clock.T=t;o.frame(t-500);frame(t)}   // (its clock starts 0.5 s after the console's)
+  assert.equal(draws()-a,6,'one draw a frame: the output\'s, the console\'s standing down');
+  const before=gl.count;frame(t);assert.equal(gl.count,before,'the console\'s frame in the same moment draws nothing');
+  // Its frames a little later than the console's: still the output's that draw, the console's standing down.
+  for(let i=0;i<4;i++){clock.T=t+31;const n=draws();frame(t+31);assert.equal(draws(),n,'not the console\'s');t+=33;clock.T=t;o.frame(t-500);assert.equal(draws(),n+1)}
+  // The output's frames stop (hidden): after a tenth of a second the console's draw.
+  clock.T=t+=150;frame(t);assert.equal(draws()-a,11);clock.T=t+=33;frame(t);assert.equal(draws()-a,12);
+  // Its frames stop: the console's stand in within 60 ms of its last.
+  t+=33;clock.T=t;o.frame(t-500);const b=draws(),c0=read('clock');clock.T=t+61;frame(t+61);assert.equal(draws(),b+1);t+=61;
+  assert(Math.abs(read('clock')-c0-.061)<1e-6,'one clock across the hand-over: '+(read('clock')-c0));
+  // A frame's time behind the last draw's (two clocks a hair apart): counted from there, not held until it catches up.
+  const c=draws();frame(t-1000);frame(t-967);assert.equal(draws(),c+1);frame(t);
+  // The console hidden while the output is on screen: the set runs on. Both hidden: it pauses, as the console alone does.
+  read('document.hidden=true');ev.visibilitychange();assert.equal(read('run'),true,'runs on behind the output');
+  o.doc.hidden=true;o.dev.visibilitychange();assert.equal(read('run'),false,'both hidden: paused');
+  o.doc.hidden=false;read('document.hidden=false');el.play.click();
+  // Closed by its own window while the console is hidden: paused, as the console alone is.
+  read('document.hidden=true');ev.visibilitychange();assert.equal(read('run'),true);o.win.close();assert.equal(read('run'),false);
+  assert.equal(el.output['aria-pressed'],'false');
+  // The output hidden first (minimised), then the console: paused.
+  read('document.hidden=false');const o2=outputWindow({clock});read('window').open=()=>o2.win;el.output.click();el.play.click();
+  o2.doc.hidden=true;o2.dev.visibilitychange();assert.equal(read('run'),true,'the console on screen plays on');
+  read('document.hidden=true');ev.visibilitychange();assert.equal(read('run'),false);
+});
+test('OUTPUT: the screen is kept on from the window on screen while the set plays',async()=>{
+  const clock=handClock(),o=outputWindow({clock}),m=mock({platform:'MacIntel'},{open:()=>o.win},{performance:clock});await settle();
+  const {el,read,ev}=m;
+  read('locks=[];window.navigator.wakeLock={request:k=>{const l={kind:k,released:false,release(){this.released=true;return Promise.resolve()}};locks.push(l);return Promise.resolve(l)}}');
+  el.output.click();el.play.click();await settle();assert.equal(read('locks.length'),1,'the console asks');
+  // Hidden behind the output: the browser lets go of the console's lock, and the output's window asks.
+  read('document.hidden=true;document.visibilityState="hidden"');ev.visibilitychange();read('locks[0].onrelease()');await settle();
+  assert.equal(o.locks.length,1,'asked from the output');assert.equal(o.locks[0].kind,'screen');
+  // Shown again: the output's holds. Closed: the console asks again.
+  read('document.hidden=false;document.visibilityState="visible"');ev.visibilitychange();await settle();assert.equal(read('locks.length'),1);
+  el.output.click();await settle();assert(o.locks[0].released,'the output\'s let go');assert.equal(read('locks.length'),2,'the console asks again');
+  el.play.click();await settle();assert(read('locks[1].released'),'paused: let go');
+  // The console's own refused, then hidden: the output's asks. The output's refused, then the console shown: it asks.
+  read('refuse=true;window.navigator.wakeLock.request=k=>refuse?Promise.reject(new Error("no")):(locks.push({kind:k,release(){return Promise.resolve()}}),Promise.resolve(locks.at(-1)))');
+  const o2=outputWindow({clock});read('window').open=()=>o2.win;el.output.click();el.play.click();await settle();assert.equal(read('locks.length'),2);
+  read('document.hidden=true;document.visibilityState="hidden"');ev.visibilitychange();await settle();assert.equal(o2.locks.length,1,'asked from the output');
+  el.play.click();el.play.click();await settle();o2.win.navigator.wakeLock.request=()=>Promise.reject(new Error('no'));
+  el.play.click();el.play.click();await settle();
+  read('refuse=false;document.hidden=false;document.visibilityState="visible"');ev.visibilitychange();await settle();assert.equal(read('locks.length'),3,'the console asks once shown');
+});
+test('OUTPUT: the console\'s keys work there, F or a double-click puts it full screen, the pointer hides after 2 s still; closing the console closes it',async()=>{
+  const o=outputWindow(),m=mock({platform:'MacIntel'},{open:()=>o.win});await settle();
+  const {el,read,ev}=m;el.output.click();
+  o.fire('keydown',o.key('b'));assert.equal(read('model.bypass'),true,'B: BYPASS');
+  o.fire('keydown',o.key(' '));assert.equal(read('run'),true,'Space: PLAY');
+  assert.equal(read('spaced'),true);o.fire('keyup',o.key(' '));assert.equal(read('spaced'),false,'and let go there');
+  o.fire('keydown',o.key('f'));assert.equal(o.full(),true,'F: full screen');assert.equal(read('model.bypass'),true);
+  o.fire('keydown',o.key('F'));assert.equal(o.full(),false,'F again: back');
+  o.fire('dblclick');assert.equal(o.full(),true,'a double-click');o.fire('dblclick');assert.equal(o.full(),false);
+  const due=o.timers.filter(x=>x.f&&x.ms===2000);assert.equal(due.length,1);due[0].f();
+  assert(o.doc.body.classList.contains('still'),'the pointer hidden');
+  o.fire('mousemove');assert(!o.doc.body.classList.contains('still'),'and shown as it moves');
+  assert.equal(o.timers.filter(x=>x.f&&x.ms===2000).length,1,'one timer at a time');
+  assert.deepEqual(Object.keys(o.ev).sort(),['dblclick','keydown','keyup','mousemove','pagehide','resize'],'the mouse there bends nothing');
+  assert.deepEqual(Object.keys(o.dev),['visibilitychange']);
+  ev.pagehide();assert.equal(o.win.closed,true,'the console closed or reloaded closes it');
+});

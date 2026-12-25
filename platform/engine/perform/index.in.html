@@ -29,6 +29,7 @@ button[aria-pressed=true]{background:var(--ink);color:#080808;border-color:var(-
 #bypass{color:var(--accent)}
 small,.label,output,footer,.bar,.status,.meta{font:11px/1.4 'SFMono-Regular',Consolas,monospace;color:var(--dim);letter-spacing:.055em;text-transform:uppercase}
 .bar{height:45px}
+.bar>#meter{margin-left:auto}
 .status{color:var(--ink)}
 .deck{display:grid;grid-template-columns:minmax(0,2.35fr) minmax(298px,1fr);gap:clamp(18px,2.3vw,38px)}
 canvas{width:100%;aspect-ratio:16/9;display:block;background:#141414;touch-action:none}
@@ -174,7 +175,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:26px;background-ima
 <main id="app" data-view="simple">
 <header><h1>CLUB66 <span>ANALOG / 14</span></h1>
 <div class="group"><button id="perform" aria-pressed="true">SIMPLE</button><button id="edit" aria-pressed="false">PRO</button></div></header>
-<div class="bar"><span class="status" id="title">PRIVATE PREVIEW</span><span id="meter">INITIALIZING</span></div>
+<div class="bar"><span class="status" id="title">PRIVATE PREVIEW</span><span id="meter">INITIALIZING</span><button id="output" aria-pressed="false" hidden>OUTPUT</button></div>
 <div class="deck">
 <div class="stage">
 <section id="picture">

@@ -1196,3 +1196,125 @@ The open question from pass 36: RESET in SIMPLE left the face's sliders and AUDI
 ### Left for the Director
 
 - READY presets set the carried settings (the camera's, PAINT's, COLOUR's, SCAN's, the face's and SYNTH's knobs) to their defaults, in both views, as the README describes them ("over the look's own settings with the camera, PAINT, COLOUR, SCAN and face at their defaults"). In SIMPLE that wipes settings RESET's note has just said are kept in PRO. Changing it would change PRO's presets, so it is reported, not changed.
+
+## Pass 40: OUTPUT, the picture in a window of its own
+
+The Director's request, by way of the parent: one button, OUTPUT, in both views, that opens a second window holding the picture alone for a projector. It should be as sharp as the set can be drawn, keep up at 30 a second at 1920 × 1080 in Chrome, and change nothing while it is closed. The README's OUTPUT section says what it does; this pass records how it was chosen and what was measured.
+
+### How the picture gets there
+
+- The window is a same-origin pop-up (`window.open('', '_blank', 'popup,width=960,height=540')`) with one 2D canvas in it, so it needs no page, no file and no permission of its own. The console's code draws into it.
+- Fidelity (approach X): while OUTPUT is open, the screen's WebGL buffer takes the output picture's size in that window's device pixels (fit), so the glass, MASK and LINES are drawn at the output's pixels, and the output shows the buffer one for one. The preview is the browser's scaled copy of the same buffer.
+  - The alternative (Y) kept the preview exact and drew the output's picture separately, in cells, through the smaller buffer. That costs two or more extra GPU copies a frame (nine or more where the console is on a 1x screen), and in WebKit each copy reads a snapshot of the whole buffer. Y was set aside as a judgement, not measured.
+- Three hand-overs from the screen's canvas to the window were measured (below): drawImage, an ImageBitmap, and captureStream into a video element. drawImage was chosen. It is synchronous, so the output shows the frame the preview shows, in the same frame. Its pixels are exact, it lost no frames, and it was the cheapest in WebKit. ImageBitmap was as good in Chrome but lost frames in WebKit. captureStream compresses the picture (4:2:0 colour) and, in WebKit, arrived up to two seconds late.
+- Pacing: a hidden page gets no animation frames (measured in Chrome: 0 a second with the console hidden, 60 in the output), and its timers are held to about one a second. So while the output window is drawing, its own frames drive the set (step), with their times put on the console's clock. The console's frames stand in when the output's stop for 60 ms, and step's 31 ms gate stops a second draw in the same frame. The 60 ms keeps the gap within a frame store's reach (125 ms). On a 50 Hz output screen this gives 25 a second, by the same gate (judged from the code, not measured).
+- The wake lock follows the window on screen. A browser lets go of a hidden page's lock; while OUTPUT is open it is asked for again from the output's window, and back from the console when the output closes.
+
+### Measured
+
+Under load: the Mac's load average was 4 to 8 throughout (other sessions), on an Intel Iris Plus 655 (ANGLE Metal in Chrome). Its screen was locked, so the browsers ran headless, or headed but with every window treated as hidden (see the trap, below). Playwright 1.51.1, Chrome stable and its WebKit.
+
+The hand-overs, at 1920 × 1080 (a 960 × 540 window at 2x), on VHS with a 12 s 1080p test clip (ffmpeg testsrc2 and noise, 10 Mbit/s, no sound) and the 126 LOOP, over 6 s:
+
+| Engine | Hand-over | Set's draws/s | Shown/s | Lost | Main thread a draw, median / p90 | Output against the buffer | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Chrome | closed | 30 | – | – | 5.3 / 9.8 ms | – | |
+| Chrome | drawImage | 30 | 30 | 0 | 6.0 / 10.0 ms | exact (max 0) | chosen |
+| Chrome | ImageBitmap | 30 | 30 | 0 | 5.7 ms | exact | resolves in 0.1 ms |
+| Chrome | captureStream | 29 to 30 | 26.8 to 30 | – | – | max 71 to 73, mean 7.9, PSNR 26.9 dB | 4:2:0; its delay could not be measured reliably |
+| WebKit | closed | 16.3 | – | – | 45 ms | – | headless WebKit is slow |
+| WebKit | drawImage | 11.7 | 11.7 | 0 | 77 ms | exact | |
+| WebKit | ImageBitmap | 12 | 5.9 | 36 | 78 ms | exact | 104 ms to show |
+| WebKit | captureStream | 13.6 | 8.6 | – | 50 ms | exact | 0.9 to 1.9 s late |
+
+WebKit's cost by output size (drawImage, the final build, same clip and look, two runs each):
+
+| Output | WebKit draws/s | WebKit main thread median | Chrome draws/s | Chrome main thread median |
+| --- | --- | --- | --- | --- |
+| closed | 16.8 to 16.9 | 44 ms | 30.0 | 9.2 ms |
+| 960 × 540 | 16.5 to 16.6 | 56 to 57 ms | – | – |
+| 1280 × 720 | 15.4 to 15.6 | 60 ms | 30.0 | 6.4 ms |
+| 1920 × 1080 | 12.6 to 12.7 | 75 ms | 30.0 | 5.9 ms |
+
+Headless WebKit misses 30 here even with OUTPUT closed on this clip, so it cannot say at what size Safari holds 30. Real Safari with OUTPUT still needs a run on a Mac.
+
+The 30-a-second target, Chrome, the test clip and the 126 LOOP, OUTPUT closed against open at 1920 × 1080, 6 s each:
+
+| RENDER | Conditions | Closed, draws/s | Open, draws/s | Main thread p90, open |
+| --- | --- | --- | --- | --- |
+| 432p | all 13 looks; the face (MONITOR, HALATION, CONVERGE, PURITY, MAGNET and EHT at 100, MASK 1); the camera; the face and the camera | 30.0 to 30.1 | 29.9 to 30.0 | 0.8 to 13.6 ms |
+| 1080p | CIRCUIT, LIQUID, FOLD, GLITCH, ACID, MONITOR, RECEIVER; the face; the camera; the face and the camera | 30.0 to 30.1 | 29.9 to 30.1 | 8.5 to 11.6 ms; the face and the camera 26.8 ms (load average 8.3) |
+
+The preview with OUTPUT open (the 1920 × 1080 buffer scaled into its 1518 × 854 box by the browser) against the preview drawn at its own pixels, on MONITOR over the CLUB66 card: mean difference 1.64, max 27 of 255, PSNR 40.4 dB. Fine detail (the RMS of a high-pass) is 14.24 against 15.7, about 9% less. No moiré was seen in 4x crops.
+
+OUTPUT closed against 9652290:
+- In the unit tests' simulated GL, for all 13 looks, each plain, with the camera, with the face and while recording, 20 frames: the same passes in the same order, the same uniforms, allocations, sizes, clock and meter.
+- In the browsers, a frame clock of exactly 30 a second and a seeded Math.random, 40 frames played: the same build differs from itself from run to run, because the signal thread runs apart from the frames. The new build falls inside that spread in every case. Mean difference per channel:
+
+| Look | Same build, pairs of runs | 9652290 against the new build |
+| --- | --- | --- |
+| Chrome, MONITOR | 2.46, 3.34, 3.37, 3.36 | 3.34, 2.44, 3.37, 2.48, 0.03, 3.36 |
+| Chrome, VHS | 15.3 to 16.7 | 15.0 to 16.3 |
+| Chrome, GLITCH | 0.61, 34.2, 34.6, 4.82 | 4.78 to 4.87, 34.3 |
+| Chrome, the face | 1.00 to 1.39 | 1.00 to 1.40 |
+| Chrome, the camera | 1.80 to 2.18 | 1.71 to 2.34 |
+| WebKit, MONITOR | 0.00 to 3.42 | 0.00 to 3.42 |
+| WebKit, VHS | 0.00 to 16.9 | 15.5 to 17.7 |
+| WebKit, GLITCH | 0.00 to 33.8 | 6.83 to 32.0 |
+| WebKit, the face | 1.04 to 1.28 | 0.01 to 1.28 |
+| WebKit, the camera | 0.00 to 2.27 | 1.72 to 2.42 |
+
+- Speed, Chrome, 432p, CIRCUIT, VHS and the face with the camera, three runs each, alternating the builds: 30.0 a second in every run of both. The main thread's median a draw falls at about 6 or about 9 ms from run to run in both builds (9652290: 6.1 to 9.3 ms; the new build: 6.1 to 9.4 ms), and its p90 is 10.0 to 10.3 ms against 10.0 to 10.6 ms.
+- SAVE PNG with OUTPUT open and closed, on MONITOR, VHS and the face: identical files, 768 × 432, in both engines. A take is drawn by the same take() and is 768 × 432 open or closed. Its frames were not compared.
+
+The trap: a console hidden behind the output. The Mac's screen was locked, so every window of a real Chrome was hidden. Chrome was started with a temporary profile and no automation flags (it is driven over its DevTools port), and the output was kept visible with the DevTools focus emulation, with the console left hidden. That is how a minimised or covered console looks to the page. Playwright's own Chrome keeps every page visible, so it cannot show this.
+
+| Step | Console | Output | Set's draws/s | To the output/s | Clip and sound | Wake lock |
+| --- | --- | --- | --- | --- | --- | --- |
+| Both on screen | visible | visible | 30.0 | 30.0 | moving | the console's |
+| Console hidden | hidden | visible | 30.0 | 30.0 | moving (32 of 32 samples over 8 s) | the output's |
+| B in the output | hidden | visible | 30.0 | 30.0 | moving | the output's; BYPASS on |
+| Space in the output | hidden | visible | 0 | 0 | paused | none |
+| Space again | hidden | visible | 30.0 | 30.0 | moving | the output's |
+| CH +, as MIDI sends it (no gesture) | hidden | visible | 29.5 to 30.0 | the same | TWO YEARS, and a 1080p test bumper (a scratch build), landed and moving | the output's |
+| Output closed | hidden | closed | 0 | 0 | paused | none |
+| Console shown | visible | closed | 0 | 0 | paused, as left | none |
+
+- Each of the first two pieces, reverted, freezes the trap in the same run: without the visibility change the set pauses when the console hides; without the output's frames the set's draws fall to 0.
+- In a bare test page, a new video-only clip created and played at once in the hidden console was refused (AbortError) until the console was shown. The set's own clips, built in and bumper, landed by CH + with the console hidden (above).
+
+Pop-ups in a Chrome of its own, with its default settings: OUTPUT pressed without a gesture was blocked, with the note and the button off; a click opened the window, titled CLUB66 OUTPUT.
+
+Layout, Chrome and WebKit, against 9652290: SIMPLE at 1180 × 820 with 13 clips is 820 px tall (no scroll), and LIVE ends at 797. At 1180 × 750 LIVE ends at 727. OUTPUT is 78 × 44 (70 × 44 at 900 wide). The PREVIEW line grows by the button, and every other box is where it was at 1180 × 820, 1180 × 750, 1366 × 1024 and 900 × 700. PRO's page is the same height at 1180 × 820, 1180 × 750, 820 × 1180, 1366 × 1024, 1440 × 900 and 900 × 700.
+
+Each of these, reverted, fails a unit test:
+- shown on a Mac, hidden where windows cannot open or the device has a touch screen;
+- the buffer at the output's size; the copy each frame; the 4K cap; centring, and the shape kept, in whole device pixels; a new FORMAT, window size or pixel ratio refitted;
+- the console's frames standing down, standing in within 60 ms, one clock across the hand-over, a frame's time behind the last draw, and the output's frames waiting for the picture to start;
+- the console hidden running on; both hidden, or the output closed while the console is hidden, pausing;
+- keys forwarded (down and up); F and a double-click for full screen; the pointer hidden after 2 s;
+- the window's own close, a closed window noticed, the console's close, and a closing window's last frames, close and keys touching nothing of a new one;
+- the blocked note; the title; black and nothing else; the button lit;
+- the preview's size back on close, and a paused picture kept on opening and closing;
+- SAVE PNG's draw reaching the output; black when the graphics are lost; no OUTPUT where the preview cannot start;
+- the wake lock: asked from the output, asked again when let go, asked from the console when it is shown, from the output when the console hides with none, and from the console when the output closes.
+
+A read-only peer review found nothing serious and eight smaller points. Seven are fixed and tested above: the wake lock, the clocks between the windows, a full redraw on close, a closing window's late events, SAVE PNG, the stand-in's timing, and the dead ends at context loss and a failed start. The eighth, Safari's cost a frame, is measured above in headless WebKit and still needs real Safari.
+
+### What a real Mac must still show
+
+- Full screen on an actual projector, the pointer hiding there, and Esc.
+- Actually covering the console with the output on one screen, and minimising it, in Chrome. The DevTools stand-in above reproduces how the page sees it, not the window manager.
+- Safari: the cost a frame, and whether a hidden console's clips and timers keep up (WebKit's hidden-page behaviour could not be produced here).
+- A 1x projector's sharpness, and the preview's look with a large output.
+
+### iPadOS (not built)
+
+A second window on iPadOS is only a tab, and a tab out of sight stops drawing, so OUTPUT is hidden there. Here is what iPadOS Safari would allow, judged from what Safari supports and not tried:
+- Element full screen: Safari on iPadOS has the Fullscreen API on any element (prefixed from iPadOS 12, unprefixed from Safari 16.4). The picture's own element could go full screen with touch still reaching it, so the picture stays bendable by finger. With a TV mirrored over AirPlay or a USB-C to HDMI adapter, the TV shows it.
+- What that costs:
+  - The controls are out of sight while it is full screen, so the set is played by touch on the picture and by MIDI.
+  - The buffer grows to the iPad's own pixels (2388 × 1668 on an 11-inch iPad Pro, about twice 1080p's), and the README already asks iPads to perform at 720p or below.
+  - Mirroring scales the iPad's own screen, shaped about 1.43:1, to the TV, so a 16:9 picture is letterboxed twice and the TV does not get its own pixels. AirPlay adds its own delay and compression; a cable does not compress.
+  - An extended display under Stage Manager (M1 iPads and later) could carry a Safari window of its own, but window.open there still opens a tab, so OUTPUT as built would not carry over.
+- The code: a full-screen button for #screen, the buffer fitted to the screen, and an exit. A real iPad and a TV are needed to judge the picture and the speed.
