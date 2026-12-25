@@ -4465,11 +4465,24 @@ def test_a_guest_allows_their_picture_to_be_mixed_and_the_engine_is_told(lenv):
     assert "Not allowed: shown only as they send it" in s.get(f"/staff?sel={rid}").text
     logged = [r_["what"] for r_ in rows(pg, "SELECT what FROM staff_activity WHERE subject = %s ORDER BY at", f"registration:{rid}")]
     assert "let CLUB66 mix their live picture in the Visual Booth" in logged and "stopped CLUB66 mixing their live picture" in logged
-    # Someone else cannot set it, and an audio-only set is never asked.
+    # Another signed-in artist, with a good token of their own, cannot set it (review, 25 Dec: an anonymous client
+    # with a bad token proved nothing).
     other = TestClient(client.app)
-    assert other.post(f"/me/registrations/{rid}/live/mix", data={"csrf": "x", "mix": "on"}, follow_redirects=False).headers["location"] == "/login"
-    rows(pg, "UPDATE event_registration SET format = 'live_audio_set' WHERE id = %s RETURNING 1", rid)
-    assert "Your picture in the mix" not in client.get(f"/me/registrations/{rid}/live").text
-    mix(True)
+    other.app.state.pg = pg
+    verified(other, outbox, fmt="live_av_set", email="someone@example.com")    # signed in as another artist
+    tok = csrf(other, "/me")
+    r = other.post(f"/me/registrations/{rid}/live/mix", data={"csrf": tok, "mix": "on"}, follow_redirects=False)
+    assert r.headers["location"] == "/login"
     assert rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"] is None
+    # Given, then the set becomes audio-only: the grant says no at once, and the permission is gone for good (a
+    # database rule on every update), so it never comes back when the format does.
+    mix(True)
+    assert telemetry(client, {"inputs": {}}).json()["grants"]["live/artist-a"][0]["mix"] is True
+    rows(pg, "UPDATE event_registration SET format = 'live_audio_set' WHERE id = %s RETURNING 1", rid)
     assert telemetry(client, {"inputs": {}}).json()["grants"]["live/artist-a"][0]["mix"] is False
+    assert "Your picture in the mix" not in client.get(f"/me/registrations/{rid}/live").text
+    rows(pg, "UPDATE event_registration SET format = 'live_av_set' WHERE id = %s RETURNING 1", rid)
+    assert rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"] is None
+    mix(True)                                                                   # and a withdrawn signup loses it too
+    rows(pg, "UPDATE event_registration SET status = 'withdrawn' WHERE id = %s RETURNING 1", rid)
+    assert rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"] is None

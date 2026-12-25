@@ -1262,3 +1262,22 @@ Guests' live pictures in the Visual Booth, 25 Dec (Smart VJ review PB-3). Develo
   - the Director's word on the permission text;
   - db/031 with the deployment.
 
+Live guest pictures, independent review (25 Dec): 3 important and 4 minor findings, each confirmed and fixed.
+- **The booth's reader cut the programme short (important).** The booth read each live input's channel a second
+  time. Intervideo readers share one timeout count, so the programme held a live input's last frame for ~0.7 s
+  instead of ~1.0 s (measured both ways). Frames now come from a probe on the input's own pipeline, copied only while
+  the guest may be mixed. 23 picture formats are read from GStreamer's own description, each verified against a known
+  colour; any other is refused by name.
+- **The permission followed the newest connection (important).** There is now one guest per input while the
+  connected one is still sending, and each frame is tied to its sender's code.
+- **Smart VJ took saved scenes with a guest's picture (important).** It no longer does.
+- **Minor fixes:**
+  - credits: no visuals credit back to the musician, and never by port;
+  - every change of who is in the mix is logged, Kill and faults included;
+  - the portal permission is cleared by a database rule when the format changes or the signup is withdrawn or
+    declined, so it never silently comes back;
+  - the portal test now uses a second signed-in artist.
+- **Evidence:**
+  - booth line (a403393): engine tests 335, booth checks pass, end-to-end ALL PASS twice;
+  - portal tests 179.
+

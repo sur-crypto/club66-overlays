@@ -4,3 +4,16 @@
 -- everything in it is theirs or cleared for that. NULL: not given, so never mixed. Withdrawing sets it back to NULL;
 -- the engine drops the picture from any booth scene at the next report.
 ALTER TABLE event_registration ADD COLUMN IF NOT EXISTS picture_mix_ok_at timestamptz;
+
+-- The permission belongs to the set it was given for (independent review, 25 Dec): a change of format (to audio-only
+-- and back, say) or a withdrawn or declined signup clears it, on every path that updates the row, so it can never
+-- come back without the guest saying yes again.
+CREATE OR REPLACE FUNCTION picture_mix_reset() RETURNS trigger AS $$
+BEGIN
+  IF NEW.format IS DISTINCT FROM OLD.format OR (NEW.status IN ('withdrawn', 'declined') AND NEW.status IS DISTINCT FROM OLD.status) THEN
+    NEW.picture_mix_ok_at := NULL;
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS picture_mix_reset ON event_registration;
+CREATE TRIGGER picture_mix_reset BEFORE UPDATE ON event_registration FOR EACH ROW EXECUTE FUNCTION picture_mix_reset();
