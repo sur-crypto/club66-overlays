@@ -146,19 +146,39 @@
 <section aria-labelledby="pv-h">
   <h2 id="pv-h">On-air preview <span class="small">· scaled down from 1920 × 1080</span></h2>
   <div class="frame" aria-label="Preview of the artist card over the programme" data-fill='{{ fillvals | tojson }}' data-accents='{{ accents | tojson }}'>
-    <span class="pv-cut" id="pv-cut" hidden>Cut short on this screen only: on air the whole name shrinks to fit.</span>
+    <span class="pv-cut" id="pv-cut" hidden>Cut short on this screen only: on air the whole name is shown, on two lines if it needs them.</span>
     <div class="ac" style="--accent: {{ pv.accent }}"><span class="ac-l" id="pv-l">{{ pv.label }}</span><span class="ac-n">{{ sample_name }}</span><span class="ac-s" id="pv-s">{{ pv.sub }}</span></div>
   </div>
 <script>
-  // The preview card's name shrinks until it fits, as the engine's card does (it does not cut names short). It is fitted
-  // here, as soon as the frame is read, so the first paint already shows it fitted (round-12 audit), and again whenever
-  // the preview changes size or the web font arrives.
+  // The preview card's name, laid out as the engine's card does (cards.name_lines, 24 Dec): one line if it fits; else
+  // two, before a joiner the name has (B2B, &, VS, X, WITH, FEAT. ...) if that fits, else at the most even break, a
+  // line never ending on a joiner; then it shrinks only if a line still does not fit. The words stay as entered. It
+  // is fitted as soon as the frame is read (round-12 audit), and again when the preview changes size or the font arrives.
+  var JOIN = ['B2B', 'B3B', 'VS', 'VS.', 'X', '×', '&', '+', 'AND', 'WITH', 'W/', 'FEAT', 'FEAT.', 'FT', 'FT.', 'PRES.', 'PRESENTS'];
+  function widthOf(n, text) {           // a line's width in the name's own type (letter-spacing included)
+    var m = n.cloneNode(false); m.textContent = text;
+    m.style.cssText += ';position:absolute;visibility:hidden;width:auto;max-width:none;white-space:pre';
+    n.parentNode.appendChild(m); var w = m.scrollWidth; m.remove(); return w;
+  }
   function fitName(n) {
-    n.style.fontSize = '';
+    var full = n.getAttribute('data-name'); if (full === null) { full = n.textContent; n.setAttribute('data-name', full); }
+    n.style.fontSize = ''; n.style.whiteSpace = 'nowrap'; n.textContent = full;
     if (!n.clientWidth) return;
+    var max = n.clientWidth, words = full.trim().split(/\s+/);
+    if (widthOf(n, full) > max && words.length > 1) {
+      var up = words.map(function (w) { return w.toUpperCase(); }), best = null, bestJ = null;
+      for (var i = 1; i < words.length; i++) {
+        if (JOIN.indexOf(up[i - 1]) >= 0) continue;
+        var a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), w = Math.max(widthOf(n, a), widthOf(n, b));
+        if (!best || w < best.w) best = {a: a, b: b, w: w};
+        if (JOIN.indexOf(up[i]) >= 0 && w <= max && (!bestJ || w < bestJ.w)) bestJ = {a: a, b: b, w: w};
+      }
+      var pick = bestJ || best;
+      if (pick) { n.style.whiteSpace = 'pre'; n.textContent = pick.a + '\n' + pick.b; }   // text only, never HTML
+    }
     var size = parseFloat(getComputedStyle(n).fontSize);
     while (n.scrollWidth > n.clientWidth && size > 7) { size -= 0.5; n.style.fontSize = size + 'px'; }   // legible on a phone (round-11 re-score: 4–5 px)
-    n.title = n.textContent;     // what no longer fits here is shown in full on hover; on air it shrinks to fit
+    n.title = full;              // what no longer fits here is shown in full on hover
     var cut = document.getElementById('pv-cut'); if (cut) cut.hidden = !(n.scrollWidth > n.clientWidth);   // said, not hidden (round-12 review)
   }
   document.querySelectorAll('.frame').forEach(function (f) {
@@ -170,7 +190,7 @@
 </script>
   {# The card above is drawn at the frame's scale; here is what it says, at a size that can be read (round-14 review). #}
   <p class="pv-reads"><span class="label">The card reads</span> <span id="pv-rl">{{ pv.label }}</span> / <b>{{ sample_name }}</b> / <span id="pv-rs">{{ pv.sub }}</span></p>
-  <p class="small">Long names shrink to fit, as the engine draws them. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
+  <p class="small">A name too long for one line goes on two, as entered (before “b2b”, “&amp;” or “with” if it has one), as the engine draws it. Intermission: “<span id="pv-i">{{ pv.intermission }}</span>”.
     <span class="js-only">The preview follows what you type; nothing reaches the screen until a revision is approved.</span>
     {% if not draft %}No package chosen yet: until one is approved, the engine draws the CLUB66 default card (Club66 · {{ ev.series or 'Sessions' }} · club66.tv).{% endif %}</p>
   {% if ev.graphics_package_id %}

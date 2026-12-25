@@ -1156,3 +1156,24 @@ Programme live states, independent review (24 Dec): 3 important and 4 minor find
   - engine tests 282 (tests/test_timeline_holds.py fails on the old engine);
   - full audit as in docs/design-audit/README.md.
 
+Design Direction 07, multi-contributor cards (24 Dec, on-air checklist item 6): names too long for one line go on
+two, as entered.
+- **Where the line breaks:**
+  - before a joiner the name already has (b2b, &, vs, x, with, feat.), so each act stays whole on its line;
+  - otherwise at the most even break;
+  - never a word added, dropped or moved;
+  - the name shrinks only past that.
+- **Where it applies:** Now playing, Next set, Up next, and the Event Studio preview with its note.
+- **Engine changes, which need Sophia's review before any deploy:**
+  - the card canvas is 540 px instead of 420;
+  - the scrim is lifted for taller blocks;
+  - red and white lines are kept within 860 px.
+  - One-line cards are unchanged: the added area is transparent, and the rest differs by at most 4/255 in the Line
+    scrim.
+- **Contrast,** measured over CLUB66's own loops: every case meets 3:1 for names and 4.5:1 for small lines. The table
+  is in docs/design/onair-checklist.md.
+- **Evidence:**
+  - engine tests 294 (tests/test_card_names.py, 12 new);
+  - portal tests 177;
+  - design audit of the Event Studio Graphics tab: axe 0, targets 0, no sideways scroll, layout shift 0.
+

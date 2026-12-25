@@ -18,7 +18,7 @@ e66ae4c is unchanged and still carries the original graphics.
 | 3 | Restrained neutral foundation; semantic colour for meaningful states only (DD §05) | PASS | White on picture; red only for the live dot (on-air state, as the standard reserves). No red lines. |
 | 4 | No generic gradient cards, gratuitous glass effects or ornamental motion (DD §05, UX §04) | PASS, with one question | No gradients on station surfaces. **Glass card: the Director wants it kept; whether a translucent panel counts as a "gratuitous glass effect" goes to Sophia.** |
 | 5 | Music AND visual contributor credits (DD §07) | FIXED (was FAIL) | The refined cards had dropped "Visuals <VJ>". Restored as a "VISUALS <VJ>" line, with a test (5225b8a). |
-| 6 | One- and multi-contributor layouts without implying incorrect collaborations (DD §07) | PARTIAL | Long names scale to fit (tested). No explicit b2b or two-artist layout yet; names come from the running order as entered. |
+| 6 | One- and multi-contributor layouts without implying incorrect collaborations (DD §07) | PASS (24 Dec) | Music and visuals stay separate, labelled lines ("VISUALS <VJ>"). A name too long for one line goes on two, word for word as the running order has it (`cards.name_lines`): before a joiner it already has (b2b, &, vs, x, with, feat.), so each act stays whole on its line, down to 80% size, else at the most even break. No word added, dropped or moved, and no line ending on a joiner; shrunk only past that. Red and white looks keep lines within 860 px. Up next and the Event Studio preview use the same rule. Measured: see "Two-line names" below. |
 | 7 | Current and next credits (DD §07) | PASS | Now playing (bottom left); up next (bottom right, near the end of a set); "Next set" over station screens. |
 | 8 | Starting soon, intermission, safe slate, closing (DD §07) | PASS (branch) | Refined station screens built from the event record (TWO YEARS · 18.12); the slate stays still. |
 | 9 | Required disclosures; optional partner credit; sponsor-off and emergency versions (DD §07) | PASS | Disclosure always shown with the credit. The engine removes the credit in any emergency state, and the credit follows the operator's suppress latch. |
@@ -38,9 +38,38 @@ e66ae4c is unchanged and still carries the original graphics.
 1. Glass versus DD §05: Sophia's ruling, then the Director's.
 2. ~~One date format~~: 18.12.2026 (Director, 11 Dec).
 3. ~~Measured contrast~~: done; Type is limited to dark footage.
-4. b2b and multi-artist card layout (engineering, after the show unless the running order needs it on the 18th).
+4. ~~b2b and multi-artist card layout~~: done 24 Dec (item 6).
 5. Safe-zone and timing sheet (engineering).
 6. Social and Mixcloud templates; Master Control and portal restyle to the chosen direction (after the show).
+
+## Two-line names (24 Dec)
+
+**Canvas:** the card canvas is 540 px tall instead of 420. Every layer is anchored to the bottom, and the partner
+credit to the top. Comparing the cards before and after for three names in eight looks:
+- the added 120 px are fully transparent;
+- the bottom 420 px differ by at most 4/255, in the Line look's scrim only (blur at the old edge).
+
+**Scrim:** for a taller block, the scrim is the one-line ellipse drawn twice, in place and lifted by the extra
+height. Its fade toward the top starts as much higher. Before this, one taller ellipse was narrower near its top:
+the label measured 4.2:1 instead of 4.7:1.
+
+**Measured contrast:** 90th-percentile luminance in a ring 1–5 px around the glyphs, composited over CLUB66's own
+loops (isf-mirror, textmode, chromatic-candy) at 1, 4, 7 and 10 s. Names are large text and need 3:1; the small
+lines (label, visuals, sub-line) need 4.5:1. Worst case in every row is chromatic-candy at 10 s.
+
+| Look | One line (name / small) | Long name, two lines | b2b, two lines | 64-character name |
+|---|---|---|---|---|
+| Red | 3.4 / 4.7 | 3.9 / 4.6 | 4.0 / 4.7 | 3.7 / 5.3 |
+| White | 13.4 / 4.7 | 15.2 / 4.6 | 15.7 / 4.8 | all text ≥ 10.3 |
+| Line | 15.6 / 6.9 | 13.4 / 5.2 | 13.4 / 5.5 | all text ≥ 6.6 |
+
+Before the 860 px limit in the red look, a 1150 px name measured 2.1:1 and its label 4.1:1: the scrim thins toward
+the canvas edge.
+
+**Known limit (unchanged):** Now playing (bottom left) and Up next (bottom right) can meet only if both names are
+very long and the operator shows the card again in Up next's last minutes. Wrapping makes this rarer.
+
+**Tests:** `tests/test_card_names.py` (12 tests).
 
 ## Design error log (Director feedback, 10–11 December)
 
