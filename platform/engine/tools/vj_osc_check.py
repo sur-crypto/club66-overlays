@@ -11,6 +11,7 @@ from pathlib import Path
 from pythonosc.udp_client import SimpleUDPClient
 
 url = sys.argv[1].rstrip("/")
+auth = {"Authorization": "Bearer " + os.environ.get("CLUB66_OPERATOR_TOKEN", "")}
 bridge = Path(__file__).with_name("vj_osc_bridge.py")
 results, ok = [], True
 
@@ -68,6 +69,24 @@ try:
     c.send_message("/booth/tap", 1); time.sleep(0.8)
     log.seek(0); text = log.read()
     check("a pad presses Tap (the booth accepts it)", "tap: accepted" in text, text.strip().splitlines()[-1:] if text.strip() else "")
+    # A take button: its press takes once; its release (0) is not a second take (desktop review, 26 Dec: the release
+    # became an instant cut). The engine logs it as from the OSC bridge.
+    log.seek(0); n0 = log.read().count("take: ")
+    c.send_message("/booth/take", 1.0); time.sleep(0.15); c.send_message("/booth/take", 0.0); time.sleep(0.8)
+    log.seek(0); text = log.read()
+    audit = json.loads(urllib.request.urlopen(urllib.request.Request(url + "/audit", headers=auth), timeout=3).read())
+    takes = [e for e in audit if e.get("op") == "smart_vj:take"]
+    check("a take button takes once per press, logged as from the OSC bridge",
+          text.count("take: ") - n0 == 1 and takes and takes[-1].get("actor") == "OSC bridge", [text.count("take: ") - n0, takes[-1:] and takes[-1].get("actor")])
+    c.send_message("/booth/take", [0, 0])                         # two values: now, a cut (cancels any queued take)
+    c.send_message("/booth/layer/1/opacity", float("nan")); c.send_message("/booth/layer/1/source", float("inf"))
+    c.send_message("/booth/take", "soon"); time.sleep(0.6)
+    c.send_message("/booth/layer/1/opacity", 0.44)
+    s = wait(lambda s: abs(s["smart_vj"]["preview"][0]["opacity"] - 0.44) < 0.001)
+    log.seek(0); text = log.read()
+    check("nonsense values are refused with a line each, and the bridge keeps working",
+          abs(s["smart_vj"]["preview"][0]["opacity"] - 0.44) < 0.001 and "Traceback" not in text and text.count("refused /booth/") >= 3,
+          {"refusals": text.count("refused /booth/"), "traceback": "Traceback" in text})
     before = st()
     for a in ("/booth/black", "/booth/kill", "/booth/route", "/booth/reset", "/booth/allow", "/booth/layer/1/black", "/c66/stop"):
         c.send_message(a, 1)
@@ -96,6 +115,25 @@ try:
               st()["smart_vj"]["preview"][0]["opacity"])
     finally:
         q.terminate(); q.wait(5)
+    # A range is a range (it was compared as a string, so it never matched), and names are refused at the start.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s_:
+        s_.bind(("127.0.0.1", 0)); port3 = s_.getsockname()[1]
+    q = subprocess.Popen([sys.executable, str(bridge), "--booth", url, "--listen", f"127.0.0.1:{port3}", "--allow-network",
+                          "--allow-from", "127.0.0.0/8"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(1.0)
+        SimpleUDPClient("127.0.0.1", port3).send_message("/booth/layer/1/opacity", 0.27)
+        s = wait(lambda s: abs(s["smart_vj"]["preview"][0]["opacity"] - 0.27) < 0.001)
+        check("--allow-from takes a range (127.0.0.0/8 lets this computer in)", abs(s["smart_vj"]["preview"][0]["opacity"] - 0.27) < 0.001,
+              s["smart_vj"]["preview"][0]["opacity"])
+    finally:
+        q.terminate(); q.wait(5)
+    r = subprocess.run([sys.executable, str(bridge), "--booth", url, "--listen", "127.0.0.1:0", "--allow-network",
+                        "--allow-from", "tablet.local"], capture_output=True, text=True, timeout=10)
+    r2 = subprocess.run([sys.executable, str(bridge), "--booth", url, "--listen", "127.0.0.1:0", "--allow-network"],
+                        capture_output=True, text=True, timeout=10)
+    check("a name in --allow-from, or --allow-network with no sender, is refused at the start",
+          r.returncode == 2 and "not names" in r.stderr and r2.returncode == 2, [r.stderr.strip()[:80], r2.stderr.strip()[:80]])
 finally:
     p.terminate()
     try:

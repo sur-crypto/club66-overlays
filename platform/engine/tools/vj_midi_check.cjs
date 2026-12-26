@@ -84,11 +84,46 @@ const assert = require('node:assert/strict');
     await wait(async () => (await lit()) === (!on2 ? 127 : 0), 'light follows the screen');
     ok('lights: the layer pad shows the layer, and follows a change on the screen', true, await page.evaluate(() => __sent.slice(-3)));
 
-    // Kept across a reload; a mapping edited to name Kill does nothing.
+    // A pad right after a knob move acts (desktop review, 26 Dec: Cancel was dropped while the knob's edit was on its
+    // way, and the status still named it). Queue a take 16 beats ahead, then a knob move and Cancel 10 ms apart.
+    await page.click('#midi-learn');
+    await page.click('#cancel');
+    await page.evaluate(() => { __midi(0x90, 37, 100); __midi(0x80, 37, 0); });
+    await wait(async () => /Cancel ← Note 37/.test(await page.textContent('#midi-st')), 'cancel learnt');
+    await page.click('#midi-learn');
+    await page.fill('#bpm', '120'); await page.click('#tempo');
+    await wait(async () => (await get()).smart_vj.clock.bpm !== null, 'tempo set');
+    await page.evaluate(() => { const q = document.getElementById('quant'); q.value = '16'; q.dispatchEvent(new Event('change')); });
+    await page.click('#take');
+    await wait(async () => (await get()).smart_vj.pending_s !== null, 'take queued');
+    const o1 = (await get()).smart_vj.preview[0].opacity;
+    await page.evaluate((v) => { __midi(0xB0, 21, v); setTimeout(() => { __midi(0x90, 37, 100); __midi(0x80, 37, 0); }, 10); }, Math.round(o1 * 127) + 2);
+    await wait(async () => (await get()).smart_vj.pending_s === null, 'queued take cancelled');
+    await wait(async () => /Accepted: cancel/.test(await page.textContent('#status')), 'cancel accepted');
+    ok('a pad right after a knob move acts: Cancel cancels the queued take', true, await page.textContent('#midi-st'));
+    await page.evaluate(() => { const q = document.getElementById('quant'); q.value = '0'; q.dispatchEvent(new Event('change')); });
+
+    // Pickup after a change elsewhere (a recall, the mouse): the knob is measured again, and nothing jumps (desktop
+    // review: 100 % fell to 51 % in one message).
+    const setOp = async (v) => { await op.evaluate((el, x) => { el.value = String(x); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change')); }, v);
+      await wait(async () => Math.abs((await get()).smart_vj.preview[0].opacity - v) < 0.01, 'opacity ' + v); };
+    await setOp(0.3);
+    await page.evaluate(() => __midi(0xB0, 21, 64));                   // ~50 %: above 30 %, so it waits to pick up
+    await page.waitForTimeout(300);
+    ok('pickup: a knob above the value waits', /pick up/.test(await page.textContent('#midi-st')), await page.textContent('#midi-st'));
+    await setOp(1.0);                                                  // changed on the screen while it waited
+    await page.evaluate(() => __midi(0xB0, 21, 65));                   // ~51 %: still below 100 %, not a crossing
+    await page.waitForTimeout(400);
+    ok('pickup after a change elsewhere: nothing jumps', Math.abs((await get()).smart_vj.preview[0].opacity - 1.0) < 0.01
+       && /pick up/.test(await page.textContent('#midi-st')), [(await get()).smart_vj.preview[0].opacity, await page.textContent('#midi-st')]);
+
+    // Kept across a reload; a stored mapping edited to name Kill or Send to programme is dropped, not listed, and
+    // does nothing.
     await page.evaluate(() => { const m = JSON.parse(localStorage.getItem('c66.booth.midi.v1')); m['Test Controller|note|0|40'] = 'kill';
       m['Test Controller|note|0|41'] = 'route'; localStorage.setItem('c66.booth.midi.v1', JSON.stringify(m)); });
     await open();
-    ok('the mapping is kept in this browser', await page.locator('#midi-map li').count() === 5, await page.locator('#midi-map').textContent());
+    ok('the mapping is kept in this browser, without the forbidden ones', await page.locator('#midi-map li').count() === 4
+       && !/kill|route/i.test(await page.locator('#midi-map').textContent()), await page.locator('#midi-map').textContent());
     await page.evaluate(() => { __midi(0x90, 40, 100); __midi(0x90, 41, 100); });
     await page.waitForTimeout(800);
     const s1 = await get();

@@ -3847,7 +3847,10 @@ def _handler(worker: Worker):
                     # Never log tokens or raw request bodies; bounded audit is shared with Master Control.
                     op = str(body.get("op","invalid"))[:40]
                     request_id = body.get("request_id")
-                    entry = {"at":time.time(),"op":"smart_vj:"+op,"origin":"operator","actor":"console",
+                    # Who sent it: the booth page (its own buttons and MIDI) or the OSC bridge (desktop review, 26 Dec:
+                    # an OSC take could not be told from one made on the screen). A label only; the token is the gate.
+                    actor = {"osc":"OSC bridge","midi":"console (MIDI)"}.get(body.get("via"),"console")
+                    entry = {"at":time.time(),"op":"smart_vj:"+op,"origin":"operator","actor":actor,
                              "source":SMART_VJ,"accepted":result["accepted"],"reason":result["error"],
                              "duplicate":result["duplicate"],"request_id":request_id[:96] if isinstance(request_id,str) else None,
                              "version_before":st.version,"version_after":worker.engine.state.version,

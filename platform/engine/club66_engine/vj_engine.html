@@ -142,7 +142,7 @@ function srcLabel(n){if(n.startsWith('live:')){const l=state&&state.live_layers&
 function optionList(el,values,name=fmt){el.replaceChildren(...values.map(v=>{const o=document.createElement('option');o.value=v;o.textContent=name(v);return o}))}
 async function get(){const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error('Engine unavailable');const s=await r.json();engine=s.engine;if(!s.smart_vj)throw Error('Smart VJ not enabled');return s.smart_vj}
 const requestId=()=>globalThis.crypto?.randomUUID?.()||('booth-'+Date.now()+'-'+Math.random().toString(36).slice(2));
-async function cmd(d,session=state.session,revision=state.revision){const r=await fetch('/vj/command',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+C66.token},body:JSON.stringify({...d,session,expected_revision:revision,request_id:requestId()})});const v=await r.json();if(!r.ok){const e=Error(v.error||'Refused');e.current=v.state;throw e}return v.state}
+async function cmd(d,session=state.session,revision=state.revision){const r=await fetch('/vj/command',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+C66.token},body:JSON.stringify({...d,session,expected_revision:revision,request_id:requestId(),via:globalThis.c66via||undefined})});const v=await r.json();if(!r.ok){const e=Error(v.error||'Refused');e.current=v.state;throw e}return v.state}
 function show(s,force=false){if(state&&state.session===s.session&&s.revision<state.revision)return;const changed=!state||s.session!==draftSession||s.revision!==draftRevision;state=s;$('credits').textContent=[...(s.live_programme||[]).map(n=>'Live: '+n),...(s.programme_credits||[])].join(' · ')+(s.live_note?' ('+s.live_note+')':'');if(force||(!busy&&!dirty&&changed)){dirty=false;draft=JSON.parse(JSON.stringify(s.preview));draftSession=s.session;draftRevision=s.revision;build();for(const el of $('layers').querySelectorAll('select,input'))el.disabled=busy}$('revision').textContent='Scene control revision '+s.revision+(dirty?' · local edit in progress':'');$('clock').textContent=(s.clock.bpm===null?'No lock':s.clock.bpm.toFixed(1)+' BPM')+' · '+s.clock.source+(s.auto_tempo?' · confidence '+Math.round(s.live_beat.confidence*100)+'%':' · bar '+s.clock.bar)+(s.grid&&s.clock.set?' · '+s.clock.set:'')+(s.flash_gate?' · flashes: max '+s.flash_gate.worst_per_s+'/s'+(s.flash_gate.policy==='warn'?' (warning only)':' (limit 3)'):'');for(const id of ['auto','tempo','tap','downbeat','early','late'])$(id).disabled=busy||!!s.grid;const sm=s.smart||{on:false};$('smart').textContent=sm.on?'Smart VJ on':'Smart VJ';$('smart').setAttribute('aria-pressed',String(!!sm.on));$('smart').disabled=busy||s.black||!!s.render_error;$('smartinfo').textContent=sm.on?(sm.next?'Next look: '+sm.next+' · '+sm.why:'Waiting for the set to play'):'';$('auto').textContent=s.auto_tempo?'Auto tempo on':'Live auto tempo';$('auto').setAttribute('aria-pressed',String(s.auto_tempo));const latch=String(killed())+':'+String(stopped());if(lastLatch!==latch){disarm();lastLatch=latch}$('route').disabled=busy||dirty||stopped()||killed()||s.black||!!s.render_error||!s.ready;$('warning').textContent=s.render_error||s.clock_warning||'';[...$('beats').children].forEach((e,i)=>e.classList.toggle('on',s.auto_tempo?(s.live_beat.locked&&i===0&&s.live_beat.phase<.4):i===s.clock.beat-1));$('queued').textContent=s.pending_s===null?'':('TAKE in '+s.pending_s.toFixed(1)+' s');$('tally').textContent=stopped()?'OUTPUT STOPPED':killed()?'BOOTH KILLED':s.render_error?'RENDER FAULT':engine&&engine.video_bus==='visual:booth'?'BOOTH ON PROGRAMME':(engine?'Programme: '+engine.video_bus:'Waiting');$('take').disabled=busy||dirty||stopped()||killed()||s.black||!!s.render_error||s.fade_s!==null;if(s.fade_s!==null)$('queued').textContent='Dissolve · '+s.fade_s.toFixed(1)+' s';$('allow').disabled=busy||stopped()||!killed();$('reset').disabled=busy||stopped()||killed()||(!s.black&&!s.render_error);const old=$('scenes').value;if(JSON.stringify([...$('scenes').options].map(o=>o.value))!==JSON.stringify(s.scenes)){optionList($('scenes'),s.scenes);if(s.scenes.includes(old))$('scenes').value=old}for(const o of $('layers').querySelectorAll('option[value^="live:"]'))o.textContent=srcLabel(o.value)}
 function build(){const wrap=$('layers');wrap.replaceChildren();draft.forEach((l,i)=>{const row=document.createElement('div');row.className='layer';const label=document.createElement('strong');label.textContent='Layer '+(i+1);row.append(label);function control(name,key,values){const lab=document.createElement('label');lab.textContent=name;const sel=document.createElement('select');optionList(sel,values,key==='source'?srcLabel:fmt);sel.value=l[key];sel.onchange=()=>{l[key]=sel.value;edit()};lab.append(sel);row.append(lab)}control('Source','source',state.sources);control('Blend','mode',state.modes);control('Key','key',['none','luma','green']);control('Effect','effect',state.effects);function slider(name,key,max){const lab=document.createElement('label');const cap=document.createElement('span');cap.textContent=name+' '+Math.round(l[key]*100)+'%';const input=document.createElement('input');input.type='range';input.min=0;input.max=max;input.step=.01;input.value=l[key];input.oninput=()=>{dirty=true;l[key]=Number(input.value);cap.textContent=name+' '+Math.round(l[key]*100)+'%'};input.onchange=edit;if(key==='speed'&&state.renderer&&state.renderer.kind==='gl'&&String(l.source).startsWith('clip:')){input.disabled=true;cap.textContent='Speed 100% (clips play at 1x in the GL booth)'}lab.append(cap,input);row.append(lab)}slider('Opacity','opacity',1);slider('Speed','speed',2);slider('Key threshold','threshold',1);slider('Key softness','softness',1);const lab=document.createElement('label');lab.textContent='Enabled';const on=document.createElement('input');on.type='checkbox';on.checked=l.enabled;on.onchange=()=>{l.enabled=on.checked;edit()};lab.append(on);row.append(lab);wrap.append(row)})}
 function lockControls(on){busy=on;for(const el of $('layers').querySelectorAll('select,input'))el.disabled=on;if(state)show(state)}
@@ -254,7 +254,9 @@ const BUTTONS=new Set(['tap','downbeat','early','late','take','cancel','recall']
 const SLIDERS={'Opacity':'opacity','Speed':'speed','Key threshold':'threshold','Key softness':'softness'};
 const SELECTS={'Source':'source','Blend':'mode','Effect':'effect'};
 let access=null, learning=false, picked=null, map=load(), pick={}, pending={}, sent={}, last='';
-function load(){try{const m=JSON.parse(localStorage.getItem(KEY)||'{}');return m&&typeof m==='object'?m:{}}catch(_){return {}}}
+// A stored mapping to a control MIDI may never reach (a hand-edited kill, route or black) is dropped, not listed.
+function load(){try{const m=JSON.parse(localStorage.getItem(KEY)||'{}');if(!m||typeof m!=='object')return {};
+  for(const k in m)if(!mappable(m[k]))delete m[k];return m}catch(_){return {}}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(map))}catch(_){}}
 // Targets: a stable name for each mappable control, found again after every rebuild of the layer rows.
 function layerRows(){return [...$('layers').querySelectorAll('.layer')]}
@@ -293,7 +295,8 @@ function setLearning(on){learning=on;picked=null;document.body.classList.toggle(
   $('midi-learn').textContent=on?'Done':'Learn';for(const el of document.querySelectorAll('.midi-pick'))el.classList.remove('midi-pick');mark();
   say(on?'Learn: press a control on this page.':status())}
 function status(){const ins=access?[...access.inputs.values()].filter(i=>i.state!=='disconnected'):[];
-  return access?(ins.length?ins.map(i=>i.name).join(', '):'No controller plugged in.')+' · '+Object.keys(map).length+' mapped'+(last?' · '+last:''):'Not connected.'}
+  return access?(ins.length?ins.map(i=>i.name).join(', '):'No controller plugged in.')+' · '+Object.keys(map).length+' mapped'+(last?' · '+last:'')
+    :(navigator.requestMIDIAccess?'Not connected.':'This browser has no MIDI. Use Chrome or Edge (Safari has none).')}
 // Learn: pressing a mappable control picks it, and the press itself does nothing (a slider does not move, a list
 // does not open). Every other control works as usual: Kill, Booth black and the rest are never held back by Learn.
 function choose(el){for(const x of document.querySelectorAll('.midi-pick'))x.classList.remove('midi-pick');
@@ -313,10 +316,16 @@ function apply(t,kind,v,key){
   if(/^L\d+\.(opacity|speed|threshold|softness)$/.test(t)&&kind==='cc'){
     const max=Number(el.max)||1, want=v/127*max, cur=Number(el.value);
     if(pick[key]&&Math.abs(cur-(sent[t]??cur))>max*.015){pick[key]=false;delete pick[key+'side']}   // changed elsewhere: pick up again
-    if(!pick[key]){if(Math.abs(want-cur)>max*.04&&!(pick[key+'side']!==undefined&&pick[key+'side']!==(want>cur))){pick[key+'side']=want>cur;
+    if(!pick[key]){
+      // The side of the value the knob was on is only good for the value it was measured against: after a recall or a
+      // change on the screen it is measured again, so the next message is never taken for a crossing (desktop review).
+      if(pick[key+'side']!==undefined&&Math.abs(cur-pick[key+'ref'])>max*.015){delete pick[key+'side']}
+      const crossed=pick[key+'side']!==undefined&&pick[key+'side']!==(want>cur);
+      if(Math.abs(want-cur)>max*.04&&!crossed){pick[key+'side']=want>cur;pick[key+'ref']=cur;
         last=name(t)+': move to '+Math.round(cur/max*100)+'% to pick up';say(status());return}
-      pick[key]=true}
-    if(el.disabled){pending[t]=want;return}
+      pick[key]=true;delete pick[key+'side']}
+    if(el.disabled){if(busy)pending[t]=want;else{last=name(t)+' is not available now';say(status())}return}   // C6: held only
+    // while an edit is in flight; a control that is off (a clip's speed in the GL booth) does not keep it for later
     el.value=String(want);el.dispatchEvent(new Event('input',{bubbles:true}));pending[t]=null;sent[t]=want;queue(t,el);
     last=name(t)+' '+Math.round(want/max*100)+'%';say(status());return}
   if(t==='quant'||t==='fade'){const opts=[...el.options];let i;
@@ -325,13 +334,27 @@ function apply(t,kind,v,key){
       const seg=$(t+'-seg');for(const b of seg.children){const on=b.dataset.v===el.value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}}
     last=name(t)+': '+opts[i].textContent;say(status());return}
   const down=kind==='note'?v>0:v>=64, was=pick[key+'down'];pick[key+'down']=down;if(!down||was)return;   // one press per press
-  if(el.disabled){last=name(t)+' is not available now';say(status());return}
-  if(el.matches('button')){el.click();last=name(t);say(status());return}
-  if(el.matches('input[type=checkbox]')){el.click();last=name(t)+(el.checked?' on':' off');say(status());return}
-  if(el.matches('select')){el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change'));last=name(t)+': '+el.value;say(status())}}
+  press(t);}
+// A pad right after a knob move used to do nothing (the knob's edit was still on its way) while the status named it
+// (desktop review, 26 Dec: Cancel did not cancel). Now the knob edits are sent at once, the press waits for them to
+// land (up to 3 s), then acts; the status names it only once it has, or says why not.
+function settling(){return busy||dirty||Object.values(timers).some(Boolean)||Object.values(pending).some(v=>v!==null&&v!==undefined)}
+function press(t){
+  for(const k in timers)if(timers[k]){clearTimeout(timers[k]);timers[k]=null;send(k)}
+  const until=Date.now()+3000;last=name(t)+': waiting for the edit';if(settling())say(status());
+  (function go(){if(settling()&&Date.now()<until){setTimeout(go,20);return}
+    const el=controlFor(t);if(!el){last=name(t)+': no such control now';say(status());return}
+    if(settling()||el.disabled){last=name(t)+' is not available now';say(status());return}
+    globalThis.c66via='midi';
+    try{if(el.matches('button')){el.click();last=name(t)}
+      else if(el.matches('input[type=checkbox]')){el.click();last=name(t)+(el.checked?' on':' off')}
+      else if(el.matches('select')){el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change'));last=name(t)+': '+el.value}}
+    finally{globalThis.c66via=null}
+    say(status())})()}
 const timers={};
-function queue(t,el){clearTimeout(timers[t]);timers[t]=setTimeout(function go(){const cur=controlFor(t);if(!cur)return;
-  if(cur.disabled){timers[t]=setTimeout(go,60);return}cur.dispatchEvent(new Event('change'))},90)}
+function send(t){const cur=controlFor(t);if(!cur)return;if(cur.disabled){timers[t]=setTimeout(()=>{timers[t]=null;send(t)},60);return}
+  globalThis.c66via='midi';try{cur.dispatchEvent(new Event('change'))}finally{globalThis.c66via=null}}
+function queue(t,el){clearTimeout(timers[t]);timers[t]=setTimeout(()=>{timers[t]=null;send(t)},90)}
 // A value that arrived while the controls were locked (an edit in flight) is applied once they are free again.
 setInterval(()=>{for(const t in pending){if(pending[t]===null)continue;const el=controlFor(t);if(!el||el.disabled)continue;
   const want=pending[t];pending[t]=null;el.value=String(want);el.dispatchEvent(new Event('input',{bubbles:true}));sent[t]=want;queue(t,el)}},60);
@@ -345,7 +368,8 @@ function onMessage(input,e){const d=e.data;if(!d||d.length<3)return;const st=d[0
     for(const x of document.querySelectorAll('.midi-pick'))x.classList.remove('midi-pick');picked=null;return}
   if(learning)return;
   const t=map[key];if(t)apply(t,kind,v,key)}
-function wire(){for(const i of access.inputs.values())i.onmidimessage=e=>onMessage(i,e);for(const k in sentLed)delete sentLed[k];say(status())}
+function wire(){for(const i of access.inputs.values())i.onmidimessage=e=>onMessage(i,e);for(const k in sentLed)delete sentLed[k];
+  pick={};say(status())}   // a controller plugged in again picks every knob up afresh, and a pad held while it was out counts
 $('midi-connect').onclick=async()=>{
   if(!navigator.requestMIDIAccess){say('This browser has no MIDI. Use Chrome or Edge (Safari has none).');return}
   try{access=await navigator.requestMIDIAccess({sysex:false})}catch(e){say('MIDI not allowed: '+(e.message||e.name)+'. Allow MIDI for this page in the browser.');return}
@@ -353,7 +377,7 @@ $('midi-connect').onclick=async()=>{
 $('midi-learn').onclick=()=>setLearning(!learning);
 $('midi-clear').onclick=()=>{map={};save();list();say(status())};
 document.addEventListener('keydown',e=>{if(learning&&e.key==='Escape'){setLearning(false);e.stopPropagation()}},true);
-list();
+list();say(status());               // Safari: says at once that it has no MIDI
 // Lights on the controller (as Resolume and VDMX do): a pad mapped to a layer's on/off is lit while the layer is on;
 // Take scene and Cancel are lit while a take is queued. Only to the controller's own output (same name as its
 // input); only what changed is sent. Lights never change anything in the booth.

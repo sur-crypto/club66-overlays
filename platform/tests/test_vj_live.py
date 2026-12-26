@@ -241,3 +241,74 @@ def test_leaving_the_mix_is_logged_when_the_booth_is_killed_or_faulted():
     br.source.stopped, br.error = False, "render fault"
     br._note_live()
     assert len(seen) == 2                          # still nobody: no repeated entry
+
+
+def test_a_decoders_padded_frames_are_read_with_their_own_layout(tmp_path):
+    """Desktop review, 26 Dec: avdec_h264 pads its frames (wider strides, extra rows) and says so in each buffer's
+    video meta; read with the caps' layout, a 1366 x 768 guest came out 95 % wrong. The engine's own input chain
+    (playout.file_source: decodebin, vtap, the inter sink), compared position by position with ffmpeg's picture."""
+    import shutil
+    import subprocess
+    gi = pytest.importorskip("gi")
+    gi.require_version("Gst", "1.0")
+    from gi.repository import GLib, Gst
+    Gst.init(None)
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg")
+    from club66_engine import playout
+    clip, ref = tmp_path / "smpte.mp4", tmp_path / "ref.rgb"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "smptebars=size=1366x768:rate=30", "-t", "2",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(clip)], check=True, timeout=60)
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "1", "-i", str(clip), "-frames:v", "1", "-vf",
+                    f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,format=rgb24",
+                    "-f", "rawvideo", str(ref)], check=True, timeout=60)
+    src = playout.file_source("live/x", str(clip))
+    reader = Gst.parse_launch('intervideosrc channel="live/x" ! fakesink sync=true')       # the programme's reader
+    live = LiveLayers({"live/x": "X"}, lambda sid: None, lambda sid: "n", lambda sid: "h")
+    src.vprobes = [live.probe_for("live/x")]
+    reader.set_state(Gst.State.PLAYING)
+    src.start()
+    loop = GLib.MainLoop()
+    GLib.timeout_add(1500, loop.quit)
+    loop.run()
+    f = live.frame("live:live/x")
+    src.stop()
+    reader.set_state(Gst.State.NULL)
+    want = np.fromfile(ref, np.uint8).reshape(H, W, 3).astype(int)
+    err = np.abs(f.astype(int) - want)
+    assert (err.max(axis=2) > 40).mean() < 0.05 and err.mean() < 6, (err.mean(), (err.max(axis=2) > 40).mean())
+
+
+def test_a_copy_fault_blacks_only_its_own_input_and_clears_with_the_next_good_frame():
+    live = LiveLayers({"live/a": "A", "live/b": "B"}, lambda sid: None, lambda sid: "n", lambda sid: "h")
+    live._frames["live/b"] = ("h", np.zeros((H, W, 3), np.uint8))
+    live.faults["live/a"] = "frame copy failed (IndexError)"
+    assert live.problem("live:live/a").startswith("picture could not be read") and live.problem("live:live/b") is None
+    live.faults.pop("live/a")                                     # what the next good copy does
+    live._frames["live/a"] = ("h", np.zeros((H, W, 3), np.uint8))
+    assert live.problem("live:live/a") is None
+
+
+def test_a_queued_take_is_cancelled_with_the_reason_when_its_guest_may_no_longer_be_mixed():
+    live = Live()
+    b = booth(live)
+    b.clock.set_bpm(120, b.now())
+    b.command({"op": "take", "beats": 32})
+    assert b.pending is not None
+    live.why = "Lumen has not allowed mixing"
+    b.tick()
+    assert b.pending is None and b.clock_warning == "Queued take cancelled: Live: Lumen: Lumen has not allowed mixing"
+
+
+def test_bt2020_is_read_with_its_own_matrix_and_hdr_is_refused_by_name():
+    gi = pytest.importorskip("gi")
+    gi.require_version("Gst", "1.0")
+    gi.require_version("GstVideo", "1.0")
+    from gi.repository import Gst, GstVideo
+    from club66_engine.vj_live import sampler
+    Gst.init(None)
+    vi = lambda col: GstVideo.VideoInfo.new_from_caps(Gst.Caps.from_string(
+        f"video/x-raw,format=I420_10LE,width=64,height=36,framerate=30/1,colorimetry={col}"))
+    assert sampler(vi("bt709"))["k"] == (0.2126, 0.0722)
+    assert sampler(vi("bt2020"))["k"] == (0.2627, 0.0593)
+    assert sampler(vi("bt2100-pq")) is None and sampler(vi("bt2100-hlg")) is None

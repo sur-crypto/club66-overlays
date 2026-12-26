@@ -23,6 +23,7 @@ LINK = "design-audit-link"
 PORTAL, ENGINE = 8097, 8722
 P, E = f"http://127.0.0.1:{PORTAL}", f"http://127.0.0.1:{ENGINE}"
 PHONE, LAPTOP, DESK = (390, 844), (1280, 800), (1920, 1080)
+SHORT = (1280, 680)          # a 1280 x 800 laptop in Safari with its toolbar and tabs (desktop review, 26 Dec)
 SMALL, LARGEPHONE, TABLET, WIDE = (375, 667), (430, 932), (768, 1024), (1440, 900)
 
 for name, colour, hz in (("a", "0x203040", 440), ("b", "0x402030", 550)):
@@ -289,7 +290,7 @@ paths:
         ("partners", "Operations", "Partner marks", "empty, no director set", P + "/staff/partners", S["staff"], [PHONE, LAPTOP]),
         ("resources", "Operations", "Crew resources", "none configured", P + "/staff/resources", S["staff"], [PHONE, LAPTOP]),
         ("share", "Public", "Transmission share page", "upcoming", P + "/live/two-years", None, [PHONE, LAPTOP]),
-        ("master-control", "Master Control", "Master Control", "running, no live inputs", E + "/", None, [LAPTOP, WIDE, DESK]),
+        ("master-control", "Master Control", "Master Control", "running, no live inputs", E + "/", None, [SHORT, LAPTOP, WIDE, DESK]),
         ("master-control-phone", "Master Control", "Master Control", "phone width", E + "/", None, [PHONE]),
     ]
     routes = [{"id": i, "surface": s, "name": n, "state": st, "url": u, "cookie": ck, "viewports": vp, "settle_ms": 2500 if "master" in i else 700, "live": "master" in i or "green-room" in i or "emergency" in i or i == "share"}

@@ -33,7 +33,7 @@ for (const r of routes) {
       status = resp ? resp.status() : 0;
     } catch (e) { errors.push('load: ' + String(e.message).slice(0, 120)); }
     await page.waitForTimeout(r.settle_ms || 600);
-    const file = `${r.id}-${vp[0]}.jpg`;
+    const file = vp[0] === 1280 && vp[1] !== 800 ? `${r.id}-${vp[0]}x${vp[1]}.jpg` : `${r.id}-${vp[0]}.jpg`;   // a short laptop gets its own shot
     await page.screenshot({ path: path.join(outDir, 'shots', file), fullPage: true, type: 'jpeg', quality: 72 });
     await page.addScriptTag({ content: axeSrc });
     const axe = await page.evaluate(async () => {

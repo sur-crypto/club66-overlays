@@ -104,10 +104,16 @@ The Visual Booth takes a MIDI controller through Web MIDI, in Chrome or Edge. Sa
   - Launch on and Transition (a knob chooses by range; a pad steps);
   - Take scene, Cancel, Saved scene and Recall.
 - **Never mapped:** Send to programme, Cut to slate, Booth black, Kill, Allow and Reset, plus Smart VJ, Live auto tempo,
-  Set BPM and Save. This follows the keyboard rule, and the booth refuses a saved mapping that names any of them.
+  Set BPM and Save. This follows the keyboard rule. A saved mapping that names any of them is dropped when the page
+  loads: never listed, never acted on.
 - **Learn holds nothing back:** Kill, Booth black and the rest work as usual while learning.
 - **Pickup (soft takeover):** a knob changes a value only once it reaches it, so nothing jumps. After a recall or
-  another operator's change, the knob has to pick the value up again.
+  another operator's change, the knob has to pick the value up again: the side it is on is measured against the new
+  value (26 Dec; before, the next message could count as a crossing and jump). A controller plugged in again starts
+  afresh.
+- **Pads wait for knobs:** a pad pressed right after a knob move first sends that move, waits for it to land (up to
+  3 s), then acts. The status names it only once it has acted, or says why not (26 Dec; before, Take or Cancel within
+  ~200 ms of a knob move was dropped while the status named it).
 - **What a controller drives:** the same on-page controls a person uses, so revisions, refusals and disabled states
   work exactly as before. Edits go to the engine as one change per pause in movement.
 - **Storage:** the mapping is kept in the browser (localStorage), per controller name.
@@ -121,12 +127,22 @@ The Visual Booth takes a MIDI controller through Web MIDI, in Chrome or Edge. Sa
   `pip install python-osc==1.9.3`; the engine needs nothing new.
   - **Addresses:** the same controls MIDI may map (`/booth/layer/<n>/opacity`, `…/enabled`, `…/source`, `/booth/tap`,
     `/booth/take` and so on). Programme and safety addresses are refused and change nothing.
-  - **Fader moves are coalesced:** at most one edit every 50 ms, the last value winning.
-  - **Network:** it listens on this computer only, unless `--allow-network` with `--allow-from <sender IP>`. OSC has
-    no password.
+  - **Take:** a button (one value) takes on its press with `--take-beats` and `--take-fade` (default: the next beat,
+    a cut); its release does nothing. Two values are explicit: `/booth/take <beats> <fade s>`. Before 26 Dec the
+    release was sent as a second take, which turned a next-beat take into an instant cut.
+  - **Fader moves are coalesced:** at most one edit every 50 ms, the last value winning. A failed edit keeps its
+    values for the next. One request at a time; buttons at most 10 a second each.
+  - **Bad values** (NaN, infinity, a word where a number belongs, an unreachable engine) are refused with a log line;
+    the bridge keeps listening.
+  - **Network:** it listens on this computer only, unless `--allow-network` with `--allow-from`: an IP address or a
+    range (192.168.1.0/24). Names are refused at the start; refused senders are logged once a minute each. IPv6
+    addresses work. OSC has no password, and UDP sender addresses can be forged on the same network: use it only on
+    one you trust.
+  - **Logged as OSC:** the engine's command log names the OSC bridge (and "console (MIDI)" for the page's MIDI), so
+    an OSC take can be told from one made on the screen.
   - **The token** comes from the environment and is never printed.
-  - **Check:** `tools/vj_osc_check.py`, run by `vj_live_check.py --engine` when `C66_VJ_OSC_PYTHON` names a Python
-    with python-osc; 9 of 9.
+  - **Check:** `tools/vj_osc_check.py`, run by `vj_live_check.py --engine` when `C66_VJ_BROWSER_TEST=1` is set and
+    `C66_VJ_OSC_PYTHON` names a Python with python-osc; 13 of 13.
 - **Not yet:**
   - a test with a physical controller (headless Chromium has no MIDI devices).
 
@@ -154,7 +170,12 @@ playout logging. Built in development; production BLOCK unchanged.
 - **The guest's own permission:**
   - asked on the guest's Live page in the portal ("Your picture in the mix", db/031), for live A/V sets and live VJs;
   - off unless they say yes, and they can change it during their set;
-  - sent to the engine on every grant window (`mix`).
+  - sent to the engine only while the guest's set runs: inside one of their planned slots (or their confirmed time
+    before they are in the running order), or still seen on air past its end. Not their soundcheck or connection
+    test, the two hours before, or the gap between two slots (desktop review, 26 Dec; before, it went with every
+    grant window);
+  - cleared by the database when the set's format changes or the booking leaves "confirmed" (waitlisted, released
+    to review, withdrawn, declined).
 - **The engine's rule, checked on every frame the booth draws, not only at a take** (`vj_live.py`). A live layer is
   drawn only while all of these hold, and is black otherwise:
   - the output runs and the input is not killed;
@@ -175,19 +196,27 @@ playout logging. Built in development; production BLOCK unchanged.
   downscaled RGB picture, at most 15 times a second, and only while that guest may be mixed. A picture nobody
   allowed is never copied. The input's pipeline is otherwise unchanged.
   - Each frame is tied to the code of the guest who sent it, and is never used under another code.
-  - Formats are read from GStreamer's own description of them: planes, subsampling, bit depth and stride, in the
-    stream's own colour range and matrix. Each of the 23 accepted formats is verified against a known colour. Any
-    other format leaves the layer black, with the format named.
+  - Formats are read from GStreamer's own description of them: planes, subsampling and bit depth, in the stream's
+    own colour range and matrix (BT.601, BT.709, BT.2020 and SMPTE 240M). Each of the 23 accepted formats is verified
+    against a known colour. Any other format leaves the layer black, with the format named; so does an HDR picture
+    (PQ or HLG), which the booth would otherwise show washed out.
+  - **Each buffer's own layout:** plane offsets and strides come from the buffer's video meta when it has one. A
+    decoder pads its frames (avdec_h264 aligns strides and adds rows); read with the caps' default layout, a
+    1366 × 768 guest came out 95 % wrong (desktop review, 26 Dec, reproduced here in the engine's own input chain).
+  - **A copy that fails** blacks that input's layer only, with the reason, until its next good frame.
+  - **A queued take** whose live layer may no longer be mixed when it is due is cancelled, with the reason.
 - **GL booth:** live inputs are mixed by the standard booth only. The GL booth's three slots are its clips, and its
   status says so.
 - **Checks:**
-  - `tests/test_vj_live.py`, 34 tests: the gate's rules (withdrawal, the 30 s lapse, the restart, the expired
+  - `tests/test_vj_live.py`, 38 tests: the gate's rules (withdrawal, the 30 s lapse, the restart, the expired
     window, one guest per input); the engine's checks; the booth (refusal, credit, Smart VJ with saved scenes,
-    frames tied to their sender); the probe on a real pipeline in every accepted format; logging when the booth is
-    killed or faulted;
+    frames tied to their sender, a queued take cancelled); the probe on a real pipeline in every accepted format;
+    a padded H.264 decode at 1366 × 768 compared position by position with ffmpeg's picture; BT.2020 and HDR; a copy
+    fault on one input only; logging when the booth is killed or faulted;
   - `tools/vj_live_layer_check.py`, end to end, ALL PASS twice. It runs a real engine, a real SRT guest and a
     stand-in portal. Without permission, the take is refused with the reason. Once allowed, the guest's picture is in
-    the booth output, the guest is credited on air, and the guest is named in the mix. A withdrawal takes the picture
+    the booth output (now judged within a few levels of the magenta sent: the old, loose test would have passed the
+    layout fault), the guest is credited on air, and the guest is named in the mix. A withdrawal takes the picture
     out of the mix and the credit in 0.8 s. Kill blacks it at once. Exactly four logged changes; the layer never
     flaps.
 - **Found while building:** a 1 s freshness limit made a still picture flap in and out of the mix, because SRT
@@ -207,6 +236,18 @@ playout logging. Built in development; production BLOCK unchanged.
     - an unnamed input is never credited by its port;
     - who is in the mix is checked on every pass of the loop, so a Kill or a fault is logged too;
     - the tests now cover all of the above.
+- **Desktop review, 26 Dec** (a session on Eron's Mac, `docs/release/desktop-review-findings.md` on
+  `claude/review-desktop-20261226`): 5 important and 18 minor findings. Each was checked in the code here; the
+  layout fault was reproduced before it was fixed.
+  - **Fixed:** the padded-frame layout; the permission only during the set; MIDI pads after knob moves; pickup after a
+    recall; the OSC take release; per-input copy faults; queued takes cancelled; BT.2020 and HDR; MIDI reconnect and
+    forbidden stored mappings; a disabled Speed's held value; OSC address rules, errors, retries and rate; the OSC
+    check's README condition; Master Control's Safari dropdowns and sliders, and its one-screen layout from 640 px
+    high (Safari on a 1280 × 800 laptop leaves about 690 to 720).
+  - **Found on the way:** Master Control's preview read "Next N…" at 1280 to 1440, and its transition buttons wrapped
+    their words; both fixed.
+  - **Not changed:** the cards' capitals ("SMPL." for smpl.) wait for the Director's ruling on a per-artist screen
+    spelling; headings inside `<summary>` on the portal's Live page wait for a VoiceOver check (suspected, not seen).
 - **Not yet:**
   - live layers in the GL booth;
   - the guest's picture at full resolution (the standard booth is 320 × 180);

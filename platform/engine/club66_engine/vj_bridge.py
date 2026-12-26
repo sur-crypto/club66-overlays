@@ -80,6 +80,16 @@ class EngineBooth(Booth):
         if self.pending and self.pending_grid is not None and not self.pending_grid.status(self.now())["locked"]:
             self.pending=None
             self.clock_warning="Queued take cancelled: the set stopped playing"
+        if self.pending and self.live is not None:
+            # A guest's picture in a queued take that may no longer be mixed: cancelled with the reason, not landed
+            # black without a word (desktop review, 26 Dec).
+            for l in self.pending[1]:
+                if l["enabled"] and l["opacity"]>0 and l["source"].startswith("live:"):
+                    why=self.live.problem(l["source"])
+                    if why:
+                        self.pending=None
+                        self.clock_warning=f"Queued take cancelled: {self.live.label(l['source'])}: {why}"
+                        break
         super().tick()
         if not self.pending: self.pending_auto=False;self.pending_grid=None
         if self.smart and not self.black and self.pending is None and self.fade is None:

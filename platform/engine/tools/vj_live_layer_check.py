@@ -129,7 +129,8 @@ def main():
         im = np.asarray(Image.open(BytesIO(get("/vj/composite.jpg"))).convert("RGB")).astype(float)
         return im.reshape(-1, 3).mean(axis=0)
 
-    magenta = lambda c: c[0] > 150 and c[2] > 150 and c[1] < 90
+    # Close to (255, 0, 255): the old loose test passed a picture read with the wrong layout (226, 21, 178; desktop review)
+    magenta = lambda c: c[0] > 240 and c[2] > 240 and c[1] < 15
     try:
         st = wait(lambda s: s.get("smart_vj") is not None, 40)
         check(st and "live:live/vj-a" in st["smart_vj"]["sources"], "the booth offers the live input as a source")
