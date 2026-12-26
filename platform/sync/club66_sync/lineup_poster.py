@@ -158,6 +158,33 @@ def kicker_text(title: str) -> str:
     return f"CLUB66 — {t}" + ("" if t.endswith((".", "!", "?")) else ".")
 
 
+MIN_T1 = 24
+
+
+def fit(tiers: list[list[str]], fmt: str = "post") -> tuple[list[list[str]], int, int]:
+    """(tiers as drawn, tier-1 size, names left out) for a format. The size shrinks to MIN_T1; a lineup still too long
+    there loses its last names, shown as "+ N more", rather than running into the footer (desktop review, 26 Dec: on
+    Square about 26 names overlapped it, with no warning)."""
+    room = FORMATS.get(fmt, FORMATS["post"])[4] - FORMATS.get(fmt, FORMATS["post"])[3]
+    t1 = MAX_T1
+    while t1 > MIN_T1 and tiers and not _fits(tiers, t1, room):
+        t1 -= 2
+    if not tiers or _fits(tiers, t1, room):
+        return tiers, t1, 0
+    total = sum(len(t) for t in tiers)
+    for keep in range(total - 1, 0, -1):
+        out, left = [], keep
+        for t in tiers:
+            if left <= 0:
+                break
+            out.append(list(t[:left]))
+            left -= len(t)
+        out[-1].append(f"+ {total - keep} more")
+        if _fits(out, t1, room):
+            return out, t1, total - keep
+    return tiers, t1, 0                    # not even one name fits (one enormous word): drawn as before
+
+
 def lineup_poster(kicker: str, tiers: list[list[str]], footer: str, fmt: str = "post") -> bytes:
     """The poster as a JPEG, in one of FORMATS (post 4:5, square, story 9:16)."""
     h, kick_y, foot_y, top, bottom = FORMATS.get(fmt, FORMATS["post"])
@@ -166,9 +193,7 @@ def lineup_poster(kicker: str, tiers: list[list[str]], footer: str, fmt: str = "
     small = _font("Bold", 40)
     d.text((LEFT, kick_y - _cap_offset(small)), kicker.upper(), font=small, fill=INK)
     d.text((LEFT, foot_y - _cap_offset(small)), footer.upper(), font=small, fill=INK)
-    t1 = MAX_T1
-    while t1 > 24 and tiers and not _fits(tiers, t1, bottom - top):
-        t1 -= 2
+    tiers, t1, _ = fit(tiers, fmt)
     for line, size, y in _layout(tiers, t1)[0]:
         _draw(d, LEFT, top + y, line, size)
     out = io.BytesIO()

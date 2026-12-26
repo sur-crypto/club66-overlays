@@ -203,7 +203,12 @@ def add_studio_routes(app, h) -> None:
             pid, _, rest = on_air["id"].partition(":")
             on_air_rev = (pid, int(rest.split(":")[0])) if rest.split(":")[0].isdigit() else None
         poster_v = hashlib.sha1(f"{poster_lineup}|{ev['title']}|{ev['starts_at']}".encode()).hexdigest()[:10]
-        return h.render(request, "studio.html", tab=tab, ev=ev, evs=evs, fv=fv, poster_v=poster_v, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, draft=draft, airs=airs, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
+        poster_cut = {}                                  # format -> names a too-long lineup leaves out of it
+        if tab == "artwork" and poster_lineup:
+            from .lineup_poster import FORMATS as PF, fit as poster_fit, tiers_from_text
+            tiers_ = tiers_from_text(poster_lineup)
+            poster_cut = {f: n for f in PF if (n := poster_fit(tiers_, f)[2])}
+        return h.render(request, "studio.html", tab=tab, ev=ev, evs=evs, fv=fv, poster_v=poster_v, poster_cut=poster_cut, sample_name=(longest or {}).get("stage_name") or "Ensemble Nocturne für Elektronische Klangforschung", pkgs=pkgs, current=current, draft=draft, airs=airs, preview=preview, msg=msg, interest=ic, nregs=regs, poster_lineup=poster_lineup,
                         prog_end=prog_end, fillvals=fill_values(ev),
                         engine=bool(t), on_air_rev=on_air_rev,
                         reg_states=[("unpublished", "Not published"), ("open", "Open"), ("closed", "Closed"), ("withdrawn", "Withdrawn")],

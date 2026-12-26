@@ -1281,3 +1281,56 @@ Live guest pictures, independent review (25 Dec): 3 important and 4 minor findin
   - booth line (a403393): engine tests 335, booth checks pass, end-to-end ALL PASS twice;
   - portal tests 179.
 
+Desktop review (26 Dec): a session on Eron's Mac reviewed the development branch (ca41c44) and the booth line
+(694468d). Its report is `docs/release/desktop-review-findings.md`, copied unchanged from
+`claude/review-desktop-20261226` (351b0ff). It found 5 important and 18 minor findings. Each was checked in the code
+here, and every engine finding that could be run was reproduced before it was fixed.
+- **Important, all fixed:**
+  - **1. Guests' pictures read with the wrong layout (booth line).** Confirmed by running the engine's own input
+    chain (file source, decodebin, the probe): a 1366 × 768 H.264 guest was 95 % wrong against ffmpeg's picture
+    (mean error 97 levels). With the buffer's own plane layout (its video meta), it is 2 % (mean 2.0), the same as an
+    unpadded 1920 × 1080 picture. A test now compares a padded decode position by position. The end-to-end colour test
+    is tightened: its old threshold would have passed the fault.
+  - **P1. "During my set" was every connection window.** The portal now sends the mix permission only while the
+    guest's set runs: inside a planned slot (or their confirmed time before they are in the running order), or still
+    seen on air past its end. Not their soundcheck, a connection test, the two hours before, or the gap between two
+    slots. Only for a confirmed booking.
+  - **C1–C3 (booth line).** A MIDI pad right after a knob move waits for the move to land, then acts (Cancel now
+    cancels). Pickup is measured again after a recall. An OSC Take button's release is no longer a second take.
+- **Minor, fixed:**
+  - **P2.** db/031 also clears the permission when a booking leaves "confirmed" (waitlisted, released to review).
+  - **P3, P4.** Programme no longer gives a set an end it never saw (after a portal restart), and no longer ends a set
+    on one missed report: gone 20 s past its planned end, it is ended at its last sighting; seen again within half an
+    hour, it is reopened.
+  - **P5.** The timeline and the slot list use the same words, from one function. Without fresh engine reports, a
+    set whose time has come reads "engine not reporting", not "not on air yet".
+  - **P6.** A lineup too long for a poster shows its last names as "+ N more", never over the footer, and Event
+    Studio says how many each format leaves out.
+  - **Booth line:**
+    - a frame-copy fault blacks that input only, until its next good frame;
+    - a queued take whose guest may no longer be mixed is cancelled with the reason;
+    - BT.2020 is read with its own matrix, and HDR is refused by name;
+    - MIDI: a clean reconnect, forbidden stored mappings dropped, and a disabled Speed no longer kept for later;
+    - OSC: address ranges, IPv6, refused senders logged, bad values refused without a traceback, failed edits kept,
+      one request at a time, buttons rate-limited, and commands logged as from the OSC bridge;
+    - the README's OSC check condition.
+  - **Master Control (both branches):**
+    - dropdowns and slider tracks drawn the same in every browser;
+    - the status strip's More button is named.
+  - **Master Control (booth line):**
+    - the one-screen layout from 640 px high (audited at 1280 × 680);
+    - "Next N…" and the wrapped transition buttons, found on the way.
+- **Not changed, with the reason:**
+  - **5. Card capitals.** Mechanical upper-casing gives "SMPL." for smpl. The review cites the Director's "SMPL";
+    that ruling is not in the repo. A screen spelling per artist needs the Director's decision first.
+  - **P7. Headings inside `<summary>`** may be missing from VoiceOver's rotor. The review marks it suspected, and the
+    pattern is used across the portal; it waits for a VoiceOver check on a Mac.
+  - **Engine test counts:** the review counted 297 and 333 statically; pytest collects 299 and 339 (the booth line
+    now has 4 more tests).
+- **Evidence:**
+  - development branch: portal tests 180, engine tests 299, Master Control audit at 1280, 1440, 1920 and 390 with no
+    axe failures;
+  - booth line: engine tests 339; booth unit checks; MIDI 17/17; OSC 13/13; smoke 160 frames at 30.2 fps;
+    `vj_live_layer_check` ALL PASS with the guest's colour (255, 0, 254); Master Control audit at 1280 × 680,
+    1280 × 800, 1440, 1920 and 390 with no axe failures.
+
