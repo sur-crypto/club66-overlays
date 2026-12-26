@@ -4364,7 +4364,7 @@ def test_mode_c_recorded_collaboration_private_listening_and_made_for(env, tmp_p
     assert get(vj, vid, m2).status_code == 403
 
 
-def test_programme_shows_what_aired_against_the_plan(lenv):
+def test_programme_shows_what_aired_against_the_plan(lenv, monkeypatch):
     """UX addendum 03, Programming: the timeline says what was seen on air against the plan. A set is on air only while
     the engine carries it and its source is on the bus; its end is the last time it was seen, written once its time is
     over, so the last set of a lane, or one before a gap, no longer reads as running over for good (review, 24 Dec)."""
@@ -4407,13 +4407,37 @@ def test_programme_shows_what_aired_against_the_plan(lenv):
     vis = ins("Lumen", -10, 5, -10, None, lane="visual", src="visual:collection:calm")
     telemetry(client, {"timeline": {"visual": {"applied": f"{vis}:1"}}, "on_air": on("x")})
     rows(pg, "UPDATE programme_slot SET ends_at = now() - interval '1 second' WHERE id = %s RETURNING 1", vis)
+    # One report without it (a 2 s Safe slate, a Kill and Allow) does not end it: it may still be running over
+    # (desktop review, 26 Dec). Gone a while, it is ended at its last sighting; seen again, it is reopened.
+    import club66_sync.programme as programme_mod
+    monkeypatch.setattr(programme_mod, "END_UNSEEN_S", 0.5)
     telemetry(client, {"timeline": {"visual": {"applied": "gap:none"}}, "on_air": on("x")})     # same bus, but a gap
+    assert rows(pg, "SELECT actual_end FROM programme_slot WHERE id = %s", vis)[0]["actual_end"] is None
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert page.count("end not seen") >= 2                             # the timeline and the list say it the same way
+    _t.sleep(0.6)
+    telemetry(client, {"timeline": {"visual": {"applied": "gap:none"}}, "on_air": on("x")})
     gap = rows(pg, "SELECT extract(epoch FROM actual_end - ends_at) AS d FROM programme_slot WHERE id = %s", vis)[0]["d"]
     assert gap is not None and abs(float(gap)) < 2                     # closed, at its last sighting
     page = s.get("/staff/programme?event=2026-12-18").text
     assert "Lumen" in page and "min over" not in page.split("Lumen", 1)[1].split("</a>", 1)[0]
-    # Never seen by this process (it restarted): left open, said as such, not "over".
+    telemetry(client, {"timeline": {"visual": {"applied": f"{vis}:1"}}, "on_air": on("x")})     # back on air
+    assert rows(pg, "SELECT actual_end FROM programme_slot WHERE id = %s", vis)[0]["actual_end"] is None
+    assert "· ON AIR" in s.get("/staff/programme?event=2026-12-18").text.split("Lumen", 1)[1].split("</a>", 1)[0]
+    # Never seen by this process (it restarted): left open, said as such, not "over", even when the next visual slot
+    # starts (it was given the next start as its end).
     assert rows(pg, "SELECT actual_end FROM programme_slot WHERE id = %s", old_id)[0]["actual_end"] is None
+    vis2 = ins("Later", 0, 30, lane="visual", src="visual:collection:calm")
+    rows(pg, "UPDATE programme_slot SET starts_at = now() - interval '1 second' WHERE id = %s RETURNING 1", vis2)
+    cur = {"id": vis2, "source": "visual:collection:calm", "rev": 1}
+    telemetry(client, {"timeline": {"visual": {"current": cur, "applied": f"{vis2}:1", "confirmed": f"{vis2}:1"}}, "on_air": on("visual:player")})
+    assert rows(pg, "SELECT actual_start FROM programme_slot WHERE id = %s", vis2)[0]["actual_start"] is not None
+    assert rows(pg, "SELECT actual_end FROM programme_slot WHERE id = %s", old_id)[0]["actual_end"] is None
+    # Without fresh reports from the engine a set whose time has come is not "not on air yet".
+    app = client.app
+    app.state.live["at"] = 0
+    page = s.get("/staff/programme?event=2026-12-18").text
+    assert "not on air yet" not in page
 
 
 def test_lineup_poster_comes_square_and_as_a_story(lenv):
@@ -4432,6 +4456,25 @@ def test_lineup_poster_comes_square_and_as_a_story(lenv):
         assert f'poster.jpg?format={f}&amp;v=' in art and f'download="2026-12-18-{name}.jpg"' in art
     assert art.count('class="btn sm ghost" href="/staff/events/2026-12-18/poster.jpg?format=') == 3   # tappable
     assert client.get(url + "?format=story").status_code == 403                 # staff only
+    assert "Too many names to fit" not in art
+
+
+def test_a_lineup_too_long_for_a_poster_never_runs_into_its_footer(lenv):
+    """Desktop review, 26 Dec: the size stopped shrinking at 24 px and about 26 names ran into Square's footer, with no
+    warning. Now the last names show as "+ N more", every line stays above the footer, and Event Studio says so."""
+    from club66_sync.lineup_poster import FORMATS, _layout, fit, tiers_from_text
+    tiers = tiers_from_text("\n".join(f"Artist Number {i}" for i in range(60)))
+    for f, (_, _, foot_y, top, bottom) in FORMATS.items():
+        drawn, t1, cut = fit(tiers, f)
+        lines, height = _layout(drawn, t1)
+        assert top + height <= bottom < foot_y, f                               # clear of the footer
+        assert cut > 0 and drawn[-1][-1] == f"+ {cut} more" and sum(map(len, drawn)) - 1 + cut == 60, f
+    assert fit(tiers_from_text("One\nTwo"), "square")[2] == 0                   # a short lineup is untouched
+    client, outbox, pg = lenv
+    s = staff_of(client, outbox)
+    rows(pg, "UPDATE event SET poster_lineup = %s WHERE slug = '2026-12-18' RETURNING 1", "\n".join(f"Artist Number {i}" for i in range(60)))
+    art = s.get("/staff/events/2026-12-18/artwork").text
+    assert "Too many names to fit: Post leaves out the last" in art and "Square leaves out the last" in art
 
 
 def test_a_guest_allows_their_picture_to_be_mixed_and_the_engine_is_told(lenv):
@@ -4454,7 +4497,34 @@ def test_a_guest_allows_their_picture_to_be_mixed_and_the_engine_is_told(lenv):
     assert r.status_code == 303 and r.headers["location"].endswith("/live?mix_saved=on#mix")
     page = client.get(f"/me/registrations/{rid}/live?mix_saved=on").text
     assert "Saved: CLUB66 may mix your picture." in page and 'name="mix" value="on" checked' in page
-    assert telemetry(client, {"inputs": {}}).json()["grants"]["live/artist-a"][0]["mix"] is True
+    # "During my set" means the set (desktop review, 26 Dec): not the soundcheck hour before it, nor the gap between
+    # two slots, but yes while it runs and while it is still seen on air past its planned end.
+    grant = lambda body=None: telemetry(client, body or {"inputs": {}}).json()["grants"]["live/artist-a"][0]["mix"]
+    assert grant() is False                                                     # allowed, but the set starts in an hour
+    rows(pg, "UPDATE event_registration SET slot_starts_at = now() - interval '5 minutes' WHERE id = %s RETURNING 1", rid)
+    assert grant() is True                                                      # its confirmed time, no running order yet
+    ev = rows(pg, "SELECT event_id FROM event_registration WHERE id = %s", rid)[0]["event_id"]
+    slot_at = lambda a, b: rows(pg, "INSERT INTO programme_slot (event_id, lane, starts_at, ends_at, source, registration_id, updated_by) VALUES "
+                                    "(%s, 'music', now() + %s * interval '1 minute', now() + %s * interval '1 minute', 'live/artist-a', %s, 'test') "
+                                    "RETURNING id", ev, a, b, rid)[0]["id"]
+    at = lambda sid, a, b: rows(pg, "UPDATE programme_slot SET starts_at = now() + %s * interval '1 minute', ends_at = now() + %s * interval '1 minute', "
+                                    "revision = revision + 1 WHERE id = %s RETURNING id, source, revision", a, b, sid)[0]
+    first_slot = slot_at(5, 55)
+    assert grant() is False                                                     # the running order says it starts in 5 min
+    at(first_slot, -5, 55)
+    assert grant() is True                                                      # during the set
+    at(first_slot, -40, -10)
+    second = slot_at(20, 50)
+    assert grant() is False                                                     # between two slots
+    from club66_sync.programme import on_bus_as
+    over = at(first_slot, -40, -2)
+    running = {"inputs": {}, "timeline": {"music": {"applied": f"{over['id']}:{over['revision']}"}},
+               "on_air": {"stopped": False, "audio": on_bus_as("music", over["source"])}}
+    assert grant(running) is True                                               # running over, still seen on air
+    assert grant() is False                                                     # past its end and not on air: over
+    rows(pg, "DELETE FROM programme_slot WHERE id = %s RETURNING 1", second)
+    at(first_slot, -5, 55)
+    assert grant() is True
     detail = s.get(f"/staff?sel={rid}").text
     assert "<dt>Mixing</dt><dd>Allowed by the artist, " in detail
     first = rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"]
@@ -4486,3 +4556,11 @@ def test_a_guest_allows_their_picture_to_be_mixed_and_the_engine_is_told(lenv):
     mix(True)                                                                   # and a withdrawn signup loses it too
     rows(pg, "UPDATE event_registration SET status = 'withdrawn' WHERE id = %s RETURNING 1", rid)
     assert rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"] is None
+    # So does a booking released to review or waitlisted (desktop review, 26 Dec): confirmed again later, for another
+    # time, the guest is asked again.
+    for st in ("registered", "waitlist"):
+        rows(pg, "UPDATE event_registration SET status = 'confirmed' WHERE id = %s RETURNING 1", rid)
+        mix(True)
+        assert rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"] is not None
+        rows(pg, "UPDATE event_registration SET status = %s WHERE id = %s RETURNING 1", st, rid)
+        assert rows(pg, "SELECT picture_mix_ok_at FROM event_registration WHERE id=%s", rid)[0]["picture_mix_ok_at"] is None, st

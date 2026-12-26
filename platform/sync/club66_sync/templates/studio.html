@@ -143,6 +143,8 @@
       <a class="btn sm ghost" href="/staff/events/{{ ev.slug }}/poster.jpg?format=story&amp;v={{ poster_v }}" download="{{ ev.slug }}-story-1080x1920.jpg">Story, 9:16</a>
     </div>
     <p class="hint">From the saved lineup. The story keeps its text clear of the app's bars at the top and bottom.</p>
+    {% if poster_cut %}{% set fname = {'post': 'Post', 'square': 'Square', 'story': 'Story'} %}
+    <p class="notice bad" role="status">Too many names to fit: {% for f, n in poster_cut.items() %}{{ fname[f] }} leaves out the last {{ n }}, shown as “+ {{ n }} more”{{ '; ' if not loop.last else '.' }}{% endfor %} Shorten the lineup, or move names to a smaller tier (a blank line).</p>{% endif %}
   </div>
 </section>
 </div>

@@ -5,12 +5,14 @@
 -- the engine drops the picture from any booth scene at the next report.
 ALTER TABLE event_registration ADD COLUMN IF NOT EXISTS picture_mix_ok_at timestamptz;
 
--- The permission belongs to the set it was given for (independent review, 25 Dec): a change of format (to audio-only
--- and back, say) or a withdrawn or declined signup clears it, on every path that updates the row, so it can never
--- come back without the guest saying yes again.
+-- The permission belongs to the set it was given for (independent review, 25 Dec; desktop review, 26 Dec): a change
+-- of format (to audio-only and back, say), or a signup leaving its confirmed booking (waitlisted, released to review,
+-- withdrawn or declined), clears it on every path that updates the row, so it never comes back without the guest
+-- saying yes again.
 CREATE OR REPLACE FUNCTION picture_mix_reset() RETURNS trigger AS $$
 BEGIN
-  IF NEW.format IS DISTINCT FROM OLD.format OR (NEW.status IN ('withdrawn', 'declined') AND NEW.status IS DISTINCT FROM OLD.status) THEN
+  IF NEW.format IS DISTINCT FROM OLD.format
+     OR (NEW.status IS DISTINCT FROM OLD.status AND (OLD.status = 'confirmed' OR NEW.status IN ('withdrawn', 'declined'))) THEN
     NEW.picture_mix_ok_at := NULL;
   END IF;
   RETURN NEW;

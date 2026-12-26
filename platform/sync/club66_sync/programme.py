@@ -496,6 +496,32 @@ def slot_states(slots, now: datetime, timeline: dict | None, on_air: dict | None
                 if held:
                     st["held"] = str(held)[:120]
             out[r["id"]] = st
+    for r in slots:                                       # one wording for the timeline and the slot list
+        if r["id"] in out:
+            out[r["id"]]["marks"] = slot_marks(out[r["id"]], r, now, isinstance(on_air, dict))
+    return out
+
+
+END_UNSEEN_S = 20.0   # a set gone this long past its planned end is ended, at its last sighting (record_actuals)
+
+
+def slot_marks(st: dict, r, now: datetime, reporting: bool) -> list[str]:
+    """The words for a slot's state, most important first: the timeline shows the first, the slot list all of them,
+    so the two never name one state differently (desktop review, 26 Dec). Without fresh reports from the engine, a
+    slot whose time has come says so rather than "not on air yet"."""
+    if st.get("missed"):
+        return ["not seen on air"]
+    if st.get("waiting"):
+        return ["not on air yet" + (f": {st['held']}" if st.get("held") else "")] if reporting else ["engine not reporting"]
+    if st.get("unseen"):
+        return [("end not seen" if r["ends_at"] <= now else "not on air now") if reporting else "engine not reporting"]
+    out = []
+    if st.get("over_min"):
+        out.append(f"{'running' if st.get('on') else 'ran'} {st['over_min']} min over")
+    if st.get("late_min"):
+        out.append(f"started {st['late_min']} min late")
+    if st.get("early_min"):
+        out.append(f"ended {st['early_min']} min early")
     return out
 
 
@@ -717,12 +743,19 @@ def add_programme_routes(app, h) -> None:
         if not isinstance(timeline, dict) or not isinstance(on_air, dict):
             return
         now = time.time()
-        for r in c.execute("SELECT id, lane, source, revision, ends_at FROM programme_slot WHERE actual_start IS NOT NULL "
-                           "AND actual_end IS NULL AND status = 'planned'").fetchall():
+        # Open sets, and sets closed in the last half hour: one seen on air again after a Safe slate, a Kill and
+        # Allow or a source cut is reopened, so a set still running over never reads as over (desktop review, 26 Dec).
+        for r in c.execute("SELECT id, lane, source, revision, ends_at, actual_end FROM programme_slot WHERE actual_start IS NOT NULL "
+                           "AND (actual_end IS NULL OR actual_end > now() - interval '30 minutes') AND status = 'planned'").fetchall():
             sid = str(r["id"])
             if carrying({**r, "id": sid}, timeline, on_air):
                 seen[sid] = now
-            elif sid in seen and r["ends_at"] <= datetime.now(timezone.utc):
+                if r["actual_end"] is not None:
+                    c.execute("UPDATE programme_slot SET actual_end = NULL WHERE id = %s", (r["id"],))
+            elif (r["actual_end"] is None and sid in seen and r["ends_at"] <= datetime.now(timezone.utc)
+                  and now - seen[sid] >= END_UNSEEN_S):     # module value, read each time (tests shorten it)
+                # Its end is its last sighting, written once it has been gone a while: a gap of a report or two
+                # (a 2 s slate) does not end a set that is still running over.
                 c.execute("UPDATE programme_slot SET actual_end = to_timestamp(%s) WHERE id = %s AND actual_end IS NULL",
                           (seen.pop(sid), r["id"]))
         if on_air.get("stopped") is not False:
@@ -751,9 +784,10 @@ def add_programme_routes(app, h) -> None:
             seen[str(row["id"])] = now
             for prev in c.execute("SELECT id FROM programme_slot WHERE lane=%s AND id<>%s AND actual_start IS NOT NULL "
                                   "AND actual_end IS NULL AND event_id=%s", (lane, row["id"], row["event_id"])).fetchall():
-                at = seen.pop(str(prev["id"]), None)             # its last sighting, else now (as before)
-                c.execute("UPDATE programme_slot SET actual_end = coalesce(actual_end, " + ("to_timestamp(%s)" if at else "now()") +
-                          ") WHERE id = %s", ((at, prev["id"]) if at else (prev["id"],)))
+                at = seen.pop(str(prev["id"]), None)             # its last sighting
+                if at is not None:                               # never seen by this process (it restarted): no end,
+                    c.execute("UPDATE programme_slot SET actual_end = coalesce(actual_end, to_timestamp(%s)) "  # not the
+                              "WHERE id = %s", (at, prev["id"]))                                                # next start
 
     app.state.programme_schedule = schedule
     app.state.programme_actuals = record_actuals

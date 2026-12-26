@@ -114,18 +114,32 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                          "WHERE r.format = ANY(%s) AND r.ingest_input IS NOT NULL AND r.status IN ('confirmed', 'registered')",
                          (list(LIVE_FORMATS),)).fetchall()
 
-    def grants(c) -> dict:
+    def in_set(c, reg, now, timeline, on_air) -> bool:
+        """During the guest's own set: inside one of their planned slots, or seen still on air past its end (running
+        over). Not their soundcheck or connection test, the two hours before, or the gap between two slots (desktop
+        review, 26 Dec: the permission says "during my set")."""
+        from .programme import carrying
+        slots = c.execute("SELECT id, lane, source, revision, starts_at, ends_at FROM programme_slot "
+                          "WHERE registration_id = %s AND status = 'planned'", (reg["id"],)).fetchall()
+        if not slots and reg["slot_starts_at"]:            # confirmed with a time but not in the running order yet
+            return reg["slot_starts_at"] <= now < reg["slot_starts_at"] + timedelta(minutes=reg["requested_minutes"])
+        return any(s["starts_at"] <= now < s["ends_at"] or carrying(s, timeline, on_air) for s in slots)
+
+    def grants(c, timeline=None, on_air=None) -> dict:
         now = datetime.now(timezone.utc)
         out: dict[str, list] = {}
         for reg in live_regs(c):
-            for start, end, _ in windows(reg, now):
+            # The guest's own permission to mix their picture in the Visual Booth (db/031), only for a confirmed set
+            # in a picture format and only while that set runs; absent: never. Sent afresh with every report (2 s).
+            mix = (bool(reg.get("picture_mix_ok_at")) and reg["format"] in PICTURE_FORMATS
+                   and reg["status"] == "confirmed" and in_set(c, reg, now, timeline, on_air))
+            for start, end, kind in windows(reg, now):
                 if start - now > timedelta(hours=24):
                     continue
                 out.setdefault(reg["ingest_input"], []).append(
                     {"sha256": hashlib.sha256(code_for(reg).encode()).hexdigest(),
                      "from": start.timestamp(), "until": end.timestamp(), "name": reg["stage_name"],
-                     # The guest's own permission to mix their picture in the Visual Booth (db/031); absent: never.
-                     "mix": bool(reg.get("picture_mix_ok_at")) and reg["format"] in PICTURE_FORMATS})
+                     "mix": mix and kind == "show"})
         return out
 
     def profiles(c) -> dict:
@@ -315,7 +329,7 @@ def add_live_routes(app, h: SimpleNamespace) -> None:
                 app.state.record_sponsor_layer(c, body)
                 sponsor = app.state.engine_sponsor(c, body.get("destination"))
             review = app.state.visual_review_sync(c, body) if getattr(app.state, "visual_review_sync", None) else {}
-            return JSONResponse({**review, "grants": grants(c), "vjmon": vjmon_allowed(c), "profiles": profiles(c), "at": time.time(), "schedule": sched, "package": pkg, "sponsor": sponsor,
+            return JSONResponse({**review, "grants": grants(c, body.get("timeline"), body.get("on_air")), "vjmon": vjmon_allowed(c), "profiles": profiles(c), "at": time.time(), "schedule": sched, "package": pkg, "sponsor": sponsor,
                                  "commands": [{"id": str(p["id"]), "op": p["op"], "actor": p["actor"]} for p in pending]})
 
     @app.get("/engine/archive-permissions")
