@@ -1321,8 +1321,9 @@ here, and every engine finding that could be run was reproduced before it was fi
     - the one-screen layout from 640 px high (audited at 1280 × 680);
     - "Next N…" and the wrapped transition buttons, found on the way.
 - **Not changed, with the reason:**
-  - **5. Card capitals.** Mechanical upper-casing gives "SMPL." for smpl. The review cites the Director's "SMPL";
-    that ruling is not in the repo. A screen spelling per artist needs the Director's decision first.
+  - **5. Card capitals: closed, no change (Director, 27 Dec).** The lineup is new every show and smpl. is not on the
+    next one, so there is no per-artist spelling list to keep. Cards show each name in capitals as the artist
+    typed it.
   - **P7. Headings inside `<summary>`** may be missing from VoiceOver's rotor. The review marks it suspected, and the
     pattern is used across the portal; it waits for a VoiceOver check on a Mac.
   - **Engine test counts:** the review counted 297 and 333 statically; pytest collects 299 and 339 (the booth line
