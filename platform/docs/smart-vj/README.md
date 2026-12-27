@@ -246,8 +246,9 @@ playout logging. Built in development; production BLOCK unchanged.
     high (Safari on a 1280 × 800 laptop leaves about 690 to 720).
   - **Found on the way:** Master Control's preview read "Next N…" at 1280 to 1440, and its transition buttons wrapped
     their words; both fixed.
-  - **Not changed:** the cards' capitals ("SMPL." for smpl.) wait for the Director's ruling on a per-artist screen
-    spelling; headings inside `<summary>` on the portal's Live page wait for a VoiceOver check (suspected, not seen).
+  - **Not changed:** the cards' capitals ("SMPL." for smpl.): closed by the Director, 27 Dec. Artists are new every
+    show, so names stay in capitals as typed, with no per-artist list. Headings inside `<summary>` on the portal's Live
+    page wait for a VoiceOver check (suspected, not seen).
 - **Not yet:**
   - live layers in the GL booth;
   - the guest's picture at full resolution (the standard booth is 320 × 180);
