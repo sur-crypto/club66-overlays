@@ -24,6 +24,9 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
   sheet with circles pressed into it, rows sliding and colour shifting. Morph Sheet takes the technique: a full-frame
   height field, its colour from the slope. It does not copy the piece: one sheet flowing one way, not rows sliding
   against each other; morphing shapes; CLUB66 palettes.
+- **"I like them in straight paths"** (Director, 28 Dec): in the flat set the shapes keep to straight lanes. Nothing
+  sways or turns off its lane. The split happens along the lane, and in place of the turn one half swells as the
+  other shrinks.
 - **Peer reviews** are briefed with the reference screenshots and this direction (Director: "so they know what we're
   going for"), and still check for closeness to any particular reference piece.
 
@@ -37,10 +40,10 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 | Halftone Tunnel (new) | A gently curving tunnel lined with spheres sized like a halftone print in spiral bands (each band its own colour), flowing towards the viewer; the far end wanders as the tunnel bends. | one-way flow, out of the screen | sunset bloom, 16 s |
 | Pill Tide (new) | Short pills on a rolling surface, streaming towards the viewer, each tumbling and stretching between a sphere and a pill as it comes. | one-way flow, out of the screen | candy, 16 s |
 | Pill Helix (new) | Three double spirals of pills rising steadily through the frame, turning in 3D: pills on the far side pass behind those on the near side. Replaces Pill Cascade, which the review found too close to the reference's scattered capsules and to Pill Grid. | one-way flow upward, at most six across | pacific dusk, 16 s |
-| Split and Merge (flat) | Two rows of large shapes scrolling sideways. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill, pinches in two, turns upright and melts back, with a small overshoot; neighbours melt where they touch. True 3D shading of the melted shape. | one-way flow, about three across | sunset bloom, 16 s |
-| Bubble Chain (flat) | Three chains of fused bubbles scrolling sideways. Swells travel with the flow; between them the chain pinches until it breaks into droplets, which fuse again. True 3D shading; colour blends where bubbles fuse. | one-way flow | pacific dusk, 16 s |
+| Split and Merge (flat) | Two rows of large shapes scrolling sideways on straight lanes. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill and pinches in two, one half swells as the other shrinks, and they melt back, with a small overshoot. Neighbours melt where they touch. True 3D shading of the melted shape. | one-way flow, about three across | sunset bloom, 16 s |
+| Bubble Chain (flat) | Three chains of fused bubbles on straight lanes, scrolling sideways. Swells travel with the flow; between them the chain pinches until it breaks into droplets, which fuse again. True 3D shading; colour blends where bubbles fuse. | one-way flow | pacific dusk, 16 s |
 | Jelly Pills (flat) | Three rows of pills sliding sideways. On the beat each snaps between a sphere and a pill with a small overshoot and wobbles like jelly, keeping its volume; the snap travels along each row as a wave. | one-way flow, three across | citrus, 16 s |
-| Morph Sheet (flat, full frame) | One continuous sheet flowing sideways, with shapes of different sizes pressed up into it. A morph crosses the sheet as a wave (circle, pill, split, turn, melt back); shapes that meet melt into one; the sheet is drawn up around them and tents between neighbours; colour from the slope drifts through the palette. | one-way flow, about four across | sunset bloom, 16 s |
+| Morph Sheet (flat, full frame) | One continuous sheet flowing sideways, with shapes of different sizes pressed up into it in straight lanes. A morph crosses the sheet as a wave: a circle stretches into a pill and pinches in two, one half swells as the other shrinks, and they melt back. Shapes that meet melt into one. The sheet is drawn up around them, tenting between neighbours, and its colour comes from the slope and drifts through the palette. True 3D shading of the melted shapes. | one-way flow, about four across | sunset bloom, 16 s |
 
 **Inputs, as ISF:**
 - three colours (`colorA` to `colorC`), from the station's palettes;
@@ -260,3 +263,16 @@ before it was fixed.
   - no seams between Morph Sheet's search cells;
   - flashes 1 to 1.5 a second;
   - Morph Sheet's full-frame mean luminance swings at most 0.037 in a second.
+
+## Straight paths (28 Dec)
+
+After the Director's "I like them in straight paths":
+
+- Bubble Chain's chains no longer sway: they run on straight lines.
+- Split and Merge and Morph Sheet no longer turn upright mid-morph. The halves split along the lane, one swells
+  while the other shrinks, and they melt back.
+- Morph Sheet's shapes were still shaded from their flat outline. That left a ridge where halves met and a flat top
+  on big lobes, so the earlier "no inner rims" fix was incomplete. They now use the same true 3D melted shading as
+  Split and Merge: height by bisection, normal from the field's gradient. The outline is the 3D shape's slice at
+  the sheet, so the rim and the shading agree.
+- Previews: Morph Sheet 0.5 flashes a second, Split and Merge 1.0, Bubble Chain 0.5.

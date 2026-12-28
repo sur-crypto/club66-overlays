@@ -155,7 +155,7 @@ float bcField(vec3 P, float li, float S, float N, float RS, float ph, float drv)
     float bi = i0 + float(c), bm = mod(bi, N);
     float w = 0.5 + 0.5 * sin(TAU * (bm / N * nsw + 3.0 * ph) + li);       // travels with the flow
     float r = RS * (0.15 + 0.85 * easeIO(w)) * (1.0 + 0.1 * drv);           // pinches deep enough to break
-    vec3 cen = vec3((bi + 0.5) * S, RS * 0.4 * sin(TAU * (bm / N + ph) + li * 2.0), 0.0);
+    vec3 cen = vec3((bi + 0.5) * S, 0.0, 0.0);              // on a straight line: the chain never leaves its lane
     float s = length(P - cen) - r;
     float wt = exp(-max(s, 0.0) / (0.2 * RS));
     ws += wt; hs += wt * (li * 0.2 + 0.35 * w);

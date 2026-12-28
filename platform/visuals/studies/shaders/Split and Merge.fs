@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Flat: two rows of large shapes scrolling sideways. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill, pinches in two, turns upright and melts back, with a small overshoot; neighbours melt together where they touch.",
+  "DESCRIPTION": "Flat: two rows of large shapes scrolling sideways on straight lanes. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill, pinches in two, one half swells as the other shrinks, and they melt back, with a small overshoot; neighbours melt together where they touch.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -158,10 +158,12 @@ float smField(vec3 P, float li, float C, float N, float RS, float ph) {
     float m = fract(4.0 * ph + cm / N + li * 0.5);       // four morphs per loop, a wave along the row
     float st = backOut(clamp(m / 0.2, 0.0, 1.0)) * (1.0 - smoothstep(0.8, 1.0, m));   // stretch, with overshoot
     float sp = smoothstep(0.25, 0.45, m) * (1.0 - smoothstep(0.7, 0.9, m));          // pinch in two
-    float ang = 1.5707963 * backOut(clamp((m - 0.5) / 0.22, 0.0, 1.0));              // turn upright
-    vec3 u = vec3(cos(ang), sin(ang), 0.0);
-    float dist = RS * (1.0 * st + 0.9 * sp) * mix(1.0, 0.6, sin(ang)), r = RS * (1.0 - 0.2 * st);   // upright: inside the row
-    float s = smin(length(q - u * dist) - r, length(q + u * dist) - r, RS * mix(1.4, 0.12, sp));
+    // Straight paths: the halves stay on the lane. Split, one half swells while the other shrinks (with overshoot),
+    // they even out and melt back into one.
+    float tr = sin(3.14159265 * clamp((m - 0.42) / 0.36, 0.0, 1.0)) * backOut(clamp((m - 0.42) / 0.12, 0.0, 1.0));
+    float dist = RS * (1.0 * st + 0.9 * sp), r = RS * (1.0 - 0.2 * st);
+    float s = smin(length(q - vec3(dist, 0.0, 0.0)) - r * (1.0 + 0.3 * tr),
+                   length(q + vec3(dist, 0.0, 0.0)) - r * (1.0 - 0.3 * tr), RS * mix(1.4, 0.12, sp));
     float wt = exp(-max(s, 0.0) / (0.2 * RS));
     ws += wt; hs += wt * (li * 0.21 + cm * 0.09 + 0.2 * st);
     f = smin(f, s, RS * 0.5);                            // neighbours melt where they meet
