@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Five rows of pills lying along the rows, all flowing one way at different whole numbers of pattern lengths per loop (they drift apart and line up again), stretching and squashing as they go, each turning about its own axis so its bands roll. One-way flow; five rows.",
+  "DESCRIPTION": "Five rows of pills scrolling sideways with depth: far rows small and slow at the top, near rows large and fast at the bottom (parallax). The pills pulse on a 120 BPM beat that ripples down the rows, and turn about their own axis so their bands roll. One-way flow; five rows.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -141,22 +141,32 @@ void main() {
   float ph = fract(TIME / loopSeconds);                 // every movement makes whole cycles per loop: seamless
   vec3 col = ground(p);
 
-  float rows = 5.0, lane = 1.0 / rows, N = 5.0;
-  float yy = p.y + 0.5;
-  float li = clamp(floor(yy / lane), 0.0, rows - 1.0);
-  float r = lane * 0.36 * (1.0 + 0.06 * drive);
-  float cell = r * 2.0 * 4.2;                          // room for the longest pill and a gap
-  float k = mod(li * 2.0, rows) + 1.0;                  // speeds 1..5 pattern lengths per loop, mixed across rows
+  float beat = TIME * 2.0;                              // 120 BPM: 60 beats in a 30 s loop, whole beats, seamless
+  float s0 = 0.55, s1 = 0.7, s2 = 0.85, s3 = 1.0, s4 = 1.25;   // far (top) to near (bottom)
+  float tot = s0 + s1 + s2 + s3 + s4;
+  float yy = 0.5 - p.y;                                 // 0 at the top of the frame, 1 at the bottom
+  float b0 = s0 / tot, b1 = b0 + s1 / tot, b2 = b1 + s2 / tot, b3 = b2 + s3 / tot;
+  float li = 4.0, sc = s4, y0 = b3;
+  if (yy < b0) { li = 0.0; sc = s0; y0 = 0.0; } else if (yy < b1) { li = 1.0; sc = s1; y0 = b0; }
+  else if (yy < b2) { li = 2.0; sc = s2; y0 = b1; } else if (yy < b3) { li = 3.0; sc = s3; y0 = b2; }
+  float lane = sc / tot;
+  float r0 = lane * 0.36;
+  float bp = fract(beat - li * 0.2);                    // each row kicks a fifth of a beat after the one above
+  float pulse = smoothstep(0.0, 0.08, bp) * exp(-bp * 5.0);   // a quick rise, a decay over the beat
+  float amp = 0.08 + 0.1 * drive;
+  float r = r0 * (1.0 + amp * pulse);
+  float cell = r0 * 2.0 * 5.0, N = 5.0;                 // room for the longest pill, pulsing, and a gap
+  float k = li + 1.0;                                   // near rows faster: 1..5 pattern lengths per loop
   float x = p.x + k * ph * N * cell;
   float ci = floor(x / cell), cm = mod(ci, N);          // the pattern repeats every N cells
   float pick = hash(vec2(cm, li));
-  float hl = 2.0 * r * (pick < 0.15 ? 0.0 : pick < 0.45 ? 0.35 : pick < 0.75 ? 0.8 : 1.4);
-  hl *= 0.75 + 0.35 * easeIO(0.5 + 0.5 * sin(TAU * 3.0 * ph + cm * 1.7 + li));    // stretch and squash as they slide
+  float hl = 2.0 * r0 * (pick < 0.15 ? 0.0 : pick < 0.45 ? 0.35 : pick < 0.75 ? 0.8 : 1.4);
+  hl *= 1.0 + 1.5 * amp * pulse;
   float jit = (hash(vec2(cm + 17.0, li)) - 0.5) * max(0.0, cell * 0.5 - hl - r - px * 2.0);
-  vec2 q = vec2(mod(x, cell) - cell * 0.5 - jit, yy - (li + 0.5) * lane);
+  vec2 q = vec2(mod(x, cell) - cell * 0.5 - jit, (y0 + 0.5 * lane) - yy);
   float spin = TAU * (k * ph * 3.0 + hash(vec2(cm, li + 9.0)));
-  vec3 v = vec3(0.0, cos(spin), sin(spin));
-  vec4 s = capsule3(q, vec3(-hl, 0.0, 0.0), vec3(hl, 0.0, 0.0), r, v, li * 0.13 + cm * 0.07, px);
-  col = mix(col, s.rgb, s.a);
+  vec4 s = capsule3(q, vec3(-hl, 0.0, 0.0), vec3(hl, 0.0, 0.0), r, vec3(0.0, cos(spin), sin(spin)), li * 0.13 + cm * 0.07, px);
+  vec3 sc3 = mix(s.rgb, ground(p), (1.0 - sc / s4) * 0.5);   // distance: far rows fade towards the ground
+  col = mix(col, sc3, s.a);
   gl_FragColor = vec4(dither(col), 1.0);
 }

@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "A woven field of large pills sweeping diagonally across the frame as one. Each stretches until it meets its neighbours and they merge like liquid, then pulls apart again. The field only ever flows one way, and it is large: about four pills across.",
+  "DESCRIPTION": "A woven field of large pills scrolling sideways. On every beat (120 BPM) alternate pills shoot out, merge with their neighbours like liquid and pull back, so the field pumps as it flows. One-way flow; about four pills across.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -141,19 +141,24 @@ void main() {
   float ph = fract(TIME / loopSeconds);                 // every movement makes whole cycles per loop: seamless
   vec3 col = ground(p);
 
-  float C = 0.42, R = C * 0.2, K = C * 0.22;            // cell, pill radius, how far shapes melt into each other
-  vec2 shift = vec2(4.0 * C, 2.0 * C);                  // whole lattice periods per loop: seamless
-  vec2 w = p + shift * ph;                              // the field, sweeping down and to the left on screen
+  float C = 0.42, R = C * 0.2, K = C * 0.24;            // cell, pill radius, how far shapes melt into each other
+  float beat = TIME * 2.0;                              // 120 BPM: 32 beats in a 16 s loop (even: the pattern returns)
+  float bi = floor(beat), bp = fract(beat);
+  vec2 shift = vec2(8.0 * C, 0.0);                      // sideways, whole lattice periods per loop: seamless
+  vec2 w = p + shift * ph;
   vec2 c0 = floor(w / C);
   float d = 1e3, dx = 1e3, dy = 1e3;
   vec2 e = vec2(px * 0.75, 0.0);
+  float reach = smoothstep(0.0, 0.14, bp) * (1.0 - smoothstep(0.3, 0.95, bp));   // out fast, back over the beat
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       vec2 cid = c0 + vec2(float(i), float(j));
       vec2 cen = (cid + 0.5) * C;
-      vec2 u = mod(cid.x + cid.y, 2.0) > 0.5 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);      // woven: lying and standing
-      float s = easeIO(0.5 + 0.5 * sin(TAU * 2.0 * ph + cid.x * 0.9 + cid.y * 1.4));
-      float hl = C * (0.04 + (0.5 + 0.12 * drive) * s);                              // long enough to meet a neighbour
+      float wov = mod(cid.x + cid.y, 2.0);
+      vec2 u = wov > 0.5 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);                       // woven: lying and standing
+      float mine = abs(wov - mod(bi, 2.0)) < 0.5 ? reach : 0.0;                  // lying pills one beat, standing the next
+      float base = 0.12 + 0.1 * sin(TAU * 2.0 * ph + cid.x * 0.9 + cid.y * 1.4);
+      float hl = C * (0.04 + base + (0.42 + 0.1 * drive) * mine);                // reaching out meets a neighbour
       vec2 a = cen - u * hl, b = cen + u * hl;
       d = smin(d, sdSeg2(w, a, b) - R, K);
       dx = smin(dx, sdSeg2(w + e.xy, a, b) - R, K);
@@ -163,8 +168,7 @@ void main() {
   vec2 g = vec2(dx - d, dy - d);
   float uu = clamp(1.0 + d / R, 0.0, 1.0);              // how far in from the edge, as on a capsule
   vec3 n = vec3(uu * g / max(length(g), 1e-6), sqrt(max(0.0, 1.0 - uu * uu)));
-  float hue = 0.12 * sin(TAU * w.x / shift.x) + 0.12 * sin(TAU * w.y / shift.y);  // travels with the field
-  vec3 sc = shade(n, hue);
-  col = mix(col, sc, clamp(-d / px + 0.5, 0.0, 1.0));
+  float hue = 0.12 * sin(TAU * w.x / shift.x) + 0.12 * sin(TAU * w.y / (2.0 * C));   // travels with the field
+  col = mix(col, shade(n, hue), clamp(-d / px + 0.5, 0.0, 1.0));
   gl_FragColor = vec4(dither(col), 1.0);
 }

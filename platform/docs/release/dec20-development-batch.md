@@ -1365,4 +1365,10 @@ morphing, scrolling".
 - **Later:**
   - making them music-reactive (the shaders already take a `drive` input);
   - the reference reels themselves, which this server cannot open.
+- **Director, 28 Dec:** "3, 4, 5 were beautiful, keep." Pill Grid, Halftone Drift and Bead Tide are unchanged. The
+  other two were reworked as asked ("scroll horizontally, more pulsing and interesting"):
+  - Pill Lanes scrolls sideways with depth (parallax) and pulses on a 120 BPM beat;
+  - Liquid Pills scrolls sideways and pumps on the beat.
+  Both re-rendered: 1.5 flashes a second (limit 3; the pulses change size, never brightness); seams 0.96 and 0.69.
+  On Drive, the superseded copies were replaced.
 

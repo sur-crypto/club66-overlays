@@ -12,10 +12,16 @@ All five are in `shaders/`. Each is a seamless loop: every movement completes a 
 They are faster after the Director's note ("they're faster, morphing, scrolling"; "a bit slow"). Speed is capped only
 by the flash limit, which every render measures.
 
+**Direction (Director, 28 Dec):** "the last three are the best direction-wise": Pill Grid, Halftone Drift and Bead
+Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4, 5 were beautiful, keep."
+- **Kept unchanged:** Pill Grid, Halftone Drift and Bead Tide.
+- **Reworked** ("should scroll horizontally, more pulsing and interesting"): Pill Lanes, now with depth and
+  beat pulses, and Liquid Pills, now sideways and pumping on the beat.
+
 | Study | What it does | Motion, for BT.1702 | Rendered in |
 | --- | --- | --- | --- |
-| Pill Lanes | Five rows of pills, all flowing one way at different whole numbers of pattern lengths per loop (differential motion). They stretch and squash as they slide, and turn about their own axis so their colour bands roll. | one-way flow, five rows | citrus, 30 s, motion blur |
-| Liquid Pills | A woven field of large pills sweeping diagonally across the frame as one. Each stretches until it meets its neighbours and they merge like liquid, then pulls apart (Quilez's smooth minimum). | one-way flow, about four across | sunset bloom, 16 s |
+| Pill Lanes | Five rows of pills scrolling sideways with depth: far rows small and slow at the top, near rows large and fast at the bottom (parallax). They pulse on a 120 BPM beat that ripples down the rows (size, never brightness). | one-way flow, five rows | citrus, 30 s, motion blur |
+| Liquid Pills | A woven field of large pills scrolling sideways. On every beat (120 BPM), alternate pills shoot out, merge with their neighbours like liquid and pull back (Quilez's smooth minimum). | one-way flow, about four across | sunset bloom, 16 s |
 | Pill Grid | A grid of large pills, five across at most, bleeding off the frame. Each tumbles in 3D and snaps between a sphere and a long pill, in a ripple from the centre, settling with a small overshoot. | in place, five columns | candy, 16 s |
 | Halftone Drift | A hexagonal field of spheres sized like a halftone print. The whole field scrolls upward, the sizes travelling with it. | one-way flow | pacific dusk, 12 s |
 | Bead Tide | Beads on a rolling surface, streaming towards the viewer out of a fogged distance. | one-way flow, out of the screen | citrus, 16 s |
@@ -96,23 +102,23 @@ Left alone as that studio's own pieces:
 CLUB66's studies use their own compositions (lanes, switchboard, morph grid, flowing halftone, tide) and CLUB66's
 palettes. Licensing their actual work is a separate route: the Director is messaging them.
 
-## Rendered loops (28 Dec): all pass
+## Rendered loops (28 Dec): all pass (Pill Lanes and Liquid Pills re-rendered after the rework)
 
 From `render_studies.py`. A seam ratio near 1 means the last frame flows into the first like any other step.
 
 | Study | Master | Loop | Flashes/s (limit 3) | Peak brightness | Motion | Seam / frame step | SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pill Lanes | `club66-study-pill-lanes-citrus.mp4` | 30 s | 1.0 | 0.92 | 0.18 | 1.0 | 70eecadab32c… |
-| Liquid Pills | `club66-study-liquid-pills-sunset-bloom.mp4` | 16 s | 0.5 | 0.76 | 0.1 | 1.14 | 3f0e009ecd50… |
+| Pill Lanes | `club66-study-pill-lanes-citrus.mp4` | 30 s | 1.5 | 0.95 | 0.21 | 0.96 | ac2d350dbfdb… |
+| Liquid Pills | `club66-study-liquid-pills-sunset-bloom.mp4` | 16 s | 1.5 | 0.82 | 0.25 | 0.69 | 326e1f94d8ec… |
 | Pill Grid | `club66-study-pill-grid-candy.mp4` | 16 s | 0.5 | 1.0 | 0.03 | 0.74 | 16ce86deeebe… |
 | Halftone Drift | `club66-study-halftone-drift-pacific-dusk.mp4` | 12 s | 0.5 | 0.94 | 0.2 | 1.0 | 7a79b9c97257… |
 | Bead Tide | `club66-study-bead-tide-citrus.mp4` | 16 s | 0.5 | 0.89 | 0.1 | 1.0 | aed09d3b5894… |
 
 **Where they are:**
 - **Drive:** CLUB66 › 04_PROMOTION & CONTENT › 01_VIDEO ASSETS › Visual Library — CLUB66 Studies — REVIEW ONLY.
-  - Liquid Pills and Pill Grid are there as the masters.
-  - The other three are "-review" copies, two-pass encoded to fit the Drive connector's 7 MB limit; at full size
-    they are hard to tell from the masters.
+  - Pill Grid is there as the master.
+  - The other four are "-review" copies, two-pass encoded to fit the Drive connector's 7 MB limit; at full size
+    they are hard to tell from the masters. Superseded versions were trashed.
 - **The masters** are reproduced exactly by `render_studies.py`: the renderer is deterministic. The checksums above
   identify them for `load-loops.sh`.
 - **Not loaded:** each is PROPOSED in `../show-library-admissions.md`, for Sophia.
