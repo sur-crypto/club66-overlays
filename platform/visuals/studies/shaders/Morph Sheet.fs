@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Flat, full frame: one continuous sheet flowing sideways, with shapes of different sizes pressed up into it in straight lanes. A morph crosses the sheet as a wave (a circle stretches into a pill, pinches in two, one half swells as the other shrinks, and they melt back); shapes that meet melt into one, and the sheet is drawn up around them, tenting between neighbours. Colour comes from the slope and drifts through the palette over the loop. The whole sheet moves one way.",
+  "DESCRIPTION": "Flat, full frame: one continuous sheet flowing sideways, with shapes of different sizes pressed up into it in five close, straight lanes. A morph crosses the sheet as a wave (a circle stretches into a pill, pinches in two, one half swells as the other shrinks, and they melt back); shapes that meet melt into one, and the sheet is drawn up around them, tenting between neighbours. Colour comes from the slope and drifts through the palette over the loop. The whole sheet moves one way.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -152,8 +152,8 @@ float gD, gS, gHue;
 // soft the neck between them is. Shared by the outline, the sheet and the 3D shape, so all three agree.
 void msMorph(vec2 cm, float ph, float R0, out float R, out float st, out float dist, out float r1, out float r2,
              out float kk) {
-  R = R0 * (0.82 + 0.36 * hash(cm));                     // shapes of different sizes
-  float m = fract(4.0 * ph + cm.x / 8.0 + cm.y * 0.5);   // four morphs per loop, a wave across the sheet
+  R = R0 * (0.9 + 0.2 * hash(cm));                      // shapes of slightly different sizes
+  float m = fract(4.0 * ph + cm.x / 8.0 + cm.y * 0.3);   // four morphs per loop, a wave across the sheet
   st = backOut(clamp(m / 0.2, 0.0, 1.0)) * (1.0 - smoothstep(0.8, 1.0, m));      // stretch, with overshoot
   float sp = smoothstep(0.25, 0.45, m) * (1.0 - smoothstep(0.7, 0.9, m));       // pinch in two
   // straight paths: the halves stay on the lane; one swells while the other shrinks, then they even out
@@ -165,17 +165,17 @@ void msMorph(vec2 cm, float ph, float R0, out float R, out float st, out float d
 }
 // The shapes as one 3D object (lobes are spheres on the sheet, z up; shapes that meet melt into one). Negative
 // inside. Its slice at z = 0 is the outline used for coverage, so the rim and the shading agree.
-float msField(vec3 P, float C, float ph) {
-  float D = 1e3, R0 = C * 0.27;
-  float j0 = floor(P.y / C);
+float msField(vec3 P, vec2 CC, float ph) {
+  float D = 1e3, R0 = CC.y * 0.33;
+  float j0 = floor(P.y / CC.y);
   for (int j = -1; j <= 1; j++) {
     float row = j0 + float(j);
-    float off = mod(row, 2.0) * 0.5 * C;                 // alternate lanes half a cell along
-    float i0 = floor((P.x - off) / C);
+    float off = mod(row, 2.0) * 0.5 * CC.x;              // alternate lanes half a cell along
+    float i0 = floor((P.x - off) / CC.x);
     for (int i = -1; i <= 1; i++) {
       vec2 cid = vec2(i0 + float(i), row);
-      vec2 cm = mod(cid, vec2(8.0, 2.0));                // repeats every 8 x 2 cells: seamless, wider than the frame
-      vec2 q = P.xy - vec2((cid.x + 0.5) * C + off, (row + 0.5) * C);
+      vec2 cm = vec2(mod(cid.x, 8.0), row);              // repeats every 8 cells along a lane: seamless, wider than the frame
+      vec2 q = P.xy - vec2((cid.x + 0.5) * CC.x + off, (row + 0.5) * CC.y);
       float R, st, dist, r1, r2, kk;
       msMorph(cm, ph, R0, R, st, dist, r1, r2, kk);
       D = smin(D, smin(length(vec3(q.x - dist, q.y, P.z)) - r1, length(vec3(q.x + dist, q.y, P.z)) - r2, kk),
@@ -187,21 +187,21 @@ float msField(vec3 P, float C, float ph) {
 // The sheet around the shapes at w: gD the outline (the 3D object's slice at z = 0); gS the sheet drawn up around
 // the shapes, the rises added so it tents between neighbours, from a softer outline so it has no creases; gHue each
 // shape's colour, by nearness.
-void sheetF(vec2 w, float C, float ph, float drv) {
-  float D = 1e3, S = 0.0, hs = 0.0, ws = 0.0, R0 = C * 0.27;
-  float j0 = floor(w.y / C);
+void sheetF(vec2 w, vec2 CC, float ph, float drv) {
+  float D = 1e3, S = 0.0, hs = 0.0, ws = 0.0, R0 = CC.y * 0.33;
+  float j0 = floor(w.y / CC.y);
   for (int j = -1; j <= 1; j++) {
     float row = j0 + float(j);
-    float off = mod(row, 2.0) * 0.5 * C;
-    float i0 = floor((w.x - off) / C);
+    float off = mod(row, 2.0) * 0.5 * CC.x;
+    float i0 = floor((w.x - off) / CC.x);
     for (int i = -1; i <= 1; i++) {
       vec2 cid = vec2(i0 + float(i), row);
-      vec2 cm = mod(cid, vec2(8.0, 2.0));
-      vec2 q = w - vec2((cid.x + 0.5) * C + off, (row + 0.5) * C);
+      vec2 cm = vec2(mod(cid.x, 8.0), row);
+      vec2 q = w - vec2((cid.x + 0.5) * CC.x + off, (row + 0.5) * CC.y);
       float R, st, dist, r1, r2, kk;
       msMorph(cm, ph, R0, R, st, dist, r1, r2, kk);
       float a1 = length(q - vec2(dist, 0.0)) - r1, a2 = length(q + vec2(dist, 0.0)) - r2;
-      float win = 1.0 - smoothstep(0.85 * C, 1.35 * C, length(q));    // nothing reaches past the 3 x 3 search
+      float win = 1.0 - smoothstep(0.9 * CC.y, 1.45 * CC.y, length(q));   // nothing reaches past the 3 x 3 search
       D = smin(D, smin(a1, a2, kk), 0.4 * R0);
       float ds = smin(a1, a2, max(kk, 0.6 * R));         // softer: no crease in the sheet between split halves
       S += R * (0.42 + 0.12 * drv) * exp(-max(ds, 0.0) / (0.6 * R)) * win;
@@ -210,7 +210,7 @@ void sheetF(vec2 w, float C, float ph, float drv) {
     }
   }
   gD = D;
-  gS = S + C * 0.1 * sin(TAU * w.x / (4.0 * C)) * sin(TAU * w.y / (2.0 * C) + 1.0);   // a gentle wave in the sheet
+  gS = S + CC.y * 0.06 * sin(TAU * w.x / (2.0 * CC.x)) * sin(TAU * w.y / (2.0 * CC.y) + 1.0);   // a gentle wave in the sheet
   gHue = hs / ws;
 }
 
@@ -221,39 +221,43 @@ void main() {
   float ph = fract(TIME / loopSeconds);                 // every movement makes whole cycles per loop: seamless
   vec3 col = ground(p);
 
-  float C = 1.0 / 2.6;                                   // about four and a half shapes across, two and a half down
-  vec2 w = vec2(p.x + 8.0 * C * ph, p.y);                // the sheet moves one way, eight cells per loop
+  // Five full lanes (more would be a stripe pattern under ITU-R BT.1702); cells 1.8 times as wide as a lane, so
+  // the shapes, nearly filling their lanes, sit about two widths apart along it, as in the reference.
+  vec2 CC = vec2(0.36, 0.2);
+  vec2 w = vec2(p.x + 8.0 * CC.x * ph, p.y + 0.5);       // the sheet moves one way, eight cells per loop
   float zs = 0.75 + 0.25 * drive;                        // how tall the shapes stand
-  sheetF(w, C, ph, drive);
+  sheetF(w, CC, ph, drive);
   float D = gD, S = gS, hue = gHue;
-  sheetF(w + vec2(px, 0.0), C, ph, drive);
+  sheetF(w + vec2(px, 0.0), CC, ph, drive);
   float Sx = gS;
-  sheetF(w + vec2(0.0, px), C, ph, drive);
+  sheetF(w + vec2(0.0, px), CC, ph, drive);
   float Sy = gS;
   vec3 L = normalize(vec3(-0.45, 0.6, 0.66));
   // The sheet: colour from the slope along the flow (leading and trailing crescents), soft light, no gloss; only a
   // little of each shape's own colour, so the sheet reads as one surface.
   vec3 ns = normalize(vec3(-(Sx - S) / px, -(Sy - S) / px, 1.0));
-  col = ramp(0.35 * hue + ph + 0.8 * ns.x + 0.6 * (1.0 - ns.z));
+  col = ramp(0.2 * hue + ph + 0.3 * ns.x + 0.2 * (1.0 - ns.z));    // gentle: five lanes pack the slopes close
   col *= 0.55 + 0.45 * clamp((dot(ns, L) + 0.4) / 1.4, 0.0, 1.0);
   if (D < 2.0 * px) {
     // The shapes: the true height of the melted 3D shape, by bisection, and its normal from the field's gradient,
     // so necks are smooth and big lobes round (no ridges, no flat tops).
-    float lo = 0.0, hi = 0.5 * C;
+    float lo = 0.0, hi = 0.6 * CC.y;
     for (int it = 0; it < 14; it++) {
       float z = 0.5 * (lo + hi);
-      if (msField(vec3(w, z), C, ph) < 0.0) lo = z; else hi = z;
+      if (msField(vec3(w, z), CC, ph) < 0.0) lo = z; else hi = z;
     }
     vec3 P = vec3(w, 0.5 * (lo + hi));
-    float ee = C * 0.004;
-    vec3 nd = normalize(vec3(msField(P + vec3(ee, 0.0, 0.0), C, ph) - msField(P - vec3(ee, 0.0, 0.0), C, ph),
-                             msField(P + vec3(0.0, ee, 0.0), C, ph) - msField(P - vec3(0.0, ee, 0.0), C, ph),
-                             (msField(P + vec3(0.0, 0.0, ee), C, ph) - msField(P - vec3(0.0, 0.0, ee), C, ph)) / zs
+    float ee = CC.y * 0.006;
+    vec3 nd = normalize(vec3(msField(P + vec3(ee, 0.0, 0.0), CC, ph) - msField(P - vec3(ee, 0.0, 0.0), CC, ph),
+                             msField(P + vec3(0.0, ee, 0.0), CC, ph) - msField(P - vec3(0.0, ee, 0.0), CC, ph),
+                             (msField(P + vec3(0.0, 0.0, ee), CC, ph) - msField(P - vec3(0.0, 0.0, ee), CC, ph)) / zs
                              + 1e-6));
     float fr = 1.0 - nd.z;
-    vec3 cd = ramp(hue + ph + 0.15 + 1.0 * fr + 0.3 * nd.x);
-    cd = cd * (0.35 + 0.65 * clamp((dot(nd, L) + 0.4) / 1.4, 0.0, 1.0))
-       + mix(vec3(1.0), cd, 0.4) * pow(clamp(dot(nd, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0, 1.0), 40.0) * 0.25;
+    // One colour per shape with a soft turn at the edge, shaded by light rather than banded: with five lanes, bands
+    // inside each shape would add light-dark pairs down the frame (ITU-R BT.1702).
+    vec3 cd = ramp(hue + ph + 0.15 + 0.35 * fr * fr + 0.1 * nd.x);
+    cd = cd * (0.55 + 0.45 * clamp((dot(nd, L) + 0.4) / 1.4, 0.0, 1.0))
+       + mix(vec3(1.0), cd, 0.5) * pow(clamp(dot(nd, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0, 1.0), 60.0) * 0.12;
     col = mix(col, cd, clamp(-D / px + 0.5, 0.0, 1.0));  // the rim anti-aliased by coverage
   }
   gl_FragColor = vec4(dither(col), 1.0);

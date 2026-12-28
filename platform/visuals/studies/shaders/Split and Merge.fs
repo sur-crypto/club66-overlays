@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Flat: two rows of large shapes scrolling sideways on straight lanes. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill, pinches in two, one half swells as the other shrinks, and they melt back, with a small overshoot; neighbours melt together where they touch.",
+  "DESCRIPTION": "Flat: five close rows of shapes scrolling sideways on straight lanes. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill, pinches in two, one half swells as the other shrinks, and they melt back, with a small overshoot; neighbours melt together where they touch.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -155,7 +155,7 @@ float smField(vec3 P, float li, float C, float N, float RS, float ph) {
   for (int c = -1; c <= 1; c++) {
     float ci = floor(P.x / C) + float(c), cm = mod(ci, N);   // the pattern repeats every N cells
     vec3 q = vec3(P.x - (ci + 0.5) * C, P.y, P.z);
-    float m = fract(4.0 * ph + cm / N + li * 0.5);       // four morphs per loop, a wave along the row
+    float m = fract(4.0 * ph + cm / N + li * 0.3);       // four morphs per loop, a wave along the row
     float st = backOut(clamp(m / 0.2, 0.0, 1.0)) * (1.0 - smoothstep(0.8, 1.0, m));   // stretch, with overshoot
     float sp = smoothstep(0.25, 0.45, m) * (1.0 - smoothstep(0.7, 0.9, m));          // pinch in two
     // Straight paths: the halves stay on the lane. Split, one half swells while the other shrinks (with overshoot),
@@ -179,12 +179,13 @@ void main() {
   float ph = fract(TIME / loopSeconds);                 // every movement makes whole cycles per loop: seamless
   vec3 col = ground(p);
 
-  float rows = 2.0, lane = 1.0 / rows, N = 6.0;
+  // Five rows (more would be a stripe pattern under ITU-R BT.1702), shapes nearly filling their lanes
+  float rows = 5.0, lane = 1.0 / rows, N = 6.0;
   float yy = p.y + 0.5;
   float li = clamp(floor(yy / lane), 0.0, rows - 1.0);
-  float C = lane * 1.25;                                 // about three shapes across
-  float RS = lane * 0.22 * (1.0 + 0.1 * drive);
-  vec2 P2 = vec2(p.x + (li + 1.0) * ph * N * C, yy - (li + 0.5) * lane);   // both rows the same way, the lower faster
+  float C = lane * 1.8;                                  // about five shapes across; split halves just meet
+  float RS = lane * 0.3 * (1.0 + 0.1 * drive);
+  vec2 P2 = vec2(p.x + (1.0 + mod(li, 2.0)) * ph * N * C, yy - (li + 0.5) * lane);   // all the same way, alternate rows faster
   float d = smField(vec3(P2, 0.0), li, C, N, RS, ph);
   float hue = gHue;
   float HI = RS * 1.7;

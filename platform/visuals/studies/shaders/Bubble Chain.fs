@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Flat: three chains of bubbles fused into bulging tubes, scrolling sideways. Swells travel along each chain with the flow; between them the chain pinches until it breaks into separate droplets, which fuse again as the next swell arrives.",
+  "DESCRIPTION": "Flat: five close chains of bubbles fused into bulging tubes, scrolling sideways. Swells travel along each chain with the flow; between them the chain pinches until it breaks into separate droplets, which fuse again as the next swell arrives.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -150,7 +150,7 @@ vec3 rotZ(vec3 q, float a) { return vec3(cos(a) * q.x - sin(a) * q.y, sin(a) * q
 float gHue;
 float bcField(vec3 P, float li, float S, float N, float RS, float ph, float drv) {
   float f = 1e3, ws = 0.0, hs = 0.0;
-  float i0 = floor(P.x / S), nsw = li + 2.0;             // 2, 3 and 4 swells per chain length
+  float i0 = floor(P.x / S), nsw = 2.0 + mod(li, 3.0);   // 2, 3 or 4 swells per chain length
   for (int c = -2; c <= 2; c++) {
     float bi = i0 + float(c), bm = mod(bi, N);
     float w = 0.5 + 0.5 * sin(TAU * (bm / N * nsw + 3.0 * ph) + li);       // travels with the flow
@@ -158,7 +158,7 @@ float bcField(vec3 P, float li, float S, float N, float RS, float ph, float drv)
     vec3 cen = vec3((bi + 0.5) * S, 0.0, 0.0);              // on a straight line: the chain never leaves its lane
     float s = length(P - cen) - r;
     float wt = exp(-max(s, 0.0) / (0.2 * RS));
-    ws += wt; hs += wt * (li * 0.2 + 0.35 * w);
+    ws += wt; hs += wt * (li * 0.13 + 0.35 * w);
     f = smin(f, s, RS * 0.45);
   }
   gHue = hs / max(ws, 1e-5);                             // colour blends where bubbles fuse: no seam
@@ -172,11 +172,12 @@ void main() {
   float ph = fract(TIME / loopSeconds);                 // every movement makes whole cycles per loop: seamless
   vec3 col = ground(p);
 
-  float rows = 3.0, lane = 1.0 / rows, S = 0.15, N = 12.0;   // bubble spacing; the chain repeats every N bubbles
+  // Five chains (more would be a stripe pattern under ITU-R BT.1702), bubbles nearly filling their lanes
+  float rows = 5.0, lane = 1.0 / rows, N = 16.0;
+  float RS = lane * 0.38, S = RS * 1.5;                  // bubble spacing; the chain repeats every N bubbles (wider than the frame)
   float yy = p.y + 0.5;
   float li = clamp(floor(yy / lane), 0.0, rows - 1.0);
-  float RS = lane * 0.3;
-  vec2 P2 = vec2(p.x + (li + 1.0) * ph * N * S, yy - (li + 0.5) * lane);  // each chain its own lengths per loop
+  vec2 P2 = vec2(p.x + (1.0 + mod(li, 3.0)) * ph * N * S, yy - (li + 0.5) * lane);  // all the same way, 1 to 3 lengths per loop
   float d = bcField(vec3(P2, 0.0), li, S, N, RS, ph, drive);
   float hue = gHue;
   float HI = RS * 1.5;

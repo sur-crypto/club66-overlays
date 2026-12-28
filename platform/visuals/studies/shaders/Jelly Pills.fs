@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Flat: three rows of pills sliding sideways. On the beat (120 BPM) each snaps between a sphere and a pill with a small overshoot and wobbles like jelly, keeping its volume; the snap travels along each row as a wave.",
+  "DESCRIPTION": "Flat: five close rows of pills sliding sideways. On the beat (120 BPM) each snaps between a sphere and a pill with a small overshoot and wobbles like jelly, keeping its volume; the snap travels along each row as a wave.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -154,10 +154,11 @@ void main() {
   float ph = fract(TIME / loopSeconds);                 // every movement makes whole cycles per loop: seamless
   vec3 col = ground(p);
 
-  float rows = 3.0, lane = 1.0 / rows, N = 5.0;
+  // Five rows (more would be a stripe pattern under ITU-R BT.1702), pills nearly filling their lanes
+  float rows = 5.0, lane = 1.0 / rows, N = 5.0;
   float yy = p.y + 0.5;
   float li = clamp(floor(yy / lane), 0.0, rows - 1.0);
-  float C = lane * 1.5;
+  float C = lane * 1.8;                                  // wide enough that a stretched pill never reaches its cell's edge
   float k = mod(li * 2.0, 3.0) + 1.0;                    // 1..3 pattern lengths per loop, all the same way
   float x = p.x + k * ph * N * C;
   float ci = floor(x / C), cm = mod(ci, N);
@@ -165,7 +166,7 @@ void main() {
   float beats = floor(bpm / 60.0 * loopSeconds + 0.5);   // whole beats per loop at any tempo and loop length
   float bph = ph * beats - li * 0.33 - cm * 0.2;         // the snap travels along each row as a wave
   float bi = floor(bph), f = fract(bph);
-  float RS = lane * 0.26;
+  float RS = lane * 0.3;
   float L0 = mod(bi + cm, 2.0) < 0.5 ? 1.0 : 0.0;        // sphere and pill on alternate beats
   float hl = RS * mix(1.0 - L0, L0, backOut(clamp(f * 3.0, 0.0, 1.0)));   // snap with overshoot
   float wob = exp(-f * 4.0) * sin(f * TAU * 1.5) * (0.22 + 0.1 * drive);

@@ -27,6 +27,9 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 - **"I like them in straight paths"** (Director, 28 Dec): in the flat set the shapes keep to straight lanes. Nothing
   sways or turns off its lane. The split happens along the lane, and in place of the turn one half swells as the
   other shrinks.
+- **"Closer so it's more rows like our reference"** (Director, 28 Dec): the flat set has five close rows, the shapes
+  nearly filling their lanes and spaced about two widths apart along them, as in the reference. Five, not the
+  reference's seven: more rows of repeated shapes would be a stripe pattern under ITU-R BT.1702.
 - **Peer reviews** are briefed with the reference screenshots and this direction (Director: "so they know what we're
   going for"), and still check for closeness to any particular reference piece.
 
@@ -40,10 +43,10 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 | Halftone Tunnel (new) | A gently curving tunnel lined with spheres sized like a halftone print in spiral bands (each band its own colour), flowing towards the viewer; the far end wanders as the tunnel bends. | one-way flow, out of the screen | sunset bloom, 16 s |
 | Pill Tide (new) | Short pills on a rolling surface, streaming towards the viewer, each tumbling and stretching between a sphere and a pill as it comes. | one-way flow, out of the screen | candy, 16 s |
 | Pill Helix (new) | Three double spirals of pills rising steadily through the frame, turning in 3D: pills on the far side pass behind those on the near side. Replaces Pill Cascade, which the review found too close to the reference's scattered capsules and to Pill Grid. | one-way flow upward, at most six across | pacific dusk, 16 s |
-| Split and Merge (flat) | Two rows of large shapes scrolling sideways on straight lanes. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill and pinches in two, one half swells as the other shrinks, and they melt back, with a small overshoot. Neighbours melt where they touch. True 3D shading of the melted shape. | one-way flow, about three across | sunset bloom, 16 s |
-| Bubble Chain (flat) | Three chains of fused bubbles on straight lanes, scrolling sideways. Swells travel with the flow; between them the chain pinches until it breaks into droplets, which fuse again. True 3D shading; colour blends where bubbles fuse. | one-way flow | pacific dusk, 16 s |
-| Jelly Pills (flat) | Three rows of pills sliding sideways. On the beat each snaps between a sphere and a pill with a small overshoot and wobbles like jelly, keeping its volume; the snap travels along each row as a wave. | one-way flow, three across | citrus, 16 s |
-| Morph Sheet (flat, full frame) | One continuous sheet flowing sideways, with shapes of different sizes pressed up into it in straight lanes. A morph crosses the sheet as a wave: a circle stretches into a pill and pinches in two, one half swells as the other shrinks, and they melt back. Shapes that meet melt into one. The sheet is drawn up around them, tenting between neighbours, and its colour comes from the slope and drifts through the palette. True 3D shading of the melted shapes. | one-way flow, about four across | sunset bloom, 16 s |
+| Split and Merge (flat) | Five close rows of shapes, nearly filling their lanes, scrolling sideways on straight lanes. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill and pinches in two, one half swells as the other shrinks, and they melt back, with a small overshoot; split halves just meet their neighbours. True 3D shading of the melted shape. | one-way flow, five rows, about five across | sunset bloom, 16 s |
+| Bubble Chain (flat) | Five close chains of fused bubbles on straight lanes, scrolling sideways. Swells travel with the flow; between them the chain pinches until it breaks into droplets, which fuse again. True 3D shading; colour blends where bubbles fuse. | one-way flow, five rows | pacific dusk, 16 s |
+| Jelly Pills (flat) | Five close rows of pills sliding sideways. On the beat each snaps between a sphere and a pill with a small overshoot and wobbles like jelly, keeping its volume; the snap travels along each row as a wave. | one-way flow, five rows, about five across | citrus, 16 s |
+| Morph Sheet (flat, full frame) | One continuous sheet flowing sideways, with shapes pressed up into it in five close, straight lanes, about two widths apart along each. A morph crosses the sheet as a wave: a circle stretches into a pill and pinches in two, one half swells as the other shrinks, and they melt back. Shapes that meet melt into one; the sheet is drawn up around them and tents between neighbours. The colour comes from the slope and drifts through the palette. True 3D shading; one colour per shape. | one-way flow, five rows | sunset bloom, 16 s |
 
 **Inputs, as ISF:**
 - three colours (`colorA` to `colorC`), from the station's palettes;
@@ -276,3 +279,22 @@ After the Director's "I like them in straight paths":
   Split and Merge: height by bisection, normal from the field's gradient. The outline is the 3D shape's slice at
   the sheet, so the rim and the shading agree.
 - Previews: Morph Sheet 0.5 flashes a second, Split and Merge 1.0, Bubble Chain 0.5.
+
+## Five close rows (28 Dec)
+
+After the Director's "closer so it's more rows like our reference":
+
+- **Layout:** all four flat studies have five rows. The shapes nearly fill their lanes and are spaced about two
+  widths apart along them; Morph Sheet's cells are 1.8 times as wide as a lane.
+- **Speeds:** all rows run the same way, with speeds alternating between rows. The patterns along a row repeat less
+  often than once per frame width.
+- **Why five, not seven:** the reference has about seven rows, but more than five rows of repeated shapes would be a
+  regular pattern under ITU-R BT.1702.
+- **`stripes.py` checks this:** it counts light-dark pairs (a step of at least 0.1 in relative luminance) down each
+  column and along each row of pixels.
+  - Down the frame, with rows standing still vertically while shapes change, under 25% of columns may have more than
+    five pairs: Split and Merge 6%, Bubble Chain 12%, Jelly Pills 18%, Morph Sheet 16%.
+  - Morph Sheet's first try scored 43%, because of the bands inside each dome. Its domes are now one colour each,
+    shaded by light.
+  - Along the rows the patterns flow smoothly one way, which BT.1702 exempts.
+- **Flashes in the previews:** Morph Sheet 0.5 a second, Split and Merge 0, Bubble Chain 1.0, Jelly Pills 1.5.
