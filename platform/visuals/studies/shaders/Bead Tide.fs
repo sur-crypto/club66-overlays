@@ -111,7 +111,9 @@ vec4 capsule3(vec2 p, vec3 a, vec3 b, float r, vec3 v, float hue, float px) {
   vec2 e = pa - ba * h;
   float cov = clamp((r - length(e)) / px + 0.5, 0.0, 1.0);
   if (cov <= 0.0) return vec4(0.0);
-  vec3 ro = vec3(p, 10.0), rd = vec3(0.0, 0.0, -1.0), ax = b - a;
+  // The ray starts just in front of the shape: from far away (z = 10) the intersection cancelled badly in single
+  // precision for small shapes and their highlights speckled (review, 28 Dec).
+  vec3 ro = vec3(p, max(a.z, b.z) + r + 0.01), rd = vec3(0.0, 0.0, -1.0), ax = b - a;
   bool sph = dot(ax, ax) < 1e-8;
   float t = sph ? sphIntersect(ro, rd, a, r) : capIntersect(ro, rd, a, b, r);
   vec3 n;
@@ -141,14 +143,16 @@ void main() {
   float ph = fract(TIME / loopSeconds);                 // every movement makes whole cycles per loop: seamless
   vec3 col = ground(p);
 
-  const int NZ = 14;
-  float dz = 0.32, depth = float(NZ) * dz;
-  float shift = ph * depth;                              // one full depth per loop
+  const int NZ = 17;                                     // 14 rows of the surface's period, and 3 more below the frame
+  float dz = 0.32, depth = 14.0 * dz;                    // the surface's period: one per loop
+  float shift = ph * depth;
   float o = mod(-shift, dz);
   float ct = cos(0.5), sn = sin(0.5), F = 3.4;
   float amp = 0.14 + 0.16 * drive;
   for (int m = NZ - 1; m >= 0; m--) {                    // far rows first: nearer ones cover them
-    float gz = o + float(m) * dz - 1.6;                  // from past the bottom of the frame to the far edge
+    // From well below the bottom of the frame (a row there leaves unseen; from -1.6 the front row vanished on
+    // screen at each row wrap: review, 28 Dec) to the same far edge as before.
+    float gz = o + float(m) * dz - 1.6 - 3.0 * dz;
     float wz = gz + shift;                               // the row's place on the surface, which moves with it
     float k0 = F / (F + gz * ct);
     float gx = clamp(floor((p.x / (0.36 * k0) + 2.4) / 0.4 + 0.5), 0.0, 12.0) * 0.4 - 2.4;

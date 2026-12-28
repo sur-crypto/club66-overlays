@@ -25,6 +25,9 @@ Offline clips only. Each is loaded with `platform/infra/gcp/load-loops.sh`, whic
 | club66-study-pill-grid-candy (16 s) | CLUB66 studies, ISF | 0.5 (seam 0.74) | as above | PROPOSED: for Sophia |
 | club66-study-halftone-drift-pacific-dusk (12 s) | CLUB66 studies, ISF | 0.5 (seam 1.0) | as above | PROPOSED: for Sophia |
 | club66-study-bead-tide-citrus (16 s) | CLUB66 studies, ISF | 0.5 (seam 1.0) | as above | PROPOSED: for Sophia |
+| club66-study-halftone-tunnel-sunset-bloom (16 s) | CLUB66 studies, ISF (new, 28 Dec) | pending | as above | PROPOSED: for Sophia |
+| club66-study-pill-tide-candy (16 s) | CLUB66 studies, ISF (new, 28 Dec) | pending | as above | PROPOSED: for Sophia |
+| club66-study-pill-helix-pacific-dusk (16 s) | CLUB66 studies, ISF (new, 28 Dec) | pending | as above | PROPOSED: for Sophia |
 
 Fosfora library files (Director's Mac, `~/c66-visuals/fosfora/library`, re-encoded at 4 Mb/s, photosafe re-run), SHA-256:
 aurora 1c00a78c…d356d · cymatics 80243dbb…46b8cf · drift 0b2b0767…241613 · genesis 4eb44844…aafcf86 ·

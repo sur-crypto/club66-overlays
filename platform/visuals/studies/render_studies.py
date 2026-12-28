@@ -23,7 +23,9 @@ from club66_engine.signal import PALETTES              # noqa: E402
 # palettes, nothing close to the reference's blue-green-pink spheres).
 # Faster after the Director's note (27 Dec: "they're faster, morphing, scrolling"), within the flash limit.
 PLAN = {"Pill Lanes": ("citrus", 30, 4), "Pill Grid": ("candy", 16, 3), "Liquid Pills": ("sunset_bloom", 16, 3),
-        "Halftone Drift": ("pacific_dusk", 12, 3), "Bead Tide": ("citrus", 16, 3)}
+        "Halftone Drift": ("pacific_dusk", 12, 3), "Bead Tide": ("citrus", 16, 3),
+        # In the Director's chosen direction (28 Dec): 3D spheres and pills, depth, steady flow.
+        "Halftone Tunnel": ("sunset_bloom", 16, 3), "Pill Tide": ("candy", 16, 3), "Pill Helix": ("pacific_dusk", 16, 3)}
 
 
 def png(path: Path):

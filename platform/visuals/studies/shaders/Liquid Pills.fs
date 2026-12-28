@@ -111,7 +111,9 @@ vec4 capsule3(vec2 p, vec3 a, vec3 b, float r, vec3 v, float hue, float px) {
   vec2 e = pa - ba * h;
   float cov = clamp((r - length(e)) / px + 0.5, 0.0, 1.0);
   if (cov <= 0.0) return vec4(0.0);
-  vec3 ro = vec3(p, 10.0), rd = vec3(0.0, 0.0, -1.0), ax = b - a;
+  // The ray starts just in front of the shape: from far away (z = 10) the intersection cancelled badly in single
+  // precision for small shapes and their highlights speckled (review, 28 Dec).
+  vec3 ro = vec3(p, max(a.z, b.z) + r + 0.01), rd = vec3(0.0, 0.0, -1.0), ax = b - a;
   bool sph = dot(ax, ax) < 1e-8;
   float t = sph ? sphIntersect(ro, rd, a, r) : capIntersect(ro, rd, a, b, r);
   vec3 n;

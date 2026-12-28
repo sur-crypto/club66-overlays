@@ -6,7 +6,7 @@ the shapes like circles, pills, not the flowers stuff; use libraries if they exi
 
 ## The studies
 
-All five are in `shaders/`. Each is a seamless loop: every movement completes a whole number of cycles per
+All eight are in `shaders/`. Each is a seamless loop: every movement completes a whole number of cycles per
 `loopSeconds`.
 
 They are faster after the Director's note ("they're faster, morphing, scrolling"; "a bit slow"). Speed is capped only
@@ -17,6 +17,7 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 - **Kept unchanged:** Pill Grid, Halftone Drift and Bead Tide.
 - **Reworked** ("should scroll horizontally, more pulsing and interesting"): Pill Lanes, now with depth and
   beat pulses, and Liquid Pills, now sideways and pumping on the beat.
+- **New in that direction** ("let's go", 28 Dec): Halftone Tunnel, Pill Tide and Pill Helix.
 
 | Study | What it does | Motion, for BT.1702 | Rendered in |
 | --- | --- | --- | --- |
@@ -25,6 +26,9 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 | Pill Grid | A grid of large pills, five across at most, bleeding off the frame. Each tumbles in 3D and snaps between a sphere and a long pill, in a ripple from the centre, settling with a small overshoot. | in place, five columns | candy, 16 s |
 | Halftone Drift | A hexagonal field of spheres sized like a halftone print. The whole field scrolls upward, the sizes travelling with it. | one-way flow | pacific dusk, 12 s |
 | Bead Tide | Beads on a rolling surface, streaming towards the viewer out of a fogged distance. | one-way flow, out of the screen | citrus, 16 s |
+| Halftone Tunnel (new) | A gently curving tunnel lined with spheres sized like a halftone print in spiral bands (each band its own colour), flowing towards the viewer; the far end wanders as the tunnel bends. | one-way flow, out of the screen | sunset bloom, 16 s |
+| Pill Tide (new) | Short pills on a rolling surface, streaming towards the viewer, each tumbling and stretching between a sphere and a pill as it comes. | one-way flow, out of the screen | candy, 16 s |
+| Pill Helix (new) | Three double spirals of pills rising steadily through the frame, turning in 3D: pills on the far side pass behind those on the near side. Replaces Pill Cascade, which the review found too close to the reference's scattered capsules and to Pill Grid. | one-way flow upward, at most six across | pacific dusk, 16 s |
 
 **Inputs, as ISF:**
 - three colours (`colorA` to `colorC`), from the station's palettes;
@@ -169,3 +173,29 @@ strength, as an input. Two routes:
 - **Per recorded mix:** render with `drive` from that mix's own loudness and beats, using `../beatsync`'s analysis.
   Music-locked, offline, and no cost on show night.
 
+## Second independent review (28 Dec): the three new studies
+
+Each finding was checked in the code before it was fixed.
+
+- **Blocking: Pill Tide's front row vanished on screen at every row wrap,** every 1.1 s, and Bead Tide's did on a
+  smaller scale. In both, rows now start well below the frame. Bead Tide keeps its look and speed: the surface's
+  period is unchanged, and the rows are simply drawn further down.
+- **Pill Tide's pills did not tumble:** the tilt turned them about their own long axis. The tilt is now across the
+  axis. Its pills are also shorter, no longer running into the next row, and its columns reach the far field's full
+  width.
+- **Grainy highlights on small shapes, in all eight:** the ray started far away, at z = 10, and single precision lost
+  the small shapes' surface. It now starts just in front of each shape.
+  - On the Director's three, a frame before and after differs by 0.02 to 0.15 levels on average.
+  - At most 0.3 % of pixels changed, and those were the speckles; the look is unchanged.
+- **Pill Cascade:** too close to the reference's scattered tumbling capsules, and a scrolled Pill Grid. Replaced by
+  Pill Helix.
+- **Halftone Tunnel:**
+  - the spiral now shows in colour as well as size;
+  - the tunnel bends, so its far end wanders: more depth, and further from the reference's round cluster;
+  - `drive` opens the tunnel and swells the spheres visibly.
+- **Checked and found correct:**
+  - seams (frames at t = 0 and t = 16 identical);
+  - the tunnel's ring parity, atan seam and draw order;
+  - Pill Tide's column search;
+  - nothing clipped at cell edges;
+  - BT.1702: all three flow one way.
