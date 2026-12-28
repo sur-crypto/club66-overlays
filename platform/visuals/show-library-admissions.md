@@ -20,11 +20,11 @@ Offline clips only. Each is loaded with `platform/infra/gcp/load-loops.sh`, whic
 | projectM presets (10) | libprojectM 2.1 | 0.0–1.47 | engineering machine only | HOLD — DO NOT LOAD |
 | ISF Bad TV, Broken LCD | — | — | — | HOLD — do not render or load |
 | Chromatic Signal (engine input, not a clip) | engine | ≤ 0.03 | engine | needs an on-air load spell before use on 18 Dec |
-| club66-study-pill-lanes-citrus (30 s) | CLUB66 studies, ISF (`visuals/studies`, 27 Dec) | see `report.json` | Drive CLUB66 › 04 › 01_VIDEO ASSETS › Visual Library — CLUB66 Studies — REVIEW ONLY | PROPOSED: for Sophia |
-| club66-study-liquid-pills-sunset-bloom (16 s) | CLUB66 studies, ISF | see `report.json` | as above | PROPOSED: for Sophia |
-| club66-study-pill-grid-candy (16 s) | CLUB66 studies, ISF | see `report.json` | as above | PROPOSED: for Sophia |
-| club66-study-halftone-drift-pacific-dusk (12 s) | CLUB66 studies, ISF | see `report.json` | as above | PROPOSED: for Sophia |
-| club66-study-bead-tide-citrus (16 s) | CLUB66 studies, ISF | see `report.json` | as above | PROPOSED: for Sophia |
+| club66-study-pill-lanes-citrus (30 s) | CLUB66 studies, ISF (`visuals/studies`, 27 Dec) | 1.0 (seam 1.0) | Drive CLUB66 › 04 › 01_VIDEO ASSETS › Visual Library — CLUB66 Studies — REVIEW ONLY | PROPOSED: for Sophia |
+| club66-study-liquid-pills-sunset-bloom (16 s) | CLUB66 studies, ISF | 0.5 (seam 1.14) | as above | PROPOSED: for Sophia |
+| club66-study-pill-grid-candy (16 s) | CLUB66 studies, ISF | 0.5 (seam 0.74) | as above | PROPOSED: for Sophia |
+| club66-study-halftone-drift-pacific-dusk (12 s) | CLUB66 studies, ISF | 0.5 (seam 1.0) | as above | PROPOSED: for Sophia |
+| club66-study-bead-tide-citrus (16 s) | CLUB66 studies, ISF | 0.5 (seam 1.0) | as above | PROPOSED: for Sophia |
 
 Fosfora library files (Director's Mac, `~/c66-visuals/fosfora/library`, re-encoded at 4 Mb/s, photosafe re-run), SHA-256:
 aurora 1c00a78c…d356d · cymatics 80243dbb…46b8cf · drift 0b2b0767…241613 · genesis 4eb44844…aafcf86 ·

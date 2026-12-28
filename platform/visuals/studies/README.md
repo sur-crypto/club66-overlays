@@ -96,6 +96,27 @@ Left alone as that studio's own pieces:
 CLUB66's studies use their own compositions (lanes, switchboard, morph grid, flowing halftone, tide) and CLUB66's
 palettes. Licensing their actual work is a separate route: the Director is messaging them.
 
+## Rendered loops (28 Dec): all pass
+
+From `render_studies.py`. A seam ratio near 1 means the last frame flows into the first like any other step.
+
+| Study | Master | Loop | Flashes/s (limit 3) | Peak brightness | Motion | Seam / frame step | SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pill Lanes | `club66-study-pill-lanes-citrus.mp4` | 30 s | 1.0 | 0.92 | 0.18 | 1.0 | 70eecadab32c… |
+| Liquid Pills | `club66-study-liquid-pills-sunset-bloom.mp4` | 16 s | 0.5 | 0.76 | 0.1 | 1.14 | 3f0e009ecd50… |
+| Pill Grid | `club66-study-pill-grid-candy.mp4` | 16 s | 0.5 | 1.0 | 0.03 | 0.74 | 16ce86deeebe… |
+| Halftone Drift | `club66-study-halftone-drift-pacific-dusk.mp4` | 12 s | 0.5 | 0.94 | 0.2 | 1.0 | 7a79b9c97257… |
+| Bead Tide | `club66-study-bead-tide-citrus.mp4` | 16 s | 0.5 | 0.89 | 0.1 | 1.0 | aed09d3b5894… |
+
+**Where they are:**
+- **Drive:** CLUB66 › 04_PROMOTION & CONTENT › 01_VIDEO ASSETS › Visual Library — CLUB66 Studies — REVIEW ONLY.
+  - Liquid Pills and Pill Grid are there as the masters.
+  - The other three are "-review" copies, two-pass encoded to fit the Drive connector's 7 MB limit; at full size
+    they are hard to tell from the masters.
+- **The masters** are reproduced exactly by `render_studies.py`: the renderer is deterministic. The checksums above
+  identify them for `load-loops.sh`.
+- **Not loaded:** each is PROPOSED in `../show-library-admissions.md`, for Sophia.
+
 ## Independent review (27 Dec), and what changed
 
 A peer review of the first set of five found 2 blocking faults, 1 lighting fault, 1 pattern risk and 1 closeness

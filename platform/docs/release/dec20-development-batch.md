@@ -1335,3 +1335,34 @@ here, and every engine finding that could be run was reproduced before it was fi
     `vj_live_layer_check` ALL PASS with the guest's colour (255, 0, 254); Master Control audit at 1280 × 680,
     1280 × 800, 1440, 1920 and 390 with no axe failures.
 
+CLUB66 studies: circles and pills (27–28 Dec, `platform/visuals/studies`). The Director looked at a Berlin studio's
+generative studies and asked for CLUB66's own: "circles, pills, not the flowers; use libraries if they exist; faster,
+morphing, scrolling".
+- **What:** five ISF shaders, rendered offline at 1080p with the pinned ISF renderer into seamless loops.
+  - Pill Lanes, Liquid Pills (pills that merge like liquid), Pill Grid, Halftone Drift and Bead Tide.
+  - Real 3D pills and spheres (Inigo Quilez's ray intersections, MIT), with colour bands that follow the form.
+  - The engine is unchanged.
+- **Research and reviews:**
+  - **Research on photosensitivity:** ITU-R BT.1702 counts rows of repeated shapes as stripes. So grids that move
+    in place are five across at most, and dense fields only flow one way.
+  - **An independent peer review of the first set** found:
+    - a loop with a colour jump at its seam, which photosafe's seam figure missed, hence a new full-size colour
+      seam check straight from the renderer;
+    - a row vanishing on screen;
+    - light that turned with the objects;
+    - a seven-row pattern risk;
+    - one study too close to a reference piece;
+    - an overall look that undersold the brief.
+    All were fixed, and the studies were then made two to three times faster after the Director's note.
+  - **Discarded:**
+    - Skia was measured and was slower on the server's CPU.
+    - A hand-written live renderer was set aside for standard shaders.
+- **Results:** all five pass.
+  - Flashes: 0.5 to 1.0 a second, against a limit of 3.
+  - Seams: like any frame step (ratio 0.74 to 1.14).
+- **Filed:** Drive CLUB66 › 04 › 01_VIDEO ASSETS › Visual Library — CLUB66 Studies — REVIEW ONLY, with a README. The
+  loops are PROPOSED in `show-library-admissions.md` for Sophia; nothing is loaded.
+- **Later:**
+  - making them music-reactive (the shaders already take a `drive` input);
+  - the reference reels themselves, which this server cannot open.
+
