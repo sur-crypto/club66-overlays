@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Flat, full frame: one continuous sheet flowing sideways, with shapes pressed up into it from below. Each shape morphs on its own time as a wave crosses the sheet (a circle stretches into a pill, pinches in two, turns and melts back), and the sheet stretches between neighbours and relaxes as they change. Colour comes from the sheet's slope and drifts through the palette over the loop. The whole sheet moves one way.",
+  "DESCRIPTION": "Flat, full frame: one continuous sheet flowing sideways, with shapes of different sizes pressed up into it. A morph crosses the sheet as a wave (a circle stretches into a pill, pinches in two, turns and melts back); shapes that meet melt into one, and the sheet is drawn up around them, tenting taut between neighbours. Colour comes from the slope and drifts through the palette over the loop. The whole sheet moves one way.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -50,6 +50,13 @@
       "DEFAULT": 16.0,
       "MIN": 10.0,
       "MAX": 240.0
+    },
+    {
+      "NAME": "bpm",
+      "TYPE": "float",
+      "DEFAULT": 120.0,
+      "MIN": 60.0,
+      "MAX": 180.0
     }
   ]
 }*/
@@ -118,14 +125,18 @@ vec4 capsule3(vec2 p, vec3 a, vec3 b, float r, vec3 v, float hue, float px) {
   float t = sph ? sphIntersect(ro, rd, a, r) : capIntersect(ro, rd, a, b, r);
   vec3 n;
   float along;
+  float alongS;                                         // a smooth "along" for near-spheres (no hard colour line)
   if (t > 0.0) {
     vec3 q = ro + t * rd - a;
     along = sph ? 0.5 : clamp(dot(q, ax) / dot(ax, ax), 0.0, 1.0);
     n = (q - ax * along) / r;
+    alongS = sph ? 0.5 : clamp(0.5 + 0.5 * dot(q - 0.5 * ax, normalize(ax)) / (0.5 * length(ax) + r), 0.0, 1.0);
   } else {                                              // the anti-aliased rim just outside the hit
     along = h;
     n = vec3(e / max(length(e), 1e-6), 0.0);
+    alongS = clamp(0.5 + 0.5 * (h - 0.5) * length(ba) / (0.5 * length(ba) + r), 0.0, 1.0);
   }
+  along = mix(alongS, along, smoothstep(0.0, r, length(ax)));   // pills a radius or longer: as before
   return vec4(shade(n, hue + 0.3 * dot(n, v) + 0.2 * along), cov);
 }
 // 2D distance to a segment, and Inigo Quilez's quadratic smooth minimum (MIT): shapes that merge like liquid.
@@ -136,12 +147,12 @@ vec3 rotY(vec3 q, float a) { return vec3(cos(a) * q.x + sin(a) * q.z, q.y, -sin(
 vec3 rotX(vec3 q, float a) { return vec3(q.x, cos(a) * q.y - sin(a) * q.z, sin(a) * q.y + cos(a) * q.z); }
 vec3 rotZ(vec3 q, float a) { return vec3(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y, q.z); }
 
-float gHue;
-// The sheet's height at w (scroll space, frame heights). Each shape is two lobes melted by its own amount; inside it
-// a dome; around it the sheet is drawn up towards it, so between neighbours it stretches. Heights are joined by a
-// smooth maximum, so the sheet is one surface.
-float sheetH(vec2 w, float C, float ph, float drv) {
-  float K = 14.0 / C, acc = 0.0, hs = 0.0, ws = 0.0;
+float gD, gS, gHue;
+// One pass over the 3 x 3 shapes near w (scroll space, frame heights). gD: the outline of all the shapes melted
+// together (shapes that meet become one); gS: the sheet drawn up around them, added together so it tents between
+// neighbours, from a softer outline so it has no creases; gHue: each shape's colour, by nearness.
+void sheetF(vec2 w, float C, float ph, float drv) {
+  float D = 1e3, S = 0.0, hs = 0.0, ws = 0.0, R0 = C * 0.27;
   float j0 = floor(w.y / C);
   for (int j = -1; j <= 1; j++) {
     float row = j0 + float(j);
@@ -149,32 +160,32 @@ float sheetH(vec2 w, float C, float ph, float drv) {
     float i0 = floor((w.x - off) / C);
     for (int i = -1; i <= 1; i++) {
       vec2 cid = vec2(i0 + float(i), row);
-      vec2 cm = mod(cid, vec2(4.0, 2.0));                // the pattern repeats every 4 x 2 cells: seamless
+      vec2 cm = mod(cid, vec2(8.0, 2.0));                // repeats every 8 x 2 cells: seamless, wider than the frame
       vec2 q = w - vec2((cid.x + 0.5) * C + off, (row + 0.5) * C);
-      float m = fract(2.0 * ph + (cm.x + cm.y * 4.0) / 8.0);   // two morphs per loop, a wave across the sheet
+      float R = R0 * (0.82 + 0.36 * hash(cm));           // shapes of different sizes
+      float m = fract(4.0 * ph + cm.x / 8.0 + cm.y * 0.5);   // four morphs per loop, a wave across the sheet
       float st = backOut(clamp(m / 0.2, 0.0, 1.0)) * (1.0 - smoothstep(0.8, 1.0, m));
       float sp = smoothstep(0.25, 0.45, m) * (1.0 - smoothstep(0.7, 0.9, m));
       float ang = 1.5707963 * backOut(clamp((m - 0.5) / 0.22, 0.0, 1.0));
       vec2 u = vec2(cos(ang), sin(ang));
-      float R = C * 0.3;
       float dist = R * (0.9 * st + 0.8 * sp), r = R * (1.0 - 0.2 * st);
-      float d = smin(length(q - u * dist) - r, length(q + u * dist) - r, R * mix(1.2, 0.1, sp));
-      float t = clamp(1.0 + d / r, 0.0, 1.0);
-      float s0 = r * (0.5 + 0.15 * drv);                 // how far the sheet is drawn up at the shape's edge
-      // the sheet drawn up around the shape, faded out before the edge of the 3 x 3 search (no seams)
-      float skirt = s0 * exp(-max(d, 0.0) / (0.9 * r)) * (1.0 - smoothstep(0.85 * C, 1.35 * C, length(q)));
-      // the dome sits on top of the rise: one surface with a crisp rim, no trough
-      float b = d < 0.0 ? s0 + (r * (0.85 + 0.25 * drv) - s0 * 0.4) * sqrt(max(0.0, 1.0 - t * t)) : skirt;
-      float e = exp(K * b);
-      acc += e;
-      float wt = e - 1.0 + 1e-4;                         // shapes far away (height 0) have no say in the colour
-      hs += wt * (cm.x * 0.07 + cm.y * 0.13 + 0.2 * st); ws += wt;
+      float a1 = length(q - u * dist) - r, a2 = length(q + u * dist) - r;
+      float kk = R * mix(1.2, 0.3, sp);                   // the split keeps a soft neck: no crease in the dome
+      float win = 1.0 - smoothstep(0.85 * C, 1.35 * C, length(q));    // nothing reaches past the 3 x 3 search
+      D = smin(D, smin(a1, a2, kk), 0.4 * R0);           // shapes that meet melt into one
+      float ds = smin(a1, a2, max(kk, 0.6 * R));         // softer: the sheet has no crease between split lobes
+      S += R * (0.42 + 0.12 * drv) * exp(-max(ds, 0.0) / (0.6 * R)) * win;   // added: the sheet tents between them
+      float wt = exp(-max(smin(a1, a2, kk), 0.0) / (0.25 * R)) * win + 1e-5;
+      ws += wt; hs += wt * (cm.x * 0.03 + cm.y * 0.05 + 0.12 * st);
     }
   }
+  gD = D;
+  gS = S + C * 0.1 * sin(TAU * w.x / (4.0 * C)) * sin(TAU * w.y / (2.0 * C) + 1.0);   // a gentle wave in the sheet
   gHue = hs / ws;
-  // a gentle wave through the sheet itself, moving with it, so it curves everywhere (whole periods per loop)
-  float base = C * 0.12 * sin(TAU * w.x / (2.0 * C)) * sin(TAU * w.y / (2.0 * C) + 1.0);
-  return log(acc) / K + base;
+}
+float sheetDome(float D, float C, float drv) {
+  float t = clamp(1.0 + D / (C * 0.27), 0.0, 1.0);
+  return D < 0.0 ? C * 0.27 * (0.75 + 0.25 * drv) * sqrt(max(0.0, 1.0 - t * t)) : 0.0;
 }
 
 void main() {
@@ -185,18 +196,24 @@ void main() {
   vec3 col = ground(p);
 
   float C = 1.0 / 2.6;                                   // about four and a half shapes across, two and a half down
-  vec2 w = vec2(p.x + 4.0 * C * ph, p.y);                // the sheet moves one way, four cells per loop
-  float h = sheetH(w, C, ph, drive);
-  float hue = gHue;
-  float hx = sheetH(w + vec2(px, 0.0), C, ph, drive), hy = sheetH(w + vec2(0.0, px), C, ph, drive);
-  vec3 n = normalize(vec3(-(hx - h) / px, -(hy - h) / px, 1.0));
-  // Colour from the slope, strongly, so the whole sheet carries bands; light, highlight and rim as everywhere else.
-  // The colour drifts once through the palette per loop.
-  vec3 L = normalize(vec3(-0.45, 0.6, 0.66)), Hv = normalize(L + vec3(0.0, 0.0, 1.0));
-  float fr = 1.0 - n.z;
-  vec3 base = ramp(hue + ph + 2.6 * fr + 0.3 * n.x - 0.2 * n.y);
-  float diff = clamp((dot(n, L) + 0.4) / 1.4, 0.0, 1.0);
-  float sp = pow(clamp(dot(n, Hv), 0.0, 1.0), 40.0);
-  col = base * (0.18 + 0.82 * diff) + mix(vec3(1.0), base, 0.3) * sp * 0.6 + ramp(hue + ph + 0.5) * pow(fr, 2.0) * 0.5;
+  vec2 w = vec2(p.x + 8.0 * C * ph, p.y);                // the sheet moves one way, eight cells per loop
+  sheetF(w, C, ph, drive);
+  float D = gD, S = gS, hue = gHue, H = S + sheetDome(gD, C, drive);
+  sheetF(w + vec2(px, 0.0), C, ph, drive);
+  float Sx = gS, Hx = gS + sheetDome(gD, C, drive);
+  sheetF(w + vec2(0.0, px), C, ph, drive);
+  float Sy = gS, Hy = gS + sheetDome(gD, C, drive);
+  vec3 L = normalize(vec3(-0.45, 0.6, 0.66));
+  // The sheet: colour from the slope along the flow (leading and trailing crescents), soft light, no gloss.
+  vec3 ns = normalize(vec3(-(Sx - S) / px, -(Sy - S) / px, 1.0));
+  vec3 cs = ramp(hue + ph + 0.8 * ns.x + 0.6 * (1.0 - ns.z));
+  cs *= 0.55 + 0.45 * clamp((dot(ns, L) + 0.4) / 1.4, 0.0, 1.0);
+  // The domes: fewer bands, a little gloss, sitting on the sheet with a crisp rim.
+  vec3 nd = normalize(vec3(-(Hx - H) / px, -(Hy - H) / px, 1.0));
+  float fr = 1.0 - nd.z;
+  vec3 cd = ramp(hue + ph + 0.15 + 1.0 * fr + 0.3 * nd.x);
+  cd = cd * (0.35 + 0.65 * clamp((dot(nd, L) + 0.4) / 1.4, 0.0, 1.0))
+     + mix(vec3(1.0), cd, 0.4) * pow(clamp(dot(nd, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0, 1.0), 40.0) * 0.25;
+  col = mix(cs, cd, clamp(-D / px + 0.5, 0.0, 1.0));    // the rim anti-aliased by coverage
   gl_FragColor = vec4(dither(col), 1.0);
 }

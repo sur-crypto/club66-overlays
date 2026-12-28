@@ -50,6 +50,13 @@
       "DEFAULT": 16.0,
       "MIN": 10.0,
       "MAX": 240.0
+    },
+    {
+      "NAME": "bpm",
+      "TYPE": "float",
+      "DEFAULT": 120.0,
+      "MIN": 60.0,
+      "MAX": 180.0
     }
   ]
 }*/
@@ -118,14 +125,18 @@ vec4 capsule3(vec2 p, vec3 a, vec3 b, float r, vec3 v, float hue, float px) {
   float t = sph ? sphIntersect(ro, rd, a, r) : capIntersect(ro, rd, a, b, r);
   vec3 n;
   float along;
+  float alongS;                                         // a smooth "along" for near-spheres (no hard colour line)
   if (t > 0.0) {
     vec3 q = ro + t * rd - a;
     along = sph ? 0.5 : clamp(dot(q, ax) / dot(ax, ax), 0.0, 1.0);
     n = (q - ax * along) / r;
+    alongS = sph ? 0.5 : clamp(0.5 + 0.5 * dot(q - 0.5 * ax, normalize(ax)) / (0.5 * length(ax) + r), 0.0, 1.0);
   } else {                                              // the anti-aliased rim just outside the hit
     along = h;
     n = vec3(e / max(length(e), 1e-6), 0.0);
+    alongS = clamp(0.5 + 0.5 * (h - 0.5) * length(ba) / (0.5 * length(ba) + r), 0.0, 1.0);
   }
+  along = mix(alongS, along, smoothstep(0.0, r, length(ax)));   // pills a radius or longer: as before
   return vec4(shade(n, hue + 0.3 * dot(n, v) + 0.2 * along), cov);
 }
 // 2D distance to a segment, and Inigo Quilez's quadratic smooth minimum (MIT): shapes that merge like liquid.
@@ -144,7 +155,7 @@ void main() {
   vec3 col = ground(p);
 
   float C = 0.42, R = C * 0.2, K = C * 0.24;            // cell, pill radius, how far shapes melt into each other
-  float beat = TIME * 2.0;                              // 120 BPM: 32 beats in a 16 s loop (even: the pattern returns)
+  float beat = ph * 2.0 * floor(bpm / 120.0 * loopSeconds + 0.5);   // whole, even beats per loop (32 at 120 BPM)
   float bi = floor(beat), bp = fract(beat);
   vec2 shift = vec2(8.0 * C, 0.0);                      // sideways, whole lattice periods per loop: seamless
   vec2 w = p + shift * ph;

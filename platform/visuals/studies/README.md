@@ -40,7 +40,7 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 | Split and Merge (flat) | Two rows of large shapes scrolling sideways. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill, pinches in two, turns upright and melts back, with a small overshoot; neighbours melt where they touch. True 3D shading of the melted shape. | one-way flow, about three across | sunset bloom, 16 s |
 | Bubble Chain (flat) | Three chains of fused bubbles scrolling sideways. Swells travel with the flow; between them the chain pinches until it breaks into droplets, which fuse again. True 3D shading; colour blends where bubbles fuse. | one-way flow | pacific dusk, 16 s |
 | Jelly Pills (flat) | Three rows of pills sliding sideways. On the beat each snaps between a sphere and a pill with a small overshoot and wobbles like jelly, keeping its volume; the snap travels along each row as a wave. | one-way flow, three across | citrus, 16 s |
-| Morph Sheet (flat, full frame) | One continuous sheet flowing sideways, with shapes pressed up into it that morph (circle, pill, split, turn, melt back) as a wave crosses it; the sheet stretches between neighbours and relaxes, each dome sits on the sheet with a crisp rim, and colour from the slope drifts through the palette over the loop. | one-way flow, about four across | sunset bloom, 16 s |
+| Morph Sheet (flat, full frame) | One continuous sheet flowing sideways, with shapes of different sizes pressed up into it. A morph crosses the sheet as a wave (circle, pill, split, turn, melt back); shapes that meet melt into one; the sheet is drawn up around them and tents between neighbours; colour from the slope drifts through the palette. | one-way flow, about four across | sunset bloom, 16 s |
 
 **Inputs, as ISF:**
 - three colours (`colorA` to `colorC`), from the station's palettes;
@@ -226,3 +226,37 @@ Briefed with the reference and the Director's direction. Each finding was checke
   travels along each row as a wave, and neighbours melt where they touch.
 - **Jelly Pills was barely a morph:** each pill now snaps between a sphere and a pill on the beat with overshoot,
   with a squash that keeps its volume, travelling along the row. Its beat now loops at any loop length.
+
+## Fourth independent review (28 Dec): the flat set against the "Dots" frames
+
+Briefed with the reference, the four "Dots" frames and the Director's direction. Each finding was checked in the code
+before it was fixed.
+
+- **Morph Sheet:**
+  - **Domes cut into each other like solid balls, with inner rim lines,** where shapes met. Now the shapes' outlines
+    are melted into one first, and the domes come from that, so shapes that meet flow together.
+  - **Straight creases in the sheet** where a shape split. The sheet now uses a softer outline.
+  - **Aliased rims.** The dome and the sheet are now shaded separately and mixed by coverage.
+  - **A valley, not a tent, between neighbours.** The sheet's rises are now added together, so it tents.
+  - **Domes like striped beach balls; a blotchy sheet.** The domes now have fewer bands and less gloss, and the
+    sheet's colour comes from the slope along the flow.
+  - **Too slow:** four morphs and eight cells per loop now, with an eight-cell pattern, so no repeat across the frame.
+  - **Shape sizes** now vary.
+  - **Not a copy of "Dots":** no rows sliding against each other, no seams between rows, led by the morph.
+- **Split and Merge:** shapes were clipped at the middle of the frame when upright. The lobes now pull in as they
+  turn.
+- **Jelly Pills:**
+  - **A hard colour line across near-spheres.** Fixed in the shared pill helper: unchanged for pills at least a
+    radius long, and for spheres.
+  - **A BPM input on every study,** with whole beats per loop at any tempo and loop length. At the default 120 BPM
+    each study renders as before.
+- **Checked, and confirmed unchanged where intended:**
+  - Liquid Pills is identical to the pixel.
+  - Halftone Drift, Bead Tide and Pill Lanes differ only at anti-aliased edge pixels (mean under 0.07 levels), which
+    now take their shape's colour.
+  - Pill Grid differs only at its near-sphere moments, which is the colour-line fix.
+- **Checked and found correct:**
+  - all loops seamless;
+  - no seams between Morph Sheet's search cells;
+  - flashes 1 to 1.5 a second;
+  - Morph Sheet's full-frame mean luminance swings at most 0.037 in a second.

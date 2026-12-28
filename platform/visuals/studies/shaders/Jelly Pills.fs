@@ -50,6 +50,13 @@
       "DEFAULT": 16.0,
       "MIN": 10.0,
       "MAX": 240.0
+    },
+    {
+      "NAME": "bpm",
+      "TYPE": "float",
+      "DEFAULT": 120.0,
+      "MIN": 60.0,
+      "MAX": 180.0
     }
   ]
 }*/
@@ -118,14 +125,18 @@ vec4 capsule3(vec2 p, vec3 a, vec3 b, float r, vec3 v, float hue, float px) {
   float t = sph ? sphIntersect(ro, rd, a, r) : capIntersect(ro, rd, a, b, r);
   vec3 n;
   float along;
+  float alongS;                                         // a smooth "along" for near-spheres (no hard colour line)
   if (t > 0.0) {
     vec3 q = ro + t * rd - a;
     along = sph ? 0.5 : clamp(dot(q, ax) / dot(ax, ax), 0.0, 1.0);
     n = (q - ax * along) / r;
+    alongS = sph ? 0.5 : clamp(0.5 + 0.5 * dot(q - 0.5 * ax, normalize(ax)) / (0.5 * length(ax) + r), 0.0, 1.0);
   } else {                                              // the anti-aliased rim just outside the hit
     along = h;
     n = vec3(e / max(length(e), 1e-6), 0.0);
+    alongS = clamp(0.5 + 0.5 * (h - 0.5) * length(ba) / (0.5 * length(ba) + r), 0.0, 1.0);
   }
+  along = mix(alongS, along, smoothstep(0.0, r, length(ax)));   // pills a radius or longer: as before
   return vec4(shade(n, hue + 0.3 * dot(n, v) + 0.2 * along), cov);
 }
 // 2D distance to a segment, and Inigo Quilez's quadratic smooth minimum (MIT): shapes that merge like liquid.
@@ -151,7 +162,7 @@ void main() {
   float x = p.x + k * ph * N * C;
   float ci = floor(x / C), cm = mod(ci, N);
   vec2 q = vec2(mod(x, C) - 0.5 * C, (li + 0.5) * lane - yy);
-  float beats = floor(2.0 * loopSeconds + 0.5);          // 120 BPM, whole beats per loop at any loop length
+  float beats = floor(bpm / 60.0 * loopSeconds + 0.5);   // whole beats per loop at any tempo and loop length
   float bph = ph * beats - li * 0.33 - cm * 0.2;         // the snap travels along each row as a wave
   float bi = floor(bph), f = fract(bph);
   float RS = lane * 0.26;
