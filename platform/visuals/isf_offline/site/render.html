@@ -21,7 +21,10 @@ window.ready=(async()=>{
     const cv=i===chain.length-1?document.getElementById('c'):Object.assign(document.createElement('canvas'),{width:W,height:H});
     const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,alpha:false,premultipliedAlpha:false});
     const r=new interactiveShaderFormat.Renderer(gl);
-    r.loadSource(await (await fetch(encodeURIComponent(chain[i][0]))).text());
+    // Some VIDVOX effects (Bloom, Glow) ship a companion vertex shader, <name>.vs, that their fragment shader needs;
+    // without it they fail to link. Effects without one get the renderer's default (the 404 is expected).
+    const vsRes = await fetch(encodeURIComponent(chain[i][0].replace(/\.fs$/, '.vs')));
+    r.loadSource(await (await fetch(encodeURIComponent(chain[i][0]))).text(), vsRes.ok ? await vsRes.text() : undefined);
     if(!r.valid) throw new Error('shader invalid: '+chain[i][0]+' '+JSON.stringify(r.errorLine||r.error||''));
     for(const [k,val] of Object.entries(chain[i][1]||{})) r.setValue(k,val);
     steps.push({r,cv});
