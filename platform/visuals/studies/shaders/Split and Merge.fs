@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Flat: two rows of large shapes scrolling sideways. Each morphs on its own time: a circle stretches into a pill, pinches in two, turns upright and melts back into one (two lobes and a smooth union).",
+  "DESCRIPTION": "Flat: two rows of large shapes scrolling sideways. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill, pinches in two, turns upright and melts back, with a small overshoot; neighbours melt together where they touch.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -136,6 +136,29 @@ vec3 rotY(vec3 q, float a) { return vec3(cos(a) * q.x + sin(a) * q.z, q.y, -sin(
 vec3 rotX(vec3 q, float a) { return vec3(q.x, cos(a) * q.y - sin(a) * q.z, sin(a) * q.y + cos(a) * q.z); }
 vec3 rotZ(vec3 q, float a) { return vec3(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y, q.z); }
 
+float gHue;
+// The shapes near P (scroll space, y up, z out of the screen): each two lobes melted by its own amount, and
+// neighbouring shapes melted into each other where they touch. Negative inside.
+float smField(vec3 P, float li, float C, float N, float RS, float ph) {
+  float f = 1e3, ws = 0.0, hs = 0.0;
+  for (int c = -1; c <= 1; c++) {
+    float ci = floor(P.x / C) + float(c), cm = mod(ci, N);   // the pattern repeats every N cells
+    vec3 q = vec3(P.x - (ci + 0.5) * C, P.y, P.z);
+    float m = fract(4.0 * ph + cm / N + li * 0.5);       // four morphs per loop, a wave along the row
+    float st = backOut(clamp(m / 0.2, 0.0, 1.0)) * (1.0 - smoothstep(0.8, 1.0, m));   // stretch, with overshoot
+    float sp = smoothstep(0.25, 0.45, m) * (1.0 - smoothstep(0.7, 0.9, m));          // pinch in two
+    float ang = 1.5707963 * backOut(clamp((m - 0.5) / 0.22, 0.0, 1.0));              // turn upright
+    vec3 u = vec3(cos(ang), sin(ang), 0.0);
+    float dist = RS * (1.0 * st + 0.9 * sp), r = RS * (1.0 - 0.2 * st);
+    float s = smin(length(q - u * dist) - r, length(q + u * dist) - r, RS * mix(1.4, 0.12, sp));
+    float wt = exp(-max(s, 0.0) / (0.2 * RS));
+    ws += wt; hs += wt * (li * 0.21 + cm * 0.09 + 0.2 * st);
+    f = smin(f, s, RS * 0.5);                            // neighbours melt where they meet
+  }
+  gHue = hs / max(ws, 1e-5);
+  return f;
+}
+
 void main() {
   vec2 res = RENDERSIZE;
   float px = 1.0 / res.y;
@@ -147,32 +170,24 @@ void main() {
   float yy = p.y + 0.5;
   float li = clamp(floor(yy / lane), 0.0, rows - 1.0);
   float C = lane * 1.25;                                 // about three shapes across
-  float k = li + 1.0;                                    // the lower row moves twice as fast; both the same way
   float RS = lane * 0.22 * (1.0 + 0.1 * drive);
-  vec2 e = vec2(px * 0.75, 0.0);
-  float d = 1e3, dx = 1e3, dy = 1e3, hue = 0.0;
-  float x = p.x + k * ph * N * C;
-  for (int c = -1; c <= 1; c++) {                        // this cell and its neighbours: shapes reach past their cell
-    float ci = floor(x / C) + float(c), cm = mod(ci, N);  // the pattern repeats every N cells: seamless
-    vec2 q = vec2(x - (ci + 0.5) * C, (li + 0.5) * lane - yy);
-    float m = fract(2.0 * ph + hash(vec2(cm, li)));      // two morph cycles per loop, each shape its own time
-    float st = smoothstep(0.0, 0.25, m) - smoothstep(0.8, 1.0, m);       // 0: circle .. 1: stretched
-    float sp = smoothstep(0.3, 0.5, m) - smoothstep(0.5, 0.72, m);       // 0 .. 1 at the split .. 0
-    float ang = 1.5707963 * smoothstep(0.42, 0.8, m);                    // turns upright through the split
-    vec2 u = vec2(cos(ang), sin(ang));
-    float dist = RS * (1.0 * st + 0.9 * sp);
-    float r = RS * (1.0 - 0.2 * st);
-    float kk = RS * mix(1.4, 0.12, sp);                  // fully melted .. two separate lobes
-    float s0 = smin(length(q - u * dist) - r, length(q + u * dist) - r, kk);
-    float sx = smin(length(q + e.xy - u * dist) - r, length(q + e.xy + u * dist) - r, kk);
-    float sy = smin(length(q - e.yx - u * dist) - r, length(q - e.yx + u * dist) - r, kk);
-    if (s0 < d) hue = li * 0.21 + cm * 0.09 + 0.2 * st;
-    d = min(d, s0); dx = min(dx, sx); dy = min(dy, sy);
-  }
+  vec2 P2 = vec2(p.x + (li + 1.0) * ph * N * C, yy - (li + 0.5) * lane);   // both rows the same way, the lower faster
+  float d = smField(vec3(P2, 0.0), li, C, N, RS, ph);
+  float hue = gHue;
+  float HI = RS * 1.7;
 
-  vec2 g = vec2(dx - d, dy - d);
-  float uu = clamp(1.0 + d / RS, 0.0, 1.0);             // how far in from the edge, as on a capsule of radius RS
-  vec3 n = vec3(uu * g / max(length(g), 1e-6), sqrt(max(0.0, 1.0 - uu * uu)));
-  col = mix(col, shade(n, hue), clamp(-d / px + 0.5, 0.0, 1.0));
+  if (d < 2.0 * px) {
+    float lo = 0.0, hi = HI;                             // the surface's height above this point, by bisection
+    for (int it = 0; it < 16; it++) {
+      float z = 0.5 * (lo + hi);
+      if (smField(vec3(P2, z), li, C, N, RS, ph) < 0.0) lo = z; else hi = z;
+    }
+    vec3 P = vec3(P2, 0.5 * (lo + hi));
+    float ee = HI * 0.01;
+    vec3 n = normalize(vec3(smField(P + vec3(ee, 0.0, 0.0), li, C, N, RS, ph) - smField(P - vec3(ee, 0.0, 0.0), li, C, N, RS, ph),
+                            smField(P + vec3(0.0, ee, 0.0), li, C, N, RS, ph) - smField(P - vec3(0.0, ee, 0.0), li, C, N, RS, ph),
+                            smField(P + vec3(0.0, 0.0, ee), li, C, N, RS, ph) - smField(P - vec3(0.0, 0.0, ee), li, C, N, RS, ph) + 1e-6));
+    col = mix(col, shade(n, hue), clamp(-d / px + 0.5, 0.0, 1.0));
+  }
   gl_FragColor = vec4(dither(col), 1.0);
 }

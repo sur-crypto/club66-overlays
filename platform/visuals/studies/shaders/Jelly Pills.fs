@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Flat: three rows of pills sliding sideways. On the beat (120 BPM) each squashes and stretches like jelly and wobbles back, the rows a beat apart; between beats they relax.",
+  "DESCRIPTION": "Flat: three rows of pills sliding sideways. On the beat (120 BPM) each snaps between a sphere and a pill with a small overshoot and wobbles like jelly, keeping its volume; the snap travels along each row as a wave.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -151,13 +151,14 @@ void main() {
   float x = p.x + k * ph * N * C;
   float ci = floor(x / C), cm = mod(ci, N);
   vec2 q = vec2(mod(x, C) - 0.5 * C, (li + 0.5) * lane - yy);
-  float beat = TIME * 2.0 - li * 0.33 - hash(vec2(cm, li)) * 0.15;   // 32 beats per 16 s loop; rows and pills staggered
-  float bp = fract(beat);
-  float wob = exp(-bp * 4.0) * sin(bp * TAU * 1.5) * (0.22 + 0.12 * drive);   // a squash that wobbles back
-  vec2 sc = vec2(1.0 - wob, 1.0 + wob);                  // squash one way, stretch the other
+  float beats = floor(2.0 * loopSeconds + 0.5);          // 120 BPM, whole beats per loop at any loop length
+  float bph = ph * beats - li * 0.33 - cm * 0.2;         // the snap travels along each row as a wave
+  float bi = floor(bph), f = fract(bph);
   float RS = lane * 0.26;
-  float hl = RS * (0.4 + 1.2 * hash(vec2(cm + 5.0, li)));
-  // The same 3D pill as Pill Lanes, drawn in squashed-and-stretched space.
+  float L0 = mod(bi + cm, 2.0) < 0.5 ? 1.0 : 0.0;        // sphere and pill on alternate beats
+  float hl = RS * mix(1.0 - L0, L0, backOut(clamp(f * 3.0, 0.0, 1.0)));   // snap with overshoot
+  float wob = exp(-f * 4.0) * sin(f * TAU * 1.5) * (0.22 + 0.1 * drive);
+  vec2 sc = vec2(1.0 + wob, 1.0 / (1.0 + wob));         // squash and stretch, keeping the area
   float spin = TAU * (k * ph * 2.0 + hash(vec2(cm, li + 9.0)));
   vec4 s = capsule3(q / sc, vec3(-hl, 0.0, 0.0), vec3(hl, 0.0, 0.0), RS, vec3(0.0, cos(spin), sin(spin)),
                     li * 0.19 + cm * 0.11 + 0.3 * wob, px / min(sc.x, sc.y));

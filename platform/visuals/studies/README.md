@@ -6,7 +6,7 @@ the shapes like circles, pills, not the flowers stuff; use libraries if they exi
 
 ## The studies
 
-All eleven are in `shaders/`. Each is a seamless loop: every movement completes a whole number of cycles per
+All twelve are in `shaders/`. Each is a seamless loop: every movement completes a whole number of cycles per
 `loopSeconds`.
 
 They are faster after the Director's note ("they're faster, morphing, scrolling"; "a bit slow"). Speed is capped only
@@ -20,6 +20,10 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 - **New in that direction** ("let's go", 28 Dec): Halftone Tunnel, Pill Tide and Pill Helix.
 - **The reference, described by the Director** (28 Dec): "flat; they don't move with depth, just scroll sideways; the fun
   is in their morphing". So a flat set was added: Split and Merge, Bubble Chain and Jelly Pills.
+- **The Director then sent four frames of the studio's "Dots" reel.** It is a full-frame surface, like a stretched
+  sheet with circles pressed into it, rows sliding and colour shifting. Morph Sheet takes the technique: a full-frame
+  height field, its colour from the slope. It does not copy the piece: one sheet flowing one way, not rows sliding
+  against each other; morphing shapes; CLUB66 palettes.
 - **Peer reviews** are briefed with the reference screenshots and this direction (Director: "so they know what we're
   going for"), and still check for closeness to any particular reference piece.
 
@@ -33,9 +37,10 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 | Halftone Tunnel (new) | A gently curving tunnel lined with spheres sized like a halftone print in spiral bands (each band its own colour), flowing towards the viewer; the far end wanders as the tunnel bends. | one-way flow, out of the screen | sunset bloom, 16 s |
 | Pill Tide (new) | Short pills on a rolling surface, streaming towards the viewer, each tumbling and stretching between a sphere and a pill as it comes. | one-way flow, out of the screen | candy, 16 s |
 | Pill Helix (new) | Three double spirals of pills rising steadily through the frame, turning in 3D: pills on the far side pass behind those on the near side. Replaces Pill Cascade, which the review found too close to the reference's scattered capsules and to Pill Grid. | one-way flow upward, at most six across | pacific dusk, 16 s |
-| Split and Merge (flat) | Two rows of large shapes scrolling sideways. Each morphs on its own time: a circle stretches into a pill, pinches in two, turns upright and melts back into one. | one-way flow, about three across | sunset bloom, 16 s |
-| Bubble Chain (flat) | Three chains of bubbles fused into bulging tubes, scrolling sideways. Swells travel along each chain the way it flows, so bubbles grow, merge and thin out as they pass. | one-way flow | candy, 16 s |
-| Jelly Pills (flat) | Three rows of pills sliding sideways. On the beat each squashes and stretches like jelly and wobbles back, the rows a beat apart. | one-way flow, three across | citrus, 16 s |
+| Split and Merge (flat) | Two rows of large shapes scrolling sideways. A morph travels along each row as a wave, a second per stage: a circle stretches into a pill, pinches in two, turns upright and melts back, with a small overshoot; neighbours melt where they touch. True 3D shading of the melted shape. | one-way flow, about three across | sunset bloom, 16 s |
+| Bubble Chain (flat) | Three chains of fused bubbles scrolling sideways. Swells travel with the flow; between them the chain pinches until it breaks into droplets, which fuse again. True 3D shading; colour blends where bubbles fuse. | one-way flow | pacific dusk, 16 s |
+| Jelly Pills (flat) | Three rows of pills sliding sideways. On the beat each snaps between a sphere and a pill with a small overshoot and wobbles like jelly, keeping its volume; the snap travels along each row as a wave. | one-way flow, three across | citrus, 16 s |
+| Morph Sheet (flat, full frame) | One continuous sheet flowing sideways, with shapes pressed up into it that morph (circle, pill, split, turn, melt back) as a wave crosses it; the sheet stretches between neighbours and relaxes, each dome sits on the sheet with a crisp rim, and colour from the slope drifts through the palette over the loop. | one-way flow, about four across | sunset bloom, 16 s |
 
 **Inputs, as ISF:**
 - three colours (`colorA` to `colorC`), from the station's palettes;
@@ -206,3 +211,18 @@ Each finding was checked in the code before it was fixed.
   - Pill Tide's column search;
   - nothing clipped at cell edges;
   - BT.1702: all three flow one way.
+
+## Third independent review (28 Dec): the flat set
+
+Briefed with the reference and the Director's direction. Each finding was checked in the code before it was fixed.
+
+- **Faked 3D shading:** Split and Merge and Bubble Chain took their 3D look from the flat outline, which gave cones
+  on small lobes, flat discs on big ones and creases at the necks. Now each point's height is found on the true 3D
+  melted shape, by bisection, and its normal from the field's gradient.
+- **Bubble Chain's swells ran against the flow:** this also made it borderline under BT.1702. They now travel with
+  the flow. The chain also pinches until it breaks into droplets, colour blends where bubbles fuse with no seam, and
+  the palette is off sky blue and cream, which were close to the reference's spheres.
+- **Split and Merge was slow and random:** it now morphs every 4 s, in one-second stages with overshoot. The morph
+  travels along each row as a wave, and neighbours melt where they touch.
+- **Jelly Pills was barely a morph:** each pill now snaps between a sphere and a pill on the beat with overshoot,
+  with a squash that keeps its volume, travelling along the row. Its beat now loops at any loop length.

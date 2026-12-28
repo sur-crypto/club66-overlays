@@ -27,7 +27,8 @@ PLAN = {"Pill Lanes": ("citrus", 30, 4), "Pill Grid": ("candy", 16, 3), "Liquid 
         # In the Director's chosen direction (28 Dec): 3D spheres and pills, depth, steady flow.
         "Halftone Tunnel": ("sunset_bloom", 16, 3), "Pill Tide": ("candy", 16, 3), "Pill Helix": ("pacific_dusk", 16, 3),
         # Flat, sideways, morph-led, like the reference (Director, 28 Dec: "the fun is in their morphing").
-        "Split and Merge": ("sunset_bloom", 16, 3), "Bubble Chain": ("candy", 16, 3), "Jelly Pills": ("citrus", 16, 3)}
+        "Split and Merge": ("sunset_bloom", 16, 3), "Bubble Chain": ("pacific_dusk", 16, 3), "Jelly Pills": ("citrus", 16, 3),
+        "Morph Sheet": ("sunset_bloom", 16, 3)}
 
 
 def png(path: Path):

@@ -1,5 +1,5 @@
 /*{
-  "DESCRIPTION": "Flat: three chains of bubbles fused into bulging tubes, scrolling sideways; swells travel along each chain the same way it flows, so the bubbles grow, merge and thin out as they pass.",
+  "DESCRIPTION": "Flat: three chains of bubbles fused into bulging tubes, scrolling sideways. Swells travel along each chain with the flow; between them the chain pinches until it breaks into separate droplets, which fuse again as the next swell arrives.",
   "CREDIT": "CLUB66, 2026. Ray-capsule and ray-sphere intersections and 2D distances after Inigo Quilez (MIT).",
   "ISFVSN": "2",
   "CATEGORIES": [
@@ -136,6 +136,24 @@ vec3 rotY(vec3 q, float a) { return vec3(cos(a) * q.x + sin(a) * q.z, q.y, -sin(
 vec3 rotX(vec3 q, float a) { return vec3(q.x, cos(a) * q.y - sin(a) * q.z, sin(a) * q.y + cos(a) * q.z); }
 vec3 rotZ(vec3 q, float a) { return vec3(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y, q.z); }
 
+float gHue;
+float bcField(vec3 P, float li, float S, float N, float RS, float ph, float drv) {
+  float f = 1e3, ws = 0.0, hs = 0.0;
+  float i0 = floor(P.x / S), nsw = li + 2.0;             // 2, 3 and 4 swells per chain length
+  for (int c = -2; c <= 2; c++) {
+    float bi = i0 + float(c), bm = mod(bi, N);
+    float w = 0.5 + 0.5 * sin(TAU * (bm / N * nsw + 3.0 * ph) + li);       // travels with the flow
+    float r = RS * (0.15 + 0.85 * easeIO(w)) * (1.0 + 0.1 * drv);           // pinches deep enough to break
+    vec3 cen = vec3((bi + 0.5) * S, RS * 0.4 * sin(TAU * (bm / N + ph) + li * 2.0), 0.0);
+    float s = length(P - cen) - r;
+    float wt = exp(-max(s, 0.0) / (0.2 * RS));
+    ws += wt; hs += wt * (li * 0.2 + 0.35 * w);
+    f = smin(f, s, RS * 0.45);
+  }
+  gHue = hs / max(ws, 1e-5);                             // colour blends where bubbles fuse: no seam
+  return f;
+}
+
 void main() {
   vec2 res = RENDERSIZE;
   float px = 1.0 / res.y;
@@ -147,26 +165,23 @@ void main() {
   float yy = p.y + 0.5;
   float li = clamp(floor(yy / lane), 0.0, rows - 1.0);
   float RS = lane * 0.3;
-  vec2 e = vec2(px * 0.75, 0.0);
-  float d = 1e3, dx = 1e3, dy = 1e3, hue = 0.0;
-  float x = p.x + (li + 1.0) * ph * N * S;               // each chain its own whole number of lengths per loop
-  float i0 = floor(x / S);
-  for (int c = -2; c <= 2; c++) {
-    float bi = i0 + float(c), bm = mod(bi, N);
-    // a swell travels along the chain (whole cycles per loop) and the chain sways a little
-    float w = 0.5 + 0.5 * sin(TAU * (bm / N * 2.0 - 3.0 * ph) + li);
-    float r = RS * (0.35 + 0.65 * easeIO(w)) * (1.0 + 0.1 * drive);
-    vec2 cen = vec2((bi + 0.5) * S, (li + 0.5) * lane + lane * 0.12 * sin(TAU * (bm / N - ph) + li * 2.0));
-    vec2 q = vec2(x, yy) - cen;
-    q.y = -q.y;
-    float s0 = length(q) - r, sx = length(q + e.xy) - r, sy = length(q - e.yx) - r;
-    if (s0 < d) hue = li * 0.2 + 0.35 * w;
-    d = smin(d, s0, RS * 0.5); dx = smin(dx, sx, RS * 0.5); dy = smin(dy, sy, RS * 0.5);
-  }
+  vec2 P2 = vec2(p.x + (li + 1.0) * ph * N * S, yy - (li + 0.5) * lane);  // each chain its own lengths per loop
+  float d = bcField(vec3(P2, 0.0), li, S, N, RS, ph, drive);
+  float hue = gHue;
+  float HI = RS * 1.5;
 
-  vec2 g = vec2(dx - d, dy - d);
-  float uu = clamp(1.0 + d / RS, 0.0, 1.0);             // how far in from the edge, as on a capsule of radius RS
-  vec3 n = vec3(uu * g / max(length(g), 1e-6), sqrt(max(0.0, 1.0 - uu * uu)));
-  col = mix(col, shade(n, hue), clamp(-d / px + 0.5, 0.0, 1.0));
+  if (d < 2.0 * px) {
+    float lo = 0.0, hi = HI;                             // the surface's height above this point, by bisection
+    for (int it = 0; it < 16; it++) {
+      float z = 0.5 * (lo + hi);
+      if (bcField(vec3(P2, z), li, S, N, RS, ph, drive) < 0.0) lo = z; else hi = z;
+    }
+    vec3 P = vec3(P2, 0.5 * (lo + hi));
+    float ee = HI * 0.01;
+    vec3 n = normalize(vec3(bcField(P + vec3(ee, 0.0, 0.0), li, S, N, RS, ph, drive) - bcField(P - vec3(ee, 0.0, 0.0), li, S, N, RS, ph, drive),
+                            bcField(P + vec3(0.0, ee, 0.0), li, S, N, RS, ph, drive) - bcField(P - vec3(0.0, ee, 0.0), li, S, N, RS, ph, drive),
+                            bcField(P + vec3(0.0, 0.0, ee), li, S, N, RS, ph, drive) - bcField(P - vec3(0.0, 0.0, ee), li, S, N, RS, ph, drive) + 1e-6));
+    col = mix(col, shade(n, hue), clamp(-d / px + 0.5, 0.0, 1.0));
+  }
   gl_FragColor = vec4(dither(col), 1.0);
 }
