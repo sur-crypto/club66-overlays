@@ -1,0 +1,144 @@
+# CLUB66 studies: circles and pills (27 Dec 2026)
+
+CLUB66's own generative studies, as ISF shaders. ISF is the Interactive Shader Format VDMX, Resolume and others read.
+The Director asked for this after looking at a Berlin studio's (Teknosis) generative studies: "build some out, I like
+the shapes like circles, pills, not the flowers stuff; use libraries if they exist".
+
+## The studies
+
+All five are in `shaders/`. Each is a seamless loop: every movement completes a whole number of cycles per
+`loopSeconds`.
+
+They are faster after the Director's note ("they're faster, morphing, scrolling"; "a bit slow"). Speed is capped only
+by the flash limit, which every render measures.
+
+| Study | What it does | Motion, for BT.1702 | Rendered in |
+| --- | --- | --- | --- |
+| Pill Lanes | Five rows of pills, all flowing one way at different whole numbers of pattern lengths per loop (differential motion). They stretch and squash as they slide, and turn about their own axis so their colour bands roll. | one-way flow, five rows | citrus, 30 s, motion blur |
+| Liquid Pills | A woven field of large pills sweeping diagonally across the frame as one. Each stretches until it meets its neighbours and they merge like liquid, then pulls apart (Quilez's smooth minimum). | one-way flow, about four across | sunset bloom, 16 s |
+| Pill Grid | A grid of large pills, five across at most, bleeding off the frame. Each tumbles in 3D and snaps between a sphere and a long pill, in a ripple from the centre, settling with a small overshoot. | in place, five columns | candy, 16 s |
+| Halftone Drift | A hexagonal field of spheres sized like a halftone print. The whole field scrolls upward, the sizes travelling with it. | one-way flow | pacific dusk, 12 s |
+| Bead Tide | Beads on a rolling surface, streaming towards the viewer out of a fogged distance. | one-way flow, out of the screen | citrus, 16 s |
+
+**Inputs, as ISF:**
+- three colours (`colorA` to `colorC`), from the station's palettes;
+- `drive`, 0 to 1: the music's strength, from size, swell or stretch;
+- `loopSeconds`.
+
+**Look:**
+- Pills and spheres are real 3D forms, from Inigo Quilez's ray–capsule and ray–sphere intersections (MIT), seen
+  straight on.
+- Their edges are anti-aliased from the exact silhouette: the 2D distance to the projected axis.
+- Colour follows the form: the palette ramp, in bands, is read by how far the surface turns from the viewer, and
+  rolls round each shape as it spins.
+- A clay diffuse light comes from the upper left, in screen space whatever the object does, with a highlight tinted
+  by the surface and a rim of the opposite colour.
+- The background is near black, so the colour carries the picture.
+
+## Tools: existing ones, not new ones
+
+- **Renderer:** `fetch.sh` gets the same pinned ISF renderer as `../isf_offline`: interactive-shader-format 2.8.1,
+  ISC, same digest.
+- **`render.cjs`** renders one study offline at full size, frame by frame, in headless Chromium. It uses a virtual
+  clock, is loopback only and blocks every other request; frames are read from the canvas itself.
+- **Motion blur:** `sub=N` averages N sub-frames over half a frame interval, like a 180° shutter.
+- **`render_studies.py <out dir>`** renders every study as one loop in a CLUB66 palette, with `drive` breathing once
+  per loop. It measures each loop with `photosafe.analyse`, the clip library's own check (flashes, brightness,
+  motion), and with a full-size colour seam check: last frame to first, against ordinary frame steps.
+  photosafe's own seam figure is brightness at 64 × 36 and missed a colour jump. It writes `report.json`.
+- **To the library:** loops enter it only through the usual admission (`load-loops.sh`, photosafe, review). For
+  recorded sets, `../beatsync` already cuts admitted clips on the beat.
+- **Considered and not used:**
+  - **Skia (skia-python):** about 31 ms a frame at 640 × 360 on the server's kind of CPU, with soft shadows.
+  - **Drawing live in the engine:** a hand-written numpy renderer was prototyped, then set aside in favour of
+    standard shaders.
+  - **The engine's GL path (GStreamer `glshader`):** it runs these shaders live; measured on CPU-only Mesa at 8 ms a
+    frame at 640 × 360 and 17 ms at 720p, using all four cores. It stays an option for a machine with a GPU.
+  - Offline loops cost nothing on show night.
+
+## Photosensitivity
+
+Research, 27 Dec, sources in the record:
+
+- **ITU-R BT.1702-3** counts rows of repeated elements, such as polka dots or rows of shapes, as stripes. More than
+  five light-dark pairs is harmful:
+  - when the pattern is still over 40 % of the screen;
+  - or when it oscillates, changes direction, flashes or reverses contrast over 25 %.
+- **Exempt:** a pattern that flows smoothly across, into or out of the screen in one direction.
+- **So, in these studies:**
+  - the grid that moves in place has five columns at most, and Liquid Pills about four across;
+  - the lanes are five rows: the rows stand still while their pills flow, so they count as bars;
+  - the dense fields only ever flow one way, as a whole;
+  - nothing reverses or flashes;
+  - `drive` changes size, never brightness.
+- **WCAG 2.3.1 flash limit** (3 a second) and BT.1702's flash rules: measured on every render by
+  `photosafe.analyse`.
+
+## What was looked at, and what was left alone
+
+The reference was two screenshots of Teknosis's Instagram grid; the reels themselves could not be fetched. These are
+common techniques, used here:
+- shaded spheres and capsules;
+- colour from the surface's facing;
+- halftone size gradients;
+- grids;
+- near-black grounds;
+- seamless loops.
+
+Left alone as that studio's own pieces:
+- scattered two-tone capsules tumbling on black;
+- a single glowing pill-shaped ring;
+- a round cluster of spheres;
+- stripe and ray fields;
+- flowers on stems and stacked floral towers;
+- their colour pairings.
+
+CLUB66's studies use their own compositions (lanes, switchboard, morph grid, flowing halftone, tide) and CLUB66's
+palettes. Licensing their actual work is a separate route: the Director is messaging them.
+
+## Independent review (27 Dec), and what changed
+
+A peer review of the first set of five found 2 blocking faults, 1 lighting fault, 1 pattern risk and 1 closeness
+risk, and said the set undersold the brief. Each finding was checked in the code before it was fixed.
+
+**Blocking: Bead Tide did not loop, and its front row vanished on screen.** The colour of every bead jumped at the
+seam. photosafe's seam figure did not see it, hence the new full-size colour check. Rows also ended inside the frame.
+- Fixed: the colour term is periodic, and rows run past the bottom of the frame.
+- Also changed: a higher horizon, and fog towards the ground with distance.
+
+**Lighting: the light turned with the object.** The turning pills were lit from below when standing. The light is now
+in screen space, and the surfaces are real 3D.
+
+**Pattern risk: Pill Lanes' seven rows.** The rows stand still while their pills move, so a checker could count seven
+stationary bars over the whole frame. Fixed: there are now five rows.
+
+**Too close to the reference: Pill Switchboard's two-tone capsules.** They were close to one of the reference
+studio's pieces, and in some palettes looked like medicine. It is merged with Circle to Pill into Pill Grid: large
+pills that tumble in 3D, colour that rolls, no two-tone split.
+- Halftone Drift is no longer in the blue-green-pink palette close to the reference's spheres.
+- Every shader's default palette is now sunset bloom.
+
+**Underselling:**
+- **colour:** bands that follow the form, and a rim light;
+- **depth:** real 3D capsules that tumble, with the colour rolling as they turn;
+- **scale:** larger forms that bleed off the frame;
+- **motion:** motion blur on the fast lanes;
+- **palettes:** chosen for contrast on black.
+
+**Checked and found correct:**
+- GLSL ES 1.0 validity;
+- the hexagonal-lattice nearest centre;
+- no shape clipped at a cell edge;
+- the drawing order in Bead Tide.
+
+## Later: more reactive
+
+Director, 27 Dec: "maybe we can make them more reactive later". Every study already takes `drive`, the music's
+strength, as an input. Two routes:
+
+- **Live in the engine:** these shaders run through its GL path (GStreamer `glshader`), with `drive` fed from the
+  programme's smoothed loudness, as Chromatic Signal is now. That needs a GPU, or the CPU budget: measured at 8 ms a
+  frame at 640 × 360 on four cores.
+- **Per recorded mix:** render with `drive` from that mix's own loudness and beats, using `../beatsync`'s analysis.
+  Music-locked, offline, and no cost on show night.
+
