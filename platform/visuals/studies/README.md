@@ -6,7 +6,7 @@ the shapes like circles, pills, not the flowers stuff; use libraries if they exi
 
 ## The studies
 
-All eight are in `shaders/`. Each is a seamless loop: every movement completes a whole number of cycles per
+All eleven are in `shaders/`. Each is a seamless loop: every movement completes a whole number of cycles per
 `loopSeconds`.
 
 They are faster after the Director's note ("they're faster, morphing, scrolling"; "a bit slow"). Speed is capped only
@@ -18,6 +18,10 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 - **Reworked** ("should scroll horizontally, more pulsing and interesting"): Pill Lanes, now with depth and
   beat pulses, and Liquid Pills, now sideways and pumping on the beat.
 - **New in that direction** ("let's go", 28 Dec): Halftone Tunnel, Pill Tide and Pill Helix.
+- **The reference, described by the Director** (28 Dec): "flat; they don't move with depth, just scroll sideways; the fun
+  is in their morphing". So a flat set was added: Split and Merge, Bubble Chain and Jelly Pills.
+- **Peer reviews** are briefed with the reference screenshots and this direction (Director: "so they know what we're
+  going for"), and still check for closeness to any particular reference piece.
 
 | Study | What it does | Motion, for BT.1702 | Rendered in |
 | --- | --- | --- | --- |
@@ -29,6 +33,9 @@ Tide. That means 3D spheres and pills, fields with depth, and steady flow. "3, 4
 | Halftone Tunnel (new) | A gently curving tunnel lined with spheres sized like a halftone print in spiral bands (each band its own colour), flowing towards the viewer; the far end wanders as the tunnel bends. | one-way flow, out of the screen | sunset bloom, 16 s |
 | Pill Tide (new) | Short pills on a rolling surface, streaming towards the viewer, each tumbling and stretching between a sphere and a pill as it comes. | one-way flow, out of the screen | candy, 16 s |
 | Pill Helix (new) | Three double spirals of pills rising steadily through the frame, turning in 3D: pills on the far side pass behind those on the near side. Replaces Pill Cascade, which the review found too close to the reference's scattered capsules and to Pill Grid. | one-way flow upward, at most six across | pacific dusk, 16 s |
+| Split and Merge (flat) | Two rows of large shapes scrolling sideways. Each morphs on its own time: a circle stretches into a pill, pinches in two, turns upright and melts back into one. | one-way flow, about three across | sunset bloom, 16 s |
+| Bubble Chain (flat) | Three chains of bubbles fused into bulging tubes, scrolling sideways. Swells travel along each chain the way it flows, so bubbles grow, merge and thin out as they pass. | one-way flow | candy, 16 s |
+| Jelly Pills (flat) | Three rows of pills sliding sideways. On the beat each squashes and stretches like jelly and wobbles back, the rows a beat apart. | one-way flow, three across | citrus, 16 s |
 
 **Inputs, as ISF:**
 - three colours (`colorA` to `colorC`), from the station's palettes;
