@@ -37,35 +37,58 @@ aesthetic". What that standard asks for:
 - **Type and blocks as the grid itself:** frames, borders, columns.
 - **Motion that follows the layout's own lines, with restraint.**
 
-The odd things were tags of different sizes at loose positions, edges set by eye, heavy type at every size, too many
-moves and too much texture. Round 3 holds everything to one system:
-- **Grid:** 12 columns of 122 px with 24 px gutters and 96 px margins (title-safe), on an 8 px baseline. Every edge,
-  tab and line of type lands on it.
+The odd things were tags of different sizes at loose positions, edges set by eye, too many weights, too many moves
+and too much texture. Rounds 3 and 4 hold everything to one system (round 4 after an independent review, each finding
+checked in code and in pixels):
+- **Grid:** 12 columns of 122 px with 24 px gutters and 96 px margins (title-safe), on an 8 px baseline. Moving edges
+  rest on column lines. A tab that holds type hugs it by the padding rule.
+- **Padding rule, one for everything:** type hugs its tab, 16 px above and below (heights rounded up to the baseline),
+  24 px at the side. Blocks inset their type 24 px.
+- **Ink alignment:** type is placed by its ink, measured from the drawn letter, not by its box. The box includes side
+  bearings and the last letter's tracking, which pushed #024 8 px past the margin. Measured on unfilmed frames:
+  - every title-safe line at 96–97 px;
+  - Window's number at 120–1799 inside windows at 96–1824;
+  - Spectrum's CLUB66 and #024 on one line at 851;
+  - Fog's number tab 24 px past the 4.
 - **Type:** the black-and-white TWO YEARS rules, and only those (Director: "too many weights, keep the simple weights
   and typefaces from the black-and-white Two Years").
-  - Inter ExtraBold for display: #024 at 400 px, -0.045 em.
+  - Inter ExtraBold for display (#024 at 400 px, -0.045 em) and the brand (64 px, -0.035 em, as the TWO YEARS
+    screens set CLUB66).
   - Inter Display ExtraBold for names: 88 px, -0.035 em, as `cards.py` sets them.
-  - Inter Bold for every small line: status 52 px, meta 30 px, labels 24 px, at -0.02/-0.01 em.
-  - All capitals. No label under 24 px, so all are legible on a phone at stream quality.
-- **Tabs:** heights on the baseline (label 48, meta 56, name 128). Type is centred on its tab and hangs on the
-  title-safe line.
+  - Inter Bold for every small line: one size on the station screens, the TWO YEARS line (52 px, -0.02 em), so a
+    label is 0.13 of the number's cap height, as in the #024 draft. On the cards: meta 30 px, labels 24 px.
+  - All capitals. Proportional figures, as TWO YEARS. Word spaces are kept full width under the tight tracking, as
+    the engine sets them.
+  - Nothing under 24 px.
 - **Colour:** paper #F7F7F4, ink #0B0B0C and the #024 blue #1C2BE6. Spectrum opens on the #024's own blue; later
-  editions move along the spectrum.
+  editions move along ultramarine, violet, magenta, CLUB66 red #FF1717 and orange. Green was dropped: green with a
+  light stepped mass is MOMAT's recipe.
 - **Motion:**
-  - one move every two bars (4 s at 120 BPM), 0.9 s with a quintic ease-in-out, then a hold;
-  - layers cascade by 70 ms;
-  - tabs extend and retract along the grid's lines from the frame edge.
-- **Film:** quieter. One 22 px slip a loop, grain 2.6, halation 0.22.
-- **Cards:** one stepped stack in every set (label tab, name tab, a rule in A, meta tab), bleeding from the frame
-  edge. Up next mirrors it at the right edge and stacks above the logo, which stays in the engine's corner.
+  - one move every two bars (4 s at 120 BPM), 1.0 s (two beats) on cubic-bezier(0.65, 0, 0.15, 1): slow away, a long
+    settle; then a hold;
+  - layers a 16th apart (125 ms);
+  - tabs extend in one beat from the frame edge and retract the same way, and type wipes on with its tab;
+  - idents hold, make one move at 2.0 s, and hold.
+- **Film:** station screens only.
+  - The slip happens once, in idents, mid-move. The holding loops have none: a dark line across a light page every
+    8 s was about 75 flashes over a 10-minute hold.
+  - Gate weave is re-rolled every half second; at 10 Hz it read as jitter.
+  - Halation spreads only into dark areas wider than 13 px, never into type strokes, so ink stays black (it was
+    browning small type to RGB 47,29,23). It is halved on paper pages.
+- **Cards:** one stepped stack in every set: label tab, name tab, a rule in A, meta tab, bleeding from the frame edge.
+  - Up next mirrors it at the right edge and sits on the logo's tab. The logo stays in the engine's corner and its
+    tab bleeds off the edge like the others.
+  - The cards carry no film: the engine composites them live over the programme, and a film pass there would need
+    alpha video and would move the programme picture.
+  - Up next shows the house time format, 21:40 PT.
 
 ## The sets
 
 | Set | Lineage | Field | Blocks and type | Motion |
 |---|---|---|---|---|
-| A · Fog | the #024 draft, refined | paper white with the blue fog band (#E6EDFD → #7E9DFD → #1A2BE0 core) | white tabs on shared verticals (a 120 px grid at rest); CLUB66 forms an L with the number's tab from the frame edge; the status hangs in the tall block; Inter Display Bold | the number's tab and the rows step on every bar (120 BPM): 1.1 s eased moves, then holds, each row 0.15 s after the last; the fog breathes |
-| B · Window | the reference's masking, our own composition | flat #1A2BE0, the #024's core | a giant #024 (Inter Display Black) printed under the field, seen only through three white windows | the windows slide on the bar; once a loop they line up and the whole number reads |
-| C · Spectrum | the "type spectrum": one colour per edition | the edition's colour on a CLUB66 spectrum (ultramarine, violet, magenta, red, orange: `col=`) | a white staircase rising to the right, a 400 px #024 in its top step, the type riding the steps' edges | the risers step on the bar, cascaded |
+| A · Fog | the #024 draft, refined | paper white with the blue fog band, its core under the number's tab | white tabs hugging their type: CLUB66 forms an L with the number's tab from the frame edge; the date tab, the tall block and the strip share one vertical on the columns; the status hangs on it, on the date's line | the number's tab steps from hugging the 4 to a column line (the 4 spills onto the fog), the shared vertical a 16th behind; the fog breathes; the ident ends on TWO YEARS' own page (brand, the big number, one line) |
+| B · Window | the reference's masking, our own composition | flat #1C2BE6, the #024's blue | a #024 sized by its ink to the windows' measure, seen through three white windows on the column lines; no cut leaves a sliver of a letter under 64 px; CLUB66 top-left, one line bottom-left | whole for two bars, then windows for two bars, each a 16th apart; the ident opens on the windows and closes on the whole number |
+| C · Spectrum | the "type spectrum": one colour per edition | the edition's colour (`col=`) | a white staircase rising to the right; CLUB66 and a 400 px #024 on one hang line in the top step; the date in the middle step, the status and CLUB66.TV in the bottom one; the type stays still while the steps move around it | the risers step on the bar, a 16th apart |
 
 Each set has:
 - **Station screens:** Starting soon, Intermission, End screen.
