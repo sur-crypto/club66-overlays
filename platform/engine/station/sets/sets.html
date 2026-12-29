@@ -1,0 +1,245 @@
+<!doctype html><html><head><meta charset="utf-8">
+<!-- CLUB66 broadcast graphics, 2027 direction (design exploration, 29 Dec): three sets in the "type spectrum"
+     language of the Director's #024 reference: flat or fogged colour fields, white or grey blocks on an asymmetric
+     grid, grotesk type hung on the blocks' edges, blocks that move as their own layer and mask the type.
+     One page draws every screen at any time t (window.draw(t)), so stills, motion and card layers share one source.
+     Query: set=A|B|C, screen=starting|intermission|end|ident|now|upnext, bg=<webm under the cards>, col=green|vermilion|blue (C) -->
+<style>
+@font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Regular.otf);font-weight:400}
+@font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Medium.otf);font-weight:500}
+@font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Bold.otf);font-weight:700}
+@font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Black.otf);font-weight:900}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000}
+#frame{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden}
+#stage{position:absolute;left:-80px;top:-80px;width:2080px;height:1240px}
+#stage>*{position:absolute}
+.t{white-space:nowrap;line-height:1;font-family:ID;text-box:trim-both cap alphabetic;font-feature-settings:"tnum" 1}
+video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover}
+</style></head><body>
+<div id="frame"><video id="v" muted playsinline preload="auto" style="display:none"></video><div id="stage"></div></div>
+<script>
+const P = new URLSearchParams(location.search);
+const SET = P.get('set') || 'A', SCREEN = P.get('screen') || 'starting';
+const D = {num: '#024', date: '22.01.2027', site: 'CLUB66.TV', club: 'CLUB66',
+           artist: P.get('artist') || 'DJ NAME', next: P.get('next') || 'NEXT ARTIST', at: P.get('at') || '11:30 PM'};
+const O = 80;                                   // stage overscan, so a slipped or weaving frame never shows an edge
+const stage = document.getElementById('stage'), vid = document.getElementById('v');
+const PAPER = '#FAFAF7', INK = '#0A0A0A';
+const FIELD = {A: '#1A2BE0', B: '#1424F0', C: {green: '#12D21F', vermilion: '#FF3B14', blue: '#1424F0'}[P.get('col') || 'green']};
+const GREY = '#CDCDC9';
+const BAR = 2.0, LOOP = 8.0, MOVE = 0.55;       // 120 BPM: a move on every bar, four bars a loop
+const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const lerp = (a, b, u) => a + (b - a) * u;
+const mod = (a, n) => ((a % n) + n) % n;
+// The value of a stepped track at time t: one state per bar, each reached by an expo move that starts `lag` s after
+// the bar (lags cascade between layers, which leaves the stepped fragments of the reference mid-move). Loops.
+function step(states, t, lag = 0) {
+  const n = states.length, tt = mod(t - lag, n * BAR), k = Math.floor(tt / BAR);
+  return lerp(states[(k - 1 + n) % n], states[k], ease((tt - k * BAR) / MOVE));
+}
+function rect(color, z = 1) { const d = document.createElement('div'); d.style.background = color; d.style.zIndex = z; stage.appendChild(d); return d; }
+function text(s, size, weight, color, track = 0) {
+  const d = document.createElement('div'); d.className = 't'; d.textContent = s;
+  Object.assign(d.style, {fontSize: size + 'px', fontWeight: weight, color, letterSpacing: track + 'em', zIndex: 2});
+  stage.appendChild(d); return d;
+}
+function at(d, x, y, w, h) {                     // frame coordinates (the stage is overscanned by O)
+  d.style.left = (x + O) + 'px'; d.style.top = (y + O) + 'px';
+  if (w !== undefined) d.style.width = Math.max(0, w) + 'px';
+  if (h !== undefined) d.style.height = Math.max(0, h) + 'px';
+}
+const W = d => d.getBoundingClientRect().width, H = d => d.getBoundingClientRect().height;
+// A tag: a block sized to its text, the text hung inside it.
+function tag(s, size, weight, fg, bg, padX = 14, padY = 10, track = 0) {
+  const b = rect(bg, 4), t = text(s, size, weight, fg, track); t.style.zIndex = 5;
+  return {b, t, padX, padY, get w() { return W(t) + 2 * padX; }, get h() { return H(t) + 2 * padY; },
+          place(x, y) { at(b, x, y, this.w, this.h); at(t, x + padX, y + padY); }};
+}
+let draw = () => ({});
+function logoMark(h, color) {              // the CLUB66 logo (engine/assets/logo.png), recoloured to black or white
+  const d = document.createElement('img'); d.src = '../../assets/logo.png';
+  Object.assign(d.style, {width: (h * 166 / 186) + 'px', height: h + 'px', zIndex: 6,
+    filter: color === INK ? 'brightness(0)' : 'brightness(0) invert(1)'});
+  stage.appendChild(d); return d;
+}
+const STATUS = {starting: 'STARTING SOON', intermission: 'BACK SHORTLY', end: 'THANK YOU'};
+const fieldBg = c => { document.body.style.background = c; const r = rect(c); at(r, -O, -O, 1920 + 2 * O, 1080 + 2 * O); return r; };
+// Film: gate weave and the frame slip on each move (the slip itself is drawn by the film pass, from the returned meta).
+function film(t, movesAt) {
+  const wx = 1.1 * Math.sin(2 * Math.PI * t / LOOP * 3) + 0.6 * Math.sin(2 * Math.PI * t / LOOP * 7 + 1);
+  const wy = 0.9 * Math.sin(2 * Math.PI * t / LOOP * 5 + 2) + 0.5 * Math.sin(2 * Math.PI * t / LOOP * 11);
+  stage.style.transform = `translate(${wx.toFixed(2)}px, ${wy.toFixed(2)}px)`;
+  let slip = 0;
+  for (const m of movesAt) { const d = t - m; if (d >= 0 && d < 2 / 30) slip = Math.round(d < 1 / 30 ? 18 : 7); }
+  return {slip};
+}
+const barStarts = t => { const tt = mod(t, LOOP); const k = Math.floor(tt / BAR); return [t - (tt - k * BAR)]; };
+
+// ---------------------------------------------------------------- SET A · FOG (the #024 draft, refined)
+function setA() {
+  fieldBg(PAPER);
+  const fog = rect(''); fog.style.background = `linear-gradient(180deg, ${PAPER} 0%, #E4EBFD 18%, #AFC3FE 33%, #7C9BFD 44%,
+    #5B7AF6 51%, #1A2BE0 56.5%, #5B7AF6 61.5%, #7C9BFD 67%, #B9CBFE 79%, #EDF1FC 92%, ${PAPER} 100%)`;
+  if (['starting', 'intermission', 'end', 'ident'].includes(SCREEN)) {
+    at(fog, -O, -260, 1920 + 2 * O, 1600);
+    const num = text(D.num, 380, 700, INK, -0.045), club = tag(D.club, 32, 700, INK, PAPER, 12, 9);
+    const block = rect(PAPER), date = tag(D.date, 44, 700, INK, PAPER, 14, 10), tall = rect(PAPER);
+    const strip = rect(PAPER), site = text(D.site, 34, 700, INK), status = tag(STATUS[SCREEN] || 'CLUB66', 34, 700, INK, PAPER, 16, 11);
+    const big = text(D.num, 560, 700, INK, -0.045), stack = text(`${D.club}`, 30, 700, INK), stack2 = text(D.date, 30, 700, INK), stack3 = text(D.site, 30, 700, INK);
+    stage.prepend(stage.lastChild); // nothing: keeps order explicit
+    const nw = W(num);
+    draw = t => {
+      const ident = SCREEN === 'ident';
+      // ident: 0-1 white page and the big number; 1-2.2 fog in, blocks wipe in; 2.2-4.6 two moves; 4.6-6 back to the page
+      const vis = ident ? smooth((t - 1.0) / 1.2) * (1 - smooth((t - 4.6) / 1.2)) : 1;
+      fog.style.opacity = vis; fog.style.transform = `translateY(${(26 * Math.sin(2 * Math.PI * t / LOOP)).toFixed(1)}px)`;
+      const tb = ident ? t + 6 : t;            // ident runs bars 3,0 of the loop's states between 2.2 and 4.6
+      const bw = step([nw + 170, nw - 130, nw + 430, nw + 40], tb), dx = step([nw - 120, 520, 900, 300], tb, 0.12);
+      const nx = step([96, 96, 250, 150], tb, 0.06), r3 = step([0, 0, 1, 0], tb, 0.24);
+      const y0 = 360, bh = 314, dw = date.w, rows = vis;
+      at(block, -O, y0, (bw + 96 + O) * rows, bh);
+      at(num, ident ? lerp(96, nx, vis) : nx, ident ? lerp(250, y0 + 20, vis) : y0 + 20);
+      num.style.fontSize = (ident ? lerp(560, 380, vis) : 380) + 'px';
+      num.style.opacity = ident ? (t < 5.9 ? 1 : 1) : 1;
+      big.style.opacity = 0;
+      club.place(nx + 6, y0 - club.h); club.b.style.opacity = club.t.style.opacity = rows > 0.98 ? 1 : 0;
+      const dX = 96 + dx; date.place(dX, y0 + bh); date.b.style.opacity = date.t.style.opacity = rows > 0.98 ? 1 : 0;
+      at(tall, dX + dw, y0 + bh, (1920 + O - (dX + dw)) * rows + (1 - rows) * 0, 126); tall.style.opacity = rows > 0.98 ? 1 : 0;
+      const sx = lerp(dX + dw, dX + dw + 260, r3); at(strip, -O, y0 + bh + 126, (sx + O) * rows, 56); strip.style.opacity = rows > 0.98 ? 1 : 0;
+      at(site, sx - W(site) - 14, y0 + bh + 126 + 11); site.style.opacity = rows > 0.98 ? 1 : 0;
+      status.place(96, 96); status.b.style.opacity = status.t.style.opacity = ident ? 0 : 1;
+      for (const [k, s] of [[0, stack], [1, stack2], [2, stack3]].map(([i, s]) => [i, s])) { at(s, 96, 860 + k * 40); s.style.opacity = ident ? 1 - vis : 0; }
+      return film(t, ident ? [2.2, 4.2] : barStarts(t));
+    };
+  } else {                                   // on-air cards over the picture: opaque tabs, no scrim needed
+    fog.remove(); document.body.style.background = 'transparent'; stage.firstChild.remove();
+    const up = SCREEN === 'upnext';
+    const name = text(up ? D.next : D.artist, up ? 76 : 112, 700, INK, -0.03), block = rect(PAPER);
+    const lab = tag(up ? 'UP NEXT' : 'NOW PLAYING', 26, 700, INK, PAPER, 12, 9), sub = tag(up ? D.at : `${D.club} ${D.num}`, 26, 700, INK, PAPER, 12, 9);
+    const logoTab = rect(PAPER, 4), logo = logoMark(56, INK);
+    stage.appendChild(name); stage.appendChild(lab.t); stage.appendChild(sub.t);
+    const nw = W(name), nh = H(name), pad = 22, bh = nh + 2 * pad;
+    draw = t => {
+      const inn = ease((t - 0.4) / 0.45), out = ease((t - 4.9) / 0.4), u = inn * (1 - out);
+      const grow = step([0, 0, 180, 60], t - 0.4, 0) * (t > 2.4 ? 1 : 0);
+      const bw = (nw + 96 + 60 + grow) * u, y = up ? 840 : 812;
+      if (!up) {
+        at(block, -O, y, bw + O, bh); at(name, 96, y + pad); name.style.clipPath = `inset(-60px ${Math.max(0, 96 + nw - bw)}px -80px 0)`;
+        const lu = ease((t - 0.55) / 0.35) * (1 - out); lab.place(96, y - lab.h); lab.b.style.opacity = lab.t.style.opacity = lu > 0.5 ? 1 : 0;
+        const su = ease((t - 0.7) / 0.35) * (1 - out); sub.place(bw - sub.w, y + bh); sub.b.style.opacity = sub.t.style.opacity = su > 0.5 ? 1 : 0;
+      } else {
+        const x0 = 1920 - bw; at(block, x0, y, bw + O, bh); at(name, 1920 - 96 - nw, y + pad);
+        name.style.clipPath = `inset(-60px 0 -80px ${Math.max(0, x0 - (1920 - 96 - nw))}px)`;
+        const lu = ease((t - 0.55) / 0.35) * (1 - out); lab.place(1920 - 96 - lab.w, y - lab.h); lab.b.style.opacity = lab.t.style.opacity = lu > 0.5 ? 1 : 0;
+        const su = ease((t - 0.7) / 0.35) * (1 - out); sub.place(x0, y + bh); sub.b.style.opacity = sub.t.style.opacity = su > 0.5 ? 1 : 0;
+      }
+      at(logoTab, 1920 - 96 - 50 - 24, 1080 - 64 - 56 - 20, 50 + 24, 56 + 20); at(logo, 1920 - 96 - 50 - 12, 1080 - 64 - 56 - 10);
+      logoTab.style.opacity = logo.style.opacity = up ? 0 : 1;
+      return film(t, [0.4, 2.4, 4.9]);
+    };
+  }
+}
+// ---------------------------------------------------------------- SET B · FIELD (flat ultramarine, white blocks, regular type, sliding masks)
+function setB() {
+  const F = FIELD.B;
+  if (['starting', 'intermission', 'end', 'ident'].includes(SCREEN)) {
+    fieldBg(F);
+    const l1 = text(`${D.club} ${D.num}`, 172, 400, INK, -0.025), l2 = text({starting: 'Starting soon', intermission: 'Back shortly', end: 'Thank you', ident: D.date}[SCREEN], 172, 400, INK, -0.025);
+    const b1 = rect('#FFFFFF'), b2 = rect('#FFFFFF'); stage.appendChild(l1); stage.appendChild(l2);
+    const m1 = rect(F, 3), m2 = rect(F, 3);
+    const dateCol = rect('#FFFFFF'), dt = [D.date.slice(0, 3), D.date.slice(3, 6), D.date.slice(6)].map(s => text(s, 80, 400, INK, -0.02));
+    const site = tag(D.site, 32, 400, INK, '#FFFFFF', 14, 10);
+    const w1 = W(l1), w2 = W(l2), h = H(l1), pad = 20, bh = h + 2 * pad;
+    draw = t => {
+      const ident = SCREEN === 'ident', vis = ident ? smooth((t - 0.6) / 1.0) * (1 - smooth((t - 4.8) / 1.0)) : 1;
+      const y1 = 540, y2 = y1 + bh, x2 = 760;
+      at(b1, -O, y1, (96 + w1 + 40 + O) * vis, bh); at(l1, 96, y1 + pad); l1.style.clipPath = `inset(-60px ${Math.max(0, (96 + w1 + 40) - (96 + w1 + 40) * vis)}px -80px 0)`;
+      const bl = step([x2 - 50, x2 - 170, x2 - 20, x2 - 110], t, 0.1);
+      at(b2, lerp(1920, bl, vis), y2, 1920 + O - lerp(1920, bl, vis), bh); at(l2, x2, y2 + pad);
+      l2.style.clipPath = `inset(-60px 0 -80px ${Math.max(0, lerp(1920, bl, vis) - x2)}px)`;
+      // masks: field-coloured blocks that slide over the type, clipping at most a third of a line's height
+      const m1x = step([420, 980, 160, 700], t, 0.0), m2x = step([1240, 820, 1500, 1040], t, 0.18);
+      at(m1, m1x, y1 + bh - 40, 360 * vis, 40); at(m2, m2x, y2, 420 * vis, 30);   // line 1 has no descenders; line 2 is clipped only at its top
+      const cy = 800; at(dateCol, -O, cy, (96 + 230 + O) * vis, 1080 + O - cy);
+      dt.forEach((d, k) => { at(d, 96, cy + 28 + k * 72); d.style.opacity = vis > 0.98 ? 1 : 0; });
+      site.place(1920 - 96 - site.w, 96); site.b.style.opacity = site.t.style.opacity = vis > 0.98 ? 1 : 0;
+      return film(t, ident ? [0.6, 2.6, 4.8] : barStarts(t));
+    };
+  } else {
+    document.body.style.background = 'transparent';
+    const up = SCREEN === 'upnext';
+    const block = rect('#FFFFFF'), name = text(up ? 'Next Artist' : 'DJ Name', up ? 80 : 116, 400, INK, -0.025);
+    const lab = tag(up ? `Up next · ${D.at}` : 'Now playing', 30, 400, '#FFFFFF', F, 14, 10), sub = tag(`${D.club} ${D.num}`, 24, 400, '#FFFFFF', F, 12, 9);
+    const mask = rect(F, 3), logo = logoMark(64, '#FFFFFF');
+    const nw = W(name), nh = H(name), pad = 22, bh = nh + 2 * pad;
+    draw = t => {
+      const u = ease((t - 0.4) / 0.45) * (1 - ease((t - 4.9) / 0.4)), y = up ? 850 : 820, bw = (nw + 96 + 56) * u;
+      const mx = step([0.15, 0.6, 0.3, 0.8], t - 0.4) * (bw - 160);
+      if (!up) { at(block, -O, y, bw + O, bh); at(name, 96, y + pad); name.style.clipPath = `inset(-60px ${Math.max(0, 96 + nw + 20 - bw)}px -80px 0)`;
+        lab.place(96, y - lab.h); sub.place(bw - sub.w - 24, y + bh); at(mask, mx, y, 160 * u, 12); }
+      else { const x0 = 1920 - bw; at(block, x0, y, bw + O, bh); at(name, 1920 - 96 - nw, y + pad);
+        name.style.clipPath = `inset(-60px 0 -80px ${Math.max(0, x0 - (1920 - 96 - nw) + 20)}px)`;
+        lab.place(1920 - 96 - lab.w, y - lab.h); sub.place(x0 + 24, y + bh); at(mask, x0 + mx, y, 160 * u, 12); }
+      const on = u > 0.6 ? 1 : 0; for (const g of [lab, sub]) { g.b.style.opacity = g.t.style.opacity = on; }
+      at(logo, 1920 - 96 - 57, 1080 - 64 - 64); logo.style.opacity = up ? 0 : 0.9;
+      return film(t, [0.4, 2.4, 4.9]);
+    };
+  }
+}
+// ---------------------------------------------------------------- SET C · SIGNAL (signal field, grey stepped mass, small bold type in its notches)
+function setC() {
+  const F = FIELD.C;
+  if (['starting', 'intermission', 'end', 'ident'].includes(SCREEN)) {
+    fieldBg(F);
+    const g1 = rect(GREY), g2 = rect(GREY), g3 = rect(GREY);
+    const title = text({starting: 'Starting soon', intermission: 'Back shortly', end: 'Thank you', ident: D.num}[SCREEN], 112, 700, INK, -0.035);
+    const vert = text(`${D.club} ${D.num}`, 34, 700, INK, 0); vert.style.writingMode = 'vertical-rl'; vert.style.textBox = 'normal';
+    const date = text(`${D.date}\u2002→ ${D.site}`, 30, 700, INK, -0.01), small = text('LIVE BROADCAST', 22, 700, INK, 0.02), small2 = text(D.site, 22, 700, INK, 0.02);
+    const mark = logoMark(96, INK);
+    draw = t => {
+      const ident = SCREEN === 'ident', g = ident ? smooth((t - 0.5) / 1.2) * (1 - smooth((t - 4.6) / 1.2)) : 1;
+      const a0 = step([300, 420, 240, 360], t), a1 = step([1560, 1460, 1640, 1500], t, 0.1);
+      const b0 = step([150, 210, 120, 260], t, 0.2), b1 = step([1330, 1250, 1400, 1180], t, 0.05);
+      const c0 = step([1330, 1250, 1400, 1180], t, 0.05), cT = step([700, 780, 640, 740], t, 0.25);
+      at(g1, lerp(960, a0, g), -O, (a1 - a0) * g, 600 + O); at(g2, lerp(740, b0, g), 520, (b1 - b0) * g, 480);
+      at(g3, c0, lerp(1080, cT, g), 1760 - c0, 1080 + O - cT);
+      at(title, 140, 128); title.style.opacity = ident ? (g > 0.5 ? 1 : 0) : 1;
+      at(vert, b0 + 18, 560); vert.style.opacity = g > 0.95 ? 1 : 0;
+      at(date, 1824 - W(date), 140); date.style.opacity = g > 0.95 ? 1 : 0;
+      at(small, b0 + 70, 1000 - 78); at(small2, b0 + 70, 1000 - 44); small.style.opacity = small2.style.opacity = g > 0.95 ? 1 : 0;
+      at(mark, 1824 - 86, 1080 - 64 - 96); mark.style.opacity = 1;
+      return film(t, ident ? [0.5, 2.5, 4.6] : barStarts(t));
+    };
+  } else {
+    document.body.style.background = 'transparent';
+    const up = SCREEN === 'upnext';
+    const main = rect(GREY), stepR = rect(GREY), name = text(up ? 'Next Artist' : 'DJ Name', up ? 74 : 104, 700, INK, -0.03);
+    const lab = tag(up ? 'UP NEXT' : 'NOW PLAYING', 24, 700, INK, F, 12, 9), sub = tag(up ? D.at : `${D.club} ${D.num}`, 24, 700, INK, F, 12, 9);
+    const logoTab = rect(GREY, 4), logo = logoMark(56, INK);
+    const nw = W(name), nh = H(name), pad = 24, bh = nh + 2 * pad;
+    draw = t => {
+      const u = ease((t - 0.4) / 0.45) * (1 - ease((t - 4.9) / 0.4)), y = up ? 850 : 822, bw = (nw + 96 + 64) * u;
+      const sw = step([260, 420, 180, 340], t - 0.4) * u;
+      if (!up) { at(main, -O, y, bw + O, bh); at(stepR, -O, y - 40, sw + O, 40); at(name, 96, y + pad); name.style.clipPath = `inset(-60px ${Math.max(0, 96 + nw + 20 - bw)}px -80px 0)`;
+        lab.place(sw + 12, y - lab.h); sub.place(bw - sub.w, y + bh); }
+      else { const x0 = 1920 - bw; at(main, x0, y, bw + O, bh); at(stepR, 1920 - sw, y - 40, sw + O, 40); at(name, 1920 - 96 - nw, y + pad);
+        name.style.clipPath = `inset(-60px 0 -80px ${Math.max(0, x0 - (1920 - 96 - nw) + 20)}px)`; lab.place(1920 - sw - 12 - lab.w, y - lab.h); sub.place(x0, y + bh); }
+      const on = u > 0.6 ? 1 : 0; for (const g of [lab, sub]) { g.b.style.opacity = g.t.style.opacity = on; }
+      at(logoTab, 1920 - 96 - 50 - 24, 1080 - 64 - 56 - 20, 50 + 24, 56 + 20); at(logo, 1920 - 96 - 50 - 12, 1080 - 64 - 56 - 10);
+      logoTab.style.opacity = logo.style.opacity = up ? 0 : 1;
+      return film(t, [0.4, 2.4, 4.9]);
+    };
+  }
+}
+window.ready = (async () => {
+  await document.fonts.load('700 100px ID'); await document.fonts.load('400 100px ID'); await document.fonts.load('900 100px ID');
+  ({A: setA, B: setB, C: setC})[SET]();
+  if (P.get('bg')) { vid.src = P.get('bg'); vid.style.display = 'block'; await new Promise(r => vid.readyState >= 2 ? r() : vid.addEventListener('loadeddata', r, {once: true})); }
+  return true;
+})();
+window.frameAt = async t => {
+  if (P.get('bg')) { await new Promise(r => { vid.addEventListener('seeked', r, {once: true}); vid.currentTime = (t % Math.max(0.1, vid.duration - 0.1)) + 1 / 60; }); }
+  return draw(t);
+};
+</script></body></html>
