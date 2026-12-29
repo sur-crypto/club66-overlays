@@ -1385,3 +1385,15 @@ morphing, scrolling".
   for Sophia.
 - **Not done:** nothing is loaded. This container has no Google Cloud credentials. The load needs Sophia's ruling and
   Eron's written authorization naming the commit.
+
+## Broadcast graphics 2027: rounds 3 and 4 (29 Dec)
+
+- **Direction:** the Director asked for "more elegant", "Pentagram … that level of execution", and "too many weights,
+  keep the simple weights and typefaces from the black-and-white Two Years".
+- **System:** one grid (12 columns, 96 px margins, 8 px baseline) and one padding rule. Type is aligned by its measured
+  ink. Only the TWO YEARS faces and weights: Inter ExtraBold, Inter Display ExtraBold for names, Inter Bold.
+- **Independent review:** findings checked in code and pixels, then fixed: loose tabs, off-margin type, mixed label
+  sizes, film browning the ink, film on the cards, slivers in Window, a one-frame cut in every ident at 2.0 s.
+- **Checks:** all twelve clips (three sets, four screens each) at 0–1.0 flashes a second, none red.
+- **Status:** design exploration in `platform/engine/station/sets/`. Nothing on air changes until a set is chosen and
+  built into the engine's cards and station screens.
