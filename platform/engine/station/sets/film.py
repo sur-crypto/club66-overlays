@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 a = argparse.ArgumentParser()
 a.add_argument("--out"); a.add_argument("--png"); a.add_argument("--fps", type=int, default=30)
-a.add_argument("--grain", type=float, default=4.0); a.add_argument("--halation", type=float, default=0.35)
+a.add_argument("--grain", type=float, default=2.6); a.add_argument("--halation", type=float, default=0.22)
 a.add_argument("--kbps", type=int, default=0)
 o = a.parse_args()
 src = sys.stdin.buffer
@@ -36,8 +36,8 @@ while True:
     cur = f.copy()
     s = int(meta.get("slip", 0))
     if s and prev is not None:                 # the slip: this frame drops by s; the frame above shows; a frame line between
-        g = f.copy(); g[s:] = f[:-s]; top = s - 12
-        g[:top] = prev[H - top:]; g[top:s] = 0.05; f = g
+        g = f.copy(); g[s:] = f[:-s]; top = s - 8
+        g[:top] = prev[H - top:]; g[top:s] = 0.06; f = g
     rng = np.random.default_rng(1000 + i // 2)
     if i % 3 == 0: weave = tuple(int(v) for v in rng.integers(-1, 2, 2))
     f = np.roll(f, weave, axis=(0, 1))

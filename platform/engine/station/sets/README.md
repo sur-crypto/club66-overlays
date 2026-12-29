@@ -27,6 +27,35 @@ station screens are unchanged.
     field.
 - **For broadcast:** opaque blocks keep type readable over any picture, with no scrim.
 
+## Round 3 (29 Dec): the system
+
+The Director: "more elegant; it's a little odd; our north star is Pentagram, that level of execution for the
+aesthetic". What that standard asks for:
+- **Fixed proportions in a flexible system:** Paula Scher on The Public, recognisable "in any sans serif organized in
+  the same way with the same proportions".
+- **One tightly tracked grotesk for everything:** Experimental Jetset's Whitney identity.
+- **Type and blocks as the grid itself:** frames, borders, columns.
+- **Motion that follows the layout's own lines, with restraint.**
+
+The odd things were tags of different sizes at loose positions, edges set by eye, heavy type at every size, too many
+moves and too much texture. Round 3 holds everything to one system:
+- **Grid:** 12 columns of 122 px with 24 px gutters and 96 px margins (title-safe), on an 8 px baseline. Every edge,
+  tab and line of type lands on it.
+- **Type:** one typeface. Inter Display Bold for display (400 px, -0.05 em) and names (88 px, -0.035 em). Medium
+  for sentence-case lines (56 px) and the meta line (28 px). Bold capitals for labels (24 px, +0.05 em). No label
+  under 24 px, so all are legible on a phone at stream quality.
+- **Tabs:** heights on the baseline (label 48, meta 56, name 128). Type is centred on its tab and hangs on the
+  title-safe line.
+- **Colour:** paper #F7F7F4, ink #0B0B0C and the #024 blue #1C2BE6. Spectrum opens on the #024's own blue; later
+  editions move along the spectrum.
+- **Motion:**
+  - one move every two bars (4 s at 120 BPM), 0.9 s with a quintic ease-in-out, then a hold;
+  - layers cascade by 70 ms;
+  - tabs extend and retract along the grid's lines from the frame edge.
+- **Film:** quieter. One 22 px slip a loop, grain 2.6, halation 0.22.
+- **Cards:** one stepped stack in every set (label tab, name tab, a rule in A, meta tab), bleeding from the frame
+  edge. Up next mirrors it at the right edge and stacks above the logo, which stays in the engine's corner.
+
 ## The sets
 
 | Set | Lineage | Field | Blocks and type | Motion |

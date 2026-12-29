@@ -1,20 +1,19 @@
 <!doctype html><html><head><meta charset="utf-8">
-<!-- CLUB66 broadcast graphics, 2027 direction (design exploration). Three sets in the "type spectrum" language of the
-     Director's #024 reference: A Fog (the #024 refined), B Window (a giant #024 seen through moving windows),
-     C Spectrum (a white staircase on the edition's colour). One page draws every screen at any time t
-     (window.frameAt(t)), so stills, motion and card layers share one source.
-     Query: set=A|B|C, screen=starting|intermission|end|ident|now|upnext, bg=<webm under the cards>,
-     artist=, next=, at=, col=ultramarine|violet|magenta|red|orange (C) -->
+<!-- CLUB66 broadcast graphics, 2027 direction (design exploration, round 3). One system, three sets, in the "type
+     spectrum" language of the Director's #024 reference, held to a strict grid: 12 columns, 96 px margins, an 8 px
+     baseline; one typeface (Inter Display: Bold for display and names, Medium for labels and lines); paper, ink and
+     the #024 blue; one motion: tabs that extend and retract along the grid's lines, a move every two bars, then holds.
+     window.frameAt(t) draws any moment, so stills, motion and card layers share one source.
+     Query: set=A|B|C, screen=starting|intermission|end|ident|now|upnext, bg=<webm>, artist=, next=, at=,
+     col=ultramarine|violet|red|orange|green (C) -->
 <style>
-@font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Regular.otf);font-weight:400}
 @font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Medium.otf);font-weight:500}
 @font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Bold.otf);font-weight:700}
-@font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Black.otf);font-weight:900}
 html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000}
 #frame{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden}
 #stage{position:absolute;left:-80px;top:-80px;width:2080px;height:1240px}
 #stage>*{position:absolute;box-sizing:border-box}
-.t{white-space:nowrap;line-height:0.9;font-family:ID;text-box:trim-both cap alphabetic;font-feature-settings:"tnum" 1}
+.t{white-space:nowrap;line-height:0.92;font-family:ID;text-box:trim-both cap alphabetic;font-feature-settings:"tnum" 1,"ss01" 1}
 .win{overflow:hidden}
 video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover}
 </style></head><body>
@@ -24,27 +23,34 @@ const P = new URLSearchParams(location.search);
 const SET = P.get('set') || 'A', SCREEN = P.get('screen') || 'starting';
 const D = {num: '#024', date: '22.01.2027', site: 'CLUB66.TV', club: 'CLUB66',
            artist: P.get('artist') || 'DJ NAME', next: P.get('next') || 'NEXT ARTIST', at: P.get('at') || '11:30 PM'};
-const STATUS = {starting: 'STARTING SOON', intermission: 'BACK SHORTLY', end: 'THANK YOU'};
+const STATUS = {starting: 'Starting soon', intermission: 'Back shortly', end: 'Thank you'};
 const O = 80, stage = document.getElementById('stage'), vid = document.getElementById('v');
-const PAPER = '#FAFAF7', INK = '#0A0A0A', CORE = '#1A2BE0';
-// C: one colour per edition along a CLUB66 spectrum (blue of the #024 to the red of the anniversary and on).
-const SPECTRUM = {ultramarine: '#1A2BE0', violet: '#5A2CE0', magenta: '#C8278E', red: '#E8343C', orange: '#FF6A1A'};
-const BAR = 2.0, LOOP = 8.0, MOVE = 1.1;          // 120 BPM: a move on every bar, eased in and out, then a hold
-const inout = x => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+// ---- the system
+const PAPER = '#F7F7F4', INK = '#0B0B0C', BLUE = '#1C2BE6';
+const SPECTRUM = {ultramarine: BLUE, violet: '#4A2BD6', red: '#E3342C', orange: '#FF5B1F', green: '#12B35A'};
+const M = 96, COL = 122, GUT = 24, col = k => M + k * (COL + GUT);     // col(0) = 96 ... col(12) - GUT = 1824
+const CAP = 0.727;                                                     // Inter Display's cap height, in em
+// labels never under 24 px at 1080p: legible on a phone at stream quality
+const TYPE = {label: [24, 700, 0.05], meta: [28, 500, 0.0], line: [56, 500, -0.02], name: [88, 700, -0.035], display: [400, 700, -0.05]};
+const TAB = {label: 48, meta: 56, name: 128};                           // tab heights, on the 8 px baseline
+const BAR = 2.0, LOOP = 8.0, MOVE = 0.9, CASCADE = 0.07;              // 120 BPM: a move every two bars, then a hold
+const quint = x => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 16 * x ** 5 : 1 - (-2 * x + 2) ** 5 / 2;
+const outQuint = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - (1 - x) ** 5;
 const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 const lerp = (a, b, u) => a + (b - a) * u, mod = (a, n) => ((a % n) + n) % n;
-let MOVING = false;                              // set while anything is mid-move: the shooter then takes many exposures
+let MOVING = false;
 const mv = u => { if (u > 0.001 && u < 0.999) MOVING = true; return u; };
-function step(states, t, lag = 0) {              // one state per bar; each layer moves `lag` s after the bar (a cascade)
-  const n = states.length, tt = mod(t - lag, n * BAR), k = Math.floor(tt / BAR);
-  return lerp(states[(k - 1 + n) % n], states[k], mv(inout((tt - k * BAR) / MOVE)));
+function step(states, t, lag = 0) {            // one state per two bars (4 s), reached by an eased move, then held
+  const per = 2 * BAR, n = states.length, tt = mod(t - lag, n * per), k = Math.floor(tt / per);
+  return lerp(states[(k - 1 + n) % n], states[k], mv(quint((tt - k * per) / MOVE)));
 }
-// A tab arriving as the reference's do: a sliver from the frame edge first, then it opens. f in 0..1 of the full width.
-function arrive(t, t0, dur = 0.7) { const s = t - t0; if (s <= 0) return 0; if (s < 0.12) { MOVING = true; return -1; } return mv(inout((s - 0.12) / dur)); }
-const width = (a, full) => a < 0 ? 7 : a * full;  // -1: the sliver
+const extend = (t, t0, dur = 0.6) => mv(outQuint((t - t0) / dur));    // a tab extending from the frame edge
+const retract = (t, t0, dur = 0.5) => 1 - mv(quint((t - t0) / dur));
 function rect(color, z = 1) { const d = document.createElement('div'); d.style.background = color; d.style.zIndex = z; stage.appendChild(d); return d; }
-function text(s, size, weight, color, track = 0, z = 2) {
-  const d = document.createElement('div'); d.className = 't'; d.innerHTML = s;
+const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+function text(s, kind, color, z = 2, html = false) {
+  const [size, weight, track] = TYPE[kind], d = document.createElement('div'); d.className = 't';
+  d[html ? 'innerHTML' : 'textContent'] = s;
   Object.assign(d.style, {fontSize: size + 'px', fontWeight: weight, color, letterSpacing: track + 'em', zIndex: z});
   stage.appendChild(d); return d;
 }
@@ -54,217 +60,153 @@ function at(d, x, y, w, h) {
   if (h !== undefined) d.style.height = Math.max(0, h) + 'px';
 }
 const W = d => d.getBoundingClientRect().width, H = d => d.getBoundingClientRect().height;
-// Names as the engine sets them (cards.name_lines): one line if it fits, else two lines broken at a joiner
-// (B2B, VS, &) or the middle space, else scaled down to fit. Escaped: names are data.
-const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-function nameText(name, size, weight, color, maxW, track = -0.03) {
-  const d = text(esc(name), size, weight, color, track);
+const inTab = (d, top, h) => top + (h - H(d)) / 2;                     // type centred on its tab's height
+const clipR = (d, right) => { d.style.clipPath = `inset(-60px ${Math.max(0, right)}px -80px 0)`; };
+const clipL = (d, left) => { d.style.clipPath = `inset(-60px 0 -80px ${Math.max(0, left)}px)`; };
+function nameText(name, color, maxW) {          // the engine's rule (cards.name_lines): one line, or two at a joiner, or smaller
+  const d = text(name, 'name', color);
   if (W(d) > maxW) {
-    const words = name.split(' '), j = words.findIndex((w, i) => i > 0 && /^(B2B|B3B|B4B|VS\.?|VERSUS|&)$/i.test(w));
-    const cut = j > 0 ? j : Math.ceil(words.length / 2);
-    d.innerHTML = esc(words.slice(0, cut).join(' ')) + '<br>' + esc(words.slice(cut).join(' '));
-    let s = size; while (W(d) > maxW && s > size * 0.55) { s -= 2; d.style.fontSize = s + 'px'; }
+    const w = name.split(' '), j = w.findIndex((x, i) => i > 0 && /^(B2B|B3B|B4B|VS\.?|VERSUS|&)$/i.test(x)), cut = j > 0 ? j : Math.ceil(w.length / 2);
+    d.innerHTML = esc(w.slice(0, cut).join(' ')) + '<br>' + esc(w.slice(cut).join(' '));
+    let s = TYPE.name[0]; while (W(d) > maxW && s > 56) { s -= 2; d.style.fontSize = s + 'px'; }
   }
   return d;
 }
-// The clip of a reveal: never cuts ascenders or descenders (the trimmed text box ends at cap height and baseline).
-const clipR = (d, right) => { d.style.clipPath = `inset(-60px ${Math.max(0, right)}px -80px 0)`; };
-const clipL = (d, left) => { d.style.clipPath = `inset(-60px 0 -80px ${Math.max(0, left)}px)`; };
-function logoMark(h, color, z = 6) {             // the CLUB66 logo (engine/assets/logo.png), recoloured
+function logoMark(h, color, z = 6) {
   const d = document.createElement('img'); d.src = '../../assets/logo.png';
-  Object.assign(d.style, {width: (h * 166 / 186) + 'px', height: h + 'px', zIndex: z,
-    filter: color === INK ? 'brightness(0)' : 'brightness(0) invert(1)'});
+  Object.assign(d.style, {width: (h * 166 / 186) + 'px', height: h + 'px', zIndex: z, filter: color === INK ? 'brightness(0)' : 'brightness(0) invert(1)'});
   stage.appendChild(d); return d;
 }
 const fieldBg = c => { const r = rect(c, 0); at(r, -O, -O, 1920 + 2 * O, 1080 + 2 * O); return r; };
 const station = ['starting', 'intermission', 'end', 'ident'].includes(SCREEN), ident = SCREEN === 'ident';
-// One frame slip a loop, at the fastest moment of the loop's first move (the film pass draws it from `slip`).
-const slipAt = (t, ts) => (t >= ts && t < ts + 1 / 30) ? 34 : 0;
+const slip = (t, ts) => (t >= ts && t < ts + 1 / 30) ? 22 : 0;     // one frame slip a loop, mid-move
 let draw = () => ({});
 
-// ================================================================ A · FOG
+// The cards, one stepped stack in every set: label tab, name tab, a rule, meta tab; bleeding from the frame edge,
+// type hung on the title-safe line. Up next mirrors it at the right edge and stacks above the logo, which stays put.
+function cards({labelBg, labelFg, metaBg, metaFg, rule, logoBg, logoFg}) {
+  document.body.style.background = 'transparent';
+  const up = SCREEN === 'upnext', R = up;       // R: anchored right
+  const name = nameText(up ? D.next : D.artist, INK, up ? 980 : 1180);
+  const lab = text(up ? 'UP NEXT' : 'NOW PLAYING', 'label', labelFg), meta = text(up ? D.at : `${D.club} ${D.num} · ${D.date}`, 'meta', metaFg);
+  const tName = rect(PAPER), tLab = rect(labelBg), tMeta = rect(metaBg), tRule = rule ? rect(rule) : null;
+  const logoT = rect(logoBg, 4), logo = logoMark(48, logoFg);
+  const nw = W(name), nh = H(name), nameH = Math.max(TAB.name, Math.ceil((nh + 64) / 8) * 8);
+  const lw = W(lab) + 40, mw = W(meta) + 40, LOGO = {w: 88, h: 72, y: 1080 - M - 72};
+  const bottom = up ? LOGO.y - 16 : 1080 - M, metaY = bottom - TAB.meta, ruleY = metaY - (rule ? 8 : 0), nameY = ruleY - nameH, labY = nameY - TAB.label;
+  draw = t => {
+    MOVING = false;
+    const e = [extend(t, 0.40), extend(t, 0.47), extend(t, 0.54), extend(t, 0.61)];
+    const o = [retract(t, 5.0 + 0.21), retract(t, 5.0 + 0.14), retract(t, 5.0 + 0.07), retract(t, 5.0)];
+    const u = i => e[i] * o[i];
+    const fullName = M + nw + 48, fullLab = M + lw - 20, fullMeta = M + mw - 20;
+    const place = (tab, y, h, full, a) => { const w = (full + O) * a; R ? at(tab, 1920 + O - w, y, w, h) : at(tab, -O, y, w, h); return R ? 1920 + O - w : w - O; };
+    const edgeN = place(tName, nameY, nameH, fullName, u(1));
+    const edgeL = place(tLab, labY, TAB.label, fullLab, u(0));
+    const edgeM = place(tMeta, metaY, TAB.meta, fullMeta, u(3));
+    if (tRule) place(tRule, ruleY, 8, fullName, u(2));
+    const tx = d => R ? 1920 - M - W(d) : M;
+    at(name, tx(name), inTab(name, nameY, nameH)); at(lab, tx(lab), inTab(lab, labY, TAB.label)); at(meta, tx(meta), inTab(meta, metaY, TAB.meta));
+    if (R) { clipL(name, edgeN - tx(name)); clipL(lab, edgeL - tx(lab)); clipL(meta, edgeM - tx(meta)); }
+    else { clipR(name, tx(name) + W(name) - edgeN); clipR(lab, tx(lab) + W(lab) - edgeL); clipR(meta, tx(meta) + W(meta) - edgeM); }
+    at(logoT, 1920 - M - LOGO.w, LOGO.y, LOGO.w, LOGO.h); at(logo, 1920 - M - LOGO.w + (LOGO.w - 48 * 166 / 186) / 2, LOGO.y + 12);
+    return {slip: slip(t, 0.40 + 0.25), moving: MOVING};
+  };
+}
+
+// ================================================================ A · FOG (the #024, at full precision)
 function setA() {
-  if (station) {
-    fieldBg(PAPER);
-    const fog = rect('', 0); at(fog, -O, -260, 1920 + 2 * O, 1600);
-    fog.style.background = `linear-gradient(180deg, ${PAPER} 0%, #E6EDFD 18%, #B3C6FE 33%, #7E9DFD 44%, #5D7CF7 51%,
-      ${CORE} 56.5%, #5D7CF7 61.5%, #7E9DFD 67%, #BACCFE 79%, #EEF2FC 92%, ${PAPER} 100%)`;
-    const numTab = rect(PAPER), clubTab = rect(PAPER), dateTab = rect(PAPER), tall = rect(PAPER), strip = rect(PAPER);
-    const num = text(D.num, 380, 700, INK, -0.045), club = text(D.club, 32, 700, INK), date = text(D.date, 44, 700, INK);
-    const site = text(D.site, 32, 700, INK), status = text(STATUS[SCREEN] || '', 34, 700, INK);
-    const big = text(D.num, 560, 700, INK, -0.045), stack = [D.club, D.date, D.site].map(s => text(s, 30, 700, INK));
-    const nx = 96, ny = 380, y0 = 360, bh = 314, r2 = y0 + bh, h2 = 126, r3 = r2 + h2, h3 = 56;
-    const nw = W(num), cw = W(club), dw = W(date) + 28;
-    // rest states on a 120 px grid: V2 the number tab's right edge; V the shared vertical of date, tall block and strip
-    const V2s = [1200, 960, 1440, 1080], Vs = [1080, 600, 1320, 840];
-    draw = t => {
-      MOVING = false;
-      const e = ident ? [arrive(t, 1.0), arrive(t, 1.15), arrive(t, 1.3), arrive(t, 1.45)] : [1, 1, 1, 1];
-      const out = ident ? 1 - mv(inout((t - 4.9) / 0.8)) : 1;
-      const fogA = ident ? smooth((t - 0.9) / 1.0) * smooth((5.9 - t) / 0.9) : 1;
-      fog.style.opacity = fogA; fog.style.transform = `translateY(${(22 * Math.sin(2 * Math.PI * t / LOOP)).toFixed(1)}px)`;
-      const tb = ident ? (t < 2 ? 0 : t) : t;   // the ident holds the first state until its one move at 2.0 s
-      const V2 = step(V2s, tb), V = step(Vs, tb, 0.15), V3 = step(Vs, tb, 0.3);
-      const k = (a, full) => width(a, full) * out;
-      at(numTab, -O, y0, k(e[0], V2 + O), bh);
-      at(clubTab, -O, y0 - 46, k(e[1], nx + cw + 14 + O), 46);          // an L with the number's tab, from the frame edge
-      at(dateTab, V - dw, r2, e[2] < 0 ? 7 : dw * (e[2] * out), 58);
-      at(tall, V, r2, k(e[2], 1920 + O - V), h2);
-      at(strip, -O, r3, k(e[3], V3 + O), h3);
-      const show = (d, a, ...pos) => { at(d, ...pos); d.style.opacity = a > 0.98 && out > 0.98 ? 1 : 0; };
-      const sNum = ident ? lerp(560, 380, Math.max(0, e[0])) * (out > 0.98 ? 1 : 1) : 380;
-      num.style.fontSize = (ident ? (out < 1 ? lerp(560, 380, out) : sNum) : 380) + 'px';
-      at(num, nx, ident ? lerp(250, ny, Math.max(0, e[0]) * out) : ny); num.style.opacity = 1; big.style.opacity = 0;
-      show(club, e[1], nx, y0 - 46 + 12);
-      show(date, e[2], V - 14 - W(date), r2 + 14);
-      show(status, e[2], V + 24, r2 + 46);
-      show(site, e[3], V3 - 14 - W(site), r3 + 12);
-      stack.forEach((s, i) => { at(s, 96, 860 + i * 40); s.style.opacity = ident ? 1 - fogA : 0; });
-      return {slip: ident ? slipAt(t, 2.55) : slipAt(mod(t, LOOP), 0.55), moving: MOVING};
-    };
-  } else {
-    document.body.style.background = 'transparent';
-    const up = SCREEN === 'upnext';
-    const tab = rect(PAPER), lab = rect(PAPER), core = rect(CORE), sub = rect(PAPER), logoTab = rect(PAPER, 4), logo = logoMark(56, INK);
-    const name = nameText(up ? D.next : D.artist, up ? 76 : 112, 700, INK, up ? 900 : 1100);
-    const labT = text(up ? 'UP NEXT' : 'NOW PLAYING', 26, 700, INK), subT = text(up ? D.at : `${D.club} ${D.num}`, 26, 700, INK);
-    const nw = W(name), nh = H(name), pad = 22, bh = nh + 2 * pad, lw = W(labT) + 28, sw = W(subT) + 28;
-    const LY = 984 - 76;                          // the logo tab: bottom-right, where the engine's bug sits; Up next stacks above it
-    draw = t => {
-      MOVING = false;
-      const e = [arrive(t, 0.4), arrive(t, 0.5), arrive(t, 0.6), arrive(t, 0.7)];
-      const o = 1 - mv(inout((t - 4.9) / 0.6)), grow = t > 2.4 ? 120 * mv(inout((t - 2.4) / MOVE)) : 0;   // one move on the bar while it holds
-      const full = nw + 96 + 60 + grow, k = (a, f) => width(a, f) * o;
-      const stackBottom = up ? LY - 14 : 1080 - 140;
-      const coreY = stackBottom - 20, ty = coreY - bh, ly = ty - 44, sy = coreY + 20;
-      if (!up) {
-        at(tab, -O, ty, k(e[0], full + O), bh); at(name, 96, ty + pad); clipR(name, 96 + nw - k(e[0], full));
-        at(lab, -O, ly, k(e[1], 96 + lw - 14 + O), 44); at(labT, 96, ly + 12); clipR(labT, 96 + lw - k(e[1], 96 + lw));
-        at(core, -O, coreY, k(e[2], full + O), 20);
-        const sx = full - sw; at(sub, sx, sy, width(e[3], sw) * o, 44); at(subT, sx + 14, sy + 12); clipR(subT, sw - width(e[3], sw) * o);
-      } else {
-        const x = r => 1920 - r;
-        at(tab, x(k(e[0], full)), ty, k(e[0], full) + O, bh); at(name, 1920 - 96 - nw, ty + pad); clipL(name, (1920 - k(e[0], full)) - (1920 - 96 - nw));
-        const lwF = 96 + lw - 14; at(lab, x(k(e[1], lwF)), ly, k(e[1], lwF) + O, 44); at(labT, 1920 - 96 - W(labT), ly + 12); clipL(labT, (1920 - k(e[1], lwF)) - (1920 - 96 - W(labT)));
-        at(core, x(k(e[2], full)), coreY, k(e[2], full) + O, 20);
-        const sx = 1920 - full; at(sub, sx, sy, width(e[3], sw) * o, 44); at(subT, sx + 14, sy + 12); clipR(subT, sw - width(e[3], sw) * o);
-      }
-      at(logoTab, 1824 - 74, LY, 74, 76); at(logo, 1824 - 74 + 12, LY + 10);
-      return {slip: slipAt(t, 0.4 + 0.12 + 0.35), moving: MOVING};
-    };
-  }
+  if (!station) return cards({labelBg: PAPER, labelFg: INK, metaBg: PAPER, metaFg: INK, rule: BLUE, logoBg: PAPER, logoFg: INK});
+  fieldBg(PAPER);
+  const fog = rect('', 0); at(fog, -O, -300, 1920 + 2 * O, 1680);
+  fog.style.background = `linear-gradient(180deg, ${PAPER} 0%, #E9EEFC 16%, #BCCBFB 30%, #8AA4FA 41%, #6382F4 49%,
+    ${BLUE} 56.5%, #6382F4 62%, #8AA4FA 69%, #C2D0FB 81%, #EEF1FA 93%, ${PAPER} 100%)`;   // the core under the number's tab
+  const numT = rect(PAPER), clubT = rect(PAPER), dateT = rect(PAPER), tall = rect(PAPER), strip = rect(PAPER);
+  const num = text(D.num, 'display', INK), club = text(D.club, 'label', INK), date = text(D.date, 'meta', INK);
+  const site = text(D.site, 'label', INK), status = text(STATUS[SCREEN] || '', 'line', INK);
+  const stack = [D.club, D.date, D.site].map(s => text(s, 'meta', INK));
+  const nw = W(num), Y0 = 296, NH = Math.ceil((H(num) + 56) / 8) * 8, R2 = Y0 + NH, TALL = 152, R3 = R2 + TALL;
+  const dw = W(date) + 40, cw = W(club) + 40;
+  // rest states on the columns: V2 the number tab's right edge (once short, so the 4 spills onto the fog);
+  // V the shared vertical of the date tab's right edge, the tall block's left edge and the strip's right edge
+  const V2s = [col(8) - GUT, col(6) + 40], Vs = [col(5) - GUT, col(7) - GUT];
+  draw = t => {
+    MOVING = false;
+    const a = ident ? [extend(t, 0.9), extend(t, 0.97), extend(t, 1.04), extend(t, 1.11)] : [1, 1, 1, 1];
+    const z = ident ? [retract(t, 4.6 + 0.21), retract(t, 4.6 + 0.14), retract(t, 4.6 + 0.07), retract(t, 4.6)] : [1, 1, 1, 1];
+    const u = i => a[i] * z[i], tb = ident ? (t < 2 ? 0 : t + 2) : t;   // the ident makes one move, at 2.0 s
+    const fogA = ident ? smooth((t - 0.6) / 0.9) * smooth((5.6 - t) / 0.8) : 1;
+    fog.style.opacity = fogA; fog.style.transform = `translateY(${(16 * Math.sin(2 * Math.PI * t / LOOP)).toFixed(1)}px)`;
+    const V2 = step(V2s, tb), V = step(Vs, tb, CASCADE), V3 = step(Vs, tb, 2 * CASCADE);
+    at(numT, -O, Y0, (V2 + O) * u(0), NH);
+    at(clubT, -O, Y0 - TAB.label, (M + cw - 20 + O) * u(1), TAB.label);              // an L with the number's tab
+    at(dateT, V - dw * u(2), R2, dw * u(2), TAB.meta);
+    at(tall, lerp(1920 + O, V, u(2)), R2, 1920 + O - lerp(1920 + O, V, u(2)), TALL);
+    at(strip, -O, R3, (V3 + O) * u(3), TAB.label);
+    const big = ident ? 1 - Math.min(a[0], z[0]) : 0;                                  // the page's big number, at rest
+    num.style.fontSize = lerp(400, 560, big) + 'px'; at(num, M, lerp(Y0 + (NH - H(num)) / 2, 300, big));
+    const show = (d, i) => { d.style.opacity = u(i) > 0.99 ? 1 : 0; };
+    at(club, M, inTab(club, Y0 - TAB.label, TAB.label)); show(club, 1);
+    at(date, V - 20 - W(date), inTab(date, R2, TAB.meta)); show(date, 2);
+    at(status, V + 32, inTab(status, R2, TALL)); show(status, 2);
+    at(site, V3 - 20 - W(site), inTab(site, R3, TAB.label)); show(site, 3);
+    stack.forEach((s, i) => { at(s, M, 1080 - M - 3 * 40 + i * 40); s.style.opacity = ident ? 1 - fogA : 0; });
+    return {slip: ident ? slip(t, 2.45) : slip(mod(t, LOOP), 0.45), moving: MOVING};
+  };
 }
-// ================================================================ B · WINDOW
+// ================================================================ B · WINDOW (the #024 seen through windows on the grid)
 function setB() {
-  if (station) {
-    fieldBg(CORE);
-    // The giant #024 is printed on the paper under the field; white windows cut through the field and show it.
-    // Once a loop (bar 3) the windows line up and the whole number reads.
-    const NX = 96, NY = 190, NS = 860;           // fits the frame whole: about 1700 px wide, 625 px cap height
-    const wins = [0, 1, 2].map(() => { const w = rect(PAPER, 1); w.className = 'win'; const n = text(D.num, NS, 900, INK, -0.05); w.appendChild(n); n.style.position = 'absolute'; return {w, n}; });
-    const fit = NS * (1824 - NX) / W(wins[0].n); wins.forEach(({n}) => { n.style.fontSize = fit + 'px'; });   // the whole number inside title-safe
-    const status = text(STATUS[SCREEN] || D.date, 34, 700, '#FFFFFF'), date = text(D.date, 34, 700, '#FFFFFF'), site = text(D.site, 34, 700, '#FFFFFF');
-    const rows = [[190, 205], [405, 205], [620, 195]];   // three bands over the number's cap height (190 to 815)
-    const X0 = [[60, 840, 360, 60], [520, 120, 900, 60], [240, 600, 120, 60]], X1 = [[760, 1500, 1200, 1860], [1260, 860, 1640, 1860], [1020, 1380, 880, 1860]];
-    draw = t => {
-      MOVING = false;
-      const vis = ident ? [arrive(t, 0.6), arrive(t, 0.75), arrive(t, 0.9)] : [1, 1, 1], out = ident ? 1 - mv(inout((t - 4.9) / 0.8)) : 1;
-      const tb = ident ? (t < 2 ? 4 * BAR - 0.001 : t + 4) : t;   // the ident opens on the whole number, then moves once
-      wins.forEach(({w, n}, i) => {
-        const x0 = step(X0[i], tb, 0.12 * i), x1 = step(X1[i], tb, 0.12 * i), [y, h] = rows[i];
-        const wv = vis[i] < 0 ? 7 : (x1 - x0) * vis[i] * out;
-        at(w, x0, y, wv, h); n.style.left = (NX - x0) + 'px'; n.style.top = (NY - y) + 'px';
-      });
-      const on = vis.every(v => v > 0.98) && out > 0.98 ? 1 : 0;
-      at(status, 96, 96); at(date, 1824 - W(date), 96); at(site, 96, 1080 - 96 - H(site));
-      for (const d of [status, date, site]) d.style.opacity = ident ? on : 1;
-      if (ident) status.innerHTML = D.club;
-      return {slip: ident ? slipAt(t, 2.55) : slipAt(mod(t, LOOP), 0.55), moving: MOVING};
-    };
-  } else {
-    document.body.style.background = 'transparent';
-    const up = SCREEN === 'upnext';
-    const tab = rect(PAPER), lab = rect(CORE), sub = rect(CORE), logoTab = rect(CORE, 4), logo = logoMark(56, '#FFFFFF');
-    const name = nameText(up ? D.next : D.artist, up ? 80 : 118, 900, INK, up ? 900 : 1100, -0.04);
-    const labT = text(up ? 'UP NEXT' : 'NOW PLAYING', 26, 700, '#FFFFFF'), subT = text(up ? D.at : `${D.club} ${D.num}`, 26, 700, '#FFFFFF');
-    const nw = W(name), nh = H(name), pad = 24, bh = nh + 2 * pad, lw = W(labT) + 28, sw = W(subT) + 28, LY = 984 - 76;
-    draw = t => {
-      MOVING = false;
-      const e = [arrive(t, 0.4), arrive(t, 0.5), arrive(t, 0.65)], o = 1 - mv(inout((t - 4.9) / 0.6));
-      const full = nw + 96 + 60 + (t > 2.4 ? 120 * mv(inout((t - 2.4) / MOVE)) : 0), k = (a, f) => width(a, f) * o;
-      const bottom = up ? LY - 14 : 1080 - 140, ty = bottom - bh, ly = ty - 44;
-      if (!up) {
-        at(tab, -O, ty, k(e[0], full + O), bh); at(name, 96, ty + pad); clipR(name, 96 + nw - k(e[0], full));
-        at(lab, 96 - 14, ly, width(e[1], lw) * o, 44); at(labT, 96, ly + 12); clipR(labT, lw - 14 - width(e[1], lw) * o);
-        const sx = full - sw; at(sub, sx, bottom, width(e[2], sw) * o, 44); at(subT, sx + 14, bottom + 12); clipR(subT, sw - width(e[2], sw) * o);
-      } else {
-        at(tab, 1920 - k(e[0], full), ty, k(e[0], full) + O, bh); at(name, 1920 - 96 - nw, ty + pad); clipL(name, (1920 - k(e[0], full)) - (1920 - 96 - nw));
-        const lx = 1824 + 14 - lw; at(lab, lx, ly, width(e[1], lw) * o, 44); at(labT, lx + 14, ly + 12); clipR(labT, lw - width(e[1], lw) * o);
-        const sx = 1920 - full; at(sub, sx, bottom, width(e[2], sw) * o, 44); at(subT, sx + 14, bottom + 12); clipR(subT, sw - width(e[2], sw) * o);
-      }
-      at(logoTab, 1824 - 74, LY, 74, 76); at(logo, 1824 - 74 + 12, LY + 10);
-      return {slip: slipAt(t, 0.4 + 0.12 + 0.35), moving: MOVING};
-    };
-  }
+  if (!station) return cards({labelBg: BLUE, labelFg: '#FFFFFF', metaBg: BLUE, metaFg: '#FFFFFF', rule: null, logoBg: BLUE, logoFg: '#FFFFFF'});
+  fieldBg(BLUE);
+  const probe = text(D.num, 'display', INK); const size = 400 * (1824 - M) / W(probe); probe.remove();
+  const cap = size * CAP, NY = Math.round((1080 - cap) / 2 / 8) * 8, GAP = 16, bandH = (cap + 2 * 16 - 2 * GAP) / 3;
+  const bands = [0, 1, 2].map(i => { const w = rect(PAPER); w.className = 'win'; const n = text(D.num, 'display', INK); n.style.fontSize = size + 'px'; w.appendChild(n); n.style.position = 'absolute'; return {w, n, y: NY - 16 + i * (bandH + GAP)}; });
+  const X0 = [[col(0) - 24, col(4) - 24], [col(3) - 24, col(0) - 24], [col(1) - 24, col(0) - 24]];
+  const X1 = [[col(8), col(12)], [col(12), col(9)], [col(6), col(12)]];
+  const lab = text(`${D.club} ${D.num}`, 'label', '#FFFFFF'), date = text(D.date, 'label', '#FFFFFF');
+  const status = text(STATUS[SCREEN] || D.date, 'line', '#FFFFFF'), logo = logoMark(64, '#FFFFFF');
+  draw = t => {
+    MOVING = false;
+    const a = ident ? [extend(t, 0.7), extend(t, 0.77), extend(t, 0.84)] : [1, 1, 1], z = ident ? [retract(t, 4.8 + 0.14), retract(t, 4.8 + 0.07), retract(t, 4.8)] : [1, 1, 1];
+    const tb = ident ? (t < 2 ? 2 * BAR * 2 - 0.001 : t) : t;           // the ident opens on the whole number
+    bands.forEach(({w, n, y}, i) => {
+      const x0 = step(X0[i], tb, i * CASCADE), x1 = step(X1[i], tb, i * CASCADE), wv = (x1 - x0) * a[i] * z[i];
+      at(w, x0, y, wv, bandH); n.style.left = (M - x0) + 'px'; n.style.top = (NY - y) + 'px';
+    });
+    at(lab, M, M); at(date, 1824 - W(date), M); at(status, M, 1080 - M - H(status)); at(logo, 1824 - 64 * 166 / 186, 1080 - M - 64);
+    const on = ident ? (a.every(v => v > 0.99) && z.every(v => v > 0.99) ? 1 : 0) : 1;
+    for (const d of [lab, date, status]) d.style.opacity = on;
+    return {slip: ident ? slip(t, 2.45) : slip(mod(t, LOOP), 0.45), moving: MOVING};
+  };
 }
-// ================================================================ C · SPECTRUM
+// ================================================================ C · SPECTRUM (a staircase on the edition's colour)
 function setC() {
-  const F = SPECTRUM[P.get('col') || 'magenta'];
-  if (station) {
-    fieldBg(F);
-    // a white staircase rising to the right; the risers move on the bar and the type rides their edges
-    const s1 = rect(PAPER), s2 = rect(PAPER), s3 = rect(PAPER);
-    const num = text(D.num, 400, 700, INK, -0.045), status = text({starting: 'Starting soon', intermission: 'Back shortly', end: 'Thank you', ident: D.date}[SCREEN], 76, 700, INK, -0.03);
-    const date = text(D.date, 40, 700, INK), site = text(D.site, 32, 700, INK), logo = logoMark(96, '#FFFFFF', 3);
-    const nw = W(num);
-    const X1s = [1320, 1080, 1440, 1200], X2s = [360, 480, 240, 600], X3s = [1560, 1440, 1680, 1320], X4s = [720, 840, 600, 780];
-    draw = t => {
-      MOVING = false;
-      const e = ident ? [arrive(t, 0.6), arrive(t, 0.75), arrive(t, 0.9)] : [1, 1, 1], out = ident ? 1 - mv(inout((t - 4.9) / 0.8)) : 1;
-      const tb = ident ? (t < 2 ? 0 : t) : t;
-      const X1 = step(X1s, tb), X2 = step(X2s, tb, 0.15), X3 = step(X3s, tb, 0.15), X4 = step(X4s, tb, 0.3);
-      const hh = (a, full) => (a < 0 ? 7 : a * full) * out;               // the steps rise from below
-      const h1 = hh(e[0], 1080 + O - 720), h2 = hh(e[1], 290), h3 = hh(e[2], 430 - 40 + O);
-      at(s1, -O, 1080 + O - h1, X1 + O, h1); at(s2, X2, 720 - h2, X3 - X2, h2); at(s3, X4, 430 - h3, 1920 + O - X4, h3);
-      const on = e.every(v => v > 0.98) && out > 0.98 ? 1 : 0;
-      at(num, 1824 - nw, 90); num.style.opacity = on;
-      at(status, 96, 720 + 40); at(site, X1 - 24 - W(site), 1080 - 96 - H(site)); at(date, X2 + 24, 430 + 24);
-      for (const d of [status, site, date]) d.style.opacity = on;
-      at(logo, 1824 - 86, 1080 - 64 - 96); logo.style.opacity = 1;
-      return {slip: ident ? slipAt(t, 2.55) : slipAt(mod(t, LOOP), 0.55), moving: MOVING};
-    };
-  } else {
-    document.body.style.background = 'transparent';
-    const up = SCREEN === 'upnext';
-    const tab = rect(PAPER), stp = rect(PAPER), lab = rect(F), sub = rect(F), logoTab = rect(F, 4), logo = logoMark(56, '#FFFFFF');
-    const name = nameText(up ? D.next : D.artist, up ? 76 : 108, 700, INK, up ? 900 : 1100, -0.035);
-    const labT = text(up ? 'UP NEXT' : 'NOW PLAYING', 26, 700, '#FFFFFF'), subT = text(up ? D.at : `${D.club} ${D.num}`, 26, 700, '#FFFFFF');
-    const nw = W(name), nh = H(name), pad = 24, bh = nh + 2 * pad, lw = W(labT) + 28, sw = W(subT) + 28, LY = 984 - 76;
-    draw = t => {
-      MOVING = false;
-      const e = [arrive(t, 0.4), arrive(t, 0.52), arrive(t, 0.64), arrive(t, 0.76)], o = 1 - mv(inout((t - 4.9) / 0.6));
-      const full = nw + 96 + 60 + (t > 2.4 ? 120 * mv(inout((t - 2.4) / MOVE)) : 0), k = (a, f) => width(a, f) * o;
-      const bottom = up ? LY - 14 : 1080 - 140, ty = bottom - bh, sy = ty - 40, stepW = 96 + lw + 40;
-      if (!up) {
-        at(tab, -O, ty, k(e[0], full + O), bh); at(name, 96, ty + pad); clipR(name, 96 + nw - k(e[0], full));
-        at(stp, -O, sy, k(e[1], stepW + O), 40);
-        at(lab, 96 - 14, sy - 44 + 40 - 40, width(e[2], lw) * o, 44); at(labT, 96, sy - 44 + 12); clipR(labT, lw - 14 - width(e[2], lw) * o);
-        const sx = full - sw; at(sub, sx, bottom, width(e[3], sw) * o, 44); at(subT, sx + 14, bottom + 12); clipR(subT, sw - width(e[3], sw) * o);
-      } else {
-        at(tab, 1920 - k(e[0], full), ty, k(e[0], full) + O, bh); at(name, 1920 - 96 - nw, ty + pad); clipL(name, (1920 - k(e[0], full)) - (1920 - 96 - nw));
-        at(stp, 1920 - k(e[1], stepW), sy, k(e[1], stepW) + O, 40);
-        const lx = 1824 + 14 - lw; at(lab, lx, sy - 44, width(e[2], lw) * o, 44); at(labT, lx + 14, sy - 44 + 12); clipR(labT, lw - width(e[2], lw) * o);
-        const sx = 1920 - full; at(sub, sx, bottom, width(e[3], sw) * o, 44); at(subT, sx + 14, bottom + 12); clipR(subT, sw - width(e[3], sw) * o);
-      }
-      at(logoTab, 1824 - 74, LY, 74, 76); at(logo, 1824 - 74 + 12, LY + 10);
-      return {slip: slipAt(t, 0.4 + 0.12 + 0.35), moving: MOVING};
-    };
-  }
+  const F = SPECTRUM[P.get('col') || 'ultramarine'];
+  if (!station) return cards({labelBg: F, labelFg: '#FFFFFF', metaBg: PAPER, metaFg: INK, rule: F, logoBg: F, logoFg: '#FFFFFF'});
+  fieldBg(F);
+  const s1 = rect(PAPER), s2 = rect(PAPER), s3 = rect(PAPER);
+  const num = text(D.num, 'display', INK), status = text(STATUS[SCREEN] || D.date, 'line', INK);
+  const date = text(D.date, 'label', INK), site = text(D.site, 'label', INK), lab = text(`${D.club}`, 'label', INK), logo = logoMark(64, '#FFFFFF', 3);
+  const nw = W(num), Y1 = 760, Y2 = 504, X1s = [col(9) - GUT, col(7) - GUT], X2s = [col(2), col(3)], X3s = [col(11) - GUT, col(10) - GUT], X4s = [col(5), col(4)];
+  draw = t => {
+    MOVING = false;
+    const a = ident ? [extend(t, 0.7), extend(t, 0.77), extend(t, 0.84)] : [1, 1, 1], z = ident ? [retract(t, 4.8 + 0.14), retract(t, 4.8 + 0.07), retract(t, 4.8)] : [1, 1, 1];
+    const tb = ident ? (t < 2 ? 0 : t + 2) : t;
+    const X1 = step(X1s, tb), X2 = step(X2s, tb, CASCADE), X3 = step(X3s, tb, CASCADE), X4 = step(X4s, tb, 2 * CASCADE);
+    const h = (i, full) => full * a[i] * z[i];                         // the steps rise from below, cascaded
+    const h1 = h(0, 1080 + O - Y1), h2 = h(1, Y1 - Y2), h3 = h(2, Y2 + O);
+    at(s1, -O, 1080 + O - h1, X1 + O, h1); at(s2, X2, Y1 - h2, X3 - X2, h2); at(s3, X4, Y2 - h3, 1920 + O - X4, h3);
+    const on = a.every(v => v > 0.99) && z.every(v => v > 0.99) ? 1 : 0;
+    at(num, 1824 - nw, Y2 - 64 - H(num)); at(lab, X4 + 32, M); at(date, X2 + 32, Y2 + 40);
+    at(status, M, Y1 + 56); at(site, X1 - 32 - W(site), 1080 - M - H(site)); at(logo, 1824 - 64 * 166 / 186, 1080 - M - 64);
+    for (const d of [num, status, date, site, lab]) d.style.opacity = on;
+    return {slip: ident ? slip(t, 2.45) : slip(mod(t, LOOP), 0.45), moving: MOVING};
+  };
 }
 window.ready = (async () => {
-  await Promise.all(['400', '700', '900'].map(w => document.fonts.load(`${w} 100px ID`)));
+  await Promise.all(['500', '700'].map(w => document.fonts.load(`${w} 100px ID`)));
   ({A: setA, B: setB, C: setC})[SET]();
-  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));   // the logo is drawn before the first frame
+  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
   if (P.get('bg')) { vid.src = P.get('bg'); vid.style.display = 'block'; await new Promise(r => vid.readyState >= 2 ? r() : vid.addEventListener('loadeddata', r, {once: true})); }
   return true;
 })();
