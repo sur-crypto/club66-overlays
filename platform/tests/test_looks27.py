@@ -1,0 +1,198 @@
+"""The 2027 looks (Fog, Window, Spectrum; Director, 29 Dec: "add all 3") on air: the cards, Up next, the partner credit
+and the camera credit drawn in tabs on the design system's grid (station/sets), and station screens of their own.
+
+- Tabs bleed off the edge they are anchored to; the type's ink sits on the title-safe line (96 px; 1824 px right).
+- A name on two lines keeps clear space between the lines, accents included.
+- Up next stands clear of the corner bug; long names stay inside the canvas.
+- The older looks' partner credits land on the same frame pixels after the sponsor layer moved to the right edge.
+- Each look names its own version of every station screen; the screens follow the look, and a restart opens them in it.
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "engine" / "assets"
+LOOKS = ("fog", "window", "spectrum")
+PAPER, INK, BLUE = (247, 247, 244), (11, 11, 12), (28, 43, 230)
+
+
+def _np(img):
+    np = pytest.importorskip("numpy")
+    return np, np.asarray(img).astype(int)
+
+
+def _ink_cols(a, np, rows, colour=INK, tol=40):
+    """Columns holding the colour's solid pixels within the given rows."""
+    band = a[rows[0]:rows[1]]
+    m = (band[..., 3] > 200) & (np.abs(band[..., :3] - np.array(colour)).max(axis=2) < tol)
+    return np.where(m.any(axis=0))[0]
+
+
+def test_the_2027_looks_are_on_air_looks():
+    pytest.importorskip("PIL")
+    from club66_engine.cards import LOOKS27, STYLES
+    assert set(LOOKS27) == set(LOOKS) and all(k in STYLES for k in LOOKS)
+
+
+@pytest.mark.parametrize("style", LOOKS)
+def test_the_card_is_a_stack_of_tabs_with_its_type_on_the_title_safe_line(style):
+    pytest.importorskip("PIL")
+    from club66_engine.cards import CANVAS_H, CANVAS_W, render_card
+    img = render_card("Hurricane Richard", "Two Years · Live from Los Angeles", ASSETS / "logo.png", style=style, visual="Lumen")
+    assert img.size == (CANVAS_W, CANVAS_H) and img.mode == "RGBA"
+    np, a = _np(img)
+    # The name's tab: paper, from the frame's left edge (the canvas's x 0) to 24 px past the name's ink.
+    paper = (a[..., 3] == 255) & (np.abs(a[..., :3] - np.array(PAPER)).max(axis=2) < 3)
+    rows = np.where(paper[:, 0])[0]
+    assert len(rows) > 80, "no paper tab bleeding from the left edge"
+    name_rows = (rows.min(), rows.max() + 1) if style == "fog" else None
+    # The name's ink starts on the title-safe line (96), within a pixel of antialiasing.
+    ink = _ink_cols(a, np, name_rows or (rows.min(), rows.max() + 1))
+    assert 95 <= ink.min() <= 97, ink.min()
+    # Nothing at the top of the canvas (the engine fades the layer in; no straight cut shows).
+    assert a[0, :, 3].max() <= 3
+    if style == "window":                       # Window's label and meta tabs are the #024 blue with white type
+        blue = (a[..., 3] == 255) & (np.abs(a[..., :3] - np.array(BLUE)).max(axis=2) < 3)
+        assert blue[:, 0].sum() > 40
+
+
+@pytest.mark.parametrize("style", LOOKS)
+def test_a_name_on_two_lines_keeps_clear_space_between_its_lines(style):
+    pytest.importorskip("PIL")
+    from club66_engine.cards import render_card
+    img = render_card("Kerri Chandler B2B Aïsha Devi", "", ASSETS / "logo.png", style=style)
+    np, a = _np(img)
+    dark = (a[..., 3] > 200) & (a[..., :3].max(axis=2) < 90)
+    rows = dark[:, 96:1300].any(axis=1)
+    runs, inside = [], False                         # runs of rows holding ink: label (window: white), name lines
+    for y, v in enumerate(rows):
+        if v and not inside:
+            start, inside = y, True
+        elif not v and inside:
+            runs.append((start, y)); inside = False
+    tall = [r for r in runs if r[1] - r[0] > 40]
+    assert len(tall) == 2, runs                     # two name lines, each its own run: Ï's dots never touch the line above
+    assert tall[1][0] - tall[0][1] >= 3
+
+
+@pytest.mark.parametrize("style", LOOKS)
+def test_up_next_mirrors_the_card_at_the_right_edge_clear_of_the_bug(style):
+    pytest.importorskip("PIL")
+    from club66_engine.cards import CANVAS_W, CANVAS_Y, render_upnext
+    from club66_engine.cards27 import UPNEXT_BOTTOM
+    img = render_upnext("Jackie C", "21:40 PT  ·  in 12 min", style)
+    np, a = _np(img)
+    opaque = a[..., 3] > 200
+    assert opaque[:, CANVAS_W - 1].any()                                   # bleeds off the right edge
+    assert np.where(opaque.any(axis=1))[0].max() < UPNEXT_BOTTOM - CANVAS_Y  # its foot above the corner bug (y 945)
+    assert UPNEXT_BOTTOM <= 945
+    paper = (a[..., 3] == 255) & (np.abs(a[..., :3] - np.array(PAPER)).max(axis=2) < 3)
+    rows = np.where(paper[:, CANVAS_W - 1])[0]
+    band = a[rows.min():rows.max() + 1]
+    ink = np.where(((band[..., 3] > 200) & (band[..., :3].max(axis=2) < 160)).any(axis=0))[0]   # dark ink, edges included
+    assert 1822 <= (1920 - CANVAS_W) + ink.max() <= 1825                  # the name's ink ends on the title-safe line
+
+
+@pytest.mark.parametrize("style", LOOKS)
+def test_long_names_stay_inside_the_canvas(style):
+    pytest.importorskip("PIL")
+    from club66_engine.cards import CANVAS_W, render_card, render_upnext
+    long = "The Extraordinarily Long Collective Name Featuring Everyone"
+    for img, side in ((render_card(long, "Live", ASSETS / "logo.png", style=style), "left"), (render_upnext(long, "21:40 PT", style), "right")):
+        np, a = _np(img)
+        dark = np.where(((a[..., 3] > 200) & (a[..., :3].max(axis=2) < 90)).any(axis=0))[0]
+        assert dark.min() >= 20 and dark.max() < CANVAS_W - 20
+
+
+@pytest.mark.parametrize("style", LOOKS)
+def test_the_credits_are_tabs_from_their_edges(style):
+    pytest.importorskip("PIL")
+    from club66_engine.cards import CANVAS_W, TOP_LAYER_H, render_camera_caption, render_credit_refined
+    credit = render_credit_refined("In partnership with", "+s", "surdam.us", style)
+    camera = render_camera_caption("Hollywood Sign, Griffith Park", "Recorded 24 Dec, 14:05 PST", style)
+    for img, edge in ((credit, CANVAS_W - 1), (camera, 0)):
+        assert img.size == (CANVAS_W, TOP_LAYER_H)
+        np, a = _np(img)
+        assert (a[:, edge, 3] > 200).any()
+    np, a = _np(camera)
+    assert np.where(a[:, 0, 3] > 200)[0].min() == 96                       # the camera credit's top on the title-safe line
+    np, a = _np(credit)
+    assert np.where(a[:, CANVAS_W - 1, 3] > 200)[0].min() == 96 - 48       # the credit's too (its layer is at y 48)
+
+
+def test_the_older_credits_keep_their_place_on_the_frame():
+    """The sponsor layer reaches the frame's right edge now (x 1920 - CANVAS_W); the older looks' credits are drawn
+    80 px further left in it, so they land where they were: the refined credit's type ends 16 px inside 1840, the
+    original panel at 1840."""
+    pytest.importorskip("PIL")
+    from club66_engine.cards import CANVAS_W, render_credit, render_credit_refined
+    x0 = 1920 - CANVAS_W
+    for style in ("line", "red", "white"):
+        np, a = _np(render_credit_refined("In partnership with", "+s", "surdam.us", style))
+        cols = np.where((a[..., 3] > 240).any(axis=0))[0]
+        assert 1815 <= x0 + cols.max() <= 1825, (style, x0 + cols.max())
+    np, a = _np(render_credit("In partnership with", "+s"))
+    assert x0 + np.where((a[..., 3] > 240).any(axis=0))[0].max() == 1839
+
+
+def test_each_look_names_its_own_version_of_every_station_screen():
+    manifest = json.loads((ASSETS / "manifest.json").read_text())
+    for look in LOOKS:
+        files = manifest["looks"][look]["station"]
+        assert set(files) == set(manifest["station"])
+        for sid, name in files.items():
+            assert (ASSETS / name).exists() and name != manifest["station"][sid]["file"] and name.endswith(f"-{look}.mp4")
+        assert "photosafe max" in manifest["looks"][look]["source"]
+
+
+def _playout():
+    gi = pytest.importorskip("gi")
+    try:
+        gi.require_version("Gst", "1.0")
+    except ValueError:
+        pytest.skip("GStreamer bindings missing")
+    from gi.repository import Gst
+    Gst.init(None)
+    from club66_engine import playout
+    return playout
+
+
+def _worker(playout, tmp_path, look=None):
+    _, stations, _ = playout.load_assets(ASSETS, None)
+    state_dir = tmp_path / "state"
+    state_dir.mkdir(exist_ok=True)
+    if look:
+        (state_dir / "card-style").write_text(look)
+    return playout.Worker(stations, str(tmp_path / "out.flv"), [], "token", state_dir=state_dir)
+
+
+@pytest.mark.parametrize("look", LOOKS)
+def test_the_station_screens_follow_the_2027_looks(tmp_path, look):
+    playout = _playout()
+    w = _worker(playout, tmp_path, look)                       # a restart opens the screens in the remembered look
+    screens = [s for s in w.sources.values() if getattr(s, "look_paths", None)]
+    assert w.card_style == look and screens and all(s.file_path.endswith(f"-{look}.mp4") for s in screens)
+    assert w.set_card_style("line")[0]                          # a look without files of its own: the standard ones
+    w._station_look_tick(1e9)
+    assert all(s.file_path == s.look_paths[None] for s in screens)
+    assert w.set_card_style(look)[0]
+    w._station_look_tick(2e9)
+    assert all(s.file_path.endswith(f"-{look}.mp4") for s in screens)
+
+
+def test_the_partner_layer_reaches_the_right_edge(tmp_path):
+    playout = _playout()
+    pytest.importorskip("PIL")
+    _, stations, _ = playout.load_assets(ASSETS, None)
+    (tmp_path / "state").mkdir()
+    w = playout.Worker(stations, str(tmp_path / "out.flv"), [], "token", state_dir=tmp_path / "state", assets=ASSETS)
+    from club66_engine.cards import CANVAS_W
+    assert w.graphics["sponsor"].x + CANVAS_W == 1920 and w.graphics["sponsor"].y == 48
+
+
+def test_master_control_offers_the_2027_looks():
+    html = (ROOT / "engine" / "club66_engine" / "console.html").read_text()
+    for look in LOOKS:
+        assert f'data-style="{look}"' in html

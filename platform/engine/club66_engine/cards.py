@@ -246,7 +246,18 @@ def render_credit(disclosure: str, name: str) -> Image.Image:
     panel = img.resize((round(w), round(h)), Image.LANCZOS)
     canvas = Image.new("RGBA", (CANVAS_W, TOP_LAYER_H), (0, 0, 0, 0))
     canvas.alpha_composite(panel, (CANVAS_W - panel.width, 0))
-    return canvas
+    return _on_sponsor_layer(canvas)
+
+
+# The sponsor layer reaches the frame's right edge (frame x 1920 - CANVAS_W), so the 2027 looks' credit tabs can bleed
+# off it. The credits drawn for its old place (80 px in from the edge) move left by those 80 px: the same frame pixels.
+SPONSOR_SHIFT = 80
+
+
+def _on_sponsor_layer(img: Image.Image) -> Image.Image:
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    out.paste(img.crop((SPONSOR_SHIFT, 0, img.width, img.height)), (0, 0))
+    return out
 
 
 # ---------------------------------------------------------------- refined on-air cards (design pass, 11 December)
@@ -439,6 +450,9 @@ def render_card(name: str, sub: str, logo_path: str | Path, label: str = "Now pl
                 visual: str | None = None, kind: str = "live", date: str = "") -> Image.Image:
     if style in REFINED:
         return render_refined(name, sub, label, style, kind, date, visual)
+    if style in LOOKS27:
+        from .cards27 import render_card27
+        return render_card27(name, sub, label, visual, style)
     if style in RED_LOOK:
         return render_red(name, sub, label, visual, style)
     return _render_card_base(name, sub, logo_path, label, style, visual, kind, date)
@@ -448,6 +462,9 @@ def render_upnext(name: str, when: str, style: str = "") -> Image.Image:
     """'Up next' bug, bottom-right corner (the four corners: mark top-left, partner credit top-right, now playing
     bottom-left, up next bottom-right). Right-aligned, same type and halo as the refined cards, no box.
     Returns a CANVAS_W x CANVAS_H RGBA image for the canvas placed at (1920 - CANVAS_W, CANVAS_Y)."""
+    if style in LOOKS27:
+        from .cards27 import render_upnext27
+        return render_upnext27(name, when, style)
     name = name.strip().upper()
     red = style in RED_LOOK
     ink, weight = (poster_ink(style), "ExtraBold") if red else (WHITE, "Regular")
@@ -487,6 +504,9 @@ def render_credit_refined(disclosure: str, name: str, url: str = "", style: str 
     """Partner credit in the refined style, top right (placed at the sponsor layer's position): right-aligned, no box,
     the brand's own lettering kept (no forced capitals: '+s' stays '+s'), the disclosure always with it (Partner
     Marks 02), an optional short web address. Not clickable: the link itself goes in the stream description."""
+    if style in LOOKS27:
+        from .cards27 import render_credit27
+        return render_credit27(disclosure, name, url, style)
     W, H = CANVAS_W * S, TOP_LAYER_H * S
     red = style in RED_LOOK
     ink = poster_ink(style) if red else WHITE
@@ -509,7 +529,7 @@ def render_credit_refined(disclosure: str, name: str, url: str = "", style: str 
         y += (sz + g) * S
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     out.alpha_composite(_red_halo(layer, 6) if red else _shadowed(layer, 7, 0.6))   # 16 px from the layer's edges
-    return out.resize((CANVAS_W, TOP_LAYER_H), Image.LANCZOS)
+    return _on_sponsor_layer(out.resize((CANVAS_W, TOP_LAYER_H), Image.LANCZOS))
 
 
 # ---------------------------------------------------------------- red look ("Independent Transmission", 11 December)
@@ -522,6 +542,10 @@ def render_credit_refined(disclosure: str, name: str, url: str = "", style: str 
 # poster layout in white on black (station-event.html without body.red), so it needs no files of its own.
 RED_LOOK = {"red": "Red", "white": "White"}      # the poster looks: heavy, tight caps (red, or the same in white)
 STYLES.update(RED_LOOK)
+# The 2027 looks (Director, 29 Dec: "add all 3"): Fog, Window, Spectrum, drawn in cards27.py from the design system in
+# station/sets; each has its own station screens (assets manifest, "looks").
+LOOKS27 = {"fog": "2027 · Fog", "window": "2027 · Window", "spectrum": "2027 · Spectrum"}
+STYLES.update(LOOKS27)
 RED = (255, 23, 23)                   # measured from the poster: #FF1717
 
 
@@ -616,6 +640,9 @@ def render_camera_caption(place: str, line: str, style: str = "") -> Image.Image
     rights condition, so each line has a soft shadow that follows its letters (a box was too much black, Director,
     24 Dec), sized to its WCAG target over white: the place 3:1 (large text), the small line 4.5:1 (measured in
     tools/camera_check.py). Development placement: design review before anything airs (spec D4)."""
+    if style in LOOKS27:
+        from .cards27 import render_camera27
+        return render_camera27(place, line, style)
     import numpy as np
     W, H = CANVAS_W * S, TOP_LAYER_H * S
     red = style in RED_LOOK

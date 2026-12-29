@@ -1471,7 +1471,8 @@ class Worker:
             graphics = graphics + [Graphic(f"card:{sid}", None, CANVAS_X, CANVAS_Y, kind="card", source=sid)
                                    for sid in self.card_sources]
             # Partner credit (sponsor layer): top right, shown only while an authorised placement is on.
-            graphics = graphics + [Graphic("sponsor", None, 1920 - 80 - 1400, 48, label="Partner credit", kind="card", h=TOP_LAYER_H)]
+            # It reaches the frame's right edge (the 2027 looks' tabs bleed off it); the older credits are drawn 80 px in.
+            graphics = graphics + [Graphic("sponsor", None, 1920 - 1400, 48, label="Partner credit", kind="card", h=TOP_LAYER_H)]
             # Camera credit: top left, over a camera feed picture only, with the operator's credit and when it was
             # filmed (geographic spec V0.2, D4). A camera clip whose grant needs the credit cannot play without it.
             graphics = graphics + [Graphic("camcap", None, 0, 0, label="Camera credit", kind="card", h=TOP_LAYER_H)]
@@ -1820,9 +1821,10 @@ class Worker:
         ok = self.sponsor_auth
         self._credit_drawn = (ok or {}).get("id")
         if ok and "sponsor" in self.graphics and self.cards_ok:
-            from .cards import RED_LOOK, REFINED, render_credit, render_credit_refined
+            from .cards import LOOKS27, RED_LOOK, REFINED, render_credit, render_credit_refined
             img = (render_credit_refined(ok["disclosure"], ok["name"], ok.get("display_url", ""), self.card_style)
-                   if self.card_style in REFINED or self.card_style in RED_LOOK else render_credit(ok["disclosure"], ok["name"]))
+                   if self.card_style in REFINED or self.card_style in RED_LOOK or self.card_style in LOOKS27
+                   else render_credit(ok["disclosure"], ok["name"]))
             self.programme.set_card(self.graphics["sponsor"], img.tobytes())
 
     def _sponsor_tick(self):
@@ -2260,10 +2262,12 @@ class Worker:
         return True, ""
 
     def _station_look(self) -> str | None:
-        """The station screens' version for the on-air look: the look's own files where the manifest has them (red),
-        else the standard screens (the white look's are the standard ones)."""
+        """The station screens' version for the on-air look: the look's own files where the manifest has them (red,
+        and the 2027 looks Fog, Window and Spectrum), else the standard screens (the white look's are the standard
+        ones; a look with no files of its own keeps them)."""
         from .cards import RED_LOOK
-        return self.card_style if self.card_style in RED_LOOK else None
+        has = any(self.card_style in (getattr(src, "look_paths", None) or {}) for src in self.sources.values())
+        return self.card_style if has or self.card_style in RED_LOOK else None
 
     def _station_look_tick(self, now: float) -> None:
         """Station screens in the on-air look. A screen is re-pointed to its other version only once it has been off

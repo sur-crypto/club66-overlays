@@ -27,7 +27,7 @@ video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover
 <script>
 const P = new URLSearchParams(location.search);
 const SET = P.get('set') || 'A', SCREEN = P.get('screen') || 'starting';
-const D = {num: '#024', date: '22.01.2027', site: 'CLUB66.TV', club: 'CLUB66',
+const D = {num: P.get('num') || '#024', date: P.get('date') || '22.01.2027', site: 'CLUB66.TV', club: 'CLUB66',
            artist: P.get('artist') || 'DJ NAME', next: P.get('next') || 'NEXT ARTIST', at: P.get('at') || '21:40 PT'};
 const STATUS = {starting: 'STARTING SOON', intermission: 'BACK SHORTLY', end: 'THANK YOU'};
 const O = 80, stage = document.getElementById('stage'), vid = document.getElementById('v');
@@ -122,6 +122,10 @@ function logoMark(h, color, z = 6) {
 }
 const fieldBg = c => { const r = rect(c, 0); at(r, -O, -O, 1920 + 2 * O, 1080 + 2 * O); return r; };
 const station = ['starting', 'intermission', 'end', 'ident'].includes(SCREEN), ident = SCREEN === 'ident';
+// The station screens leave the lower left to the engine's "Next set" card: its stack (label, a name on two lines,
+// the rule, the time) stands from y 688 at most, so nothing of a screen comes below NEXT_TOP. The ident has the frame.
+const NEXT_TOP = 664;
+const fit = (d, maxRight, x) => { for (let s = parseFloat(d.style.fontSize); s > 120 && L(d, x) + W(d) + inkOf(d).r > maxRight; s -= 4) d.style.fontSize = s + 'px'; };
 const slip = (t, ts) => (t >= ts && t < ts + 1 / 30) ? 22 : 0;     // the film slip: idents only, once, mid-move
 let draw = () => ({});
 
@@ -169,8 +173,9 @@ function setA() {
   const num = text(D.num, 'display', INK), club = text(D.club, 'line', INK), date = text(D.date, 'line', INK);
   const site = text(D.site, 'line', INK), status = text(STATUS[SCREEN] || '', 'line', INK);
   const brand = text(D.club, 'brand', INK), data = text(`${D.date} · ${D.site}`, 'line', INK);   // the ident's end: TWO YEARS' own page
-  const RH = tabH(club), NH = tabH(num), TALL = 2 * RH;                                       // rows of 52 px type: 72
-  const Y0 = Math.round(((1080 - (RH + NH + TALL + RH)) / 2 + RH) / 8) * 8, R2 = Y0 + NH, R3 = R2 + TALL;
+  fit(num, 1824 - PAD_X, M);                                                                   // a long title fits the measure
+  const RH = tabH(club), NH = tabH(num), TALL = RH;                                           // rows of 52 px type: 72
+  const Y0 = ident ? Math.round(((1080 - (RH + NH + TALL + RH)) / 2 + RH) / 8) * 8 : M + RH, R2 = Y0 + NH, R3 = R2 + TALL;
   const core = ((R2 + 300) / 1680 * 100).toFixed(1);                                            // the fog's core under the number's tab
   fog.style.background = `linear-gradient(180deg, ${PAPER} 0%, #E9EEFC ${core - 40}%, #BCCBFB ${core - 26}%, #8AA4FA ${core - 15}%,
     #6382F4 ${core - 7}%, ${BLUE} ${core}%, #6382F4 ${+core + 5.5}%, #8AA4FA ${+core + 12.5}%, #C2D0FB ${+core + 24.5}%, #EEF1FA ${+core + 36}%, ${PAPER} 100%)`;
@@ -209,9 +214,12 @@ function setB() {
   fieldBg(BLUE);
   // the number fills the windows' measure by its ink, the padding rule inside: ink 120..1800 in windows 96..1824
   const probe = text(D.num, 'display', INK), k0 = inkOf(probe), inkW = W(probe) + k0.r - k0.l;
+  const TOPW = ident ? 0 : M + 80, ROOM = ident ? 1080 : NEXT_TOP - TOPW - 2 * PAD_Y;       // under the header line
   let size = 400 * (1824 - M - 2 * PAD_X) / inkW; probe.style.fontSize = size + 'px';
   { const k = inkOf(probe); size *= (1824 - M - 2 * PAD_X) / (W(probe) + k.r - k.l); probe.style.fontSize = size + 'px'; }   // once more, at size
-  const NX = L(probe, M + PAD_X), cap = H(probe), NY = Math.round((1080 - cap) / 2 / 8) * 8;
+  if (H(probe) > ROOM) { size *= ROOM / H(probe); probe.style.fontSize = size + 'px'; }
+  const NX = L(probe, M + PAD_X), cap = H(probe), NY = ident ? Math.round((1080 - cap) / 2 / 8) * 8 : TOPW + PAD_Y;
+  const WR = Math.min(1824, Math.ceil(inkR(probe, NX) + PAD_X));                              // the whole windows hug the number
   at(probe, NX, NY); const glyphs = glyphSpans(probe); probe.remove();
   const GAP = 16, top = NY - PAD_Y, bandH = (cap + 2 * PAD_Y - 2 * GAP) / 3;
   // window edges on the column lines, never leaving a sliver of a letter (under 64 px) on either side of a cut
@@ -221,7 +229,7 @@ function setB() {
   const FRAG = [[0, 7], [4, 12], [2, 9]];                              // whole, then three windows on the columns
   const bands = FRAG.map(([a, b], i) => { const w = rect(PAPER); w.className = 'win'; const n = text(D.num, 'display', INK);
     n.style.fontSize = size + 'px'; n.style.position = 'absolute'; w.appendChild(n);
-    return {w, n, y: top + i * (bandH + GAP), X0: [M, leftEdge(a)], X1: [1824, rightEdge(b)]}; });
+    return {w, n, y: top + i * (bandH + GAP), X0: [M, leftEdge(a)], X1: [WR, Math.min(WR, rightEdge(b))]}; });
   const brand = text(D.club, 'brand', '#FFFFFF');
   const line = text(ident ? esc(D.date) : `${esc(STATUS[SCREEN] || '')} <span style="opacity:.55">${esc(D.date)}</span>`, 'line', '#FFFFFF', 2, true);
   draw = t => {
@@ -233,7 +241,10 @@ function setB() {
       at(w, x0, y, (x1 - x0) * g(i), bandH); n.style.left = (NX - x0) + 'px'; n.style.top = (NY - y) + 'px';
     });
     const v = ident ? extend(t, 1.2) * retract(t, 4.5) : 1;
-    at(brand, L(brand, M), M); at(line, L(line, M), 1080 - M - H(line)); wipe(brand, v); wipe(line, v);
+    at(brand, L(brand, M), M);
+    if (ident) at(line, L(line, M), 1080 - M - H(line));
+    else at(line, Rt(line, 1824), M + H(brand) - H(line));                  // on the brand's baseline, right
+    wipe(brand, v); wipe(line, v);
     return {slip: ident ? slip(t, 2.45) : 0, moving: MOVING, film: true};
   };
 }
@@ -245,20 +256,21 @@ function setC() {
   const s1 = rect(PAPER), s2 = rect(PAPER), s3 = rect(PAPER);
   const num = text(D.num, 'display', INK), brand = text(D.club, 'brand', INK);
   const date = text(D.date, 'line', INK), status = text(STATUS[SCREEN] || '', 'line', INK), site = text(D.site, 'line', INK);
-  const Y1 = 760, Y2 = 504, X1s = [col(9) - GUT, col(7) - GUT], X2s = [col(2), col(3)], X3s = [col(11) - GUT, col(10) - GUT], X4s = [col(5), col(4)];
-  // the type is still and hangs on lines one inset inside each step's inner rest edge; the steps move around it
-  const HANG = col(5) + IN;
-  for (let s = 400; s > 200 && L(num, HANG) + W(num) + inkOf(num).r > 1824; s -= 4) num.style.fontSize = s + 'px';
+  // s3 the top step (the frame's top-left to X4, down to Y2), s2 the middle (X2..X3, Y2..Y1), s1 the foot (X1 to the
+  // right edge, Y1 down); each moving edge rests on two column lines; the type is still, on hang lines one inset
+  // inside each step's inner rest edge.
+  const Y1 = ident ? 760 : NEXT_TOP, Y2 = 504, X4s = [col(8) - GUT, col(9) - GUT], X2s = [col(4), col(3)], X3s = [col(10) - GUT, col(11) - GUT], X1s = [col(8), col(7)];
+  fit(num, Math.min(...X4s) - IN, M);
   draw = t => {
     MOVING = false;
     const g = i => ident ? extend(t, 0.7 + i * CASCADE) * retract(t, 4.8 + (2 - i) * CASCADE) : 1;
     const tb = ident ? (t < 2 ? 2 : t + 2) : t;
-    const X1 = step(X1s, tb), X2 = step(X2s, tb, CASCADE), X3 = step(X3s, tb, CASCADE), X4 = step(X4s, tb, 2 * CASCADE);
-    const h1 = (1080 + O - Y1) * g(0), h2 = (Y1 - Y2) * g(1), h3 = (Y2 + O) * g(2);         // the steps rise from below, cascaded
-    at(s1, -O, 1080 + O - h1, X1 + O, h1); at(s2, X2, Y1 - h2, X3 - X2, h2); at(s3, X4, Y2 - h3, 1920 + O - X4, h3);
-    at(num, L(num, HANG), Y2 - IN - H(num)); at(brand, L(brand, HANG), M);
-    at(date, L(date, col(3) + IN), Y2 + IN); at(status, L(status, M), Y1 + IN);
-    at(site, Rt(site, Math.min(...X1s) - IN), 1080 - M - H(site));
+    const X4 = step(X4s, tb), X2 = step(X2s, tb, CASCADE), X3 = step(X3s, tb, CASCADE), X1 = step(X1s, tb, 2 * CASCADE);
+    const h3 = (Y2 + O) * g(0), h2 = (Y1 - Y2) * g(1), h1 = (1080 + O - Y1) * g(2);         // the steps rise, top first
+    at(s3, -O, Y2 - h3, X4 + O, h3); at(s2, X2, Y1 - h2, X3 - X2, h2); at(s1, X1, 1080 + O - h1, 1920 + O - X1, h1);
+    at(num, L(num, M), Y2 - IN - H(num)); at(brand, L(brand, M), M);
+    at(date, L(date, Math.max(...X2s) + IN), Y2 + IN); at(site, Rt(site, Math.min(...X3s) - IN), Y2 + IN);
+    at(status, L(status, Math.max(...X1s) + IN), Y1 + IN);
     const v = ident ? extend(t, 1.3) * retract(t, 4.5) : 1;
     for (const d of [num, brand, date, status, site]) wipe(d, v);
     return {slip: ident ? slip(t, 2.45) : 0, moving: MOVING, film: true};

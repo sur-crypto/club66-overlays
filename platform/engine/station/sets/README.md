@@ -82,6 +82,41 @@ checked in code and in pixels):
     alpha video and would move the programme picture.
   - Up next shows the house time format, 21:40 PT.
 
+## In the engine (29 Dec)
+
+The Director, on the round-4 reels: "add all 3". All three are on-air looks in Master Control (2027: Fog, Window,
+Spectrum), beside the Poster looks. Each covers the cards and its own station screens.
+
+- **Cards** (`club66_engine/cards27.py`): the artist card, "Next set", Up next, the partner credit and the camera
+  credit, drawn as this system sets them.
+  - Same grid, padding rule and ink alignment (measured from the rendered glyph), and the TWO YEARS faces letter by
+    letter, as the engine's TWO YEARS cards are drawn.
+  - The type sits in its own tab over any picture: ink on paper 18.3:1, white on the #024 blue 8.3:1. No scrim and no
+    halo.
+  - Each graphic stands in its corner: the card and Next set bottom left, Up next bottom right above the corner bug,
+    the partner credit top right, the camera credit top left.
+  - A name on two lines is spaced by its ink: the design's 0.86 em, or more where an accent or a descender needs it
+    (AÏSHA under CHANDLER).
+  - The cards are still images. The engine brings them on with its own fade and a 40 px slide in from their edge, so a
+    tab's end never shows; the tabs' own extend-and-retract motion stays in the design file.
+  - The partner layer reaches the frame's right edge now, so the credit's tabs can bleed off it. The older looks'
+    credits are drawn 80 px further in, on the same frame pixels as before (checked for all of them).
+- **Station screens** (`tools/build_station_sets27.sh '#024' '22.01.2027'`): Starting soon, Intermission and End
+  screen in each look, from this file.
+  - Each is an 8 s loop with the film layer (weave, halation, falloff), repeated to 168 s by stream copy, with the
+    standard screen's own sound (the approved station voice and bed). BT.709, tagged.
+  - No grain in these files: it made each 168 s file 130 MB or more, and the programme's encoder would spend its
+    bitrate on it.
+  - Every file is checked for flashing before the manifest names it.
+  - The lower left of each screen is left to "Next set": nothing comes below y 664 (a two-line name's stack stands from
+    688). Fog sits from the top margin. Window puts CLUB66 and the status on one header line. Spectrum's staircase is
+    mirrored, descending from the top left, so the lower left is the edition's colour.
+  - The words are the event's edition and date, passed in, never invented.
+- **What follows the look:** the station screens change to the look's own once each is off air (as the red look's).
+  "Red for the last sets" still turns any look red.
+- **Not changed:** the corner bug, which is the station's fixed watermark. A redrawable bug in a tab per look would
+  need a change to the compositor.
+
 ## The sets
 
 | Set | Lineage | Field | Blocks and type | Motion |

@@ -1397,3 +1397,27 @@ morphing, scrolling".
 - **Checks:** all twelve clips (three sets, four screens each) at 0–1.0 flashes a second, none red.
 - **Status:** design exploration in `platform/engine/station/sets/`. Nothing on air changes until a set is chosen and
   built into the engine's cards and station screens.
+
+## The 2027 looks in the engine: Fog, Window, Spectrum (29 Dec)
+
+- **Asked:** the Director, on the round-4 reels: "add all 3".
+- **On-air looks:** Master Control › On-air look › 2027: Fog, Window, Spectrum.
+  - `club66_engine/cards27.py` draws the artist card, Next set, Up next, the partner credit and the camera credit in
+    tabs on the design system's grid, with the TWO YEARS type.
+  - Type is placed by its rendered ink; a name on two lines is spaced by its accents and descenders.
+  - Contrast over any picture: ink on paper 18.3:1, white on the #024 blue 8.3:1.
+- **Station screens:** Starting soon, Intermission and End screen in each look (`tools/build_station_sets27.sh '#024'
+  '22.01.2027'`).
+  - Each is 168 s with the standard screens' sound (the approved voice), BT.709-tagged, at 7–18 MB.
+  - Every file measures 0.5 flashes a second at most, and the loops join without a jump.
+  - The lower left is left to Next set, two-line names included.
+- **Partner layer:** it now reaches the frame's right edge. The older looks' credits land on the same frame pixels
+  (checked for every look).
+- **Tests:** `tests/test_looks27.py`, 18 new. Engine suite: 325 passed.
+- **Python:** the GStreamer bindings on this machine are built for Python 3.12, and `python3` is now 3.13, so the
+  engine suite runs as `python3.12 -m pytest`.
+- **Not changed:**
+  - the corner bug (a fixed watermark layer);
+  - the cards' motion: the engine's fade and slide; the tabs' own extend-and-retract stays in the design file.
+- **Status:** development only. The engine changes need Sophia's review, and nothing deploys without the Director's
+  written authorization naming the commit.

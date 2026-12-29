@@ -16,6 +16,8 @@ a = argparse.ArgumentParser()
 a.add_argument("--out"); a.add_argument("--png"); a.add_argument("--fps", type=int, default=30)
 a.add_argument("--grain", type=float, default=2.6); a.add_argument("--halation", type=float, default=0.22)
 a.add_argument("--kbps", type=int, default=0); a.add_argument("--nofilm", action="store_true")
+a.add_argument("--crf", type=int, default=16)
+a.add_argument("--station", action="store_true", help="station-screen encode: BT.709 converted and tagged (as build_station_refined.mjs), a keyframe every 2 s so a loop can be repeated by stream copy")
 o = a.parse_args()
 src = sys.stdin.buffer
 u32 = lambda: struct.unpack("<I", src.read(4))[0]
@@ -25,7 +27,10 @@ falloff = (1 - 0.015 * r2)[..., None].astype(np.float32)
 TINT = np.array([1.0, 0.45, 0.25], np.float32); LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
 enc = None
 if o.out:
-    v = ["-c:v", "libx264", "-preset", "slow", "-crf", "16"] if not o.kbps else ["-c:v", "libx264", "-preset", "slow", "-b:v", f"{o.kbps}k"]
+    v = ["-c:v", "libx264", "-preset", "slow", "-crf", str(o.crf)] if not o.kbps else ["-c:v", "libx264", "-preset", "slow", "-b:v", f"{o.kbps}k"]
+    if o.station:
+        v = ["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709",
+             "-color_trc", "bt709", "-color_range", "tv", *v, "-g", str(2 * o.fps), "-keyint_min", str(2 * o.fps), "-sc_threshold", "0"]
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(o.fps), "-i", "-",
                             *v, "-pix_fmt", "yuv420p", "-movflags", "+faststart", o.out], stdin=subprocess.PIPE)
 prev, i, weave = None, 0, (0, 0)
