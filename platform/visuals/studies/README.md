@@ -291,7 +291,8 @@ After the Director's "closer so it's more rows like our reference":
 - **Why five, not seven:** the reference has about seven rows, but more than five rows of repeated shapes would be a
   regular pattern under ITU-R BT.1702.
 - **`stripes.py` checks this:** it counts light-dark pairs (a step of at least 0.1 in relative luminance) down each
-  column and along each row of pixels.
+  column and along each row of pixels. Since 29 Dec it also reports regular patterns: five or more pairs at a
+  near-constant period, which is what BT.1702 concerns. The raw count also counts type and unrelated bands.
   - Down the frame, with rows standing still vertically while shapes change, under 25% of columns may have more than
     five pairs: Split and Merge 6%, Bubble Chain 12%, Jelly Pills 18%, Morph Sheet 16%.
   - Morph Sheet's first try scored 43%, because of the bands inside each dome. Its domes are now one colour each,
