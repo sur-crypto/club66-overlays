@@ -20,18 +20,18 @@ Offline clips only. Each is loaded with `platform/infra/gcp/load-loops.sh`, whic
 | projectM presets (10) | libprojectM 2.1 | 0.0–1.47 | engineering machine only | HOLD — DO NOT LOAD |
 | ISF Bad TV, Broken LCD | — | — | — | HOLD — do not render or load |
 | Chromatic Signal (engine input, not a clip) | engine | ≤ 0.03 | engine | needs an on-air load spell before use on 18 Dec |
-| club66-study-pill-lanes-citrus (30 s) | CLUB66 studies, ISF (`visuals/studies`, 27 Dec) | 1.5 (seam 0.96) | Drive CLUB66 › 04 › 01_VIDEO ASSETS › Visual Library — CLUB66 Studies — REVIEW ONLY | PROPOSED: for Sophia (reworked 28 Dec: sideways, beat pulses) |
-| club66-study-liquid-pills-sunset-bloom (16 s) | CLUB66 studies, ISF | 1.5 (seam 0.69) | as above | PROPOSED: for Sophia (reworked 28 Dec: sideways, beat pulses) |
-| club66-study-pill-grid-candy (16 s) | CLUB66 studies, ISF | 0.5 (seam 0.74) | as above | PROPOSED: for Sophia |
-| club66-study-halftone-drift-pacific-dusk (12 s) | CLUB66 studies, ISF | 0.5 (seam 1.0) | as above | PROPOSED: for Sophia |
-| club66-study-bead-tide-citrus (16 s) | CLUB66 studies, ISF | 0.5 (seam 1.0) | as above | PROPOSED: for Sophia |
-| club66-study-halftone-tunnel-sunset-bloom (16 s) | CLUB66 studies, ISF (new, 28 Dec) | pending | as above | PROPOSED: for Sophia |
-| club66-study-pill-tide-candy (16 s) | CLUB66 studies, ISF (new, 28 Dec) | pending | as above | PROPOSED: for Sophia |
-| club66-study-pill-helix-pacific-dusk (16 s) | CLUB66 studies, ISF (new, 28 Dec) | pending | as above | PROPOSED: for Sophia |
-| club66-study-split-and-merge-sunset-bloom (16 s) | CLUB66 studies, ISF (flat, 28 Dec) | pending | as above | PROPOSED: for Sophia |
-| club66-study-bubble-chain-pacific-dusk (16 s) | CLUB66 studies, ISF (flat, 28 Dec) | pending | as above | PROPOSED: for Sophia |
-| club66-study-jelly-pills-citrus (16 s) | CLUB66 studies, ISF (flat, 28 Dec) | pending | as above | PROPOSED: for Sophia |
-| club66-study-morph-sheet-sunset-bloom (16 s) | CLUB66 studies, ISF (flat, full frame, 28 Dec) | pending | as above | PROPOSED: for Sophia |
+| club66-study-pill-lanes-citrus (30 s) | CLUB66 studies, ISF (`visuals/studies`) | 1.5 (seam 0.96; master sha256 `4647f99ccf7f99ab…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1-fHI1E3WpP5hORqCbO3fkaB0G9veFR_Q/view) | PROPOSED: for Sophia |
+| club66-study-liquid-pills-sunset-bloom (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 1.5 (seam 0.69; master sha256 `326e1f94d8ecb4c3…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1F26cL5E5p5Kb76i9CP3maGICrZgSdS08/view) | PROPOSED: for Sophia |
+| club66-study-pill-grid-candy (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 0.5 (seam 0.71; master sha256 `6cdf81c6989ce0fa…`) | Drive studies folder, [master](https://drive.google.com/file/d/1SUmHLEiOzez1cJ73aF8wjBaaKRHUXGd1/view) | PROPOSED: for Sophia |
+| club66-study-halftone-drift-pacific-dusk (12 s) | CLUB66 studies, ISF (`visuals/studies`) | 0.5 (seam 1.00; master sha256 `54efbdaf05068775…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1cBmEDyGxGk__E9qV3A6H284DX-K73Fys/view) | PROPOSED: for Sophia |
+| club66-study-bead-tide-citrus (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 0.5 (seam 1.00; master sha256 `505a3447305a1675…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1cuMI6XUoxD0qqc-ny2SgiSVgXFcC0Btl/view) | PROPOSED: for Sophia |
+| club66-study-halftone-tunnel-sunset-bloom (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 1.5 (seam 1.00; master sha256 `46098044d3e75aa4…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1ampFoccJ_ewN1BlcMOLDPSisGXs8CkdR/view) | PROPOSED: for Sophia |
+| club66-study-pill-tide-candy (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 0.5 (seam 1.00; master sha256 `5d043e75a0b6618c…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1L2-HDmh7Q3SvZ6S2Ikr3dSc5l62q7rbe/view) | PROPOSED: for Sophia |
+| club66-study-pill-helix-pacific-dusk (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 0.5 (seam 1.00; master sha256 `d88cb5ffcd1642ab…`) | Drive studies folder, [master](https://drive.google.com/file/d/1MwAUPrmYj6eX6GpL8YdXR5HTS90Wewrg/view) | PROPOSED: for Sophia |
+| club66-study-split-and-merge-sunset-bloom (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 0.0 (seam 0.99; master sha256 `f89eca39e713467d…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1oM-djausa5oxnlWAHxXzYJvDuAZxGAry/view) | PROPOSED: for Sophia |
+| club66-study-bubble-chain-pacific-dusk (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 1.0 (seam 1.00; master sha256 `4697b9362e535f63…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1fX7ucnxRKagre90kOU-8yLdxiEtwReOj/view) | PROPOSED: for Sophia |
+| club66-study-jelly-pills-citrus (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 1.5 (seam 0.99; master sha256 `ce1cdb03e67e597c…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1kGix7wrUbO3Kbi93TOd0Ri9V9ywQpLzu/view) | PROPOSED: for Sophia |
+| club66-study-morph-sheet-sunset-bloom (16 s) | CLUB66 studies, ISF (`visuals/studies`) | 0.5 (seam 1.00; master sha256 `7d37bc8fba69fd6d…`) | Drive studies folder, [review copy](https://drive.google.com/file/d/1O3G6WNzUV4kflUP_9I_CBxRVhQ5neS1z/view) | PROPOSED: for Sophia |
 
 Fosfora library files (Director's Mac, `~/c66-visuals/fosfora/library`, re-encoded at 4 Mb/s, photosafe re-run), SHA-256:
 aurora 1c00a78c…d356d · cymatics 80243dbb…46b8cf · drift 0b2b0767…241613 · genesis 4eb44844…aafcf86 ·
@@ -95,3 +95,16 @@ Each loads with its `.provenance.json` (`load-loops.sh` 023e106), only after the
 | cal-joshua-sky-loop | NPS / Hannah Schwalbe | 2768192f…aa1 |
 
 All four are US public domain and show no on-screen credit. The Visual Booth uses them only with the Director's per-creator grant.
+
+**CLUB66 studies (29 Dec): ready for Sophia's ruling.**
+
+- **What the rows show:**
+  - the measured flashes from the final renders;
+  - the loop seam ratio;
+  - the first 16 hex digits of each master's SHA-256 (the full sums are in the load package's `SHA256SUMS`);
+  - a link to each Drive copy.
+- **How to review:** play the Drive copies.
+- **The load package:** the studies folder's "Load package" subfolder. It holds the masters byte for byte, in parts,
+  with `LOAD.txt`.
+- **Loading:** only after Sophia's ruling and Eron's written authorization naming the commit, with
+  `load-loops.sh … club66-studies`. It re-measures each clip on the server.

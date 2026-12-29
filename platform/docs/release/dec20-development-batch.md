@@ -1372,3 +1372,16 @@ morphing, scrolling".
   Both re-rendered: 1.5 flashes a second (limit 3; the pulses change size, never brightness); seams 0.96 and 0.69.
   On Drive, the superseded copies were replaced.
 
+
+## CLUB66 studies: final renders and the admission package (29 Dec)
+
+- **Renders:** all twelve studies are rendered as final masters and pass: 0.0–1.5 flashes a second, loop seam
+  ratios 0.69–1.00. Pill Tide failed its first full render (seam 1.92) and was re-rendered after a fix: its row
+  number used the 17 rows drawn instead of the pattern's 14-row period.
+- **Drive:** review copies replace the stale ones; the unchanged Liquid Pills copy stays (its master checksum
+  matches the record). A "Load package" folder holds the masters byte for byte, in parts, with `SHA256SUMS` and
+  `LOAD.txt`; the rejoin was tested and all twelve verify.
+- **Admission:** the rows in `platform/visuals/show-library-admissions.md` carry the figures and checksums, PROPOSED
+  for Sophia.
+- **Not done:** nothing is loaded. This container has no Google Cloud credentials. The load needs Sophia's ruling and
+  Eron's written authorization naming the commit.

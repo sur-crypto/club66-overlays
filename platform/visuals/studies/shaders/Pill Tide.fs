@@ -163,7 +163,7 @@ void main() {
   for (int m = NZ - 1; m >= 0; m--) {                    // far rows first: nearer ones cover them
     float gz = o + float(m) * dz - 1.6 - 3.0 * dz;       // from well below the frame (nothing vanishes on screen)
     float wz = gz + shift;                               // the row's place on the surface, which moves with it
-    float row = mod(floor(wz / dz + 0.5), float(NZ));    // which row of the pattern (whole rows per loop)
+    float row = mod(floor(wz / dz + 0.5), 14.0);         // which row of the pattern: its period is 14 rows (depth), not the 17 drawn
     float k0 = F / (F + gz * ct);
     float c0 = floor(p.x / (0.36 * k0) / SX + 0.5);
     float grow = easeIO((depth - 1.6 - gz) / 0.6);       // rise out of the distance

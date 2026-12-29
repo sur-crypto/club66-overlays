@@ -124,23 +124,38 @@ Left alone as that studio's own pieces:
 CLUB66's studies use their own compositions (lanes, switchboard, morph grid, flowing halftone, tide) and CLUB66's
 palettes. Licensing their actual work is a separate route: the Director is messaging them.
 
-## Rendered loops (28 Dec): all pass (Pill Lanes and Liquid Pills re-rendered after the rework)
+## Rendered loops (29 Dec): all twelve pass
 
-From `render_studies.py`. A seam ratio near 1 means the last frame flows into the first like any other step.
+From `render_studies.py`, after the precision fix, the five-row flat set and Pill Tide's row-period fix. A seam
+ratio near 1 means the last frame flows into the first like any other step.
 
 | Study | Master | Loop | Flashes/s (limit 3) | Peak brightness | Motion | Seam / frame step | SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pill Lanes | `club66-study-pill-lanes-citrus.mp4` | 30 s | 1.5 | 0.95 | 0.21 | 0.96 | ac2d350dbfdb… |
+| Pill Grid | `club66-study-pill-grid-candy.mp4` | 16 s | 0.5 | 1.00 | 0.03 | 0.71 | 6cdf81c6989c… |
+| Halftone Drift | `club66-study-halftone-drift-pacific-dusk.mp4` | 12 s | 0.5 | 0.94 | 0.20 | 1.00 | 54efbdaf0506… |
+| Bead Tide | `club66-study-bead-tide-citrus.mp4` | 16 s | 0.5 | 0.89 | 0.10 | 1.00 | 505a3447305a… |
+| Jelly Pills | `club66-study-jelly-pills-citrus.mp4` | 16 s | 1.5 | 0.91 | 0.26 | 0.99 | ce1cdb03e67e… |
+| Morph Sheet | `club66-study-morph-sheet-sunset-bloom.mp4` | 16 s | 0.5 | 0.75 | 0.11 | 1.00 | 7d37bc8fba69… |
+| Split and Merge | `club66-study-split-and-merge-sunset-bloom.mp4` | 16 s | 0.0 | 0.89 | 0.20 | 0.99 | f89eca39e713… |
+| Bubble Chain | `club66-study-bubble-chain-pacific-dusk.mp4` | 16 s | 1.0 | 0.97 | 0.25 | 1.00 | 4697b9362e53… |
+| Halftone Tunnel | `club66-study-halftone-tunnel-sunset-bloom.mp4` | 16 s | 1.5 | 0.93 | 0.19 | 1.00 | 46098044d3e7… |
+| Pill Helix | `club66-study-pill-helix-pacific-dusk.mp4` | 16 s | 0.5 | 0.95 | 0.15 | 1.00 | d88cb5ffcd16… |
+| Pill Tide | `club66-study-pill-tide-candy.mp4` | 16 s | 0.5 | 1.00 | 0.13 | 1.00 | 5d043e75a0b6… |
 | Liquid Pills | `club66-study-liquid-pills-sunset-bloom.mp4` | 16 s | 1.5 | 0.82 | 0.25 | 0.69 | 326e1f94d8ec… |
-| Pill Grid | `club66-study-pill-grid-candy.mp4` | 16 s | 0.5 | 1.0 | 0.03 | 0.74 | 16ce86deeebe… |
-| Halftone Drift | `club66-study-halftone-drift-pacific-dusk.mp4` | 12 s | 0.5 | 0.94 | 0.2 | 1.0 | 7a79b9c97257… |
-| Bead Tide | `club66-study-bead-tide-citrus.mp4` | 16 s | 0.5 | 0.89 | 0.1 | 1.0 | aed09d3b5894… |
+| Pill Lanes | `club66-study-pill-lanes-citrus.mp4` | 30 s | 1.5 | 0.95 | 0.21 | 0.96 | 4647f99ccf7f… |
+
+- **Pill Tide failed its first full render:** seam ratio 1.92. Its row number was taken modulo the 17 rows
+  drawn instead of the pattern's 14-row period, so its per-row variation did not line up after a loop. Fixed;
+  the seam is now 1.0.
 
 **Where they are:**
 - **Drive:** CLUB66 › 04_PROMOTION & CONTENT › 01_VIDEO ASSETS › Visual Library — CLUB66 Studies — REVIEW ONLY.
-  - Pill Grid is there as the master.
-  - The other four are "-review" copies, two-pass encoded to fit the Drive connector's 7 MB limit; at full size
-    they are hard to tell from the masters. Superseded versions were trashed.
+  - Pill Grid and Pill Helix are there as the masters.
+  - The other ten are "-review" copies, two-pass encoded to fit the Drive connector's 7 MB limit. Superseded
+    versions were trashed.
+  - The masters themselves are in its "Load package" folder, byte for byte. They are split into parts under 6.5 MB,
+    with `SHA256SUMS` and `LOAD.txt` (rejoin, verify, then `load-loops.sh`). The rejoin was tested here: all twelve
+    verify.
 - **The masters** are reproduced exactly by `render_studies.py`: the renderer is deterministic. The checksums above
   identify them for `load-loops.sh`.
 - **Not loaded:** each is PROPOSED in `../show-library-admissions.md`, for Sophia.
