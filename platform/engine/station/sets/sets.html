@@ -7,13 +7,16 @@
      Query: set=A|B|C, screen=starting|intermission|end|ident|now|upnext, bg=<webm>, artist=, next=, at=,
      col=ultramarine|violet|red|orange|green (C) -->
 <style>
-@font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Medium.otf);font-weight:500}
-@font-face{font-family:ID;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-Bold.otf);font-weight:700}
+/* The typefaces and weights of the black-and-white TWO YEARS look, and only those: Inter ExtraBold for display, Inter Bold
+   for every small line, Inter Display ExtraBold for names on the cards (as cards.py sets them); all capitals. */
+@font-face{font-family:G;src:url(file:///usr/share/fonts/opentype/inter/Inter-ExtraBold.otf);font-weight:800}
+@font-face{font-family:G;src:url(file:///usr/share/fonts/opentype/inter/Inter-Bold.otf);font-weight:700}
+@font-face{font-family:GD;src:url(file:///usr/share/fonts/opentype/inter/InterDisplay-ExtraBold.otf);font-weight:800}
 html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000}
 #frame{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden}
 #stage{position:absolute;left:-80px;top:-80px;width:2080px;height:1240px}
 #stage>*{position:absolute;box-sizing:border-box}
-.t{white-space:nowrap;line-height:0.92;font-family:ID;text-box:trim-both cap alphabetic;font-feature-settings:"tnum" 1,"ss01" 1}
+.t{white-space:nowrap;line-height:0.86;font-family:G;text-transform:uppercase;text-box:trim-both cap alphabetic;font-feature-settings:"tnum" 1}
 .win{overflow:hidden}
 video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover}
 </style></head><body>
@@ -23,15 +26,16 @@ const P = new URLSearchParams(location.search);
 const SET = P.get('set') || 'A', SCREEN = P.get('screen') || 'starting';
 const D = {num: '#024', date: '22.01.2027', site: 'CLUB66.TV', club: 'CLUB66',
            artist: P.get('artist') || 'DJ NAME', next: P.get('next') || 'NEXT ARTIST', at: P.get('at') || '11:30 PM'};
-const STATUS = {starting: 'Starting soon', intermission: 'Back shortly', end: 'Thank you'};
+const STATUS = {starting: 'STARTING SOON', intermission: 'BACK SHORTLY', end: 'THANK YOU'};
 const O = 80, stage = document.getElementById('stage'), vid = document.getElementById('v');
 // ---- the system
 const PAPER = '#F7F7F4', INK = '#0B0B0C', BLUE = '#1C2BE6';
 const SPECTRUM = {ultramarine: BLUE, violet: '#4A2BD6', red: '#E3342C', orange: '#FF5B1F', green: '#12B35A'};
 const M = 96, COL = 122, GUT = 24, col = k => M + k * (COL + GUT);     // col(0) = 96 ... col(12) - GUT = 1824
 const CAP = 0.727;                                                     // Inter Display's cap height, in em
-// labels never under 24 px at 1080p: legible on a phone at stream quality
-const TYPE = {label: [24, 700, 0.05], meta: [28, 500, 0.0], line: [56, 500, -0.02], name: [88, 700, -0.035], display: [400, 700, -0.05]};
+// Two weights, as the TWO YEARS look: ExtraBold (800) for display and names, Bold (700) for every small line; the
+// TWO YEARS trackings (title -0.045 em, names -0.035 em, lines -0.02 em). No label under 24 px at 1080p.
+const TYPE = {label: [24, 700, -0.01], meta: [30, 700, -0.01], line: [52, 700, -0.02], name: [88, 800, -0.035], display: [400, 800, -0.045]};
 const TAB = {label: 48, meta: 56, name: 128};                           // tab heights, on the 8 px baseline
 const BAR = 2.0, LOOP = 8.0, MOVE = 0.9, CASCADE = 0.07;              // 120 BPM: a move every two bars, then a hold
 const quint = x => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 16 * x ** 5 : 1 - (-2 * x + 2) ** 5 / 2;
@@ -52,6 +56,7 @@ function text(s, kind, color, z = 2, html = false) {
   const [size, weight, track] = TYPE[kind], d = document.createElement('div'); d.className = 't';
   d[html ? 'innerHTML' : 'textContent'] = s;
   Object.assign(d.style, {fontSize: size + 'px', fontWeight: weight, color, letterSpacing: track + 'em', zIndex: z});
+  if (kind === 'name') d.style.fontFamily = 'GD';
   stage.appendChild(d); return d;
 }
 function at(d, x, y, w, h) {
@@ -204,7 +209,7 @@ function setC() {
   };
 }
 window.ready = (async () => {
-  await Promise.all(['500', '700'].map(w => document.fonts.load(`${w} 100px ID`)));
+  await Promise.all([document.fonts.load('800 100px G'), document.fonts.load('700 100px G'), document.fonts.load('800 100px GD')]);
   ({A: setA, B: setB, C: setC})[SET]();
   await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
   if (P.get('bg')) { vid.src = P.get('bg'); vid.style.display = 'block'; await new Promise(r => vid.readyState >= 2 ? r() : vid.addEventListener('loadeddata', r, {once: true})); }

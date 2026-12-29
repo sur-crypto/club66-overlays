@@ -41,9 +41,12 @@ The odd things were tags of different sizes at loose positions, edges set by eye
 moves and too much texture. Round 3 holds everything to one system:
 - **Grid:** 12 columns of 122 px with 24 px gutters and 96 px margins (title-safe), on an 8 px baseline. Every edge,
   tab and line of type lands on it.
-- **Type:** one typeface. Inter Display Bold for display (400 px, -0.05 em) and names (88 px, -0.035 em). Medium
-  for sentence-case lines (56 px) and the meta line (28 px). Bold capitals for labels (24 px, +0.05 em). No label
-  under 24 px, so all are legible on a phone at stream quality.
+- **Type:** the black-and-white TWO YEARS rules, and only those (Director: "too many weights, keep the simple weights
+  and typefaces from the black-and-white Two Years").
+  - Inter ExtraBold for display: #024 at 400 px, -0.045 em.
+  - Inter Display ExtraBold for names: 88 px, -0.035 em, as `cards.py` sets them.
+  - Inter Bold for every small line: status 52 px, meta 30 px, labels 24 px, at -0.02/-0.01 em.
+  - All capitals. No label under 24 px, so all are legible on a phone at stream quality.
 - **Tabs:** heights on the baseline (label 48, meta 56, name 128). Type is centred on its tab and hangs on the
   title-safe line.
 - **Colour:** paper #F7F7F4, ink #0B0B0C and the #024 blue #1C2BE6. Spectrum opens on the #024's own blue; later
