@@ -78,7 +78,7 @@ def test_a_name_on_two_lines_keeps_clear_space_between_its_lines(style):
 
 
 @pytest.mark.parametrize("style", LOOKS)
-def test_up_next_mirrors_the_card_at_the_right_edge_clear_of_the_bug(style):
+def test_up_next_mirrors_the_card_at_the_right_edge_on_its_baseline(style):
     pytest.importorskip("PIL")
     from club66_engine.cards import CANVAS_W, CANVAS_Y, render_upnext
     from club66_engine.cards27 import UPNEXT_BOTTOM
@@ -86,8 +86,8 @@ def test_up_next_mirrors_the_card_at_the_right_edge_clear_of_the_bug(style):
     np, a = _np(img)
     opaque = a[..., 3] > 200
     assert opaque[:, CANVAS_W - 1].any()                                   # bleeds off the right edge
-    assert np.where(opaque.any(axis=1))[0].max() < UPNEXT_BOTTOM - CANVAS_Y  # its foot above the corner bug (y 945)
-    assert UPNEXT_BOTTOM <= 945
+    # its foot on the artist card's line (984): the engine hides the corner bug while Up next is on (playout)
+    assert UPNEXT_BOTTOM == 984 and np.where(opaque.any(axis=1))[0].max() == UPNEXT_BOTTOM - CANVAS_Y - 1
     paper = (a[..., 3] == 255) & (np.abs(a[..., :3] - np.array(PAPER)).max(axis=2) < 3)
     rows = np.where(paper[:, CANVAS_W - 1])[0]
     band = a[rows.min():rows.max() + 1]
@@ -196,3 +196,72 @@ def test_master_control_offers_the_2027_looks():
     html = (ROOT / "engine" / "club66_engine" / "console.html").read_text()
     for look in LOOKS:
         assert f'data-style="{look}"' in html
+
+
+@pytest.mark.parametrize("style", LOOKS)
+def test_next_set_reads_on_a_phone_and_keeps_its_corner(style):
+    """Next set airs over the Intermission screen only, where viewers wait for it: its label 30 px and its time 52 px
+    (the screens' own line); its stack stands from y 637 at most (a name on two lines), under the screens' NEXT_TOP
+    (560) by one 72 px row, and never reaches Spectrum's foot step (x 1118)."""
+    pytest.importorskip("PIL")
+    from club66_engine.cards import render_card
+    from club66_engine import cards27
+    img = render_card("Kerri Chandler B2B Aïsha Devi", "23:10 PT · in 4:32", ASSETS / "logo.png", label="Next set", style=style)
+    np, a = _np(img)
+    rows = np.where((a[..., 3] > 200).any(axis=1))[0]
+    cols = np.where((a[..., 3] > 200).any(axis=0))[0]
+    assert 540 + rows.min() >= 560 + 72 and cols.max() < 1118
+    small = cards27._small("Next set", cards27.META)[0]
+    assert small.size == 30 and cards27.LINE[1] == 52
+
+
+def test_the_2027_cards_slide_in_from_their_edge_at_full_opacity():
+    """Fog, Window, Spectrum: the card travels its full width in from the edge its tabs bleed off, opaque, on the design's
+    ease, and back out the same way; every other look keeps the 450 ms fade with a 40 px slide."""
+    playout = _playout()
+    from club66_engine.cards import CANVAS_W
+    alpha, xs = playout.card_motion_points(True, 0, "card:file:a", "slide", 450)
+    assert alpha == [(0, 1.0)] and xs[0] == (0, -CANVAS_W) and xs[-1] == (playout.SLIDE_IN_MS, 0)
+    assert all(b[1] >= a[1] for a, b in zip(xs, xs[1:]))                       # it only travels in
+    assert xs[1][1] - xs[0][1] < 0.05 * CANVAS_W                              # slow away: under 5% in the first eighth
+    assert xs[-1][1] - xs[-2][1] < 0.02 * CANVAS_W                            # a long settle into place
+    alpha, xs = playout.card_motion_points(True, 520, "upnext", "slide", 450)
+    assert xs[0] == (0, 520 + CANVAS_W) and xs[-1][1] == 520                   # Up next: in from the right
+    alpha, xs = playout.card_motion_points(False, 0, "next", "slide", 450)
+    assert xs[-1][1] == -CANVAS_W and alpha[-1][1] == 0.0 and alpha[1] == (playout.SLIDE_OUT_MS, 1.0)
+    assert playout.card_motion_points(True, 0, "card:x", "fade", 450) == ([(0, 0.0), (450, 1.0)], [(0, -40), (450, 0)])
+
+
+def test_the_card_motion_follows_the_look(tmp_path):
+    playout = _playout()
+    pytest.importorskip("PIL")
+    _, stations, _ = playout.load_assets(ASSETS, None)
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "card-style").write_text("fog")
+    w = playout.Worker(stations, str(tmp_path / "out.flv"), [], "token", state_dir=tmp_path / "state", assets=ASSETS)
+    assert w.programme.card_motion == "slide"                                 # the remembered look, from the start
+    w.set_card_style("line")
+    assert w.programme.card_motion == "fade"
+    w.set_card_style("spectrum")
+    assert w.programme.card_motion == "slide"
+
+
+def _lufs(path) -> float:
+    import subprocess
+    out = subprocess.run(["ffmpeg", "-nostdin", "-i", str(path), "-vn", "-af", "ebur128", "-f", "null", "-"],
+                         capture_output=True, text=True).stderr
+    tail = out[out.rindex("Summary:"):]
+    return float(tail.split("I:")[1].split("LUFS")[0])
+
+
+def test_the_2027_station_screens_carry_the_bed_alone():
+    """No TWO YEARS voice under #024: the bed alone, mastered to -41 LUFS (about -32 LUFS on air after the leveller's
+    +9 dB maximum, as under the voice). A voiced track measures about -24."""
+    import shutil
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg missing")
+    manifest = json.loads((ASSETS / "manifest.json").read_text())
+    for look in LOOKS:
+        assert "no voice" in manifest["looks"][look]["source"]
+        for name in manifest["looks"][look]["station"].values():
+            assert abs(_lufs(ASSETS / name) + 41) <= 1.0, name

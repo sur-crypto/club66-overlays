@@ -1421,3 +1421,40 @@ morphing, scrolling".
   - the cards' motion: the engine's fade and slide; the tabs' own extend-and-retract stays in the design file.
 - **Status:** development only. The engine changes need Sophia's review, and nothing deploys without the Director's
   written authorization naming the commit.
+
+## The 2027 bumpers: design pass with two peers (30 Dec)
+
+- **Asked:** the Director: "design pass those videos with the peers, and the direction of your bumpers".
+- **Reviewers:** two independent peers reviewed on-air reels of Fog, Window and Spectrum, briefed with the #024 draft,
+  the Type Spectrum screenshot, the TWO YEARS rules and the Director's words. One looked at direction
+  (Pentagram-level), one at craft as delivered (4,500 kbps, phones, layering). Each finding was checked in frames,
+  measurements or code before it was fixed; the record is in `platform/engine/station/sets/README.md`.
+- **Would have aired wrong, now fixed:**
+  - The TWO YEARS voice under #024: the screens now carry the approved bed alone. It is mastered to −41 LUFS, about
+    −32 on air as under the voice. A test measures each file.
+  - Starting soon and End composed around a Next set card the engine never shows there.
+  - Idents that ended on an empty field.
+  - CLUB66 appearing twice in Fog's ident.
+  - Slivers of the # in Window.
+  - Red in the spectrum, which would clash with "red for the last sets".
+  - 1 px edge lines from the weave.
+- **Direction:**
+  - Each loop is a 24 s phrase (12 bars) with the #024 draft's slide and the type-led page.
+  - Each screen has a role: Starting soon builds, Intermission breathes and turns to the page, the End rests on the
+    page.
+  - The film's distortion appears only while something moves (offset slices of rows).
+  - Halation is kept off the ink.
+  - Idents are 8 s, start at once and end on the mark.
+- **Cards (engine):**
+  - The 2027 looks slide their cards in from the edge at full opacity, on the design's ease
+    (`playout.card_motion_points`); every other look keeps its fade.
+  - Names at the TWO YEARS card sizes: 96 px, and 52 px on Up next.
+  - Next set has a 30 px label and its time at 52 px, so the countdown reads on a phone.
+  - Up next sits on the card's baseline.
+- **Checks:** 9 station files, 168 s each, BT.709, at 0.5–1.5 flashes a second. Engine suite: 331 passed.
+- **Raised for the Director (not done):**
+  - wiring the ident into the engine, with a sound sting;
+  - a dark ground late in the night (Fog's paper against dark sets);
+  - 4:5 and 9:16 posters;
+  - the edition's colour as Fog's core.
+- **Status:** development only; Sophia's review before any deploy.

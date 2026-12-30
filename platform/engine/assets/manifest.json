@@ -37,7 +37,7 @@
       }
     },
     "fog": {
-      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027): 8 s loops with the film pass, x21 by stream copy, the standard screens' sound; BT.709, tagged; photosafe max 0.50 flashes/s",
+      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; BT.709, tagged; photosafe max 0.50 flashes/s",
       "station": {
         "station:starting": "starting-fog.mp4",
         "station:loop": "loop-fog.mp4",
@@ -45,7 +45,7 @@
       }
     },
     "window": {
-      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027): 8 s loops with the film pass, x21 by stream copy, the standard screens' sound; BT.709, tagged; photosafe max 0.50 flashes/s",
+      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; BT.709, tagged; photosafe max 0.50 flashes/s",
       "station": {
         "station:starting": "starting-window.mp4",
         "station:loop": "loop-window.mp4",
@@ -53,7 +53,7 @@
       }
     },
     "spectrum": {
-      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027): 8 s loops with the film pass, x21 by stream copy, the standard screens' sound; BT.709, tagged; photosafe max 0.50 flashes/s",
+      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; BT.709, tagged; photosafe max 1.50 flashes/s",
       "station": {
         "station:starting": "starting-spectrum.mp4",
         "station:loop": "loop-spectrum.mp4",

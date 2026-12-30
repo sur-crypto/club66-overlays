@@ -33,7 +33,8 @@ const STATUS = {starting: 'STARTING SOON', intermission: 'BACK SHORTLY', end: 'T
 const O = 80, stage = document.getElementById('stage'), vid = document.getElementById('v');
 // ---- the system
 const PAPER = '#F7F7F4', INK = '#0B0B0C', BLUE = '#1C2BE6';
-const SPECTRUM = {ultramarine: BLUE, violet: '#4A2BD6', magenta: '#D6197F', red: '#FF1717', orange: '#FF5B1F'};
+// No red: CLUB66 red is the "red for the last sets" signal, and an edition in it would cancel it.
+const SPECTRUM = {ultramarine: BLUE, violet: '#4A2BD6', magenta: '#D6197F', orange: '#FF5B1F'};
 const M = 96, COL = 122, GUT = 24, col = k => M + k * (COL + GUT);     // col(0) = 96 ... col(12) - GUT = 1824
 const PAD_Y = 16, PAD_X = 24, IN = 24;                                  // the one padding rule; the one block inset
 // The TWO YEARS sizes and trackings: station screens use brand 64, display and line 52 only; cards use 24, 30 and 88.
@@ -51,8 +52,8 @@ const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 const lerp = (a, b, u) => a + (b - a) * u, mod = (a, n) => ((a % n) + n) % n;
 let MOVING = false;
 const mv = u => { if (u > 0.001 && u < 0.999) MOVING = true; return u; };
-function step(states, t, lag = 0) {            // one state per two bars (4 s), reached by an eased move, then held
-  const per = 2 * BAR, n = states.length, tt = mod(t - lag, n * per), k = Math.floor(tt / per);
+function step(states, t, lag = 0, per = 2 * BAR) {   // one state per two bars (4 s), reached by an eased move, then held
+  const n = states.length, tt = mod(t - lag, n * per), k = Math.floor(tt / per);
   return lerp(states[(k - 1 + n) % n], states[k], mv(ease((tt - k * per) / MOVE)));
 }
 const extend = (t, t0, dur = 0.5) => mv(outQuint((t - t0) / dur));    // a tab extending from the frame edge (one beat)
@@ -79,13 +80,14 @@ const tabH = d => Math.ceil((H(d) + 2 * PAD_Y) / 8) * 8;               // the pa
 // from the box's left; r: ink right past the box's right.
 // Measured from the drawn letter (font metrics are not the ink): [ink left, ink right, advance] from the pen position.
 const ic = document.createElement('canvas'), ix = ic.getContext('2d', {willReadFrequently: true}), inkCache = {};
-function glyphInk(font, size, ch) {
-  const key = font + '|' + ch; if (inkCache[key]) return inkCache[key];
-  const w = Math.ceil(size * 2.2), h = Math.ceil(size * 1.6), ox = Math.round(size * 0.6);
-  ic.width = w; ic.height = h; ix.font = font; ix.letterSpacing = '0px'; ix.fillStyle = '#000'; ix.fillText(ch, ox, Math.round(size * 1.2));
+function glyphInk(font, size, ch, rows = null) {     // rows: [top, bottom] from the baseline (px, down positive)
+  const key = font + '|' + ch + '|' + rows; if (inkCache[key]) return inkCache[key];
+  const w = Math.ceil(size * 2.2), h = Math.ceil(size * 1.6), ox = Math.round(size * 0.6), by = Math.round(size * 1.2);
+  ic.width = w; ic.height = h; ix.font = font; ix.letterSpacing = '0px'; ix.fillStyle = '#000'; ix.fillText(ch, ox, by);
   const px = ix.getImageData(0, 0, w, h).data; let lo = -1, hi = -1;
-  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) if (px[(y * w + x) * 4 + 3] > 64) { if (lo < 0) lo = x; hi = x; break; } }
-  return (inkCache[key] = [lo - ox, hi + 1 - ox, ix.measureText(ch).width]);
+  const y0 = rows ? Math.max(0, by + Math.floor(rows[0])) : 0, y1 = rows ? Math.min(h, by + Math.ceil(rows[1])) : h;
+  for (let x = 0; x < w; x++) { for (let y = y0; y < y1; y++) if (px[(y * w + x) * 4 + 3] > 64) { if (lo < 0) lo = x; hi = x; break; } }
+  return (inkCache[key] = lo < 0 ? null : [lo - ox, hi + 1 - ox, ix.measureText(ch).width]);
 }
 const fontOf = d => { const cs = getComputedStyle(d); return [`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, parseFloat(cs.fontSize), parseFloat(cs.letterSpacing) || 0]; };
 function inkOf(d) {
@@ -97,10 +99,10 @@ function inkOf(d) {
 const L = (d, x) => x - inkOf(d).l;                                     // box x so the ink starts at x
 const Rt = (d, x) => x - inkOf(d).r - W(d);                             // box x so the ink ends at x
 const inkR = (d, bx) => bx + W(d) + inkOf(d).r, inkL = (d, bx) => bx + inkOf(d).l;
-function glyphSpans(d) {                                                // each letter's ink, in frame pixels
+function glyphSpans(d, rows = null) {                                   // each letter's ink, in frame pixels
   const node = d.firstChild, [font, size] = fontOf(d), r = document.createRange(), out = [], s = node.textContent.toUpperCase();
   for (let i = 0; i < s.length; i++) { if (s[i] === ' ') continue; r.setStart(node, i); r.setEnd(node, i + 1);
-    const b = r.getBoundingClientRect(), g = glyphInk(font, size, s[i]); out.push([b.left + g[0], b.left + g[1]]); }
+    const b = r.getBoundingClientRect(), g = glyphInk(font, size, s[i], rows); if (g) out.push([b.left + g[0], b.left + g[1]]); }
   return out;
 }
 const clipR = (d, right) => { d.style.clipPath = `inset(-60px ${right}px -80px -60px)`; };   // negative: no clip
@@ -122,9 +124,21 @@ function logoMark(h, color, z = 6) {
 }
 const fieldBg = c => { const r = rect(c, 0); at(r, -O, -O, 1920 + 2 * O, 1080 + 2 * O); return r; };
 const station = ['starting', 'intermission', 'end', 'ident'].includes(SCREEN), ident = SCREEN === 'ident';
-// The station screens leave the lower left to the engine's "Next set" card: its stack (label, a name on two lines,
-// the rule, the time) stands from y 688 at most, so nothing of a screen comes below NEXT_TOP. The ident has the frame.
-const NEXT_TOP = 664;
+// The engine shows "Next set" over the Intermission screen only (Starting soon stays clean: Director, 11 Dec). There
+// its stack (label, a name on two lines, the rule, the time) stands from y 637, so the Intermission screens are
+// compact and end by NEXT_TOP, one 72 px row above it. Starting soon, the End screen and the ident have the frame.
+const NEXT_TOP = 560;
+// ---- the station loops: one phrase of 12 bars (24 s at 120 BPM), seven to a 168 s file. Each screen has a role:
+// Starting soon builds row by row, breathes, slides, and returns to the page; Intermission breathes, slides (the #024
+// draft's move: the group, type and all) and turns to the page and back; the End rests on the page. Otherwise only
+// tab ends move: type travels only with the group.
+const PHRASE = 24, compact = SCREEN === 'intermission';
+function track(t, v0, keys) {     // a value moving to each key's value at its time: [time, value, duration, ease]
+  let v = v0;
+  for (const [k, val, d = MOVE, e = ease] of keys) { if (t < k) break; v = lerp(v, val, mv(e((t - k) / d))); }
+  return v;
+}
+const OUT = (k, v) => [k, v, 0.5, outQuint], IN_ = (k, v) => [k, v, 0.5, ease];   // a tab extending, retracting: a beat
 const fit = (d, maxRight, x) => { for (let s = parseFloat(d.style.fontSize); s > 120 && L(d, x) + W(d) + inkOf(d).r > maxRight; s -= 4) d.style.fontSize = s + 'px'; };
 const slip = (t, ts) => (t >= ts && t < ts + 1 / 30) ? 22 : 0;     // the film slip: idents only, once, mid-move
 let draw = () => ({});
@@ -169,81 +183,102 @@ function setA() {
   if (!station) return cards({labelBg: PAPER, labelFg: INK, metaBg: PAPER, metaFg: INK, rule: BLUE, logoBg: PAPER, logoFg: INK});
   fieldBg(PAPER);
   const fog = rect('', 0); at(fog, -O, -300, 1920 + 2 * O, 1680);
-  const numT = rect(PAPER), clubT = rect(PAPER), dateT = rect(PAPER), tall = rect(PAPER), strip = rect(PAPER);
-  const num = text(D.num, 'display', INK), club = text(D.club, 'line', INK), date = text(D.date, 'line', INK);
-  const site = text(D.site, 'line', INK), status = text(STATUS[SCREEN] || '', 'line', INK);
-  const brand = text(D.club, 'brand', INK), data = text(`${D.date} · ${D.site}`, 'line', INK);   // the ident's end: TWO YEARS' own page
-  fit(num, 1824 - PAD_X, M);                                                                   // a long title fits the measure
-  const RH = tabH(club), NH = tabH(num), TALL = RH;                                           // rows of 52 px type: 72
-  const Y0 = ident ? Math.round(((1080 - (RH + NH + TALL + RH)) / 2 + RH) / 8) * 8 : M + RH, R2 = Y0 + NH, R3 = R2 + TALL;
+  const clubT = rect(PAPER), numT = rect(PAPER), dateT = rect(PAPER), band = rect(PAPER), strip = rect(PAPER);
+  const num = text(D.num, 'display', INK), club = text(D.club, 'brand', INK), date = text(D.date, 'line', INK);
+  const status = text(STATUS[SCREEN] || '', 'line', INK), site = text(D.site, 'meta', INK);
+  const data = text(`${D.date} · ${D.site}`, 'line', INK);                 // the page's one data line, as TWO YEARS
+  num.style.fontSize = (compact ? 304 : 400) + 'px'; fit(num, 1824 - PAD_X, M);
+  const BASE = parseFloat(num.style.fontSize), PAGE = compact ? 500 : 560;
+  const CH = tabH(club), NH = tabH(num), RH = tabH(date), SH = tabH(site);
+  const Y0 = (compact ? M : Math.round((1080 - (CH + NH + RH + SH)) / 2 / 8) * 8) + CH, R2 = Y0 + NH, R3 = R2 + RH;
   const core = ((R2 + 300) / 1680 * 100).toFixed(1);                                            // the fog's core under the number's tab
   fog.style.background = `linear-gradient(180deg, ${PAPER} 0%, #E9EEFC ${core - 40}%, #BCCBFB ${core - 26}%, #8AA4FA ${core - 15}%,
     #6382F4 ${core - 7}%, ${BLUE} ${core}%, #6382F4 ${+core + 5.5}%, #8AA4FA ${+core + 12.5}%, #C2D0FB ${+core + 24.5}%, #EEF1FA ${+core + 36}%, ${PAPER} 100%)`;
-  // rest states: V2 the number tab's edge, hugging the 4 by the padding rule, then short on a column line so the 4
-  // spills onto the fog; V the shared vertical of the date tab's right edge, the tall block's left edge and the strip's
-  // right edge, on column lines
-  const V2s = [inkR(num, L(num, M)) + PAD_X, col(6) - GUT], Vs = [col(5) - GUT, col(7) - GUT];
+  // Rest states. The number's tab hugs the 4, or stops on the column line about three quarters in, so the 4 spills
+  // onto the fog. V: the row's shared vertical (the date tab's end, the status band's start). The strip hugs CLUB66.TV,
+  // or runs out to V. The type stays where it is: only these ends move, except in the group's slide.
+  const nx = L(num, M), HUG2 = inkR(num, nx) + PAD_X;
+  let SPILL2 = col(1) - GUT; for (let k = 1; k <= 12; k++) if (col(k) - GUT < HUG2 - 120) SPILL2 = col(k) - GUT;
+  const V = col(5) - GUT, HUG3 = inkR(site, L(site, M)) + PAD_X, SLIDE = 2 * (COL + GUT);
+  const sx = L(status, V + PAD_X), dx = Rt(date, V - PAD_X), dLeft = inkL(date, dx) - PAD_X, cx = L(club, M);
+  const tabs = [0, 1, 2, 3];
+  // keys per screen: u (each tab out 0..1), big (the number grown to the page), dat (the data line), V2, V3, S (slide)
+  let K;
+  if (ident) K = {u0: 0, u: i => [OUT(1.0 + i * CASCADE, 1), IN_(6.0 + (3 - i) * CASCADE, 0)], big0: 1, big: [[1.0, 0, 1.0], [6.0, 1, 1.0]],
+                  dat0: 1, dat: [[0.5, 0, 0.5], [6.8, 1, 0.5]], V2: [[4.0, SPILL2]], V3: [], S: []};
+  else if (SCREEN === 'starting') K = {u0: 0, u: i => [OUT(1.0 + i * 0.5, 1), IN_(22.0 + (3 - i) * CASCADE, 0)], big0: 1, big: [[1.0, 0, 1.0], [22.0, 1, 1.0]],
+                  dat0: 1, dat: [[0.5, 0, 0.5], [23.0, 1, 0.5]], V2: [[4, SPILL2], [8, HUG2], [16, SPILL2], [19, HUG2]], V3: [[6, V], [18, HUG3]],
+                  S: [[10, SLIDE], [14, 0]]};
+  else if (SCREEN === 'end') K = {u0: 0, u: i => [OUT(16.0 + i * CASCADE, 1), IN_(21.0 + (3 - i) * CASCADE, 0)], big0: 1, big: [[16.0, 0, 1.0], [21.0, 1, 1.0]],
+                  dat0: 1, dat: [[15.5, 0, 0.5], [22.5, 1, 0.5]], V2: [], V3: [], S: []};
+  else K = {u0: 1, u: i => [IN_(16.0 + (3 - i) * CASCADE, 0), OUT(20.5 + i * CASCADE, 1)], big0: 0, big: [[16.0, 1, 1.0], [20.5, 0, 1.0]],
+            dat0: 0, dat: [], V2: [[2, SPILL2], [6, HUG2]], V3: [[4, V], [22, HUG3]], S: [[8, SLIDE], [12, 0]]};
+  if (compact) K.dat0 = 0, K.dat = [];                                       // Next set has the lower left
   draw = t => {
     MOVING = false;
-    const a = ident ? [0, 1, 2, 3].map(i => extend(t, 0.9 + i * CASCADE)) : [1, 1, 1, 1];
-    const z = ident ? [0, 1, 2, 3].map(i => retract(t, 4.6 + (3 - i) * CASCADE)) : [1, 1, 1, 1];
-    const u = i => a[i] * z[i], tb = ident ? (t < 2 ? 2 : t + 2) : t;   // the ident holds, makes one move at 2.0 s, holds
-    const fogA = ident ? smooth((t - 0.6) / 0.9) * smooth((5.6 - t) / 0.8) : 1;
-    fog.style.opacity = fogA; fog.style.transform = `translateY(${(16 * Math.sin(2 * Math.PI * t / LOOP)).toFixed(1)}px)`;
-    const V2 = step(V2s, tb), V = step(Vs, tb, CASCADE), V3 = step(Vs, tb, 2 * CASCADE);
-    at(numT, -O, Y0, (V2 + O) * u(0), NH);
-    const cx = L(club, M), cw = (inkR(club, cx) + PAD_X + O) * u(1);                          // CLUB66: an L with the number's tab
-    at(clubT, -O, Y0 - RH, cw, RH); at(club, cx, inTab(club, Y0 - RH, RH)); clipR(club, cx + W(club) - (cw - O));
-    const dx = Rt(date, V - PAD_X), dw = (V - (inkL(date, dx) - PAD_X)) * u(2);
-    at(dateT, V - dw, R2, dw, RH); at(date, dx, inTab(date, R2, RH)); clipL(date, V - dw - dx);
-    const tl = lerp(1920 + O, V, u(2)), sx = L(status, V + PAD_X);                               // the status hangs on V, on the date's line
-    at(tall, tl, R2, 1920 + O - tl, TALL); at(status, sx, inTab(status, R2, RH)); clipL(status, tl - sx);
-    const sw = (V3 + O) * u(3), ex = Rt(site, V3 - PAD_X);
-    at(strip, -O, R3, sw, RH); at(site, ex, inTab(site, R3, RH)); clipR(site, ex + W(site) - (sw - O));
-    const big = ident ? 1 - Math.min(a[0], z[0]) : 0;                                           // the page's own big number
-    num.style.fontSize = lerp(400, 560, big) + 'px';
-    at(num, L(num, M), lerp(Y0 + (NH - H(num)) / 2, Math.round((1080 - H(num)) / 2 / 8) * 8, big));
-    at(brand, L(brand, M), M); at(data, L(data, M), 1080 - M - H(data));
-    brand.style.opacity = data.style.opacity = ident ? 1 - fogA : 0;
-    return {slip: ident ? slip(t, 2.45) : 0, moving: MOVING, film: true};
+    const tt = ident ? t : mod(t, PHRASE);
+    const u = tabs.map(i => track(tt, K.u0, K.u(i)));
+    const big = track(tt, K.big0, K.big), dat = track(tt, K.dat0, K.dat);
+    const V2 = track(tt, HUG2, K.V2), V3 = track(tt, HUG3, K.V3), S = track(tt, 0, K.S);
+    fog.style.transform = `translateY(${(16 * Math.sin(2 * Math.PI * t / LOOP)).toFixed(1)}px)`;
+    // CLUB66 and the number stay on the page; their tabs run in and out under them
+    at(club, cx + S, inTab(club, Y0 - CH, CH)); at(clubT, -O, Y0 - CH, (inkR(club, cx) + PAD_X + S + O) * u[0], CH);
+    num.style.fontSize = lerp(BASE, PAGE, big) + 'px';
+    at(num, L(num, M) + S, Y0 + PAD_Y); at(numT, -O, Y0, (V2 + S + O) * u[1], NH);
+    const dw = (V - dLeft) * u[2];                                          // the date's tab hangs left from V
+    at(dateT, V + S - dw, R2, dw, RH); at(date, dx + S, inTab(date, R2, RH)); clipL(date, V - dw - dx);
+    const tl = lerp(1920 + O, V + S, u[2]);
+    at(band, tl, R2, 1920 + O - tl, RH); at(status, sx + S, inTab(status, R2, RH)); clipL(status, tl - sx - S);
+    const sw = (V3 + S + O) * u[3];
+    at(strip, -O, R3, sw, SH); at(site, L(site, M) + S, inTab(site, R3, SH)); clipR(site, L(site, M) + S + W(site) - (sw - O));
+    at(data, L(data, M), 1080 - M - H(data)); wipe(data, dat);
+    return {slip: ident ? slip(t, 4.45) : 0, moving: MOVING, film: true};
   };
 }
 // ================================================================ B · WINDOW (the #024 seen through windows on the grid)
 function setB() {
   if (!station) return cards({labelBg: BLUE, labelFg: '#FFFFFF', metaBg: BLUE, metaFg: '#FFFFFF', rule: null, logoBg: BLUE, logoFg: '#FFFFFF'});
   fieldBg(BLUE);
-  // the number fills the windows' measure by its ink, the padding rule inside: ink 120..1800 in windows 96..1824
+  // the number fills the windows' measure by its ink, the padding rule inside, and fits the height it has
   const probe = text(D.num, 'display', INK), k0 = inkOf(probe), inkW = W(probe) + k0.r - k0.l;
-  const TOPW = ident ? 0 : M + 80, ROOM = ident ? 1080 : NEXT_TOP - TOPW - 2 * PAD_Y;       // under the header line
+  const TOPW = M + 80, ROOM = compact ? NEXT_TOP - TOPW - 2 * PAD_Y : 1080 - 2 * TOPW - 2 * PAD_Y;
   let size = 400 * (1824 - M - 2 * PAD_X) / inkW; probe.style.fontSize = size + 'px';
   { const k = inkOf(probe); size *= (1824 - M - 2 * PAD_X) / (W(probe) + k.r - k.l); probe.style.fontSize = size + 'px'; }   // once more, at size
   if (H(probe) > ROOM) { size *= ROOM / H(probe); probe.style.fontSize = size + 'px'; }
-  const NX = L(probe, M + PAD_X), cap = H(probe), NY = ident ? Math.round((1080 - cap) / 2 / 8) * 8 : TOPW + PAD_Y;
-  const WR = Math.min(1824, Math.ceil(inkR(probe, NX) + PAD_X));                              // the whole windows hug the number
-  at(probe, NX, NY); const glyphs = glyphSpans(probe); probe.remove();
-  const GAP = 16, top = NY - PAD_Y, bandH = (cap + 2 * PAD_Y - 2 * GAP) / 3;
-  // window edges on the column lines, never leaving a sliver of a letter (under 64 px) on either side of a cut
-  const ok = x => glyphs.every(([a, b]) => x <= a || x >= b || (x - a >= 64 && b - x >= 64));
-  const leftEdge = k => { for (let j = k; j >= 0; j--) if (ok(col(j))) return col(j); return M; };
-  const rightEdge = k => { for (let j = k; j <= 12; j++) if (ok(col(j) - GUT)) return col(j) - GUT; return 1824; };
-  const FRAG = [[0, 7], [4, 12], [2, 9]];                              // whole, then three windows on the columns
-  const bands = FRAG.map(([a, b], i) => { const w = rect(PAPER); w.className = 'win'; const n = text(D.num, 'display', INK);
-    n.style.fontSize = size + 'px'; n.style.position = 'absolute'; w.appendChild(n);
-    return {w, n, y: top + i * (bandH + GAP), X0: [M, leftEdge(a)], X1: [WR, Math.min(WR, rightEdge(b))]}; });
+  const NX = L(probe, M + PAD_X), cap = H(probe), NY = compact ? TOPW + PAD_Y : Math.round((1080 - cap) / 2 / 8) * 8;
+  const WR = Math.min(1824, Math.ceil(inkR(probe, NX) + PAD_X)), top = NY - PAD_Y, T = cap + 2 * PAD_Y, GAP = 16, base = NY + cap;
+  at(probe, NX, NY);
+  // band i's rows: whole (g 0) the three tile one window with no seam; apart (g 1) 16 px gaps open between them
+  const rowsOf = (i, g) => { const h = (T - 2 * GAP * g) / 3; return [Math.round(top + i * (h + GAP * g)), Math.round(top + (i + 1) * h + i * GAP * g)]; };
+  // a cut on a column line, never leaving a sliver of a letter (under 64 px) in that window's own rows of ink
+  const spans = [0, 1, 2].map(i => { const [y0, y1] = rowsOf(i, 1); return glyphSpans(probe, [y0 - base, y1 - base]); });
+  probe.remove();
+  const ok = (i, x) => spans[i].every(([a, b]) => x <= a || x >= b || (x - a >= 64 && b - x >= 64));
+  const leftEdge = (i, k) => { for (let j = k; j >= 0; j--) if (ok(i, col(j))) return col(j); return M; };
+  const rightEdge = (i, k) => { for (let j = k; j <= 12; j++) if (ok(i, col(j) - GUT) && col(j) - GUT <= WR) return col(j) - GUT; return WR; };
+  const FRAGS = [[[0, 7], [4, 12], [2, 9]], [[3, 12], [0, 8], [5, 12]], [[0, 5], [6, 12], [1, 10]]];
+  const ST = [[0, 1, 2].map(() => [M, WR, 0]), ...FRAGS.map(f => f.map(([a, b], i) => [leftEdge(i, a), rightEdge(i, b), 1]))];   // state: per band [x0, x1, g]
+  const SEQ = {starting: [0, 1, 0, 2, 0, 0], intermission: [0, 1, 0, 2, 0, 3], end: [0, 0, 0, 0, 1, 0]}[SCREEN] || [0];
+  const bands = [0, 1, 2].map(() => { const w = rect(PAPER); w.className = 'win'; const n = text(D.num, 'display', INK);
+    n.style.fontSize = size + 'px'; n.style.position = 'absolute'; w.appendChild(n); return {w, n}; });
   const brand = text(D.club, 'brand', '#FFFFFF');
-  const line = text(ident ? esc(D.date) : `${esc(STATUS[SCREEN] || '')} <span style="opacity:.55">${esc(D.date)}</span>`, 'line', '#FFFFFF', 2, true);
+  const line = text(ident ? esc(D.date) : `${esc(STATUS[SCREEN] || '')} <span style="opacity:.7">${esc(D.date)}</span>`, 'line', '#FFFFFF', 2, true);
+  const at_ = (i, k, j, tt) => ident ? track(tt, ST[1][i][j], [[2, ST[0][i][j]], [4, ST[2][i][j]], [6, ST[0][i][j]]].map(([a, b]) => [a + i * CASCADE, b]))
+                                     : step(SEQ.map(s => ST[s][i][j]), tt, i * CASCADE);
   draw = t => {
     MOVING = false;
-    const g = i => ident ? extend(t, 0.7 + i * CASCADE) * retract(t, 4.8 + (2 - i) * CASCADE) : 1;
-    const tb = ident ? (t < 2 ? 6 : t + 6) : t;                          // the ident opens on the windows and closes whole
-    bands.forEach(({w, n, y, X0, X1}, i) => {
-      const x0 = step(X0, tb, i * CASCADE), x1 = step(X1, tb, i * CASCADE);
-      at(w, x0, y, (x1 - x0) * g(i), bandH); n.style.left = (NX - x0) + 'px'; n.style.top = (NY - y) + 'px';
+    const tt = ident ? t : mod(t, PHRASE);
+    const ext = i => ident ? track(tt, 0, [OUT(0.2 + i * CASCADE, 1)])
+                           : SCREEN === 'starting' ? track(tt, 0, [OUT(0.2 + i * 0.5, 1), IN_(21.5 + (2 - i) * CASCADE, 0)]) : 1;
+    bands.forEach(({w, n}, i) => {
+      const x0 = at_(i, 0, 0, tt), x1 = at_(i, 0, 1, tt), g = at_(i, 0, 2, tt);
+      const h = (T - 2 * GAP * g) / 3, y0 = Math.round(top + i * (h + GAP * g)), y1 = Math.round(top + (i + 1) * h + i * GAP * g);
+      at(w, x0, y0, (x1 - x0) * ext(i), y1 - y0); n.style.left = (NX - x0) + 'px'; n.style.top = (NY - y0) + 'px';
     });
-    const v = ident ? extend(t, 1.2) * retract(t, 4.5) : 1;
+    const v = ident ? track(tt, 0, [OUT(1.0, 1)]) : 1;
     at(brand, L(brand, M), M);
-    if (ident) at(line, L(line, M), 1080 - M - H(line));
-    else at(line, Rt(line, 1824), M + H(brand) - H(line));                  // on the brand's baseline, right
+    if (compact) at(line, Rt(line, 1824), M + H(brand) - H(line));          // the header: on the brand's baseline, right
+    else at(line, L(line, M), 1080 - M - H(line));
     wipe(brand, v); wipe(line, v);
     return {slip: ident ? slip(t, 2.45) : 0, moving: MOVING, film: true};
   };
@@ -255,23 +290,31 @@ function setC() {
   fieldBg(F);
   const s1 = rect(PAPER), s2 = rect(PAPER), s3 = rect(PAPER);
   const num = text(D.num, 'display', INK), brand = text(D.club, 'brand', INK);
-  const date = text(D.date, 'line', INK), status = text(STATUS[SCREEN] || '', 'line', INK), site = text(D.site, 'line', INK);
+  const date = text(D.date, 'line', INK), status = text(STATUS[SCREEN] || '', 'line', INK), site = text(D.site, 'meta', INK);
   // s3 the top step (the frame's top-left to X4, down to Y2), s2 the middle (X2..X3, Y2..Y1), s1 the foot (X1 to the
-  // right edge, Y1 down); each moving edge rests on two column lines; the type is still, on hang lines one inset
-  // inside each step's inner rest edge.
-  const Y1 = ident ? 760 : NEXT_TOP, Y2 = 504, X4s = [col(8) - GUT, col(9) - GUT], X2s = [col(4), col(3)], X3s = [col(10) - GUT, col(11) - GUT], X1s = [col(8), col(7)];
+  // right edge, Y1 down). Each moving edge rests on column lines; the type is still, on hang lines one inset inside
+  // each step's inner rest edge. Intermission is compact, so Next set has the lower left.
+  const Y2 = compact ? 440 : 504, Y1 = compact ? NEXT_TOP : 760;
+  const X4s = [1, 2, 1, 3, 1, 2].map(k => col(7 + k) - GUT), X2s = [4, 3, 4, 2, 4, 3].map(col),
+        X3s = [10, 11, 10, 12, 10, 11].map(k => col(k) - GUT), X1s = [8, 7, 8, 7, 8, 7].map(col);
+  if (compact) { num.style.fontSize = '320px'; }
   fit(num, Math.min(...X4s) - IN, M);
+  const quiet = SCREEN === 'end';                                         // the End: a move every 8 s, not every 4
+  const pick = a => quiet ? [a[0], a[1], a[0]] : a, per = quiet ? 8 : 4;
   draw = t => {
     MOVING = false;
-    const g = i => ident ? extend(t, 0.7 + i * CASCADE) * retract(t, 4.8 + (2 - i) * CASCADE) : 1;
-    const tb = ident ? (t < 2 ? 2 : t + 2) : t;
-    const X4 = step(X4s, tb), X2 = step(X2s, tb, CASCADE), X3 = step(X3s, tb, CASCADE), X1 = step(X1s, tb, 2 * CASCADE);
+    const tt = ident ? t : mod(t, PHRASE);
+    const g = i => ident ? track(tt, 0, [OUT(0.2 + i * CASCADE, 1)])
+                         : SCREEN === 'starting' ? track(tt, 0, [OUT(0.2 + i * 0.5, 1), IN_(22.5 + (2 - i) * CASCADE, 0)]) : 1;
+    const mvIdent = (a, lag) => track(tt, a[0], [[2 + lag, a[1]], [4 + lag, a[2]], [6 + lag, a[0]]]);
+    const X4 = ident ? mvIdent(X4s, 0) : step(pick(X4s), tt, 0, per), X2 = ident ? mvIdent(X2s, CASCADE) : step(pick(X2s), tt, CASCADE, per);
+    const X3 = ident ? mvIdent(X3s, CASCADE) : step(pick(X3s), tt, CASCADE, per), X1 = ident ? mvIdent(X1s, 2 * CASCADE) : step(pick(X1s), tt, 2 * CASCADE, per);
     const h3 = (Y2 + O) * g(0), h2 = (Y1 - Y2) * g(1), h1 = (1080 + O - Y1) * g(2);         // the steps rise, top first
     at(s3, -O, Y2 - h3, X4 + O, h3); at(s2, X2, Y1 - h2, X3 - X2, h2); at(s1, X1, 1080 + O - h1, 1920 + O - X1, h1);
     at(num, L(num, M), Y2 - IN - H(num)); at(brand, L(brand, M), M);
-    at(date, L(date, Math.max(...X2s) + IN), Y2 + IN); at(site, Rt(site, Math.min(...X3s) - IN), Y2 + IN);
+    at(date, L(date, Math.max(...X2s) + IN), Y2 + IN); at(site, Rt(site, Math.min(...X3s) - IN), Y2 + IN + (H(date) - H(site)));
     at(status, L(status, Math.max(...X1s) + IN), Y1 + IN);
-    const v = ident ? extend(t, 1.3) * retract(t, 4.5) : 1;
+    const v = ident ? track(tt, 0, [OUT(0.8, 1)]) : SCREEN === 'starting' ? track(tt, 0, [OUT(1.6, 1), IN_(22.0, 0)]) : 1;
     for (const d of [num, brand, date, status, site]) wipe(d, v);
     return {slip: ident ? slip(t, 2.45) : 0, moving: MOVING, film: true};
   };

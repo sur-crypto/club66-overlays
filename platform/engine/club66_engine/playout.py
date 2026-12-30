@@ -727,6 +727,48 @@ class Graphic:
         self.appsrc = None
 
 
+def _bezier(x1: float, y1: float, x2: float, y2: float):
+    def f(x: float) -> float:
+        if x <= 0:
+            return 0.0
+        if x >= 1:
+            return 1.0
+        lo, hi = 0.0, 1.0
+        for _ in range(40):
+            u = (lo + hi) / 2
+            if 3 * (1 - u) ** 2 * u * x1 + 3 * (1 - u) * u * u * x2 + u ** 3 < x:
+                lo = u
+            else:
+                hi = u
+        return 3 * (1 - u) ** 2 * u * y1 + 3 * (1 - u) * u * u * y2 + u ** 3
+    return f
+
+
+CARD_EASE = _bezier(0.65, 0, 0.15, 1)     # the 2027 design system's one ease (station/sets/sets.html)
+SLIDE_IN_MS, SLIDE_OUT_MS, SLIDE_STEPS = 500, 400, 8
+
+
+def card_motion_points(show: bool, x: int, gid: str, mode: str, ms: int) -> tuple[list, list]:
+    """Control points (ms from now, value) for a card layer's alpha and xpos.
+    "fade" (every look but the 2027 ones): in, a 40 px slide with a fade over ms; out, a fade over two thirds of it.
+    "slide" (Fog, Window, Spectrum): the layer travels its full width in from the edge it is anchored to, at full
+    opacity, on the design's ease (sampled at SLIDE_STEPS points, so the controller's interpolation follows the curve),
+    and goes back out the same way; its tabs bleed off that edge, so the card reads as its tabs extending and
+    retracting, never as a see-through box. Up next is anchored right; every other card left."""
+    if mode == "slide":
+        from .cards import CANVAS_W
+        off = CANVAS_W if gid == "upnext" else -CANVAS_W
+        if show:
+            pts = [(SLIDE_IN_MS * k / SLIDE_STEPS, x + off * (1 - CARD_EASE(k / SLIDE_STEPS))) for k in range(SLIDE_STEPS + 1)]
+            return [(0, 1.0)], pts
+        pts = [(SLIDE_OUT_MS * k / SLIDE_STEPS, x + off * CARD_EASE(k / SLIDE_STEPS)) for k in range(SLIDE_STEPS + 1)]
+        return [(0, 1.0), (SLIDE_OUT_MS, 1.0), (SLIDE_OUT_MS + 1, 0.0)], pts
+    if show:
+        off = 40 if gid == "upnext" else -40          # in from the nearest edge
+        return [(0, 0.0), (ms, 1.0)], [(0, x + off), (ms, x)]
+    return [(0, 1.0), (ms * 2 // 3, 0.0)], [(0, x)]
+
+
 class Programme:
     """The persistent output pipeline."""
 
@@ -1085,6 +1127,7 @@ class Programme:
         return Gst.PadProbeReturn.REMOVE
 
     CARD_MOTION_MS = 450             # card entrance: fade + 40 px slide in; exit: fade (0 = cut, as before)
+    card_motion = "fade"             # "slide" in the 2027 looks (Worker._sync_card_motion): see card_motion_points
 
     def _show_layer(self, g: Graphic, show: bool, instant: bool = False) -> None:
         """Show or hide a graphic layer; artist cards and Up next move in and fade out when card motion is on."""
@@ -1102,13 +1145,11 @@ class Programme:
         if not ms:
             ca.set(now, 1.0 if show else 0.0)
             return
-        d = ms * Gst.MSECOND
-        if show:
-            off = 40 if g.gid == "upnext" else -40          # in from the nearest edge
-            ca.set(now, 0.0); ca.set(now + d, 1.0)
-            cx.set(now, float(g.x + off)); cx.set(now + d, float(g.x))
-        else:
-            ca.set(now, 1.0); ca.set(now + d * 2 // 3, 0.0)
+        alpha, xs = card_motion_points(show, g.x, g.gid, self.card_motion, ms)
+        for t_ms, v in alpha:
+            ca.set(now + round(t_ms * Gst.MSECOND), float(v))
+        for t_ms, v in xs:
+            cx.set(now + round(t_ms * Gst.MSECOND), float(v))
 
     def apply(self, state) -> None:
         """Mirror confirmed engine state into the pipeline."""
@@ -1551,6 +1592,7 @@ class Worker:
         self.programme = Programme([s.video_channel for s in sources if s.has_video],
                                    [s.audio_channel for s in sources if s.has_audio], output, graphics, preset,
                                    safe_stream=delay_s > 0, video_kbps=video_kbps, audio_kbps=audio_kbps)
+        self._sync_card_motion()                 # the remembered look's card motion
         # File inputs (recorded sets, station clips) are measured once (EBU R128) so taking one sets its level at once.
         from .loudness import measure_in_background
         self._loudness: dict[str, tuple[float, float]] = {}
@@ -2252,6 +2294,7 @@ class Worker:
         for sid in self.card_sources:
             if self.engine.state.artist(sid):
                 self._draw_card(sid)
+        self._sync_card_motion()
         self._next_drawn = None
         self._next_tick()
         self._draw_credit()                     # the partner credit follows the look too
@@ -2260,6 +2303,12 @@ class Worker:
         self.audit.append({"at": time.time(), "op": "card_style", "origin": origin, "actor": actor, "source": None,
                            "value": style, "accepted": True, "reason": ""})
         return True, ""
+
+    def _sync_card_motion(self) -> None:
+        """The 2027 looks slide their cards in and out from the edge; every other look keeps the fade."""
+        from .cards import LOOKS27
+        if getattr(self, "programme", None) is not None:
+            self.programme.card_motion = "slide" if self.card_style in LOOKS27 else "fade"
 
     def _station_look(self) -> str | None:
         """The station screens' version for the on-air look: the look's own files where the manifest has them (red,

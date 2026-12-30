@@ -31,14 +31,15 @@ SPECTRUM = BLUE                      # Spectrum's edition colour: it opens on th
 M, RIGHT = 96, 1920 - 96             # title-safe lines (frame px)
 PAD_Y, PAD_X, BASE = 16, 24, 8
 RULE_H = 8
-NAME_MAX = {"left": 1180, "right": 980}
-UPNEXT_BOTTOM = 1080 - M - 80        # Up next stands clear of the corner bug's place (the design's logo tab, 80 px)
+NAME_MAX = {"left": 1180, "right": 980, "next": 960}   # Next set: clear of Spectrum's foot step (x 1118 and up)
+UPNEXT_BOTTOM = 1080 - M             # the artist card's baseline: the engine hides the corner bug while Up next is on
 
 # (font, size px, tracking em)
 LABEL = ("Bold", 24, -0.01)
 META = ("Bold", 30, -0.02)
 LINE = ("Bold", 52, -0.02)
-NAME = ("ExtraBold", 88, -0.035)
+NAME = ("ExtraBold", 96, -0.035)       # the TWO YEARS card's name (cards.render_red); Up next's is 52 (render_upnext)
+UPNEXT_NAME = 52
 
 
 def palette(style: str) -> dict:
@@ -110,9 +111,9 @@ def _tab_h(block_h: float) -> int:
     return int(math.ceil((block_h + 2 * PAD_Y) / BASE) * BASE)
 
 
-def _name_lines(name: str, side: str) -> list[Line]:
+def _name_lines(name: str, side: str, size: float = NAME[1]) -> list[Line]:
     width = lambda t, px: Line(t, NAME, px, display=True).ink_w
-    lines, px = C.name_lines(name, width, NAME[1], NAME_MAX[side])
+    lines, px = C.name_lines(name, width, size, NAME_MAX[side])
     return [Line(t, NAME, px, display=True) for t in lines]
 
 
@@ -187,13 +188,18 @@ def render_card27(name: str, sub: str, label: str = "Now playing", visual: str |
     card canvas (frame 0, 540; cards.CANVAS_W x CANVAS_H). Label tab, name tab (one line, or two as cards.name_lines
     breaks it), the rule (Fog, Spectrum), then a meta tab each for the visuals credit and the sub-line."""
     p = palette(style)
-    rows = [(_small(label or "Now playing", LABEL), *p["label"]), (_name_lines(name.strip().upper(), "left"), *p["name"])]
+    nxt = (label or "").strip().lower() == "next set"
+    # Next set is shown only over the Intermission screen, where viewers wait for it: its label and its time are set
+    # larger (30 and 52 px, the screens' own line) so the countdown reads on a phone; its name stays clear of the
+    # screens' own blocks. The intermission screens leave it the lower left (station/sets: NEXT_TOP).
+    rows = [(_small(label or "Now playing", META if nxt else LABEL), *p["label"]),
+            (_name_lines(name.strip().upper(), "next" if nxt else "left"), *p["name"])]
     if p["rule"]:
         rows.append(("rule", p["rule"]))
     if visual:
         rows.append((_small(f"Visuals {visual}"), *p["meta"]))
     if sub and sub.strip():
-        rows.append((_small(sub), *p["meta"]))
+        rows.append((_small(sub, LINE if nxt else META), *p["meta"]))
     return _render(rows, "left", (C.CANVAS_X, C.CANVAS_Y), C.CANVAS_H, bottom=1080 - M)
 
 
@@ -201,7 +207,7 @@ def render_upnext27(name: str, when: str, style: str = "fog") -> Image.Image:
     """Up next: the card's stack mirrored at the right edge (the canvas at frame 1920 - CANVAS_W, CANVAS_Y), its foot
     above the corner bug's place."""
     p = palette(style)
-    rows = [(_small("Up next", LABEL), *p["label"]), (_name_lines(name.strip().upper(), "right"), *p["name"])]
+    rows = [(_small("Up next", LABEL), *p["label"]), (_name_lines(name.strip().upper(), "right", UPNEXT_NAME), *p["name"])]
     if p["rule"]:
         rows.append(("rule", p["rule"]))
     if when and when.strip():

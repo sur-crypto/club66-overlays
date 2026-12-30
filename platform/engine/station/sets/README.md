@@ -82,6 +82,73 @@ checked in code and in pixels):
     alpha video and would move the programme picture.
   - Up next shows the house time format, 21:40 PT.
 
+## The bumpers: design pass with two peers (30 Dec)
+
+The Director: "design pass those videos with the peers, and the direction of your bumpers". Two independent peers
+reviewed on-air reels of all three looks, briefed with the #024 draft, the Type Spectrum screenshot, the TWO YEARS type
+rules and the Director's words:
+- a Pentagram-level identity and motion designer, on direction;
+- a broadcast designer and on-air QA lead, on craft as delivered (4,500 kbps, phones, layering).
+
+Every finding below was checked in frames, measurements or code before it was fixed.
+
+**Would have aired wrong:**
+- **Wrong voice.** The #024 screens carried the TWO YEARS voice ("celebrating two years… eight artists over eight
+  hours"). They now carry the approved station bed alone. Mastered to −41 LUFS, it plays at about −32 LUFS on air after
+  the leveller's +9 dB maximum, the level it has under the voice. A voice for another edition needs its own approved
+  lines.
+- **Next set on the wrong screen.** The engine shows Next set over Intermission only: Starting soon stays clean
+  (Director, 11 Dec). So Starting soon and the End screen have the whole frame again, and only Intermission is
+  compact.
+  - The compact layouts end by y 560, one 72 px row above Next set's stack (from y 637 with a name on two lines).
+  - As TWO YEARS made its Intermission title one line for the same reason.
+- **Idents ending on an empty field.** Window's and Spectrum's ended on the colour alone. All three now start at once
+  and end on the mark: 8 s, four bars.
+- **Ghost CLUB66.** Fog's ident showed CLUB66 twice as it faded. Now CLUB66 stays where it is and its tab runs in and
+  out under it.
+- **Slivers in Window.** Window left slivers of the #, because a cut was tested against whole letters. Each window now
+  tests its cuts against the ink in its own rows (64 px either side).
+- **Red in the spectrum.** It is gone: CLUB66 red is the "red for the last sets" signal.
+- **Edge lines from the weave.** It wrapped the opposite edge round, drawing 1 px lines along the frame. It now shifts
+  with the edge pixels repeated.
+
+**Direction:**
+- **A phrase, not a toggle.** Each loop is one phrase of 12 bars (24 s at 120 BPM), seven to a 168 s file. It carries
+  the #024 draft's motion, which the toggling loops had lost:
+  - the group's slide, type and all, two columns and back;
+  - the type-led page: tabs pull back, and the number grows to the page and shrinks back into its tab.
+- **Each screen has a role:**
+  - Starting soon builds row by row, a beat apart.
+  - Intermission breathes, slides, turns to the page and back.
+  - The End rests on the page: CLUB66, the big number and one data line, as TWO YEARS.
+  - Outside the slide only tab ends move; type travels only with the group.
+- **Window** reads whole with no seams: the three windows close into one. They open into fragments on a 24 s sequence
+  (three different cuts).
+- **Spectrum** steps through six configurations; the End moves every 8 s rather than every 4.
+- **Distortion in the frame translation, only while something moves.** Bands of rows (24–48 px) show the frame one or
+  two frames back, so a moving edge breaks into offset slices, as the draft's transitions do. At rest the frame is
+  clean: no weave, nothing on still type.
+- **Halation stays off the ink.** It had browned black type.
+- **Dither:** a fixed half-code dither keeps the fog's gradients from banding.
+
+**Cards** (engine, `cards27.py`, `playout.card_motion_points`):
+- **Motion.** The cards slide in from their edge at full opacity, the full width, over 500 ms on the design's ease
+  (cubic-bezier(0.65, 0, 0.15, 1)), and back out over 400 ms. The 450 ms fade had made the opaque tabs see-through.
+  Every other look keeps its fade.
+- **Type sizes.** Names at the TWO YEARS cards' sizes: 96 px on Now playing and Next set, 52 px on Up next.
+- **Next set** has a 30 px label and its time at 52 px, so the countdown reads on a phone (it was about 6 px tall at
+  390 px wide).
+- **Up next** sits on the artist card's baseline (984): the engine hides the corner bug while it is on.
+- **Size ladder.** CLUB66 is 64 px in every look. The URL is 30 px. The status line and date are the TWO YEARS 52 px
+  line.
+
+**Raised for the Director (not done):**
+- **Wiring the ident into the engine,** with a short sound sting landing on the kick.
+- **A dark ground for late in the night.** Fog's paper is near a white frame after a dark set: mean brightness 0.68
+  against 0.16 for the programme.
+- **4:5 and 9:16 posters** of each screen, for "flat".
+- **The edition's colour as Fog's core.**
+
 ## In the engine (29 Dec)
 
 The Director, on the round-4 reels: "add all 3". All three are on-air looks in Master Control (2027: Fog, Window,
@@ -93,7 +160,8 @@ Spectrum), beside the Poster looks. Each covers the cards and its own station sc
     letter, as the engine's TWO YEARS cards are drawn.
   - The type sits in its own tab over any picture: ink on paper 18.3:1, white on the #024 blue 8.3:1. No scrim and no
     halo.
-  - Each graphic stands in its corner: the card and Next set bottom left, Up next bottom right above the corner bug,
+  - Each graphic stands in its corner: the card and Next set bottom left, Up next bottom right on the card's baseline (the engine hides the corner bug
+    while it is on),
     the partner credit top right, the camera credit top left.
   - A name on two lines is spaced by its ink: the design's 0.86 em, or more where an accent or a descender needs it
     (AÏSHA under CHANDLER).
@@ -103,14 +171,14 @@ Spectrum), beside the Poster looks. Each covers the cards and its own station sc
     credits are drawn 80 px further in, on the same frame pixels as before (checked for all of them).
 - **Station screens** (`tools/build_station_sets27.sh '#024' '22.01.2027'`): Starting soon, Intermission and End
   screen in each look, from this file.
-  - Each is an 8 s loop with the film layer (weave, halation, falloff), repeated to 168 s by stream copy, with the
-    standard screen's own sound (the approved station voice and bed). BT.709, tagged.
+  - Each is one 24 s phrase with the film layer, repeated to 168 s by stream copy, with the approved station bed alone
+    (see the design pass above). BT.709, tagged.
   - No grain in these files: it made each 168 s file 130 MB or more, and the programme's encoder would spend its
     bitrate on it.
   - Every file is checked for flashing before the manifest names it.
-  - The lower left of each screen is left to "Next set": nothing comes below y 664 (a two-line name's stack stands from
-    688). Fog sits from the top margin. Window puts CLUB66 and the status on one header line. Spectrum's staircase is
-    mirrored, descending from the top left, so the lower left is the edition's colour.
+  - Intermission leaves the lower left to "Next set" (nothing below y 560). Fog sits from the top margin there.
+    Window puts CLUB66 and the status on one header line. Spectrum's staircase is mirrored, descending from the top
+    left, so the lower left is the edition's colour.
   - The words are the event's edition and date, passed in, never invented.
 - **What follows the look:** the station screens change to the look's own once each is off air (as the red look's).
   "Red for the last sets" still turns any look red.
