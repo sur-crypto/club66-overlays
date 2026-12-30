@@ -37,7 +37,7 @@
       }
     },
     "fog": {
-      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; BT.709, tagged; photosafe max 0.50 flashes/s",
+      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027, ultramarine): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; Helvetica Bold (TeX Gyre Heros where Helvetica Neue is not licensed); BT.709, tagged; photosafe max 0.50 flashes/s.",
       "station": {
         "station:starting": "starting-fog.mp4",
         "station:loop": "loop-fog.mp4",
@@ -45,7 +45,7 @@
       }
     },
     "window": {
-      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; BT.709, tagged; photosafe max 0.50 flashes/s",
+      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027, ultramarine): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; Helvetica Bold (TeX Gyre Heros where Helvetica Neue is not licensed); BT.709, tagged; photosafe max 0.50 flashes/s.",
       "station": {
         "station:starting": "starting-window.mp4",
         "station:loop": "loop-window.mp4",
@@ -53,11 +53,19 @@
       }
     },
     "spectrum": {
-      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; BT.709, tagged; photosafe max 1.50 flashes/s",
+      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027, ultramarine): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; Helvetica Bold (TeX Gyre Heros where Helvetica Neue is not licensed); BT.709, tagged; photosafe max 1.50 flashes/s.",
       "station": {
         "station:starting": "starting-spectrum.mp4",
         "station:loop": "loop-spectrum.mp4",
         "station:end": "end-spectrum.mp4"
+      }
+    },
+    "fog-night": {
+      "source": "engine/station/sets/sets.html via tools/build_station_sets27.sh (#024, 22.01.2027, ultramarine): 24 s phrases with the film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; Helvetica Bold (TeX Gyre Heros where Helvetica Neue is not licensed); BT.709, tagged; photosafe max 1.00 flashes/s. Fog after midnight: the ink ground (the engine switches to it between 00:00 and 06:00 PT).",
+      "station": {
+        "station:starting": "starting-fog-night.mp4",
+        "station:loop": "loop-fog-night.mp4",
+        "station:end": "end-fog-night.mp4"
       }
     }
   },
@@ -66,5 +74,16 @@
     "voice": "Piper en_GB-cori-high (dataset public domain), synthetic, imitates no real person",
     "level": "true peak -1.5 dBTP; on air the voice is about -12 to -15 LUFS and the bed about -32 LUFS",
     "approved": "lines and voice: Director, 11 Dec; Sophia's review before air"
+  },
+  "ident": {
+    "label": "Ident",
+    "seconds": 8.0,
+    "looks": {
+      "fog": "ident-fog.mp4",
+      "fog-night": "ident-fog-night.mp4",
+      "window": "ident-window.mp4",
+      "spectrum": "ident-spectrum.mp4"
+    },
+    "file": "ident-fog.mp4"
   }
 }

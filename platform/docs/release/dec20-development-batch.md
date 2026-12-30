@@ -1458,3 +1458,24 @@ morphing, scrolling".
   - 4:5 and 9:16 posters;
   - the edition's colour as Fog's core.
 - **Status:** development only; Sophia's review before any deploy.
+
+## The 2027 looks in Helvetica; the Director's four (30 Dec)
+
+- **The typeface.** The Director: "this isn't the Helvetica from our TWO YEARS mother, same weights". The 2027 system
+  had fallen back to Inter, because Helvetica Neue is not installed on the render or broadcast machines.
+  - Now one weight, as the original: Helvetica Neue Bold where CLUB66 installs a licensed copy
+    (`CLUB66_HELVETICA_BOLD`, or `local()` in the design file).
+  - Otherwise TeX Gyre Heros Bold: URW's Helvetica, free (GUST Font License), `fonts-texgyre`, added to the engine
+    server's install.
+  - The Monotype licence for the machines remains the Director's decision. The Drive copies are Apple's system files,
+    for Apple computers only.
+- **The four, approved "yes on all 4":**
+  - **Edition colour:** Fog's core is the edition's colour (`COL=`); Spectrum's field the same. Never red.
+  - **Night ground:** from midnight to 06:00 PT, Fog plays on an ink ground (look `fog-night`), switched by the engine
+    once each screen is off air.
+  - **The ident in the engine:** a station screen in Master Control (after End). It plays once from its first frame,
+    with the look's own original sting (−29 LUFS mastered, about −20 on air), then hands back to what was on before,
+    unless the operator moved on.
+  - **Posters:** 4:5 and 9:16 per look, from the design system's poster mode (`tools/build_posters27.sh`), in
+    `docs/design/posters/`.
+- **Status:** development only; Sophia's review before any deploy (the sting is new audio on air).

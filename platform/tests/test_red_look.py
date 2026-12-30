@@ -150,7 +150,9 @@ def test_a_restart_opens_the_station_screens_in_the_remembered_look(tmp_path):
     (tmp_path / "state" / "card-style").write_text("red")
     w = _worker(playout, tmp_path)
     assert w.card_style == "red"
-    assert all(s.file_path.endswith("-red.mp4") for s in w.sources.values() if getattr(s, "look_paths", None))
+    # every station screen (the 2027 looks' ident is not one of the red look's: it is refused there)
+    assert all(s.file_path.endswith("-red.mp4") for s in w.sources.values()
+               if getattr(s, "look_paths", None) and s.sid != playout.IDENT)
 
 
 def _state(w) -> dict:

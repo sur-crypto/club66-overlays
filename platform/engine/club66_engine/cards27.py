@@ -4,8 +4,9 @@ credit, drawn as the design system in station/sets/sets.html sets them (see stat
 - one grid: 96 px title-safe margins; type placed by its ink, measured from the drawn letter, not by its box;
 - one padding rule: type hugs its tab, 16 px above and below (heights rounded up to the 8 px baseline), 24 px at
   the side; tabs bleed off the frame edge they are anchored to;
-- the black-and-white TWO YEARS type rules and only those: Inter Display ExtraBold for names (-0.035 em), Inter Bold
-  for every small line (labels 24 px, -0.01 em; meta 30 px, -0.02 em); all capitals, except a partner's own lettering;
+- the black-and-white TWO YEARS type rules and only those: Helvetica Neue Bold, one weight, for every line (names
+  -0.035 em; labels 24 px, -0.01 em; meta 30 px, -0.02 em); all capitals, except a partner's own lettering. Where
+  Helvetica Neue is not licensed for this machine, TeX Gyre Heros Bold (URW's Helvetica, free); Inter last (FACE);
   word spaces kept full width under the tight tracking, letter by letter as cards.render_red draws;
 - paper, ink and the #024 blue. No scrim and no halo: the tabs carry the contrast over any picture.
 
@@ -65,6 +66,38 @@ def _glyph_ink(font, ch: str) -> tuple[int, int, int, int]:
     return _INK[key]
 
 
+# The face: a licensed Helvetica Neue Bold where CLUB66 installs one (CLUB66_HELVETICA_BOLD=<path>[:<index in a .ttc>]),
+# else TeX Gyre Heros Bold (Ubuntu fonts-texgyre), else Inter Bold. One weight for every line, as TWO YEARS.
+FACE_CANDIDATES = [
+    "/usr/share/texmf/fonts/opentype/public/tex-gyre/texgyreheros-bold.otf",
+    "/usr/share/fonts/opentype/tex-gyre/texgyreheros-bold.otf",
+]
+
+
+def _face_path() -> tuple[str | None, int]:
+    import os
+    env = os.environ.get("CLUB66_HELVETICA_BOLD", "")
+    if env:
+        path, _, idx = env.partition(":")
+        if os.path.exists(path):
+            return path, int(idx or 0)
+    for p in FACE_CANDIDATES:
+        if os.path.exists(p):
+            return p, 0
+    return None, 0
+
+
+FACE = _face_path()
+
+
+def _face(size_px: float):
+    from PIL import ImageFont
+    path, idx = FACE
+    if path is None:
+        return C._font("Bold", size_px)
+    return ImageFont.truetype(path, max(1, round(size_px * C.S)), index=idx)
+
+
 class Line:
     """One line of type, laid out letter by letter at the supersampled scale (cards.S): its ink, measured from the
     glyphs, and its cap height. Positions are in frame px."""
@@ -72,7 +105,7 @@ class Line:
     def __init__(self, text: str, spec: tuple, size: float | None = None, display: bool = False):
         weight, px, em = spec
         self.size = size or px
-        self.font = (C._display if display else C._font)(weight, self.size)
+        self.font = _face(self.size)                                  # one face, one weight (FACE)
         self.text, self.track = text, em * self.size
         S = C.S
         x, self.pens, lo, hi, up, down = 0.0, [], math.inf, -math.inf, 0.0, 0.0

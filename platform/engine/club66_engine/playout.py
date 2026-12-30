@@ -66,6 +66,8 @@ AUDIO_CAPS = "audio/x-raw,rate=48000,channels=2"
 BUS_VIDEO = f"video/x-raw,format=I420,{VIDEO_CAPS[len('video/x-raw,'):]}"
 BUS_AUDIO = "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
 STATION_LOOP = "station:loop"
+IDENT = "station:ident"            # the look's ident (2027 looks): plays once when taken, then hands back (Worker._ident_*)
+NIGHT_HOURS = (0, 6)               # Fog's night ground (look "fog-night") from midnight to 06:00 PT
 SIGNAL = "visual:signal"
 SPEAKER_CHANNEL = "c66-speaker-feed"
 VJMON_CHANNEL = "c66-vj-monitor"       # guest VJs' private music monitor (CLUB66-ADD-VJ-AUDIO-2026-V1)
@@ -2097,6 +2099,9 @@ class Worker:
             if cmd.op is Op.TAKE_PREVIEW and cmd.idempotency_key not in self.engine._seen:
                 cmd = replace(cmd, source=self.engine.state.preview, value=self._take_how(self.engine.state.preview))
             prior_mode = self.engine.state.mode
+            prior_v, prior_a = self.engine.state.video_bus, self.engine.state.audio_bus
+            if self._takes_ident(cmd) and prior_v != IDENT:
+                self._ident_rewind()                     # from its first frame, every time it is taken
             ack = self.engine.apply(cmd)
             if (cmd.op is Op.SET_MODE and ack.accepted and not ack.duplicate
                     and prior_mode is Mode.MANUAL and self.engine.state.mode is Mode.AUTO):
@@ -2117,12 +2122,56 @@ class Worker:
             if ack.accepted and not ack.duplicate and isinstance(rec, RecordedSource) and rec.phase != "playing":
                 rec.last_audio = rec.last_video = time.monotonic()   # grace until it starts (on the main loop)
                 GLib.idle_add(lambda r=rec: (r.ensure_playing(), False)[1])
+            if ack.accepted and not ack.duplicate and self.engine.state.video_bus == IDENT and prior_v != IDENT:
+                token = object()
+                self._ident_pending = (token, prior_v, prior_a)
+                secs = getattr(self.sources.get(IDENT), "ident_seconds", 8.0)
+                GLib.timeout_add(int(secs * 1000), self._ident_return, token)
             if ack.accepted and not ack.duplicate:
                 if cmd.op is Op.REAUTHORIZE_SOURCE and cmd.source in self.sources:
                     GLib.idle_add(self._restart_source, cmd.source)
                 GLib.idle_add(self._sync)
                 GLib.idle_add(self._after, cmd)
             return ack
+
+    # -- the ident: taken like any station screen, it plays once from its first frame and then hands back to what was on
+    # before (picture and sound), unless the operator has taken something else meanwhile. Its file holds the final
+    # frame for two seconds past the motion, so a late hand-back never shows it starting again.
+    _ident_pending = None
+
+    def _takes_ident(self, cmd: Command) -> bool:
+        if cmd.op in (Op.TAKE_SOURCE, Op.SELECT_VIDEO):
+            return cmd.source == IDENT
+        return cmd.op is Op.TAKE_PREVIEW and self.engine.state.preview == IDENT
+
+    def _ident_in_look(self) -> bool:
+        src = self.sources.get(IDENT)
+        look = self._station_look() or self.card_style
+        return src is not None and look in (getattr(src, "look_paths", None) or {})
+
+    def _ident_rewind(self) -> None:
+        src = self.sources.get(IDENT)
+        if src is not None and src.pipeline is not None:
+            src.pipeline.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+
+    def _ident_return(self, token) -> bool:
+        pending, self._ident_pending = self._ident_pending, None
+        if not pending or pending[0] is not token:
+            self._ident_pending = pending                # a newer take of the ident owns the hand-back
+            return False
+        _, prior_v, prior_a = pending
+        s = self.engine.state
+        if s.video_bus != IDENT:
+            return False                                 # the operator moved on: nothing to hand back
+        ok = lambda sid, chans: sid and sid != IDENT and sid in chans and sid not in s.killed_sources
+        v = prior_v if ok(prior_v, self.vchannels) else (STATION_LOOP if STATION_LOOP in self.vchannels else SAFE_VIDEO)
+        a = prior_a if ok(prior_a, self.achannels) else None
+        if a == v and v in self.achannels:
+            self.submit(self._sup(Op.TAKE_SOURCE, v, "ident ended"))
+        else:
+            self.submit(self._sup(Op.SELECT_VIDEO, v, "ident ended"))
+            self.submit(self._sup(Op.SELECT_AUDIO, a or self.audio_fallback, "ident ended"))
+        return False
 
     # -- follow-ups that issue further commands (run on the main loop, never inside submit)
     def _after(self, cmd: Command):
@@ -2315,8 +2364,21 @@ class Worker:
         and the 2027 looks Fog, Window and Spectrum), else the standard screens (the white look's are the standard
         ones; a look with no files of its own keeps them)."""
         from .cards import RED_LOOK
-        has = any(self.card_style in (getattr(src, "look_paths", None) or {}) for src in self.sources.values())
-        return self.card_style if has or self.card_style in RED_LOOK else None
+        look = self.card_style
+        if look == "fog" and self._night() and any("fog-night" in (getattr(src, "look_paths", None) or {}) for src in self.sources.values()):
+            look = "fog-night"                     # after midnight: the ink ground (Director, 30 Dec)
+        has = any(look in (getattr(src, "look_paths", None) or {}) for src in self.sources.values())
+        return look if has or look in RED_LOOK else None
+
+    @staticmethod
+    def _night(now: float | None = None) -> bool:
+        """Between midnight and 06:00 in Los Angeles, the station's time."""
+        try:
+            from zoneinfo import ZoneInfo
+            h = datetime.fromtimestamp(time.time() if now is None else now, ZoneInfo("America/Los_Angeles")).hour
+        except Exception:
+            h = time.localtime(time.time() if now is None else now).tm_hour
+        return NIGHT_HOURS[0] <= h < NIGHT_HOURS[1]
 
     def _station_look_tick(self, now: float) -> None:
         """Station screens in the on-air look. A screen is re-pointed to its other version only once it has been off
@@ -2498,6 +2560,8 @@ class Worker:
 
     def _precheck(self, cmd: Command) -> str | None:
         """Refusals that depend on what this engine has loaded (sources, buses, graphics)."""
+        if self._takes_ident(cmd) and not self._ident_in_look():
+            return "no ident in this look"           # the 2027 looks have one; the others would show another look's
         if cmd.op is Op.PREVIEW_SOURCE:
             if cmd.source and (cmd.source not in self.sources or self.sources[cmd.source] is self.player):
                 return f"unknown source {cmd.source}"
@@ -3908,6 +3972,13 @@ def load_assets(assets: Path | None, station_loop: str | None):
             # This screen in each look that has a version of it (Worker._station_look_tick); None = the standard one.
             src.look_paths = {None: path, **{name: str(assets / files[sid]) for name, files in looks.items()
                                              if sid in files and (assets / files[sid]).exists()}}
+        stations.append(src)
+    ident = manifest.get("ident")
+    if ident and ident.get("file") and (assets / ident["file"]).exists():
+        src = file_source(IDENT, str(assets / ident["file"]), "station", ident.get("label", "Ident"))
+        src.look_paths = {None: src.file_path, **{name: str(assets / f) for name, f in ident.get("looks", {}).items()
+                                                  if (assets / f).exists()}}
+        src.ident_seconds = float(ident.get("seconds", 8.0))
         stations.append(src)
     if not any(s.sid == STATION_LOOP for s in stations):
         stations.append(file_source(STATION_LOOP, station_loop, "station", "Station loop") if station_loop

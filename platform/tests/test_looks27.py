@@ -169,8 +169,9 @@ def _worker(playout, tmp_path, look=None):
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_the_station_screens_follow_the_2027_looks(tmp_path, look):
+def test_the_station_screens_follow_the_2027_looks(tmp_path, look, monkeypatch):
     playout = _playout()
+    monkeypatch.setattr(playout.Worker, "_night", staticmethod(lambda now=None: False))   # by day (Fog has a night ground)
     w = _worker(playout, tmp_path, look)                       # a restart opens the screens in the remembered look
     screens = [s for s in w.sources.values() if getattr(s, "look_paths", None)]
     assert w.card_style == look and screens and all(s.file_path.endswith(f"-{look}.mp4") for s in screens)
@@ -265,3 +266,81 @@ def test_the_2027_station_screens_carry_the_bed_alone():
         assert "no voice" in manifest["looks"][look]["source"]
         for name in manifest["looks"][look]["station"].values():
             assert abs(_lufs(ASSETS / name) + 41) <= 1.0, name
+
+
+# ---------------------------------------------------------------- the ident and the night ground (Director, 30 Dec)
+def _cmd(op, **kw):
+    import uuid
+    from club66_engine.state import Command, Origin
+    return Command(op=op, origin=Origin.OPERATOR, actor="test", idempotency_key=f"k{uuid.uuid4()}", authorized=True, **kw)
+
+
+def test_the_ident_is_a_station_screen_whose_file_follows_the_look(tmp_path):
+    playout = _playout()
+    manifest = json.loads((ASSETS / "manifest.json").read_text())
+    assert set(manifest["ident"]["looks"]) >= {"fog", "fog-night", "window", "spectrum"}
+    w = _worker(playout, tmp_path, "window")
+    ident = w.sources[playout.IDENT]
+    assert ident.file_path.endswith("ident-window.mp4") and ident.ident_seconds == 8.0
+    w.set_card_style("spectrum")
+    w._station_look_tick(1e9)
+    assert ident.file_path.endswith("ident-spectrum.mp4")
+
+
+def test_the_ident_plays_once_then_hands_back(tmp_path):
+    """Taken from Intermission, the ident hands back to Intermission (picture and sound) when it ends; if the operator
+    takes something else meanwhile, it hands back nothing."""
+    playout = _playout()
+    from dataclasses import replace
+    from club66_engine.state import Op, Output
+    w = _worker(playout, tmp_path, "fog")
+    w.engine.state = replace(w.engine.state, output=Output.ON, video_bus="station:loop", audio_bus="station:loop")
+    assert w.submit(_cmd(Op.TAKE_SOURCE, source=playout.IDENT)).accepted
+    assert w.engine.state.video_bus == playout.IDENT and w._ident_pending
+    w._ident_return(w._ident_pending[0])
+    assert (w.engine.state.video_bus, w.engine.state.audio_bus) == ("station:loop", "station:loop")
+    # not in a look without its own ident (it would show another look's)
+    w.set_card_style("red")
+    assert w.submit(_cmd(Op.TAKE_SOURCE, source=playout.IDENT)).reason == "no ident in this look"
+    w.set_card_style("fog")
+    # taken again, then the operator moves on: no hand-back
+    assert w.submit(_cmd(Op.TAKE_SOURCE, source=playout.IDENT)).accepted
+    token = w._ident_pending[0]
+    assert w.submit(_cmd(Op.TAKE_SOURCE, source="station:end")).accepted
+    w._ident_return(token)
+    assert w.engine.state.video_bus == "station:end"
+
+
+def test_fog_turns_to_its_night_ground_after_midnight(tmp_path, monkeypatch):
+    playout = _playout()
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    la = ZoneInfo("America/Los_Angeles")
+    assert playout.Worker._night(datetime(2027, 1, 23, 1, 30, tzinfo=la).timestamp())
+    assert not playout.Worker._night(datetime(2027, 1, 22, 23, 30, tzinfo=la).timestamp())
+    w = _worker(playout, tmp_path, "fog")
+    monkeypatch.setattr(playout.Worker, "_night", staticmethod(lambda now=None: True))
+    assert w._station_look() == "fog-night"
+    w._station_look_tick(1e9)
+    assert w.sources["station:loop"].file_path.endswith("loop-fog-night.mp4")
+    assert w.sources[playout.IDENT].file_path.endswith("ident-fog-night.mp4")
+    w.set_card_style("window")                                   # only Fog has a night ground
+    assert w._station_look() == "window"
+
+
+def test_the_cards_are_set_in_helvetica_one_weight(monkeypatch):
+    """The TWO YEARS face, Helvetica (Neue) Bold, one weight: a licensed copy where CLUB66 installs one
+    (CLUB66_HELVETICA_BOLD), else TeX Gyre Heros Bold (URW's Helvetica), never Inter where either is there."""
+    pytest.importorskip("PIL")
+    import importlib
+    from club66_engine import cards27
+    path, _ = cards27.FACE
+    if path is None:
+        pytest.skip("no Helvetica on this machine (fonts-texgyre)")
+    assert "heros" in path.lower() or "helvetica" in path.lower()
+    labels = {cards27.Line("NOW PLAYING", cards27.LABEL).font.path, cards27.Line("NAME", cards27.NAME, display=True).font.path}
+    assert labels == {path}                                              # one face for every line
+    monkeypatch.setenv("CLUB66_HELVETICA_BOLD", path + ":0")             # a licensed file wins when it is given
+    assert cards27._face_path() == (path, 0)
+    monkeypatch.setenv("CLUB66_HELVETICA_BOLD", "/nonexistent/HelveticaNeue.ttc:3")
+    assert cards27._face_path()[0] == path                              # a missing one is ignored

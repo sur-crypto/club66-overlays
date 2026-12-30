@@ -13,3 +13,4 @@ platform/engine/assets/visuals/rotation.json
 platform/engine/assets/visuals/rotation-backups/
 platform/engine/assets/visuals/intake/
 platform/engine/assets/visuals/*.bak-*
+platform/engine/assets/.manifest.lock

@@ -756,7 +756,7 @@ const OPS = { set_transition: 'Transition', trim: 'Level trim', take_source: 'Ta
   visual_rotation: 'Rotation', visual_weight: 'How often', visual_dwell: 'Each clip', visual_undo: 'Undo', visual_upload: 'Loop upload' };
 const VMODE = { auto: 'Auto', curated: 'Curated', manual: 'Manual' };
 const ORDER = { live: 0, file: 1, station: 2, safe: 3 };
-const STATION_ORDER = { 'station:starting': 0, 'station:loop': 1, 'station:end': 2 };
+const STATION_ORDER = { 'station:starting': 0, 'station:loop': 1, 'station:end': 2, 'station:ident': 3 };
 
 function toast(msg, bad) {
   const t = $('toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '');

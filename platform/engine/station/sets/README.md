@@ -82,6 +82,51 @@ checked in code and in pixels):
     alpha video and would move the programme picture.
   - Up next shows the house time format, 21:40 PT.
 
+## Helvetica, and the Director's four (30 Dec)
+
+**The typeface.** The Director: "this isn't the Helvetica from our TWO YEARS mother, same weights".
+- The TWO YEARS artwork and its station screens are set in Helvetica Neue Bold, one weight. `station-event.html` asks
+  for it first for both its weights.
+- Everything here had fallen back to Inter, because Helvetica Neue is not installed on the render or broadcast
+  machines. A Monotype licence for those machines is the Director's open decision (`docs/ux/scorecard-2.md`). The
+  copies on Drive are Apple's system files, licensed for Apple computers only.
+- So the system asks for Helvetica Neue Bold first, wherever CLUB66 installs a licensed copy:
+  - `local()` in `sets.html`;
+  - `CLUB66_HELVETICA_BOLD=<path>[:index]` for the cards.
+- Otherwise it uses TeX Gyre Heros Bold: URW's digitisation of Helvetica (the Nimbus Sans design), under the GUST Font
+  License, from Ubuntu's `fonts-texgyre`, now in the engine server's install.
+- One weight for every line, as the original. The display figures open to −0.03 em, where Helvetica's 0, 2 and 4 stop
+  touching.
+
+**The edition's colour.** Fog's core takes the edition's colour (`col=`: ultramarine for #024, then violet, magenta,
+orange). The fog's tints are mixed from it, and Spectrum's field uses the same colour. Never red: CLUB66 red is "red
+for the last sets".
+
+**Night.** From midnight to 06:00 PT, Fog plays on an ink ground: look `fog-night`, switched by the engine
+(`Worker._station_look`), only once each screen is off air.
+- The fog glows in the edition's colour on black, and the tabs stay paper, so a dark set never cuts to a near-white
+  frame: mean brightness about 0.2 instead of 0.7.
+- CLUB66 and the number sit both on their tabs and on the ground. They turn from ink to paper exactly at the tab's
+  edge: two copies, each clipped to its side.
+
+**The ident in the engine.** Each look has an ident (`ident-<look>.mp4`, and Fog's at night).
+- **The file:** 10 s. That is the 8 s of motion, then 2 s held on the mark.
+- **The sting:** each ident carries its own original sting (`station/voice/make_sting.py`), made only from synthesis:
+  - a bloom of the station bed's chord as it cuts in;
+  - a quiet tick for each tab or step of the cascade, a 16th apart, exactly as it moves;
+  - a low thump on each move.
+
+  It is mastered to −29 LUFS: about −20 on air after the leveller, under the programme's −14.
+- **In Master Control** it is a station screen, "Ident", after End. Taken, it plays once from its first frame, then
+  the engine hands back to what was on before, picture and sound (`Worker._ident_return`). If the operator takes
+  something else meanwhile, it hands back nothing.
+
+**Posters.** `screen=poster&w=1080&h=1350|1920`, rendered by `poster.cjs` and `tools/build_posters27.sh` into
+`docs/design/posters/`. Each look composes its own flat poster for 4:5 and 9:16 in the same system:
+- Fog: its stack of tabs on the fog;
+- Window: the whole number in one window;
+- Spectrum: the staircase.
+
 ## The bumpers: design pass with two peers (30 Dec)
 
 The Director: "design pass those videos with the peers, and the direction of your bumpers". Two independent peers

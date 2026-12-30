@@ -44,7 +44,7 @@ apt-get update -qq
 apt-get install -y -qq python3-gi python3-gst-1.0 python3-numpy python3-pil python3-requests python3-pytest ffmpeg gdb \
   gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
   gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x gstreamer1.0-gl libegl1 libegl-mesa0 libgl1-mesa-dri \
-  fonts-inter fonts-jetbrains-mono >/dev/null
+  fonts-inter fonts-texgyre fonts-jetbrains-mono >/dev/null
 rm -rf /opt/vj /opt/cand; mkdir -p /opt/vj /opt/cand
 EOF
   git -C "$REPO" archive "$VJ_SHA" platform | on 'sudo tar -x -C /opt/vj'
