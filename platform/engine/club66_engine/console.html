@@ -756,7 +756,7 @@ const OPS = { set_transition: 'Transition', trim: 'Level trim', take_source: 'Ta
   visual_rotation: 'Rotation', visual_weight: 'How often', visual_dwell: 'Each clip', visual_undo: 'Undo', visual_upload: 'Loop upload' };
 const VMODE = { auto: 'Auto', curated: 'Curated', manual: 'Manual' };
 const ORDER = { live: 0, file: 1, station: 2, safe: 3 };
-const STATION_ORDER = { 'station:starting': 0, 'station:loop': 1, 'station:end': 2, 'station:ident': 3 };
+const STATION_ORDER = { 'station:starting': 0, 'station:loop': 1, 'station:end': 2 };
 
 function toast(msg, bad) {
   const t = $('toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '');
@@ -1142,7 +1142,10 @@ function render() {
     chips.dataset.sig = sig; chips.innerHTML = '';
     for (const g of gl) {
       const c = document.createElement('button'); c.className = 'chip'; c.dataset.id = g.id;
-      c.innerHTML = '<span class="k">' + (g.kind === 'card' ? 'Card' : 'Logo') + '</span>' + esc(g.kind === 'card' ? g.label : 'CLUB66');
+      // the ident (2027 looks): plays once over whatever is on air, no sound; it takes itself off when it ends
+      c.innerHTML = g.id === 'ident' ? '<span class="k">Ident</span>Play once'
+                  : '<span class="k">' + (g.kind === 'card' ? 'Card' : 'Logo') + '</span>' + esc(g.kind === 'card' ? g.label : 'CLUB66');
+      if (g.id === 'ident') c.title = 'The look\u2019s ident over the picture, about 8 s, without sound: the music carries on.';
       c.onclick = () => send(c.classList.contains('on') ? 'graphic_off' : 'graphic_on', null, g.id);
       chips.appendChild(c);
     }

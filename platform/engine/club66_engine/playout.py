@@ -66,7 +66,7 @@ AUDIO_CAPS = "audio/x-raw,rate=48000,channels=2"
 BUS_VIDEO = f"video/x-raw,format=I420,{VIDEO_CAPS[len('video/x-raw,'):]}"
 BUS_AUDIO = "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
 STATION_LOOP = "station:loop"
-IDENT = "station:ident"            # the look's ident (2027 looks): plays once when taken, then hands back (Worker._ident_*)
+IDENT = "ident"                    # the 2027 looks' ident: a transparent overlay layer, played once, no sound (Worker._ident_*)
 NIGHT_HOURS = (0, 6)               # Fog's night ground (look "fog-night") from midnight to 06:00 PT
 SIGNAL = "visual:signal"
 SPEAKER_CHANNEL = "c66-speaker-feed"
@@ -696,6 +696,9 @@ def layer_shown(gid: str, always_on: bool, state, clean: bool = False, next_read
     if gid == "next":          # the reverse: only over the intermission loop between sets. Not over Starting
         # soon: the Director keeps that screen clean (CLUB66, the show title and its date), 11 Dec.
         show = state.output is Output.ON and not state.emergency and next_ready and state.video_bus == "station:loop"
+    if gid == "ident":         # the ident overlay: over a set's picture only (between sets the station screens carry the
+        # brand; over them it doubled the number), never in an emergency; it carries no sound
+        show = over_programme and not state.emergency and gid in state.graphics
     if gid == "camcap":        # only over the camera picture it was drawn for, while that picture is on
         show = over_programme and not state.emergency and state.video_bus == VISUAL_PLAYER and camcap_for is not None
     if gid == "bug" and show and layer_shown("upnext", False, state):
@@ -718,9 +721,11 @@ class Graphic:
     """A compositor layer: a fixed PNG (logo bug) or an artist card the engine redraws ("card")."""
 
     def __init__(self, gid: str, path: str | None, x: int = 0, y: int = 0, label: str | None = None,
-                 always_on: bool = False, kind: str = "static", source: str | None = None, h: int | None = None):
+                 always_on: bool = False, kind: str = "static", source: str | None = None, h: int | None = None,
+                 w: int | None = None):
         self.gid, self.path, self.x, self.y = gid, path, x, y
         self.h = h            # a redrawn card layer's height (None: the card canvas, cards.CANVAS_H)
+        self.w = w            # ...and its width (None: cards.CANVAS_W; the ident layer is the full frame)
         self.label = label or gid
         self.always_on = always_on
         self.kind = kind
@@ -806,7 +811,7 @@ class Programme:
                 from .cards import CANVAS_W, CANVAS_H
                 # Redrawable: each new card image replaces the frozen frame without touching the pipeline.
                 head = (f"appsrc name=gfx{k} format=time is-live=false "
-                        f"caps=video/x-raw,format=RGBA,width={CANVAS_W},height={g.h or CANVAS_H},framerate=0/1,"
+                        f"caps=video/x-raw,format=RGBA,width={g.w or CANVAS_W},height={g.h or CANVAS_H},framerate=0/1,"
                         # Fully specified, as pngdec's caps are: without interlace-mode the compositor can
                         # refuse them at start-up (not-negotiated), which stalls the whole programme.
                         f"pixel-aspect-ratio=1/1,interlace-mode=progressive ! ")
@@ -914,7 +919,7 @@ class Programme:
                 # Queue a blank frame before the pipeline starts, so the layer negotiates with the
                 # rest of the pipeline at start-up rather than racing it.
                 from .cards import CANVAS_W, CANVAS_H
-                self.set_card(g, bytes(CANVAS_W * (g.h or CANVAS_H) * 4))
+                self.set_card(g, bytes((g.w or CANVAS_W) * (g.h or CANVAS_H) * 4))
         peer = lambda q: self.pipeline.get_by_name(q).get_static_pad("src").get_peer()
         self.vpads = {c: peer(f"vq{i}") for i, c in enumerate(vchannels)}
         self._vchannels = list(vchannels)
@@ -933,8 +938,8 @@ class Programme:
         # Layers differ in height now (cards 540, the credit and camera caption 420): an image of the wrong size is
         # dropped, never pushed as a malformed frame into the programme's compositor.
         from .cards import CANVAS_W, CANVAS_H
-        if len(rgba) != CANVAS_W * (g.h or CANVAS_H) * 4:
-            log.error("card %s: %d bytes for a %dx%d layer; not shown", g.gid, len(rgba), CANVAS_W, g.h or CANVAS_H)
+        if len(rgba) != (g.w or CANVAS_W) * (g.h or CANVAS_H) * 4:
+            log.error("card %s: %d bytes for a %dx%d layer; not shown", g.gid, len(rgba), g.w or CANVAS_W, g.h or CANVAS_H)
             return
         buf = Gst.Buffer.new_wrapped(rgba)
         buf.pts = 0
@@ -2099,9 +2104,6 @@ class Worker:
             if cmd.op is Op.TAKE_PREVIEW and cmd.idempotency_key not in self.engine._seen:
                 cmd = replace(cmd, source=self.engine.state.preview, value=self._take_how(self.engine.state.preview))
             prior_mode = self.engine.state.mode
-            prior_v, prior_a = self.engine.state.video_bus, self.engine.state.audio_bus
-            if self._takes_ident(cmd) and prior_v != IDENT:
-                self._ident_rewind()                     # from its first frame, every time it is taken
             ack = self.engine.apply(cmd)
             if (cmd.op is Op.SET_MODE and ack.accepted and not ack.duplicate
                     and prior_mode is Mode.MANUAL and self.engine.state.mode is Mode.AUTO):
@@ -2122,11 +2124,6 @@ class Worker:
             if ack.accepted and not ack.duplicate and isinstance(rec, RecordedSource) and rec.phase != "playing":
                 rec.last_audio = rec.last_video = time.monotonic()   # grace until it starts (on the main loop)
                 GLib.idle_add(lambda r=rec: (r.ensure_playing(), False)[1])
-            if ack.accepted and not ack.duplicate and self.engine.state.video_bus == IDENT and prior_v != IDENT:
-                token = object()
-                self._ident_pending = (token, prior_v, prior_a)
-                secs = getattr(self.sources.get(IDENT), "ident_seconds", 8.0)
-                GLib.timeout_add(int(secs * 1000), self._ident_return, token)
             if ack.accepted and not ack.duplicate:
                 if cmd.op is Op.REAUTHORIZE_SOURCE and cmd.source in self.sources:
                     GLib.idle_add(self._restart_source, cmd.source)
@@ -2134,43 +2131,56 @@ class Worker:
                 GLib.idle_add(self._after, cmd)
             return ack
 
-    # -- the ident: taken like any station screen, it plays once from its first frame and then hands back to what was on
-    # before (picture and sound), unless the operator has taken something else meanwhile. Its file holds the final
-    # frame for two seconds past the motion, so a late hand-back never shows it starting again.
-    _ident_pending = None
+    # -- the ident (2027 looks): a transparent overlay, rendered from HTML (station/sets/ident.html) to a VP9 file with
+    # alpha. GRAPHIC_ON "ident" plays it once over whatever is on air, from its first frame, decoding into the ident
+    # layer in step with the clock; it takes itself off when it ends. It has no sound: the music is never touched.
+    _ident_pipe = None
 
-    def _takes_ident(self, cmd: Command) -> bool:
-        if cmd.op in (Op.TAKE_SOURCE, Op.SELECT_VIDEO):
-            return cmd.source == IDENT
-        return cmd.op is Op.TAKE_PREVIEW and self.engine.state.preview == IDENT
+    def _ident_file(self) -> str | None:
+        g = self.graphics.get(IDENT)
+        files = getattr(g, "ident_files", None) or {}
+        return files.get(self.card_style)
 
-    def _ident_in_look(self) -> bool:
-        src = self.sources.get(IDENT)
-        look = self._station_look() or self.card_style
-        return src is not None and look in (getattr(src, "look_paths", None) or {})
+    def _ident_play(self) -> None:
+        g, path = self.graphics.get(IDENT), self._ident_file()
+        self._ident_stop()
+        if g is None or g.appsrc is None or not path:
+            return
+        pipe = Gst.parse_launch(
+            f'filesrc location="{path}" ! matroskademux ! vp9parse ! vp9alphadecodebin ! videoconvert ! '
+            f"video/x-raw,format=RGBA,width={g.w},height={g.h} ! appsink name=s emit-signals=true sync=true max-buffers=3 drop=true")
+        sink = pipe.get_by_name("s")
+        self._ident_frames = 0
 
-    def _ident_rewind(self) -> None:
-        src = self.sources.get(IDENT)
-        if src is not None and src.pipeline is not None:
-            src.pipeline.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+        def on_sample(sk):
+            buf = sk.emit("pull-sample").get_buffer().copy()   # shares the decoded memory; a writable header for the pts
+            buf.pts = 0
+            g.appsrc.emit("push-buffer", buf)
+            self._ident_frames += 1
+            return Gst.FlowReturn.OK
+        sink.connect("new-sample", on_sample)
+        bus = pipe.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message::eos", lambda *_: GLib.idle_add(self._ident_end, pipe))
+        bus.connect("message::error", lambda *_: GLib.idle_add(self._ident_end, pipe))
+        self._ident_pipe = pipe
+        pipe.set_state(Gst.State.PLAYING)
 
-    def _ident_return(self, token) -> bool:
-        pending, self._ident_pending = self._ident_pending, None
-        if not pending or pending[0] is not token:
-            self._ident_pending = pending                # a newer take of the ident owns the hand-back
+    def _ident_stop(self) -> None:
+        pipe, self._ident_pipe = self._ident_pipe, None
+        if pipe is not None:
+            pipe.get_bus().remove_signal_watch()
+            pipe.set_state(Gst.State.NULL)
+        g = self.graphics.get(IDENT)
+        if g is not None and g.appsrc is not None:
+            self.programme.set_card(g, bytes(g.w * g.h * 4))  # nothing left on the layer
+
+    def _ident_end(self, pipe) -> bool:
+        if pipe is not self._ident_pipe:
             return False
-        _, prior_v, prior_a = pending
-        s = self.engine.state
-        if s.video_bus != IDENT:
-            return False                                 # the operator moved on: nothing to hand back
-        ok = lambda sid, chans: sid and sid != IDENT and sid in chans and sid not in s.killed_sources
-        v = prior_v if ok(prior_v, self.vchannels) else (STATION_LOOP if STATION_LOOP in self.vchannels else SAFE_VIDEO)
-        a = prior_a if ok(prior_a, self.achannels) else None
-        if a == v and v in self.achannels:
-            self.submit(self._sup(Op.TAKE_SOURCE, v, "ident ended"))
-        else:
-            self.submit(self._sup(Op.SELECT_VIDEO, v, "ident ended"))
-            self.submit(self._sup(Op.SELECT_AUDIO, a or self.audio_fallback, "ident ended"))
+        self._ident_stop()
+        if IDENT in self.engine.state.graphics:
+            self.submit(self._sup(Op.GRAPHIC_OFF, None, "ident ended", value=IDENT))
         return False
 
     # -- follow-ups that issue further commands (run on the main loop, never inside submit)
@@ -2198,6 +2208,10 @@ class Worker:
                 log.warning("could not record stop state: %s", e)
         if cmd.op in (Op.VISUAL_MODE, Op.VISUAL_COLLECTION):
             self.player.started_at = 0.0       # a new mode or collection takes effect now, not at the next change
+        if cmd.op is Op.GRAPHIC_ON and cmd.value == IDENT:
+            self._ident_play()                  # once, from its first frame
+        elif cmd.op is Op.GRAPHIC_OFF and self._ident_pipe is not None and IDENT not in s.graphics:
+            self._ident_stop()                  # taken off (or every graphic cleared) before it ended
         if cmd.op is Op.SET_ARTIST:
             self._draw_card(cmd.source)
             self._save_artists()
@@ -2560,7 +2574,7 @@ class Worker:
 
     def _precheck(self, cmd: Command) -> str | None:
         """Refusals that depend on what this engine has loaded (sources, buses, graphics)."""
-        if self._takes_ident(cmd) and not self._ident_in_look():
+        if cmd.op is Op.GRAPHIC_ON and cmd.value == IDENT and not self._ident_file():
             return "no ident in this look"           # the 2027 looks have one; the others would show another look's
         if cmd.op is Op.PREVIEW_SOURCE:
             if cmd.source and (cmd.source not in self.sources or self.sources[cmd.source] is self.player):
@@ -3973,18 +3987,17 @@ def load_assets(assets: Path | None, station_loop: str | None):
             src.look_paths = {None: path, **{name: str(assets / files[sid]) for name, files in looks.items()
                                              if sid in files and (assets / files[sid]).exists()}}
         stations.append(src)
-    ident = manifest.get("ident")
-    if ident and ident.get("file") and (assets / ident["file"]).exists():
-        src = file_source(IDENT, str(assets / ident["file"]), "station", ident.get("label", "Ident"))
-        src.look_paths = {None: src.file_path, **{name: str(assets / f) for name, f in ident.get("looks", {}).items()
-                                                  if (assets / f).exists()}}
-        src.ident_seconds = float(ident.get("seconds", 8.0))
-        stations.append(src)
     if not any(s.sid == STATION_LOOP for s in stations):
         stations.append(file_source(STATION_LOOP, station_loop, "station", "Station loop") if station_loop
                         else pattern_source(STATION_LOOP, "Test pattern"))
     graphics = [Graphic(gid, str(assets / g["file"]), g.get("x", 0), g.get("y", 0), g.get("label"))
                 for gid, g in manifest.get("graphics", {}).items()]
+    ident = manifest.get("ident") or {}
+    files = {look: str(assets / f) for look, f in ident.get("looks", {}).items() if (assets / f).exists()}
+    if files:   # the 2027 looks' ident: a transparent overlay over the full frame, played once (Worker._ident_play)
+        g = Graphic(IDENT, None, 0, 0, label=ident.get("label", "Ident"), kind="card", w=1920, h=1080)
+        g.ident_files = files
+        graphics.append(g)
     return slate, stations, graphics
 
 

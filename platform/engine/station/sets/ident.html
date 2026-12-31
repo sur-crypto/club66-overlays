@@ -1,0 +1,154 @@
+<!doctype html><html><head><meta charset="utf-8">
+<!-- CLUB66 2027 ident: a transparent overlay (Director, 31 Dec: "the idents won't have sound during broadcast when music
+     is playing"; "use html to generate it so it's better"). It plays over whatever is on air, the set's picture or a
+     station screen; it carries no sound, so the music is never touched. Motion in GSAP (vendor/, pinned), one master
+     timeline seeked frame by frame (window.frameAt), so every render is exact.
+     The design system's grid (96 px margins), padding rule (16 / 24 px), the TWO YEARS type (Helvetica Bold, one weight)
+     and its tab language from the #024 draft: tabs enter as slivers and open onto their type.
+     Query: look=fog|window|spectrum, num=, date=, col= (the edition's colour), t= (a still), bg= (a preview picture) -->
+<style>
+@font-face{font-family:H;font-weight:700;src:local("Helvetica Neue Bold"),local("HelveticaNeue-Bold"),url(file:///usr/share/texmf/fonts/opentype/public/tex-gyre/texgyreheros-bold.otf),url(file:///usr/share/fonts/opentype/inter/Inter-Bold.otf)}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:transparent}
+#f{position:absolute;inset:0;overflow:hidden}
+#s{position:absolute;left:0;top:0;width:1920px;height:1080px}
+.tab{position:absolute;left:0;overflow:hidden}
+.t{position:absolute;white-space:nowrap;font-family:H;font-weight:700;text-transform:uppercase;line-height:1;text-box:trim-both cap alphabetic}
+.mask{position:absolute;overflow:hidden}
+.col{position:absolute;left:0;top:0;display:flex;flex-direction:column}
+.col span{display:block;line-height:1;height:1em}
+img.bg{position:absolute;inset:0;width:1920px;height:1080px;object-fit:cover}
+</style>
+<script src="vendor/gsap.min.js"></script><script src="vendor/SplitText.min.js"></script><script src="vendor/CustomEase.min.js"></script>
+</head><body><div id="f"><div id="s"></div></div>
+<script>
+gsap.registerPlugin(SplitText, CustomEase);
+CustomEase.create('settle', '0.65,0,0.15,1');                // the system's one ease (cubic-bezier(0.65, 0, 0.15, 1))
+const P = new URLSearchParams(location.search), LOOK = P.get('look') || 'fog';
+const D = {num: P.get('num') || '#024', date: P.get('date') || '22.01.2027', club: 'CLUB66', site: 'CLUB66.TV'};
+const PAPER = '#F7F7F4', INK = '#0B0B0C', BLUE = '#1C2BE6';
+const SPECTRUM = {ultramarine: BLUE, violet: '#4A2BD6', magenta: '#D6197F', orange: '#FF5B1F'};
+const CORE = SPECTRUM[P.get('col')] || BLUE;
+// the cards' palettes (cards27.palette): the number always ink on paper; the small tabs in the look's colours
+const PAL = {fog: {small: [PAPER, INK], rule: CORE}, window: {small: [BLUE, '#FFFFFF'], rule: null}, spectrum: {small: [CORE, '#FFFFFF'], rule: CORE}}[LOOK];
+const M = 96, PAD_Y = 16, PAD_X = 24, BASE = 8, BPM = 120, BEAT = 60 / BPM, BAR = 4 * BEAT, S16 = BEAT / 4;       // a beat 0.5 s, a bar 2 s, a 16th 125 ms
+const stage = document.getElementById('s');
+const el = (cls, css = {}, parent = stage) => { const d = document.createElement('div'); d.className = cls; Object.assign(d.style, css); parent.appendChild(d); return d; };
+// ink of the drawn letters, as in sets.html: the box is not the ink
+const ic = document.createElement('canvas'), ix = ic.getContext('2d', {willReadFrequently: true});
+function ink(font, size, ch) {
+  const w = Math.ceil(size * 2), h = Math.ceil(size * 1.6), ox = Math.round(size * 0.5);
+  ic.width = w; ic.height = h; ix.font = font; ix.fillText(ch, ox, Math.round(size * 1.2));
+  const px = ix.getImageData(0, 0, w, h).data; let lo = -1, hi = -1;
+  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) if (px[(y * w + x) * 4 + 3] > 64) { if (lo < 0) lo = x; hi = x; break; } }
+  return [lo - ox, hi + 1 - ox, ix.measureText(ch).width];
+}
+function line(str, size, track, color, parent) {          // a line of type placed by its ink; returns its geometry
+  const d = el('t', {fontSize: size + 'px', letterSpacing: track + 'em', wordSpacing: (-track) + 'em', color}, parent);
+  d.textContent = str;
+  const font = `700 ${size}px H`, f = ink(font, size, str[0]), e = ink(font, size, str[str.length - 1]);
+  const r = d.getBoundingClientRect();
+  return {d, l: f[0], r: e[1] - e[2] - track * size, w: r.width, h: r.height};
+}
+const tabH = h => Math.ceil((h + 2 * PAD_Y) / BASE) * BASE;
+let draw = () => {};
+window.ready = (async () => {
+  await document.fonts.load('700 100px H');
+  if (P.get('bg')) { const im = document.createElement('img'); im.className = 'bg'; im.src = P.get('bg'); document.getElementById('f').prepend(im); await im.decode(); }
+  build();
+  return true;
+})();
+
+function build() {
+  // ---- layout: three rows, a stack hung on the title-safe line, centred in the frame
+  const rows = [
+    {str: D.club, size: 64, track: -0.035, bg: PAL.small[0], fg: PAL.small[1]},
+    {str: D.num, size: 400, track: -0.03, bg: PAPER, fg: INK, number: true},
+    {str: `${D.date}  ·  ${D.site}`, size: 52, track: -0.02, bg: PAL.small[0], fg: PAL.small[1]},
+  ];
+  // measure, then build each row as a tab (a paper slug from the frame's left edge) holding its type
+  const probe = el('tab', {left: '-9999px'});
+  for (const r of rows) { const g = line(r.str, r.size, r.track, r.fg, probe); Object.assign(r, {l: g.l, r: g.r, w: g.w, h: g.h}); }
+  probe.remove();
+  const ruleH = PAL.rule ? 8 : 0;
+  rows.forEach(r => { r.H = tabH(r.h); r.W = M + (r.w + r.r - r.l) + PAD_X; });
+  const total = rows.reduce((a, r) => a + r.H, 0) + ruleH;
+  let y = Math.round((1080 - total) / 2 / BASE) * BASE;
+  const tl = gsap.timeline({paused: true, defaults: {ease: 'settle'}});
+  const group = el('group', {position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px'});
+  rows.forEach((r, i) => {
+    r.tab = el('tab', {top: y + 'px', height: r.H + 'px', width: r.W + 'px', background: r.bg}, group);
+    r.y = y; y += r.H;
+    if (i === 1 && PAL.rule) { r.ruleEl = el('tab', {top: y + 'px', height: ruleH + 'px', width: r.W + 'px', background: PAL.rule}, group); y += ruleH; }
+    const x = M - r.l, ty = (r.H - r.h) / 2;
+    if (r.number) {
+      // the edition number rolls up like an odometer: each figure a column 0-9 (Helvetica's figures are one width)
+      const g = line(r.str, r.size, r.track, r.fg, r.tab); g.d.style.left = x + 'px'; g.d.style.top = ty + 'px'; g.d.style.visibility = 'hidden';
+      const node = g.d.firstChild, rg = document.createRange(), tabBox = r.tab.getBoundingClientRect();
+      r.cols = [];
+      [...r.str].forEach((ch, k) => {
+        rg.setStart(node, k); rg.setEnd(node, k + 1);
+        const b = rg.getBoundingClientRect(), left = b.left - tabBox.left;
+        const mask = el('mask', {left: left + 'px', top: '0', width: (b.width + 40) + 'px', height: r.H + 'px'}, r.tab);
+        if (!/[0-9]/.test(ch)) { const s = line(ch, r.size, r.track, r.fg, mask); s.d.style.top = ty + 'px'; r.cols.push({ch, el: s.d, mask}); return; }
+        const target = +ch, turns = 2 - Math.min(2, r.str.length - 1 - k) + 1;   // the last figure turns the most
+        const seq = ['']; for (let n = 0; n <= turns * 10 + target; n++) seq.push(n % 10); seq.push('');   // from blank, to blank
+        const colEl = el('col', {fontSize: r.size + 'px', color: r.fg, fontFamily: 'H', fontWeight: 700, letterSpacing: r.track + 'em'}, mask);
+        seq.forEach(n => { const sp = document.createElement('span'); sp.textContent = n; colEl.appendChild(sp); });
+        // align a figure's cap with the static line's: the cap top sits (1em - cap)/2 + ascent offset below the span top
+        const capOff = (() => { const s = document.createElement('span'); s.textContent = '0'; s.style.cssText = `font:700 ${r.size}px H;line-height:1;position:absolute;visibility:hidden`; document.body.appendChild(s);
+          const c = document.createElement('canvas').getContext('2d'); c.font = `700 ${r.size}px H`; const m = c.measureText('0');
+          const off = (r.size - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent; s.remove(); return off; })();
+        colEl.style.top = (ty - capOff) + 'px';
+        r.cols.push({ch, el: colEl, mask, steps: seq.length - 2, size: r.size});   // lands on its figure; one more step rolls it away
+      });
+    } else {
+      const g = line(r.str, r.size, r.track, r.fg, r.tab); g.d.style.left = x + 'px'; g.d.style.top = ty + 'px';
+      r.split = new SplitText(g.d, {type: 'chars', mask: 'chars'});
+    }
+  });
+  // ---- the choreography, on the bar (120 BPM: a bar is 2 s, a 16th is 125 ms)
+  const SL = 8;                                             // a sliver: 8 px of paper
+  const all = rows.flatMap(r => r.ruleEl ? [r.tab, r.ruleEl] : [r.tab]);
+  // in: slivers shoot out from the left edge, a 16th apart; then each opens onto its type
+  // A tab never moves: a clip opens it from a sliver at its middle onto its type, and closes it the same way, so the
+  // type stays where it is in the frame.
+  const shut = r => `inset(${(r.H - SL) / 2}px 0px ${(r.H - SL) / 2}px 0px)`, open = 'inset(0px 0px 0px 0px)';
+  rows.forEach((r, i) => {
+    tl.fromTo(r.tab, {width: 0, clipPath: shut(r)}, {width: r.W, duration: 0.5, ease: 'expo.out'}, i * S16);
+    tl.to(r.tab, {clipPath: open, duration: 0.5}, 0.5 + i * S16);
+    if (r.ruleEl) tl.fromTo(r.ruleEl, {width: 0}, {width: r.W, duration: 0.5, ease: 'expo.out'}, 0.5 + 3 * S16);
+    if (r.split) tl.from(r.split.chars, {yPercent: 110, duration: 0.6, ease: 'expo.out', stagger: 0.025}, 0.75 + i * S16);
+    if (r.cols) r.cols.forEach((c, k) => {
+      if (c.steps === undefined) { tl.from(c.el, {yPercent: 110, duration: 0.6, ease: 'expo.out'}, 0.75); return; }
+      tl.fromTo(c.el, {y: 0}, {y: -c.steps * c.size, duration: 1.25 + 0.0 * k, ease: 'power4.inOut'}, 0.75 + k * S16 / 2);
+    });
+  });
+  // bar 3 (4.0 s): the #024 draft's move: the group slides two columns, and back on bar 3's last beat
+  const SLIDE = 2 * (122 + 24);
+  tl.to(group, {x: SLIDE, duration: 2 * BEAT}, 2 * BAR);
+  tl.to(group, {x: 0, duration: 2 * BEAT}, 2 * BAR + 2 * BEAT + BEAT);
+  // bar 4 (6.0 s): out: the type drops into its tabs, the tabs close to slivers and run back to the edge, reversed
+  rows.forEach((r, i) => {
+    const j = rows.length - 1 - i, t0 = 3 * BAR + j * S16;
+    // the type leaves its tab first (letters drop, figures roll away), then the tab closes on paper
+    if (r.split) tl.to(r.split.chars, {yPercent: 110, duration: 0.3, ease: 'expo.in', stagger: 0.008}, t0 - 0.2);
+    if (r.cols) r.cols.forEach((c, k) => c.steps === undefined
+      ? tl.to(c.el, {yPercent: -110, duration: 0.3, ease: 'expo.in'}, t0 - 0.2)
+      : tl.to(c.el, {y: -(c.steps + 1) * c.size, duration: 0.35, ease: 'expo.in'}, t0 - 0.2 + k * 0.03));
+    if (r.ruleEl) tl.to(r.ruleEl, {width: 0, duration: 0.4, ease: 'expo.in'}, t0);
+    tl.to(r.tab, {clipPath: shut(r), duration: 0.45}, t0);                  // closes onto its type
+    tl.to(r.tab, {width: 0, duration: 0.45, ease: 'expo.in'}, t0 + 0.5);    // and the sliver runs back to the edge
+  });
+  tl.set({}, {}, 4 * BAR);                                  // the timeline is the four bars
+  // the film's frame slip, once: mid-slide, the frame drops 22 px for one frame (the #024 draft's distortion)
+  const SLIP_AT = 2 * BAR + 0.42;
+  draw = t => {
+    tl.seek(t, false);
+    stage.style.transform = (t >= SLIP_AT && t < SLIP_AT + 1 / 30) ? 'translateY(22px)' : 'none';
+    const moving = tl.getChildren(true, true, false).some(c => t > c.startTime() && t < c.endTime());
+    return {slip: 0, moving, film: false};
+  };
+  window.DURATION = 4 * BAR;
+}
+window.frameAt = async t => draw(t);
+</script></body></html>

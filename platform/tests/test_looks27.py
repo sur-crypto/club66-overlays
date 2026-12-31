@@ -275,40 +275,58 @@ def _cmd(op, **kw):
     return Command(op=op, origin=Origin.OPERATOR, actor="test", idempotency_key=f"k{uuid.uuid4()}", authorized=True, **kw)
 
 
-def test_the_ident_is_a_station_screen_whose_file_follows_the_look(tmp_path):
-    playout = _playout()
-    manifest = json.loads((ASSETS / "manifest.json").read_text())
-    assert set(manifest["ident"]["looks"]) >= {"fog", "fog-night", "window", "spectrum"}
-    w = _worker(playout, tmp_path, "window")
-    ident = w.sources[playout.IDENT]
-    assert ident.file_path.endswith("ident-window.mp4") and ident.ident_seconds == 8.0
-    w.set_card_style("spectrum")
-    w._station_look_tick(1e9)
-    assert ident.file_path.endswith("ident-spectrum.mp4")
+def test_the_idents_are_transparent_overlays_without_sound():
+    """Director, 31 Dec: "the idents won't have sound during broadcast when music is playing". Each look's ident is a
+    VP9 file with alpha and no sound track at all."""
+    import shutil, subprocess
+    if not shutil.which("ffprobe"):
+        pytest.skip("ffprobe missing")
+    ident = json.loads((ASSETS / "manifest.json").read_text())["ident"]
+    assert ident["overlay"] is True and ident["sound"] is False and set(ident["looks"]) == set(LOOKS)
+    for name in ident["looks"].values():
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name:stream_tags=alpha_mode",
+                              "-of", "compact", str(ASSETS / name)], capture_output=True, text=True).stdout
+        assert "codec_type=video" in out and "alpha_mode=1" in out and "codec_type=audio" not in out, (name, out)
 
 
-def test_the_ident_plays_once_then_hands_back(tmp_path):
-    """Taken from Intermission, the ident hands back to Intermission (picture and sound) when it ends; if the operator
-    takes something else meanwhile, it hands back nothing."""
+def test_the_ident_layer_is_over_a_sets_picture_only():
     playout = _playout()
     from dataclasses import replace
+    from club66_engine.state import EngineState, Output
+    s = replace(EngineState(), output=Output.ON, graphics=frozenset({playout.IDENT}))
+    assert playout.layer_shown(playout.IDENT, False, replace(s, video_bus="live:artist-a"))
+    for bus in ("station:loop", "station:starting", playout.SAFE_VIDEO):        # the screens carry the brand themselves
+        assert not playout.layer_shown(playout.IDENT, False, replace(s, video_bus=bus))
+    assert not playout.layer_shown(playout.IDENT, False, replace(s, output=Output.STOPPED_LATCHED, video_bus="live:artist-a"))
+
+
+def test_the_ident_plays_once_over_the_music_and_never_touches_the_sound(tmp_path):
+    playout = _playout()
+    from dataclasses import replace
+    from gi.repository import GLib
     from club66_engine.state import Op, Output
-    w = _worker(playout, tmp_path, "fog")
-    w.engine.state = replace(w.engine.state, output=Output.ON, video_bus="station:loop", audio_bus="station:loop")
-    assert w.submit(_cmd(Op.TAKE_SOURCE, source=playout.IDENT)).accepted
-    assert w.engine.state.video_bus == playout.IDENT and w._ident_pending
-    w._ident_return(w._ident_pending[0])
-    assert (w.engine.state.video_bus, w.engine.state.audio_bus) == ("station:loop", "station:loop")
-    # not in a look without its own ident (it would show another look's)
-    w.set_card_style("red")
-    assert w.submit(_cmd(Op.TAKE_SOURCE, source=playout.IDENT)).reason == "no ident in this look"
-    w.set_card_style("fog")
-    # taken again, then the operator moves on: no hand-back
-    assert w.submit(_cmd(Op.TAKE_SOURCE, source=playout.IDENT)).accepted
-    token = w._ident_pending[0]
-    assert w.submit(_cmd(Op.TAKE_SOURCE, source="station:end")).accepted
-    w._ident_return(token)
-    assert w.engine.state.video_bus == "station:end"
+    _, stations, _ = playout.load_assets(ASSETS, None)
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "card-style").write_text("fog")
+    _, _, graphics = playout.load_assets(ASSETS, None)
+    w = playout.Worker(stations, str(tmp_path / "out.flv"), graphics, "token", state_dir=tmp_path / "state", assets=ASSETS)
+    g = w.graphics[playout.IDENT]
+    assert (g.w, g.h) == (1920, 1080) and g.kind == "card" and set(g.ident_files) == set(LOOKS)
+    w.engine.state = replace(w.engine.state, output=Output.ON, video_bus="station:loop", audio_bus="station:loop")   # any bus: it never changes them
+    try:
+        w.programme.pipeline.set_state(__import__("gi.repository.Gst", fromlist=["Gst"]).State.PLAYING)
+        assert w.submit(_cmd(Op.GRAPHIC_ON, value=playout.IDENT)).accepted
+        loop = GLib.MainLoop(); GLib.timeout_add(1500, loop.quit); loop.run()
+        assert w._ident_pipe is not None and w._ident_frames > 10           # decoding into the layer, in step
+        assert (w.engine.state.video_bus, w.engine.state.audio_bus) == ("station:loop", "station:loop")   # sound untouched
+        assert w.submit(_cmd(Op.GRAPHIC_OFF, value=playout.IDENT)).accepted
+        loop = GLib.MainLoop(); GLib.timeout_add(300, loop.quit); loop.run()
+        assert w._ident_pipe is None
+        w.set_card_style("red")                                     # a look without its own ident: refused
+        assert w.submit(_cmd(Op.GRAPHIC_ON, value=playout.IDENT)).reason == "no ident in this look"
+    finally:
+        w._ident_stop()
+        w.programme.pipeline.set_state(__import__("gi.repository.Gst", fromlist=["Gst"]).State.NULL)
 
 
 def test_fog_turns_to_its_night_ground_after_midnight(tmp_path, monkeypatch):
@@ -323,7 +341,6 @@ def test_fog_turns_to_its_night_ground_after_midnight(tmp_path, monkeypatch):
     assert w._station_look() == "fog-night"
     w._station_look_tick(1e9)
     assert w.sources["station:loop"].file_path.endswith("loop-fog-night.mp4")
-    assert w.sources[playout.IDENT].file_path.endswith("ident-fog-night.mp4")
     w.set_card_style("window")                                   # only Fog has a night ground
     assert w._station_look() == "window"
 

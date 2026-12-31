@@ -109,17 +109,29 @@ for the last sets".
 - CLUB66 and the number sit both on their tabs and on the ground. They turn from ink to paper exactly at the tab's
   edge: two copies, each clipped to its side.
 
-**The ident in the engine.** Each look has an ident (`ident-<look>.mp4`, and Fog's at night).
-- **The file:** 10 s. That is the 8 s of motion, then 2 s held on the mark.
-- **The sting:** each ident carries its own original sting (`station/voice/make_sting.py`), made only from synthesis:
-  - a bloom of the station bed's chord as it cuts in;
-  - a quiet tick for each tab or step of the cascade, a 16th apart, exactly as it moves;
-  - a low thump on each move.
-
-  It is mastered to −29 LUFS: about −20 on air after the leveller, under the programme's −14.
-- **In Master Control** it is a station screen, "Ident", after End. Taken, it plays once from its first frame, then
-  the engine hands back to what was on before, picture and sound (`Worker._ident_return`). If the operator takes
-  something else meanwhile, it hands back nothing.
+**The ident (31 Dec, redone).** The Director: "the idents won't have sound during broadcast when music is playing,
+will they? I'm not a fan of the video; maybe use HTML to generate it so it's better." As first built, the ident was a
+station screen with a sting; taken during a set, it would have replaced the music. Now:
+- **No sound, ever.** The ident is a transparent overlay over a set's picture, a graphics layer like the cards. The
+  visuals carry on underneath, and the sound bus is never touched (tested). There is no sting.
+- **Only over a set's picture.** Between sets the station screens carry the brand; over them the ident doubled the
+  number.
+- **Made in HTML, with GSAP** (`ident.html`; GSAP 3.15.1 with SplitText and CustomEase, vendored and pinned in
+  `vendor/`, free under GreenSock's standard licence). One master timeline is seeked frame by frame, so every render
+  is exact. The choreography, on the bar at 120 BPM:
+  - three paper slivers shoot out from the left edge, a 16th apart;
+  - each opens from its middle onto its type: a tab never moves, a clip opens it, so the type stays put;
+  - CLUB66 and the date rise letter by letter;
+  - the edition number rolls up like an odometer from a blank to #024, landing on bar 2;
+  - on bar 3 the group slides two columns and back, with one deliberate frame slip (the film's frame translation);
+  - on bar 4 the letters drop and the figures roll away, each tab closes onto paper, and the slivers run back to the
+    edge. Nothing is left over the picture.
+  - No row slices, no weave, nothing on still type.
+- **Files and playback.** `shoot_overlay.cjs` captures with transparency. `overlay.py` averages the exposures in
+  premultiplied alpha, so motion blur leaves no dark fringe, and writes VP9 with alpha: `ident-<look>.webm`, about
+  0.9 MB each.
+- **In Master Control:** Graphics › Ident · Play once. The engine decodes the file into a full-frame layer in step
+  with the clock (`Worker._ident_play`) and takes the layer off when it ends. Looks without their own ident refuse it.
 
 **Posters.** `screen=poster&w=1080&h=1350|1920`, rendered by `poster.cjs` and `tools/build_posters27.sh` into
 `docs/design/posters/`. Each look composes its own flat poster for 4:5 and 9:16 in the same system:

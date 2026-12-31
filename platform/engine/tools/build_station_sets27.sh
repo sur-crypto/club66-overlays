@@ -15,8 +15,8 @@
 # ("celebrating two years" is that event's line). The bed plays at about -32 LUFS on air, as under the voice: mastered
 # to -41 LUFS, it gets the engine's leveller's +9 dB maximum (loudness.MAX_GAIN).
 #
-# Idents: 10 s per look (8 s of motion, then 2 s held on the mark, so the engine's return never shows a restart), with
-# the look's own sting (station/voice/make_sting.py), mastered to -29 LUFS (about -20 on air, under the programme).
+# Idents: a transparent overlay per look (station/sets/ident.html, GSAP), 8 s, VP9 with alpha and no sound: the engine
+# plays it over whatever is on air and never touches the music (Director, 31 Dec).
 #
 # Then the photosensitivity check on every file, and the manifest's "looks" and "ident" entries.
 set -euo pipefail
@@ -47,21 +47,16 @@ screen() {   # screen <set> <look name> <extra query>
     echo "$base-$name.mp4 $(du -h "$ASSETS/$base-$name.mp4" | cut -f1)"
   done
 }
-ident() {    # ident <set> <look name> <extra query>
-  local set="$1" name="$2" extra="$3"
-  python3 "$VOICE/make_sting.py" "$name" "$WORK/sting-$name.wav"
-  master "$WORK/sting-$name.wav" -29 "$WORK/sting-$name.m4a"
-  node "$SETS/shoot.cjs" "set=$set&screen=ident&$Q$extra" 10 30 6 \
-    | python3 "$SETS/film.py" --grain 0 --station --crf 18 --out "$WORK/ident-$name.mp4"
-  ffmpeg -nostdin -v error -y -i "$WORK/ident-$name.mp4" -i "$WORK/sting-$name.m4a" -map 0:v:0 -map 1:a:0 -c copy \
-    -t 10 -movflags +faststart "$ASSETS/ident-$name.mp4"
-  echo "ident-$name.mp4 $(du -h "$ASSETS/ident-$name.mp4" | cut -f1)"
+ident() {    # ident <look>: the transparent overlay (station/sets/ident.html), VP9 with alpha, no sound
+  local look="$1"
+  node "$SETS/shoot_overlay.cjs" "look=$look&$Q" 8 30 6 | python3 "$SETS/overlay.py" --out "$ASSETS/ident-$look.webm"
+  echo "ident-$look.webm $(du -h "$ASSETS/ident-$look.webm" | cut -f1)"
 }
 NAMES=()
 for look in "${LOOKS[@]}"; do
   case "$look" in fog) set=A;; window) set=B;; spectrum) set=C;; *) echo "unknown look $look" >&2; exit 2;; esac
-  screen "$set" "$look" ""; ident "$set" "$look" ""; NAMES+=("$look")
-  if [ "$look" = fog ]; then screen A fog-night "&night=1"; ident A fog-night "&night=1"; NAMES+=(fog-night); fi
+  screen "$set" "$look" ""; ident "$look"; NAMES+=("$look")
+  if [ "$look" = fog ]; then screen A fog-night "&night=1"; NAMES+=(fog-night); fi
 done
 python3 - "$ASSETS" "$NUM" "$DATE" "${COL:-ultramarine}" "${NAMES[@]}" <<'PY'
 import json, sys
@@ -73,13 +68,14 @@ import fcntl
 checked = {}
 for name in names:                  # the slow part first, outside the lock
     files = {sid: f"{base}-{name}.mp4" for sid, base in (("station:starting", "starting"), ("station:loop", "loop"), ("station:end", "end"))}
-    worst = max(photosafe.analyse(assets / f, seconds=168)["flashes_per_s"] for f in [*files.values(), f"ident-{name}.mp4"])
+    worst = max(photosafe.analyse(assets / f, seconds=168)["flashes_per_s"] for f in files.values())
     if worst >= 3:
         sys.exit(f"{name}: {worst} flashes a second: not added")
     checked[name] = (files, worst)
 lock = open(assets / ".manifest.lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX)   # two builds at once: one writer at a time
 m = json.loads((assets / "manifest.json").read_text())                          # read fresh, under the lock
 idents = m.setdefault("ident", {"label": "Ident", "seconds": 8.0, "looks": {}})
+idents.update({"overlay": True, "sound": False})
 for name, (files, worst) in checked.items():
     night = " Fog after midnight: the ink ground (the engine switches to it between 00:00 and 06:00 PT)." if name == "fog-night" else ""
     m.setdefault("looks", {})[name] = {
@@ -87,8 +83,9 @@ for name, (files, worst) in checked.items():
                   f"film pass, x7 by stream copy; the station bed alone (no voice), -41 LUFS; Helvetica Bold (TeX Gyre Heros "
                   f"where Helvetica Neue is not licensed); BT.709, tagged; photosafe max {worst:.2f} flashes/s.{night}",
         "station": files}
-    idents["looks"][name] = f"ident-{name}.mp4"
+    if (assets / f"ident-{name}.webm").exists():
+        idents["looks"][name] = f"ident-{name}.webm"
     print(name, "max flashes/s", worst)
-idents["file"] = idents["looks"].get("fog") or next(iter(idents["looks"].values()))   # the standard: Fog's
+idents.pop("file", None)
 (assets / "manifest.json").write_text(json.dumps(m, indent=2) + "\n")
 PY

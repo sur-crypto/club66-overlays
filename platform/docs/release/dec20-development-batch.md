@@ -1479,3 +1479,24 @@ morphing, scrolling".
   - **Posters:** 4:5 and 9:16 per look, from the design system's poster mode (`tools/build_posters27.sh`), in
     `docs/design/posters/`.
 - **Status:** development only; Sophia's review before any deploy (the sting is new audio on air).
+
+## The ident, redone: a silent HTML overlay (31 Dec)
+
+- **Asked:** the Director: "the idents won't have sound during broadcast when music is playing, will they? I'm not a
+  fan of the video; maybe use HTML to generate it so it's better."
+- **The finding:** as first built, taking the ident during a set would have replaced the music with its sting.
+- **Now:**
+  - **Silent overlay.** The ident is a transparent overlay over a set's picture, with no sound at all. The music and
+    the visuals carry on underneath. It plays once from Master Control (Graphics › Ident), and looks without one
+    refuse it.
+  - **New motion, in HTML with GSAP** (`station/sets/ident.html`): slivers that open onto their type, letters rising,
+    the edition number rolling up like an odometer, one slide with a single frame slip. It renders crisp, and the
+    row slices are gone.
+  - **The file:** VP9 with alpha (about 0.9 MB). The engine decodes it into a full-frame graphics layer.
+- **Retired:** the sting, its generator and the video idents.
+- **Tests:**
+  - every ident is video-only with alpha;
+  - the layer shows over a set's picture only;
+  - decoding into the layer leaves the sound bus as it was;
+  - a look without an ident is refused.
+- **Status:** development only; Sophia's review before any deploy.

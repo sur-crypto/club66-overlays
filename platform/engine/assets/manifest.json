@@ -78,12 +78,13 @@
   "ident": {
     "label": "Ident",
     "seconds": 8.0,
+    "overlay": true,
+    "sound": false,
+    "source": "engine/station/sets/ident.html (GSAP 3.15.1, vendor/) via shoot_overlay.cjs and overlay.py: a transparent overlay, VP9 with alpha, no sound",
     "looks": {
-      "fog": "ident-fog.mp4",
-      "fog-night": "ident-fog-night.mp4",
-      "window": "ident-window.mp4",
-      "spectrum": "ident-spectrum.mp4"
-    },
-    "file": "ident-fog.mp4"
+      "fog": "ident-fog.webm",
+      "window": "ident-window.webm",
+      "spectrum": "ident-spectrum.webm"
+    }
   }
 }
