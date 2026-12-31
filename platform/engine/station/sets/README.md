@@ -109,6 +109,25 @@ for the last sets".
 - CLUB66 and the number sit both on their tabs and on the ground. They turn from ink to paper exactly at the tab's
   edge: two copies, each clipped to its side.
 
+**The bar (31 Dec).** In the 2027 looks, a 32 px paper band along the bottom of a set's picture
+(`club66_engine/bar27.py`; Graphics > Bar · Crawl in Master Control):
+- **The type:** micro meta, crawling right to left at 80 px a second.
+- **The logo:** the CLUB66 logo, black, turning a full 360 degrees once a bar (2 s at 120 BPM) between the pieces of
+  type.
+- **Each pass:** first what the picture needs said (`visuals.bar_lead`), then one slot in turn: the edition (the
+  event's line), or now playing with the next set.
+  - **A camera picture:** its credit (place, credit, when). The top-left credit layer gives way to the bar only while
+    the bar is on screen carrying that same credit; otherwise it shows as before.
+  - **A stock clip whose licence needs a credit:** VISUALS · the credit. Without the bar such a clip does not air.
+  - **Our own past footage** (an asset's `archive`: edition and date): FROM THE ARCHIVE · CLUB66 #019 · 14.06.2026,
+    never passed off as live.
+  - **CLUB66's own loops:** nothing extra.
+- **At a cut:** the lead changes the moment the picture changes; the band starts again with the new lead whole at its
+  left edge.
+- **Where it never shows:** over the station screens, in an emergency, with Clean picture, or in the older looks.
+- **The engine:** frames come from a small clock-paced pipeline, cut from pieces drawn once: 0.6 ms a frame, under
+  2 % of one core at 30 fps.
+
 **The station screens in the ident's language (31 Dec).** The Director, on the new ident: "beautiful". The same
 vocabulary now runs through Starting soon, Intermission and End in every look, in `sets.html` with GSAP's SplitText:
 - **Tabs open from slivers.** A tab runs out from its edge as an 8 px sliver, then a clip opens it from its middle onto

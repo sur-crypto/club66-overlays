@@ -1144,8 +1144,12 @@ function render() {
       const c = document.createElement('button'); c.className = 'chip'; c.dataset.id = g.id;
       // the ident (2027 looks): plays once over whatever is on air, no sound; it takes itself off when it ends
       c.innerHTML = g.id === 'ident' ? '<span class="k">Ident</span>Play once'
+                  : g.id === 'bar' ? '<span class="k">Bar</span>Crawl'
                   : '<span class="k">' + (g.kind === 'card' ? 'Card' : 'Logo') + '</span>' + esc(g.kind === 'card' ? g.label : 'CLUB66');
       if (g.id === 'ident') c.title = 'The look\u2019s ident over the picture, about 8 s, without sound: the music carries on.';
+      // the bar (2027 looks): along the bottom of a set's picture; it carries a camera's credit, a stock clip's
+      // required credit or the archive's label, then the edition and now playing, with the logo turning between
+      if (g.id === 'bar') c.title = 'The bottom crawl over a set\u2019s picture: the picture\u2019s credit when it needs one, then the edition and now playing.';
       c.onclick = () => send(c.classList.contains('on') ? 'graphic_off' : 'graphic_on', null, g.id);
       chips.appendChild(c);
     }

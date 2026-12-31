@@ -71,6 +71,7 @@ def _lib(tmp_path: Path, assets: dict, rotation=None, programme=None) -> visuals
         (tmp_path / "rotation.json").write_text(rotation if isinstance(rotation, str) else json.dumps(rotation))
     lib = visuals.Library(tmp_path / "library.json", flash_policy="warn")
     lib.captions_ok = True
+    lib.bar_ok = True               # the engine's state with the bar on (a stock clip's required credit can show)
     return lib
 
 

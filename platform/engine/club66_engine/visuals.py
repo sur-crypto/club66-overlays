@@ -189,6 +189,27 @@ def _camera_caption(c: dict, now: datetime) -> tuple[str, str]:
     return str(c.get("place") or "")[:60], f"{c.get('credit') or c.get('operator') or ''} · {when}"
 
 
+def bar_lead(asset, now: datetime) -> str | None:
+    """What the bar says first about the picture on screen (bar27): a camera's credit (its place, the operator's credit
+    and when it was filmed, as the credit layer has it), a stock clip's required credit, our own archive footage's
+    label (never passed off as live), or nothing for CLUB66's own loops."""
+    if asset is None:
+        return None
+    if asset.camera is not None:
+        place, line = camera_caption(asset.camera, now)
+        return " · ".join(x for x in (place, line) if x) or None
+    if asset.credit_required:
+        return f"Visuals · {asset.credit or asset.creator}".strip(" ·")
+    if asset.archive:
+        ed, d = str(asset.archive.get("edition") or "").strip(), str(asset.archive.get("date") or "").strip()
+        try:
+            d = datetime.strptime(d, "%Y-%m-%d").strftime("%d.%m.%Y") if d else ""
+        except ValueError:
+            d = ""
+        return " · ".join(x for x in ("From the archive", f"CLUB66 {ed}".strip() if ed else "", d) if x)
+    return None
+
+
 @dataclass
 class Asset:
     id: str
@@ -221,6 +242,7 @@ class Asset:
     superseded: bool = False       # a near-live capture replaced by a newer approved one of the same camera
     credit_required: bool = False
     commercial: bool = False       # camera captures: the grant allowed commercial use (recorded at capture)
+    archive: dict | None = None    # our own past footage: {"edition": "#019", "date": "2026-06-14"} (the bar labels it)
     library: "Library | None" = field(default=None, repr=False, compare=False)
 
     def camera_problem(self, now: datetime) -> str | None:
@@ -258,6 +280,10 @@ class Asset:
             why = self.camera_problem(now)
             if why:
                 return why
+        elif self.credit_required and not (self.library is not None and self.library.bar_ok):
+            # A stock clip whose licence needs its credit on screen: the bar carries it (bar_lead), as the credit
+            # layer carries a camera's. No bar, no credit: the clip does not air (Director, 31 Dec).
+            return "its licence needs its credit on screen: turn the bar on"
         if not self.ready:
             return self.problem or "not technically ready"
         why = flash_reason(self.photosensitive_safe, self.flashes_per_s, self.flash_policy)
@@ -411,6 +437,7 @@ class Library:
         self.cameras_on = False                    # camera switch: rotation.json "cameras", else programme.cameras
         self.cameras_default = "on"
         self.captions_ok = False                   # set by the engine: a camera's credit can be shown on air now
+        self.bar_ok = False                        # set by the engine: the bar is on and can carry a clip's credit
         self._hash_cache: dict[tuple[str, float, int], str] = {}
         self.load()
 
@@ -455,6 +482,7 @@ class Library:
                     superseded=a.get("superseded") is True,
                     credit_required=(rights.get("credit_required") is not False) if isinstance(a.get("camera"), dict)
                     else rights.get("credit_required") is True, commercial=rights.get("commercial") is True,
+                    archive=a.get("archive") if isinstance(a.get("archive"), dict) else None,
                     library=self)
             self.collections = {cid: {"label": c.get("label", cid), "items": [i for i in c.get("items", [])],
                                       "shuffle": bool(c.get("shuffle"))}

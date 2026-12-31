@@ -1587,3 +1587,27 @@ morphing, scrolling".
   tabs: the place, then the credit with the date and time. 503 x 96 px.
 - **Unchanged:** the tabs keep the system's padding rule. The older looks' credit (a 17 px small line) is as it was.
 - **Evidence:** engine suite 339 passed; camera check 40 of 40.
+
+## The bar (31 Dec)
+
+- **Asked:** the Director: "build it and show me". The bottom crawl in the 2027 looks (`club66_engine/bar27.py`;
+  Graphics > Bar in Master Control).
+- **What it carries:** micro meta on a 32 px paper band at 80 px a second, with the CLUB66 logo turning between the
+  pieces of type. Black, as the Director asked; once a bar.
+- **Each pass:** the picture's lead, then the edition or now playing with the next set.
+  - **A camera:** its credit. The top-left credit layer gives way only while the bar carries that same credit.
+  - **A stock clip whose licence needs a credit:** VISUALS · credit. It cannot air without the bar
+    (`Asset.eligibility`).
+  - **Our archive footage** (`archive` on an asset): FROM THE ARCHIVE · edition · date.
+  - **CLUB66's own loops:** nothing extra.
+- **The lead changes at the cut.** It never shows over the station screens, in an emergency, with Clean picture or in
+  the older looks. Switching to another look takes it off.
+- **Proved in the real engine** (development):
+  - the worker's own programme output, 66 s: a fresh GOES-West capture from NOAA, a loop marked as needing a sample
+    credit, one marked as archive, a plain loop, then the 24 h time-lapse;
+  - each lead appeared at its cut, the credit layer stood down only for the camera pictures, and 1,975 frames were
+    pushed in 66 s;
+  - the approvals and the two marks were made in a scratch copy of the library only.
+- **Cost:** 0.6 ms a frame, under 2 % of one core.
+- **Evidence:** engine suite 345 passed (`tests/test_bar.py`: 6); camera check 40 of 40.
+- **Status:** development only; Sophia's review before any deploy.

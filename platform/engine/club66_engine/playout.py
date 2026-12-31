@@ -66,6 +66,7 @@ AUDIO_CAPS = "audio/x-raw,rate=48000,channels=2"
 BUS_VIDEO = f"video/x-raw,format=I420,{VIDEO_CAPS[len('video/x-raw,'):]}"
 BUS_AUDIO = "audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2"
 STATION_LOOP = "station:loop"
+BAR = "bar"                        # the 2027 looks' bar: the bottom crawl (bar27; Worker._bar_*)
 IDENT = "ident"                    # the 2027 looks' ident: a transparent overlay layer, played once, no sound (Worker._ident_*)
 NIGHT_HOURS = (0, 6)               # Fog's night ground (look "fog-night") from midnight to 06:00 PT
 SIGNAL = "visual:signal"
@@ -685,7 +686,8 @@ class VisualPlayer(Source):
         super()._on_message(bus, msg)
 
 
-def layer_shown(gid: str, always_on: bool, state, clean: bool = False, next_ready: bool = False, camcap_for=None) -> bool:
+def layer_shown(gid: str, always_on: bool, state, clean: bool = False, next_ready: bool = False, camcap_for=None,
+                bar_credit_for=None) -> bool:
     """Whether a graphics layer is on air now (a pure rule, so it can be tested without a pipeline)."""
     # Graphics never sit on the safe slate or on full-screen station screens.
     over_programme = (state.output is Output.ON and state.video_bus != SAFE_VIDEO
@@ -699,8 +701,14 @@ def layer_shown(gid: str, always_on: bool, state, clean: bool = False, next_read
     if gid == "ident":         # the ident overlay: over a set's picture only (between sets the station screens carry the
         # brand; over them it doubled the number), never in an emergency; it carries no sound
         show = over_programme and not state.emergency and gid in state.graphics
-    if gid == "camcap":        # only over the camera picture it was drawn for, while that picture is on
+    if gid == "bar":           # the bottom crawl: over a set's picture, never in an emergency (bar27)
+        show = over_programme and not state.emergency and gid in state.graphics
+    if gid == "camcap":        # only over the camera picture it was drawn for, while that picture is on; it gives way
+        # to the bar while the bar is on screen carrying this same picture's credit (one credit on screen, not two)
         show = over_programme and not state.emergency and state.video_bus == VISUAL_PLAYER and camcap_for is not None
+        if show and bar_credit_for is not None and bar_credit_for == camcap_for \
+                and layer_shown("bar", False, state, clean=clean):
+            show = False
     if gid == "bug" and show and layer_shown("upnext", False, state):
         # The CLUB66 logo (bottom right) gives way to Up next, which takes the same corner for its few minutes near the
         # end of a set; it comes back when Up next goes (they overlapped in every look, found 24 Dec).
@@ -1043,6 +1051,7 @@ class Programme:
 
     next_ready = False               # set by the worker when a "Next set" card is drawn
     camcap_for = None                # the camera clip whose credit the "camcap" layer holds now (set by the worker)
+    bar_credit_for = None            # the camera clip whose credit the bar carries now (set by the worker, bar27)
     SPEAKER = False                  # speaker feed configured (set from --speaker-port before the programme is built)
     VJMON = False                    # VJ music monitor configured (set from --vj-monitor-url)
     FADE_MS = 0                      # picture fades OFF by default: see docs/release/dec18-audit.md (F-06)
@@ -1174,13 +1183,14 @@ class Programme:
         instant = (state.output is not Output.ON or getattr(state, "emergency", False) or self.clean or state.video_bus == SAFE_VIDEO)
         up = next((g for g in self.graphics if g.gid == "upnext"), None)
         if up is not None and getattr(up, "shown", False) and not instant and not layer_shown(
-                "upnext", up.always_on, state, clean=self.clean, next_ready=self.next_ready, camcap_for=self.camcap_for):
+                "upnext", up.always_on, state, clean=self.clean, next_ready=self.next_ready, camcap_for=self.camcap_for,
+                bar_credit_for=self.bar_credit_for):
             # Up next fades out: the logo comes back once it has gone, not under it (independent review, 24 Dec).
             self._bug_hold_until = time.monotonic() + (self.CARD_MOTION_MS + 60) / 1000
             GLib.timeout_add(self.CARD_MOTION_MS + 80, lambda: (self.apply(self._last_state), False)[1])
         for g in self.graphics:
             show = layer_shown(g.gid, g.always_on, state, clean=self.clean, next_ready=self.next_ready,
-                               camcap_for=self.camcap_for)
+                               camcap_for=self.camcap_for, bar_credit_for=self.bar_credit_for)
             if g.gid == "bug" and show and time.monotonic() < getattr(self, "_bug_hold_until", 0.0):
                 show = False
             self._show_layer(g, show, instant=instant)
@@ -2175,6 +2185,109 @@ class Worker:
         if g is not None and g.appsrc is not None:
             self.programme.set_card(g, bytes(g.w * g.h * 4))  # nothing left on the layer
 
+    # -- the bar (bar27): a bottom crawl fed frame by frame by a small clock-paced pipeline
+    _bar = None
+    _bar_pipe = None
+    _bar_key = None
+    _bar_frames = 0
+    _bar_gen = 0
+
+    def _bar_on_air(self) -> bool:
+        from .cards import LOOKS27
+        return (BAR in self.graphics and BAR in self.engine.state.graphics and self._bar_pipe is not None
+                and not self.programme.clean and self.card_style in LOOKS27)
+
+    def _bar_slots(self) -> list[str]:
+        """The slots, in turn: the edition (the event's line, else the station's), then now playing with the next set."""
+        s = self.engine.state
+        sub = " ".join(str(self.card_sub or "").split())
+        edition = sub if "club66.tv" in sub.lower() else " · ".join(x for x in (sub, "club66.tv") if x)
+        now_playing = []
+        if s.artist(s.audio_bus):
+            now_playing.append(f"Now playing  {s.artist(s.audio_bus)}")
+        info = self._next_info()
+        if info and info.get("name"):
+            if info.get("at"):
+                from zoneinfo import ZoneInfo
+                at = datetime.fromtimestamp(info["at"], ZoneInfo("America/Los_Angeles")).strftime("%H:%M") + " PT"
+                now_playing.append(f"Next set  {info['name']} · {at}")
+            else:
+                now_playing.append(f"Next  {info['name']}")
+        return [edition] + ([" · ".join(now_playing)] if now_playing else [])
+
+    def _bar_guarded(self) -> bool:
+        """The bar's words follow the picture really on air (the player's feeding clip). The lead changes at the cut;
+        a fault leaves the bar without the credit (the credit layer then shows it: fail safe). Returns whether the
+        clip whose credit the bar carries changed."""
+        before = self.programme.bar_credit_for
+        try:
+            if self._bar is None or self._bar_pipe is None:
+                self.programme.bar_credit_for = None
+                return before is not None
+            from .visuals import bar_lead
+            s = self.engine.state
+            aid = self.player.feeding_asset if s.video_bus == VISUAL_PLAYER else None
+            a = self.library.assets.get(aid or "")
+            lead = bar_lead(a, self.selector.now()) if a is not None else None
+            key = aid if lead else None
+            self._bar.set_content(lead, self._bar_slots(), time.monotonic(), cut=key != self._bar_key)
+            self._bar_key = key
+            self.programme.bar_credit_for = aid if (a is not None and a.camera is not None and lead) else None
+        except Exception as e:      # noqa: BLE001
+            log.warning("bar: %s", e)
+            self.programme.bar_credit_for = None
+        return self.programme.bar_credit_for != before
+
+    def _bar_play(self) -> None:
+        g = self.graphics.get(BAR)
+        if g is None or g.appsrc is None or self._bar_pipe is not None:
+            return
+        from . import bar27
+        if self._bar is None:
+            self._bar = bar27.Bar(Path(g.logo), fps=FPS)
+        self._bar_key = "start"                 # the first content is a cut: the band starts whole
+        # The pace comes from a live test source on the pipeline clock, so frames arrive evenly whatever the main loop
+        # is doing; each one is cut from pieces drawn once (bar27.Bar.frame), a fraction of a millisecond.
+        pipe = Gst.parse_launch(f"videotestsrc is-live=true pattern=black ! video/x-raw,width=16,height=16,framerate={FPS}/1 ! "
+                                f"appsink name=s emit-signals=true sync=true max-buffers=1 drop=true")
+        bar = self._bar
+
+        def on_tick(sk):
+            sk.emit("pull-sample")
+            data = bar.frame(time.monotonic())
+            buf = Gst.Buffer.new_wrapped(data)
+            buf.pts = 0
+            g.appsrc.emit("push-buffer", buf)
+            self._bar_frames += 1
+            return Gst.FlowReturn.OK
+        pipe.get_by_name("s").connect("new-sample", on_tick)
+        self._bar_pipe = pipe
+        self._bar_gen += 1
+        self._bar_guarded()
+        pipe.set_state(Gst.State.PLAYING)
+        GLib.timeout_add_seconds(1, self._bar_tick, self._bar_gen)
+        self._revalidate_on_air()
+        self.programme.apply(self.engine.state)
+
+    def _bar_tick(self, gen: int) -> bool:
+        if self._bar_pipe is None or gen != self._bar_gen:      # stopped, or started again with its own tick
+            return False
+        if self._bar_guarded():
+            self.programme.apply(self.engine.state)
+        return True
+
+    def _bar_stop(self) -> None:
+        pipe, self._bar_pipe = self._bar_pipe, None
+        if pipe is not None:
+            pipe.set_state(Gst.State.NULL)
+        g = self.graphics.get(BAR)
+        if g is not None and g.appsrc is not None:
+            self.programme.set_card(g, bytes(g.w * g.h * 4))
+        self.programme.bar_credit_for = None
+        self._bar_key = None
+        self._revalidate_on_air()               # a stock clip whose licence needs the bar comes off with it
+        self.programme.apply(self.engine.state)
+
     def _ident_end(self, pipe) -> bool:
         if pipe is not self._ident_pipe:
             return False
@@ -2212,6 +2325,10 @@ class Worker:
             self._ident_play()                  # once, from its first frame
         elif cmd.op is Op.GRAPHIC_OFF and self._ident_pipe is not None and IDENT not in s.graphics:
             self._ident_stop()                  # taken off (or every graphic cleared) before it ended
+        if cmd.op is Op.GRAPHIC_ON and cmd.value == BAR:
+            self._bar_play()
+        elif cmd.op is Op.GRAPHIC_OFF and self._bar_pipe is not None and BAR not in s.graphics:
+            self._bar_stop()
         if cmd.op is Op.SET_ARTIST:
             self._draw_card(cmd.source)
             self._save_artists()
@@ -2362,6 +2479,9 @@ class Worker:
         self._next_tick()
         self._draw_credit()                     # the partner credit follows the look too
         self._station_look_tick(time.monotonic())
+        from .cards import LOOKS27
+        if style not in LOOKS27 and BAR in self.engine.state.graphics:
+            self.submit(self._sup(Op.GRAPHIC_OFF, None, "the bar is in the 2027 looks only", value=BAR))
         self.graphics_log.appendleft({"at": time.time(), "what": f"look: {STYLES[style]}", "by": actor})
         self.audit.append({"at": time.time(), "op": "card_style", "origin": origin, "actor": actor, "source": None,
                            "value": style, "accepted": True, "reason": ""})
@@ -2576,6 +2696,10 @@ class Worker:
         """Refusals that depend on what this engine has loaded (sources, buses, graphics)."""
         if cmd.op is Op.GRAPHIC_ON and cmd.value == IDENT and not self._ident_file():
             return "no ident in this look"           # the 2027 looks have one; the others would show another look's
+        if cmd.op is Op.GRAPHIC_ON and cmd.value == BAR:
+            from .cards import LOOKS27
+            if self.card_style not in LOOKS27 or BAR not in self.graphics:
+                return "the bar is in the 2027 looks only"
         if cmd.op is Op.PREVIEW_SOURCE:
             if cmd.source and (cmd.source not in self.sources or self.sources[cmd.source] is self.player):
                 return f"unknown source {cmd.source}"
@@ -2756,8 +2880,11 @@ class Worker:
     def _camcap_guarded(self, apply: bool = True):
         """Camera credit work never stops the main loop (Stop, the watchdog): any fault hides the credit, and the
         picture comes off at the next check because its caption cannot be shown."""
+        changed = self._bar_guarded()           # the bar first: the credit layer then knows whether the bar carries it
         try:
             self._camcap_sync(apply)
+            if changed and apply:
+                self.programme.apply(self.engine.state)
         except Exception as e:      # noqa: BLE001
             log.warning("camera credit hidden: %s", e)
             self.programme.camcap_for = None
@@ -2800,6 +2927,7 @@ class Worker:
     def _revalidate_on_air(self):
         """A clip whose rights, readiness or camera conditions lapsed comes off at once (current and next)."""
         self.library.captions_ok = "camcap" in self.graphics and not self.programme.clean
+        self.library.bar_ok = self._bar_on_air()
         s = self.engine.state
         for asset in (s.visual_current, s.visual_next):
             why = asset and self._ineligible(asset)
@@ -3992,6 +4120,12 @@ def load_assets(assets: Path | None, station_loop: str | None):
                         else pattern_source(STATION_LOOP, "Test pattern"))
     graphics = [Graphic(gid, str(assets / g["file"]), g.get("x", 0), g.get("y", 0), g.get("label"))
                 for gid, g in manifest.get("graphics", {}).items()]
+    if assets and (assets / "logo.png").exists():
+        # the 2027 looks' bar: a 32 px crawl along the bottom, fed frame by frame (Worker._bar_play)
+        from . import bar27
+        g = Graphic(BAR, None, 0, bar27.Y, label="Bar", kind="card", w=bar27.W, h=bar27.H)
+        g.logo = str(assets / "logo.png")
+        graphics.append(g)
     ident = manifest.get("ident") or {}
     files = {look: str(assets / f) for look, f in ident.get("looks", {}).items() if (assets / f).exists()}
     if files:   # the 2027 looks' ident: a transparent overlay over the full frame, played once (Worker._ident_play)
