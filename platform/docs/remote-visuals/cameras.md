@@ -304,6 +304,26 @@ The Director: "check and show me all of them". Each family's current picture and
   texture.
 - **The finding:** good night-city motion; for mosaics, behind the logo question.
 
+## Space (31 Dec)
+
+The Director: "are there any space". Yes: the US agencies' space imagery is public domain. Looked at for viewing
+only; nothing is kept or admitted.
+
+| Source | What | Rights and credit | Notes |
+|---|---|---|---|
+| NOAA GOES-West and GOES-East | The whole Earth every 10 minutes. The **Pacific Southwest sector, with Los Angeles, every 5 minutes, at up to 2400 x 2400.** Daylight colour by day, city lights by night. 10 days online. | STAR's disclaimer: free to use "as they wish, as long as credit is given to the NOAA / NESDIS Center for Satellite Applications and Research". Not official NOAA products; no endorsement implied. | The NOAA emblem and a caption strip are burned in along the bottom edge: crop them. A 24 h time-lapse (one frame every 10 minutes) changed smoothly through dusk and dawn: largest brightness step 4.6 of 255. |
+| NASA SDO (the Sun) | Several wavelengths every few minutes, 1024 px to 4096 px, and its own movies. | "Not copyrighted unless explicitly noted". Credit: "Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams". | NASA's rules: no NASA insignia, and no implied endorsement. |
+| NASA EPIC on DSCOVR (the whole Earth from a million miles) | About 10 pictures a day, 2048 px, published a day or two late. | "freely available for re-production or re-use, including commercial purposes". Credit: "NASA EPIC Team". | Not near-live: a daily Earth rotation, for time-lapse. |
+
+**Not covered:**
+- Japan's Himawari, and SOHO (run by ESA with NASA): other owners' terms.
+- NASA's live ISS stream: identifiable astronauts may not appear in commercial use, under NASA's own rules. Not
+  looked at.
+
+**The finding:** the strongest Los Angeles material found so far is GOES-West's 5-minute view of the Southwest:
+near-live, public domain, and city lights at night. Next, the Sun from SDO. Both fit Starting soon and Intermission
+as well as the programme.
+
 ## Decisions for the Director
 
 **Decided, 24 Dec:** for rights, CLUB66 is treated as commercial, though it is not run as a business. This is the safe

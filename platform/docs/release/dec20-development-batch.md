@@ -1537,3 +1537,13 @@ morphing, scrolling".
 - **TfL JamCams:** 352 x 288 clips with TfL's roundel burned in, and some placeholders and corrupted stills. Mosaic
   material, once TfL's view on the logo is known.
 - **Details:** `docs/remote-visuals/cameras.md`. Nothing admitted.
+
+## Space sources (31 Dec)
+
+- **Asked:** the Director: "are there any space". Yes, all public domain and needing only a credit:
+  - **NOAA's GOES satellites:** the Southwest, with Los Angeles, every 5 minutes; the whole Earth every 10.
+  - **NASA's SDO:** the Sun.
+  - **NASA's EPIC:** the whole Earth, daily.
+- **The pick:** GOES-West: near-live, our city, and city lights at night. Its burned-in NOAA emblem gets cropped.
+- **Shown:** a 24 h time-lapse; no sudden brightness changes.
+- **Details:** `docs/remote-visuals/cameras.md`. Nothing admitted.
