@@ -109,6 +109,19 @@ for the last sets".
 - CLUB66 and the number sit both on their tabs and on the ground. They turn from ink to paper exactly at the tab's
   edge: two copies, each clipped to its side.
 
+**The station screens in the ident's language (31 Dec).** The Director, on the new ident: "beautiful". The same
+vocabulary now runs through Starting soon, Intermission and End in every look, in `sets.html` with GSAP's SplitText:
+- **Tabs open from slivers.** A tab runs out from its edge as an 8 px sliver, then a clip opens it from its middle onto
+  its type, so the type never moves. It closes and runs back the same way.
+- **Letters and figures.** The letters rise in their own masks as their tab opens. On Starting soon the edition number
+  rolls up like an odometer inside its tab, and rolls away before the tab closes.
+- **Fog's Starting soon builds from nothing**, as the ident does, breathes and slides, then closes. A beat of fog
+  follows before it builds again. At night its 4 never spills: ink on the dark ground would vanish.
+- **Window's** windows run out as clean paper slivers and open onto the number.
+- **Spectrum's** type rises onto the steps.
+- **The film layer** on the screens is now only the falloff, the dither and one deliberate frame slip per phrase. The
+  row slices and the weave are gone (`film.py --lag 0 --weave 0`).
+
 **The ident (31 Dec, redone).** The Director: "the idents won't have sound during broadcast when music is playing,
 will they? I'm not a fan of the video; maybe use HTML to generate it so it's better." As first built, the ident was a
 station screen with a sting; taken during a set, it would have replaced the music. Now:

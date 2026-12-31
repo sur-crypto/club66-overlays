@@ -41,7 +41,7 @@ screen() {   # screen <set> <look name> <extra query>
   for pair in starting:starting intermission:loop end:end; do
     local scr="${pair%%:*}" base="${pair##*:}"
     node "$SETS/shoot.cjs" "set=$set&screen=$scr&$Q$extra" 24 30 6 \
-      | python3 "$SETS/film.py" --grain 0 --station --crf 20 --out "$WORK/$base-$name.24s.mp4"
+      | python3 "$SETS/film.py" --grain 0 --lag 0 --weave 0 --station --crf 20 --out "$WORK/$base-$name.24s.mp4"
     ffmpeg -nostdin -v error -y -stream_loop 6 -i "$WORK/$base-$name.24s.mp4" -i "$WORK/bed.m4a" \
       -map 0:v:0 -map 1:a:0 -c copy -t 168 -movflags +faststart "$ASSETS/$base-$name.mp4"
     echo "$base-$name.mp4 $(du -h "$ASSETS/$base-$name.mp4" | cut -f1)"

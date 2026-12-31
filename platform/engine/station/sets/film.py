@@ -24,6 +24,7 @@ a.add_argument("--grain", type=float, default=2.6); a.add_argument("--halation",
 a.add_argument("--kbps", type=int, default=0); a.add_argument("--nofilm", action="store_true")
 a.add_argument("--crf", type=int, default=16)
 a.add_argument("--lag", type=int, default=2, help="frames a moving band of rows may lag (0: off)")
+a.add_argument("--weave", type=int, default=1, help="gate weave while something moves (0: off)")
 a.add_argument("--station", action="store_true", help="station-screen encode: BT.709 converted and tagged (as build_station_refined.mjs), a keyframe every 2 s so a loop can be repeated by stream copy")
 o = a.parse_args()
 src = sys.stdin.buffer
@@ -85,7 +86,7 @@ while True:
         g = f.copy(); g[s:] = f[:-s]; top = s - 8
         g[:top] = prev[H - top:]; g[top:s] = 0.06; f = g
     rng = np.random.default_rng(1000 + i // 2)
-    if not moving:
+    if not moving or not o.weave:
         weave = (0, 0)
     elif i % 15 == 0 or weave == (0, 0):
         weave = tuple(int(v) for v in rng.integers(-1, 2, 2))

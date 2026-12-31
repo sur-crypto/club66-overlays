@@ -1500,3 +1500,16 @@ morphing, scrolling".
   - decoding into the layer leaves the sound bus as it was;
   - a look without an ident is refused.
 - **Status:** development only; Sophia's review before any deploy.
+
+## The station screens in the ident's language (31 Dec)
+
+- **Asked:** the Director, on the new ident: "beautiful". The same motion now runs through Starting soon,
+  Intermission and End in Fog, Window and Spectrum (`station/sets/sets.html`, GSAP's SplitText).
+- **The vocabulary:**
+  - tabs run out as 8 px slivers and open from their middle onto their type (a clip, so the type never moves);
+  - the letters rise in their own masks;
+  - on Starting soon the edition number rolls up like an odometer and away again;
+  - Fog's Starting soon builds from nothing, as the ident does.
+- **The film layer** on the screens is now only the falloff, the dither and one deliberate frame slip per phrase. The
+  row slices and the weave are gone.
+- **Status:** development only; Sophia's review before any deploy.

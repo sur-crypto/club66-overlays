@@ -25,7 +25,9 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000}
 video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover}
 </style></head><body>
 <div id="frame"><video id="v" muted playsinline preload="auto" style="display:none"></video><div id="stage"></div></div>
+<script src="vendor/gsap.min.js"></script><script src="vendor/SplitText.min.js"></script>
 <script>
+gsap.registerPlugin(SplitText);
 const P = new URLSearchParams(location.search);
 const SET = P.get('set') || 'A', SCREEN = P.get('screen') || 'starting';
 const D = {num: P.get('num') || '#024', date: P.get('date') || '22.01.2027', site: 'CLUB66.TV', club: 'CLUB66',
@@ -139,7 +141,41 @@ function track(t, v0, keys) {     // a value moving to each key's value at its t
   for (const [k, val, d = MOVE, e = ease] of keys) { if (t < k) break; v = lerp(v, val, mv(e((t - k) / d))); }
   return v;
 }
-const OUT = (k, v) => [k, v, 0.5, outQuint], IN_ = (k, v) => [k, v, 0.5, ease];   // a tab extending, retracting: a beat
+// The ident's vocabulary (ident.html) on the screens. A tab runs out from its edge as an 8 px sliver (the first half of
+// its u), then a clip opens it from its middle onto its type (the second half), so the type never moves; it closes
+// and runs back the same way. Letters rise in their own masks as their tab opens; the edition number rolls up like an
+// odometer. u moves linearly over two beats; each half carries its own ease.
+const lin = x => Math.max(0, Math.min(1, x));
+const OUT = (k, v) => [k, v, 1.0, lin], IN_ = (k, v) => [k, v, 1.0, lin];
+const SLV = 8;
+const opening = u => [outQuint(Math.min(1, u * 2)), ease(Math.max(0, u * 2 - 1))];      // [run-out, open]
+const sliverClip = (el, h, open) => { const k = ((h - SLV) / 2) * (1 - open); el.style.clipPath = `inset(${k.toFixed(2)}px 0px ${k.toFixed(2)}px 0px)`; };
+const splitChars = d => new SplitText(d, {type: 'chars', mask: 'chars'}).chars;
+function rise(chars, p) {                    // p 0..1: the letters rise into place, staggered across the line
+  const n = chars.length, st = 0.45 / Math.max(1, n - 1);
+  chars.forEach((c, i) => { const q = Math.max(0, Math.min(1, (p - i * st) / (1 - 0.45))); mv(q); c.style.transform = `translateY(${((1 - outQuint(q)) * 112).toFixed(2)}%)`; });
+}
+function odometer(numEl, size, tab, tabH_) {  // figure columns over the number's own glyphs, inside its tab (so the tab's
+  // run-out and clip reveal them, as in the ident); p: 0 blank, 1 landed, 2 rolled away
+  const node = numEl.firstChild, rg = document.createRange(), box = numEl.getBoundingClientRect(), wrap = document.createElement('div');
+  wrap.style.cssText = 'position:absolute'; tab.style.overflow = 'hidden'; tab.appendChild(wrap);
+  const c2 = document.createElement('canvas').getContext('2d'); c2.font = `${getComputedStyle(numEl).fontWeight} ${size}px ${getComputedStyle(numEl).fontFamily}`;
+  const m = c2.measureText('0'), capOff = (size - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent;
+  const cols = [...node.textContent].map((ch, k) => {
+    rg.setStart(node, k); rg.setEnd(node, k + 1); const b = rg.getBoundingClientRect();
+    const mask = document.createElement('div'); mask.style.cssText = `position:absolute;overflow:hidden;left:${b.left - box.left}px;top:${-PAD_Y}px;width:${b.width + 60}px;height:${tabH_}px`;
+    const col = document.createElement('div'); col.style.cssText = `position:absolute;left:0;top:${PAD_Y - capOff}px;font:${getComputedStyle(numEl).fontWeight} ${size}px ${getComputedStyle(numEl).fontFamily};color:${getComputedStyle(numEl).color};line-height:1`;
+    const digit = /[0-9]/.test(ch), target = digit ? +ch : 0, turns = digit ? 1 + Math.max(0, k - 1) : 0;
+    const seq = digit ? ['', ...Array.from({length: turns * 10 + target + 1}, (_, n) => n % 10), ''] : ['', ch, ''];
+    seq.forEach(v => { const sp = document.createElement('div'); sp.textContent = v === '' ? '\u00a0' : String(v); sp.style.height = '1em'; col.appendChild(sp); });
+    mask.appendChild(col); wrap.appendChild(mask); return {col, steps: seq.length - 2};
+  });
+  return (x, y, p, tabX, tabY) => {          // the number's box at frame (x, y); the tab's top-left at (tabX, tabY)
+    wrap.style.left = (x - tabX) + 'px'; wrap.style.top = (y - tabY) + 'px';
+    cols.forEach((c, k) => { const q = Math.max(0, Math.min(2, p - (p <= 1 ? k * 0.06 * (1 - p) : 0)));
+      const steps = q <= 1 ? c.steps * q : c.steps + (q - 1); if ((q > 0 && q < 1) || (q > 1 && q < 2)) MOVING = true; c.col.style.transform = `translateY(${(-steps * size).toFixed(2)}px)`; });
+  };
+}
 const fit = (d, maxRight, x) => { for (let s = parseFloat(d.style.fontSize); s > 120 && L(d, x) + W(d) + inkOf(d).r > maxRight; s -= 4) d.style.fontSize = s + 'px'; };
 const slip = (t, ts) => (t >= ts && t < ts + 1 / 30) ? 22 : 0;     // the film slip: idents only, once, mid-move
 let draw = () => ({});
@@ -217,44 +253,55 @@ function setA() {
   let SPILL2 = col(1) - GUT; for (let k = 1; k <= 12; k++) if (col(k) - GUT < HUG2 - 120) SPILL2 = col(k) - GUT;
   const V = col(5) - GUT, HUG3 = inkR(site, L(site, M)) + PAD_X, SLIDE = 2 * (COL + GUT);
   const sx = L(status, V + PAD_X), dx = Rt(date, V - PAD_X), dLeft = inkL(date, dx) - PAD_X, cx = L(club, M);
-  const tabs = [0, 1, 2, 3];
+  const tabs = [0, 1, 2, 3], starting = SCREEN === 'starting';
+  // letters rise as their tab opens; on Starting soon CLUB66 too, and the number rolls up like an odometer
+  const dateC = splitChars(date), statusC = splitChars(status), siteC = splitChars(site);
+  const clubC = starting ? [...splitChars(club), ...(clubN ? splitChars(clubN) : [])] : null;
+  const odo = starting ? odometer(num, BASE, numT, NH) : null;
+  if (starting) { num.style.visibility = 'hidden'; if (numN) numN.style.visibility = 'hidden'; }
   // keys per screen: u (each tab out 0..1), big (the number grown to the page), dat (the data line), V2, V3, S (slide)
   let K;
   if (ident) K = {u0: 0, u: i => [OUT(1.0 + i * CASCADE, 1), IN_(6.0 + (3 - i) * CASCADE, 0)], big0: 1, big: [[1.0, 0, 1.0], [6.0, 1, 1.0]],
                   dat0: 1, dat: [[0.5, 0, 0.5], [6.8, 1, 0.5]], V2: [[4.0, SPILL2]], V3: [], S: []};
-  else if (SCREEN === 'starting') K = {u0: 0, u: i => [OUT(1.0 + i * 0.5, 1), IN_(22.0 + (3 - i) * CASCADE, 0)], big0: 1, big: [[1.0, 0, 1.0], [22.0, 1, 1.0]],
-                  dat0: 1, dat: [[0.5, 0, 0.5], [23.0, 1, 0.5]], V2: [[4, SPILL2], [8, HUG2], [16, SPILL2], [19, HUG2]], V3: [[6, V], [18, HUG3]],
-                  S: [[10, SLIDE], [14, 0]]};
+  else if (starting) K = {u0: 0, u: i => [OUT(0.25 + i * CASCADE, 1), IN_(21.6 + (3 - i) * CASCADE, 0)], big0: 0, big: [], dat0: 0, dat: [],
+                  // builds from nothing, as the ident: slivers, tabs open, letters rise, the number rolls up; then breathes
+                  // and slides; rolls away and closes; a beat of fog before it builds again. At night the 4 never spills.
+                  V2: NIGHT ? [] : [[4, SPILL2], [8, HUG2], [16, SPILL2], [19, HUG2]], V3: [[6, V], [18, HUG3]], S: [[10, SLIDE], [14, 0]],
+                  odo: [[0.75, 1, 1.4], [21.1, 2, 0.5]], slip: 10.45};
   else if (SCREEN === 'end') K = {u0: 0, u: i => [OUT(16.0 + i * CASCADE, 1), IN_(21.0 + (3 - i) * CASCADE, 0)], big0: 1, big: [[16.0, 0, 1.0], [21.0, 1, 1.0]],
                   dat0: 1, dat: [[15.5, 0, 0.5], [22.5, 1, 0.5]], V2: [], V3: [], S: []};
   else K = {u0: 1, u: i => [IN_(16.0 + (3 - i) * CASCADE, 0), OUT(20.5 + i * CASCADE, 1)], big0: 0, big: [[16.0, 1, 1.0], [20.5, 0, 1.0]],
-            dat0: 0, dat: [], V2: [[2, SPILL2], [6, HUG2]], V3: [[4, V], [22, HUG3]], S: [[8, SLIDE], [12, 0]]};
+            dat0: 0, dat: [], V2: [[2, SPILL2], [6, HUG2]], V3: [[4, V], [22, HUG3]], S: [[8, SLIDE], [12, 0]], slip: 8.45};
   if (compact) K.dat0 = 0, K.dat = [];                                       // Next set has the lower left
   draw = t => {
     MOVING = false;
     const tt = ident ? t : mod(t, PHRASE);
-    const u = tabs.map(i => track(tt, K.u0, K.u(i)));
+    const u = tabs.map(i => track(tt, K.u0, K.u(i))), op = u.map(opening);   // [run-out, open] per tab
     const big = track(tt, K.big0, K.big), dat = track(tt, K.dat0, K.dat);
     const V2 = track(tt, HUG2, K.V2), V3 = track(tt, HUG3, K.V3), S = track(tt, 0, K.S);
     fog.style.transform = `translateY(${(16 * Math.sin(2 * Math.PI * t / LOOP)).toFixed(1)}px)`;
     // CLUB66 and the number stay on the page; their tabs run in and out under them
-    const cy = inTab(club, Y0 - CH, CH), cw = (inkR(club, cx) + PAD_X + S + O) * u[0];
-    at(club, cx + S, cy); at(clubT, -O, Y0 - CH, cw, CH);
+    const cy = inTab(club, Y0 - CH, CH), cw = (inkR(club, cx) + PAD_X + S + O) * op[0][0];
+    at(club, cx + S, cy); at(clubT, -O, Y0 - CH, cw, CH); sliverClip(clubT, CH, op[0][1]);
+    if (clubC) rise(clubC, op[0][1]);
     num.style.fontSize = lerp(BASE, PAGE, big) + 'px';
-    const nw = (V2 + S + O) * u[1];
-    at(num, L(num, M) + S, Y0 + PAD_Y); at(numT, -O, Y0, nw, NH);
+    const nw = (V2 + S + O) * op[1][0];
+    at(num, L(num, M) + S, Y0 + PAD_Y); at(numT, -O, Y0, nw, NH); sliverClip(numT, NH, op[1][1]);
+    if (odo) odo(L(num, M) + S, Y0 + PAD_Y, track(tt, 0, K.odo), -O, Y0);
     if (NIGHT) {                                                             // ink on the paper tab, paper on the ground
       numN.style.fontSize = num.style.fontSize; at(clubN, cx + S, cy); at(numN, L(num, M) + S, Y0 + PAD_Y);
       knock(club, clubN, cx + S, cy, [-O, Y0 - CH, cw - O, Y0]); knock(num, numN, L(num, M) + S, Y0 + PAD_Y, [-O, Y0, nw - O, Y0 + NH]);
     }
-    const dw = (V - dLeft) * u[2];                                          // the date's tab hangs left from V
-    at(dateT, V + S - dw, R2, dw, RH); at(date, dx + S, inTab(date, R2, RH)); clipL(date, V - dw - dx);
-    const tl = lerp(1920 + O, V + S, u[2]);
-    at(band, tl, R2, 1920 + O - tl, RH); at(status, sx + S, inTab(status, R2, RH)); clipL(status, tl - sx - S);
-    const sw = (V3 + S + O) * u[3];
-    at(strip, -O, R3, sw, SH); at(site, L(site, M) + S, inTab(site, R3, SH)); clipR(site, L(site, M) + S + W(site) - (sw - O));
+    const dw = (V - dLeft) * op[2][0];                                      // the date's tab hangs left from V
+    at(dateT, V + S - dw, R2, dw, RH); at(date, dx + S, inTab(date, R2, RH)); clipL(date, V - dw - dx); sliverClip(dateT, RH, op[2][1]);
+    const tl = lerp(1920 + O, V + S, op[2][0]);
+    at(band, tl, R2, 1920 + O - tl, RH); at(status, sx + S, inTab(status, R2, RH)); clipL(status, tl - sx - S); sliverClip(band, RH, op[2][1]);
+    rise(dateC, op[2][1]); rise(statusC, op[2][1]);
+    const sw = (V3 + S + O) * op[3][0];
+    at(strip, -O, R3, sw, SH); at(site, L(site, M) + S, inTab(site, R3, SH)); clipR(site, L(site, M) + S + W(site) - (sw - O)); sliverClip(strip, SH, op[3][1]);
+    rise(siteC, op[3][1]);
     at(data, L(data, M), 1080 - M - H(data)); wipe(data, dat);
-    return {slip: ident ? slip(t, 4.45) : 0, moving: MOVING, film: true};
+    return {slip: ident ? slip(t, 4.45) : K.slip ? slip(tt, K.slip) : 0, moving: MOVING, film: true};
   };
 }
 // ================================================================ B · WINDOW (the #024 seen through windows on the grid)
@@ -295,14 +342,16 @@ function setB() {
     bands.forEach(({w, n}, i) => {
       const x0 = at_(i, 0, 0, tt), x1 = at_(i, 0, 1, tt), g = at_(i, 0, 2, tt);
       const h = (T - 2 * GAP * g) / 3, y0 = Math.round(top + i * (h + GAP * g)), y1 = Math.round(top + (i + 1) * h + i * GAP * g);
-      at(w, x0, y0, (x1 - x0) * ext(i), y1 - y0); n.style.left = (NX - x0) + 'px'; n.style.top = (NY - y0) + 'px';
+      const [run, open] = opening(ext(i));
+      at(w, x0, y0, (x1 - x0) * run, y1 - y0); sliverClip(w, y1 - y0, open); n.style.left = (NX - x0) + 'px'; n.style.top = (NY - y0) + 'px';
+      n.style.visibility = open > 0 ? 'visible' : 'hidden';                 // a clean paper sliver; the number as it opens
     });
     const v = ident ? track(tt, 0, [OUT(1.0, 1)]) : 1;
     at(brand, L(brand, M), M);
     if (compact) at(line, Rt(line, 1824), M + H(brand) - H(line));          // the header: on the brand's baseline, right
     else at(line, L(line, M), 1080 - M - H(line));
     wipe(brand, v); wipe(line, v);
-    return {slip: ident ? slip(t, 2.45) : 0, moving: MOVING, film: true};
+    return {slip: ident ? slip(t, 2.45) : slip(tt, 4.45), moving: MOVING, film: true};
   };
 }
 // ================================================================ C · SPECTRUM (a staircase on the edition's colour)
@@ -322,6 +371,7 @@ function setC() {
   if (compact) { num.style.fontSize = '320px'; }
   fit(num, Math.min(...X4s) - IN, M);
   const quiet = SCREEN === 'end';                                         // the End: a move every 8 s, not every 4
+  const typeC = [num, brand, date, status, site].map(splitChars);
   const pick = a => quiet ? [a[0], a[1], a[0]] : a, per = quiet ? 8 : 4;
   draw = t => {
     MOVING = false;
@@ -336,9 +386,9 @@ function setC() {
     at(num, L(num, M), Y2 - IN - H(num)); at(brand, L(brand, M), M);
     at(date, L(date, Math.max(...X2s) + IN), Y2 + IN); at(site, Rt(site, Math.min(...X3s) - IN), Y2 + IN + (H(date) - H(site)));
     at(status, L(status, Math.max(...X1s) + IN), Y1 + IN);
-    const v = ident ? track(tt, 0, [OUT(0.8, 1)]) : SCREEN === 'starting' ? track(tt, 0, [OUT(1.6, 1), IN_(22.0, 0)]) : 1;
-    for (const d of [num, brand, date, status, site]) wipe(d, v);
-    return {slip: ident ? slip(t, 2.45) : 0, moving: MOVING, film: true};
+    const v = ident ? track(tt, 0, [OUT(0.8, 1)]) : SCREEN === 'starting' ? track(tt, 0, [OUT(1.1, 1), IN_(21.6, 0)]) : 1;
+    typeC.forEach(c => rise(c, v));                                        // the letters rise onto the steps
+    return {slip: ident ? slip(t, 2.45) : slip(tt, quiet ? 8.45 : 4.45), moving: MOVING, film: true};
   };
 }
 // ================================================================ POSTERS (flat): 4:5 and 9:16, the same system
