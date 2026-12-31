@@ -61,7 +61,8 @@ from .acquire import LOCAL_ONLY, Manifest, Refused, Worker, audit, fetch, now_is
 
 ADAPTERS = ("hls_clip", "camera_still", "camera_file", "still_sequence")
 TRANSFORMS = {"record": "keeping and showing the operator's footage", "still_hold": "showing a held still",
-              "timelapse": "making a time-lapse from its stills", "process": "artistic processing"}
+              "timelapse": "making a time-lapse from its stills", "process": "artistic processing",
+              "crop": "cropping the operator's picture"}
 TZ = {"CA": "America/Los_Angeles", "UK": "Europe/London", "IB": "Europe/Madrid", "ES": "Europe/Madrid"}
 LIM = {"playlist_bytes": 512 * 1024, "segment_bytes": 16 * 1024 ** 2, "clip_bytes": 160 * 1024 ** 2, "max_segments": 60,
        "max_polls": 12, "capture_wall_s": 150, "still_bytes": 8 * 1024 ** 2, "file_bytes": 200 * 1024 ** 2,
@@ -97,6 +98,39 @@ def needs(src: dict, what: str) -> None:
     """The grant must allow it (default deny)."""
     if what not in ((src.get("grant") or {}).get("transform") or []):
         raise Refused(f"the grant for {src['id']} does not allow {TRANSFORMS[what]}")
+
+
+def crop_for(src: dict, item: dict) -> dict | None:
+    """The part of the operator's picture that is kept, as fractions of its frame: {"x", "y", "w", "h"} (the item's
+    crop, else the camera's). It takes off what an operator stamps on its pictures, such as an emblem or a caption
+    strip (NOAA's GOES imagery); our own caption names the source. Cropping changes the picture, so the grant must
+    allow it ("crop"). At least half of each dimension is kept: a crop never turns a view into a detail of it."""
+    c = item.get("crop") or (src.get("camera") or {}).get("crop")
+    if not c:
+        return None
+    try:
+        x, y, w, h = (float(c.get(k, d)) for k, d in (("x", 0), ("y", 0), ("w", 1), ("h", 1)))
+    except (AttributeError, TypeError, ValueError):
+        raise Refused(f"the crop for {src['id']} is not four fractions (x, y, w, h)") from None
+    if not (0 <= x <= 0.5 and 0 <= y <= 0.5 and 0.5 <= w <= 1 and 0.5 <= h <= 1 and x + w <= 1.000001 and y + h <= 1.000001):
+        raise Refused(f"the crop for {src['id']} must keep at least half of each dimension, inside the frame")
+    needs(src, "crop")
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+def _crop_vf(box: dict | None) -> str:
+    """ffmpeg's crop for a box (even sizes, for 4:2:0), as the head of a filter chain; empty without one."""
+    if not box:
+        return ""
+    return (f"crop=trunc(iw*{box['w']:.6f}/2)*2:trunc(ih*{box['h']:.6f}/2)*2:"
+            f"trunc(iw*{box['x']:.6f}):trunc(ih*{box['y']:.6f}),")
+
+
+def _crop_clip(path: Path, box: dict, td: Path) -> Path:
+    out = td / "cropped.mp4"
+    _ff([*LOCAL_ONLY, "-i", str(path), "-vf", _crop_vf(box) + "format=yuv420p", "-c:v", "libx264", "-preset", "veryfast",
+         "-crf", "18", "-an", str(out)], timeout=300)
+    return out
 
 
 def max_age_s(src: dict) -> int:
@@ -353,10 +387,11 @@ def fetch_still(src: dict, item: dict, td: Path, loopback: bool = False, previou
                "width": st[0].get("width"), "height": st[0].get("height"), "fetched": now}
 
 
-def still_to_clip(still: Path, seconds: int, out: Path) -> None:
-    """A still held for `seconds` at 30 fps (the engine's rate), at its own size: never upscaled here."""
+def still_to_clip(still: Path, seconds: int, out: Path, box: dict | None = None) -> None:
+    """A still held for `seconds` at 30 fps (the engine's rate), at its own size (cropped if the source says so):
+    never upscaled here."""
     _ff([*LOCAL_ONLY, "-loop", "1", "-framerate", "30", "-t", str(seconds), "-i", str(still), "-vf",
-         "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+         _crop_vf(box) + "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
          "-tune", "stillimage", "-an", str(out)], timeout=120)
 
 
@@ -393,7 +428,7 @@ def fetch_file(src: dict, item: dict, td: Path, loopback: bool = False, abort=No
     return f.rename(td / "file.mp4"), {"from": start, "to": end, "time_source": src_t, "approximate": approx, "fetched": now}
 
 
-def assemble_timelapse(frames: list[Path], fps: int, out: Path, td: Path) -> None:
+def assemble_timelapse(frames: list[Path], fps: int, out: Path, td: Path, box: dict | None = None) -> None:
     """Frames in time order -> one clip at `fps`. Frames are copied to a numbered sequence first (no globbing of
     names we did not choose)."""
     seq = td / "seq"
@@ -401,7 +436,7 @@ def assemble_timelapse(frames: list[Path], fps: int, out: Path, td: Path) -> Non
     for i, f in enumerate(frames):
         shutil.copy(f, seq / f"{i:05d}.jpg")
     _ff([*LOCAL_ONLY, "-framerate", str(fps), "-i", str(seq / "%05d.jpg"), "-vf",
-         "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-an", str(out)],
+         _crop_vf(box) + "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-an", str(out)],
         timeout=300)
 
 
@@ -456,31 +491,36 @@ def capture(w: Worker, src: dict, item: dict, near_live: bool = False, previous:
     check_item(src, item)
     check_disk(w.base)
     adapter = src.get("adapter")
+    box = crop_for(src, item)
     with tempfile.TemporaryDirectory(prefix="c66cam") as td:
         td = Path(td)
         if adapter == "hls_clip":
             needs(src, "record")
             path, cap = capture_hls(src, item, td, w.test_loopback, abort)
             media = "clip"
+            if box:
+                path = _crop_clip(path, box, td)
             _check_picture(path, src)
         elif adapter == "camera_still":
             needs(src, "still_hold")
             still, cap = fetch_still(src, item, td, w.test_loopback, previous, abort)
             _check_picture(still, src, image=True)
             path, media = td / "held.mp4", "still"
-            still_to_clip(still, _seconds(item, "still"), path)
+            still_to_clip(still, _seconds(item, "still"), path, box)
         elif adapter == "camera_file":
             needs(src, "record")
             path, cap = fetch_file(src, item, td, w.test_loopback, abort)
             media = item.get("media", "clip")
             if media not in ("clip", "timelapse"):
                 raise Refused(f"unknown media {media!r}")
+            if box:
+                path = _crop_clip(path, box, td)
             _check_picture(path, src)
         else:
             raise Refused(f"{adapter} is assembled by the near-live worker, not captured on its own")
         _stop_if(abort)
-        facts = {"sha256": sha256(path), "bytes": path.stat().st_size, "hops": ["camera"]}
-        cam = camera_facts(src, item, media, near_live, cap)
+        facts = {"sha256": sha256(path), "bytes": path.stat().st_size, "hops": ["camera"] + (["crop"] if box else [])}
+        cam = camera_facts(src, item, media, near_live, {**cap, **({"crop": box} if box else {})})
         r = w.add_clip(src, item, path, facts, camera=cam)
     audit(w.base, {"source": src["id"], "item": item["id"], "result": f"camera {r}", "media": media,
                    "freshness": cam["freshness"], "captured_to": cam["captured_to"], "time_source": cam["time_source"]})
@@ -491,6 +531,7 @@ def timelapse_from_frames(w: Worker, src: dict, item: dict, frames: list[tuple[d
     """CLUB66's own time-lapse from collected stills of one camera (grant must allow it)."""
     needs(src, "timelapse")
     check_item(src, item)
+    box = crop_for(src, item)
     fps = max(4, min(30, int(item.get("fps") or 8)))
     frames = sorted(frames)
     if len(frames) < max(6, int(item.get("min_frames") or 24)):
@@ -498,14 +539,14 @@ def timelapse_from_frames(w: Worker, src: dict, item: dict, frames: list[tuple[d
     with tempfile.TemporaryDirectory(prefix="c66tl") as td:
         td = Path(td)
         out = td / "timelapse.mp4"
-        assemble_timelapse([p for _, p in frames], fps, out, td)
+        assemble_timelapse([p for _, p in frames], fps, out, td, box)
         _check_picture(out, src)
         approx = any(str(p.stem).endswith("-a") for _, p in frames)
         cap = {"from": frames[0][0], "to": frames[-1][0],
                "time_source": "each still's Last-Modified" + (" (some by our fetch time)" if approx else ""),
-               "approximate": approx, "stills": len(frames), "fps": fps}
+               "approximate": approx, "stills": len(frames), "fps": fps, **({"crop": box} if box else {})}
         cam = camera_facts(src, item, "timelapse", False, cap)      # a time-lapse is never "near-live"
-        facts = {"sha256": sha256(out), "bytes": out.stat().st_size, "hops": ["camera stills"]}
+        facts = {"sha256": sha256(out), "bytes": out.stat().st_size, "hops": ["camera stills"] + (["crop"] if box else [])}
         r = w.add_clip(src, item, out, facts, camera=cam)
     audit(w.base, {"source": src["id"], "item": item["id"], "result": f"time-lapse {r}", "stills": len(frames)})
     return r

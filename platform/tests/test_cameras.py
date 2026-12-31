@@ -326,3 +326,41 @@ def test_a_collection_can_name_a_camera_and_follow_its_current_capture(tmp_path)
     lib.cameras_on = False                                                  # switched off: nothing for the camera
     assert lib.resolve("camera:cal/D7-1", "twitch", NOW) == "camera:cal/D7-1"
     assert sel.from_collection("cams", NOW).asset == "plain"
+
+
+def test_a_crop_keeps_most_of_the_picture_and_needs_the_grant():
+    """Director, 31 Dec ("do it"): GOES-West with NOAA's stamped emblem and caption strip cropped off."""
+    src = {"id": "goes", "grant": {"transform": ["still_hold", "crop"]}, "camera": {"crop": {"y": 0.34, "h": 0.5625}}}
+    assert cameras.crop_for(src, {}) == {"x": 0, "y": 0.34, "w": 1, "h": 0.5625}
+    assert cameras.crop_for(src, {"crop": {"x": 0.1, "w": 0.9}}) == {"x": 0.1, "y": 0, "w": 0.9, "h": 1}   # the item's own
+    assert cameras.crop_for({"id": "x", "grant": {}}, {}) is None                                         # none asked for
+    with pytest.raises(acquire.Refused, match="does not allow cropping"):
+        cameras.crop_for({**src, "grant": {"transform": ["still_hold"]}}, {})                            # default deny
+    for bad in ({"h": 0.4}, {"y": 0.6, "h": 0.5}, {"x": "left"}, {"w": 1.2}, ["x"]):
+        with pytest.raises(acquire.Refused):
+            cameras.crop_for({**src, "camera": {"crop": bad}}, {})
+
+
+def test_the_crop_takes_the_operators_strip_off_stills_and_time_lapses(tmp_path):
+    import shutil, subprocess
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg missing")
+    from PIL import Image
+    im = Image.new("RGB", (400, 400), (20, 40, 120)); im.paste((255, 255, 255), (0, 360, 400, 400))   # a white strip below
+    still = tmp_path / "s.jpg"; im.save(still)
+    box = {"x": 0, "y": 0, "w": 1, "h": 0.9}
+    def look(f):
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                           capture_output=True)
+        w, h = (int(v) for v in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
+                "stream=width,height", "-of", "csv=p=0", str(f)], capture_output=True, text=True).stdout.strip().split(","))
+        return w, h, max(r.stdout[-w * 3:])                     # the brightest value on the bottom row
+    cameras.still_to_clip(still, 4, tmp_path / "held.mp4", box)
+    w, h, top = look(tmp_path / "held.mp4")
+    assert (w, h) == (400, 360) and top < 200                    # the strip is gone
+    frames = []
+    for k in range(6):
+        f = tmp_path / f"f{k}.jpg"; im.save(f); frames.append(f)
+    (tmp_path / "td").mkdir()
+    cameras.assemble_timelapse(frames, 8, tmp_path / "tl.mp4", tmp_path / "td", box)
+    assert look(tmp_path / "tl.mp4")[:2] == (400, 360)

@@ -1547,3 +1547,22 @@ morphing, scrolling".
 - **The pick:** GOES-West: near-live, our city, and city lights at night. Its burned-in NOAA emblem gets cropped.
 - **Shown:** a 24 h time-lapse; no sudden brightness changes.
 - **Details:** `docs/remote-visuals/cameras.md`. Nothing admitted.
+
+## GOES-West, ready to admit (31 Dec)
+
+- **Asked:** the Director: "do it".
+- **Built:**
+  - **The crop:** an operator's stamped emblem or caption strip can be taken off stills, clips and time-lapses. The
+    grant must allow it, and at least half of each dimension is kept.
+  - **GOES-West's two entries:** a near-live still every 5 minutes, and a 24 h time-lapse each day. Both are cropped
+    to 16:9 with NOAA's emblem off and credited "NOAA/NESDIS STAR".
+- **Proved:** a live capture from NOAA, and a 24 h time-lapse, through the real pipeline in a development copy of the
+  library. Both were cropped, checked for flashes and waited for review.
+- **Left:**
+  1. Sophia records the evidence.
+  2. The entries are copied into `sources.json`.
+  3. Each capture is approved in Master Control.
+- **Evidence:**
+  - engine suite: 338 passed;
+  - camera check: 40 of 40.
+- **Status:** development only; Sophia's review before any deploy.

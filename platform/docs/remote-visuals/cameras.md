@@ -22,6 +22,7 @@ Engineering: Adrian Laurent.
 | Camera switch (kill switch) in Master Control: off takes camera pictures off air at once and stops fetching | Built | check |
 | On-air credit for camera pictures (place, operator, when filmed), top left | Built, design review needed (spec D4) | check (contrast in every look) |
 | CLUB66's own time-lapse from one camera's stills (only where the grant allows it) | Built | check |
+| Crop: an operator's stamped emblem or caption strip taken off (stills, clips, time-lapses; the grant must allow "crop"; at least half of each dimension kept) | Built, 31 Dec | `tests/test_cameras.py` |
 | Any real source admitted | **No.** Rights evidence first, then the Director's admission | the register below |
 
 ## How it works
@@ -324,6 +325,29 @@ only; nothing is kept or admitted.
 near-live, public domain, and city lights at night. Next, the Sun from SDO. Both fit Starting soon and Intermission
 as well as the programme.
 
+## GOES-West: ready to admit (31 Dec)
+
+The Director, on GOES-West going on air: "do it".
+- **Done:**
+  - **The crop** is in the camera pipeline (`cameras.crop_for`). The grant must allow it, and at least half of each
+    dimension is kept.
+  - **Two entries** are in the register, `NOAA-GOES-WEST-PSW` and `NOAA-GOES-WEST-PSW-TL`:
+    - the near-live still, every 5 minutes;
+    - CLUB66's own 24 h time-lapse, a new one each day.
+    - Both carry the crop (2400 x 1350, 16:9, the coast from Monterey to Baja) and the grant evidence. The host is
+      pinned to the sector's path.
+  - **Proved in a development copy** of the library, from NOAA itself:
+    - a live capture (2400 x 2400, timed by Last-Modified) became a cropped 20 s hold, waiting for review;
+    - 145 frames became a cropped 24 h time-lapse, 1.5 flashes/s, safe;
+    - the credit reads "Southern California from space / NOAA/NESDIS STAR · Still · 15 min ago", and the time-lapse
+      gives its window in PST.
+- **Left:**
+  1. Sophia records the evidence (in the entries' `grant`).
+  2. Both entries are copied into `engine/assets/visuals/sources.json` as `approved_source`.
+  3. Each capture is approved in Master Control after it has been played through, as for every camera picture.
+- **Then on air:** the refresh worker keeps the still fresh. The engine takes it off at its 30-minute ceiling, or
+  when the camera switch is off.
+
 ## Decisions for the Director
 
 **Decided, 24 Dec:** for rights, CLUB66 is treated as commercial, though it is not run as a business. This is the safe
@@ -338,7 +362,8 @@ reading, with sponsors and partner credits on air. So:
 
 **Open:**
 
-1. Admission of any source, once Sophia records the rights evidence. USGS Topanga needs no permission (public domain, 31 Dec), but it stopped in April 2025 and shows a creek bed, so it is a weak first. Then Caltrans: footage-specific reuse for recording, Twitch and Mixcloud, and the archive, now including commercial use.
+0. **GOES-West:** admitted by the Director, 31 Dec ("do it"); Sophia's record of the evidence is the last step (above).
+1. Admission of any other source, once Sophia records the rights evidence. USGS Topanga needs no permission (public domain, 31 Dec), but it stopped in April 2025 and shows a creek bed, so it is a weak first. Then Caltrans: footage-specific reuse for recording, Twitch and Mixcloud, and the archive, now including commercial use.
 2. Whether to ask UC San Diego for a commercial licence (ALERTCalifornia), and HPWREN for permission.
 3. Whether to ask the City of Redondo Beach, explore.org and Pacific Park for permission. Outreach goes through Marcus.
 4. The Hollywood Sign: ask the Chamber for its position before the Sign airs.

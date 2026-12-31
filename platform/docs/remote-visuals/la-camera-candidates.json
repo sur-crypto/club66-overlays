@@ -667,6 +667,142 @@
       "timelapse": "unknown",
       "notes": "Held with explore.org: one request to explore.org could cover Santa Monica and these. The San Miguel Island ranger station camera's operator is not stated on the pages read.",
       "items": []
+    },
+    {
+      "id": "NOAA-GOES-WEST-PSW",
+      "creator": "NOAA/NESDIS Center for Satellite Applications and Research (GOES-West)",
+      "status": "pending",
+      "admission": {
+        "director": "2026-12-31, \"do it\" (Eron Surdam, Director)",
+        "rights_record": null,
+        "to_admit": "Sophia records the evidence above; then copy both entries into engine/assets/visuals/sources.json with status approved_source."
+      },
+      "adapter": "camera_still",
+      "delivery_hosts": [
+        "cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/psw/GEOCOLOR/"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": 300,
+        "crop": {
+          "x": 0,
+          "y": 0.34,
+          "w": 1,
+          "h": 0.5625
+        }
+      },
+      "grant": {
+        "statement": "Users are free to use the images or information hosted on this site as they wish, as long as credit is given to the NOAA / NESDIS Center for Satellite Applications and Research.",
+        "url": "https://star.nesdis.noaa.gov/star/productdisclaimer.php",
+        "checked": "2026-12-31",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": true,
+        "credit": "NOAA/NESDIS STAR",
+        "transform": [
+          "record",
+          "still_hold",
+          "timelapse",
+          "crop"
+        ],
+        "restrictions": "Not official NOAA products; no NOAA endorsement may be implied, so the NOAA emblem stamped on each image is cropped off (camera.crop). US Government work.",
+        "expires": null,
+        "commercial": true
+      },
+      "tier_proposed": 1,
+      "landmark": "Southern California from space: the coast from Monterey to Baja, the Los Angeles basin, the Channel Islands; city lights at night",
+      "page": "https://www.star.nesdis.noaa.gov/GOES/sector.php?sat=G18&sector=psw",
+      "timelapse": "CLUB66's own, from these stills (NOAA-GOES-WEST-PSW-TL)",
+      "notes": "GOES-18 is GOES-West; if NOAA moves the West role to another satellite, the path's satellite number changes. 2400 x 2400 every 5 minutes, about 2 MB; Last-Modified given. Cropped to 2400 x 1350 (16:9): the NOAA emblem and caption strip are below the crop.",
+      "items": [
+        {
+          "id": "psw",
+          "url": "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/psw/GEOCOLOR/2400x2400.jpg",
+          "camera_id": "GOES18-PSW",
+          "title": "Southern California from space",
+          "near_live": true,
+          "refresh_s": 300,
+          "seconds": 20
+        }
+      ]
+    },
+    {
+      "id": "NOAA-GOES-WEST-PSW-TL",
+      "creator": "NOAA/NESDIS Center for Satellite Applications and Research (GOES-West)",
+      "status": "pending",
+      "admission": {
+        "director": "2026-12-31, \"do it\" (Eron Surdam, Director)",
+        "rights_record": null,
+        "to_admit": "Sophia records the evidence above; then copy both entries into engine/assets/visuals/sources.json with status approved_source."
+      },
+      "adapter": "still_sequence",
+      "delivery_hosts": [
+        "cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/psw/GEOCOLOR/"
+      ],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": 600,
+        "crop": {
+          "x": 0,
+          "y": 0.34,
+          "w": 1,
+          "h": 0.5625
+        }
+      },
+      "grant": {
+        "statement": "Users are free to use the images or information hosted on this site as they wish, as long as credit is given to the NOAA / NESDIS Center for Satellite Applications and Research.",
+        "url": "https://star.nesdis.noaa.gov/star/productdisclaimer.php",
+        "checked": "2026-12-31",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": true,
+        "credit": "NOAA/NESDIS STAR",
+        "transform": [
+          "record",
+          "still_hold",
+          "timelapse",
+          "crop"
+        ],
+        "restrictions": "Not official NOAA products; no NOAA endorsement may be implied, so the NOAA emblem stamped on each image is cropped off (camera.crop). US Government work.",
+        "expires": null,
+        "commercial": true
+      },
+      "tier_proposed": 1,
+      "landmark": "The last 24 hours over Southern California, one frame every 10 minutes",
+      "page": "https://www.star.nesdis.noaa.gov/GOES/sector.php?sat=G18&sector=psw",
+      "timelapse": "CLUB66's own: 144 frames a day at 24 fps (6 s); dusk and dawn change smoothly (largest brightness step 4.6/255)",
+      "notes": "A new time-lapse once a day, from the frames the refresh worker collects.",
+      "items": [
+        {
+          "id": "psw-24h",
+          "url": "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/psw/GEOCOLOR/2400x2400.jpg",
+          "camera_id": "GOES18-PSW",
+          "title": "Southern California from space",
+          "near_live": true,
+          "refresh_s": 600,
+          "window_s": 86400,
+          "min_frames": 120,
+          "fps": 24
+        }
+      ]
     }
   ]
 }
