@@ -254,6 +254,14 @@ Government Licence v2.0, with TfL's amendments:
 **What admission needs for these:** no outreach, only Sophia's record of the evidence and the Director's admission.
 Topanga is the first.
 
+**Topanga, looked at (31 Dec, the Director's request).**
+- **It stopped on 6 Apr 2025.** The newest still is from 05:15 PDT that day. The archive holds a month of stills, one
+  every 5 minutes, from 5 Mar to 6 Apr 2025, and a 20 s time-lapse of the last day.
+- **The view:** the muddy creek bed from under the PCH bridge, with burned brush, a culvert and debris; infrared at
+  night. No ocean and no landmark.
+- **The finding:** rights-clean but not near-live (our checks would refuse it as stale). At most a processed
+  time-lapse from the archive. Kept as tier 3.
+
 ## Decisions for the Director
 
 **Decided, 24 Dec:** for rights, CLUB66 is treated as commercial, though it is not run as a business. This is the safe
@@ -268,7 +276,7 @@ reading, with sponsors and partner credits on air. So:
 
 **Open:**
 
-1. Admission of any source, once Sophia records the rights evidence. USGS Topanga needs no permission (public domain, 31 Dec), so it can be first. Then Caltrans: footage-specific reuse for recording, Twitch and Mixcloud, and the archive, now including commercial use.
+1. Admission of any source, once Sophia records the rights evidence. USGS Topanga needs no permission (public domain, 31 Dec), but it stopped in April 2025 and shows a creek bed, so it is a weak first. Then Caltrans: footage-specific reuse for recording, Twitch and Mixcloud, and the archive, now including commercial use.
 2. Whether to ask UC San Diego for a commercial licence (ALERTCalifornia), and HPWREN for permission.
 3. Whether to ask the City of Redondo Beach, explore.org and Pacific Park for permission. Outreach goes through Marcus.
 4. The Hollywood Sign: ask the Chamber for its position before the Sign airs.

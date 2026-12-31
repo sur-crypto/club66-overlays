@@ -565,10 +565,12 @@
       "creator": "U.S. Geological Survey, California Water Science Center",
       "status": "pending",
       "adapter": "camera_file",
-      "delivery_hosts": [],
+      "delivery_hosts": [
+        "usgs-nims-images.s3.amazonaws.com"
+      ],
       "camera": {
         "territory": "CA",
-        "refresh_s": 900
+        "refresh_s": 300
       },
       "grant": {
         "statement": "Sources/Usage: Public Domain.",
@@ -598,11 +600,11 @@
         "expires": null,
         "commercial": true
       },
-      "tier_proposed": 1,
-      "landmark": "Topanga Creek at the Pacific Coast Highway bridge, Malibu",
+      "tier_proposed": 3,
+      "landmark": "Topanga Creek from under the Pacific Coast Highway bridge, Malibu (a creek bed, not the ocean)",
       "page": "https://www.usgs.gov/media/webcams/topanga-c-a-hwy-1-bridge-nr-malibu-webcam",
-      "timelapse": "the operator's own: 10 s of 100 images, one every 15 minutes (page)",
-      "notes": "The only public-domain camera found in Los Angeles County. A streamgage camera (stills, not a live stream). USGS asks for 'Credit: U.S. Geological Survey'. View unverified: creek, bridge or ocean in frame not checked. Delivery host to be read from the page's own links before the first capture.",
+      "timelapse": "the operator's own: timelapse/CA_Topanga_C_A_Hwy_1_Bridge_nr_Malibu/..._720.mp4, 20 s at 1280x720, 15 fps (the last day before the camera stopped); the page's '10 seconds (100 images)' is out of date",
+      "notes": "Looked at 31 Dec, at the Director's request. The camera stopped on 6 Apr 2025: its newest still is from 05:15 PDT that day. The archive holds 9,261 stills, one every 5 minutes, from 5 Mar to 6 Apr 2025, under overlay/CA_Topanga_C_A_Hwy_1_Bridge_nr_Malibu/ (1920x1080, with USGS's own caption burned in). The view: the muddy creek bed looking upstream from under the bridge, with fire-burned brush, a culvert outfall and debris; infrared at night. No ocean, no landmark. Not near-live material (stale). At most a time-lapse from the archive, if processed. Pin to the camera's own paths on the shared host.",
       "items": []
     },
     {
