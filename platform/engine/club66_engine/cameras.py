@@ -388,11 +388,13 @@ def fetch_still(src: dict, item: dict, td: Path, loopback: bool = False, previou
 
 
 def still_to_clip(still: Path, seconds: int, out: Path, box: dict | None = None) -> None:
-    """A still held for `seconds` at 30 fps (the engine's rate), at its own size (cropped if the source says so):
-    never upscaled here."""
-    _ff([*LOCAL_ONLY, "-loop", "1", "-framerate", "30", "-t", str(seconds), "-i", str(still), "-vf",
-         _crop_vf(box) + "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-         "-tune", "stillimage", "-an", str(out)], timeout=120)
+    """A still held for `seconds`, cropped if the source says so, fitted inside 1920x1080 (never upscaled). Two frames
+    a second: the library's normalise makes it the engine's 30 fps (acquire.normalise), so the 600 identical frames
+    of a 20 s hold are encoded once there, not twice (31 Dec: a 2400 px GOES hold cost 39 s of CPU here at 30 fps)."""
+    _ff([*LOCAL_ONLY, "-loop", "1", "-framerate", "2", "-t", str(seconds), "-i", str(still), "-vf",
+         _crop_vf(box) + "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,"
+         "format=yuv420p", "-r", "2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-tune", "stillimage", "-an", str(out)],
+        timeout=120)
 
 
 def fetch_file(src: dict, item: dict, td: Path, loopback: bool = False, abort=None) -> tuple[Path, dict]:

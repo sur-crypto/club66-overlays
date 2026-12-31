@@ -342,10 +342,24 @@ The Director, on GOES-West going on air: "do it".
     - the credit reads "Southern California from space / NOAA/NESDIS STAR · Still · 15 min ago", and the time-lapse
       gives its window in PST.
 - **Left:**
-  1. Sophia records the evidence (in the entries' `grant`).
+  1. Sophia records the evidence: `docs/remote-visuals/rights/NOAA-GOES-WEST.md` is ready for her, including one
+     point about the credit (GeoColor's makers).
   2. Both entries are copied into `engine/assets/visuals/sources.json` as `approved_source`.
   3. Each capture is approved in Master Control after it has been played through, as for every camera picture.
-- **Then on air:** the refresh worker keeps the still fresh. The engine takes it off at its 30-minute ceiling, or
+- **Cost:** a still capture took 55.6 s of CPU at first, most of it encoding 600 identical frames at 2400 px. The
+  hold is now encoded at 2 frames a second inside 1920 x 1080, and the library's normalise makes it 30 fps. That is
+  13.6 s, about 0.05 of a core at one capture every 5 minutes. The clip that airs is the same: 1920 x 1080, 30 fps,
+  20 s.
+- **Decision for the Director: approval cadence.** Every camera capture needs a person to play it through in Master
+  Control before it can air (independent review, 24 Dec). With a 30-minute freshness ceiling, the GOES still needs
+  an approval at least every half hour during a show. Options:
+  1. **As it stands:** an operator approves a fresh still now and then; it comes off on its own after 30 minutes.
+  2. **A longer ceiling for this source** (`grant.max_age_s`, for example 60 minutes). The caption already says how
+     old it is.
+  3. **A standing approval for satellite sources only,** when every picture check passes. This is a change to the
+     24 Dec rule and needs the Director and Sophia.
+  4. **The daily time-lapse only:** one approval a day.
+- Then on air: the refresh worker keeps the still fresh. The engine takes it off at its 30-minute ceiling, or
   when the camera switch is off.
 
 ## Decisions for the Director

@@ -1566,3 +1566,14 @@ morphing, scrolling".
   - engine suite: 338 passed;
   - camera check: 40 of 40.
 - **Status:** development only; Sophia's review before any deploy.
+
+## GOES-West: cheaper captures, rights record ready (31 Dec)
+
+- **Asked:** the Director: "procede".
+- **Cost:** a still capture took 55.6 s of CPU at first; it is now 13.6 s, about 0.05 of a core at one capture every
+  5 minutes. The hold is encoded once at 2 fps inside 1080p, and the library's pass makes it 30 fps. What airs is
+  unchanged.
+- **Rights record:** `docs/remote-visuals/rights/NOAA-GOES-WEST.md`, for Sophia to check and sign.
+- **Open, the Director's decision:** approval cadence. Each near-live capture needs a person to play it through, so
+  the 5-minute still needs an approval at least every 30 minutes on air. The options are in `cameras.md`.
+- **Evidence:** engine suite 338 passed; camera check 40 of 40.
