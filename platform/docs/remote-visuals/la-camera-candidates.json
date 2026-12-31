@@ -559,6 +559,112 @@
       "timelapse": "unknown",
       "notes": "Blocked.",
       "items": []
+    },
+    {
+      "id": "CA-USGS-TOPANGA-HWY1",
+      "creator": "U.S. Geological Survey, California Water Science Center",
+      "status": "pending",
+      "adapter": "camera_file",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": 900
+      },
+      "grant": {
+        "statement": "Sources/Usage: Public Domain.",
+        "url": "https://www.usgs.gov/media/webcams/topanga-c-a-hwy-1-bridge-nr-malibu-webcam",
+        "policy": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+        "checked": "2026-12-31",
+        "uses": [
+          "live",
+          "recording",
+          "archive",
+          "commercial"
+        ],
+        "destinations": [
+          "twitch",
+          "mixcloud",
+          "recording"
+        ],
+        "credit_required": false,
+        "credit": "U.S. Geological Survey",
+        "transform": [
+          "record",
+          "still_hold",
+          "timelapse",
+          "process"
+        ],
+        "restrictions": "Public domain (a US Government work): no permission needed for commercial use, adaptation or archive. USGS policy: people in frame may have publicity rights ('For commercial use of that multimedia, permission may be required'), and non-USGS material on USGS sites is marked as copyrighted. Neither was seen on this page. Proposed grant below, for Sophia to record.",
+        "expires": null,
+        "commercial": true
+      },
+      "tier_proposed": 1,
+      "landmark": "Topanga Creek at the Pacific Coast Highway bridge, Malibu",
+      "page": "https://www.usgs.gov/media/webcams/topanga-c-a-hwy-1-bridge-nr-malibu-webcam",
+      "timelapse": "the operator's own: 10 s of 100 images, one every 15 minutes (page)",
+      "notes": "The only public-domain camera found in Los Angeles County. A streamgage camera (stills, not a live stream). USGS asks for 'Credit: U.S. Geological Survey'. View unverified: creek, bridge or ocean in frame not checked. Delivery host to be read from the page's own links before the first capture.",
+      "items": []
+    },
+    {
+      "id": "CA-USGS-SANTA-ANA-PRADO",
+      "creator": "U.S. Geological Survey, California Water Science Center",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "USGS-authored or produced data and information are considered to be in the U.S. Public Domain.",
+        "url": "https://www.usgs.gov/media/webcams/webcam-santa-ana-river-prado-currently-under-maintenance",
+        "policy": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+        "checked": "2026-12-31",
+        "uses": [],
+        "destinations": [],
+        "credit_required": false,
+        "credit": "U.S. Geological Survey",
+        "transform": [],
+        "restrictions": "Public domain as a USGS work, but the page states no usage line of its own; USGS policy: people in frame may have publicity rights ('For commercial use of that multimedia, permission may be required'), and non-USGS material on USGS sites is marked as copyrighted. Neither was seen on this page.",
+        "expires": null,
+        "commercial": true
+      },
+      "tier_proposed": 3,
+      "landmark": "Santa Ana River at Prado Dam (Riverside County)",
+      "page": "https://www.usgs.gov/media/webcams/webcam-santa-ana-river-prado-currently-under-maintenance",
+      "timelapse": "unknown",
+      "notes": "Listed as 'currently undergoing maintenance' when checked. Not a landmark; kept for completeness.",
+      "items": []
+    },
+    {
+      "id": "CA-NPS-EXPLORE-CHANNEL-ISLANDS",
+      "creator": "National Park Service with explore.org and the Ventura County Office of Education",
+      "status": "pending",
+      "adapter": "unknown",
+      "delivery_hosts": [],
+      "camera": {
+        "territory": "CA",
+        "refresh_s": null
+      },
+      "grant": {
+        "statement": "made possible through an educational partnership between the National Park Service, Explore.org, and Ventura County Office of Education",
+        "url": "https://www.nps.gov/chis/learn/photosmultimedia/anacapa-landing-cove-webcam.htm",
+        "checked": "2026-12-31",
+        "uses": [],
+        "destinations": [],
+        "credit_required": null,
+        "credit": "",
+        "transform": [],
+        "restrictions": "Not plain NPS public domain: the streams are explore.org's (see CA-EXPLORE-SANTA-MONICA: written permission needed). The NPS disclaimer: 'Some content is protected by third party rights'.",
+        "expires": null,
+        "commercial": null
+      },
+      "tier_proposed": 3,
+      "landmark": "Anacapa Island landing cove, the kelp forest, bald eagle and peregrine nests (Channel Islands National Park)",
+      "page": "https://www.nps.gov/chis/planyourvisit/channel-islands-live-nps.htm",
+      "timelapse": "unknown",
+      "notes": "Held with explore.org: one request to explore.org could cover Santa Monica and these. The San Miguel Island ranger station camera's operator is not stated on the pages read.",
+      "items": []
     }
   ]
 }

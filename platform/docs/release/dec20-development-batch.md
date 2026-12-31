@@ -1513,3 +1513,15 @@ morphing, scrolling".
 - **The film layer** on the screens is now only the falloff, the dither and one deliberate frame slip per phrase. The
   row slices and the weave are gone.
 - **Status:** development only; Sophia's review before any deploy.
+
+## Cameras that need no permission (31 Dec)
+
+- **Asked:** the Director: "are there any we need no permission for".
+- **Found:** yes, US Government cameras (USGS, the National Park Service, NOAA), which are public domain and need only
+  a credit. London's TfL JamCams come under an open licence that allows commercial use, with "Powered by TfL Open
+  Data".
+- **In Los Angeles:** one clean camera, USGS at Topanga Creek on PCH in Malibu, with stills every 15 minutes and its
+  own time-lapse. The NPS Channel Islands cameras turned out to be explore.org's, so they are held.
+- **Added to the register** (`docs/remote-visuals/la-camera-candidates.json`, all pending), with the evidence in
+  `docs/remote-visuals/cameras.md`.
+- **Next:** admission needs Sophia's record and the Director's admission; no outreach. No camera was contacted.

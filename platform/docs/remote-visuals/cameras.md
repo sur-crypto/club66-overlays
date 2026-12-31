@@ -192,7 +192,7 @@ What this shows:
 
 ## Los Angeles candidates (research, 24 Dec)
 
-`la-camera-candidates.json` lists 18 sources. Each one is pending with no items, so nothing in it can play.
+`la-camera-candidates.json` lists 21 sources (three added 31 Dec, below). Each one is pending with no items, so nothing in it can play.
 
 Method: operators' public pages and terms only. No picture, stream or image was fetched or looked at, so a view marked unverified has not been seen.
 
@@ -222,6 +222,38 @@ Method: operators' public pages and terms only. No picture, stream or image was 
 - **Next best:** ALERTCalifornia's Mt Lee cameras (rotating, non-commercial) and Caltrans US-101 (607), (613) and (614). The Sign in frame is unverified for both.
 - **Trademark:** the Hollywood Chamber of Commerce licenses commercial use of the Sign's likeness. Get its written position before the Sign airs on a sponsored programme.
 
+## Sources that need no permission (research, 31 Dec)
+
+Asked by the Director: "are there any we need no permission for". Method as before: operators' public pages and terms
+only; no picture, stream or image was fetched or looked at.
+
+**Yes: US Government cameras.** Works of the US Government have no copyright, so commercial use, our processing and
+the archive need no one's permission, only the credit they ask for. Still checked camera by camera:
+- a camera on a government site can belong to a partner;
+- people in frame may have their own rights. USGS: "For commercial use of that multimedia, permission may be
+  required."
+
+| Source | Evidence | In Los Angeles |
+|---|---|---|
+| USGS | Its policy: "USGS-authored or produced data and information are considered to be in the U.S. Public Domain." Non-USGS material on its sites "is generally marked as being copyrighted". Credit: "U.S. Geological Survey". | **Topanga Creek at the PCH bridge, Malibu** (`CA-USGS-TOPANGA-HWY1`): marked "Public Domain"; a still every 15 minutes and its own 10 s time-lapse. The only one in LA County. Also Santa Ana River at Prado (Riverside County), under maintenance. |
+| National Park Service | Its disclaimer: NPS material "is generally considered in the public domain". For commercial republishing, the notice must refer to the original US Government work ("No protection is claimed in original U.S. Government works"). The Arrowhead needs written permission. | **None clean.** The Channel Islands cameras are a partnership with explore.org, and their streams are explore.org's, which needs written permission (`CA-NPS-EXPLORE-CHANNEL-ISLANDS`, held). The air-quality cameras (19 parks, a still every 15 minutes) are outside LA; which California parks they cover is still to be read. |
+| NOAA | Its photo library: public domain, "cannot be copyrighted". It warns that some material on NOAA sites belongs to others. | None found yet. |
+
+**London: TfL JamCams.** These are licensed rather than public domain. TfL's open data licence is based on the Open
+Government Licence v2.0, with TfL's amendments:
+- **The grant:** worldwide, royalty-free and perpetual; commercial reuse is allowed.
+- **The credit:** "Powered by TfL Open Data".
+- **The conditions:** nothing may imply TfL's endorsement, personal data is excluded, and a breach ends the licence
+  automatically.
+- **Not yet confirmed:**
+  - that JamCams are inside the licence: no JamCam-specific terms were found;
+  - the exact wording, read first-hand: TfL's pages refuse automated reading, so a person reads them in a browser
+    before Sophia records the source.
+- **The cameras:** a 9 s clip and a still per camera, normally updated every five minutes (`camera_file`).
+
+**What admission needs for these:** no outreach, only Sophia's record of the evidence and the Director's admission.
+Topanga is the first.
+
 ## Decisions for the Director
 
 **Decided, 24 Dec:** for rights, CLUB66 is treated as commercial, though it is not run as a business. This is the safe
@@ -236,7 +268,7 @@ reading, with sponsors and partner credits on air. So:
 
 **Open:**
 
-1. Admission of any source, once Sophia records the rights evidence. Caltrans comes first: footage-specific reuse for recording, Twitch and Mixcloud, and the archive, now including commercial use.
+1. Admission of any source, once Sophia records the rights evidence. USGS Topanga needs no permission (public domain, 31 Dec), so it can be first. Then Caltrans: footage-specific reuse for recording, Twitch and Mixcloud, and the archive, now including commercial use.
 2. Whether to ask UC San Diego for a commercial licence (ALERTCalifornia), and HPWREN for permission.
 3. Whether to ask the City of Redondo Beach, explore.org and Pacific Park for permission. Outreach goes through Marcus.
 4. The Hollywood Sign: ask the Chamber for its position before the Sign airs.
