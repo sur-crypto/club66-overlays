@@ -364,3 +364,23 @@ def test_the_crop_takes_the_operators_strip_off_stills_and_time_lapses(tmp_path)
     (tmp_path / "td").mkdir()
     cameras.assemble_timelapse(frames, 8, tmp_path / "tl.mp4", tmp_path / "td", box)
     assert look(tmp_path / "tl.mp4")[:2] == (400, 360)
+
+
+def test_a_camera_credit_is_micro_meta():
+    """Director, 31 Dec: "the date and time of the clips should be micro meta", then "this is huge onscreen". In the
+    2027 looks the whole credit is micro meta: two stepped tabs, the place, then the credit with the date and time.
+    As first drawn it was 673 x 112 px."""
+    from club66_engine import cards27
+    assert cards27.split_when("NOAA/NESDIS STAR · Still · 15 min ago") == ("NOAA/NESDIS STAR", "Still · 15 min ago")
+    assert cards27.split_when("A · B · Time-lapse · 24 Dec, 06:00–09:00 PST") == ("A · B", "Time-lapse · 24 Dec, 06:00–09:00 PST")
+    assert cards27.split_when("Recorded 24 Dec, 14:05 PST") == ("", "Recorded 24 Dec, 14:05 PST")
+    assert cards27.split_when("Caltrans") == ("Caltrans", "")
+    assert cards27.MICRO[1] < cards27.LABEL[1]
+    for style in ("fog", "window", "spectrum"):
+        im = cards27.render_camera27("Southern California from space", "NOAA/NESDIS STAR · Still · 15 min ago", style)
+        b = im.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
+        assert b[2] - b[0] <= 520 and b[3] - b[1] <= 100, (style, b)                 # was 673 x 112
+        a = im.getchannel("A")
+        ys = [y for y in range(im.height) if a.getpixel((40, y)) > 200]
+        bands = sum(1 for k, y in enumerate(ys) if k == 0 or y != ys[k - 1] + 1)
+        assert bands in (1, 2), (style, bands)                                       # two tabs (one where they touch)

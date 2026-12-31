@@ -36,6 +36,8 @@ NAME_MAX = {"left": 1180, "right": 980, "next": 960}   # Next set: clear of Spec
 UPNEXT_BOTTOM = 1080 - M             # the artist card's baseline: the engine hides the corner bug while Up next is on
 
 # (font, size px, tracking em)
+MICRO = ("Bold", 18, 0.04)             # micro meta: a camera picture's date and time (Director, 31 Dec); open
+                                       # tracking, as small type needs
 LABEL = ("Bold", 24, -0.01)
 META = ("Bold", 30, -0.02)
 LINE = ("Bold", 52, -0.02)
@@ -258,11 +260,36 @@ def render_credit27(disclosure: str, name: str, url: str = "", style: str = "fog
     return _render(rows, "right", (1920 - C.CANVAS_W, SPONSOR_Y), C.TOP_LAYER_H, top=M)
 
 
+_WHEN = ("Recorded", "Still", "Near-live", "Time-lapse")
+
+
+def split_when(line: str) -> tuple[str, str]:
+    """visuals.camera_caption's second line ("<credit> · <when>") as (credit, when). The when starts with one of its
+    four words, so a credit that has a " · " of its own stays whole."""
+    line = " ".join(str(line).split())
+    if line.startswith(_WHEN):
+        return "", line
+    k = line.find(" · ")
+    while k != -1:
+        if line[k + 3:].startswith(_WHEN):
+            return line[:k], line[k + 3:]
+        k = line.find(" · ", k + 3)
+    return line, ""
+
+
 def render_camera27(place: str, line: str, style: str = "fog") -> Image.Image:
-    """The camera credit, top left (the caption layer, frame 0, 0): the place, then the operator's credit and when it
-    was filmed. A rights condition, so each line sits on its own tab and reads over bright sky or concrete."""
+    """The camera credit, top left (the caption layer, frame 0, 0), in micro meta (Director, 31 Dec: "the date and time
+    of the clips should be micro meta"): the place, then the operator's credit and when it was filmed. A rights
+    condition, so each line sits on its own tab and reads over bright sky or concrete."""
+    # A footnote, so all of it is micro meta: as first drawn (30 and 24 px tabs) it was 673 x 112 px, a third of the
+    # frame's width ("this is huge onscreen", Director, 31 Dec). Two stepped tabs: the place, then the credit with
+    # the date and time.
     p = palette(style)
-    rows = [(_small(str(place)[:60]), *p["name"]), (_small(str(line)[:90], LABEL), *p["label"])]
+    credit, when = split_when(line)
+    rows = [(_small(str(place)[:60], MICRO), *p["name"])]
+    tail = " · ".join(x for x in (credit[:60], when[:60]) if x)
+    if tail:
+        rows.append((_small(tail, MICRO), *p["label"]))
     return _render(rows, "left", (0, 0), C.TOP_LAYER_H, top=M)
 
 

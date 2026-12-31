@@ -1577,3 +1577,13 @@ morphing, scrolling".
 - **Open, the Director's decision:** approval cadence. Each near-live capture needs a person to play it through, so
   the 5-minute still needs an approval at least every 30 minutes on air. The options are in `cameras.md`.
 - **Evidence:** engine suite 338 passed; camera check 40 of 40.
+
+## The camera credit in micro meta (31 Dec)
+
+- **Asked:** the Director: "the date and time of the clips should be micro meta", then "this is huge onscreen".
+- **Before:** in the 2027 looks the credit was set like the partner credit, 30 and 24 px tabs, 673 x 112 px: a third
+  of the frame's width.
+- **Now:** all of it is micro meta (`cards27.MICRO`, 18 px, tracked +0.04 em as small type needs), in two stepped
+  tabs: the place, then the credit with the date and time. 503 x 96 px.
+- **Unchanged:** the tabs keep the system's padding rule. The older looks' credit (a 17 px small line) is as it was.
+- **Evidence:** engine suite 339 passed; camera check 40 of 40.
