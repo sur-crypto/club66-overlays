@@ -375,11 +375,12 @@ def test_a_camera_credit_is_micro_meta():
     assert cards27.split_when("A · B · Time-lapse · 24 Dec, 06:00–09:00 PST") == ("A · B", "Time-lapse · 24 Dec, 06:00–09:00 PST")
     assert cards27.split_when("Recorded 24 Dec, 14:05 PST") == ("", "Recorded 24 Dec, 14:05 PST")
     assert cards27.split_when("Caltrans") == ("Caltrans", "")
-    assert cards27.MICRO[1] < cards27.LABEL[1]
+    assert cards27.MICRO[1] < cards27.LABEL[1] and cards27.MICRO[2] <= 0          # small, and not tracked open
+    assert cards27.MICRO_PAD[0] < cards27.PAD_Y and cards27.MICRO_PAD[1] < cards27.PAD_X   # tabs that hug micro type
     for style in ("fog", "window", "spectrum"):
         im = cards27.render_camera27("Southern California from space", "NOAA/NESDIS STAR · Still · 15 min ago", style)
         b = im.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
-        assert b[2] - b[0] <= 520 and b[3] - b[1] <= 100, (style, b)                 # was 673 x 112
+        assert b[2] - b[0] <= 480 and b[3] - b[1] <= 64, (style, b)                  # was 673 x 112, then 503 x 96
         a = im.getchannel("A")
         ys = [y for y in range(im.height) if a.getpixel((40, y)) > 200]
         bands = sum(1 for k, y in enumerate(ys) if k == 0 or y != ys[k - 1] + 1)

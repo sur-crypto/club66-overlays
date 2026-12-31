@@ -36,8 +36,10 @@ NAME_MAX = {"left": 1180, "right": 980, "next": 960}   # Next set: clear of Spec
 UPNEXT_BOTTOM = 1080 - M             # the artist card's baseline: the engine hides the corner bug while Up next is on
 
 # (font, size px, tracking em)
-MICRO = ("Bold", 18, 0.04)             # micro meta: a camera picture's date and time (Director, 31 Dec); open
-                                       # tracking, as small type needs
+MICRO = ("Bold", 18, 0.0)              # micro meta: the camera credit (Director, 31 Dec). Tracking 0 ("less
+                                       # kerning": +0.04 was too open)
+MICRO_PAD = (8, 12)                    # (above and below, at the side): micro meta's tabs hug their type ("less
+                                       # border on the box", Director, 31 Dec); still on the 8 px baseline
 LABEL = ("Bold", 24, -0.01)
 META = ("Bold", 30, -0.02)
 LINE = ("Bold", 52, -0.02)
@@ -142,8 +144,13 @@ def _pitch(lines: list[Line]) -> float:
     return max(0.86 * size, max(a.down + b.up + 0.06 * size for a, b in zip(lines, lines[1:])))
 
 
-def _tab_h(block_h: float) -> int:
-    return int(math.ceil((block_h + 2 * PAD_Y) / BASE) * BASE)
+def _tab_h(block_h: float, pad_y: float = PAD_Y) -> int:
+    return int(math.ceil((block_h + 2 * pad_y) / BASE) * BASE)
+
+
+def _pad(row: tuple) -> tuple[float, float]:
+    """A tab's padding: the system's rule (16 above and below, 24 at the side), or the row's own (micro meta)."""
+    return row[3] if len(row) > 3 and row[3] else (PAD_Y, PAD_X)
 
 
 def _name_lines(name: str, side: str, size: float = NAME[1]) -> list[Line]:
@@ -161,7 +168,7 @@ def _stack(rows: list[tuple], side: str, bottom: float | None = None, top: float
             heights.append(RULE_H)
             continue
         lines = r[0]
-        heights.append(_tab_h(lines[0].cap + _pitch(lines) * (len(lines) - 1)))
+        heights.append(_tab_h(lines[0].cap + _pitch(lines) * (len(lines) - 1), _pad(r)[0]))
     y = (bottom - sum(heights)) if bottom is not None else top
     out = []
     for r, h in zip(rows, heights):
@@ -182,9 +189,9 @@ def _paint(layer: Image.Image, tabs: list[dict], side: str, ox: float, oy: float
             continue
         lines = r[0]
         if side == "left":
-            far_of[i] = M + max(ln.ink_w for ln in lines) + PAD_X
+            far_of[i] = M + max(ln.ink_w for ln in lines) + _pad(r)[1]
         else:
-            far_of[i] = RIGHT - max(ln.ink_w for ln in lines) - PAD_X
+            far_of[i] = RIGHT - max(ln.ink_w for ln in lines) - _pad(r)[1]
     for i, t in enumerate(tabs):
         r = t["row"]
         if r[0] == "rule":
@@ -286,10 +293,10 @@ def render_camera27(place: str, line: str, style: str = "fog") -> Image.Image:
     # the date and time.
     p = palette(style)
     credit, when = split_when(line)
-    rows = [(_small(str(place)[:60], MICRO), *p["name"])]
+    rows = [(_small(str(place)[:60], MICRO), *p["name"], MICRO_PAD)]
     tail = " · ".join(x for x in (credit[:60], when[:60]) if x)
     if tail:
-        rows.append((_small(tail, MICRO), *p["label"]))
+        rows.append((_small(tail, MICRO), *p["label"], MICRO_PAD))
     return _render(rows, "left", (0, 0), C.TOP_LAYER_H, top=M)
 
 
