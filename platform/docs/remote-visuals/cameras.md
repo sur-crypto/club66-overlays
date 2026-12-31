@@ -262,6 +262,48 @@ Topanga is the first.
 - **The finding:** rights-clean but not near-live (our checks would refuse it as stale). At most a processed
   time-lapse from the archive. Kept as tier 3.
 
+## The no-permission families, looked at (31 Dec)
+
+The Director: "check and show me all of them". Each family's current picture and its frame nearest local noon on
+30 Dec were fetched for viewing only. Nothing is kept in the repository and nothing is admitted.
+
+**National Park Service air-quality cameras (22 parks).**
+- **The source:** NPS-run and public domain. A still every 15 minutes, with a searchable archive (nps.gov/airwebcams)
+  and high-resolution stills.
+- **Current:** 18 of 22 were within the hour. Point Reyes and Shenandoah lagged by days, and Dinosaur and Denali by
+  hours.
+- **The best views:** Grand Canyon, Big Bend, Theodore Roosevelt, Hawaii Volcanoes (the plume), the National Mall,
+  the Great Smokies and, in California, Joshua Tree. Fog hid Yosemite, Sequoia and Point Reyes that day.
+- **The finding:** the strongest family. Wide landscape stills suit holds and time-lapses; there is no live motion.
+
+**The USGS volcano camera list (AshCam, 467 cameras; 158 on volcanoes, 126 current).**
+- **Mixed operators.** The list gathers cameras from several owners:
+  - the USGS observatories (Hawaii, Cascades, Yellowstone, Alaska);
+  - FAA aviation weather cameras;
+  - NPS cameras at Mount Rainier;
+  - a WSDOT camera marked "© WSDOT";
+  - ski-area cameras carrying their own logos (Mt. Hood, Mt. Bachelor).
+- **What is clean:** only the observatories' own cameras. The Alaska Volcano Observatory is run with the University
+  of Alaska Fairbanks and the State of Alaska, so its cameras are checked one by one. The FAA cameras are a federal
+  source whose terms are not yet read.
+- **The best material:** Kīlauea, with its summit plume, the caldera panorama and the F1 thermal camera, and
+  Mauna Loa's summit. Stills every few minutes, with a month of archive.
+- **Seen from Hawaii:** in daylight; at night only the thermal camera and a faint glow show.
+- **The finding:** the second-strongest family, limited to the USGS observatories' own cameras.
+
+**TfL JamCams (889 cameras, 807 available).**
+- **The picture:**
+  - each camera publishes a 9.8 s clip and a still at **352 x 288**, current within 1 to 18 minutes;
+  - TfL's roundel and the camera's name are burned into every frame;
+  - some show TfL's grey "in use keeping London moving" placeholder;
+  - some stills arrive corrupted, with vertical stripes.
+- **Rights:** logos are usually outside open government licences, and TfL's licence forbids implying endorsement, so
+  the burned-in roundel needs TfL's text, or cropping, before air. Piccadilly Circus shows advertising screens:
+  third-party brands next to our sponsors.
+- **The picture size:** 352 x 288 is too small for full frame at 1080p. It works as a mosaic or as processed
+  texture.
+- **The finding:** good night-city motion; for mosaics, behind the logo question.
+
 ## Decisions for the Director
 
 **Decided, 24 Dec:** for rights, CLUB66 is treated as commercial, though it is not run as a business. This is the safe

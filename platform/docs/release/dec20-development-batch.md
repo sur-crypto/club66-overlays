@@ -1525,3 +1525,15 @@ morphing, scrolling".
 - **Added to the register** (`docs/remote-visuals/la-camera-candidates.json`, all pending), with the evidence in
   `docs/remote-visuals/cameras.md`.
 - **Next:** admission needs Sophia's record and the Director's admission; no outreach. No camera was contacted.
+
+## The no-permission camera families, looked at (31 Dec)
+
+- **Asked:** the Director: "check and show me all of them". Contact sheets went to the Director; no pictures were kept
+  in the repository.
+- **National Park Service:** 22 air-quality cameras, public domain, a still every 15 minutes with an archive. The
+  strongest family: Grand Canyon, Big Bend, Joshua Tree and the others.
+- **USGS volcano cameras:** the camera list mixes owners: FAA, NPS, WSDOT (copyrighted) and ski areas. Only the
+  observatories' own cameras are clean. Kīlauea is the standout.
+- **TfL JamCams:** 352 x 288 clips with TfL's roundel burned in, and some placeholders and corrupted stills. Mosaic
+  material, once TfL's view on the logo is known.
+- **Details:** `docs/remote-visuals/cameras.md`. Nothing admitted.
