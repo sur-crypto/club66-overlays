@@ -43,6 +43,7 @@ def wait(fn, timeout, step=0.5):
 V = WORK / "visuals"
 shutil.rmtree(V, ignore_errors=True)
 shutil.copytree(ROOT / "engine" / "assets" / "visuals", V)
+(V / "blacklist.json").unlink(missing_ok=True)     # this check exercises review and admission, not which clips may air
 (V / "previews").mkdir(exist_ok=True)
 doc = json.loads((V / "library.json").read_text())
 src = doc["assets"]["c66-tide"]

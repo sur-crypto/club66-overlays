@@ -1627,3 +1627,25 @@ morphing, scrolling".
   time-lapse, a sample-credit loop, an archive loop and a plain loop played with the bar: one logo on screen at a
   time.
 - **Evidence:** engine suite 346 passed; camera check 40 of 40.
+
+## The black-and-grey generated loops, blacklisted (1 Jan 2027)
+
+- **Asked:** the Director: "those graphic ones that are black and grey generated are ass and need to be blacklisted".
+- **Blacklisted:** all six of the library's generated loops (Interference, Tide, Lattice, Pulse field, Spiral,
+  Horizon), in `engine/assets/visuals/blacklist.json`.
+- **How they are matched:** by id, by checksum, and by picture fingerprint, so a re-render or an upload of the same
+  loop is refused too.
+- **The rules:**
+  - a blacklisted clip never airs ("blacklisted: …", before every other rule);
+  - acquisition and uploads refuse it;
+  - the library builder skips it;
+  - Master Control shows why.
+  - A broken blacklist file takes nothing off air.
+- **What airs now instead:** the library has no other loops yet. A set that calls for library visuals gets nothing
+  from the player, and within about 2 s the supervisor moves the picture to the Intermission screen. Replacements are
+  the next step: the CLUB66 studies (circles and pills) are shaders with a renderer, not yet rendered or admitted.
+- **The checks:** the visuals, review and camera checks exercise engine mechanics with a library copy that has no
+  blacklist (as they did before).
+- **Evidence:**
+  - engine suite 349 passed (`tests/test_blacklist.py`: 3, including an upload of Tide refused);
+  - camera check 40 of 40; visuals check and review check all pass.

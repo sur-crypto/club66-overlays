@@ -520,6 +520,12 @@ class Worker:
         else:
             normalise(f, out)
         fp = fingerprint(out)
+        from .visuals import blacklisted_reason, load_blacklist
+        why = blacklisted_reason(load_blacklist(self.lib_path.parent), sha=raw_sha, fp=fp)
+        if why:                               # a blacklisted clip, re-rendered or re-sent, does not come back in
+            out.unlink()
+            audit(self.base, {"source": src["id"], "member": f.name, "result": "blacklisted", "why": why})
+            return "blacklisted"
         for other, a in man.acquired().items():
             if camera and (a.get("camera") or {}).get("camera_id") != camera.get("camera_id"):
                 continue                      # a camera's view is meant to look alike capture after capture
@@ -800,6 +806,10 @@ def admit_upload(library: Path, file: Path, meta: dict, actor: str, destinations
     try:
         normalise(file, tmp)
         fp = fingerprint(tmp)
+        from .visuals import blacklisted_reason, load_blacklist
+        why = blacklisted_reason(load_blacklist(library.parent), sha=raw_sha, fp=fp)
+        if why:                               # Director, 1 Jan 2027: a blacklisted loop cannot come back by upload
+            return {"result": "blacklisted", "why": why}
         for aid, a in doc["assets"].items():
             if same_picture(fp, a.get("fingerprint") or []):
                 return {"result": "duplicate", "of": aid}
@@ -856,8 +866,10 @@ def run_upload_job(library: Path, job: Path) -> dict:
                          progress=lambda st: save(state="running", step=st), flash_policy=j.get("flash_policy"))
         msg = {"review": "ready for review" + (f" · flashing {r['flashes_per_s']:.1f}/s: warning applies" if r.get("flashing") else ""),
                "unsafe": "recorded but can never play: " + r.get("flash", ""),
-               "duplicate": "already in the library as " + str(r.get("of"))}[r["result"]]
-        save(state=r["result"], step=msg, asset=r.get("asset") or r.get("of"), seamless=r.get("seamless"), flashing=r.get("flashing"))
+               "duplicate": "already in the library as " + str(r.get("of")),
+               "blacklisted": "blacklisted: " + str(r.get("why"))}[r["result"]]
+        save(state="refused" if r["result"] == "blacklisted" else r["result"], step=msg, asset=r.get("asset") or r.get("of"),
+             seamless=r.get("seamless"), flashing=r.get("flashing"))
     except Refused as e:
         save(state="refused", step=str(e))
     except (OSError, ValueError, subprocess.SubprocessError) as e:

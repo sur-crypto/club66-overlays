@@ -18,6 +18,7 @@ lib = WORK / "visuals"
 if lib.exists():
     shutil.rmtree(WORK / "visuals")
 shutil.copytree(LIB, lib)
+(lib / "blacklist.json").unlink(missing_ok=True)   # this check exercises the engine's visual modes, not which clips may air
 doc = json.loads((lib / "library.json").read_text())
 doc["programme"]["dwell_s"] = 5
 (lib / "library.json").write_text(json.dumps(doc))

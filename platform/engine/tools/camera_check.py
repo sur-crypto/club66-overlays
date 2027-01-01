@@ -193,6 +193,7 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 # ---------------------------------------------------------------- registry and a fresh library
 V = WORK / "visuals"
 shutil.copytree(ROOT / "assets" / "visuals", V, ignore=shutil.ignore_patterns("library.json.bak*"))
+(V / "blacklist.json").unlink(missing_ok=True)   # the check uses a CLUB66 loop as the non-camera picture (mechanics, not content)
 doc = json.loads((V / "library.json").read_text())
 doc["programme"]["dwell_s"] = 8
 doc["programme"]["stills"] = "on"      # the check exercises the still pipeline too; on air stills are off by default (1 Jan 2027)

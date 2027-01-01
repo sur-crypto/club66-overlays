@@ -189,6 +189,25 @@ def _camera_caption(c: dict, now: datetime) -> tuple[str, str]:
     return str(c.get("place") or "")[:60], f"{c.get('credit') or c.get('operator') or ''} · {when}"
 
 
+def load_blacklist(folder) -> list[dict]:
+    """blacklist.json beside the library: clips that never air and cannot come back in. Unreadable means none (a
+    broken file must not take every clip off); each entry needs an id, a checksum or a fingerprint."""
+    try:
+        doc = json.loads((Path(folder) / "blacklist.json").read_text())
+        return [i for i in doc.get("items", []) if isinstance(i, dict) and (i.get("id") or i.get("sha256") or i.get("fingerprint"))]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def blacklisted_reason(black: list[dict], aid: str | None = None, sha: str | None = None, fp: list | None = None) -> str:
+    """Why a clip is blacklisted (its entry's reason), or "": by id, by checksum, or by the same picture."""
+    from .acquire import same_picture
+    for i in black:
+        if (aid and i.get("id") == aid) or (sha and i.get("sha256") == sha) or (fp and same_picture(fp, i.get("fingerprint") or [])):
+            return str(i.get("why") or "blacklisted")
+    return ""
+
+
 def bar_lead(asset, now: datetime) -> str | None:
     """What the bar says first about the picture on screen (bar27): a camera's credit (its place, the operator's credit
     and when it was filmed, as the credit layer has it), a stock clip's required credit, our own archive footage's
@@ -243,6 +262,7 @@ class Asset:
     credit_required: bool = False
     commercial: bool = False       # camera captures: the grant allowed commercial use (recorded at capture)
     archive: dict | None = None    # our own past footage: {"edition": "#019", "date": "2026-06-14"} (the bar labels it)
+    blacklisted: str = ""          # why it never airs (blacklist.json beside the library; Director, 1 Jan 2027)
     library: "Library | None" = field(default=None, repr=False, compare=False)
 
     def camera_problem(self, now: datetime) -> str | None:
@@ -274,6 +294,8 @@ class Asset:
 
     def eligibility(self, destination: str, now: datetime) -> str | None:
         """None if the asset may go on air on this destination now; otherwise the reason it may not."""
+        if self.blacklisted:
+            return f"blacklisted: {self.blacklisted}"
         if not self.approved:
             return "not approved"
         if self.camera is not None and self.camera.get("media") == "still" and not (self.library is not None and self.library.stills_on_air):
@@ -308,7 +330,7 @@ class Asset:
         return self.flashes_per_s is not None and self.flashes_per_s >= FLASH_LIMIT
 
     def public(self) -> dict:
-        return {"id": self.id, "title": self.title, "creator": self.creator, "credit": self.credit,
+        return {"id": self.id, "title": self.title, "creator": self.creator, "credit": self.credit, "blacklisted": self.blacklisted,
                 "duration_s": self.duration_s, "descriptors": sorted(self.descriptors),
                 "genres": sorted(self.genres), "energy": self.energy, "motion": self.motion,
                 "expires": self.expires.isoformat() if self.expires else None}
@@ -487,6 +509,10 @@ class Library:
                     else rights.get("credit_required") is True, commercial=rights.get("commercial") is True,
                     archive=a.get("archive") if isinstance(a.get("archive"), dict) else None,
                     library=self)
+            # The blacklist (beside the library): by id, checksum or picture fingerprint; a blacklisted clip never airs.
+            black = load_blacklist(self.path.parent)
+            for a in self.assets.values():
+                a.blacklisted = blacklisted_reason(black, a.id, a.sha256)
             self.collections = {cid: {"label": c.get("label", cid), "items": [i for i in c.get("items", [])],
                                       "shuffle": bool(c.get("shuffle"))}
                                 for cid, c in doc.get("collections", {}).items()}

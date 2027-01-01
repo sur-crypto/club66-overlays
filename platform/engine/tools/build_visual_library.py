@@ -109,7 +109,15 @@ def main(argv: list[str]) -> None:
     (out / "clips").mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc).replace(microsecond=0)
     assets = {}
+    # Blacklisted loops are never rebuilt (blacklist.json; Director, 1 Jan 2027: the black-and-grey generated loops).
+    try:
+        black = {i.get("id") for i in json.loads((out / "blacklist.json").read_text()).get("items", [])}
+    except (OSError, ValueError):
+        black = set()
     for cid, spec in CLIPS.items():
+        if cid in black:
+            print("blacklisted, not built:", cid, flush=True)
+            continue
         f = out / "clips" / f"{cid}.mp4"
         print("rendering", f.name, flush=True)
         render(cid, spec, f)
