@@ -38,15 +38,21 @@ def test_a_cut_puts_the_lead_whole_at_the_left_edge_and_then_it_crawls():
 def test_the_slots_take_turns_and_the_logo_turns_once_a_bar():
     b = bar27.Bar(LOGO)
     b.set_content(None, ["Edition", "Now playing  Maya"], 0.0, cut=True)
-    texts = [p for p in b.pieces if p[0] == "text"]
     keys = {id(v): k for k, v in b._text.items()}
+    texts = [p for p in b.pieces if p[0] == "text" and keys.get(id(p[2])) != "·"]
     order = [keys[id(p[2])] for p in texts][:4]
     assert order == ["EDITION", "NOW PLAYING MAYA", "EDITION", "NOW PLAYING MAYA"]
-    kinds = [p[0] for p in b.pieces]
-    assert all(not (x == y == "logo") for x, y in zip(kinds, kinds[1:]))          # never two logos side by side
-    b.set_content("Lead", ["Edition"], 0.0, cut=True)
-    kinds = [p[0] for p in b.pieces]
-    assert kinds[:4] == ["text", "logo", "text", "logo"] and all(not (x == y == "logo") for x, y in zip(kinds, kinds[1:]))
+    # one CLUB66 logo on screen at a time (Director, 1 Jan 2027), with a lead or without, all the way along
+    for lead in (None, "Southern California from space · NOAA/NESDIS STAR · Time-lapse · 29 Dec 22:46 – 30 Dec 22:46 PST"):
+        b.set_content(lead, ["CLUB66 #024 · 22.01.2027 · club66.tv", "Now playing  Maya Rose B2B DJ Kaito"], 0.0, cut=True)
+        seen = []
+        for k in range(0, 2400):                                  # 80 s, every 1/30 s
+            t = k / 30
+            off = b._offset(t); b._fill(off)
+            on = [p for p in b.pieces if p[0] == "logo" and p[1] < off + bar27.W and p[1] + b.logo_w > off]
+            assert len(on) <= 1, (lead, t, len(on))
+            seen += [p[1] for p in on]
+        assert len(set(seen)) >= 2                                 # and it does come round
     widths = [rgb.shape[1] for rgb, _ in b._turn]
     assert len(widths) == round(bar27.TURN_S * 30) and max(widths) == b.logo_w and min(widths) <= 2   # edge on, once a turn
     # the logo is black, front and back

@@ -325,13 +325,23 @@ only; nothing is kept or admitted.
 near-live, public domain, and city lights at night. Next, the Sun from SDO. Both fit Starting soon and Intermission
 as well as the programme.
 
+## No stills on air (1 Jan 2027)
+
+The Director: "i don't want stills on air".
+- **Air time:** a camera's held still is refused ("stills don't go on air"). A time-lapse made from stills moves, so
+  it airs. The library's programme `"stills": "on"` is the only way back.
+- **Fetching:** the refresh worker no longer fetches held stills while they are off.
+- **GOES-West:** the near-live still (`NOAA-GOES-WEST-PSW`) is withdrawn. GOES-West airs as CLUB66's own 24 h
+  time-lapse (`NOAA-GOES-WEST-PSW-TL`), which needs one approval a day. That settles the approval-cadence question
+  below.
+
 ## GOES-West: ready to admit (31 Dec)
 
 The Director, on GOES-West going on air: "do it".
 - **Done:**
   - **The crop** is in the camera pipeline (`cameras.crop_for`). The grant must allow it, and at least half of each
     dimension is kept.
-  - **Two entries** are in the register, `NOAA-GOES-WEST-PSW` and `NOAA-GOES-WEST-PSW-TL`:
+  - **Two entries** are in the register, `NOAA-GOES-WEST-PSW` (withdrawn 1 Jan 2027: no stills on air) and `NOAA-GOES-WEST-PSW-TL`:
     - the near-live still, every 5 minutes;
     - CLUB66's own 24 h time-lapse, a new one each day.
     - Both carry the crop (2400 x 1350, 16:9, the coast from Monterey to Baja) and the grant evidence. The host is

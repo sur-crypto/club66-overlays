@@ -1611,3 +1611,19 @@ morphing, scrolling".
 - **Cost:** 0.6 ms a frame, under 2 % of one core.
 - **Evidence:** engine suite 345 passed (`tests/test_bar.py`: 6); camera check 40 of 40.
 - **Status:** development only; Sophia's review before any deploy.
+
+## One logo at a time, and no stills on air (1 Jan 2027)
+
+- **Asked:** the Director: "the bar should have 1 club66 at a time not 3" and "i don't want stills on air".
+- **The bar:** the logo goes in only where the last one is at least a screen's width behind, so one is on screen at a
+  time. A micro dot sits between the other pieces of type. Tested over 80 s, with a lead and without.
+- **No stills:**
+  - **At air time:** a camera's held still is refused ("stills don't go on air"). A time-lapse made from stills
+    moves, so it airs. The library's programme `"stills": "on"` is the only way back.
+  - **Fetching:** the refresh worker no longer fetches held stills while they are off.
+  - **GOES-West:** the near-live still entry is withdrawn. GOES-West airs as its 24 h time-lapse, one approval a day.
+  - **The camera check** still exercises the still pipeline, with stills on in its own fixture library.
+- **Proved in the real engine:** a cue of the GOES still was refused ("cannot play: stills don't go on air"). The
+  time-lapse, a sample-credit loop, an archive loop and a plain loop played with the bar: one logo on screen at a
+  time.
+- **Evidence:** engine suite 346 passed; camera check 40 of 40.

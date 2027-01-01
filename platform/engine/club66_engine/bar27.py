@@ -2,9 +2,10 @@
 right to left. Each pass carries:
 - the lead: what is on screen when it needs saying (a camera picture's credit, a stock clip's required credit, or
   our own archive footage's label: visuals.bar_lead);
-- the CLUB66 logo, black, turning a full 360 degrees once a bar (2 s at 120 BPM);
 - one slot, in turn: the edition, then now playing and the next set;
-- the logo again.
+- between pieces of type a micro dot, or the CLUB66 logo, black, turning a full 360 degrees once a bar (2 s at
+  120 BPM). One logo on screen at a time (Director, 1 Jan 2027): a logo goes in only where the last one is at least
+  a screen's width behind.
 
 The lead changes the moment the picture cuts (cut=True: the band starts again from its left edge with the new lead
 whole on screen), never waiting to crawl in: a camera picture is never on air without its credit in view. Other
@@ -51,6 +52,7 @@ class Bar:
         self._lock = threading.Lock()
         self.pieces: list[tuple] = []          # ("text", x, array) | ("logo", x), x along the strip
         self.end = 0.0                         # where the strip's next piece goes
+        self._last_logo = -1e9                 # where the last logo went (one on screen at a time)
         self.t0: float | None = None
         self.lead: str | None = None
         self.slots: list[str] = []
@@ -67,7 +69,7 @@ class Bar:
                 self.t0 = now
             if cut or not self.pieces:
                 off = self._offset(now)
-                self.pieces, self.end = [], off
+                self.pieces, self.end, self._last_logo = [], off, -1e9
                 self._fill(off)
 
     def _offset(self, now: float) -> float:
@@ -86,22 +88,28 @@ class Bar:
         return self._text[key]
 
     def _unit(self) -> list:
-        """One pass: [lead, logo, slot, logo], or [slot, logo] with no lead (one logo between any two pieces of type)."""
+        """One pass: [lead, slot], or [slot] with no lead; a separator follows each piece (_fill)."""
         slot = self.slots[self._slot_i % len(self.slots)]
         self._slot_i += 1
-        return [self.lead, None, slot, None] if self.lead else [slot, None]
+        return [self.lead, slot] if self.lead else [slot]
 
     def _fill(self, off: float) -> None:
-        """Pieces up to a screen ahead of the visible window; those that have crawled off the left are dropped."""
+        """Pieces up to a screen ahead of the visible window; those that have crawled off the left are dropped. After
+        each piece of type: the logo if the last logo is a screen's width behind (so two are never on screen at
+        once), else a micro dot."""
         while self.end < off + W + 400:
             for part in self._unit():
-                if part is None:
-                    self.pieces.append(("logo", self.end + GAP))
+                arr = self._draw_text(part)
+                self.pieces.append(("text", self.end, arr))
+                self.end += arr.shape[1]
+                if self.end + GAP - self._last_logo >= W + self.logo_w:
+                    self._last_logo = self.end + GAP
+                    self.pieces.append(("logo", self._last_logo))
                     self.end += self.logo_w + 2 * GAP
                 else:
-                    arr = self._draw_text(part)
-                    self.pieces.append(("text", self.end, arr))
-                    self.end += arr.shape[1]
+                    dot = self._draw_text("·")
+                    self.pieces.append(("text", self.end + GAP, dot))
+                    self.end += dot.shape[1] + 2 * GAP
         self.pieces = [p for p in self.pieces if p[1] + (p[2].shape[1] if p[0] == "text" else self.logo_w) > off]
 
     # -- frames

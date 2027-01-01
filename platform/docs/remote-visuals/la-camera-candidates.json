@@ -671,7 +671,7 @@
     {
       "id": "NOAA-GOES-WEST-PSW",
       "creator": "NOAA/NESDIS Center for Satellite Applications and Research (GOES-West)",
-      "status": "pending",
+      "status": "withdrawn",
       "admission": {
         "director": "2026-12-31, \"do it\" (Eron Surdam, Director)",
         "rights_record": null,
@@ -722,14 +722,14 @@
       "landmark": "Southern California from space: the coast from Monterey to Baja, the Los Angeles basin, the Channel Islands; city lights at night",
       "page": "https://www.star.nesdis.noaa.gov/GOES/sector.php?sat=G18&sector=psw",
       "timelapse": "CLUB66's own, from these stills (NOAA-GOES-WEST-PSW-TL)",
-      "notes": "GOES-18 is GOES-West; if NOAA moves the West role to another satellite, the path's satellite number changes. 2400 x 2400 every 5 minutes, about 2 MB; Last-Modified given. Cropped to 2400 x 1350 (16:9): the NOAA emblem and caption strip are below the crop.",
+      "notes": "Withdrawn 1 Jan 2027 (Director: \"i don't want stills on air\"). GOES-West airs as its time-lapse (NOAA-GOES-WEST-PSW-TL). GOES-18 is GOES-West; if NOAA moves the West role to another satellite, the path's satellite number changes. 2400 x 2400 every 5 minutes, about 2 MB; Last-Modified given. Cropped to 2400 x 1350 (16:9): the NOAA emblem and caption strip are below the crop.",
       "items": [
         {
           "id": "psw",
           "url": "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/psw/GEOCOLOR/2400x2400.jpg",
           "camera_id": "GOES18-PSW",
           "title": "Southern California from space",
-          "near_live": true,
+          "near_live": false,
           "refresh_s": 300,
           "seconds": 20
         }

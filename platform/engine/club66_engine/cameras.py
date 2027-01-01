@@ -614,7 +614,14 @@ class LiveWorker:
 
     def items(self) -> list[tuple[dict, dict]]:
         self.w.registry = json.loads(self.w.sources_path.read_text())
+        # Held stills never air unless the library turns them on (Director, 1 Jan 2027), so they are not fetched either;
+        # a time-lapse's stills (still_sequence) are, since the time-lapse moves.
+        try:
+            stills = (json.loads(self.w.lib_path.read_text()).get("programme") or {}).get("stills") == "on"
+        except (OSError, ValueError):
+            stills = False
         return [(s, i) for s in self.w.registry["sources"] if s.get("adapter") in ADAPTERS and s.get("status") == "approved_source"
+                and (stills or s.get("adapter") != "camera_still")
                 for i in s.get("items", []) if i.get("near_live")]
 
     def tick(self) -> dict:

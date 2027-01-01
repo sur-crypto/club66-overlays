@@ -276,6 +276,8 @@ class Asset:
         """None if the asset may go on air on this destination now; otherwise the reason it may not."""
         if not self.approved:
             return "not approved"
+        if self.camera is not None and self.camera.get("media") == "still" and not (self.library is not None and self.library.stills_on_air):
+            return "stills don't go on air"          # Director, 1 Jan 2027: only moving pictures (clips, time-lapses)
         if self.camera is not None:
             why = self.camera_problem(now)
             if why:
@@ -437,6 +439,7 @@ class Library:
         self.cameras_on = False                    # camera switch: rotation.json "cameras", else programme.cameras
         self.cameras_default = "on"
         self.captions_ok = False                   # set by the engine: a camera's credit can be shown on air now
+        self.stills_on_air = False                 # held stills: programme "stills": "on" only (Director, 1 Jan 2027)
         self.bar_ok = False                        # set by the engine: the bar is on and can carry a clip's credit
         self._hash_cache: dict[tuple[str, float, int], str] = {}
         self.load()
@@ -489,6 +492,9 @@ class Library:
                                 for cid, c in doc.get("collections", {}).items()}
             prog = doc.get("programme") or {}
             self.cameras_default = "on" if prog.get("cameras", "on") == "on" else "off"      # only "on" means on
+            # Held stills (a camera's still, held for seconds): off unless the library says "on" (Director, 1 Jan 2027:
+            # "i don't want stills on air"). A time-lapse made from stills moves, so it is not a still.
+            self.stills_on_air = prog.get("stills") == "on"
             self.programme = Profile.from_json(prog)
             self.default_collection = prog.get("default_collection")
             self.dwell_s = max(5, int(prog.get("dwell_s", DEFAULT_DWELL_S)))

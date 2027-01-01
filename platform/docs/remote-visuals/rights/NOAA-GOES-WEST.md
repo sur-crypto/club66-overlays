@@ -3,8 +3,9 @@
 For Sophia Weiss to check and record. Prepared by engineering on 31 Dec 2026, after the Director's admission
 ("do it", 31 Dec). Nothing here is admitted until it is recorded below.
 
-**Covers** the register entries `NOAA-GOES-WEST-PSW` (near-live still) and `NOAA-GOES-WEST-PSW-TL` (CLUB66's own
-24 h time-lapse), in `docs/remote-visuals/la-camera-candidates.json`.
+**Covers** the register entry `NOAA-GOES-WEST-PSW-TL` (CLUB66's own 24 h time-lapse), in
+`docs/remote-visuals/la-camera-candidates.json`. The near-live still (`NOAA-GOES-WEST-PSW`) was withdrawn on
+1 Jan 2027: no stills on air (Director).
 
 ## The source
 
@@ -29,7 +30,6 @@ For Sophia Weiss to check and record. Prepared by engineering on 31 Dec 2026, af
 | Use | Covered by |
 |---|---|
 | Show it live on Twitch, record it, archive it, and use it with partner credits on air (CLUB66 treated as commercial) | Item 1 ("as they wish"); item 2 |
-| Hold a still for 20 s | Item 1 |
 | CLUB66's own time-lapse from the stills | Item 1; item 2 |
 | **Crop** to 16:9 (x 0, y 0.34, w 1, h 0.5625), which takes off the NOAA emblem and caption strip | Item 1. The emblem is taken off so that nothing implies NOAA's endorsement (item 3) |
 | Credit on screen: "NOAA/NESDIS STAR" with the time | Item 1's condition |

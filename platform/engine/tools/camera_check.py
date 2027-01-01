@@ -195,6 +195,7 @@ V = WORK / "visuals"
 shutil.copytree(ROOT / "assets" / "visuals", V, ignore=shutil.ignore_patterns("library.json.bak*"))
 doc = json.loads((V / "library.json").read_text())
 doc["programme"]["dwell_s"] = 8
+doc["programme"]["stills"] = "on"      # the check exercises the still pipeline too; on air stills are off by default (1 Jan 2027)
 (V / "library.json").write_text(json.dumps(doc, indent=2))
 before_clips = set(p.name for p in (V / "clips").iterdir())
 G = lambda transform, credit, **kw: {"statement": "Fixture grant for the check (not a real operator)", "url": B + "/terms",

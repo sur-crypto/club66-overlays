@@ -254,7 +254,7 @@ def test_the_refresh_worker_keeps_to_its_cpu_ceiling(tmp_path):
         {"id": "cal", "creator": "C", "status": "approved_source", "adapter": "camera_still", "delivery_hosts": ["127.0.0.1"],
          "grant": {"commercial": True, "transform": ["still_hold"]},
          "items": [{"id": "x", "url": "http://127.0.0.1:9/never", "near_live": True}]}]}))
-    (tmp_path / "library.json").write_text(json.dumps({"assets": {}}))
+    (tmp_path / "library.json").write_text(json.dumps({"assets": {}, "programme": {"stills": "on"}}))   # stills stand in for any camera here
     lw = cameras.LiveWorker(tmp_path / "library.json", engine_state_url=None, cpu_budget=0.25, log=lambda *a: None)
     import time as _t
     monkey_disk = lambda base: None                          # the disk here is not what this test is about
@@ -284,7 +284,7 @@ def test_under_the_cpu_ceiling_every_camera_gets_its_turn(tmp_path, monkeypatch)
              "grant": {"commercial": True, "transform": ["still_hold"]},
              "items": [{"id": "x", "url": "https://x/s.jpg", "near_live": True, "refresh_s": 60}]} for i in range(5)]
     (tmp_path / "sources.json").write_text(json.dumps({"sources": srcs}))
-    (tmp_path / "library.json").write_text(json.dumps({"assets": {}}))
+    (tmp_path / "library.json").write_text(json.dumps({"assets": {}, "programme": {"stills": "on"}}))   # stills stand in for any camera here
     clock = [1000.0]
     lw = cameras.LiveWorker(tmp_path / "library.json", engine_state_url=None, cpu_budget=0.25, log=lambda *a: None,
                             clock=lambda: clock[0])
@@ -386,3 +386,23 @@ def test_a_camera_credit_is_micro_meta():
         ys = [y for y in range(im.height) if a.getpixel((40, y)) > 200]
         bands = sum(1 for k, y in enumerate(ys) if k == 0 or y != ys[k - 1] + 1)
         assert bands in (1, 2), (style, bands)                                       # two tabs (one where they touch)
+
+
+def test_no_stills_on_air_unless_the_library_turns_them_on(tmp_path):
+    """Director, 1 Jan 2027: "i don't want stills on air". A camera's held still is refused at air time; a time-lapse
+    made from stills moves, so it airs; "stills": "on" in the library's programme is the only way back."""
+    still = {**CAM, "media": "still"}
+    lib = _lib(tmp_path, {"still": {"camera": still}, "tl": {"camera": {**CAM, "media": "timelapse"}}, "clip": {"camera": CAM}})
+    el = lambda aid: lib.assets[aid].eligibility("twitch", NOW)
+    assert el("still") == "stills don't go on air" and el("tl") is None and el("clip") is None
+    on = _lib(tmp_path / "on", {"still": {"camera": still}}, programme={"stills": "on"}) if (tmp_path / "on").mkdir() is None else None
+    assert on.assets["still"].eligibility("twitch", NOW) is None
+    # and the refresh worker does not fetch what cannot air
+    V = tmp_path / "w"; V.mkdir()
+    (V / "library.json").write_text(json.dumps({"assets": {}, "collections": {}, "programme": {}}))
+    src = lambda sid, adapter: {"id": sid, "status": "approved_source", "adapter": adapter, "items": [{"id": "i", "near_live": True}]}
+    (V / "sources.json").write_text(json.dumps({"sources": [src("s", "camera_still"), src("q", "still_sequence"), src("h", "hls_clip")]}))
+    lw = cameras.LiveWorker(V / "library.json", log=lambda *a: None)
+    assert sorted(s["id"] for s, _ in lw.items()) == ["h", "q"]
+    (V / "library.json").write_text(json.dumps({"assets": {}, "collections": {}, "programme": {"stills": "on"}}))
+    assert sorted(s["id"] for s, _ in lw.items()) == ["h", "q", "s"]
