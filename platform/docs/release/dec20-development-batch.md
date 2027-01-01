@@ -1649,3 +1649,17 @@ morphing, scrolling".
 - **Evidence:**
   - engine suite 349 passed (`tests/test_blacklist.py`: 3, including an upload of Tide refused);
   - camera check 40 of 40; visuals check and review check all pass.
+
+## Envato clips for #024: the Director's decision (1 Jan 2027)
+
+- **The Director:** "we already said we can use the envato clips". Recorded as his decision that the Envato Elements
+  clips from TWO YEARS may be used on #024.
+- **What the written record held until now:** Evan's licensee authorisation (17 Dec) names the 18 December 2026
+  broadcast, and Sophia's condition on the clips added that night was "this show only".
+- **Open, for the licensee and Sophia:**
+  - Evan's written authorisation for #024 (the items registered to it on his Envato Elements subscription);
+  - Sophia's admission of the clips for #024.
+- **Pexels:** four clips aired on 18 Dec; four more and 14225291 were kept out (Director). Whether the four that aired
+  are used on #024 is the Director's call.
+- **Where the files are:** bought stock clips never go into the repository or onto Drive. The show's clips are on
+  the stopped show server's disk (not yet checked) and the Director's Mac.
