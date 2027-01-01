@@ -24,6 +24,9 @@ const SUFFIX = LOOK ? `-${LOOK}` : '';
 
 // The event: --event <slug>, else the station's current or next event; never invented.
 async function eventRecord() {
+  // A one-off broadcast with no event record (Director, 1 Jan 2027: the New Year stream): --title and --starts give the
+  // words directly, in the station's time zone: --title "NEW YEAR" --starts 2027-01-01T17:00:00-08:00
+  if (opt('--title')) return { slug: 'manual', title: opt('--title'), starts_at: opt('--starts') || null, timezone: 'America/Los_Angeles' };
   try {
     const slug = opt('--event');
     const r = await fetch(slug ? `${PORTAL}/public/v1/events/${encodeURIComponent(slug)}` : `${PORTAL}/public/v1/station`);
