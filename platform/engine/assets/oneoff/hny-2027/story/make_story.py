@@ -57,9 +57,9 @@ for k, w in enumerate(words):
 
 # The show's line, micro meta, scrolling right to left under the words.
 LINE = "SYNTHETIC DREAMS  ·  PARADISEXCLUB  ·  TONIGHT 22:00 PT  ·  AN EXPERIMENT IN ELECTRONIC MUSIC  ·  CLUB66.TV  ·  "
-meta = ImageFont.truetype(BOLD, 48 if PERFORM else 30)     # bent, the whole picture has 240 lines: 48 px still reads
+meta = ImageFont.truetype(BOLD, 30)                        # small, bent or not (Director: "it doesn't have to be too legible")
 lw = round(meta.getlength(LINE))
-strip = Image.new("RGB", (lw * 3, 66 if PERFORM else 44), BLACK)
+strip = Image.new("RGB", (lw * 3, 44), BLACK)
 ImageDraw.Draw(strip).text((0, 4), LINE * 3, font=meta, fill=WHITE)
 LINE_Y, SPEED = 1500, 110                               # px a second: reads at a glance, loops seamlessly
 
