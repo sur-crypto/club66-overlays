@@ -15,6 +15,8 @@
 //        "parts":[{"from":s,"to":s,"base":{...},"bass":[...]}]}: a stretch of the programme with its own setting, e.g. a
 //        gentler kick over a saturated red picture (the Sun: bend 80 flashed red 6-7 times a second; 25 passes).
 //        trace writes t, bass, mids, hats, bend a frame.
+//        "skip":[[from,to]]: stretches where only the clean picture is shown; the ear still listens every frame (its
+//        running references stay true), but the chain is not run and a blank frame keeps the stream in step.
 const fs = require('node:fs'), path = require('node:path');
 const N = 2048, FPS = 30;
 // The analyser (Web Audio: getFloatFrequencyData with smoothingTimeConstant 0).
@@ -77,7 +79,7 @@ function windowAt(t) {              // the latest N samples at t
   return x;
 }
 const ear = listener(), settings = {...listenDefaults, hold: true};
-const chain = signalChain(), IN = 752 * 240 * 4, frame = Buffer.alloc(IN);
+const chain = signalChain(), IN = 752 * 240 * 4, frame = Buffer.alloc(IN), blank = Buffer.alloc(736 * 240 * 4);
 const trace = cfg.trace ? [] : null;
 let pos = 0, n = 0;
 while (true) {
@@ -94,8 +96,11 @@ while (true) {
     if (knob) v = modulate(v, knob[0], knob[1], heard[band]);
   }
   v.audio = v.hAudio > 0 || v.vAudio > 0 ? yoke(w, RATE) : null;
-  const screen = chain.process(new Uint8ClampedArray(frame), v, t, {roll:on('roll', t),tear:on('tear', t),track:on('track', t),rf:1,gap:0}, null);
-  fs.writeSync(1, Buffer.from(screen.buffer, screen.byteOffset, screen.byteLength));
+  if ((cfg.skip || []).some(([a, b]) => t >= a && t < b)) fs.writeSync(1, blank);
+  else {
+    const screen = chain.process(new Uint8ClampedArray(frame), v, t, {roll:on('roll', t),tear:on('tear', t),track:on('track', t),rf:1,gap:0}, null);
+    fs.writeSync(1, Buffer.from(screen.buffer, screen.byteOffset, screen.byteLength));
+  }
   if (trace) trace.push([+t.toFixed(3), +heard.bass.toFixed(3), +heard.mids.toFixed(3), +heard.hats.toFixed(3), +v.bend.toFixed(1)]);
   n++; pos = 0;
 }
