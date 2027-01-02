@@ -44,3 +44,79 @@ broadcast: "I like gradual", no beat-synced effects):
   - Their shaders take a `bpm` input but never use it.
 - **Held:** Pill Lanes, Liquid Pills and Jelly Pills. They pulse, shoot or snap on a 120 BPM beat.
 - **After Sophia's review:** `load-loops.sh` from the load package, before the show, with the server in private mode.
+
+Fosfora library files (Director's Mac, `~/c66-visuals/fosfora/library`, re-encoded at 4 Mb/s, photosafe re-run), SHA-256:
+aurora 1c00a78c…d356d · cymatics 80243dbb…46b8cf · drift 0b2b0767…241613 · genesis 4eb44844…aafcf86 ·
+lumen f273dad3…e85a33 · murmur 25282dfb…bcfa249
+
+FRIDAY SESSIONS bumper withdrawn (Director, 11 Dec): station wording comes from the event record (TWO YEARS), never a baked-in series name.
+
+## Envato stock loops (audit §44). All 8 licensed to "Club66 Two Year" (13 Dec)
+
+**NOT USED: the Director dropped all Envato loops (13 Dec). Fallback: the public-domain California clips from batches 009 and 011.**
+
+**Sophia, 13 Dec:** the 7 other than #5 are CONDITIONAL ADMIT. Before loading:
+1. The Director's written confirmation that he is the authorized subscriber on the SG StarGreetz account, for CLUB66 use.
+2. No item is marked "editorial use only".
+
+These are for "Club66 Two Year" only; other shows need new licences.
+
+The Envato Elements licence covers one project per item. The registered project must be the CLUB66 one ("Club66 Two Year").
+
+- The licensee on every certificate is the Envato account, SG StarGreetz. Whether that is acceptable for CLUB66 is for the Director and Sophia.
+- The licence holds only if the show is made while the subscription is active. Keep the subscription until after 18 Dec.
+- Bought stock: never in the repo, never on Drive, never online except as part of the broadcast.
+
+| # | Prepared loop | Envato item (title) | Licence code | Project | Date | Status |
+|---|---|---|---|---|---|---|
+| 1 | envato-palms-driving-loop | California Tropical Palm Trees Driving (item aef8bee4-ba4b-4e5a-8551-a9ca7fca4890, author mountairyfilms) | 84M7XZGUW6 | Club66 Two Year | 13 Dec 2026 | licensed |
+| 2 | envato-la-night-highway-loop | LOS ANGELES California Night Highway View (item 2cbc86cd-8c94-4b4f-b798-4a50fbdb797d, author BlackBoxGuild) | 3TCEFLZDBQ | Club66 Two Year | 13 Dec 2026 | licensed |
+| 3 | envato-night-in-la-loop | Night In Los Angeles (item f77e3853-aeae-4897-b86a-f1e35493a2a7, author CineGeek) | ZNEHVJ3MAL | Club66 Two Year | 13 Dec 2026 | licensed |
+| 4 | envato-la-freeway-timelapse-loop | Los Angeles freeway traffic night time-lapse, clip A: 7.4 s, centre view, trees on both sides (file stamp 09:21) (two items, both by forrestbro: c2753a9c-af87-43f0-8e03-62ee97f71e72 (LCD2VWA6TZ) and 3e5162dd-affd-45bf-b1ad-2f491a4604fc (QULASV34DW); which ID is clip A or B is not yet confirmed (the same title, author, project and date, so both clips are covered)) | LCD2VWA6TZ / QULASV34DW | Club66 Two Year | 13 Dec 2026 | licensed; softened |
+| 5 | envato-la-aerial-downtown-loop | Los Angeles Night Aerial Motion Downtown Los Angeles Lights Los Angeles at Night Panorama (item 1c145175-4d20-4ea9-8168-584bcce24903, author Tverdokhlib) | FHBEUM3ZCP | Club66 Two Year | 13 Dec 2026 | **DROPPED** (Sophia, 13 Dec): readable third-party bank trademark |
+| 6 | envato-palm-springs-aerial-loop | Aerial of Palm Springs California (item ab5a88c0-cbd0-4848-b2b6-834dc5788480, author Hangtime-Media) | EBALHJ2FWG | Club66 Two Year | 13 Dec 2026 | licensed |
+| 7 | envato-la-downtown-cinematic-loop | Cinematic Los Angeles Downtown Aerial at Night (item e81f7bc3-f557-422d-b7da-8a9bae1ffe50, author Strikernia) | DTGBU6M9PE | Club66 Two Year | 13 Dec 2026 | licensed |
+| 8 | envato-la-freeway-timelapse-2-loop | Los Angeles freeway traffic night time-lapse, clip B: 10.5 s, right-hand side, wall on the right (file stamp 04:21) (two items, both by forrestbro: c2753a9c-af87-43f0-8e03-62ee97f71e72 (LCD2VWA6TZ) and 3e5162dd-affd-45bf-b1ad-2f491a4604fc (QULASV34DW); which ID is clip A or B is not yet confirmed (the same title, author, project and date, so both clips are covered)) | LCD2VWA6TZ / QULASV34DW | Club66 Two Year | 13 Dec 2026 | licensed; softened |
+
+
+Not admissible: the earlier certificate for "Fountain At Night In Downtown Los Angeles 2" (code XJPWN7TVU8) is for project "pxc", not CLUB66, and covers a clip that is not in this set.
+
+## Seamless club-continues re-renders: ADMIT (Sophia, 13 Dec, audit §44)
+
+These replace their namesakes:
+
+| Loop | SHA-256 |
+|---|---|
+| frei0r-vertigo | 9f8d0e2b…7970 |
+| isf-fringe | 9925c584…6a78 |
+| isf-mirror | 2bd7552f…f4c6 |
+| isf-slide | a0594428…59e4 |
+| textmode | 0e55b86d…b24e |
+
+Load Tuesday with server photosafe.
+
+## Public-domain California loops: CONDITIONAL ADMIT (Sophia, 13 Dec, audit §45)
+
+Each loads with its `.provenance.json` (`load-loops.sh` 023e106), only after the server red-look contrast passes (white ≥ 4.5:1, red ≥ 3:1).
+
+| Loop | Creator | SHA-256 |
+|---|---|---|
+| cal-joshua-clouds-loop | NPS / Kristi Rugg | f77fdd3d…30e8 |
+| cal-hidden-valley-loop | NPS / Jesmira Bonoan | 1ec71176…0225 |
+| cal-san-jacinto-loop | Chad Douglas / BLM California | eccac6d2…8fdc |
+| cal-joshua-sky-loop | NPS / Hannah Schwalbe | 2768192f…aa1 |
+
+All four are US public domain and show no on-screen credit. The Visual Booth uses them only with the Director's per-creator grant.
+
+**CLUB66 studies (29 Dec): ready for Sophia's ruling.**
+
+- **What the rows show:**
+  - the measured flashes from the final renders;
+  - the loop seam ratio;
+  - the first 16 hex digits of each master's SHA-256 (the full sums are in the load package's `SHA256SUMS`);
+  - a link to each Drive copy.
+- **How to review:** play the Drive copies.
+- **The load package:** the studies folder's "Load package" subfolder. It holds the masters byte for byte, in parts,
+  with `LOAD.txt`.
+- **Loading:** only after Sophia's ruling and Eron's written authorization naming the commit, with
+  `load-loops.sh … club66-studies`. It re-measures each clip on the server.
