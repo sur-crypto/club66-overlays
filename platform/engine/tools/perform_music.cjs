@@ -11,7 +11,10 @@
 // mix.f32: the mix as raw 32-bit float mono, the analyser's down-mix of stereo (0.5 L + 0.5 R):
 //   ffmpeg -i mix.wav -af "pan=mono|c0=0.5*c0+0.5*c1" -ar 48000 -f f32le mix.f32
 // json: {"rate":48000, "start":<s in the mix at frame 0>, "base":{sliders}, "bass":["bend",80], "mids":[...],
-//        "hats":[...], "hits":{"tear":[[from,to]]}, "trace":"<file>"}; trace writes t, bass, mids, hats a frame.
+//        "hats":[...], "hits":{"tear":[[from,to]]}, "trace":"<file>",
+//        "parts":[{"from":s,"to":s,"base":{...},"bass":[...]}]}: a stretch of the programme with its own setting, e.g. a
+//        gentler kick over a saturated red picture (the Sun: bend 80 flashed red 6-7 times a second; 25 passes).
+//        trace writes t, bass, mids, hats, bend a frame.
 const fs = require('node:fs'), path = require('node:path');
 const N = 2048, FPS = 30;
 // The analyser (Web Audio: getFloatFrequencyData with smoothingTimeConstant 0).
@@ -84,8 +87,12 @@ while (true) {
   if (pos < IN) continue;
   const t = n / FPS, w = windowAt(START + t);
   const heard = ear.step(spectrum(w, spec), RATE, 1 / FPS, settings);
-  let v = {...p};
-  for (const band of ['bass', 'mids', 'hats']) if (cfg[band]) v = modulate(v, cfg[band][0], cfg[band][1], heard[band]);
+  const part = (cfg.parts || []).find(q => t >= q.from && t < q.to) || {};
+  let v = {...p, ...(part.base || {})};
+  for (const band of ['bass', 'mids', 'hats']) {
+    const knob = band in part ? part[band] : cfg[band];
+    if (knob) v = modulate(v, knob[0], knob[1], heard[band]);
+  }
   v.audio = v.hAudio > 0 || v.vAudio > 0 ? yoke(w, RATE) : null;
   const screen = chain.process(new Uint8ClampedArray(frame), v, t, {roll:on('roll', t),tear:on('tear', t),track:on('track', t),rf:1,gap:0}, null);
   fs.writeSync(1, Buffer.from(screen.buffer, screen.byteOffset, screen.byteLength));
