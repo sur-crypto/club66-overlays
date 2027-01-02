@@ -44,6 +44,7 @@ A one-off broadcast of the Director's new mix, PXCLB 2027 (38 min 32 s).
 | 22:10–22:11 | The Envato footage collection on the picture, about a minute; the Director took it off ("no envato") |
 | 22:18:41–22:20:11 and 22:23:41–22:25:21 | The Chromatic Signal on the picture (engineering as live VJ, on the Director's word); then the Director asked for the set's own picture, and the remaining cuts were cancelled |
 | 22:38:34 | End screen, from a timer |
+| 22:49 | Close-down (Director: "close"): the End screen was on air; Mixcloud off, the engine stopped, the two-years settings restored (Twitch private), the show server parked; club66.tv reads "concluded" |
 
 ## For next time (the Director, tonight)
 
@@ -56,6 +57,6 @@ A one-off broadcast of the Director's new mix, PXCLB 2027 (38 min 32 s).
 
 ## Still to do
 
-- **Close-down:** Twitch back to private, Mixcloud off, the show server parked. Waiting for the Director's word.
-- **Restore the settings:** the two-years settings come back from the backup before the next show.
+- **Done at 22:49:** close-down and the settings restored. Tonight's settings are kept as
+  `/etc/club66/engine.env.synthetic-dreams-20270101`, with the video and its assets copy in /var/lib/club66/media.
 - **Reviews:** Sophia's review of the new tools (perform_music, hour.py) before they become part of a show's routine.
