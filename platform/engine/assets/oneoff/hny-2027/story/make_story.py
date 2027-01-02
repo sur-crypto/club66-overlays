@@ -8,7 +8,7 @@ line scrolling under the words, small. Logo low, as on the Director's card, the 
   python3 make_story.py <logo.png> <out.mp4> <perform dir> <bend>  through PERFORM's analog chain (tools/perform_bend.cjs):
         everything bent (Director: "do it to all of it, even the bar"): the words, the logo, the line (48 px, so it still
         reads with 240 lines) and, with <card>, the card blipped in at the end. Heavy bending as the broadcast; no struck
-        faults (a roll and a tear flashed 6.5 a second).
+        faults but the tear, the big rip (Director), short and held so it doesn't strobe.
   python3 make_story.py <logo.png> <out.mp4> <perform dir> <bend> <card 9x16.png>"""
 import json, math, os, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
@@ -84,6 +84,11 @@ def picture(t):
 
 
 LINE_IN = 3.0                                            # the line slides in from the right after 3 s (Director)
+CLEAN_UNTIL = 3.0                                        # and the picture is clean until then: the instrument comes on with it
+# Three rips, 0.3 s each, the last into the card; each torn frame held for two. Measured: 0.6 s tears flickered 9 flashes
+# a second; 0.3 s held for two, 1.5 (held for three, 2.0).
+TEARS = json.loads(os.environ.get("STORY_TEARS", "[[5.0, 5.3], [9.5, 9.8], [13.3, 13.6]]"))
+TEAR_HOLD = int(os.environ.get("STORY_TEAR_HOLD", "2"))
 
 
 def line_on(fr, t):
@@ -110,20 +115,27 @@ enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvid
 chain = None
 if PERFORM:
     over = json.dumps({"timebase": 30, "wow": 50, "jitter": 40, "bentSignal": 35, "vbend": 40, "ghost": 15})   # as the broadcast
-    hits = json.dumps({})      # no struck faults: a roll (6.0-6.6 s) and a tear (11.0-11.4 s) flashed 6.5 a second
-    # The bend's green and magenta lines, showcased (Director): swept up twice, and strong over the card at the end.
-    # 40-45 keeps the colour with the lines through it; 70-80 turned it to grey waves (measured on the card).
-    curves = json.dumps({"bend": [[0, 0], [4.0, 0], [5.5, 40], [7.5, 40], [8.5, 8], [10.0, 8], [11.5, 45], [12.5, 35],
-                                  [13.6, 45], [15.0, 45]]})
+    # The big rip, not little waves (Director): the tear struck three times, the last ripping into the card; no bend
+    # sweeps. (A roll with a tear flashed 6.5 a second; the tears alone are measured below.)
+    hits = json.dumps({"tear": TEARS})
+    curves = json.dumps({})
     chain = subprocess.Popen(["node", BEND, PERFORM, over, hits, curves], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL)
+held = None
 for n in range(SECONDS * FPS):
     t = n / FPS
     fr = frame(t)
     if chain:                                          # the whole picture through the chain, line and card included
         chain.stdin.write(fr.resize((752, 240), Image.BOX).convert("RGBA").tobytes()); chain.stdin.flush()
         out = chain.stdout.read(736 * 240 * 4)
-        fr = Image.frombytes("RGBA", (736, 240), out).convert("RGB").resize((W, H), Image.BICUBIC)
+        tearing = any(a <= t < b for a, b in TEARS)
+        if tearing and TEAR_HOLD > 1 and n % TEAR_HOLD and held is not None:
+            bent = held                                 # the same torn frame again
+        else:
+            bent = Image.frombytes("RGBA", (736, 240), out).convert("RGB").resize((W, H), Image.BICUBIC)
+        held = bent
+        k = min(1.0, max(0.0, (t - CLEAN_UNTIL) / 0.25))   # clean at first (Director), the instrument on in a quarter second
+        fr = bent if k >= 1 else (fr if k <= 0 else Image.blend(fr, bent, k))
     enc.stdin.write(fr.tobytes())
 if chain:
     chain.stdin.close(); chain.wait()
