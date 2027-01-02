@@ -64,3 +64,18 @@ the Earth and California loops stayed at 1.0 to 1.5.
 
 **Timing:** the preview rendered at about 7x real time on the Director's Mac, so an hour takes hours. Render it in
 parallel parts, once the music is final.
+
+## Longer clips, a slow zoom, the glitch varied with normal (Director: "try longer clips of the graphics and slowly zoom in on them; vary the glitch with normal too")
+
+`recipe/long_preview.py` makes a 2 min preview with the TWO YEARS mix from 20:00: California for 60 s, then the Earth for 60 s.
+- **Longer:** every frame of the last 48 h (California 577, the Earth 288), at 60 s a clip, blended to 30 fps.
+- **Zoom:** slow and sub-pixel (ffmpeg perspective, cubic), at a steady perceived speed: 1.5x into the LA lights, 1.6x
+  into the disk.
+- **Variation,** section by section with 2 s eased changes:
+  - NORMAL: the clean 1080p picture.
+  - KICK: the clean picture, with the glitch ghosting through on each kick (PERFORM's BASS).
+  - GLITCH: PERFORM in full.
+  - In the preview: normal 46%, glitch 32%, kick the rest.
+- **Flashes:** a full-strength kick swing (up to all glitch) measured 4.5 to 5 flashes/s over California and the Earth.
+  `recipe/kick_test.py` measured each strength: half (at most 50% glitch) 0.5; a third 0.5 to 1.0. The preview uses
+  half and measures max 1.0 flashes/s in every section.

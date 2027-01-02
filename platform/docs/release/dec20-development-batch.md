@@ -1679,3 +1679,8 @@ space loops instead of Envato. The stream is postponed: he may bring a new mix o
 - **Flash finding:** the kick on bend 80 over the red Sun measured 6 to 7 saturated-red flashes a second. The Sun now gets
   bend 25, and the preview measures max 2.0. This is the Director's call under the warn-not-block policy.
 - **Not reviewed:** nothing here is reviewed (Sophia), approved for air, or deployed.
+- **Longer clips and normal sections** (Director, later the same day): each picture now runs 60 s with a slow zoom, and
+  the glitch alternates with the clean picture (normal, kick, glitch).
+  - The kick sections use at most half the glitch: a full swing flashed 4.5 to 5 a second.
+  - The 2 min preview measures max 1.0 flashes/s.
+  - Scripts: `engine/assets/oneoff/hny-2027/recipe/long_preview.py` and `kick_test.py`.
