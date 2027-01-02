@@ -79,3 +79,16 @@ parallel parts, once the music is final.
 - **Flashes:** a full-strength kick swing (up to all glitch) measured 4.5 to 5 flashes/s over California and the Earth.
   `recipe/kick_test.py` measured each strength: half (at most 50% glitch) 0.5; a third 0.5 to 1.0. The preview uses
   half and measures max 1.0 flashes/s in every section.
+
+## The card: SYNTHETIC DREAMS (Director, 1 Jan 2027)
+
+Director: "SYNTHETIC DREAMS is much stronger. It gives the broadcast its own identity while introducing the potential
+album title without formally announcing the album."
+
+- **Show:** SYNTHETIC DREAMS · PARADISEXCLUB · 01.01.2027 — 21:30 PT · "A preview of unreleased music."
+- **Files:** `card/synthetic-dreams-4x5.png` (1080×1350, the event flyer) and `card/synthetic-dreams-9x16.png`
+  (1080×1920, stories).
+- **How it's made:** the Spectrum poster from station/sets (`poster.cjs`), in a copy with `card/poster-lines.patch`,
+  which lets the poster's lines break at `|`. The design system itself is unchanged.
+  - Query: `set=C&screen=poster&num=SYNTHETIC|DREAMS&date=PARADISEXCLUB|01.01.2027 — 21:30 PT&site=A PREVIEW OF|UNRELEASED MUSIC|CLUB66.TV`
+  - Checked: nothing touches the frame's edge.

@@ -1,0 +1,13 @@
+--- sets/sets.html	2026-12-31 04:21:57.887485603 +0000
++++ sets/sets.html	2027-01-02 04:05:13.835920765 +0000
+@@ -429,8 +429,8 @@
+   } else {
+     fieldBg(CORE);
+     const s3 = rect(PAPER), s2 = rect(PAPER), s1 = rect(PAPER);
+-    const brand = text(D.club, 'brand', INK), num = text(D.num, 'display', INK), date = text(D.date, 'line', INK), site = text(D.site, 'meta', INK);
+-    num.style.fontSize = '560px'; fitW(num, FW - PM - IN - 96, PM);
++    const brand = text(D.club, 'brand', INK), num = text(esc(D.num).replace(/\|/g, '<br>'), 'display', INK, 2, true), date = text(esc(D.date).replace(/\|/g, '<br>'), 'line', INK, 2, true), site = text(esc(P.get('site') || D.site).replace(/\|/g, '<br>'), 'meta', INK, 2, true);
++    num.style.fontSize = '560px'; num.style.lineHeight = '0.86'; fitW(num, FW - PM - IN - 96, PM);
+     const cap = H(num), Y2 = Math.round((PM + H(brand) + 48 + cap + IN + (tall ? FH * 0.12 : 0)) / 8) * 8, Y1 = Math.round((Y2 + (FH - Y2) * 0.42) / 8) * 8;
+     const X4 = Math.round((inkR(num, L(num, PM)) + IN + 72) / 8) * 8, X2 = Math.round(FW * 0.28 / 8) * 8, X3 = Math.round(FW * 0.86 / 8) * 8, X1 = Math.round(FW * 0.56 / 8) * 8;
+     at(s3, -O, -O, X4 + O, Y2 + O); at(s2, X2, Y2, X3 - X2, Y1 - Y2); at(s1, X1, Y1, FW + O - X1, FH + O - Y1);
