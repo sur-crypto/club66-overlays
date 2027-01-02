@@ -2,7 +2,7 @@
 and add the show information small scrolling", then "give the story with the analog bending". Black ground;
 HAPPY NEW YEAR. in the TWO YEARS bold (Helvetica Bold; TeX Gyre Heros where Helvetica Neue isn't licensed), laid out as
 the Director's card; the CLUB66 logo turning once every 2 s, as the on-air bar's does (its back not mirrored); the show's
-line scrolling under the words, small. Logo and line sit above Instagram's reply bar (the bottom ~250 px of a story).
+line scrolling under the words, small. Logo low, as on the Director's card, the line just above it.
 
   python3 make_story.py <logo.png> <out.mp4>                       clean
   python3 make_story.py <logo.png> <out.mp4> <perform dir> <bend>  through PERFORM's analog chain (tools/perform_bend.cjs):
@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 LOGO, OUT = sys.argv[1], sys.argv[2]
 PERFORM, BEND = (sys.argv[3], sys.argv[4]) if len(sys.argv) > 4 else (None, None)
 CARD = sys.argv[5] if len(sys.argv) > 5 else None       # the 9:16 card, blipped in at the end (Director: "like a blip")
-BLIPS = [(13.2, 13.45), (13.85, 15.01)]                  # a quarter-second blip, back to the words, then the card to the end
+BLIPS = [(13.6, 15.01)]                                  # the card once, to the end (the Director took the first blip out)
 W, H, FPS, SECONDS = 1080, 1920, 30, 15
 BOLD = next(p for p in ("/Library/Fonts/HelveticaNeue-Bold.otf",
                         "/usr/share/texmf/fonts/opentype/public/tex-gyre/texgyreheros-bold.otf",
@@ -61,16 +61,16 @@ meta = ImageFont.truetype(BOLD, 30)                        # small, bent or not 
 lw = round(meta.getlength(LINE))
 strip = Image.new("RGB", (lw * 3, 44), BLACK)
 ImageDraw.Draw(strip).text((0, 4), LINE * 3, font=meta, fill=WHITE)
-LINE_Y, SPEED = 1500, 110                               # px a second: reads at a glance, loops seamlessly
+LINE_Y, SPEED = 1666, 110                               # px a second: reads at a glance, loops seamlessly
 
 # The logo, white on black, turning about its upright axis (width ∝ |cos|, so the back reads the right way round).
 logo = Image.open(LOGO).convert("RGBA")
 alpha = logo.getchannel("A")
-LOGO_H = 96
+LOGO_H = 58                                              # as the Director's card: small, low
 lw0 = round(logo.width * LOGO_H / logo.height)
 white = Image.new("RGBA", logo.size, WHITE + (255,)); white.putalpha(alpha)
 white = white.resize((lw0, LOGO_H), Image.LANCZOS)
-LOGO_CY, TURN_S = 1640, 2.0
+LOGO_CY, TURN_S = 1747, 2.0                              # where the Director's card has it (91% down)
 
 
 def picture(t):
@@ -83,9 +83,12 @@ def picture(t):
     return fr
 
 
+LINE_IN = 3.0                                            # the line slides in from the right after 3 s (Director)
+
+
 def line_on(fr, t):
-    x = round((t * SPEED) % lw)
-    fr.paste(strip.crop((x, 0, x + W, strip.height)), (0, LINE_Y))
+    if t >= LINE_IN:
+        fr.paste(strip, (round(W - (t - LINE_IN) * SPEED), LINE_Y))
     return fr
 
 
@@ -108,7 +111,11 @@ chain = None
 if PERFORM:
     over = json.dumps({"timebase": 30, "wow": 50, "jitter": 40, "bentSignal": 35, "vbend": 40, "ghost": 15})   # as the broadcast
     hits = json.dumps({})      # no struck faults: a roll (6.0-6.6 s) and a tear (11.0-11.4 s) flashed 6.5 a second
-    chain = subprocess.Popen(["node", BEND, PERFORM, over, hits], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    # The bend's green and magenta lines, showcased (Director): swept up twice, and strong over the card at the end.
+    # 40-45 keeps the colour with the lines through it; 70-80 turned it to grey waves (measured on the card).
+    curves = json.dumps({"bend": [[0, 0], [4.0, 0], [5.5, 40], [7.5, 40], [8.5, 8], [10.0, 8], [11.5, 45], [12.5, 35],
+                                  [13.6, 45], [15.0, 45]]})
+    chain = subprocess.Popen(["node", BEND, PERFORM, over, hits, curves], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL)
 for n in range(SECONDS * FPS):
     t = n / FPS
