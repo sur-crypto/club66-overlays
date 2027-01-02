@@ -1663,3 +1663,19 @@ morphing, scrolling".
   are used on #024 is the Director's call.
 - **Where the files are:** bought stock clips never go into the repository or onto Drive. The show's clips are on
   the stopped show server's disk (not yet checked) and the Director's Mac.
+
+## New Year stream: the analog instrument played by the music (1 Jan 2027)
+
+The Director asked for the analog instrument the whole time ("isn't it supposed to be live with the music?"), in the new colours, with
+space loops instead of Envato. The stream is postponed: he may bring a new mix or a dozen new tracks.
+
+- **PERFORM offline:**
+  - `tools/perform_bend.cjs` gives a steady character.
+  - `tools/perform_music.cjs` is PERFORM played by a mix, using PERFORM's analyser settings, ear and knobs, plus the sound on
+    the deflection.
+  - `tools/perform_music_check.cjs` checks the analyser against Chromium's AnalyserNode: worst bin 0.0013 dB.
+- **One-off assets:** `engine/assets/oneoff/hny-2027` holds the Spectrum NEW YEAR screens, the credits and the recipes
+  (NOAA GOES, NASA SDO and EPIC). The bent files aren't in git: each is 120 to 160 MB, past GitHub's limit.
+- **Flash finding:** the kick on bend 80 over the red Sun measured 6 to 7 saturated-red flashes a second. The Sun now gets
+  bend 25, and the preview measures max 2.0. This is the Director's call under the warn-not-block policy.
+- **Not reviewed:** nothing here is reviewed (Sophia), approved for air, or deployed.

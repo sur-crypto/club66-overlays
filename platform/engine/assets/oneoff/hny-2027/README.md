@@ -44,3 +44,23 @@ python3 build_space.py && python3 bend_air.py && python3 bend_screens.py
 ```
 
 You need Python 3.9+ with Pillow, plus node and ffmpeg. The last build was made on the Director's Mac.
+
+## Played by the music (Director: "isn't it supposed to be live with the music?")
+
+The bakes above are a steady character. The stream's picture is rendered against the final audio with
+`tools/perform_music.cjs`: PERFORM's own analyser settings, ear (listen.js) and knobs (modulate), plus the sound on the
+deflection.
+
+**Preview** (`recipe/music_preview.py`): 45 s of the TWO YEARS mix from 20:00.
+- The picture follows the mix: bass repeats every 0.500 s, its 120 BPM, and bend swings 0–80.
+- The look: heavy bending, H AUDIO 30, V AUDIO 20, the kick on bend at 80.
+
+**Flashes:** with the kick on bend 80, the red Sun (SDO 304) flashed saturated red 6 to 7 times a second. The limit is 3;
+the Earth and California loops stayed at 1.0 to 1.5.
+- `recipe/sun_variant.py` measured each setting on the Sun: the sound on the deflection alone, 0; the kick on bend 40,
+  3.0; on bend 25, 1.0; on drive 80, 0.
+- The preview gives the Sun bend 25 (`parts`), and then measures max 2.0 flashes/s.
+- Under the Director's policy (warn, don't block) he can choose 80 with an audience warning instead.
+
+**Timing:** the preview rendered at about 7x real time on the Director's Mac, so an hour takes hours. Render it in
+parallel parts, once the music is final.
