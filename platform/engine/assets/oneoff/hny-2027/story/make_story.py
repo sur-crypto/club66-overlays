@@ -6,13 +6,17 @@ line scrolling under the words, small. Logo and line sit above Instagram's reply
 
   python3 make_story.py <logo.png> <out.mp4>                       clean
   python3 make_story.py <logo.png> <out.mp4> <perform dir> <bend>  through PERFORM's analog chain (tools/perform_bend.cjs):
-        the words and the logo bent (heavy bending, as the broadcast; no struck faults), the small line
-        crisp on top, as credits sit over the picture on air (bent, type that small would not read)."""
+        everything bent (Director: "do it to all of it, even the bar"): the words, the logo, the line (48 px, so it still
+        reads with 240 lines) and, with <card>, the card blipped in at the end. Heavy bending as the broadcast; no struck
+        faults (a roll and a tear flashed 6.5 a second).
+  python3 make_story.py <logo.png> <out.mp4> <perform dir> <bend> <card 9x16.png>"""
 import json, math, os, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
 
 LOGO, OUT = sys.argv[1], sys.argv[2]
 PERFORM, BEND = (sys.argv[3], sys.argv[4]) if len(sys.argv) > 4 else (None, None)
+CARD = sys.argv[5] if len(sys.argv) > 5 else None       # the 9:16 card, blipped in at the end (Director: "like a blip")
+BLIPS = [(13.2, 13.45), (13.85, 15.01)]                  # a quarter-second blip, back to the words, then the card to the end
 W, H, FPS, SECONDS = 1080, 1920, 30, 15
 BOLD = next(p for p in ("/Library/Fonts/HelveticaNeue-Bold.otf",
                         "/usr/share/texmf/fonts/opentype/public/tex-gyre/texgyreheros-bold.otf",
@@ -53,9 +57,9 @@ for k, w in enumerate(words):
 
 # The show's line, micro meta, scrolling right to left under the words.
 LINE = "SYNTHETIC DREAMS  ·  PARADISEXCLUB  ·  TONIGHT 22:00 PT  ·  AN EXPERIMENT IN ELECTRONIC MUSIC  ·  CLUB66.TV  ·  "
-meta = ImageFont.truetype(BOLD, 30)
+meta = ImageFont.truetype(BOLD, 48 if PERFORM else 30)     # bent, the whole picture has 240 lines: 48 px still reads
 lw = round(meta.getlength(LINE))
-strip = Image.new("RGB", (lw * 3, 44), BLACK)
+strip = Image.new("RGB", (lw * 3, 66 if PERFORM else 44), BLACK)
 ImageDraw.Draw(strip).text((0, 4), LINE * 3, font=meta, fill=WHITE)
 LINE_Y, SPEED = 1500, 110                               # px a second: reads at a glance, loops seamlessly
 
@@ -81,12 +85,18 @@ def picture(t):
 
 def line_on(fr, t):
     x = round((t * SPEED) % lw)
-    piece = strip.crop((x, 0, x + W, strip.height))
-    if PERFORM:                                        # crisp over the bent picture: the type alone, not its black
-        fr.paste(piece, (0, LINE_Y), piece.convert("L").point(lambda v: 255 if v > 24 else v * 10))
-    else:
-        fr.paste(piece, (0, LINE_Y))
+    fr.paste(strip.crop((x, 0, x + W, strip.height)), (0, LINE_Y))
     return fr
+
+
+card = Image.open(CARD).convert("RGB").resize((W, H), Image.LANCZOS) if CARD else None
+
+
+def frame(t):
+    """Everything viewers see: the words, the logo and the line; the card in its blips at the end."""
+    if card is not None and any(a <= t < b for a, b in BLIPS):
+        return card.copy()
+    return line_on(picture(t), t)
 
 
 enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
@@ -102,12 +112,12 @@ if PERFORM:
                              stderr=subprocess.DEVNULL)
 for n in range(SECONDS * FPS):
     t = n / FPS
-    fr = picture(t)
-    if chain:                                          # one field in, one out, in step
+    fr = frame(t)
+    if chain:                                          # the whole picture through the chain, line and card included
         chain.stdin.write(fr.resize((752, 240), Image.BOX).convert("RGBA").tobytes()); chain.stdin.flush()
         out = chain.stdout.read(736 * 240 * 4)
         fr = Image.frombytes("RGBA", (736, 240), out).convert("RGB").resize((W, H), Image.BICUBIC)
-    enc.stdin.write(line_on(fr, t).tobytes())
+    enc.stdin.write(fr.tobytes())
 if chain:
     chain.stdin.close(); chain.wait()
 enc.stdin.close(); enc.wait()
