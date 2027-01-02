@@ -85,10 +85,10 @@ parallel parts, once the music is final.
 Director: "SYNTHETIC DREAMS is much stronger. It gives the broadcast its own identity while introducing the potential
 album title without formally announcing the album."
 
-- **Show:** SYNTHETIC DREAMS · PARADISEXCLUB · 01.01.2027 — 21:30 PT · "A preview of unreleased music."
+- **Show:** SYNTHETIC DREAMS · PARADISEXCLUB · 01.01.2027 — 22:00 PT · "A preview of unreleased music."
 - **Files:** `card/synthetic-dreams-4x5.png` (1080×1350, the event flyer) and `card/synthetic-dreams-9x16.png`
   (1080×1920, stories).
 - **How it's made:** the Spectrum poster from station/sets (`poster.cjs`), in a copy with `card/poster-lines.patch`,
   which lets the poster's lines break at `|`. The design system itself is unchanged.
-  - Query: `set=C&screen=poster&num=SYNTHETIC|DREAMS&date=PARADISEXCLUB|01.01.2027 — 21:30 PT&site=A PREVIEW OF|UNRELEASED MUSIC|CLUB66.TV`
+  - Query: `set=C&screen=poster&num=SYNTHETIC|DREAMS&date=PARADISEXCLUB|01.01.2027 — 22:00 PT&site=A PREVIEW OF|UNRELEASED MUSIC|CLUB66.TV`
   - Checked: nothing touches the frame's edge.
