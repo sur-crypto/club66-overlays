@@ -1,17 +1,22 @@
 """A 15 s Instagram story (1080x1920, 30 fps) from the Director's HAPPY NEW YEAR. card (1 Jan 2027): "make the club66 spin
-and add the show information small scrolling". Black ground; HAPPY NEW YEAR. in the TWO YEARS bold (Helvetica Bold;
-TeX Gyre Heros where Helvetica Neue isn't licensed), laid out as the Director's card; the CLUB66 logo turning once every
-2 s, as the on-air bar's does (its back not mirrored); the show's line scrolling under the words, small.
-Logo and line sit above Instagram's reply bar (the bottom ~250 px of a story).
-python3 make_story.py <logo.png> <out.mp4>"""
-import math, subprocess, sys
+and add the show information small scrolling", then "give the story with the analog bending". Black ground;
+HAPPY NEW YEAR. in the TWO YEARS bold (Helvetica Bold; TeX Gyre Heros where Helvetica Neue isn't licensed), laid out as
+the Director's card; the CLUB66 logo turning once every 2 s, as the on-air bar's does (its back not mirrored); the show's
+line scrolling under the words, small. Logo and line sit above Instagram's reply bar (the bottom ~250 px of a story).
+
+  python3 make_story.py <logo.png> <out.mp4>                       clean
+  python3 make_story.py <logo.png> <out.mp4> <perform dir> <bend>  through PERFORM's analog chain (tools/perform_bend.cjs):
+        the words and the logo bent (heavy bending, as the broadcast; no struck faults), the small line
+        crisp on top, as credits sit over the picture on air (bent, type that small would not read)."""
+import json, math, os, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
 
 LOGO, OUT = sys.argv[1], sys.argv[2]
+PERFORM, BEND = (sys.argv[3], sys.argv[4]) if len(sys.argv) > 4 else (None, None)
 W, H, FPS, SECONDS = 1080, 1920, 30, 15
 BOLD = next(p for p in ("/Library/Fonts/HelveticaNeue-Bold.otf",
                         "/usr/share/texmf/fonts/opentype/public/tex-gyre/texgyreheros-bold.otf",
-                        "/usr/share/fonts/opentype/tex-gyre/texgyreheros-bold.otf") if __import__("os").path.exists(p))
+                        "/usr/share/fonts/opentype/tex-gyre/texgyreheros-bold.otf") if os.path.exists(p))
 WHITE, BLACK = (255, 255, 255), (0, 0, 0)
 
 # HAPPY NEW YEAR., centred, as the Director's card: the words from 33% to 68% of the height, 9% to 92% of the width,
@@ -47,7 +52,7 @@ for k, w in enumerate(words):
         d.text((x0 + x, y), ch, font=title, fill=WHITE, stroke_width=stroke, stroke_fill=WHITE)
 
 # The show's line, micro meta, scrolling right to left under the words.
-LINE = "SYNTHETIC DREAMS  ·  PARADISEXCLUB  ·  TONIGHT 22:00 PT  ·  A 35-MINUTE SET OF NEW ORIGINAL MUSIC  ·  CLUB66.TV  ·  "
+LINE = "SYNTHETIC DREAMS  ·  PARADISEXCLUB  ·  TONIGHT 22:00 PT  ·  AN EXPERIMENT IN ELECTRONIC MUSIC  ·  CLUB66.TV  ·  "
 meta = ImageFont.truetype(BOLD, 30)
 lw = round(meta.getlength(LINE))
 strip = Image.new("RGB", (lw * 3, 44), BLACK)
@@ -63,21 +68,47 @@ white = Image.new("RGBA", logo.size, WHITE + (255,)); white.putalpha(alpha)
 white = white.resize((lw0, LOGO_H), Image.LANCZOS)
 LOGO_CY, TURN_S = 1640, 2.0
 
+
+def picture(t):
+    """The words and the turning logo."""
+    fr = base.copy()
+    w = max(1, round(lw0 * abs(math.cos(2 * math.pi * t / TURN_S))))
+    if w > 2:
+        turned = white.resize((w, LOGO_H), Image.LANCZOS)
+        fr.paste(turned, ((W - w) // 2, LOGO_CY - LOGO_H // 2), turned)
+    return fr
+
+
+def line_on(fr, t):
+    x = round((t * SPEED) % lw)
+    piece = strip.crop((x, 0, x + W, strip.height))
+    if PERFORM:                                        # crisp over the bent picture: the type alone, not its black
+        fr.paste(piece, (0, LINE_Y), piece.convert("L").point(lambda v: 255 if v > 24 else v * 10))
+    else:
+        fr.paste(piece, (0, LINE_Y))
+    return fr
+
+
 enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                         "-framerate", str(FPS), "-i", "-", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest",
                         "-vf", "format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-colorspace", "bt709",
                         "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "128k",
                         "-movflags", "+faststart", OUT], stdin=subprocess.PIPE)
+chain = None
+if PERFORM:
+    over = json.dumps({"timebase": 30, "wow": 50, "jitter": 40, "bentSignal": 35, "vbend": 40, "ghost": 15})   # as the broadcast
+    hits = json.dumps({})      # no struck faults: a roll (6.0-6.6 s) and a tear (11.0-11.4 s) flashed 6.5 a second
+    chain = subprocess.Popen(["node", BEND, PERFORM, over, hits], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL)
 for n in range(SECONDS * FPS):
     t = n / FPS
-    fr = base.copy()
-    x = -round((t * SPEED) % lw)
-    fr.paste(strip.crop((-x, 0, -x + W, strip.height)), (0, LINE_Y))
-    k = abs(math.cos(2 * math.pi * t / TURN_S))
-    w = max(1, round(lw0 * k))
-    if w > 2:
-        turned = white.resize((w, LOGO_H), Image.LANCZOS)
-        fr.paste(turned, ((W - w) // 2, LOGO_CY - LOGO_H // 2), turned)
-    enc.stdin.write(fr.tobytes())
+    fr = picture(t)
+    if chain:                                          # one field in, one out, in step
+        chain.stdin.write(fr.resize((752, 240), Image.BOX).convert("RGBA").tobytes()); chain.stdin.flush()
+        out = chain.stdout.read(736 * 240 * 4)
+        fr = Image.frombytes("RGBA", (736, 240), out).convert("RGB").resize((W, H), Image.BICUBIC)
+    enc.stdin.write(line_on(fr, t).tobytes())
+if chain:
+    chain.stdin.close(); chain.wait()
 enc.stdin.close(); enc.wait()
 print(OUT, "ok" if enc.returncode == 0 else "FAILED", flush=True)
